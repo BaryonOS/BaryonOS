@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "9bbca807c64f155f72ac23cfb3022704637ec6ee",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sign-in-footer",
+  "task": "Say below a real sign-in what it does not do yet (#1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Where a person signs in, the line below the page now says that signing in does not encrypt the files yet. No criterion gained formal acceptance."
+}

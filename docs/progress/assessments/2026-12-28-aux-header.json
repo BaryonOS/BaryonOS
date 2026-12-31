@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "6e7e0ab477fd099697c44f0cfea4300408c9a71e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-aux-header",
+  "task": "Detect a missing PS/2 packet sync bit during keyboard enable",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic stray AUX bytes at the keyboard acknowledgement force keyboard-only recovery without publishing an incomplete mouse stream. No physical acceptance."
+}

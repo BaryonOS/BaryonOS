@@ -1,17 +1,22 @@
-<h2>Can Baryon OS be installed on a personal device?</h2>
-<p>No supported installation on a physical PC or phone is available. The documented route is an isolated QEMU virtual machine for development and testing. It is not a daily-use release or an installer.</p>
+<h2>What can I see in the browser?</h2>
+<p>You can enlarge the desktop screenshot above without installing anything.</p>
 
-<h2>How can a development build be started?</h2>
-<p>Building or running Baryon OS requires a written licence from the project owner; reading the source does not. Check the <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licensing terms</a> first. Then follow the current <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">development guide</a> for the pinned toolchain, firmware and host setup. From a repository checkout, run the basic checks in order:</p>
+<h2>What do I need to run the startup test?</h2>
+<p>There is no supported version for everyday use on a PC or phone yet. The commands below check whether the kernel starts in a virtual machine. They do not open the desktop.</p>
+<p>You can read the source code freely. To build or run it, you need a written <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licence from the project owner</a>. Follow the <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">development guide</a> to set up QEMU, the firmware and the exact tool versions it specifies.</p>
+<p>Use only disposable virtual disks. Never attach a physical disk. Run these commands in order from the project root. Stop if a step fails.</p>
 <ol class="guide-steps">
-  <li><code>python3 -B tools/preflight.py --strict</code></li>
-  <li><code>python3 -B tools/build.py</code></li>
-  <li><code>python3 -B tools/run.py --smoke</code></li>
+  <li>Check the tools<br><code>python3 -B tools/preflight.py --strict</code></li>
+  <li>Build the test image<br><code>python3 -B tools/build.py</code></li>
+  <li>Start the virtual machine<br><code>python3 -B tools/run.py --smoke</code></li>
 </ol>
-<p>Use only disposable virtual images, never a real host disk. The selected development profile and its documented output determine whether the smoke test passed. Preflight checks tools; compilation checks a build; neither alone proves runtime behaviour.</p>
 
-<h2>What does the smoke test show?</h2>
-<p>A passing smoke run establishes a bounded native path in the recorded QEMU configuration. It does not establish a complete desktop, supported hardware, safe personal-data use or release acceptance. Consult <a href="/docs/progress/">roadmap and evidence</a> before interpreting a result.</p>
+<h2>How do I know it worked?</h2>
+<p>QEMU exits automatically. Look for <code>M1:PASS</code> in the output. The final line should show <code>QEMU raw=33</code> and <code>expectation_pass=True</code>. The test script itself returns <code>0</code>.</p>
+<p>If a command fails, note the source revision and that command. If the script prints a line starting with <code>QEMU raw=</code>, the last field names the run directory. Keep <code>result.json</code> from that directory.</p>
+<p>A pass confirms only that the system started in the virtual machine. It does not show that the desktop is ready for daily use, that your hardware is supported or that it is safe to use personal data.</p>
+<p>A passing test does not mean the release has been approved. <a href="/docs/progress/">Check the roadmap and evidence</a> for the criteria that still have to be met before a release can be approved.</p>
+<p><a href="/docs/testing/#example-2">See which desktop actions were tested separately</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Development setup <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">What tests demonstrate <span aria-hidden="true">↗</span></a>

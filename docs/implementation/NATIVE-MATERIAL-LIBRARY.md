@@ -246,9 +246,18 @@ On 23 December 2026 the limits became **192 KiB RX** from `0x40130000` and 512 K
 data/BSS, for the reader of the language file. The product with this reader and its
 five apps leaves 45,120 of 65,536 frames free ten seconds after the start (QEMU, 256 MiB). The tables of
 the reader take 200 KB in each of five processes: Files, Calculator, Photos,
-Diagnostics and the compositor. The data limit returns to 256 KiB with issue #1733.
+Diagnostics and the compositor. Since 30 December 2026 a text is read from the language
+file each time and the tables are gone (issue #1733). The data limit is 256 KiB again,
+the RX code starts at `0x400f0000`, and Files uses 211,592 bytes of data/BSS.
 How the kernel gives the file to the apps is in
 [ADR-LANGUAGE-FILE-20261223](../decisions/ADR-LANGUAGE-FILE-20261223.md).
+
+Keeping unsaved text (issue #2258, 30 December 2026) left the RX limit at 192 KiB.
+Together with the scaled file list (#2279) the product Files uses 196,312 of 196,608
+bytes, 296 free. The probe code of the window tests is now behind the feature
+`window-probe` and no longer in the product; only builds with test code get 4 KiB more.
+Three compiler options in `build.py` save 682 bytes. Files is no longer copied when it
+starts, so its deepest direct call path is 44,264 of 65,536 bytes of stack.
 
 Since 22 December 2026 the app is built with fat LTO and the kernel code model.
 The earlier failure had one cause: LTO merges the app with the prebuilt core

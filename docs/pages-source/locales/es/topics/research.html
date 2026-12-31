@@ -1,16 +1,113 @@
-<!-- source: ad64a06c status: ai-verified -->
-<h2>¿Cuál es la pregunta de investigación central?</h2>
-<p>Baryon OS investiga si un kernel, unos servicios y una experiencia de producto desarrollados de forma independiente pueden formar un sistema operativo útil y conservar a la vez una autoridad clara sobre los datos. Las propuestas de diseño, los experimentos en el anfitrión, los resultados de la ejecución nativa en QEMU y las pruebas con hardware físico responden a preguntas distintas; ninguno puede sustituir a una versión con soporte para el uso diario.</p>
-
-<h2>¿Cuál es el objetivo de la IA local?</h2>
-<p>Se exige que la IA del sistema se ejecute en el dispositivo del usuario, con acceso acotado a los datos seleccionados y sin permiso de red para la inferencia ni una alternativa en la nube que se active sin avisar. Existen bases numéricas y de modelos en el anfitrión, pero siguen pendientes una tarea de inferencia nativa útil y la aceptación de su denegación de red.</p>
-
-<h2>¿Qué incluye la investigación cuántica?</h2>
-<p>El trabajo distingue entre transporte poscuántico, computación cuántica local y posible hardware híbrido. Un simulador de software nativo en QEMU y una interfaz de trabajos cuentan con evidencia de aceptación acotada para circuitos de referencia, cuotas y cancelación. Esto no demuestra una unidad de procesamiento cuántico física, una aceleración cuántica ni compatibilidad general con hardware. El transporte poscuántico y una capa de control del sistema operativo para hardware híbrido siguen siendo trabajos separados de investigación e integración.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Criterios de investigación actuales <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/verification/L02-ACCEPTANCE.md">Registro de aceptación del simulador nativo (en neerlandés) <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/QUANTUM-RESEARCH.md">Alcance de la investigación cuántica <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Research-Tracks.md">Guía de lectura de las líneas de investigación <span aria-hidden="true">↗</span></a>
-</div>
+<!-- source: 6ed85729 status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">La investigación detrás de Baryon OS</h1>
+<p class="lead">Qué se estudió, qué se descubrió y qué cambió en el diseño. Todavía no se han hecho pruebas con usuarios.</p>
+</header>
+<section id="method" class="chap" aria-labelledby="h-method">
+<div class="wrap"><div class="say">
+<h2 id="h-method">Un estudio propuesto: retomar el trabajo tras una interrupción</h2>
+<p>Los participantes comprueban un importe en dos informes parecidos y se les interrumpe las dos veces. Al día siguiente, un informe se abre con la pregunta en la que trabajaban. El otro se abre sin ella.</p>
+<p>El estudio mide cuánto se tarda en encontrar la fila correcta, cuántos importes son erróneos y si se puede descartar la pregunta mostrada. El orden se alterna, porque la práctica puede facilitar la segunda tarea. Todavía no hay resultados.</p>
+<p><a href="/docs/future/#study-example">Ver el ejemplo del tiempo de viaje [[i-fwd]]</a></p>
+<p><a href="/docs/testing/#example-2">¿Qué demuestra una prueba informática? [[i-fwd]]</a></p>
+</div></div></section>
+<section id="proof" class="chap" aria-labelledby="h-proof">
+<div class="wrap"><div class="say">
+<h2 id="h-proof">Cinco tipos de pruebas</h2>
+<p><b>Diseño.</b> Describe lo que debe hacer una parte.</p>
+<p><b>Ordenador de desarrollo.</b> Muestra que una parte funciona por sí sola.</p>
+<p><b>Máquina virtual.</b> Muestra que funciona en el sistema. La mayoría de los resultados hasta ahora son de este tipo o del anterior.</p>
+<p><b>Ordenador real.</b> Muestra que funciona con componentes reales. Todavía no hay resultados.</p>
+<p><b>Con personas.</b> Muestra si ayuda a alguien. Todavía no hay resultados.</p>
+<p>Un tipo de prueba nunca sustituye a otro.</p>
+</div></div></section>
+<section id="rejected" class="chap wide" aria-labelledby="h-rejected">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-rejected">97 ideas para Baryon OS</h2>
+<p>9 se descartaron. En 4 casos aún no hay una respuesta.</p></header>
+<div class="under">
+<p class="res">Las otras 84 no son una promesa.</p>
+<details class="fold">
+<summary>Cuatro de las nueve descartadas[[i-plus]]</summary>
+<div>
+<p><b>Mantener la sesión iniciada mediante una señal de tu cuerpo.</b> Te mide sin parar, no puedes sustituir tu cuerpo después de una filtración y no funciona para todo el mundo.</p>
+<p><b>Archivos imposibles de rastrear gracias a la física cuántica.</b> Un archivo o una pantalla normal siempre se pueden copiar.</p>
+<p><b>Archivos más grandes que parecen más pesados.</b> Parecería significar algo importante, y un número es más preciso.</p>
+<p><b>Un fondo que no deja de moverse.</b> Consume energía y atención, y no te aporta nada.</p></div></details></div></div></section>
+<section id="studies" class="chap wide" aria-labelledby="h-studies">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-studies">Cinco preguntas y lo que queda por saber</h2></header>
+<div class="asks">
+<details class="fold big">
+<summary>[[i-user]]<span>¿Qué necesitan las personas?<small>Menos incertidumbre</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Estudios publicados, documentación y experiencias de usuarios.</p>
+<div class="trio">
+<p class="k is"><b>Resultados</b>Menos incertidumbre. ¿Dónde está mi archivo, quién puede acceder a él, se ha guardado, puedo recuperarlo?</p>
+<p class="k may"><b>Dónde termina</b>Los sistemas existentes también mejoran en esto. Los datos no permiten saber cuántas personas tienen este problema.</p>
+<p class="k dot"><b>Qué cambió</b>El escritorio sigue siendo conocido. Recuperar cosas, los permisos y trasladar tus datos se convirtieron en requisitos.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-apps]]<span>¿Qué impide a las personas cambiar?<small>Aplicaciones, dispositivo, datos y costumbre a la vez</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Una comparación de 31 aspectos de la instalación y 28 tareas del primer día.</p>
+<div class="trio">
+<p class="k is"><b>Resultados</b>Las aplicaciones que necesitas, tu dispositivo, el traslado de tus datos y aquello a lo que estás acostumbrado. Cuentan en conjunto.</p>
+<p class="k may"><b>Dónde termina</b>En una encuesta de 2026 en la UE, el 58 % se mostró de acuerdo en que estaría dispuesto a cambiar a un servicio digital de la UE, incluso con un coste algo mayor. No se les preguntó por un sistema operativo, y no predice cuántas personas cambiarían (<a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Digital Decade 2026: Special Eurobarometer, Comisión Europea</a>).</p>
+<p class="k dot"><b>Qué cambió</b>El diseño sigue tu primer día. Europa es el punto de partida, no la demostración de que algo sea bueno.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-klok]]<span>¿Cómo está cambiando el trabajo con el ordenador?<small>Mostrar primero una propuesta</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">De 1975 a 2026, con 56 fuentes.</p>
+<div class="trio">
+<p class="k is"><b>Resultados</b>Mostrar primero una propuesta, mantener unida una actividad y dejar que las personas decidan sobre la ayuda.</p>
+<p class="k may"><b>Dónde termina</b>Las previsiones pueden resultar erróneas.</p>
+<p class="k dot"><b>Qué cambió</b>Seis principios y reglas sobre cuándo el sistema puede preguntarte algo. <a href="/docs/future/">Ver 2031, 2036 y 2051</a></p></div></div></details>
+<details class="fold big">
+<summary>[[sys-chip]]<span>¿Puede Baryon OS usar controladores existentes?<small>No, no directamente</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Comparación de código fuente público y proyectos de controladores, noviembre de 2026. Un controlador permite que un sistema trabaje con una pieza, como una pantalla.</p>
+<div class="trio">
+<p class="k is"><b>Resultados</b>No directamente. No hay ninguna colección preparada que funcione en Baryon OS sin cambios.</p>
+<p class="k may"><b>Dónde termina</b>Es posible que más adelante se adapten controladores concretos.</p>
+<p class="k dot"><b>Qué cambió</b>Primero un ordenador de pruebas fijo y después un ordenador real concreto. No está garantizado que funcione en todos los PC.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-doc]]<span>¿Ayuda un formato de archivo propio?<small>Más rápido al cambiar, más lento al recuperar</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Medido con un solo proyecto de prueba, diciembre de 2026.</p>
+<div class="trio">
+<p class="k is"><b>Resultados</b>Cambiar una parte es mucho más rápido que volver a comprimir una carpeta entera.</p>
+<p class="k may"><b>Dónde termina</b>Leer, buscar y recuperar fue más rápido con una carpeta corriente.</p>
+<p class="k dot"><b>Qué cambió</b>El formato elegido para los proyectos nuevos es .byuf. El escritorio todavía no lo guarda. Los archivos que ya tienes conservan su propio formato. <a href="/docs/byuf/">Leer sobre .byuf</a></p></div>
+<p class="quiet">Un solo proyecto de prueba de unos 48 MB en un ordenador de desarrollo, con una versión de investigación de .byuf. Una carpeta también se lee más rápido, y tanto en una carpeta como en una carpeta comprimida se busca más rápido. Ninguna de las dos estaba cifrada.</p></div></details></div></div></section>
+<section id="now" class="chap" aria-labelledby="h-now">
+<div class="wrap">
+<header class="say">
+<h2 id="h-now">Trabajo en curso</h2></header>
+<div class="rows2">
+<details class="fold row2">
+<summary>[[i-assistent]]<span class="q"><small>IA en tu propio dispositivo</small> <b>Todavía sin versión útil</b></span><span class="lim">Una pequeña prueba de cálculo, aún sin modelo real</span>[[i-plus]]</summary>
+<div>
+<div class="trio">
+<p class="k dot"><b>El objetivo</b>Lee solo lo que has elegido, no tiene acceso a la red y nunca recurre sin avisar a un ordenador situado en otro lugar.</p>
+<p class="k is"><b>Qué existe</b>Trabajo de base y una pequeña prueba de cálculo en una versión de prueba. Todavía no funciona ningún modelo real en el sistema.</p>
+<p class="k may"><b>Qué falta</b>Una tarea útil dentro del sistema y evidencia de que la red permanece cerrada.</p></div></div></details>
+<details class="fold row2">
+<summary>[[sys-chip]]<span class="q"><small>Cuántica</small> <b>Una pequeña simulación</b></span><span class="lim">No es un ordenador cuántico</span>[[i-plus]]</summary>
+<div>
+<div class="trio">
+<p class="k is"><b>Qué existe</b>Una simulación en software que ejecuta algunos ejemplos conocidos en un ordenador de pruebas, dentro de unos límites.</p>
+<p class="k may"><b>Dónde termina</b>No es un ordenador cuántico y no hace nada más rápido. Las conexiones capaces de resistir a un ordenador cuántico son un trabajo aparte.</p></div></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p><a class="go1" href="/docs/sources/">
+<h2 id="h-next">Consultar las fuentes</h2><span>Comprueba a qué versión se refiere cada afirmación y qué permite verificar la fuente.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>Más sobre esto</h3>
+<ul>
+<li><a href="/docs/mission/">Por qué existe este proyecto</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Qué se está investigando ahora y cuándo cuenta</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/verification/L02-ACCEPTANCE.md">Evidencia de la simulación cuántica (en neerlandés)</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/QUANTUM-RESEARCH.md">Qué abarca la investigación cuántica</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Research-Tracks.md">Guía de toda la investigación</a></li></ul></div></div></section>

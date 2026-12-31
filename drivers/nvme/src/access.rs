@@ -1,4 +1,4 @@
-//! The boundary to the hardware: registers and six pages.
+//! The boundary to the hardware: registers, six base pages and an optional read page.
 //!
 //! The protocol code is safe and generic over [`Access`]. `Mapped` is the only
 //! implementation with raw pointers; tests put a model of a controller here.
@@ -24,9 +24,11 @@ pub enum Page {
     /// Sectors of a request that covers only a part of a larger sector of the disk. The
     /// controller is never told where this page is.
     Kept,
+    /// Optional second page of an aligned 8 KiB read. Only when Access::has_read_page.
+    ReadTail,
 }
 impl Page {
-    /// Every page, in the order of the addresses given to `Mapped::new`.
+    /// Every required page, in the order of the addresses given to `Mapped::new`.
     pub const ALL: [Self; DMA_PAGES] = [
         Self::AdminSubmission,
         Self::AdminCompletion,
@@ -45,6 +47,11 @@ pub trait Access {
     fn read32(&self, offset: u64) -> u32;
     /// One 32-bit register write at an offset that is a multiple of 4.
     fn write32(&mut self, offset: u64, value: u32);
+    /// Whether ReadTail is present at the physical page following Data, distinct
+    /// from every required page. This mapping must remain fixed like the others.
+    fn has_read_page(&self) -> bool {
+        false
+    }
     /// Physical address of a page, as the controller sees it.
     fn physical(&self, page: Page) -> u64;
     /// One 32-bit read, in a single access, at an offset that is a multiple of 4.

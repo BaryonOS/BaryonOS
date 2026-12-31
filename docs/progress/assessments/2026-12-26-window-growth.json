@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "d6cc9f4ea586f734c25307ebc5fc31154fb2953d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-growth",
+  "task": "U04 fit free windows to the confirmed text size",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Free Calculator, Sheets and Diagnostics windows use available space for larger text. Tiled windows keep their placement. Full application coverage and human accessibility acceptance remain open."
+}

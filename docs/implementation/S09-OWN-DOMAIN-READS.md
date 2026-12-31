@@ -317,7 +317,7 @@ Added by the review (change 5), all implemented:
 Not implemented (optional): the random-sequence property test over two
 domains; using DOMAIN_STAT clock == 0 in `never_used` (R3).
 
-Existing suites that must stay green: `cargo +1.100.0 test --locked -p
+Existing suites that must stay green: `cargo +1.101.0 test --locked -p
 volume-core`, the `sdk/document-session` and `sdk/examples/materiaal` tests,
 `tests/test_volume_archive_v2.py`, and `python3 -B tools/mutate_volume.py`.
 

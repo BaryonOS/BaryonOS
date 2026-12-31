@@ -48,6 +48,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -70,12 +81,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          # Let checkout retry sustained trickle below 256 KiB/s before it blocks the queue.
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
@@ -92,27 +107,55 @@ jobs:
         run: python3 -B tools/preflight.py --strict
       - name: Fetch locked build dependencies before offline native builders
         run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/tcp-probe/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path services/net-stack/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/memory/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/ipc-wait-probe/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path drivers/tpm-crb/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path experiments/ai/native-job/Cargo.toml
+          cargo +1.101.0 fetch --locked
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/tcp-probe/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path services/net-stack/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/memory/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/ipc-wait-probe/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path drivers/tpm-crb/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path experiments/ai/native-job/Cargo.toml
       - name: Native IPC queue waits, revocation and resumable PIT idle
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/ipc-wait-ci
           NOS_TARGET_DIR: ${{ github.workspace }}/target/ipc-wait-ci-native
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/ipc-wait-ci-host
         run: |
-          python3 -B -m unittest tools.tests.test_ipc_wait
-          cargo +1.100.0 test --offline --locked -p capability-core
-          cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/input-service/Cargo.toml
+          python3 -B -m unittest tools.tests.test_ipc_wait tests.test_wait_reads_authority
+          cargo +1.101.0 test --offline --locked -p capability-core
+          cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/input-service/Cargo.toml
           python3 -B -u tools/run_ipc_wait.py
-      - name: Real joint-service guest and exact-image cold recovery
-        run: python3 -B -u tools/test_system.py
+          python3 -B -u tools/run_ipc_wait.py --fault
+      - name: Joint-service and TCP guests with exact-image cold recovery
+        run: |
+          set -euo pipefail
+          # Each lane owns its images and build outputs. Keep cold boots in order.
+          export CARGO_BUILD_JOBS=2
+          (
+            python3 -B -u tools/test_system.py
+            python3 -B tools/capture_system.py --destination docs/verification/full-release-system-ci
+          ) &
+          system_pid=$!
+          (
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/tcp-ci"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/tcp-ci"
+            export CARGO_TARGET_DIR="$NOS_TARGET_DIR"
+            python3 -B -u tools/test_tcp_system.py
+            python3 -B tools/capture_system.py --tcp --destination docs/verification/full-release-tcp-ci
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/tcp-loss-ci"
+            # Reuse the native TCP target only after capture. Host tests and disks stay separate.
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/tcp-loss-ci"
+            python3 -B -u tools/test_tcp_system.py --scenario loss-backpressure
+          ) &
+          tcp_pid=$!
+          system_status=0
+          tcp_status=0
+          wait "$system_pid" || system_status=$?
+          wait "$tcp_pid" || tcp_status=$?
+          echo "Joint service exit $system_status, TCP exit $tcp_status"
+          if (( system_status != 0 )); then exit "$system_status"; fi
+          exit "$tcp_status"
       - name: Actual TPM CRB MMIO property query release and absent-device quarantine
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/tpm-ci
@@ -120,7 +163,7 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/tpm-ci-host
         run: |
           python3 -B -m unittest tools.tests.test_tpm
-          cargo +1.100.0 test --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml
+          cargo +1.101.0 test --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml
           python3 -B -u tools/run_tpm.py --case normal
           python3 -B -u tools/run_tpm.py --case absent
           # B02 S7 anchor (#871/#891, REL-05): each case builds its own TEST profile and writes
@@ -129,8 +172,6 @@ jobs:
           python3 -B -u tools/run_tpm.py --case anchor-extend
           python3 -B -u tools/run_tpm.py --case anchor-conflict
           python3 -B -u tools/run_tpm.py --case anchor-ambiguous
-      - name: Independently revalidate raw images and capture compact evidence
-        run: python3 -B tools/capture_system.py --destination docs/verification/full-release-system-ci
       - name: Native ring-3 unauthenticated UTC clock and malformed-call rejection
         run: |
           python3 -B -m unittest tools.tests.test_system_clock
@@ -138,16 +179,15 @@ jobs:
       - name: Native ARP UDP DNS and cold recovery alongside independent link changes (H04-T3)
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/system-net-ci
-          NOS_TARGET_DIR: ${{ github.workspace }}/target/system-net-ci
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/system-net-ci
         run: |
           set -euo pipefail
-          # Each suite owns its images, Cargo outputs and loopback peer.
-          # Keep the link builds and their three guests in order.
+          # The earlier workers have joined. Reuse system-ci here and tcp-ci for link.
+          # Keep separate host targets, images and peers for the two concurrent suites.
           (
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/net-link-ci"
-            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/net-link-ci"
-            export CARGO_TARGET_DIR="$NOS_TARGET_DIR"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/tcp-ci"
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/net-link-ci"
             python3 -B -m unittest tools.tests.test_net_link
             python3 -B tools/build.py --kernel-feature test-system-net-link
             python3 -B -u tools/run_net_link.py --case normal
@@ -177,22 +217,6 @@ jobs:
           python3 -B tools/run_fpu.py
           NOS_BUILD_DIR="${NOS_BUILD_DIR}/wait" python3 -B tools/build.py --kernel-feature test-fpu-wait
           NOS_BUILD_DIR="${NOS_BUILD_DIR}/wait" python3 -B tools/run_fpu.py
-      - name: Actual native TCP and exact-image cold recovery
-        env:
-          NOS_BUILD_DIR: ${{ github.workspace }}/build/tcp-ci
-          NOS_TARGET_DIR: ${{ github.workspace }}/target/tcp-ci
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target/tcp-ci
-        run: python3 -B -u tools/test_tcp_system.py
-      - name: Revalidate TCP handshake retransmission FIN timeout and raw images
-        env:
-          NOS_BUILD_DIR: ${{ github.workspace }}/build/tcp-ci
-        run: python3 -B tools/capture_system.py --tcp --destination docs/verification/full-release-tcp-ci
-      - name: Actual native TCP loss backpressure and exact-image cold recovery
-        env:
-          NOS_BUILD_DIR: ${{ github.workspace }}/build/tcp-loss-ci
-          NOS_TARGET_DIR: ${{ github.workspace }}/target/tcp-loss-ci
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target/tcp-loss-ci
-        run: python3 -B -u tools/test_tcp_system.py --scenario loss-backpressure
       - name: Memory used by the test images
         if: ${{ !cancelled() }}
         run: df -h -t tmpfs | grep /build/ && free -m
@@ -323,12 +347,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Keep the test images in memory
@@ -340,8 +367,8 @@ jobs:
           done
       - name: Fetch locked build dependencies before the native builders
         run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
+          cargo +1.101.0 fetch --locked
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml
       - name: Native virtio-net TX held across one edge, across down and up, and the unheld control
         run: |
           set -euo pipefail

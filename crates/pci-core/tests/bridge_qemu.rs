@@ -2,8 +2,9 @@
 //! test uses configuration space through the qtest protocol; no guest system is started
 //! and the disks have no image behind them.
 //!
-//! `cargo +1.100.0 test --locked -p pci-core --test bridge_qemu -- --ignored`; the program
+//! `cargo +1.101.0 test --locked -p pci-core --test bridge_qemu -- --ignored`; the program
 //! is `qemu-system-x86_64` or the value of `PCI_TEST_QEMU`.
+use pci_core::acs::{AcsError, ExtendedConfig};
 use pci_core::bridge::{find, resolve, PathError, PciPath};
 use pci_core::route::{Route, RouteError};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
@@ -122,6 +123,62 @@ impl PciConfigAccess for Machine {
         ));
         Ok(())
     }
+}
+impl Machine {
+    /// Q35 PCIEXBAR at 0x60. Requires the 256 MiB window that the firmware enabled.
+    fn ecam(&mut self) -> u64 {
+        let host = PciAddress {
+            segment: 0,
+            bus: 0,
+            device: 0,
+            function: 0,
+        };
+        let low = self.read_u32(host, 0x60).unwrap();
+        let high = self.read_u32(host, 0x64).unwrap();
+        assert_eq!(low & 0x0fff_ffff, 1);
+        u64::from(high) << 32 | u64::from(low & 0xf000_0000)
+    }
+    fn extended(&mut self, address: PciAddress, offset: u16) -> u64 {
+        let step = u64::from(address.device << 3 | address.function);
+        self.ecam() + (u64::from(address.bus) << 20 | step << 12 | u64::from(offset))
+    }
+}
+impl ExtendedConfig for Machine {
+    fn read_extended(&mut self, address: PciAddress, offset: u16) -> Result<u32, ConfigError> {
+        let at = self.extended(address, offset);
+        Ok(self.memory(at))
+    }
+    fn write_extended(
+        &mut self,
+        address: PciAddress,
+        offset: u16,
+        value: u16,
+    ) -> Result<(), ConfigError> {
+        let at = self.extended(address, offset);
+        self.ask(&format!("writew {at:#x} {value:#x}"));
+        Ok(())
+    }
+}
+
+/// QEMU keeps the bits but does not act on them, so this shows the setting and no refusal of
+/// a false number.
+#[test]
+#[ignore = "needs qemu-system-x86_64"]
+fn a_root_port_takes_and_keeps_the_check_of_numbers() {
+    let mut machine = Machine::new(&[
+        "pcie-root-port,id=above,addr=3,chassis=3",
+        "nvme,serial=A,bus=above",
+        "nvme,serial=B,addr=5",
+    ]);
+    let mut route = |steps: &[u8]| {
+        let path = PciPath::new(steps).unwrap();
+        Route::new(&mut machine, 255, &path, DISK).unwrap()
+    };
+    let (behind, beside) = (route(&[0x18, 0]), route(&[0x28]));
+    let checked = behind.check_source(&mut machine).unwrap();
+    assert!(checked.missing().iter().all(|bits| *bits == 0));
+    assert_eq!(checked.holds(&mut machine), Ok(()));
+    assert_eq!(beside.check_source(&mut machine), Err(AcsError::Ports));
 }
 
 #[test]
@@ -248,4 +305,43 @@ fn opens_and_closes_the_way_to_the_registers() {
     machine.write_u32(port, 0x20, 0x0000_fff0).unwrap();
     machine.write_u32(port, 0x24, 0x0000_fff0).unwrap();
     assert_eq!(route.open(&mut machine, |_| true), Err(RouteError::Window));
+}
+
+#[test]
+#[ignore = "needs qemu-system-x86_64"]
+fn ecam_starts_at_the_second_root_and_reaches_its_disk() {
+    let mut machine = Machine::new(&[
+        "nvme,serial=A,addr=5",
+        "pxb-pcie,id=other,bus_nr=64,addr=4",
+        "pcie-root-port,id=second,bus=other,addr=0,chassis=2",
+        "nvme,serial=B,bus=second",
+    ]);
+    let slot = |bus| PciAddress {
+        segment: 0,
+        bus,
+        device: 0,
+        function: 0,
+    };
+    let base = machine.ecam();
+    let mut found = vec![];
+    let count = pci_core::inventory_ecam(
+        0,
+        64,
+        65,
+        2 << 20,
+        |offset| {
+            assert!(offset < 2 << 20);
+            Ok(machine.memory(base + (64 << 20) + offset))
+        },
+        |entry| found.push(entry),
+    );
+    assert_eq!(count, Ok(2));
+    for (entry, bus) in found.iter().zip([64, 65]) {
+        assert_eq!(entry.address, slot(bus));
+        let id = machine.read_u32(slot(bus), 0).unwrap();
+        assert_eq!(id, u32::from(entry.vendor) | u32::from(entry.device) << 16);
+    }
+    assert_eq!(found[0].header_type, 1);
+    let disk = found[1];
+    assert_eq!([disk.class, disk.subclass, disk.prog_if], DISK);
 }

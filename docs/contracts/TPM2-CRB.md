@@ -36,12 +36,18 @@ model contract based on upstream source, not native discovery evidence.
 
 CRB registers are little-endian 32-bit. ControlRequest/Status/Cancel/Start are
 at 0x40/44/48/4C; commandSize/address at 0x58/5C/60, responseSize/address at
-0x64/68/6C. Both hardware buffers must point to exactly the same 3968 B region starting at
-0xFED40080. Other addresses, external RAM/DMA buffers, other sizes,
-FIFO interface, other locality, idle bypass or a non-selected CRB
+0x64/68/6C. Both hardware buffers must be the same region, which starts at 0xFED40080 and
+has 1,024 to 3,968 bytes. Other addresses, external RAM/DMA buffers, other sizes,
+FIFO interface, other locality or a non-selected CRB
 are rejected. There is no automatic FIFO or device fallback.
-InterfaceType 1/version 1, locality 0 only, CRB support and selector 1 are required;
-vendor/revision and transfer width flags are not treated as authority.
+InterfaceType 1, version 1 or 2, CRB support and selector 1 are required. A TPM may offer
+five localities and the idle bypass; the driver uses locality 0 only and never the bypass.
+Vendor/revision and transfer width flags are not treated as authority. A version, a capability
+or a size that changes while the TPM is in use ends that use.
+
+Without the locality only the interface register and the locality registers read right; a
+control register reads `FFh` (PTP 1.06, table 48). The driver therefore reads the place of the
+buffer, the status and START only between the grant and the return of the locality.
 
 `Io` owns the single adapter. It provides typed read32/write32(Register),
 read_buffer/write_buffer with relative offsets within the fixed hardware buffer,
@@ -82,17 +88,26 @@ EAGAIN-like polling does not renew the original deadline.
 Time going backwards or overflowing blocks active polls, new commands and release. Already verified Ready/Released/Cancelling ACKs can be returned idempotently without a new clock check or I/O; they confirm exclusively that earlier state and grant no new mutation.
 
 Acquire requests exclusively locality 0, never seize/resetEstablishment. After
-confirmed locality, COMMAND_READY follows; only after request has been cleared and the
-device is Ready/START0 can the command buffer be written. Buffers,
+confirmed locality, GO_IDLE follows if the device is not Idle, and then COMMAND_READY; only after
+the request has been cleared and the device is Ready/START0 can the command buffer be written. Buffers,
 locality and status are re-checked before use. Already active
 work or a foreign/seized locality is not taken over.
 
-Before START the shared buffer holds only zeros, cleared via Io with no I/O
-outside the fixed aperture in between. The first command after Ready clears the
-entire buffer. After each response the bytes that the command or the response
-used are cleared; this relies on a TPM that writes no more than the response size
-it announces. A response of unknown length, dropped after a timeout or a
-cancellation, clears the entire buffer again. Then the exactly
+After each response, and after a dropped one, the device goes through Idle back to Ready: a TPM
+without the idle bypass takes the next command only then (PTP 1.06, 6.5.3.3 and table 41). It
+would ignore a command written straight after a response, and the old response would stand for
+the new one. The answer is given to the caller only when the device is Ready again, in the phase
+`Finishing`, with `cancel_ticks` as its time limit. A device that answers at once costs no extra
+poll. Otherwise each of the three requests can take the 200 ms of the profile (`TIMEOUT_C`), so
+0.6 s for one command at most; that counts in the time of the whole operation. The driver keeps
+its copy of the answer that long, also of an unsealed secret, and erases it at the end, at a
+timeout and at a cancel.
+
+GO_IDLE makes the TPM discard the buffer. It need not clear it, so the driver also writes zeros
+in the Ready state: the whole buffer after an acquire and after a response of unknown length,
+and otherwise the bytes that the command or the response used, which relies on a TPM that
+writes no more than the response size it announces. A second COMMAND_READY ends the reception
+that these zeros began. Then the exactly
 encoded command is written. This prevents an old success header from being used as a
 new result. The new command may be ready immediately;
 a previously observed Busy1 is therefore not required. A vanished
@@ -120,14 +135,14 @@ NV mutation confirmation. If the bounded completion/clear ACK is missing,
 permanent quarantine follows. No detach, regrant, replay or fabricated
 reset confirmation. Quarantine clears the buffer once, before I/O is blocked, but
 only when START, CANCEL and Idle all read 0 on an unchanged device in the
-transport's own locality; otherwise, and after a failed access or a clock that
+transport's own locality, and then asks for Idle; otherwise, and after a failed access or a clock that
 went back, it writes nothing. There is deliberately no reset() API. The same applies on
 unexpected device reset, changed descriptors, corrupt response or
 partial START I/O. Drop calls the quarantine hook once unless never
 used or fully released; it performs no hidden device reset.
 The adapter must preserve that block in the broker even after its own Drop.
 
-Release requires Ready/START0, clears the buffer, requests GO_IDLE and waits for the
+Release requires Ready/START0, requests GO_IDLE and waits for the
 cleared request plus Idle1. Only then localityRelinquish and the confirmation
 that Assigned and Granted are off. Only after that can detach return the
 adapter. Without ACK there is no implicit release.
@@ -136,9 +151,14 @@ adapter. Without ACK there is no implicit release.
 
 The separate codec encodes only Startup(Clear/State), SelfTest(full),
 GetCapability(TPM_PROPERTIES, at most 16), NV_ReadPublic, NV_DefineSpace for
-one 8 B counter, NV_Read of exactly those 8 B and NV_Increment. No Clear,
-UndefineSpace, hierarchy change, general raw command interface, RNG
-alternative, new crypto primitive or silent provisioning password.
+one 8 B counter, NV_Read of exactly those 8 B, NV_Increment and GetRandom of 1 to 32
+bytes. No Clear, UndefineSpace, hierarchy change, general raw command interface, new
+crypto primitive or silent provisioning password.
+
+GetRandom serves the entropy broker and the loader on a machine without virtio-rng
+([ADR-ENTROPY-SOURCES-20261230](../decisions/ADR-ENTROPY-SOURCES-20261230.md)). Its answer
+crosses the bus in the clear and may be shorter than asked. It is never the only source of
+a secret, it reaches a caller only through its own decoder, and both buffers are erased.
 
 Commands are at most `MAX_COMMAND` = 512 B, responses at most `MAX_RESPONSE` = 1024 B (raised from 128 B/512 B for O2 sealing, B #564 c7581921528). Tag, big-endian length,
 command code, count, order, fixed nvIndex, name algorithm, counter type,
@@ -291,13 +311,13 @@ are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ### O2 operations (`src/o2.rs`)
 
-`o2::Exchange` composes the ten typed operations of
+`o2::Exchange` composes the eleven typed operations of
 [ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
 PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
-approve, unseal and mark. The caller supplies only the data of an operation. Command
+approve, unseal, mark and renew. The caller supplies only the data of an operation. Command
 codes, order, handles, templates and the PCR selection are fixed. The epoch
 indices are `0x0100_B320` to `0x0100_B327`, one for each account. The last byte of
-a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal` or `Mark` request is the number of
+a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark` or `Renew` request is the number of
 the index, 0 to 7; any other value is refused before the first command. An exchange ends with no object or session of its own
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
 a protocol error or `abort` it has no reply and yields only the flush commands
@@ -315,12 +335,29 @@ operation takes a digest:
   program. Unless PCR 13 is `P_CLOSED`, it ends before it loads the PAK.
 - `Mark` takes the account, the sequence number and the TSS digest, and signs the
   statement of the mark with the counter that the exchange read.
+- `Renew` is for a new password in a recovery start. Unless PCR 13 is `P_RECOVERY`, it ends
+  before it loads the PAK. It takes the generation, what `Mark` takes, and the stored
+  signatures of the approval for `P_CLOSED` and of the mark. The PAK first signs a fixed
+  digest that is neither an approval nor a mark, and the exchange drops that signature: it
+  proves that the authValue of the caller belongs to the loaded PAK. Then the TPM verifies
+  both stored signatures over digests that the exchange computes from PCR 7, the index name
+  and the counter of now. Only after that the PAK signs the three approvals and the mark for
+  the next generation and the next value of the counter. Any refusal ends the program
+  before something is signed that can be stored. The verification tickets stay in the exchange.
+  In a keyed exchange both verifications run in the session, so that nobody on the bus can
+  answer for the TPM that a signature is right.
+
+The kernel offers `Renew` only in the recovery environment, and there no other operation
+than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
 
 The caller cannot name a value of PCR 13, a PCR 7, an index name or a bound. An approval
-for a later epoch or a later PCR 7 has no operation yet. The exchange does not check that
+for a later PCR 7, or for a later epoch in an ordinary start, has no operation yet. The exchange does not check that
 the generation is that of a stored blob. In an exchange authorized by the principal, the
 principal must compute the digest of each `Sign` itself and compare it before it
-authorizes it. Nothing does this yet: the change that adds the system call has to.
+authorizes it. For `Renew` it also compares the digest and the signature in both
+`VerifySignature` commands with the stored records, and authorizes the first `Sign` after
+them only when the HMAC of both answers is right. Nothing does this yet: the change that
+adds the system call has to.
 
 An object or session that nothing can flush would stay loaded until a TPM reset,
 and three of them end the service. The caller therefore gives the TPM up when a
@@ -341,15 +378,16 @@ needs an amendment of that condition first.
 against a disposable swtpm (TEST evidence, no hosted job yet).
 
 Syscall `0x94 AUTH_TPM(op, pointer, length, 0, phase, 0)` runs one operation
-for the kernel-pinned AUTH process, in profiles with `native-auth-tpm`; the
-product has none. Phase 0 submits the request and phase 1 collects the reply,
+for the kernel-pinned AUTH process, in profiles with `native-auth-tpm`;
+`native-window-session-net` has none. Phase 0 submits the request and phase 1 collects the reply,
 both with the fixed length of the operation. The result is 0, the positive
 response code of a TPM that refused, or a negative kernel error: -1 no such
 operation, phase or argument, or a request that no TPM can take, -3 a buffer that
 the caller may not use, -4 nothing
 to collect, -5 not AUTH or no enrolment right, -7 busy, -8 not finished, -9 TPM
 unavailable, 10 s over (the operation can have taken effect) or an update trial
-that goes first, -11 length. The end of the AUTH process
+that goes first, -11 length, -12 this computer started without a TPM (nothing was
+sent). The end of the AUTH process
 or a LOCK discards the operation. The kernel wipes its own copy of the request and
 the reply at once. The bytes of a command that is under way stay in the shared
 buffer until the TPM has answered or the command is cancelled. After a hang they
@@ -359,7 +397,8 @@ buffer before its first command after the next start. That command can still tak
 effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
-the TEST profile `test-window-session-auth-tpm`. Its 11 cases run on GitHub in
+the profiles with `native-sign-in` and in the TEST profile `test-window-session-auth-tpm`. The 11 cases
+of the latter run on GitHub in
 `b03-product-boot`, against a disposable swtpm.
 
 `enrol` does not try the new set. The caller unlocks once with it before it
@@ -371,7 +410,8 @@ fits the running state, so a record with an altered or added approval can make
 an unlock fail, as any altered record can, but cannot open the account, move
 the counter or use up an attempt: the TPM refuses its signature.
 
-A product profile with `native-auth-tpm` needs the following first:
+`native-window-session-product` has `native-auth-tpm`, for a virtual TPM only: its kernel
+stops without a hypervisor (`WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE`). Before it supports a real computer it needs the following:
 
 - **Encrypted and salted sessions.** Today every authValue, `U` and the unsealed
   `U` cross the TPM interface in clear, in password sessions. That is allowed for
@@ -380,26 +420,31 @@ A product profile with `native-auth-tpm` needs the following first:
 - **Condition C2.** The operations have no `MARK_VERIFY`.
 - **Condition C7.** The kernel pins the AUTH slot only. There is no recovery
   principal that is the one holder, with the enrolment right, in a boot that the
-  loader marked with `P_RECOVERY`, and nothing gives AUTH that right in the first
-  setup of a device.
+  loader marked with `P_RECOVERY`. AUTH now has that right at every start, not only in
+  the first setup of a device.
 - **Amendment of condition C6** for `NV_UndefineSpace` (above).
-- **Cancel limit.** The kernel gives a cancelled command 100 ms to end and then
-  gives the TPM up until a restart. No physical TPM was measured. One that needs
-  longer, for example while it creates a key, would lose its service after a
-  single timeout. When AUTH loses the TPM before an update trial has decided, a
-  healthy update ends as unconfirmed.
+- **Time limits.** The kernel gives every command outside AUTH, every cancel and every request or
+  release of the locality 2.1 s (`orderly::COMMAND`). The PC Client Platform TPM Profile
+  1.06 (TCG) lets a TPM take 750 ms for `PCR_Extend` and `GetCapability`, 2,000 ms for
+  `GetRandom` and `HierarchyChangeAuth` (table 22; `NV_Read` too, but only before the OS starts), and 2,000 ms to end a
+  cancelled command (table 23, `TIMEOUT_B`). It gives no time for `Create`, `Load`,
+  `Unseal`, `NV_Write` and `Shutdown`: 2.1 s is a choice there. An operation of AUTH has
+  10 s for all its commands together, which the profile does not cover either. A TPM that
+  does not end a cancelled command is given up until a restart; when AUTH loses the TPM
+  before an update trial has decided, a healthy update ends as unconfirmed. No physical
+  TPM was measured. `TPMCRB:TIMEOUT:` reports each limit that passed with the decimal
+  number of the command (`TPM_CC`), or 0 for the locality.
 - **Suspend** only while no operation is active, with the steps of "Orderly
   stop" below. No profile has both a TPM and suspend yet.
 
-No build profile has `native-auth-tpm` and the network product together yet. This
-command only checks that the two compile, including the rule that the update
-trial goes before AUTH:
+This command only checks that `native-auth-tpm` compiles with the network product
+without a sign-in, including the rule that the update trial goes before AUTH:
 
 ```sh
 for name in $(grep -rhoE 'env!\("NOS_[A-Z0-9_]+_ELF"\)' kernel/src | cut -d'"' -f2 | sort -u); do
   export "$name=/dev/null"
 done
-cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
+cargo +1.101.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
   --features native-window-session-net,native-auth-tpm
 ```
 
@@ -422,7 +467,7 @@ Three more limits must be resolved before a release uses these operations:
 
 ### Exchange authorized by the principal (`Exchange::keyed`)
 
-The same ten operations, but the kernel holds no authValue and no `U`. The
+The same eleven operations, but the kernel holds no authValue and no `U`. The
 principal computes them with `crates/tpm-session`; the kernel keeps the fixed
 program, templates and handles. No product code and no kernel profile uses this
 yet: the system call is a later change.
@@ -442,7 +487,7 @@ gives an error and the caller shows `question` to the principal:
 `answer` takes that number and exactly `answer_len` bytes. An answer to any other
 question than the open one is refused and changes nothing, so a late answer cannot
 reach or stop a newer exchange. For `StartAuthSession` these are the
-ephemeral point x and y and the nonce, 96 bytes. For any other command they are
+ephemeral point x and y, 48 bytes each, and the nonce, 128 bytes together. For any other command they are
 the nonce, the HMAC and the parameter that the principal encrypted. Another
 length aborts the exchange; then only flushes are left. `discard` at a question
 aborts too, because no command is under way. A command that the TPM did not start (`TPM_RC_RETRY`) is sent again with
@@ -518,9 +563,7 @@ does not wait for that rest.
 
 **Refusal.** An error code or a timeout of this command does not cost AUTH the
 TPM: the kernel tries again after 1 s, three times in all, and then waits for the
-next use or the stop. `TPMCRB:CLEAR_REFUSED` reports it. The command has 2 s,
-because it writes non-volatile memory and the PC Client profile gives it no
-time. A TPM that does not cancel it either is given up, like for any other
+next use or the stop. `TPMCRB:CLEAR_REFUSED` reports it. A TPM that does not cancel it either is given up, like for any other
 command.
 
 **Power-off and restart.** After the apps have stopped the session waits for that
@@ -528,7 +571,8 @@ command.
 same tick, so nothing uses the TPM after it. It waits 3 s at most and then goes on. `TPMCRB:STOP:` reports
 `ORDERLY`, `LATE`, `WITHHELD`, `ABSENT` or `UNAVAILABLE`. The last two wait for
 nothing. `WITHHELD` (after a wrong secret) does not wait for a `CLEAR`, but does wait,
-within the same 3 s, for a running command or write and for the locality.
+within the same 3 s, for a running command or write and for the locality. A TPM that
+needs its full 2 s for a running command and then for `CLEAR` ends in `LATE`.
 
 **A fatal error, a panic and the automatic reset** never touch the TPM. They are
 orderly when the TPM was at rest, and otherwise count like a power cut.
@@ -557,9 +601,9 @@ send none: they give the TPM back after one query and use no such key.
 ### O2 recovery codecs (B, #1060 c7583190128)
 
 The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK
-(ECDSA-SHA256, NULL hashcheck ticket) decoded to `EcdsaP256` (r and s of
-1..=32 B, left-padded; other schemes, hashes or sizes are `Protocol`);
-`VerifySignature` (ECDSA-SHA256) decoded to an opaque `VerifiedTicket`
+(HMAC-SHA-256, NULL hashcheck ticket) decoded to a 32 B MAC (other schemes and
+hashes are `Protocol`);
+`VerifySignature` (HMAC-SHA-256, no authValue needed) decoded to an opaque `VerifiedTicket`
 (TPM_ST_VERIFIED, 32..=64 B digest, no digest in `Debug`);
 `PolicyAuthorize` with a 0..=32 B `policyRef`, a SHA-256 `Name` and that
 ticket; `PolicyNvCounterAtMost`, a `PolicyNV` whose authHandle and nvIndex
@@ -568,10 +612,10 @@ with TPM_EO_UNSIGNED_LE; `PolicySecretObject`, a `PolicySecret` authorized by
 a loaded object; `NvDefineEpoch`, the owner-authorized (empty ownerAuth) 8 B
 counter with `EPOCH_ATTRIBUTES` = 0x0204_0018 (B's NO_DA amendment, K GO
 #1080 c7584774170 on condition that the index authValue stays empty and
-writes stay policy-only; the encoder always sends an empty index auth); `CreatePak` with the fixed K C4 template (ECC P-256, ECDSA-SHA256,
+writes stay policy-only; the encoder always sends an empty index auth); `CreatePak` with the fixed K C4 template (keyedHash, HMAC-SHA-256,
 sign, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA),
 whose response decodes only through `Command::decode_pak` into caller-owned
-buffers (`pak_point` gives the public point) and through `Transport::poll_raw`;
+buffers and through `Transport::poll_raw`;
 and `LoadPak`, which checks the public area against the template before
 submission. `CreateEao` and `LoadEao` do the same for the epoch authority
 object (#1060 @b9b7b9f4): a keyedHash data object with fixedTPM |
@@ -589,8 +633,8 @@ during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
 
 ### Salted session codecs (REL-05 step S3b)
 
-`CreateEk` recreates the ECC P-256 endorsement key and returns its public area,
-which must match the template. `StartSaltedSession` starts an unbound HMAC
+`CreateEk` recreates the ECC P-384 endorsement key (template H-3 of the TCG EK
+Credential Profile 2.5) and returns its public area, which must match the template. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
 `NV_ReadPublic` or `NV_Read` of 1..=64 B at offset 0 with the attributes
@@ -635,12 +679,11 @@ boot/update trust and the genuinely independent persistent TPM state.
 
 ## Source check and still open normative check
 
-The normative TCG PC Client PTP resource at
-https://trustedcomputinggroup.org/resource/pc-client-platform-tpm-profile-ptp-specification/
-was not reachable: host proxy 403. There is **no** read normative PTP PDF
-or claim of TCG compliance. FIFO/CRB are not equated. The still
-necessary primary document check comprises PTP Chapter 5 CRB and the relevant
-TPM2 Library Parts 2/3 commands/session/NV counter rules.
+The CRB interface was read against the TCG PC Client Platform TPM Profile for TPM 2.0, version
+1.06 (30 April 2025): sections 6.4.2.2, 6.5.3 and 7.2 for the registers and states, and tables
+22 and 23 for the time limits. This is a reading by the project, no claim of TCG compliance.
+The host tests have a model of a TPM with the rules of that text. FIFO/CRB are not equated. Parts
+1 to 3 of the TPM 2.0 Library were read only where this file names them.
 
 The implementation sources actually read so far are:
 
@@ -655,7 +698,7 @@ The implementation sources actually read so far are:
 - Microsoft/TCG TPM2 reference, commit ee21db0a941decd3cac67925ea3310873af60ab3:
   TPMCmd/tpm/src/main/SessionProcess.c, BuildResponseSessions: PW response sets
   continueSession and empty nonce/HMAC. This implementation likewise does not replace the
-  missing normative PTP/Library documents.
+  text of the Library.
 
 Precise URLs, local content hashes, query results and the managed QEMU binary hash
 are under drivers/tpm-crb/verification. Upstream source has been read, not adopted as
@@ -666,7 +709,7 @@ remain with their sources.
 There are no new Cargo dependencies. No general
 project licence is chosen here and no legal audit is claimed.
 
-Still open: normative TCG check, independent source review, real swtpm
+Still open: independent source review, real swtpm
 backend, unsafe/MMIO adapter, capability/broker grants, native transport and
 cold failure/rollback trials, full boot/update/PQC/B02 integration and
 product acceptance. Host tests and target build earn no points for this.

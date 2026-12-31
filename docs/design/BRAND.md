@@ -196,7 +196,7 @@ dashed ring. Use it as
 ```
 
 with `experimental`, `planned` and `direction` for the other three. Any other
-value draws no mark. The mark is drawn by `site.css` and takes the colour of
+value draws no mark. The mark is drawn by `site-4.css` and takes the colour of
 the text; one rule is there to keep the four shapes in forced colours, and one
 to keep the fills in print. Use it in running text, a list or a table, at 14 px
 or larger, not inside a heading or the title of a card. It is not a button, has

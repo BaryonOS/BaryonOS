@@ -41,9 +41,9 @@ pub const SUPPLY_SECRET: u8 = 13;
 /// Key Service -> init commit request on the key-state commit ingress. Never
 /// valid on any Key Service ingress (not in `body_bounds`).
 pub const COMMIT_KEYSTATE: u8 = 14;
-/// Bound of one relay commit in 100 Hz ticks (15 s): longer than two flushes of the disk
+/// Bound of one relay commit in 100 Hz ticks (75 s): longer than two flushes of the disk
 /// (`virtio_core::FLUSH_TICKS`), below the kernel's 20,000-tick system bound.
-pub const COMMIT_TICKS: u64 = 1500;
+pub const COMMIT_TICKS: u64 = 7_500;
 pub const RANDOM_PREFIX: usize = 16;
 pub const REPLY: u8 = 0x80;
 pub const RECORD_CONTEXT: usize = 64;

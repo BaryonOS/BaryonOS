@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "45000df293a588a25ef8aea271ba74662ee91eeb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ahci-caps",
+  "task": "Report AHCI command slots and addressing capabilities in the port scan",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The read-only controller scan reports host limits from the same CAP sample. Verified with synthetic ports, Q35 replay and freestanding AArch64 QEMU. No physical or DMA evidence."
+}

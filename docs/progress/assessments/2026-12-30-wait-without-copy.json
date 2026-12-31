@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "65e70d3c171ce6d5fc3463f6271aea139051e610",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/wait-without-copy",
+  "task": "Issue 1896 part 1: a wait request reads the permission state without a copy",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The wait gate and its planted fault pass locally without acceleration; idle processor time with acceleration is not measured yet. No criterion gained formal acceptance."
+}

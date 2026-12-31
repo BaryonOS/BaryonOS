@@ -47,8 +47,9 @@ const EV_RELAY_GENERATION: u64 = 792;
 const EV_RELAY_SUM: u64 = 800;
 const EV_RELAY_REVISION: u64 = 808;
 const EV_RELAY_BEGUN: u64 = 816;
-/// Bound of one relay phase (KEYS_READY, then DONE) in 100 Hz ticks.
-const RELAY_PHASE_TICKS: u64 = 6000;
+/// Bound of one relay phase (KEYS_READY, then DONE) in 100 Hz ticks. DONE
+/// comes after a commit that waits for its full `COMMIT_TICKS`.
+const RELAY_PHASE_TICKS: u64 = 4500 + kw::COMMIT_TICKS;
 /// The synthetic account of this TEST profile.
 const OWNER: Owner = Owner {
     volume: VOLUME_ID,
@@ -639,7 +640,7 @@ fn suspend_sequence(power: Handle, image: LaunchImage, forged: Handle, held: boo
     // re-init) or 24 (lane 0 quarantined after a refused re-init).
     let block = match support::word(632) {
         0 => -14,
-        magnitude => -(magnitude as i64),
+        magnitude => -(magnitude as i16),
     };
     check(
         native::block_read(BlockDevice::from_handle(power), 0, 0, 1) == Err(Error::Kernel(block)),

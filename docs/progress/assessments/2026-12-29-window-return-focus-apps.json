@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "ac1abe8ebb3292bdc5dca11df2dbd4565b8805fb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-return-focus-apps",
+  "task": "Restore keyboard focus after returning to Help, Calculator and Viewer",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 109 focused host tests and Clippy passed. Earlier native Help checks covered focus return in three themes. Integrated image acceptance remains open."
+}

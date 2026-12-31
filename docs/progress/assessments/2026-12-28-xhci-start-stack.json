@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "4262abed4b80a2e3a43d3a994942d7e75fb6c41a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/xhci-start-stack-20261228",
+  "task": "Reduce xHCI startup copies while retaining guarded publication",
+  "previous_score": 49,
+  "summary": "The existing retained Live storage is staged before publication, preserving the permanent one-attempt guard, preparation error precedence, controller shutdown order and failed-result drop behavior. Same-configuration ELF measurements reduce the selected direct-call path from 32568 to 31720 bytes against an unchanged 32768-byte stack, a difference of 848 bytes. Signed ordinary desktop USB input passed before and after under QEMU TCG with 256 MiB, IOMMU and PS/2 disabled, raw exit 0 both. Builds, seven host tests, formatting and diff checks passed; a separate AI source review found no blocker. Source/ELF bindings and arithmetic were rechecked. The estimate excludes unmeasured indirect/interrupt paths and is not a dynamic high-water mark. No hardware, combined pending driver or general stack-safety acceptance. No score change."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "8c352e196106c4d2565897ca4c88e8717da92aa2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/volume-blank-1658",
+  "task": "Check empty volume sectors eight bytes at a time (#1658)",
+  "previous_score": 49,
+  "summary": "The first mount checks the same bytes and keeps the original read error path. The volume tests passed, including every occupied offset. Five signed TEST disk layouts passed in QEMU, including six cold saves and two refusals. The host timing uses synthetic data. Full installed capacity and physical performance remain open. No score change."
+}

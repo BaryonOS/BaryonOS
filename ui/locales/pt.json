@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Este ficheiro é de uma versão mais recente do Baryon OS. Não foi aberto.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Este nome é demasiado longo.",
    "source": "8a4da0ea",
@@ -326,6 +331,11 @@
   "fs_foreign_device": {
    "text": "Este disco já contém outros dados. Nada foi alterado.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer": {
+   "text": "Uma versão mais recente do Baryon OS escreveu neste disco. Nada foi alterado.",
+   "source": "c1dc77c8",
    "status": "ai-verified"
   },
   "fs_no_disk": {
@@ -385,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Não movido. Reabra e organize.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -397,6 +407,11 @@
    "text": "A versão já não é conservada.",
    "source": "d4a64218",
    "status": "ai-verified"
+  },
+  "fs_no_versions": {
+   "text": "Ainda não há versões anteriores.",
+   "source": "864fd57c",
+   "status": "machine-translated"
   },
   "fs_preview_unavailable_compact": {
    "text": "Sem pré-visualização. Nada reposto.",
@@ -451,6 +466,11 @@
   "fs_protected_damaged_compact": {
    "text": "Danificado. Ficheiro não aberto.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Versão mais recente. Não aberto.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -508,6 +528,11 @@
    "source": "949a4e3d",
    "status": "ai-verified"
   },
+  "fs_volume_newer_compact": {
+   "text": "Versão mais recente. Nada alterado.",
+   "source": "cc3ea89f",
+   "status": "ai-verified"
+  },
   "fs_no_disk_compact": {
    "text": "Nenhum disco encontrado.",
    "source": "fed6b870",
@@ -526,6 +551,16 @@
   "fs_failed_compact": {
    "text": "Falhou. O seu texto fica aberto.",
    "source": "40b732c9",
+   "status": "ai-verified"
+  },
+  "show_desktop": {
+   "text": "Mostrar ambiente de trabalho",
+   "source": "9ecd6894",
+   "status": "ai-verified"
+  },
+  "restore_windows": {
+   "text": "Restaurar janelas",
+   "source": "774434d4",
    "status": "ai-verified"
   },
   "desktop": {
@@ -578,6 +613,16 @@
    "source": "1b268440",
    "status": "ai-verified"
   },
+  "editor_column": {
+   "text": "Coluna",
+   "source": "3fdc9a58",
+   "status": "ai-verified"
+  },
+  "editor_characters": {
+   "text": "Caracteres",
+   "source": "6fac39e2",
+   "status": "ai-verified"
+  },
   "editor_back": {
    "text": "Voltar",
    "source": "76900f1b",
@@ -625,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Organizar",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -698,6 +743,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "byte",
+   "source": "1c31626f",
+   "status": "ai-verified"
+  },
+  "fs_bytes": {
+   "text": "bytes",
+   "source": "277089d9",
+   "status": "ai-verified"
+  },
   "editor_discard": {
    "text": "Rejeitar alterações",
    "source": "f9bfa3dc",
@@ -726,6 +781,31 @@
   "editor_save_or_return": {
    "text": "Guarde as alterações ou volte atrás.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Encontrado texto por guardar",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Ficheiros parou antes de guardar isto. Rejeitar não pode ser anulado.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "O ficheiro guardado foi alterado depois. Rejeitar não pode ser anulado.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Este texto não tem ficheiro guardado. Rejeitar não pode ser anulado.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Rejeitar texto",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -798,6 +878,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Eliminar tudo",
+   "source": "97811183",
+   "status": "ai-verified"
+  },
+  "fs_purge_count": {
+   "text": "Ficheiros a eliminar:",
+   "source": "849f4b13",
+   "status": "ai-verified"
+  },
+  "fs_purge_all_warning": {
+   "text": "Não pode ser anulado. Podem ficar vestígios no disco.",
+   "source": "fbc6f2b2",
+   "status": "ai-verified"
+  },
   "fs_erase": {
    "text": "Apagar",
    "source": "511a2da0",
@@ -806,6 +901,11 @@
   "fs_delete": {
    "text": "Eliminar",
    "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Duplicar",
+   "source": "02cdaabf",
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
@@ -1168,6 +1268,21 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_answer_unknown": {
+   "text": "Não se sabe se a última alteração foi armazenada.",
+   "source": "3130dc90",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped": {
+   "text": "Cópia guardada, mas pode não estar no mesmo projeto.",
+   "source": "97b301ad",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Cópia guardada. Verifique o projeto.",
+   "source": "8652a8b4",
+   "status": "ai-verified"
+  },
   "assignment_failed": {
    "text": "Projeto guardado. Documento inalterado. Reabra-o antes de tentar novamente.",
    "source": "639756a9",
@@ -1180,7 +1295,7 @@
   },
   "organize": {
    "text": "Organizar ficheiros",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1285,7 +1400,7 @@
   },
   "minimized": {
    "text": "Minimizada",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1296,11 +1411,6 @@
   "not_responding": {
    "text": "A janela não responde",
    "source": "3278cbc5",
-   "status": "ai-verified"
-  },
-  "window_unavailable": {
-   "text": "Janela indisponível",
-   "source": "83fc6616",
    "status": "ai-verified"
   },
   "switch_unavailable": {
@@ -1350,12 +1460,47 @@
   },
   "minimize_window": {
    "text": "Minimizar",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
    "text": "Organizar janelas",
    "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "windows_beside": {
+   "text": "Lado a lado",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Uma sobre a outra",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_swap": {
+   "text": "Trocar de lugar",
+   "source": "ea996f3a",
+   "status": "ai-verified"
+  },
+  "windows_choose": {
+   "text": "Escolher uma janela…",
+   "source": "3b2ee498",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Sem segunda janela",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Tamanho fixo",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Não cabem as duas",
+   "source": "f7b7d79f",
    "status": "ai-verified"
   },
   "show_windows": {
@@ -1423,16 +1568,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "De momento, não é possível obter as permissões.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Definições de recuperação indisponíveis de momento.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Bem-vindo",
    "source": "0e2226b5",
@@ -1461,6 +1596,16 @@
   "long_months": {
    "text": "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday}, {day} {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday}, {day} de {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1618,6 +1763,36 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Iniciado após uma atualização",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Após a atualização",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "O Baryon OS foi atualizado.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Se iniciar sessão, a atualização mantém-se.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
+  "system_damaged": {
+   "text": "O Baryon OS está danificado",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Esta é a cópia de recuperação. Não pode iniciar sessão aqui. Este arranque não alterou os seus ficheiros. Reinicie para tentar novamente. Esta versão ainda não consegue reparar-se a si própria.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Sessão terminada",
    "source": "80c6e7ca",
@@ -1639,8 +1814,43 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Início de sessão indisponível. O chip de segurança não responde.",
-   "source": "9f7ae3dd",
+   "text": "O chip de segurança não responde. Tente novamente ou reinicie.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "O chip de segurança está bloqueado. Tente daqui a 10 minutos. Não reinicie.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Este computador arrancou de uma forma não aprovada.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Dados de início de sessão danificados ou de outro computador.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "sign_in_newer": {
+   "text": "Dados de início de sessão de um Baryon OS mais recente. Nada foi alterado.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Está a ser testada uma atualização. Reinicie e depois crie o seu perfil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "O disco não responde.",
+   "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Sem números aleatórios seguros. Tente novamente ou reinicie o computador.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -1748,19 +1958,44 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "setup_slow": {
+   "text": "Guardar está a demorar mais do que o habitual. Deixe o computador ligado.",
+   "source": "4606c961",
+   "status": "ai-verified"
+  },
+  "setup_unknown": {
+   "text": "Não se sabe se o perfil foi guardado.",
+   "source": "dad6792d",
+   "status": "ai-verified"
+  },
   "recovery_key": {
    "text": "A sua chave de recuperação",
    "source": "d419d274",
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Perdeu a palavra-passe? A chave abre os ficheiros. Anote-a em papel.",
-   "source": "cb375501",
+   "text": "Anote-a em papel.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
    "text": "Ninguém poderá voltar a mostrar-lhe esta chave.",
    "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_extend": {
+   "text": "Tempo a acabar. F3: +10 min",
+   "source": "2b3f36e0",
+   "status": "ai-verified"
+  },
+  "recovery_extended": {
+   "text": "10 minutos adicionados.",
+   "source": "f5b20265",
+   "status": "ai-verified"
+  },
+  "recovery_retry": {
+   "text": "Sem tempo extra. Tente novamente.",
+   "source": "826d6ff9",
    "status": "ai-verified"
   },
   "recovery_making": {
@@ -1853,6 +2088,11 @@
    "source": "c4961cf5",
    "status": "ai-verified"
   },
+  "undo_change": {
+   "text": "Anular a última alteração",
+   "source": "1095dd19",
+   "status": "ai-verified"
+  },
   "settings_already_default": {
    "text": "Predefinições já em uso.",
    "source": "066830b2",
@@ -1943,9 +2183,54 @@
    "source": "c3c5db6b",
    "status": "ai-verified"
   },
+  "divider_hint": {
+   "text": "Divisor · Setas 5% · Shift: passos pequenos · Home/End: limites · Enter: manter · Esc: cancelar",
+   "source": "32404a2e",
+   "status": "ai-verified"
+  },
+  "divider_hint_short": {
+   "text": "Divisor · Home/End · Enter · Esc",
+   "source": "b432b89a",
+   "status": "ai-verified"
+  },
   "size_hint_short": {
    "text": "Tamanho · Enter para manter · Esc para cancelar",
    "source": "d3024bfe",
+   "status": "ai-verified"
+  },
+  "app_stopped": {
+   "text": "Esta aplicação parou.",
+   "source": "b18e1419",
+   "status": "ai-verified"
+  },
+  "app_loss": {
+   "text": "As alterações não guardadas podem ter-se perdido.",
+   "source": "23b152c8",
+   "status": "ai-verified"
+  },
+  "app_open_again": {
+   "text": "Abrir novamente",
+   "source": "ecae00bf",
+   "status": "ai-verified"
+  },
+  "app_starting": {
+   "text": "A iniciar…",
+   "source": "bbe5fc3b",
+   "status": "ai-verified"
+  },
+  "app_not_started": {
+   "text": "Esta aplicação não iniciou.",
+   "source": "82bd2841",
+   "status": "ai-verified"
+  },
+  "app_too_often": {
+   "text": "Demasiados inícios. Aguarde um minuto.",
+   "source": "800c59f3",
+   "status": "ai-verified"
+  },
+  "app_no_room": {
+   "text": "Primeiro, reduza outra janela.",
+   "source": "b0c7d5ca",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2098,6 +2383,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Nenhum teclado ou rato funciona",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "O Baryon OS não encontrou nenhum teclado ou rato que possa usar.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Ligue um teclado ou rato diretamente a este computador. Este ecrã fecha-se então sozinho.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Para desligar o computador, mantenha premido o botão de alimentação até o ecrã ficar escuro.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "O USB está desligado. O Baryon OS só liga o USB quando o computador consegue manter os dispositivos USB fora da sua memória.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Não pode alterar nada agora. Uma versão posterior do Baryon OS poderá suportar este computador.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB desligado. Veja Definições.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "O USB está desligado. Não se sabe o motivo.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Este computador não oferece essa proteção. Pode estar desligada ou pode faltar.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Abra as definições do computador (firmware) e ligue VT-d para Intel ou IOMMU para AMD. Se não encontrar, pergunte ao fabricante do computador.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "O Baryon OS ainda não conhece a proteção deste computador.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "Neste computador, o USB pode partilhar essa proteção com o ecrã. O Baryon OS ainda não os consegue separar.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "O firmware deste computador reserva uma parte da memória para outro dispositivo ou para si próprio. O Baryon OS não a consegue separar com segurança.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "A proteção deste computador não faz tudo aquilo de que o Baryon OS precisa.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Essa proteção já está a ser usada e o Baryon OS não assume o controlo dela.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "O USB está desligado porque o firmware não cedeu as portas USB.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "O USB está desligado. As portas USB deste computador estão ligadas de uma forma que o Baryon OS ainda não suporta.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "O Baryon OS não encontrou portas USB de um tipo que suporte.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "A mesma proteção pararia a unidade a partir da qual o Baryon OS funciona.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "O USB está desligado. As portas USB usam endereços de memória a que o Baryon OS não consegue aceder com segurança.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Notificações · Alt+N",
    "source": "048f0339",
@@ -2213,6 +2598,51 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Controlos rápidos",
+   "source": "4b79a9d9",
+   "status": "ai-verified"
+  },
+  "edit_pins": {
+   "text": "Escolher controlos",
+   "source": "1f6956ed",
+   "status": "ai-verified"
+  },
+  "finish_pins": {
+   "text": "Concluído",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "pins_scope": {
+   "text": "Afixados até bloquear o ecrã ou terminar a sessão.",
+   "source": "6835cd69",
+   "status": "ai-verified"
+  },
+  "pins_loading": {
+   "text": "A carregar controlos…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Os controlos afixados estão guardados na sua conta.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Controlos afixados não confirmados. Carregue-os de novo.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Carregar de novo",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
+  "choose_pins": {
+   "text": "Escolha as definições a afixar ou a soltar. Os valores não mudam.",
+   "source": "c5782d40",
+   "status": "ai-verified"
+  },
   "about": {
    "text": "Acerca do Baryon OS",
    "source": "4195dcee",
@@ -2236,6 +2666,21 @@
   "contrast": {
    "text": "Tema · Alto contraste",
    "source": "b017ac11",
+   "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Usar movimento normal",
+   "source": "067a6c95",
+   "status": "ai-verified"
+  },
+  "motion_stop": {
+   "text": "Parar animações",
+   "source": "1c509382",
+   "status": "ai-verified"
+  },
+  "motion_stopped": {
+   "text": "Animações desligadas",
+   "source": "37a8b9e7",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2303,6 +2748,61 @@
    "source": "64a7e51d",
    "status": "ai-verified"
   },
+  "review_blank": {
+   "text": "Rever o desligar do ecrã",
+   "source": "9ae436d8",
+   "status": "ai-verified"
+  },
+  "blank_proposal": {
+   "text": "Ecrã desligado",
+   "source": "d658cfab",
+   "status": "ai-verified"
+  },
+  "keep_blank_never": {
+   "text": "Manter · Nunca",
+   "source": "6630225d",
+   "status": "ai-verified"
+  },
+  "keep_blank_1": {
+   "text": "Manter · 1 min",
+   "source": "6abe9446",
+   "status": "ai-verified"
+  },
+  "keep_blank_5": {
+   "text": "Manter · 5 min",
+   "source": "e15ddc65",
+   "status": "ai-verified"
+  },
+  "keep_blank_15": {
+   "text": "Manter · 15 min",
+   "source": "bd9a5453",
+   "status": "ai-verified"
+  },
+  "keep_blank_60": {
+   "text": "Manter · 60 min",
+   "source": "0176714a",
+   "status": "ai-verified"
+  },
+  "apply_blank_1": {
+   "text": "Aplicar · 1 min",
+   "source": "3afdaa05",
+   "status": "ai-verified"
+  },
+  "apply_blank_5": {
+   "text": "Aplicar · 5 min",
+   "source": "3c894fe8",
+   "status": "ai-verified"
+  },
+  "apply_blank_15": {
+   "text": "Aplicar · 15 min",
+   "source": "683d463a",
+   "status": "ai-verified"
+  },
+  "apply_blank_60": {
+   "text": "Aplicar · 60 min",
+   "source": "4f8ddef8",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Desligar ecrã · Nunca",
    "source": "c32ef2fe",
@@ -2353,16 +2853,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Ver permissões",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Definições de recuperação",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Bloquear ecrã",
    "source": "f59d9abe",
@@ -2386,11 +2876,6 @@
   "restart": {
    "text": "Reiniciar",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Armazenamento não pronto. Esc para voltar.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2463,6 +2948,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "none_saved": {
+   "text": "Ainda não há escolhas guardadas.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
+  },
   "no_access": {
    "text": "Informação de acesso indisponível.",
    "source": "70028601",
@@ -2488,6 +2978,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Fuso horário · Hora universal (UTC)",
+   "source": "122d69d9",
+   "status": "ai-verified"
+  },
+  "zone_azores": {
+   "text": "Fuso horário · Açores",
+   "source": "b98229b4",
+   "status": "ai-verified"
+  },
+  "zone_western": {
+   "text": "Fuso horário · Lisboa, Londres",
+   "source": "2568147f",
+   "status": "ai-verified"
+  },
+  "zone_central": {
+   "text": "Fuso horário · Berlim, Paris",
+   "source": "fb12fdf3",
+   "status": "ai-verified"
+  },
+  "zone_eastern": {
+   "text": "Fuso horário · Atenas, Helsínquia",
+   "source": "91a08fdb",
+   "status": "ai-verified"
+  },
   "input": {
    "text": "Teclado e rato",
    "source": "91f8fd1b",
@@ -2496,6 +3011,31 @@
   "guest_warning": {
    "text": "Pré-visualização em VM · Os controlos do ecrã não protegem uma conta",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Nada é mantido depois de encerrar",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Mantido até encerrar.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Até encerrar",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Nada é mantido",
+   "source": "8204768d",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Iniciar sessão ainda não encripta os seus ficheiros",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
@@ -2526,6 +3066,26 @@
   "hide_keyboard": {
    "text": "Ocultar teclado",
    "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_up": {
+   "text": "Mover para cima",
+   "source": "c66feb5e",
+   "status": "ai-verified"
+  },
+  "move_down": {
+   "text": "Mover para baixo",
+   "source": "40bb50da",
+   "status": "ai-verified"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "ai-verified"
+  },
+  "escape_key": {
+   "text": "Escape",
+   "source": "037c9684",
    "status": "ai-verified"
   },
   "move_left": {
@@ -2608,6 +3168,16 @@
    "source": "668139c9",
    "status": "ai-verified"
   },
+  "fs_change_lost": {
+   "text": "A última alteração guardada pode faltar. Verifique os seus ficheiros mais recentes.",
+   "source": "c1e2fe35",
+   "status": "ai-verified"
+  },
+  "fs_change_lost_compact": {
+   "text": "A última alteração pode faltar.",
+   "source": "0ba3b147",
+   "status": "ai-verified"
+  },
   "ask_restore": {
    "text": "Restaurar uma versão mais antiga?",
    "source": "aba86fcc",
@@ -2683,6 +3253,31 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Nada para anular",
+   "source": "83290078",
+   "status": "ai-verified"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Nada para refazer",
+   "source": "4aaf2710",
+   "status": "ai-verified"
+  },
+  "sheets_pin": {
+   "text": "Afixar",
+   "source": "ff1cee74",
+   "status": "ai-verified"
+  },
+  "sheets_unpin": {
+   "text": "Soltar",
+   "source": "ee3c7161",
+   "status": "ai-verified"
+  },
+  "sheets_pins_full": {
+   "text": "3 afixados",
+   "source": "ac95d81a",
+   "status": "ai-verified"
+  },
   "sheets_keep": {
    "text": "Manter o meu texto aberto",
    "source": "12ffdc75",
@@ -2726,6 +3321,31 @@
   "sheets_cell_too_long": {
    "text": "texto da célula demasiado longo",
    "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheet_target": {
+   "text": "Definir objetivo",
+   "source": "8e331a71",
+   "status": "ai-verified"
+  },
+  "sheet_target_hint": {
+   "text": "Escreva o resultado que pretende.",
+   "source": "a0793d1c",
+   "status": "ai-verified"
+  },
+  "sheet_no_target": {
+   "text": "Sem valor mais próximo.",
+   "source": "d4f0b979",
+   "status": "ai-verified"
+  },
+  "sheet_use": {
+   "text": "Usar",
+   "source": "c36d819e",
+   "status": "ai-verified"
+  },
+  "sheet_leave": {
+   "text": "Deixar",
+   "source": "77096d02",
    "status": "ai-verified"
   },
   "sheets_text_limit": {
@@ -2994,8 +3614,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "O Baryon OS está agora a funcionar a partir deste disco.",
-   "source": "5ee25197",
+   "text": "Este é um disco de instalação do Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3016,6 +3636,146 @@
   "ins_why_twice": {
    "text": "Não é possível distinguir este disco de outro.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_cannot": {
+   "text": "O Baryon OS não pode ser instalado agora",
+   "source": "41923bbd",
+   "status": "ai-verified"
+  },
+  "ins_do": {
+   "text": "O que pode fazer",
+   "source": "f42148c5",
+   "status": "ai-verified"
+  },
+  "ins_keep_code": {
+   "text": "Conservar o código",
+   "source": "ece16815",
+   "status": "ai-verified"
+  },
+  "ins_code": {
+   "text": "Código para ajuda:",
+   "source": "0961fa85",
+   "status": "ai-verified"
+  },
+  "ins_photo": {
+   "text": "Fotografe a página, anote o código ou leia-o em voz alta. Esta página não contém identificadores do dispositivo.",
+   "source": "f3831a5e",
+   "status": "ai-verified"
+  },
+  "ins_off_and_on": {
+   "text": "Desligue completamente o computador, aguarde um momento e volte a ligá-lo.",
+   "source": "d73ca7aa",
+   "status": "ai-verified"
+  },
+  "ins_ask_help": {
+   "text": "Conserve o código e peça ajuda se ainda não conseguir instalar o Baryon OS.",
+   "source": "5324a313",
+   "status": "ai-verified"
+  },
+  "ins_keep_chip": {
+   "text": "Não apague o chip de segurança. Pode conter a única chave para os ficheiros deste computador.",
+   "source": "7c9bbd4e",
+   "status": "ai-verified"
+  },
+  "ins_chip_why": {
+   "text": "O Baryon OS mantém a chave dos seus ficheiros no chip de segurança.",
+   "source": "5f3d89a5",
+   "status": "ai-verified"
+  },
+  "ins_c0_why": {
+   "text": "A instalação não pode começar. O motivo não é conhecido.",
+   "source": "e3f29f56",
+   "status": "ai-verified"
+  },
+  "ins_c1_do": {
+   "text": "Ligue o chip de segurança nas definições do computador (firmware). Pode chamar-se TPM 2.0, PTT ou fTPM. Se não estiver lá, pergunte ao fabricante do computador.",
+   "source": "f974acb1",
+   "status": "ai-verified"
+  },
+  "ins_c1_why": {
+   "text": "O firmware não oferece nenhum chip de segurança (TPM 2.0). Pode estar desligado ou pode faltar.",
+   "source": "c45976fb",
+   "status": "ai-verified"
+  },
+  "ins_c2_do": {
+   "text": "Para usar o Baryon OS que está neste computador, retire o disco de instalação e arranque novamente.",
+   "source": "a62c780a",
+   "status": "ai-verified"
+  },
+  "ins_c2_why": {
+   "text": "O Baryon OS já foi instalado neste computador. Não se sabe se esse disco ainda está cá.",
+   "source": "c08153cc",
+   "status": "ai-verified"
+  },
+  "ins_c3_do": {
+   "text": "Se ainda tiver um disco com o Baryon OS, arranque o computador a partir desse disco.",
+   "source": "c9fc4ca8",
+   "status": "ai-verified"
+  },
+  "ins_c3_why": {
+   "text": "O chip de segurança ainda contém registos de uma instalação anterior. Não se sabe a que disco pertencem.",
+   "source": "b843ef6b",
+   "status": "ai-verified"
+  },
+  "ins_c4_why": {
+   "text": "O chip de segurança não faz o que a instalação precisa. A causa pode ser uma palavra-passe, uma definição ou pouco espaço. Não se sabe qual delas.",
+   "source": "eeb24e9e",
+   "status": "ai-verified"
+  },
+  "ins_c5_why": {
+   "text": "O firmware não executou um passo de que a instalação precisa. Não se sabe porquê.",
+   "source": "00bd9e15",
+   "status": "ai-verified"
+  },
+  "ins_c6_do": {
+   "text": "Crie novamente o disco de instalação com a versão mais recente. Use outro computador para isso.",
+   "source": "6333bce8",
+   "status": "ai-verified"
+  },
+  "ins_c6_why": {
+   "text": "Este disco de instalação não tem nenhuma versão que possa ser instalada aqui. Pode ser demasiado antigo, estar danificado ou ter sido alterado.",
+   "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_c7_do": {
+   "text": "Procure nas definições do computador (firmware) outro chip de segurança, como PTT ou fTPM. Se não houver nenhum, este computador não consegue executar o Baryon OS.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "O chip de segurança é demasiado antigo. Não consegue criar o tipo de chave de que o Baryon OS precisa (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_d1_do": {
+   "text": "Verifique se o disco está ligado. Encerre o computador antes de o abrir. O Baryon OS pode ainda não suportar este disco.",
+   "source": "1e93da05",
+   "status": "ai-verified"
+  },
+  "ins_d1_why": {
+   "text": "O Baryon OS não encontrou neste computador nenhum disco que possa usar.",
+   "source": "f97b38d0",
+   "status": "ai-verified"
+  },
+  "ins_d2_do": {
+   "text": "Use outro disco com setores lógicos de 512 bytes. Não formate este disco.",
+   "source": "d7bc9c1c",
+   "status": "ai-verified"
+  },
+  "ins_d2_why": {
+   "text": "Este disco usa setores lógicos de 4096 bytes. O Baryon OS ainda não pode ser instalado nele.",
+   "source": "acd31334",
+   "status": "ai-verified"
+  },
+  "ins_d3_do": {
+   "text": "Encerre o computador e ligue outro disco, vazio. Não apague nenhum dos dois discos.",
+   "source": "af775336",
+   "status": "ai-verified"
+  },
+  "ins_d3_why": {
+   "text": "Outro disco tem o mesmo ID que o disco de instalação. As cópias têm o mesmo ID.",
+   "source": "4d4e6a3b",
    "status": "ai-verified"
   },
   "ins_part_scan": {
@@ -3158,9 +3918,14 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "Folhas de cálculo está fechada. Reinicie para a usar.",
-   "source": "5c17b5d6",
+  "sheets_saving": {
+   "text": "As Folhas de cálculo não podem abrir outro ficheiro agora. Veja lá primeiro.",
+   "source": "6b8bd9cc",
+   "status": "ai-verified"
+  },
+  "sheets_saving_compact": {
+   "text": "Folhas de cálculo está ocupada.",
+   "source": "d57bb59b",
    "status": "ai-verified"
   },
   "sheets_closed_compact": {
@@ -3186,6 +3951,26 @@
   "calculator_history_clear": {
    "text": "Limpar histórico",
    "source": "49612149",
+   "status": "ai-verified"
+  },
+  "calculator_memory": {
+   "text": "Memória",
+   "source": "c3963aed",
+   "status": "ai-verified"
+  },
+  "calculator_memory_empty": {
+   "text": "Nada na memória",
+   "source": "6060092d",
+   "status": "ai-verified"
+  },
+  "calculator_memory_store": {
+   "text": "Memorizar",
+   "source": "ee7da936",
+   "status": "ai-verified"
+  },
+  "calculator_memory_full": {
+   "text": "A memória está cheia. Limpe-a primeiro.",
+   "source": "dfbce41e",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -3258,6 +4043,26 @@
    "source": "4bce9507",
    "status": "ai-verified"
   },
+  "photos_zoom_in": {
+   "text": "Ampliar",
+   "source": "0e47f09a",
+   "status": "ai-verified"
+  },
+  "photos_zoom_out": {
+   "text": "Reduzir",
+   "source": "bc7b631a",
+   "status": "ai-verified"
+  },
+  "photos_rotate": {
+   "text": "Rodar",
+   "source": "c3613b17",
+   "status": "ai-verified"
+  },
+  "photos_fit": {
+   "text": "Ajustar",
+   "source": "9f872ed4",
+   "status": "ai-verified"
+  },
   "downloads_title": {
    "text": "Portal de transferências",
    "source": "e03d6033",
@@ -3291,11 +4096,6 @@
   "downloads_fetch": {
    "text": "Obter",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Cancelar",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {
@@ -3871,6 +4671,41 @@
   "settings_updates": {
    "text": "Atualizações",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Tamanho do texto · 100%",
+   "source": "93bc5daa",
+   "status": "ai-verified"
+  },
+  "text_size_125": {
+   "text": "Tamanho do texto · 125%",
+   "source": "47ff7fe6",
+   "status": "ai-verified"
+  },
+  "text_size_150": {
+   "text": "Tamanho do texto · 150%",
+   "source": "c41a41cd",
+   "status": "ai-verified"
+  },
+  "text_size_200": {
+   "text": "Tamanho do texto · 200%",
+   "source": "1343b88a",
+   "status": "ai-verified"
+  },
+  "space_used": {
+   "text": "Usado",
+   "source": "ae7d8dfa",
+   "status": "ai-verified"
+  },
+  "space_free": {
+   "text": "Livre",
+   "source": "f411a1fb",
+   "status": "ai-verified"
+  },
+  "quota_left": {
+   "text": "Quota restante",
+   "source": "2c338e96",
    "status": "ai-verified"
   }
  }

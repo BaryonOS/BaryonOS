@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "f29e7887b921909f3f4c853f10f6809a089a97c3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/personal-document-stream",
+  "task": "Increase streamed personal document length",
+  "previous_score": 49,
+  "summary": "Additional personal v7 slots accept and stream up to one MiB per revision. Existing slots keep the 64 KiB limit. Host validation, interrupted extended overwrites and the ordinary native build are covered. Native large-document UI and hardware acceptance remain open. No score change."
+}

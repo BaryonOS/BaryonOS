@@ -1,21 +1,56 @@
-<h2>Does local-first mean offline?</h2>
-<p>No. Core tasks are intended to work locally, while internet access remains a product requirement. Under the binding privacy contract, network permission is separate from permission to read a document or reach a NAS, and a remote service must not become a silent fallback for personal storage. These are requirements; their acceptance in the native system is still open.</p>
-
-<h2>Who controls shared storage?</h2>
-<p>The design allows explicitly paired personal or family NAS storage and an explicitly chosen external provider for client-side encrypted objects. The NAS administrator may manage space and remove hosted copies, but receives no content key or right to erase local copies. Encryption does not guarantee availability or hide all size, timing and connection metadata. Native pairing, synchronisation and provider integration remain open work.</p>
-
-<h2>What can an app or assistant access?</h2>
-<p>Installing an app must not grant general file, device or network access. Rights should be limited to the resource, operation and duration needed for the task. System AI inference is required to stay on the user's device without network permission or cloud fallback; a useful native AI assistant has not yet met acceptance. See <a href="/docs/research/">research tracks</a> for the evidence boundary.</p>
-
-<h2>Can a privacy preference turn off core protection?</h2>
-<p>No. The Security Floor requires process isolation, capability enforcement, key isolation, memory protection and authentic packages and updates regardless of privacy preferences. This is a binding design requirement, not a claim that the whole OS has been proven secure. The <a href="/docs/progress/">roadmap and evidence</a> page links to accepted evidence and remaining work.</p>
-
-<h2>What does this website store?</h2>
-<p>The website sets no cookies and loads no advertising or analytics scripts. When you choose a language or close the language suggestion, your browser notes on your device that the suggestion has been answered, so that it does not return. The note contains no identifier and is not sent to the project. The website is hosted on GitHub Pages; <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub states</a> that it logs the IP address of visitors for security purposes.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Binding privacy contract <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS and internet design <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Acceptance and evidence <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Privacy-and-Local-first.md">Local-first reading guide <span aria-hidden="true">↗</span></a>
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Who can see your work</h1>
+<p class="lead">You open your budget in Spreadsheets from Files, change an amount and save it. In the virtual test, the change was still there after a restart.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Table editing test results <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Access test code <span aria-hidden="true">↗</span></a></p>
+<!-- table access -->
 </div>
+</section>
+<!-- privacy routes -->
+<section id="look" class="chap wide" data-p aria-labelledby="h-look">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-look">What each party can see</h2>
+<p>The first three examples describe how access is designed to work. The fourth explains what happens when you visit this website today.</p></header>
+<ul class="viewers" role="list">
+<li><h3>A photo editor</h3><p>You share one photo. The editor can work on that photo and has no access to your other files.</p></li>
+<li><h3>The Assistant</h3><p>You choose what to include with your question. Other documents stay out of reach.</p></li>
+<li><h3>Whoever manages your storage</h3><p>The storage provider sees file sizes, transfer times and your IP address. The contents remain encrypted.</p></li>
+<li><h3>This website</h3><p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> logs your IP address for security. Visiting this site gives it no access to the documents on your computer.</p></li>
+</ul>
+<div class="under">
+<p class="res">You can read this site without an account. This site uses no tracking cookies.</p>
+<details class="fold">
+<summary>What stays visible[[i-plus]]</summary>
+<div>
+<p>Your answer to the language suggestion stays until you clear the data in your browser.</p>
+<p>Encryption does not hide everything: with shared storage, size and time remain visible. Whoever manages the space can remove the copy stored there.</p></div></details>
+<details id="assistant-control" class="fold">
+<summary>Control over the Assistant’s memory in the design[[i-plus]]</summary>
+<div>
+<p>The design requires separate permission for each use. The Assistant may analyse only the information you authorise and only what it needs. A message or document can never grant permission to act.</p>
+<p>Work and personal contexts stay separate. You must be able to inspect, correct or erase what the Assistant learns and turn it off completely.</p></div></details></div></div></section>
+<section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-ask">Three rules in the design</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>It must work without the internet</b><span>This applies to the most important tasks. Not proven yet</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>The basic protection must stay on</b><span>It must not be possible to switch it off by accident. This is a requirement for every release</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>You must be able to keep your own copies</b><span>Also when a storage service stops. Shared storage still has to be built</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>What the basic protection covers[[i-plus]]</summary>
+<div>
+<p>Apps stay separate, permissions are checked and updates have to be genuine. A privacy choice does not change that. It is a requirement, not proof that everything is safe.</p>
+<p>Permission to use the internet is separate from permission to read a document.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/docs/architecture/">
+<h2 id="h-next">System architecture</h2><span>Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">The binding privacy rules</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Design for shared storage and internet</a></li>
+<li><a href="/docs/organisations/">Privacy at work</a></li></ul></div></div></section>

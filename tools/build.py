@@ -8,11 +8,13 @@ import os
 import shutil
 import struct
 import sys
+from pathlib import Path
 from build_users import path_remaps
 from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
 from gate_contract import M3_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
 from m6_observer import LIVE_CASES, OBSERVER_CASES
+from public_secret_scan import refuse_public_files
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
             "used-index", "used-short", "used-long", "used-status", "io-error", "timeout",
             "reset-timeout", "restart", "cpu-mmio", "cpu-dma", "cpu-pci", "no-device")
@@ -52,7 +54,7 @@ VOLUME_DEST_EXPORT_CASES = ("dest-export", "dest-export-red", "dest-export-tail"
 VOLUME_DEST_PORTAL_FEATURES = frozenset(f"test-volume-{case}" for case in VOLUME_DEST_EXPORT_CASES)
 VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", "dest-export", "dest-export-tail", "dest-export-2", "dest-restore",
                      "dest-verify", "dest-full", "dest-full-verify", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
-VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
+VOLUME_CASES = ("recover", "cut-data", "reset-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
                 *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_SEARCH_CASES, *VOLUME_DEST_CASES)
@@ -90,6 +92,8 @@ WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
 # ADR-AUTOMATIC-RESET-20261222 TEST: the product net profile whose session fails on its own.
 WINDOW_FAILURE_FEATURE = "test-window-session-net-failure"
+# #2287 TEST: the product net profile whose second clock also runs without KVM and gets false interrupts.
+WINDOW_CLOCK_FEATURE = "test-window-session-net-second-clock"
 # ADR-SERVICE-RECOVERY-20261222 TEST: the product net profile with host-chosen process faults.
 # It takes the product loader, because the comparison with the product image needs an equal one.
 WINDOW_RECOVERY_FEATURE = "test-window-session-net-recovery"
@@ -101,13 +105,25 @@ WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session
 # TEST leaf: the two gates of an unlock; its init leaves the keys to the kernel fixture.
 WINDOW_KEY_GATES_FEATURE = "test-window-session-key-gates"
 WINDOW_PROJECTS_FEATURES += (WINDOW_KEY_GATES_FEATURE,)
+# The release that the installation medium puts on the disk: the net profile behind a sign-in.
+WINDOW_PRODUCT_FEATURE = "native-window-session-product"
+# The recovery image (issue #1832): the product without network, apps and sessions.
+WINDOW_RECOVERY_IMAGE_FEATURE = "native-window-session-recovery"
+# The desktop to try from a USB drive (#667): the net profile with its volume in memory. Only the
+# ordinary loader starts it, which knows no update store and no TPM.
+WINDOW_TRY_FEATURE = "native-window-session-try"
+# TEST leaf: that release with the orders of the runner, over a disposable virtual TPM.
+WINDOW_SIGN_IN_FEATURE = "test-window-session-sign-in"
+WINDOW_SIGN_IN_MARKER = b"TEST:SIGN_IN:ORDER:HERE:"
+# TEST leaf: the recovery image with the same orders.
+WINDOW_RECOVERY_TEST_FEATURE = "test-window-session-recovery"
 # Issue 1623, TEST: an installer start with a probe in the place of the installer.
 WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
-WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
-                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
+WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, WINDOW_TRY_FEATURE, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
+                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE, WINDOW_CLOCK_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
-PRODUCT_DISPLAY_FEATURES = ("native-window-session-net",)
-WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
+PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE)
+WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-ps2-late", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
 # U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
@@ -115,7 +131,8 @@ WINDOW_FEATURES += ("test-window-session-assist",)
 # TEST leaf: the AUTH process enrols and unlocks over a disposable virtual TPM.
 WINDOW_AUTH_FEATURES = ("native-window-session-auth", "test-window-session-auth-tpm")
 WINDOW_FEATURES += WINDOW_AUTH_FEATURES[1:]
-WINDOW_AUTH_FEATURES += (WINDOW_KEY_GATES_FEATURE,)
+WINDOW_AUTH_FEATURES += (WINDOW_KEY_GATES_FEATURE, WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, WINDOW_SIGN_IN_FEATURE,
+                         WINDOW_RECOVERY_TEST_FEATURE)
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -243,13 +260,13 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "test-smp-clock-masked", "test-smp-clock-divisor", "test-smp-clock-other-cpu",
                    "test-smp-scratch-stall", "test-smp-scratch-slow", "native-smp-m3", "test-smp-m3-fault", "test-smp-m3-fpu-skip", "test-m2-ro", "test-m2-nx",
                    "test-m2-absent", "test-m2-kernel-fault", "test-m2-double-fault",
-                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
+                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-stray-interrupt", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
                    "milestone-m4", *(f"test-m4-{case}" for case, _ in M4_CASES),
                    "milestone-m5", *(f"test-m5-{case}" for case in M5_CASES),
                    "milestone-m6a", *(f"test-m6a-{case}" for case in M6A_CASES),
                    "milestone-m6b", *(f"test-m6b-{case}" for case in M6B_CASES),
                    "milestone-m6c", *(f"test-m6c-{case}" for case in M6C_CASES), "graphics-g0", "native-qsim", "native-qsim-job",
-                   "native-sdk-app", "test-sdk-app-denied", "native-ipc-wait",
+                   "native-sdk-app", "test-sdk-app-denied", "native-ipc-wait", "test-ipc-wait-authority-change",
                    "native-task-grant", "test-task-grant-denied", "test-task-grant-fault",
                    *TASK_GRANT_VOLUME_FEATURES,
                    "native-tpm-crb", "test-tpm-crb-absent", *VOLUME_FEATURES, *SUPERVISOR_FEATURES,
@@ -290,10 +307,20 @@ S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous
 
 
 def check_injection(kernel_feature, kernel: bytes) -> None:
-    """The fault injection of window_faults.rs is in the kernel of its own TEST profile and in no other."""
-    expected = kernel_feature == WINDOW_RECOVERY_FEATURE
-    if (WINDOW_RECOVERY_MARKER in kernel) != expected:
-        raise ValueError(f"fault injection {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
+    """The faults of window_faults.rs and the orders of window_sign_in.rs are each in the kernel of their own TEST
+    profile and in no other."""
+    for features, marker in (((WINDOW_RECOVERY_FEATURE,), WINDOW_RECOVERY_MARKER),
+                             ((WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE), WINDOW_SIGN_IN_MARKER)):
+        expected = kernel_feature in features
+        if (marker in kernel) != expected:
+            raise ValueError(f"{marker.decode()} {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
+
+
+def check_product_inputs(loader: Path, kernel: Path, users: list[str]) -> None:
+    # A reused target directory can also contain unrelated TEST binaries.
+    if not users:
+        raise ValueError("No files to scan for product services")
+    refuse_public_files((path.name, path) for path in (loader, kernel, *map(Path, users)))
 
 
 def inspect_elf(path):
@@ -367,7 +394,7 @@ def native_smp_handoff_required(kernel_feature):
 def ensure_lockfile():
     """Cargo.lock is a fingerprinted input: create it before any fingerprint is taken."""
     if not (ROOT / "Cargo.lock").exists():
-        run_logged(["cargo", "+1.100.0", "generate-lockfile"], "lockfile")
+        run_logged(["cargo", "+1.101.0", "generate-lockfile"], "lockfile")
 
 
 def build_network_service():
@@ -453,12 +480,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # #1209 slice 1: the product image selects the best approved
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
-                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
+                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_TRY_FEATURE, WINDOW_RECOVERY_FEATURE)
                 else "desktop-phase-test" if kernel_feature == "test-window-session-auth-tpm"
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
                   and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE,
-                                         WINDOW_INSTALLER_FEATURE, WINDOW_KEY_GATES_FEATURE))
+                                         WINDOW_INSTALLER_FEATURE, WINDOW_KEY_GATES_FEATURE, WINDOW_SIGN_IN_FEATURE,
+                                         WINDOW_RECOVERY_TEST_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=SIGNED_DESKTOP_LOADER if signed else wanted
@@ -524,7 +552,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env, qsim_report = build_materiaal_users(
             probe=kernel_feature not in ("native-system-materiaal", *WINDOW_FEATURES),
             window_session=kernel_feature in WINDOW_FEATURES,
-            fault_injection=kernel_feature in ("native-window-session-probe", "session-xhci-hid", "native-window-session-hidpi-probe",
+            fault_injection=kernel_feature in ("native-window-session-probe", "session-xhci-hid", "test-window-session-ps2-late", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
                                                WINDOW_RELINK_FEATURE, WINDOW_INSTALLER_FEATURE),
             session_preview=kernel_feature == "native-session-route",
@@ -533,6 +561,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth=kernel_feature in WINDOW_AUTH_FEATURES,
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
+            sign_in=kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, WINDOW_SIGN_IN_FEATURE,
+                                       WINDOW_RECOVERY_TEST_FEATURE),
+            try_session=kernel_feature == WINDOW_TRY_FEATURE,
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES and kernel_feature != WINDOW_KEY_GATES_FEATURE,
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
@@ -615,7 +646,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {"NOS_QSIM_ELF": str((output / "qsim-native-probe.elf").resolve())}
     elif kernel_feature == "native-qsim-job":
         extra_env, qsim_report = build_qsim_job_user()
-    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
+    elif kernel_feature in ("native-ipc-wait", "test-ipc-wait-authority-change", "native-tpm-crb", "test-tpm-crb-absent",
                            "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
         from build_users import inspect_user
         app_target = TARGET / "ipc-wait-app"
@@ -878,7 +909,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # loader. This TEST profile needs their portable backend on bare metal.
             flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"',
                               "--cfg", 'sha2_backend="soft"']
-        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
+        args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
             args += ["--features", feature]
@@ -899,6 +930,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
     check_injection(kernel_feature, kernel.read_bytes())
+    if kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE):
+        check_product_inputs(loader, kernel, users)
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
@@ -924,7 +957,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["ai_job"] = qsim_report
         elif kernel_feature in ARTIFACT_FEATURES:
             manifest["ai_artifact"] = qsim_report
-        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
+        elif kernel_feature in ("native-ipc-wait", "test-ipc-wait-authority-change", "native-tpm-crb", "test-tpm-crb-absent",
                                "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
             manifest["ipc_wait"] = qsim_report
         elif kernel_feature == "test-h03-audio-bootstrap":

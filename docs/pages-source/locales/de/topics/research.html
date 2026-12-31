@@ -1,16 +1,113 @@
-<!-- source: ad64a06c status: ai-verified -->
-<h2>Was ist die zentrale Forschungsfrage?</h2>
-<p>Baryon OS untersucht, ob ein unabhängig entwickelter Kernel, Dienste und ein Produkterlebnis zusammen ein nützliches Betriebssystem bilden können, bei dem klar bleibt, wer über Daten bestimmt. Entwurfsvorschläge, Host-Experimente, native QEMU-Ergebnisse und Tests auf physischer Hardware beantworten unterschiedliche Fragen; nichts davon kann ein unterstütztes Release für den täglichen Einsatz ersetzen.</p>
-
-<h2>Was ist das Ziel der lokalen KI?</h2>
-<p>Die System-KI muss auf dem Gerät des Nutzers laufen, mit begrenztem Zugriff auf ausgewählte Daten und ohne Netzwerkberechtigung für die Inferenz und ohne stillschweigende Cloud-Ausweichlösung. Auf dem Host sind Modellgrundlagen und numerische Grundlagen vorhanden, aber eine nützliche native Inferenzaufgabe und die Abnahme ihrer Netzwerksperre sind weiterhin offen.</p>
-
-<h2>Was umfasst die Quantenforschung?</h2>
-<p>Die Arbeit trennt Post-Quanten-Transport, lokale Quantenberechnung und mögliche Hybridhardware. Für einen nativen Software-Simulator in QEMU und eine Job-Schnittstelle gibt es begrenzte Abnahmenachweise zu Referenzschaltkreisen, Kontingenten und Abbruch. Das belegt weder einen physischen Quantenprozessor noch eine Quantenbeschleunigung oder allgemeine Hardwareunterstützung. Post-Quanten-Transport und eine Steuerungsschicht des Betriebssystems für Hybridhardware bleiben getrennte Forschungs- und Integrationsarbeiten.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Aktuelle Forschungskriterien <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/verification/L02-ACCEPTANCE.md">Abnahmeprotokoll des nativen Simulators (auf Niederländisch) <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/QUANTUM-RESEARCH.md">Umfang der Quantenforschung <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Research-Tracks.md">Leseleitfaden zu den Forschungssträngen <span aria-hidden="true">↗</span></a>
-</div>
+<!-- source: 6ed85729 status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Die Forschung hinter Baryon OS</h1>
+<p class="lead">Was untersucht wurde, was dabei herauskam und was sich dadurch im Entwurf geändert hat. Versuche mit Nutzern gab es noch nicht.</p>
+</header>
+<section id="method" class="chap" aria-labelledby="h-method">
+<div class="wrap"><div class="say">
+<h2 id="h-method">Eine vorgeschlagene Studie: Arbeit nach einer Unterbrechung fortsetzen</h2>
+<p>Die Teilnehmenden prüfen in zwei ähnlichen Berichten einen Betrag und werden beide Male unterbrochen. Am nächsten Tag öffnet sich der eine Bericht mit der Frage, an der sie gearbeitet haben. Der andere öffnet sich ohne sie.</p>
+<p>Die Studie misst, wie lange es dauert, die richtige Zeile zu finden, wie viele Beträge falsch sind und ob sich die angezeigte Frage ausblenden lässt. Die Reihenfolge wechselt, weil Übung die zweite Aufgabe erleichtern kann. Ergebnisse gibt es noch nicht.</p>
+<p><a href="/docs/future/#study-example">Zum Beispiel mit der Fahrzeit [[i-fwd]]</a></p>
+<p><a href="/docs/testing/#example-2">Was zeigt ein Computertest? [[i-fwd]]</a></p>
+</div></div></section>
+<section id="proof" class="chap" aria-labelledby="h-proof">
+<div class="wrap"><div class="say">
+<h2 id="h-proof">Fünf Arten von Nachweisen</h2>
+<p><b>Entwurf.</b> Beschreibt, was ein Teil tun soll.</p>
+<p><b>Entwicklungsrechner.</b> Zeigt, dass ein Teil für sich allein funktioniert.</p>
+<p><b>Virtuelle Maschine.</b> Zeigt, dass es im System funktioniert. Die meisten bisherigen Ergebnisse sind von dieser oder der vorigen Art.</p>
+<p><b>Echter Computer.</b> Zeigt, dass es mit echten Bauteilen funktioniert. Es gibt noch keine Ergebnisse.</p>
+<p><b>Mit Menschen.</b> Zeigt, ob es jemandem hilft. Es gibt noch keine Ergebnisse.</p>
+<p>Eine Art von Nachweis ersetzt nie eine andere.</p>
+</div></div></section>
+<section id="rejected" class="chap wide" aria-labelledby="h-rejected">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-rejected">97 Ideen für Baryon OS</h2>
+<p>9 wurden verworfen. Bei 4 steht das Ergebnis noch aus.</p></header>
+<div class="under">
+<p class="res">Die anderen 84 sind kein Versprechen.</p>
+<details class="fold">
+<summary>Vier der neun verworfenen Ideen[[i-plus]]</summary>
+<div>
+<p><b>Angemeldet bleiben durch ein Signal deines Körpers.</b> Es misst dich ständig, du kannst deinen Körper nach einem Datenleck nicht austauschen, und es funktioniert nicht bei allen.</p>
+<p><b>Dateien, die sich dank Quantenphysik nicht verfolgen lassen.</b> Eine gewöhnliche Datei oder ein Bildschirm lässt sich immer kopieren.</p>
+<p><b>Größere Dateien, die schwerer aussehen.</b> Es würde wirken, als bedeute es etwas Wichtiges, und eine Zahl ist genauer.</p>
+<p><b>Ein Hintergrund, der sich ständig bewegt.</b> Er kostet Energie und Aufmerksamkeit und bringt dir nichts.</p></div></details></div></div></section>
+<section id="studies" class="chap wide" aria-labelledby="h-studies">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-studies">Fünf Fragen und was noch offen ist</h2></header>
+<div class="asks">
+<details class="fold big">
+<summary>[[i-user]]<span>Was brauchen Menschen?<small>Weniger Unsicherheit</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Veröffentlichte Studien, Dokumentation und Erfahrungen von Nutzern.</p>
+<div class="trio">
+<p class="k is"><b>Ergebnis</b>Weniger Unsicherheit. Wo ist meine Datei, wer kommt an sie heran, wurde sie gespeichert, bekomme ich sie zurück?</p>
+<p class="k may"><b>Grenze</b>Auch vorhandene Systeme werden hier besser. Wie viele Menschen dieses Problem haben, ist unbekannt.</p>
+<p class="k dot"><b>Was es verändert hat</b>Der Desktop bleibt vertraut. Zurückholen, Berechtigungen und der Umzug deiner Daten wurden zu Anforderungen.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-apps]]<span>Was hält Menschen vom Wechsel ab?<small>Apps, Gerät, Daten und Gewohnheit zusammen</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Ein Vergleich von 31 Aspekten der Installation und 28 Aufgaben am ersten Tag.</p>
+<div class="trio">
+<p class="k is"><b>Ergebnis</b>Die Apps, die du brauchst, dein Gerät, der Umzug deiner Daten und was du gewohnt bist. Sie zählen zusammen.</p>
+<p class="k may"><b>Grenze</b>In einer Umfrage von 2026 in der EU stimmten 58 % zu, dass sie bereit wären, zu einem digitalen Dienst aus der EU zu wechseln, auch bei etwas höheren Kosten. Nach einem Betriebssystem wurden sie nicht gefragt, und die Umfrage sagt nicht voraus, wie viele wechseln würden (<a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Digital Decade 2026: Special Eurobarometer, European Commission</a>).</p>
+<p class="k dot"><b>Was es verändert hat</b>Der Entwurf folgt deinem ersten Tag. Europa ist der Ausgangspunkt, kein Beweis, dass etwas gut ist.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-klok]]<span>Wie verändert sich die Arbeit mit einem Computer?<small>Zuerst einen Vorschlag zeigen</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Von 1975 bis 2026, mit 56 Quellen.</p>
+<div class="trio">
+<p class="k is"><b>Ergebnis</b>Zuerst einen Vorschlag zeigen, eine Aktivität zusammenhalten und Menschen über die Hilfe entscheiden lassen.</p>
+<p class="k may"><b>Grenze</b>Künftige Bedürfnisse können von den heutigen Erwartungen abweichen.</p>
+<p class="k dot"><b>Was es verändert hat</b>Sechs Grundsätze und Regeln dafür, wann das System dich etwas fragen darf. <a href="/docs/future/">2031, 2036 und 2051 ansehen</a></p></div></div></details>
+<details class="fold big">
+<summary>[[sys-chip]]<span>Kann Baryon OS vorhandene Treiber nutzen?<small>Nein, nicht direkt</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Öffentlicher Quellcode und Treiberprojekte im Vergleich, November 2026. Ein Treiber lässt ein System mit einem Bauteil arbeiten, etwa einem Bildschirm.</p>
+<div class="trio">
+<p class="k is"><b>Ergebnis</b>Nicht direkt. Es gibt keine fertige Sammlung, die ohne Änderungen in Baryon OS funktioniert.</p>
+<p class="k may"><b>Grenze</b>Einzelne Treiber lassen sich später vielleicht anpassen.</p>
+<p class="k dot"><b>Was es verändert hat</b>Zuerst ein fester Testcomputer, dann ein bestimmter echter Computer. Es gibt keine Garantie, dass Baryon OS auf jedem PC funktioniert.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-doc]]<span>Hilft ein eigenes Dateiformat?<small>Schneller zu ändern, langsamer wieder­herzustellen</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Gemessen mit einem Testprojekt, Dezember 2026.</p>
+<div class="trio">
+<p class="k is"><b>Ergebnis</b>Einen Teil zu ändern geht viel schneller, als ein Archiv neu zu komprimieren.</p>
+<p class="k may"><b>Grenze</b>Lesen, Suchen und Wiederherstellen gingen mit einem gewöhnlichen Ordner schneller.</p>
+<p class="k dot"><b>Was es verändert hat</b>Für neue Projekte ist das Format .byuf vorgesehen. Der Desktop speichert es noch nicht. Dateien, die du schon hast, behalten ihr eigenes Format. <a href="/docs/byuf/">Über .byuf lesen</a></p></div>
+<p class="quiet">Ein Testprojekt von etwa 48 MB auf einem Entwicklungsrechner, mit einer Forschungsversion von .byuf. Ein Ordner ist auch beim Lesen schneller, und sowohl ein Ordner als auch ein Archiv sind bei der Suche schneller. Keines von beiden war verschlüsselt.</p></div></details></div></div></section>
+<section id="now" class="chap" aria-labelledby="h-now">
+<div class="wrap">
+<header class="say">
+<h2 id="h-now">Laufende Arbeiten</h2></header>
+<div class="rows2">
+<details class="fold row2">
+<summary>[[i-assistent]]<span class="q"><small>KI auf deinem eigenen Gerät</small> <b>Noch keine nützliche Version</b></span><span class="lim">Ein kleiner Rechentest, noch kein echtes Modell</span>[[i-plus]]</summary>
+<div>
+<div class="trio">
+<p class="k dot"><b>Das Ziel</b>Sie liest nur, was du ausgewählt hast, hat keinen Netzwerkzugriff und wechselt nie stillschweigend zu einem Computer anderswo.</p>
+<p class="k is"><b>Was es gibt</b>Grundlagen und ein kleiner Rechentest in einer Testversion. Im System läuft noch kein echtes Modell.</p>
+<p class="k may"><b>Was fehlt</b>Eine nützliche Aufgabe im System und Nachweise, dass das Netzwerk geschlossen bleibt.</p></div></div></details>
+<details class="fold row2">
+<summary>[[sys-chip]]<span class="q"><small>Quanten­forschung</small> <b>Eine kleine Simulation</b></span><span class="lim">Kein Quanten­computer</span>[[i-plus]]</summary>
+<div>
+<div class="trio">
+<p class="k is"><b>Was es gibt</b>Eine Simulation in Software, die in einem Testcomputer einige bekannte Beispiele ausführt, innerhalb von Grenzen.</p>
+<p class="k may"><b>Grenze</b>Es ist kein Quantencomputer, und es macht nichts schneller. Verbindungen, die einem Quantencomputer standhalten, sind eine separate Aufgabe.</p></div></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Weiter</p><a class="go1" href="/docs/sources/">
+<h2 id="h-next">Zu den Quellen</h2><span>Prüfe, auf welche Version sich eine Aussage bezieht und was die Quelle belegt.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>Mehr dazu</h3>
+<ul>
+<li><a href="/docs/mission/">Warum es Baryon OS gibt</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Was jetzt erforscht wird und wann es zählt</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/verification/L02-ACCEPTANCE.md">Nachweise zur Quanten­simulation (auf Nieder­ländisch)</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/QUANTUM-RESEARCH.md">Was die Quanten­forschung umfasst</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Research-Tracks.md">Wegweiser durch die gesamte Forschung</a></li></ul></div></div></section>

@@ -1,17 +1,25 @@
-//! The sector ranges of the update store and the data volume, for the kernel
-//! (issue 1623, decision items 2 and 4).
+//! The boot disk for the kernel: the sector ranges of the update store and the data
+//! volume (issue 1623, decision items 2 and 4), its place and which disk it is
+//! (issue 1755).
 //!
-//! Only the firmware reads the partition table. This file compares what it
-//! offers for each partition: Block I/O, the Hard Drive node that ends the
-//! device path, and the EFI Partition Information Protocol (UEFI, chapters
-//! "Protocols - Device Path Protocol" and "Protocols - Media Access").
+//! Only the firmware reads the partitions. This file compares what it offers for
+//! each one: Block I/O, the Hard Drive node that ends the device path, and the EFI
+//! Partition Information Protocol (UEFI, chapters "Protocols - Device Path
+//! Protocol" and "Protocols - Media Access"). It reads the header of the table
+//! itself, for the GUID of the disk. That GUID is never printed.
 use super::{
-    aligned, check, serial,
-    signed::{connect_all, media},
+    aligned, check,
+    pci_root::{self, ROOT_BRIDGE_GUID},
+    serial,
+    signed::media,
     Failure, Firmware, Result,
 };
-use boot_protocol::disk::{pci_slot, Disk, Range, KERNEL_SLOT, MIN_STORE_SECTORS};
-use core::{mem::size_of, ptr, slice};
+use boot_protocol::{
+    boot_disk::{locate, BootDisk, Drive, Guid, Identity, Kind},
+    disk::{Range, KERNEL_SLOT, MIN_STORE_SECTORS},
+    gpt,
+};
+use core::{ffi::c_void, mem::size_of, ptr, slice};
 use r_efi::{
     efi,
     protocols::{block_io, device_path, partition_info},
@@ -58,32 +66,65 @@ const DATA_TYPE: efi::Guid = efi::Guid::from_fields(
 );
 /// Bytes of the longest device path that is followed.
 const MAX_PATH: usize = 1024;
+/// Firmware observations for the preview only. No handle or identifier crosses the handoff.
+#[derive(Default)]
+pub struct OtherStorage {
+    nvme: bool,
+    sata: bool,
+}
+
+impl OtherStorage {
+    fn observe(&mut self, nodes: &[u8], last: usize) {
+        // UEFI 2.11 section 10.3, SATA messaging device path. Keep this
+        // separate from locate: the kernel cannot open a SATA drive yet.
+        if matches!(&nodes[last..], [device_path::TYPE_MESSAGING, 18, 10, 0, _, _, _, _, _, _]) {
+            self.sata = true;
+        } else if matches!(locate(nodes), Some((_, Kind::Nvme { .. }))) {
+            self.nvme = true;
+        }
+    }
+
+    pub fn label(&self) -> Option<&'static [u8]> {
+        match (self.nvme, self.sata) {
+            (true, true) => Some(b"NVMe and SATA"),
+            (true, false) => Some(b"NVMe"),
+            (false, true) => Some(b"SATA"),
+            (false, false) => None,
+        }
+    }
+}
 
 /// The record for the kernel. `store` is the handle that the store was found
-/// on, `boot` the one that this loader was read from.
-pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle) -> Disk {
-    // A store outside a partition also needs an answer about the kernel's disk,
-    // which a firmware that starts quickly may not have connected.
-    let connected = match path(fw, store).and_then(hard_drive) {
-        Some(_) => Ok(()),
-        None => connect_all(fw),
-    };
+/// on, `boot` the one that this loader was read from, `scratch` one page of our own.
+/// The caller has offered every device to every driver, so that a copy of this disk is seen
+/// when the firmware can use it.
+pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) -> Result<(BootDisk, OtherStorage)> {
     // SAFETY: Live boot services at application level. Events at TPL_CALLBACK, where
     // firmware usually handles a device that comes or goes, wait until the data is
     // read. Events at TPL_NOTIFY and above still run.
     let level = unsafe { (fw.services().raise_tpl)(efi::TPL_CALLBACK) };
-    let disk = connected.and_then(|()| ranges(fw, store, boot));
+    let disk = ranges(fw, store, boot, scratch);
     // SAFETY: Restores the level that the call above returned.
     unsafe { (fw.services().restore_tpl)(level) };
-    disk.unwrap_or_else(|reason| {
+    if let Err(reason) = disk {
+        // Stop only after restoring the firmware priority and releasing the handles.
+        if matches!(reason, b"COPY" | b"OTHER_UNREAD") {
+            return Err(reason);
+        }
         serial::write(b"BOOT:DISK:REJECTED:");
         serial::write(reason);
         serial::write(b"\n");
-        Disk::Rejected
-    })
+        return Ok((BootDisk::Rejected, OtherStorage::default()));
+    }
+    disk
 }
 
-fn ranges(fw: &Firmware, store: efi::Handle, boot: efi::Handle) -> Result<Disk> {
+fn ranges(
+    fw: &Firmware,
+    store: efi::Handle,
+    boot: efi::Handle,
+    scratch: u64,
+) -> Result<(BootDisk, OtherStorage)> {
     let mut guid = block_io::PROTOCOL_GUID;
     let mut count = 0usize;
     let mut handles: *mut efi::Handle = ptr::null_mut();
@@ -108,6 +149,7 @@ fn ranges(fw: &Firmware, store: efi::Handle, boot: efi::Handle) -> Result<Disk> 
         unsafe { slice::from_raw_parts(handles, count) },
         store,
         boot,
+        scratch,
     );
     // SAFETY: Pool buffer came from LocateHandleBuffer; freed exactly once, after its last use.
     let _ = unsafe { (fw.services().free_pool)(handles.cast()) };
@@ -119,7 +161,8 @@ fn scan(
     handles: &[efi::Handle],
     store: efi::Handle,
     boot: efi::Handle,
-) -> Result<Disk> {
+    scratch: u64,
+) -> Result<(BootDisk, OtherStorage)> {
     let whole = path(fw, store).ok_or(b"DEVICE_PATH" as Failure)?;
     let Some((disk, node)) = hard_drive(whole) else {
         return if media(fw, store)?.logical_partition {
@@ -127,25 +170,25 @@ fn scan(
         } else if handles.iter().any(|&handle| {
             path(fw, handle)
                 .and_then(hard_drive)
-                .is_some_and(|(disk, _)| disk == whole.0 || pci_slot(disk) == Some(KERNEL_SLOT))
+                .is_some_and(|(disk, _)| disk == whole.0 || is_kernel_disk(disk))
         }) {
             // An old store on a disk that has a partition table since, or a kernel's disk
             // whose absolute sectors belong to its partitions.
             Err(b"PARTITIONED")
         } else {
-            Ok(Disk::Unavailable)
+            Ok((BootDisk::Unavailable, OtherStorage::default()))
         };
     };
     let (kind, store) = partition(fw, store, &node)?;
     if kind != STORE_TYPE && kind != MEDIUM_STORE_TYPE {
         return Err(b"STORE_TYPE");
     }
-    // The kernel drives one disk: the one that the system starts from.
+    // The boot and store partitions must have the same parent.
     let (_, boot_node) = path(fw, boot)
         .and_then(hard_drive)
         .filter(|(parent, _)| *parent == disk)
         .ok_or(b"BOOT_DISK" as Failure)?;
-    let slot = pci_slot(disk).ok_or(b"SLOT" as Failure)?;
+
     let mut data = None;
     for entry in partitions(fw, handles, disk) {
         let (kind, range) = entry?;
@@ -153,11 +196,11 @@ fn scan(
             return Err(b"DATA_COUNT");
         }
     }
-    let (other, record): (_, fn(Range, Range, u64, u8) -> Disk) = match (kind == STORE_TYPE, data) {
-        (true, Some(data)) => (data, Disk::new),
+    let other = match (kind == STORE_TYPE, data) {
+        (true, Some(data)) => data,
         // An installation medium has no data partition; it is told apart by its own type.
         (false, None) => match partition(fw, boot, &boot_node)? {
-            (FIRMWARE_TYPE, range) => (range, Disk::installer),
+            (FIRMWARE_TYPE, range) => range,
             _ => return Err(b"FIRMWARE_TYPE"),
         },
         _ => return Err(b"DATA_COUNT"),
@@ -169,14 +212,107 @@ fn scan(
             return Err(b"OVERLAP");
         }
     }
-    let whole = handles
+    let whole = *handles
         .iter()
         .find(|&&handle| path(fw, handle).is_some_and(|path| path.0 == disk))
         .ok_or(b"DISK" as Failure)?;
-    match record(store, other, sectors(fw, *whole, false)?, slot) {
-        Disk::Rejected => Err(b"RANGES"),
-        disk => Ok(disk),
+    if kind == STORE_TYPE && media(fw, whole)?.removable_media {
+        return Err(b"MEDIA");
     }
+    let sectors = sectors(&media(fw, whole)?, false)?;
+    let guid = match guid(fw, whole, scratch)? {
+        Some(guid) => guid,
+        None => return Err(b"TABLE"),
+    };
+    // A missing or invalid GPT cannot match. A failed read leaves identity unknown.
+    // A confirmed copy takes priority regardless of the firmware's enumeration order.
+    let mut unreadable = false;
+    let mut storage = OtherStorage::default();
+    for &handle in handles {
+        if handle == whole {
+            continue;
+        }
+        let route = path(fw, handle);
+        if route.is_some_and(|(nodes, _)| nodes == disk) {
+            continue;
+        }
+        let Ok(info) = media(fw, handle) else { continue };
+        if kind == MEDIUM_STORE_TYPE && info.media_present && !info.logical_partition {
+            if let Some((nodes, last)) = route {
+                storage.observe(nodes, last);
+            }
+        }
+        if self::sectors(&info, false) != Ok(sectors) {
+            continue;
+        }
+        match self::guid(fw, handle, scratch) {
+            Ok(Some(other)) if other == guid => return Err(b"COPY"),
+            Ok(_) | Err(b"TABLE") => {}
+            Err(_) => unreadable = true,
+        }
+    }
+    if unreadable {
+        return Err(b"OTHER_UNREAD");
+    }
+    let identity = Identity { sector_bytes: SECTOR as u32, sectors, guid };
+    let last_bus = root_buses(fw, whole);
+    let record = match locate(disk) {
+        Some((path, driver)) => {
+            let drive = Drive { path, kind: driver, identity };
+            if kind == STORE_TYPE {
+                BootDisk::new(store, other, drive, last_bus)
+            } else {
+                BootDisk::installer(store, other, drive, last_bus)
+            }
+        }
+        None if kind == MEDIUM_STORE_TYPE => BootDisk::firmware_medium(store, other, identity, last_bus),
+        None => return Err(b"SLOT"),
+    };
+    match record {
+        BootDisk::Rejected => Err(b"RANGES"),
+        disk => Ok((disk, storage)),
+    }
+}
+
+/// The virtio disk whose absolute sectors the kernel uses without a record.
+fn is_kernel_disk(disk: &[u8]) -> bool {
+    locate(disk).is_some_and(|(place, kind)| kind == Kind::Virtio && place.steps() == [KERNEL_SLOT])
+}
+
+/// The GUID in the partition table of a whole disk with the block size of the store. `None`:
+/// the disk was read and has no table.
+fn guid(fw: &Firmware, handle: efi::Handle, scratch: u64) -> Result<Option<Guid>> {
+    let media = media(fw, handle)?;
+    let sectors = sectors(&media, false)?;
+    let protocol = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)?;
+    // SAFETY: Live protocol of this handle; `sectors` checked that a block is one sector, and
+    // the scratch page is our own and larger than that.
+    let status = unsafe {
+        ((*protocol).read_blocks)(protocol, media.media_id, 1, SECTOR, scratch as *mut c_void)
+    };
+    check(status, b"TABLE_READ")?;
+    // SAFETY: The firmware wrote this one sector. Nothing changes it while it is borrowed.
+    let header = unsafe { slice::from_raw_parts(scratch as *const u8, SECTOR) };
+    gpt::disk_guid(header, sectors).map_err(|_| b"TABLE" as Failure)
+}
+
+/// The last bus of the first root bus. 0 without a clear answer of the firmware: then only a
+/// disk directly on that bus can be recorded.
+fn root_buses(fw: &Firmware, disk: efi::Handle) -> u8 {
+    /// The ACPI node of the root bus, which `locate` checked.
+    const ROOT_NODE: usize = 12;
+    let Ok(start) = fw.protocol::<device_path::Protocol>(disk, device_path::PROTOCOL_GUID) else {
+        return 0;
+    };
+    let mut protocol = ROOT_BRIDGE_GUID;
+    let (mut rest, mut handle) = (start, ptr::null_mut());
+    // SAFETY: Live boot services and device path; the outputs are valid locals.
+    let status =
+        unsafe { (fw.services().locate_device_path)(&mut protocol, &mut rest, &mut handle) };
+    if status != efi::Status::SUCCESS || rest as usize != start as usize + ROOT_NODE {
+        return 0;
+    }
+    pci_root::buses(fw, handle)
 }
 
 /// Type and range of every partition directly on the disk with this path.
@@ -294,19 +430,17 @@ fn partition(
         .and_then(|more| range.first.checked_add(more));
     if entry.starting_lba != range.first
         || Some(entry.ending_lba) != last
-        || sectors(fw, handle, true)? != range.count
+        || sectors(&media(fw, handle)?, true)? != range.count
     {
         return Err(b"PARTITION_RANGE");
     }
     Ok((entry.partition_type_guid, range))
 }
 
-/// The size of a partition or of a whole disk that is fixed and has the block
+/// The size of a partition or of a whole disk that has the block
 /// size of the store.
-fn sectors(fw: &Firmware, handle: efi::Handle, partition: bool) -> Result<u64> {
-    let media = media(fw, handle)?;
+fn sectors(media: &block_io::Media, partition: bool) -> Result<u64> {
     if !media.media_present
-        || media.removable_media
         || media.block_size != SECTOR as u32
         || media.logical_partition != partition
     {

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "498b7c0a0c486d90a85597f1290df6b0a5337ca3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-picture-budget",
+  "task": "Allow a reversible single-window resize within the existing pixel budget",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. At 1280 by 720 a native KVM session with five active apps maximized Calculator and restored the desktop without closing Files. Host tests exercised refused resizes, in-flight restoration and the on-screen keyboard. Hardware and broad visual acceptance remain open."
+}

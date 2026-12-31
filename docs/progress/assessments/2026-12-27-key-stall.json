@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "59cb14812315844cf414e0a61129d6bec026136f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/key-gate-stall-1853",
+  "task": "Locate stalled native key gate cycles in the retained failure line",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a disposable QEMU guest a deliberate wait at run 4, save stage 2 produced GATES_STUCK:RUN:4:SAVE:2 through the existing report with raw exit 35. With the injected wait removed, all 25 rounds, 20 opens and the stack erase check passed. The deadlines and oracle are unchanged. This test-profile diagnostic does not establish the cause of an earlier stall."
+}

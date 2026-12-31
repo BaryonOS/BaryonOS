@@ -120,6 +120,8 @@ fn search_finds_apps_material_settings_and_actions_without_network() {
         key(&mut s, k);
     }
     key(&mut s, PhysicalKey::Enter);
+    assert_eq!(s.page(), Page::Session);
+    key(&mut s, PhysicalKey::Enter);
     assert_eq!(s.page(), Page::Lock);
 }
 #[test]
@@ -260,7 +262,7 @@ fn unavailable_setup_only_opens_the_form_in_preview() {
             continue;
         }
         assert_eq!(shell.page(), Page::Users);
-        assert_eq!(shell.notice(), UI.setup_unavailable);
+        assert_eq!(shell.notice(), UI.setup_unavailable());
         assert_eq!(shell.focus(), 2);
         key(&mut shell, Enter);
         assert_eq!(shell.page(), Page::Users);
@@ -297,7 +299,7 @@ fn direct_setup_navigation_cannot_collect_input_without_an_adapter() {
         shell.open(page);
         key(&mut shell, PhysicalKey::A);
         assert_eq!(shell.page(), Page::Users, "{page:?}");
-        assert_eq!(shell.notice(), UI.setup_unavailable);
+        assert_eq!(shell.notice(), UI.setup_unavailable());
         assert_eq!(shell.held_secret_bytes(), 0);
         assert!(shell.auth_request().is_none());
     }

@@ -296,16 +296,24 @@ class WindowsQemuPackageTests(unittest.TestCase):
                 if window_session:
                     self.window_profile()
                 names = package.WINDOW_APP_NAMES if window_session else package.APP_NAMES
-                for name in names:
-                    source = (target / ("materiaal-" + packages[name])
-                              / "x86_64-unknown-none/release" / name)
-                    source.parent.mkdir(parents=True, exist_ok=True)
-                    source.write_bytes(("app:" + name).encode())
+                for app in {packages[name] for name in names}:
+                    script = self.root / "sdk/examples" / app / "linker.ld"
+                    script.parent.mkdir(parents=True, exist_ok=True)
+                    script.write_bytes(app.encode())
+
+                def build(command, label, *, extra_env):
+                    app = Path(command[2]).parent.name
+                    release = Path(extra_env["CARGO_TARGET_DIR"]) / "x86_64-unknown-none/release"
+                    release.mkdir(parents=True, exist_ok=True)
+                    for name in names:
+                        if packages[name] == app:
+                            (release / name).write_bytes(("app:" + name).encode())
+
                 with (patch.object(build_materiaal, "ROOT", self.root),
                       patch.object(build_materiaal, "BUILD", self.build),
                       patch.object(build_materiaal, "TARGET", target),
                       patch.object(run_fpu, "ROOT", self.root),
-                      patch.object(build_materiaal, "run_logged"),
+                      patch.object(build_materiaal, "run_logged", side_effect=build),
                       patch.object(build_materiaal, "inspect_user",
                                    side_effect=lambda path: {"name": path.stem})):
                     _, report = build_materiaal.build_users(window_session=window_session)

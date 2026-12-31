@@ -43,6 +43,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "baryon-os-ahci"
+version = "0.1.0"
+dependencies = [
+ "driver-core",
+]
+
+[[package]]
 name = "base16ct"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -107,7 +114,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "cpufeatures 0.3.1",
  "rand_core",
  "zeroize",
@@ -121,7 +128,7 @@ checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
 dependencies = [
  "aead",
  "chacha20 0.10.2",
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "poly1305",
  "zeroize",
 ]
@@ -139,9 +146,9 @@ dependencies = [
 
 [[package]]
 name = "cipher"
-version = "0.5.2"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
+checksum = "45b4c992923b8e9b6bbf40cbc26a6e531c07c128d8baf2ec9ff67fddbfaf88b5"
 dependencies = [
  "block-buffer 0.12.1",
  "crypto-common 0.2.2",
@@ -348,6 +355,7 @@ dependencies = [
  "base16ct",
  "crypto-bigint",
  "crypto-common 0.2.2",
+ "digest 0.11.3",
  "ff",
  "group",
  "hybrid-array",
@@ -501,6 +509,9 @@ dependencies = [
 [[package]]
 name = "kernel-core"
 version = "0.1.0"
+dependencies = [
+ "boot-protocol",
+]
 
 [[package]]
 name = "keyring-core"
@@ -509,7 +520,7 @@ dependencies = [
  "chacha20 0.10.2",
  "chacha20 0.9.1",
  "chacha20poly1305",
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "hex-literal",
  "hkdf 0.12.4",
  "hkdf 0.13.0",
@@ -621,6 +632,7 @@ dependencies = [
  "capability-core",
  "catalog-core",
  "driver-core",
+ "install-plan",
  "kernel-core",
  "nieuw-os-acpi-power",
  "nieuw-os-display-client",
@@ -649,6 +661,9 @@ version = "0.1.0"
 dependencies = [
  "boot-protocol",
  "elf-loader-core",
+ "install-plan",
+ "kernel-core",
+ "keyring-core",
  "nieuw-os-tpm-crb",
  "r-efi",
  "tpm-session",
@@ -656,12 +671,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "p256"
+name = "p384"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2c9239b2dbc807adbbe147e8cf72ea7450c3a0aabe62cb8e75ff4ec22e1f72a"
+checksum = "d17b851e6b3e378ab4ecb07fa2ed23f4d15f075735f8fec9fa1e7bdce5f8301f"
 dependencies = [
  "elliptic-curve",
+ "fiat-crypto",
  "primefield",
  "primeorder",
 ]
@@ -846,7 +862,7 @@ version = "0.1.0"
 dependencies = [
  "hmac 0.13.0",
  "nieuw-os-tpm-crb",
- "p256",
+ "p384",
  "sha2 0.11.3",
  "zeroize",
 ]

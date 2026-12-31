@@ -88,6 +88,7 @@ mod fault {
     }
 }
 
+use core::cell::UnsafeCell;
 use disk::{status, tick, NativeDisk, POLL_LIMIT};
 use nieuw_os_sdk_runtime::{
     native, peer::Peer, supports_ipc_wait, BlockDevice, Handle, Outgoing, ReceiveEndpoint,
@@ -95,8 +96,7 @@ use nieuw_os_sdk_runtime::{
 };
 use volume_core::{
     foreign,
-    service::{identify, Binding, Service},
-    table::Table,
+    service::{accept, identify, sender_of, Binding, Service},
     upload, wire, Disk, Status, DOCUMENT_APPS, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS,
     VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
 };
@@ -133,27 +133,54 @@ fn recover(
     head_checked: bool,
 ) -> Result<bool, Status> {
     if head_checked {
+        // The kernel supplies this count only for a confirmed data partition.
+        // Keep a foreign head refused without probing beyond the old scope.
+        let count = support::word(432);
+        if count != 0 && !service.refused() {
+            use volume_core::table::{select_v7, Selection};
+            let selection = select_v7(count, |sector| {
+                let mut header = [0; SECTOR];
+                disk.read(sector, &mut header)?;
+                Ok(header)
+            })?;
+            let scope = if selection == Selection::Legacy {
+                sectors
+            } else {
+                count
+            };
+            // Exchange the volume probe, not the separate device head grant.
+            // Shutdown closes the active handle from this same startup word.
+            let probe = BlockDevice::from_handle(handle(support::word(48)));
+            let selected = native::select_volume(probe, scope).map_err(status)?;
+            support::put(48, selected.handle().raw());
+            *disk = NativeDisk::new(selected).with_read_pair(
+                support::word(464) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64,
+            );
+            match selection {
+                Selection::Legacy => return service.mount_or_refuse(disk, sectors),
+                Selection::ExistingLarge => service.expect_volume(),
+                Selection::Large => {}
+            }
+            let id = u128::from(support::word(440)) | (u128::from(support::word(448)) << 64);
+            return service.mount_large(disk, count, id.to_le_bytes());
+        }
         service.mount_or_refuse(disk, sectors)
     } else {
         service.mount_scoped(disk, sectors).map(|()| false)
     }
 }
 
-// Out of line for the same reason: the empty table argument stays in this
-// short-lived frame instead of the serving frame.
-#[inline(never)]
-fn fresh(epoch: u64, read_only: bool) -> Service {
-    Service::new(epoch, Table::EMPTY, read_only)
-}
+struct State(UnsafeCell<Service>);
+// SAFETY: a single thread takes it once, in the entry that never returns.
+unsafe impl Sync for State {}
+static STATE: State = State(UnsafeCell::new(Service::EMPTY));
 
 /// #1209: what device sectors 0 to 3 hold, read through the separate
 /// read-only probe grant in word 216. Only `Blank` may be formatted; a failed
 /// read is `Unreadable`: the service must never format what it cannot see.
 #[inline(never)]
 fn device_head(probe: u64) -> foreign::Content {
-    let mut disk = NativeDisk {
-        device: BlockDevice::from_handle(handle(probe)),
-    };
+    let mut disk = NativeDisk::new(BlockDevice::from_handle(handle(probe)));
     let mut sectors = [[0; SECTOR]; 4];
     for (sector, buffer) in sectors.iter_mut().enumerate() {
         if disk.read(sector as u64, buffer).is_err() {
@@ -302,10 +329,11 @@ pub extern "C" fn _start() -> ! {
         startup_error(Status::Invalid);
     }
     let fault = fault::Arm::read();
-    let mut disk = NativeDisk { device };
-    // Recover in place: a returned `Service` would cost a second copy of it
-    // on the 64 KiB stack, under every request the process serves.
-    let mut service = fresh(epoch, read_only);
+    let mut disk = NativeDisk::new(device)
+        .with_read_pair(support::word(464) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64);
+    // SAFETY: the only access to this static; the entry runs once and never returns.
+    let service = unsafe { &mut *STATE.0.get() };
+    service.start(epoch, read_only);
     let probe = support::word(216);
     // No outcome yet: a mount that fails below must not leave stale memory.
     support::put(224, 0);
@@ -322,18 +350,29 @@ pub extern "C" fn _start() -> ! {
         // sole block handle while serving.
         let _ = native::close(handle(probe));
     }
-    // A third ingress means the v4 scope, a fourth the v5 scope: an unmarked
-    // volume must then be zero through the private pools and extensions too.
-    let sectors = match ingresses {
+    // A replacement may have lost a client. Keep the scope selected by
+    // the session manifest even when Settings is no longer connected.
+    let minimum = match ingresses {
         2 => VOLUME_SECTORS,
         3 => VOLUME_SECTORS_V4,
         _ => VOLUME_SECTORS_V5,
     };
+    let sectors = match (probe, support::word(456)) {
+        (0, _) | (_, 0) => minimum,
+        (_, size @ (VOLUME_SECTORS | VOLUME_SECTORS_V4 | VOLUME_SECTORS_V5)) if size >= minimum => {
+            size
+        }
+        _ => startup_error(Status::Invalid),
+    };
     // With a head check, data in a scope that was never ours is refused
     // like a foreign head instead of stopping the service as Corrupt.
     let mut failed = no_disk.then_some(Status::NoDevice);
+    // This service replaces one that had a volume here.
+    if support::word(240) == 1 {
+        service.expect_volume();
+    }
     let unclaimed = !no_disk
-        && recover(&mut service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
+        && recover(service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
             #[cfg(feature = "r5-portal")]
             startup_error(error);
             #[cfg(not(feature = "r5-portal"))]
@@ -352,11 +391,16 @@ pub extern "C" fn _start() -> ! {
     // unmarked scope is not), 2 serving normally. Bits 8..24: the head
     // classification (`foreign::Content::code`) when a probe grant exists.
     // Bits 24..40: the unclaimed scope's classification, 0 when not unclaimed.
+    // Bit 40: the scope holds a volume. Bit 41: damage may hide the last saved change.
     let outcome = match (probe, service.refused()) {
         _ if failed.is_some() => 0,
         (0, _) => 0,
         (_, true) => 1 | head.code() << 8 | scope << 24,
-        (_, false) => 2 | head.code() << 8,
+        (_, false) => {
+            2 | head.code() << 8
+                | u64::from(service.holds_volume()) << 40
+                | u64::from(service.change_lost()) << 41
+        }
     };
     // One operation per boot, with no lane reuse or second holder of SEND.
     // The service and its binding die together when this fixture terminates.
@@ -373,7 +417,6 @@ pub extern "C" fn _start() -> ! {
     #[cfg(not(feature = "r5-portal"))]
     let first = Binding::Full;
     support::put(224, outcome);
-    let service = &mut service;
     serve(
         service,
         &mut disk,
@@ -419,6 +462,39 @@ struct ServeContext {
     fault: fault::Arm,
 }
 
+/// Startup words with the reply endpoint and the number of the process in each place: the
+/// document apps, then Files. For a new process the kernel writes both, only while they are
+/// 0, before init sends STARTED.
+const PLACES: [[u64; 2]; DOCUMENT_APPS + 1] = [[400, 408], [416, 424], [88, 160]];
+
+/// Forget the process of `place` (END_GRANT), so that nothing it left in the queue counts,
+/// or take the new one (STARTED).
+fn replaced(
+    operation: u16,
+    place: usize,
+    (clients, apps): (&mut [u64; 4], &mut [u64; DOCUMENT_APPS]),
+    (files, app_replies): (&mut SendEndpoint, &mut [SendEndpoint; DOCUMENT_APPS]),
+) -> Result<(), Status> {
+    let [reply_word, sender_word] = PLACES[place];
+    let reply = app_replies.get_mut(place).unwrap_or(files);
+    if operation == wire::END_GRANT {
+        let sender = sender_of(place, clients, apps).ok_or(Status::Invalid)?;
+        // A repeated report finds 0: the words can belong to the next process already.
+        if core::mem::take(sender) != 0 {
+            let _ = native::close(reply.handle());
+            support::put(reply_word, 0);
+            support::put(sender_word, 0);
+        }
+        return Ok(());
+    }
+    let raw = Handle::from_raw(support::word(reply_word)).map_err(|_| Status::Access)?;
+    if !accept(place, support::word(sender_word), clients, apps) {
+        return Err(Status::Access);
+    }
+    *reply = SendEndpoint::from_handle(raw);
+    Ok(())
+}
+
 // The serving loop gets its own frame, separate from recovery's temporaries
 // in `_start`, so every request runs on the shallowest possible stack.
 #[inline(never)]
@@ -433,8 +509,8 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
         conditions,
         mut replies,
         mut clients,
-        app_replies,
-        app_pids,
+        mut app_replies,
+        mut app_pids,
         mut projects,
         mut fault,
     } = context;
@@ -485,20 +561,30 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             let token_bound = message.tag() == upload::TAG;
             let length = payload.len().min(wire::SIZE);
             body[..length].copy_from_slice(&payload[..length]);
+            // Only the kernel-named domain may close storage or report on a process: this
+            // ELF also serves profiles where the other ingress is an ordinary app.
+            let named = support::word(104) == domain as u64 + 1;
+            let report = matches!(
+                (domain, wire::header(&body).operation),
+                (1, wire::END_GRANT | wire::STARTED)
+            );
             let refused = if had_caps
+                || report && token_bound
                 || !matches!(message.tag(), wire::TAG | upload::TAG)
                 || payload.len() != wire::SIZE
             {
                 Some(Status::Invalid)
-            } else if matches!(
-                (domain, wire::header(&body).operation),
-                (_, wire::SHUTDOWN) | (1, wire::END_GRANT)
-            ) && support::word(104) != domain as u64 + 1
-            {
-                // Only the kernel-named domain may close storage or report an
-                // ended process: this ELF also serves profiles where the other
-                // ingress is an ordinary app.
+            } else if (report || wire::header(&body).operation == wire::SHUTDOWN) && !named {
                 Some(Status::Access)
+            } else if report {
+                // Also without a volume, so that a new process gets its answers.
+                wire::validate_request(&body, epoch, domain)
+                    .and_then(|h| {
+                        let senders = (&mut clients, &mut app_pids);
+                        let replies = (&mut replies[0], &mut app_replies);
+                        replaced(h.operation, h.aux as usize, senders, replies)
+                    })
+                    .err()
             } else {
                 failed
             };

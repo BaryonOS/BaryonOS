@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "da62b469fbdfd9acfd7f79a5f93ed8219b746eb0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/search-desktop-restore",
+  "task": "Show the desktop and restore windows from Search",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 92 focused shell and Settings host tests, Clippy and formatting passed. Earlier native checks covered desktop restoration at double scale. Integrated image acceptance remains open."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "7d276db4d6b47f29f562bf97ac1b4a98dd032155",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-components-confirmed-28",
+  "task": "Restrict queue component exclusions to reviewed variants with matching plans.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Selector simulation adds no native evidence."
+}

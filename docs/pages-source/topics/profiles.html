@@ -1,32 +1,29 @@
-<h2>What should first start look like?</h2>
+<h2>Using the keyboard one key at a time</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> In the test build, open Settings → Accessibility and turn on <strong>Keys one at a time</strong>. The setting is off by default.</p>
+<p>If holding two keys down is difficult, you can press Ctrl, release it and then press S. In the virtual test, this saved the document. People with motor impairments have yet to try it.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/progress/assessments/2026-12-24-sticky-keys.json">Keyboard test results <span aria-hidden="true">↗</span></a></p>
+
+<h2>Language and on-screen keyboard</h2>
+<ul>
+  <li id="interface-language"><strong>Interface language.</strong> Every build includes English and Dutch. Builds with the Settings service include all 24 official EU languages. You can change languages offline. Sheets uses the selected language for its controls. In Settings → Time and language, choose a language without restarting. Open windows that support the switch keep your text and cursor position. Text on rendered PDF pages and in command-line examples follows the language of the build. AI models translated and checked the interface text. A human review is still pending. Newly added texts can appear in English until they are translated. <a href="https://github.com/BaryonOS/BaryonOS/blob/9772bb191238d210080a6e0257e65c2d23a6a0b6/ui/locales/README.md#L3-L16">Which languages are included? <span aria-hidden="true">↗</span></a></li>
+  <li><strong>On-screen keyboard.</strong> A keyboard on the screen, operated with the pointer, types in the pages of the system and in applications. The user opens it; it does not open by itself in a text field.</li>
+</ul>
+
+<h2>Signing in on the installed test system</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> In a virtual machine, a test user created a local account and signed in with a password. After two cold starts without the installation drive, the saved changes were still there.</p>
+<p>Signing in does not encrypt your files. Anyone who can read the disk can read them. This test used a virtual security chip (TPM). If signing in fails because of the security chip, damaged sign-in data or a start that is not approved, the screen says so. The account build does not support a physical PC yet.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/progress/assessments/2026-12-28-installed-sign-in.json">Installation test results <span aria-hidden="true">↗</span></a><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/implementation/NATIVE-WINDOW-SESSION.md#L92-L109">Test conditions <span aria-hidden="true">↗</span></a><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/progress/assessments/2026-12-30-sign-in-refusals.json">Why a sign-in was refused <span aria-hidden="true">↗</span></a></p>
+
+<h2>What still needs testing</h2>
+<p>Keyboard tests do not tell us whether someone can complete setup independently with a screen reader. That still needs testing with people who use one. The setup and user roles below describe the design.</p>
+
+<h2>First start by design</h2>
 <p>The design calls for a recognisable local setup: language, keyboard, optional network, a local account, recovery material, optional PIN, storage choice and a short tour. A vendor account is not mandatory. An interrupted setup must not leave a half-created identity or keys.</p>
 
-<h2>How are local users separated?</h2>
+<h2>Separate local accounts</h2>
 <p>The intended model distinguishes administrator, standard and temporary guest roles. Each user needs a separate namespace and keys. An administrator may manage accounts and reclaim local space but must not gain a function that decrypts another user's content. Password and administrator secrets belong only in trusted system surfaces.</p>
-
-<h2>How does accessibility fit the design?</h2>
-<p>Accessibility is part of the product identity rather than a separate theme. Keyboard use, readable scaling, contrast, reduced motion, assistive technology and alternative input are baseline requirements. Additional visual, motion, typography and stimulus preferences should combine without turning off essential safety or information.</p>
-
-<h2>What is implemented?</h2>
-<p>Native session and UI components exist, but the complete first-start, authentication, multi-user key separation and native accessibility acceptance remain open. Browser prototypes can test interaction ideas; they do not demonstrate kernel enforcement or assistive behaviour in the native OS.</p>
-
-<h2>Which language and input functions are being tested?</h2>
-<p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> The development build contains these functions. They have been tested in part in a virtual machine and in part on a development computer.</p>
-<ul>
-  <li><strong>Interface language.</strong> Settings offers the 24 official languages of the European Union. The desktop and the open applications change without a restart. The translations were made and checked by AI models; no person has reviewed them.</li>
-  <li><strong>On-screen keyboard.</strong> A keyboard on the screen, operated with the pointer, types in the pages of the system and in applications. The user opens it; it does not open by itself in a text field.</li>
-  <li><strong>Keys one at a time.</strong> With this setting, a key such as Shift or Ctrl stays active for the next key, so that a combination does not have to be held down. The setting is off by default. It has not yet been tried by people with a motor impairment.</li>
-</ul>
-
-<h2>How far is sign-in?</h2>
-<p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> Baryon OS cannot sign a user in yet. Parts of the foundation exist and have been tested separately:</p>
-<ul>
-  <li><strong>Security chip.</strong> This code creates an account key and unlocks it through a security chip (TPM). A separate recovery key opens the same account key without the chip. Creating and unlocking the key has been tested in a test build in a virtual machine. The recovery key has been tested only on a development computer. All tests used a software version of the chip, not a physical one.</li>
-  <li><strong>Storage of sign-in records.</strong> This code replaces a set of records in one step. The records hold encrypted keys, not a readable secret. The code has been tested only on a development computer.</li>
-  <li><strong>Sign-in service.</strong> This service makes the first account with a password and a recovery key, and checks them at sign-in. It has been tested only on a development computer.</li>
-  <li><strong>Screens.</strong> The desktop code contains screens for the first account, the list of accounts and the password. The screens for the first account and the list of accounts have not yet run in a virtual machine, because no service answers them there.</li>
-</ul>
-<p>The normal system does not use the sign-in service yet. The connection between the parts and tests with physical chips remain open.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Profiles and users design <span aria-hidden="true">↗</span></a>

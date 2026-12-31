@@ -322,31 +322,32 @@ fn click(scene: &mut Scene, labels: &[&str]) {
 
 /// A tile that one window hides is drawn without what is below it. No window hides the whole
 /// screen, so a picture made in one piece draws everything.
+fn compare_tiles(scene: &Scene, backing: &[u32], what: &str) {
+    let (width, height) = (scene.width, scene.height);
+    let mut whole = vec![0; (width * height) as usize];
+    scene
+        .render_reference(Rect::new(0, 0, width, height), &mut whole, backing)
+        .unwrap();
+    for y in (0..height).step_by(8) {
+        for x in (0..width).step_by(32) {
+            let tile = Rect::new(x as i32, y as i32, 32.min(width - x), 8.min(height - y));
+            // A colour that no theme uses shows a pixel that nothing painted.
+            let mut pixels = vec![0x00ff_00ff; (tile.width * tile.height) as usize];
+            scene.render(tile, &mut pixels, backing).unwrap();
+            for (row, line) in pixels.chunks(tile.width as usize).enumerate() {
+                let at = ((y + row as u32) * width + x) as usize;
+                assert!(
+                    line == &whole[at..at + line.len()],
+                    "{what}: tile {x},{y} row {row}"
+                );
+            }
+        }
+    }
+}
 #[test]
 fn what_a_window_hides_changes_no_pixel() {
     let backing = backing();
-    let same = |scene: &Scene, what: &str| {
-        let (width, height) = (scene.width, scene.height);
-        let mut whole = vec![0; (width * height) as usize];
-        scene
-            .render_reference(Rect::new(0, 0, width, height), &mut whole, &backing)
-            .unwrap();
-        for y in (0..height).step_by(8) {
-            for x in (0..width).step_by(32) {
-                let tile = Rect::new(x as i32, y as i32, 32.min(width - x), 8.min(height - y));
-                // A colour that no theme uses shows a pixel that nothing painted.
-                let mut pixels = vec![0x00ff_00ff; (tile.width * tile.height) as usize];
-                scene.render(tile, &mut pixels, &backing).unwrap();
-                for (row, line) in pixels.chunks(tile.width as usize).enumerate() {
-                    let at = ((y + row as u32) * width + x) as usize;
-                    assert!(
-                        line == &whole[at..at + line.len()],
-                        "{what}: tile {x},{y} row {row}"
-                    );
-                }
-            }
-        }
-    };
+    let same = |scene: &Scene, what: &str| compare_tiles(scene, &backing, what);
     for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
         let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
         let mut damage = Damage::new(width, height).unwrap();
@@ -357,11 +358,11 @@ fn what_a_window_hides_changes_no_pixel() {
                 click(&mut scene, &[accessibility]);
                 // A small page has one button that goes to the next theme.
                 let next = if theme == Theme::Light {
-                    UI.light
+                    UI.light()
                 } else {
-                    UI.contrast
+                    UI.contrast()
                 };
-                click(&mut scene, &[next, UI.dark, UI.light]);
+                click(&mut scene, &[next, UI.dark(), UI.light()]);
                 scene.shell.open(Page::Desktop);
             }
             assert_eq!(scene.shell.settings().theme(), theme);
@@ -383,5 +384,22 @@ fn what_a_window_hides_changes_no_pixel() {
         same(&scene, "a stopped app over the other");
         scene.minimize(1, &mut damage).unwrap();
         same(&scene, "one window hidden");
+    }
+}
+
+#[test]
+fn overview_tiles_match_the_whole_desktop_including_card_edges() {
+    let backing = backing();
+    for (width, height, scale, count) in [(800, 500, 1, 5), (1920, 1080, 1, 5), (1920, 1080, 2, 2)]
+    {
+        let mut scene = Scene::with_apps(width, height, scale, &[1, 2, 3, 4, 5][..count]).unwrap();
+        let mut damage = Damage::new(width, height).unwrap();
+        scene.shell.open(Page::Desktop);
+        scene.show_windows(&mut damage);
+        assert!(scene.switcher_is_open());
+        let bounds = scene.switcher_bounds();
+        let inside = Rect::new(bounds.x + 1, bounds.y + 1, 32, 8);
+        assert!(scene.render(inside, &mut [0; 256], &backing[..1]).is_err());
+        compare_tiles(&scene, &backing, "open windows");
     }
 }

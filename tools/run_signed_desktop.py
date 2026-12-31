@@ -39,7 +39,7 @@ from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 import incident_log
 from run_graphics import ppm
-from run_hw_inventory import IOMMU
+from run import intel_iommu_args
 import run_product_boot as rpb
 import run_tpm
 import run_window_session_net as net
@@ -90,6 +90,8 @@ FAILURE_CASES = {
 # A machine without a usable ICH9 timer: its ports answer nothing, and an ACPI table describes another watchdog, so
 # a hang ends only when the kernel operates that one as the table says.
 TABLE_CASE = "failure-alone"
+# The whole screen after `stop_screen::stopped`. After a change of its text: look at screen.ppm first.
+STOP_TEXT = "02c3c9881b9fa7c3cbcf51a2fc93b9cb7f965505d352407c46510f4052b80976"
 TABLE_USED = [b"WATCHDOG:TABLE_FOUND", b"WATCHDOG:TABLE"]
 # The same table with a port of something else: the PM1 registers of the chipset, and the first port that OVMF gives
 # to a PCI function. The kernel refuses both and keeps the ICH9 timer.
@@ -174,6 +176,23 @@ class UsbKey(net.RelinkFault):
         self.actions.append(dict(key="ret", completed_s=round(time.monotonic() - self.started, 3)))
 
 
+class StopText(net.RelinkFault):
+    """The text of a machine that stays stopped, with the code of the failure."""
+
+    def __call__(self, serial, process):
+        if self.actions or b"SESSION:STOPPED:RESTART_LIMIT" not in serial:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        until, shown = min(self.deadline, time.monotonic() + 30), None
+        while shown != STOP_TEXT:  # The kernel reports the stop before it draws.
+            if time.monotonic() > until:
+                raise ValueError(f"another picture on the screen: {shown}")
+            time.sleep(1)
+            self.qmp.command("screendump", {"filename": "screen.ppm"})
+            shown = hashlib.sha256(ppm((self.run_dir / "screen.ppm").read_bytes())[2]).hexdigest()
+        self.actions.append(dict(text=shown))
+
+
 def split(serial: bytes) -> tuple[list[str], bytes]:
     """The loader's decision lines and the output of the system it started."""
     decision, found, rest = serial.partition(SIGNED)
@@ -229,18 +248,19 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
     return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 
-def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
-         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True,
-         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False) -> tuple[bytes, bytes]:
-    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
-    `disks` adds the test disks of run_install.py."""
+def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qemu: str, roms: tuple,
+            control: Path | None = None) -> list[str]:
+    """Make the run directory of one boot and return the QEMU command; `volume` names a new volume or is an image."""
     directory.mkdir()
     shutil.copytree(rpb.OUT / "esp-desktop", directory / "esp")
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     (directory / "store.img").write_bytes(state[0])
     (directory / "OVMF_VARS.fd").write_bytes(state[1])
-    volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
+    if isinstance(volume, bytes):
+        (directory / "volume.img").write_bytes(volume)
+    else:
+        volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
     # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
     esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
             "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if directory.name == "desktop-recovery"
@@ -260,6 +280,16 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                "-device", "virtio-blk-pci,drive=store,id=storeblk,addr=0x9"]
     if control is not None:
         command += net.tpm_args(control, directory)
+    return command
+
+
+def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
+         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True,
+         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False,
+         keyboard: bool = True) -> tuple[bytes, bytes]:
+    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
+    `disks` adds the test disks of run_install.py."""
+    command = machine(directory, state, volume, qemu, roms, control)
     if failure is not None:
         debug_exit = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
         del command[debug_exit - 1:debug_exit + 1]
@@ -267,13 +297,15 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
     if usb:
         # No PS/2 controller: a key can only come through USB, which needs an IOMMU.
         command[command.index("-machine") + 1] += ",i8042=off"
-        command += ["-device", IOMMU, "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
+        command += [*intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
+    if not keyboard:
+        command[command.index("-machine") + 1] += ",i8042=off"
     if directory.name in ("desktop-release", f"desktop-{TABLE_CASE}"):
         command += table_machine(directory)
     if failure in REFUSED_PORTS:
         (directory / "wdat.bin").write_bytes(watchdog_table(REFUSED_PORTS[failure]))
         command += TABLE_OPTION
-    if failure == "display" or usb:
+    if failure in ("display", TABLE_CASE) or usb:
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if disks is not None:
         command += disks.create(directory)
@@ -287,7 +319,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                               # a loader that halts ends QEMU itself.
                               lambda serial: runs and failure is None and net.FAILURE.search(split(serial)[1]),
                               hook=disks.watch if disks else DisplayFaults if failure == "display"
-                              else UsbKey if usb else None)
+                              else StopText if failure == TABLE_CASE else UsbKey if usb else None)
     report.update(loader=split(result["serial"])[0], raw_qemu_exit=result["returncode"],
                   duration_s=result["duration_s"])
     passed, error = check(result["serial"])
@@ -385,12 +417,31 @@ def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> 
         raise ValueError("the confirmed update is not final")
 
 
+def run_trial_without_input(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
+    """An update that turns the input off: this machine has no PS/2 controller and no USB. The services run, but
+    nobody could choose the old release (#1854). The TPM is slow, and the reset must still wait for it (#2372)."""
+    from run_window_sign_in import relay  # That module imports this one.
+    swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
+    tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    state = registered(state, tpm)  # Before the machine: one swtpm at a time uses this directory.
+    _, lines, trial, runs = TRIAL[0]  # As unhealthy as a volume that cannot be served.
+    slow = run_tpm.SlowExtend()
+    with run_tpm.backend(report, tpm) as backend, relay(backend, slow) as control:
+        boot(rpb.OUT / "desktop-trial-input", state, "empty", env, *machine, report, lines, trial, runs,
+             control, keyboard=False)
+    if not slow.spoiled:
+        raise ValueError("no slow extend")
+    report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
+    if report["tpm"]["confirm"].get("value") is not None:
+        raise ValueError("a trial without any input wrote CONFIRM")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
-    parser.add_argument("--case", action="append", choices=("release", "usb", "recovery", "trial", *FAILURE_CASES, "display"))
+    parser.add_argument("--case", action="append", choices=("release", "usb", "recovery", "trial", "trial-input", *FAILURE_CASES, "display"))
     args = parser.parse_args()
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
@@ -398,7 +449,7 @@ def main() -> int:
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
     try:
-        rpb.prepare(env)
+        rpb.prepare(env, seed_only=True)
         variables = rpb.seed(env, qemu, firmware()[1])
         build(SIGNED_DESKTOP_LOADER, FAILURE_FEATURE, "signed-failure")
         shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "d5.elf")
@@ -435,6 +486,7 @@ def main() -> int:
                  "usb": lambda report: run_case(report, "usb", (bytes(store), variables), *machine),
                  "recovery": lambda report: run_case(report, "recovery", (bytes(damaged), variables), *machine),
                  "trial": lambda report: run_trial(report, (bytes(update), variables), *machine),
+                 "trial-input": lambda report: run_trial_without_input(report, (bytes(update), variables), *machine),
                  "failure": lambda report: run_failure(report, "failure", (bytes(failing), variables), *machine),
                  "failure-alone": lambda report: run_failure(report, "failure-alone", (bytes(alone), variables),
                                                              *machine),

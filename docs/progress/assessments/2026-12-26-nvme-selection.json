@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "df1e39a5a51c5eb5f186942b33c4a105c3ca6f32",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/nvme-selection-1755",
+  "task": "Refuse ambiguous NVMe controller selection before the kernel probe writes (issue 1755)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The native QEMU probe refused two candidate controllers and both disposable images remained byte-identical. All twelve cases passed. The probe grants no process access and does not establish NVMe installation, physical disk support or DMA isolation."
+}

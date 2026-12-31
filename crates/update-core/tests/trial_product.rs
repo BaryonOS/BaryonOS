@@ -510,6 +510,67 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
     }
 }
 
+/// A disk that did not confirm its write cache (issue #2270): no new floor and no
+/// trial, and otherwise the same start. It never stops the computer while the release
+/// at the committed floor or a qualifying recovery image is there.
+fn check_unconfirmed(c: &Case, confirmed: &Plan, plan: &Plan) {
+    let ctx = || {
+        format!(
+            "store={:?} disk={:?} dev={:?} rec={:?} min={} confirmed={confirmed:?} plan={plan:?}",
+            c.store, c.disk, c.dev, c.recovery, c.min
+        )
+    };
+    let committed = c.store.uefi.max(c.store.floor_value());
+    let raises = |p: &Plan| {
+        p.writes
+            .iter()
+            .any(|w| matches!(*w, Write::UefiFloor(v) if v > committed))
+    };
+    let trial =
+        |p: &Plan| matches!(p.outcome, Outcome::Handover(h) if matches!(h.mode, Mode::Trial(_)));
+    let waits = |p: &Plan| {
+        p.markers.iter().any(|m| {
+            matches!(
+                m,
+                Marker::RecoveryNotInstalled(_) | Marker::RecoveryUnconfirmed(_)
+            )
+        })
+    };
+    assert!(!raises(plan) && !trial(plan), "{}", ctx());
+    // The repair of a committed floor never waits for the disk.
+    let heals = |p: &Plan| {
+        p.writes
+            .iter()
+            .any(|w| *w == Write::UefiFloor(committed) && c.store.uefi < committed)
+    };
+    assert!(!heals(confirmed) || heals(plan), "{}", ctx());
+    if waits(plan) {
+        assert_eq!(heals(plan), c.store.uefi < committed, "{}", ctx());
+    }
+    assert!(
+        !plan
+            .markers
+            .iter()
+            .any(|m| matches!(m, Marker::RecoveryNotInstalled(_))),
+        "an install after a refusal: {}",
+        ctx()
+    );
+    if !raises(confirmed) && !trial(confirmed) && !waits(confirmed) {
+        assert_eq!(plan, confirmed, "{}", ctx());
+        return;
+    }
+    assert!(waits(plan), "{}", ctx());
+    match plan.outcome {
+        Outcome::Handover(h) => assert!(h.version >= committed, "{}", ctx()),
+        Outcome::Halt(halt) => {
+            assert_eq!(halt, Halt::NoValidSlot, "{}", ctx());
+            let release = c.disk.iter().flatten().any(|s| s.0 == committed);
+            let image = select_recovery(&c.recovery, Some(committed), c.min);
+            assert!(!release && image.is_none(), "{}", ctx());
+        }
+    }
+}
+
 /// Class × floor state × slot validity × recovery availability, both hints,
 /// enrolled or not, two compiled-in minimums, and an extend failure.
 #[test]
@@ -543,8 +604,18 @@ fn exhaustive_product_classes() {
                                             enrolled,
                                             &c.recovery,
                                             min,
+                                            true,
                                         );
                                         check(&c, &plan);
+                                        let unconfirmed = product_step(
+                                            &obs,
+                                            HEALTH_LIST_1,
+                                            enrolled,
+                                            &c.recovery,
+                                            min,
+                                            false,
+                                        );
+                                        check_unconfirmed(&c, &plan, &unconfirmed);
                                         n += 1;
                                     }
                                 }
@@ -566,7 +637,7 @@ fn rejected_trial_above_the_floor_never_boots_without_a_verified_tpm() {
     let disk: Disk = [Some((1, 0)), Some((2, 0))];
     for dev in [Dev::Absent, Dev::Fault, Dev::PcrDirty] {
         let obs = observe(&store, &disk, 1, dev);
-        let plan = product_step(&obs, HEALTH_LIST_1, false, &[None, None], 1);
+        let plan = product_step(&obs, HEALTH_LIST_1, false, &[None, None], 1, true);
         let Outcome::Handover(h) = plan.outcome else {
             panic!("{plan:?}")
         };
@@ -603,6 +674,7 @@ fn tpm_fault_after_every_write_prefix_boots_at_or_above_floor() {
                             true,
                             &[None, None],
                             0,
+                            true,
                         );
                         assert!(p.writes.is_empty());
                         if let Outcome::Handover(h) = p.outcome {
@@ -639,9 +711,24 @@ fn product_marker_strings() {
             Marker::RecoveryNotInstalled(2),
             "BOOT:RECOVERY:NOT_INSTALLED:2",
         ),
+        (
+            Marker::RecoveryUnconfirmed(2),
+            "BOOT:RECOVERY:UNCONFIRMED:2",
+        ),
     ];
     for (m, s) in cases {
         assert_eq!(m.to_string(), s);
+    }
+    for (halt, marker) in [
+        (Halt::NoValidSlot, Marker::FailNoValidSlot),
+        (Halt::TpmExtend, Marker::FailTpmExtend),
+        (Halt::TpmIdentity, Marker::FailTpmIdentity),
+        (Halt::TpmUnenrolled, Marker::FailTpmUnenrolled),
+        (Halt::UefiFloorMissing, Marker::FailUefiFloorMissing),
+        (Halt::UefiFloorWrite, Marker::FailUefiFloorWrite),
+        (Halt::TpmAnchor, Marker::FailTpmAnchor),
+    ] {
+        assert_eq!(marker.to_string(), format!("BOOT:FAIL:{}", halt.reason()));
     }
 }
 
@@ -817,7 +904,7 @@ fn residual_is_reported(r: &Rec, to: u64) {
         };
         for store in stores {
             let obs = observe(&store, &disk, 0, dev);
-            let plan = product_step(&obs, HEALTH_LIST_1, true, &r.slots, MIN);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &r.slots, MIN, true);
             assert!(has(&plan, Marker::FailUefiFloorMissing), "{dev:?} {plan:?}");
             match plan.outcome {
                 Outcome::Handover(h) => {
@@ -927,7 +1014,7 @@ fn finalization_waits_for_a_qualifying_recovery_image() {
     let disk: Disk = [Some((1, 0)), Some((2, 0))];
     let obs = observe(&store, &disk, 0, Dev::Verified);
     let rec_old = [view(Some((1, 0))), None];
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_old, 1);
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_old, 1, true);
     assert!(plan.writes.is_empty(), "{plan:?}");
     assert!(has(&plan, Marker::RecoveryNotInstalled(2)), "{plan:?}");
     let Outcome::Handover(h) = plan.outcome else {
@@ -938,13 +1025,13 @@ fn finalization_waits_for_a_qualifying_recovery_image() {
         (0, 1, Mode::KnownGood, None)
     );
     let rec_new = [view(Some((1, 0))), view(Some((2, 0)))];
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_new, 1);
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_new, 1, true);
     assert_eq!(plan, step(&obs, HEALTH_LIST_1));
     assert!(plan.writes.iter().any(|w| *w == Write::UefiFloor(2)));
     // A trial start to v2 from IDLE waits the same way.
     let idle = Store::provisioned(1, 1);
     let obs = observe(&idle, &disk, 0, Dev::Verified);
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_old, 1);
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_old, 1, true);
     assert!(plan.writes.is_empty() && has(&plan, Marker::RecoveryNotInstalled(2)));
     assert!(
         matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::KnownGood && h.version == 1)
@@ -964,6 +1051,7 @@ fn fault_with_a_failed_extend_halts_without_a_write() {
         false,
         &[view(Some((1, 0))), None],
         1,
+        true,
     );
     assert!(matches!(plan.outcome, Outcome::Handover(h) if h.extend == Some(Phase::Closed)));
     plan.extend_failed();
@@ -992,7 +1080,7 @@ fn held_boots_heal_the_floor_and_fall_back_to_recovery() {
     let disk: Disk = [Some((3, 0)), Some((2, 0))];
     let obs = observe(&store, &disk, 0, Dev::Verified);
     for rec in [[view(Some((2, 0))), None], [None, None]] {
-        let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+        let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1, true);
         assert_eq!(
             plan.writes.iter().copied().collect::<Vec<_>>(),
             [Write::UefiFloor(3)],
@@ -1012,7 +1100,14 @@ fn held_boots_heal_the_floor_and_fall_back_to_recovery() {
         rel.writes.iter().any(|w| *w == Write::UefiFloor(4)),
         "{rel:?}"
     );
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((3, 0))), None], 1);
+    let plan = product_step(
+        &obs,
+        HEALTH_LIST_1,
+        true,
+        &[view(Some((3, 0))), None],
+        1,
+        true,
+    );
     let writes: Vec<Write> = plan.writes.iter().copied().collect();
     assert_eq!(writes, [Write::UefiFloor(3)], "{plan:?}");
     assert!(has(&plan, Marker::RecoveryNotInstalled(4)), "{plan:?}");
@@ -1023,7 +1118,14 @@ fn held_boots_heal_the_floor_and_fall_back_to_recovery() {
     let store = Store::provisioned(1, 1);
     let disk: Disk = [None, Some((2, 0))];
     let obs = observe(&store, &disk, 0, Dev::Verified);
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((1, 0))), None], 1);
+    let plan = product_step(
+        &obs,
+        HEALTH_LIST_1,
+        true,
+        &[view(Some((1, 0))), None],
+        1,
+        true,
+    );
     assert!(plan.writes.is_empty(), "{plan:?}");
     assert!(has(&plan, Marker::RecoveryNotInstalled(2)), "{plan:?}");
     let Outcome::Handover(h) = plan.outcome else {
@@ -1041,7 +1143,14 @@ fn held_boots_heal_the_floor_and_fall_back_to_recovery() {
         step(&obs, HEALTH_LIST_1).writes.iter().next(),
         Some(&Write::UefiFloor(3))
     );
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((3, 0))), None], 1);
+    let plan = product_step(
+        &obs,
+        HEALTH_LIST_1,
+        true,
+        &[view(Some((3, 0))), None],
+        1,
+        true,
+    );
     let writes: Vec<Write> = plan.writes.iter().copied().collect();
     assert_eq!(writes, [Write::UefiFloor(3)], "{plan:?}");
     assert!(has(&plan, Marker::RecoveryNotInstalled(4)), "{plan:?}");
@@ -1059,7 +1168,14 @@ fn a_verified_machine_without_a_release_starts_recovery() {
         step(&obs, HEALTH_LIST_1).outcome,
         Outcome::Halt(Halt::NoValidSlot)
     );
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((3, 0))), None], 1);
+    let plan = product_step(
+        &obs,
+        HEALTH_LIST_1,
+        true,
+        &[view(Some((3, 0))), None],
+        1,
+        true,
+    );
     assert!(plan.writes.is_empty(), "{plan:?}");
     let Outcome::Handover(h) = plan.outcome else {
         panic!("{plan:?}")
@@ -1070,7 +1186,7 @@ fn a_verified_machine_without_a_release_starts_recovery() {
     );
     // A recovery image below the floor does not qualify, and neither does none.
     for rec in [[view(Some((2, 0))), None], [None, None]] {
-        let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+        let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1, true);
         assert_eq!(plan.outcome, Outcome::Halt(Halt::NoValidSlot), "{plan:?}");
         assert!(has(&plan, Marker::RecoveryRequired), "{plan:?}");
         assert!(plan.writes.is_empty(), "{plan:?}");
@@ -1078,14 +1194,28 @@ fn a_verified_machine_without_a_release_starts_recovery() {
     // FLOOR 3, UEFI 2: the heal is kept, and the recovery image must meet FLOOR.
     let store = Store::provisioned(3, 2);
     let obs = observe(&store, &[None, None], 0, Dev::Verified);
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((3, 0))), None], 1);
+    let plan = product_step(
+        &obs,
+        HEALTH_LIST_1,
+        true,
+        &[view(Some((3, 0))), None],
+        1,
+        true,
+    );
     assert_eq!(
         plan.writes.iter().copied().collect::<Vec<_>>(),
         [Write::UefiFloor(3)],
         "{plan:?}"
     );
     assert!(matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery));
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((2, 0))), None], 1);
+    let plan = product_step(
+        &obs,
+        HEALTH_LIST_1,
+        true,
+        &[view(Some((2, 0))), None],
+        1,
+        true,
+    );
     assert_eq!(plan.outcome, Outcome::Halt(Halt::NoValidSlot), "{plan:?}");
 }
 
@@ -1098,7 +1228,7 @@ fn an_abandoned_trial_stays_rejected_after_a_recovery_start() {
         for other in [(3, 0), (4, 1)] {
             let mut store = Store::pending(2, 4, confirmed);
             let obs = observe(&store, &[None, Some(other)], 0, Dev::Verified);
-            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1, true);
             assert!(
                 matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery),
                 "{plan:?}"
@@ -1116,7 +1246,7 @@ fn an_abandoned_trial_stays_rejected_after_a_recovery_start() {
             // The trial image returns to its slot: it stays rejected (I4), with
             // or without a confirmation, and nothing is raised.
             let obs = observe(&store, &[None, Some((4, 0))], 0, Dev::Verified);
-            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1, true);
             assert!(
                 matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery),
                 "{plan:?}"
@@ -1139,7 +1269,7 @@ fn a_held_trial_start_abandons_nothing() {
             let obs = observe(&held, &[release, Some((5, 0))], 0, Dev::Verified);
             // On its own REL-05 would record the abandonment and start v5.
             assert!(has(&step(&obs, HEALTH_LIST_1), Marker::TrialAbandoned(4)));
-            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1, true);
             assert!(plan.writes.is_empty(), "{plan:?}");
             assert!(has(&plan, Marker::RecoveryNotInstalled(5)), "{plan:?}");
             assert!(!has(&plan, Marker::TrialAbandoned(4)), "{plan:?}");
@@ -1156,7 +1286,7 @@ fn a_held_trial_start_abandons_nothing() {
             // already made counts.
             let mut store = held.clone();
             let obs = observe(&store, &[release, Some((4, 0))], 0, Dev::Verified);
-            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1, true);
             for write in plan.writes.iter() {
                 store.apply(write);
             }
@@ -1179,7 +1309,7 @@ fn a_held_trial_start_abandons_nothing() {
             // not run, no confirmation counts for it, and the trial ends.
             let mut store = held.clone();
             let obs = observe(&store, &[release, Some((4, 1))], 0, Dev::Verified);
-            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1, true);
             for write in plan.writes.iter() {
                 store.apply(write);
             }

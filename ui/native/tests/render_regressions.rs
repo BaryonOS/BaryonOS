@@ -30,6 +30,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         status: Status::Ready,
         objects,
         workspace: &WORKSPACE,
+        kept: None,
         list_loaded: true,
         list_scroll: 0,
         contents: None,
@@ -135,20 +136,20 @@ fn image(frame: &Frame<'_>, width: u32, height: u32) -> Vec<u32> {
 
 #[test]
 fn library_search_scope_is_visible_and_accessible_at_both_scales() {
-    assert_eq!(ENGLISH.search_hint, "Search by name or content · Ctrl+F");
-    assert_eq!(DUTCH.search_hint, "Zoek op naam of inhoud · Ctrl+F");
-    assert_eq!(ENGLISH.search_files, "Search by name or content");
-    assert_eq!(DUTCH.search_files, "Zoek op naam of inhoud");
-    assert_eq!(ENGLISH.search_compact, "Name/content");
-    assert_eq!(DUTCH.search_compact, "Naam/inhoud");
+    assert_eq!(ENGLISH.search_hint(), "Search by name or content · Ctrl+F");
+    assert_eq!(DUTCH.search_hint(), "Zoek op naam of inhoud · Ctrl+F");
+    assert_eq!(ENGLISH.search_files(), "Search by name or content");
+    assert_eq!(DUTCH.search_files(), "Zoek op naam of inhoud");
+    assert_eq!(ENGLISH.search_compact(), "Name/content");
+    assert_eq!(DUTCH.search_compact(), "Naam/inhoud");
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
         .spawn(|| {
             for (width, height, scale, expected) in [
-                (1280, 720, Scale::Percent100, UI.search_files),
-                (1920, 1080, Scale::Percent200, UI.search_files),
-                (320, 300, Scale::Percent100, UI.search_compact),
-                (640, 600, Scale::Percent200, UI.search_compact),
+                (1280, 720, Scale::Percent100, UI.search_files()),
+                (1920, 1080, Scale::Percent200, UI.search_files()),
+                (320, 300, Scale::Percent100, UI.search_compact()),
+                (640, 600, Scale::Percent200, UI.search_compact()),
             ] {
                 let host = common::Host::new();
                 let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -177,7 +178,7 @@ fn library_search_scope_is_visible_and_accessible_at_both_scales() {
                     let mut nodes = [SemanticNode::EMPTY; 16];
                     let count = frame.semantics(&mut nodes).unwrap();
                     let search = nodes[..count].iter().find(|node| node.id == SemanticId::LibrarySearch).unwrap();
-                    assert_eq!(search.label, UI.search_hint);
+                    assert_eq!(search.label, UI.search_hint());
                     assert!(search.actions.set_value);
                     let placeholder = image(&frame, width, height);
                     // Enter the expected hint through the real controller. Its
@@ -782,9 +783,9 @@ fn wide_editor_keeps_one_line_inside_the_box_at_every_height() {
 
 /// Independent of the renderer's own counter: the break rules of
 /// `Paint::wrapped` for body text.
-fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {
-    let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
-    let measure = |s: &str| font.measure(s).div_ceil(scale.factor());
+fn wrapped_lines(label: &str, width: u32, scale: nieuw_os_graphics::scale::Scale) -> u32 {
+    let font = Font::new(Size::Body, Weight::Regular, scale.display() == 2);
+    let measure = |s: &str| font.measure(s).div_ceil(scale.display());
     let (mut rest, mut lines) = (label, 0);
     while !rest.is_empty() {
         let mut take = rest.len();
@@ -825,6 +826,7 @@ fn failures() -> impl Iterator<Item = Status> {
         StorageError::Service(V::Io),
         StorageError::Service(V::Access),
         StorageError::Service(V::Foreign),
+        StorageError::Service(V::Newer),
         StorageError::Service(V::NoDevice),
         StorageError::Service(V::Corrupt),
         StorageError::Service(V::RemountRefused),
@@ -853,7 +855,7 @@ const COMPACT: [(u32, u32, Scale); 4] = [
 /// outside its divider and text band compared with a one-line failure.
 fn assert_status_fits(state: View<'_>, x: u32, floor: u32) {
     let viewport = state.viewport;
-    let factor = viewport.scale().factor();
+    let factor = viewport.scale().display();
     let (width, height) = (viewport.width(), viewport.height());
     let base = Layout::for_screen(viewport, state.screen).status;
     let mut one_line = state;
@@ -1054,10 +1056,12 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::RestoreRefreshFailed { revision: 2 },
         Status::NeedsSave,
         Status::PreviewUnavailable,
+        Status::NoVersions,
         Status::SearchNamesOnly,
         Status::DamagedNotSearched,
         Status::Asking,
         Status::CollectionSavedAssignmentFailed,
+        Status::CopySavedAssignmentFailed,
         Status::InputLost,
         Status::ClipboardCopied,
         Status::ClipboardEmpty,
@@ -1141,7 +1145,7 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                     let small = Font::new(
                         Size::Small,
                         Weight::Regular,
-                        viewport.scale() == Scale::Percent200,
+                        viewport.scale().display() == 2,
                     );
                     assert_eq!(
                         (area.x, area.y, area.width, area.height),
@@ -1149,12 +1153,12 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                             24,
                             viewport.logical_height() - 40,
                             viewport.logical_width() - 48,
-                            small.height().div_ceil(viewport.scale().factor())
+                            small.height().div_ceil(viewport.scale().display())
                         ),
                         "{at}"
                     );
                     let fits = |label: &str| {
-                        small.measure(label).div_ceil(viewport.scale().factor())
+                        small.measure(label).div_ceil(viewport.scale().display())
                             <= viewport.logical_width() - 48
                     };
                     assert!(fits(text), "{at}: elided");
@@ -1190,6 +1194,7 @@ fn sr07_compact_copy_stays_distinct_and_fits_one_line() {
         compact(StorageError::Service(V::Io)),
         compact(StorageError::Service(V::Access)),
         compact(StorageError::Service(V::Foreign)),
+        compact(StorageError::Service(V::Newer)),
         compact(StorageError::Service(V::NoDevice)),
         compact(StorageError::Service(V::Corrupt)),
         compact(StorageError::Service(V::RemountRefused)),
@@ -1202,9 +1207,23 @@ fn sr07_compact_copy_stays_distinct_and_fits_one_line() {
     for status in every_status() {
         for scale in [Scale::Percent100, Scale::Percent200] {
             let label = compact_status_label(status);
-            assert_eq!(wrapped_lines(label, 272, scale), 1, "{status:?}: {label:?}");
+            assert_eq!(
+                wrapped_lines(label, 272, scale.into()),
+                1,
+                "{status:?}: {label:?}"
+            );
         }
     }
+}
+
+/// #1766: a disk that a newer version wrote is not called damaged, nor a general failure.
+#[test]
+fn a_disk_of_a_newer_version_is_named() {
+    let status = Status::Failed(UiError::Storage(StorageError::Service(
+        volume_core::Status::Newer,
+    )));
+    assert_eq!(status_label(status), UI.fs_volume_newer());
+    assert_eq!(compact_status_label(status), UI.fs_volume_newer_compact());
 }
 
 /// The save-progress bar is drawn inside the viewport and clear of the status
@@ -1243,7 +1262,7 @@ fn sr11_save_progress_bar_stays_inside_the_viewport() {
             };
             let at = format!("{width}x{height} {screen:?}");
             assert!(bar + 4 <= viewport.logical_height(), "{at}: bar off screen");
-            let text_lines = wrapped_lines(half.status_text(), area.width, *scale);
+            let text_lines = wrapped_lines(half.status_text(), area.width, (*scale).into());
             let text = area.y..area.y + text_lines * design::LINE_HEIGHT;
             assert!(!text.contains(&bar) && !text.contains(&(bar + 3)), "{at}");
             let factor = scale.factor();
@@ -1347,6 +1366,159 @@ fn files_navigation_and_details_share_the_scaled_list_bounds() {
                 }
             }
             assert!(changed);
+        }
+    }
+}
+
+#[test]
+fn the_details_show_the_size_whole_in_every_window_that_has_them() {
+    use nieuw_os_graphics::probe;
+    for (length, size) in [
+        (0, format!("0 {}", UI.fs_bytes())),
+        (1, format!("1 {}", UI.fs_byte())),
+        (999, format!("999 {}", UI.fs_bytes())),
+        (1000, "1 KB".into()),
+        (1499, "1 KB".into()),
+        (1500, "2 KB".into()),
+        (65_536, "66 KB".into()),
+    ] {
+        let mut entry = ListEntry::EMPTY;
+        entry.object = 3;
+        entry.revision = 9999;
+        entry.length = length;
+        entry.name[..4].copy_from_slice(b"Reis");
+        entry.name_length = 4;
+        let objects = [entry];
+        let expected = format!("{} 9999  ·  {size}", UI.editor_revision());
+        for (width, height, scale) in [
+            (721, 360, Scale::Percent100),
+            (880, 510, Scale::Percent100),
+            (1442, 720, Scale::Percent200),
+        ] {
+            let viewport = Viewport::new(width, height, scale, 1).unwrap();
+            let mut state = view(viewport, &objects);
+            state.list_loaded = true;
+            let frame = Frame::new(state);
+            let mut tile = [0; TILE_PIXELS];
+            let texts = probe::record(|| {
+                for rect in frame.tiles() {
+                    frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
+                }
+            });
+            assert!(
+                texts
+                    .iter()
+                    .any(|t| t.text.ends_with(&expected) && t.lost == 0),
+                "{expected} at {width}x{height}"
+            );
+        }
+    }
+}
+
+#[test]
+fn editor_counts_scalars_and_logical_lines_without_replacing_the_status() {
+    use nieuw_os_graphics::{Canvas, Rect};
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let factor = scale.factor();
+        let (w, h) = (640 * factor, 400 * factor);
+        let viewport = Viewport::new(w, h, scale, 1).unwrap();
+        let mut state = view(viewport, &[]);
+        state.screen = Screen::Editor;
+        state.focus = Focus::Document;
+        state.status = Status::Dirty;
+        state.draw_pointer = false;
+        for contents in ["ab\né☕x", "ab\ré☕x", "a\r\né☕x"] {
+            state.contents = Some(contents);
+            state.caret = "ab\né".len();
+            let labels = if cfg!(feature = "locale-nl") {
+                [
+                    "Regel 2 · Kolom 2 · Tekens 6",
+                    "Regel 2 · Kolom 2 · Geselecteerd 1 · Tekens 6",
+                    "Regel 2 · Kolom 2 · Geselecteerd 2 · Tekens 6",
+                ]
+            } else {
+                [
+                    "Line 2 · Column 2 · Characters 6",
+                    "Line 2 · Column 2 · Selected 1 · Characters 6",
+                    "Line 2 · Column 2 · Selected 2 · Characters 6",
+                ]
+            };
+            for (anchor, expected) in [state.caret, 3, state.contents.unwrap().len()]
+                .into_iter()
+                .zip(labels)
+            {
+                state.anchor = anchor;
+                let frame = Frame::for_files(state);
+                assert_eq!(frame.status_text(), status_label(Status::Dirty));
+                let pixels = image(&frame, w, h);
+                let strip = &pixels[((h - 19 * factor) * w) as usize..];
+                let mut reference = vec![strip[0]; strip.len()];
+                let mut canvas =
+                    Canvas::new(Rect::new(0, 0, w, 19 * factor), &mut reference).unwrap();
+                canvas.text(
+                    (24 * factor) as i32,
+                    0,
+                    expected,
+                    Font::new(Size::Small, Weight::Regular, factor == 2),
+                    ORBITAAL_DARK.muted,
+                );
+                assert!(strip == reference, "{contents:?} {expected} {factor}x");
+            }
+        }
+    }
+}
+
+#[test]
+fn editor_position_yields_to_messages_and_save_progress() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let factor = scale.factor();
+        for height in [240, 400] {
+            let (w, h) = (320 * factor, height * factor);
+            let viewport = Viewport::new(w, h, scale, 1).unwrap();
+            let mut state = view(viewport, &[]);
+            state.screen = Screen::Editor;
+            state.focus = Focus::Document;
+            state.contents = Some("ab\né☕x");
+            state.caret = "ab\né".len();
+            state.anchor = 0;
+            state.draw_pointer = false;
+            let width = 320 - 2 * design::PAD;
+            // A long text can have a short form of one line for this screen.
+            let multiline = every_status()
+                .find(|status| {
+                    state.status = *status;
+                    wrapped_lines(Frame::new(state).status_text(), width, scale.into()) > 1
+                })
+                .unwrap();
+            for status in [
+                multiline,
+                Status::Saving {
+                    completed: 1,
+                    total: 2,
+                },
+                Status::Dirty,
+            ] {
+                state.status = status;
+                for contrast in [false, true] {
+                    state.high_contrast = contrast;
+                    let original = Frame::new(state);
+                    let files = Frame::for_files(state);
+                    assert_eq!(files.status_area(), original.status_area());
+                    assert_eq!(files.status_text(), original.status_text());
+                    let before = image(&original, w, h);
+                    let after = image(&files, w, h);
+                    if height == 400 && status == Status::Dirty {
+                        let top = ((h - 19 * factor) * w) as usize;
+                        assert!(before[..top] == after[..top]);
+                        assert!(before[top..] != after[top..]);
+                    } else {
+                        assert!(
+                            before == after,
+                            "{status:?} {w}x{h} high contrast {contrast}"
+                        );
+                    }
+                }
+            }
         }
     }
 }

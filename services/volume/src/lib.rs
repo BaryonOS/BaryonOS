@@ -16,9 +16,11 @@ pub mod archive;
 pub mod client;
 pub mod foreign;
 pub mod notice;
+pub mod page;
 #[cfg(feature = "seal")]
 pub mod seal;
 pub mod service;
+pub mod store;
 pub mod table;
 pub mod upload;
 pub mod ustar;
@@ -71,6 +73,13 @@ pub const PER_DOMAIN: usize = 8;
 /// Document apps; each holds at most one grant on one document.
 pub const DOCUMENT_APPS: usize = 2;
 pub const OBJECTS: usize = DOMAINS * PER_DOMAIN;
+/// Personal places reserved for text that Files keeps for a person who has not saved it
+/// yet: that of document `n` is `KEPT.start + n`. An ordinary record of format 7, in no
+/// list or search, and never one of the person's documents.
+pub const KEPT: core::ops::Range<u64> = OBJECTS as u64..(OBJECTS + PER_DOMAIN) as u64;
+/// Places of init reserved for the key states of accounts: that of the account at place
+/// `n` is `KEY_STATES.start + n`. Only the first is in use (#1765).
+pub const KEY_STATES: core::ops::Range<u64> = PER_DOMAIN as u64..2 * PER_DOMAIN as u64;
 pub const MAX_CHUNKS: usize = 16;
 pub const MAX_LENGTH: usize = MAX_CHUNKS * CHUNK;
 /// Committed plus staged chunks of domain 0 or 1 (others: `quota`).
@@ -116,6 +125,9 @@ pub enum Status {
     /// other data that is not ours; every request is refused and nothing is
     /// written. Distinct from Access (no permission).
     Foreign = -29,
+    /// A newer release wrote the volume. It is not damaged: nothing is written, repaired
+    /// or made again.
+    Newer = -35,
 }
 
 impl Status {
@@ -139,6 +151,7 @@ impl Status {
             -24 => Self::Quarantined,
             -26 => Self::RemountRefused,
             -29 => Self::Foreign,
+            -35 => Self::Newer,
             _ => Self::Protocol,
         }
     }
@@ -148,6 +161,10 @@ impl Status {
 /// `sector` is relative to the granted scope. Success of `write` means only
 /// that the device completed it; durability requires a later `flush`.
 pub trait Disk {
+    /// Maximum bytes that one read request can complete together.
+    fn read_batch_max(&self) -> usize {
+        CHUNK
+    }
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status>;
     /// Read whole sectors from `first` on. A disk that can read more than one
     /// per request does so here.
@@ -163,11 +180,20 @@ pub trait Disk {
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status>;
     fn flush(&mut self) -> Result<(), Status>;
+    /// Before the first write of a table copy. On a disk that others can cause to reset, a flush
+    /// also fails for a reset from before this commit. That has to come out while the current
+    /// table still stands alone: after the write it would close the instance.
+    fn settle(&mut self) -> Result<(), Status> {
+        Ok(())
+    }
 }
 
 /// A borrowed disk is a disk, so owning adapters such as `DiskSource` also
 /// accept `&mut disk`.
 impl<D: Disk> Disk for &mut D {
+    fn read_batch_max(&self) -> usize {
+        (**self).read_batch_max()
+    }
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
         (**self).read(sector, buffer)
     }
@@ -179,6 +205,9 @@ impl<D: Disk> Disk for &mut D {
     }
     fn flush(&mut self) -> Result<(), Status> {
         (**self).flush()
+    }
+    fn settle(&mut self) -> Result<(), Status> {
+        (**self).settle()
     }
 }
 

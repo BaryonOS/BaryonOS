@@ -49,17 +49,19 @@ starts again with exclusively app bits. Rebind requires all three current
 service notifications in that phase. ACK7 and ACK8 apply exclusively in their own phase;
 old READY notifications cannot open the rebind gate.
 
-An ended network service is replaced through the same call with phase `a2=2`,
-without the group. The kernel holds the fixed service table and the limits for
+An ended network or storage service is replaced through the same call with phase
+`a2=2`, without the group. The kernel holds the fixed service table and the limits for
 services and group; see
 [ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md).
 
 An ended app starts again through the same call with phase `a2=4` and its old process
 handle. Init asks; the image and the rights stay those of the fixed table. The kernel
 refuses a living app, another caller and a call while the display is replaced, and it
-answers "again" until the old process is cleaned up. Calculator, Photos and Diagnostics
-can start again. Files and Sheets cannot yet: the volume service knows only the process
-of the first start, so the shell must not offer to open them again.
+answers "again" until the old process is cleaned up. Calculator, Photos, Diagnostics,
+Sheets and Files can start again. Sheets and Files get new links with the volume service
+first (section 5.3 of [VOLUME-ENDPOINT-BINDINGS.md](VOLUME-ENDPOINT-BINDINGS.md)). In an
+image with the project service Files does not start again yet: its links with that
+service are made only at the start of the machine.
 
 - **The right to the display.** Init holds exactly `SEND | TRANSFER` on the ingress of the
   compositor, and nothing of the kind on the source or the policy. The new app gets `SEND`
@@ -70,6 +72,10 @@ of the first start, so the shell must not offer to open them again.
   the two gates of an unlock (B01-KEYRING-LOCK.md, 7.1) that ends when Gate 2 opens again,
   and it also holds when the Key Service ended on its own. Without the gates nothing ends
   it before the next start of the machine.
+  Behind a sign-in (`native-sign-in`) the Key Service does not decide. The
+  kernel starts an app only when a session was opened in the present lock epoch and was not
+  locked or retired since, no LOCK waits, and the sign-in service has not ended. The check
+  and the start are one system call. Init also drops every waiting request at a lock.
 - **The kernel does not count the starts.** Init asks only after an action of the person,
   for one app at a time, and never by itself after a crash. The change that adds the caller
   (issue #1758) has to test that in init.
@@ -79,6 +85,28 @@ of the first start, so the shell must not offer to open them again.
 
 Init asks for this phase when a person opens an ended app again; `run_reopen_app.py` tests
 that whole path. `run_window_key_gates.py` tests the phase with the kernel in the place of init.
+`run_window_sign_in.py --case reopen` tests it before and after a new sign-in, and after the
+lock epoch changed behind an open desktop. Nobody can ask from the lock page, so the refusals
+before the first sign-in and during a waiting LOCK have host tests only (`keylock::signed_in`).
+
+**The profiles of the sign-in.** `native-sign-in` holds the parts that a product needs: the
+right to make the first account, the session calls, the links and the restart of the sign-in
+service, and its part in the health of an update. `native-window-session-product` is
+`native-window-session-net` with it. For the signed VM journey, pass `--account` to both
+the build and the run of `tools/run_installer_service.py`. This case installs the release
+with sign-in from a virtual USB drive. Its password sessions are TEST evidence on a disposable virtual TPM (ADR O2).
+The default power-cut run keeps the desktop without accounts.
+The installer itself runs from `native-window-session-net`. A kernel with the sign-in that
+starts as an installer stops before it makes any process. `test-window-session-sign-in` is the
+product profile with the orders of `run_window_sign_in.py`, the reports to it and the checks of
+the stacks. `tools/build.py` refuses any other kernel that holds the text of these orders.
+**Files are not encrypted behind the sign-in:** it opens no keys, so whoever has the disk can read
+them. **A real computer is not supported by this profile yet:** the conditions for a physical TPM
+in [TPM2-CRB.md](../contracts/TPM2-CRB.md) are open, among them encrypted and salted sessions, so
+secrets cross the TPM interface in clear. Until then a kernel with `native-sign-in` stops before it
+makes any process when the processor does not name a hypervisor, with
+`WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE` on the serial port (`--case physical`). The screen does not
+work yet at that moment, so it shows no reason. All evidence is from QEMU with a virtual TPM.
 
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;
@@ -105,10 +133,33 @@ than wide, or too narrow for two windows, that order is reversed. The row names 
 other window or says why nothing can happen: this window has a fixed size, there is
 no second window that can change its size, or there is no room for both. Windows on
 opposite halves or quarters share one line, however they got there. Dragging that
-line, or Alt+F8 with the arrows, sizes all of them at once. The line stays between
+line, or Alt+F8 with the arrows, sizes all of them at once. A double click on
+a shared edge centres its divider on the second release. Moving the pointer
+while holding the button instead drags the divider. Cancelling the gesture
+discards the pending click. For a single divider,
+Left or Up reduces the first share and Right or Down increases it. Each step is
+five percent of the available span rounded to the nearest pixel. Shift keeps
+fine adjustment. Home and End preview the two limits. Enter applies the change
+and Escape cancels it. The line stays between
 30 and 70 percent of the desktop, and no window gets smaller than its smallest size.
 It starts in the middle again when a window gets a place there and no other open
 window has one.
+
+The window menu offers **Swap places** when two running windows occupy
+opposite halves and both have finished resizing. The focus stays with the
+same application. The divider stays in place. Equal-sized windows exchange
+positions directly. Otherwise the larger window draws its smaller frame first,
+then the other window draws its larger frame. If the second request is refused,
+the compositor requests the original size of the first window again.
+The command uses the same hit area and label for the pointer and accessibility
+tree. The other menu actions keep their semantic identifiers.
+
+When at least two other visible windows can share the screen, **Choose a
+window…** lists each partner by name with side-by-side and stacked choices.
+Open the menu with Alt+Space or the title button. Use the arrow keys and
+Enter or select a row with the pointer. Escape returns to the parent menu.
+The compositor rechecks the available partners before acting. The quick
+pairing command remains available without opening the list.
 
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|
@@ -144,6 +195,26 @@ answers keeps its old size and picture, and its part of the store. An app that
 cannot open its surface after a change keeps its work, but it draws no more until
 the display is replaced.
 
+## Apps that wait for input
+
+An app without work does not ask for input at every clock tick (#2195). After an empty
+answer it sends WAIT (opcode 53) with the keyboard focus that it shows: 0, 1, or 2 when it
+shows none. Then it sleeps until one of these: a message of init, a message of the
+compositor, or one second. The second only limits what a lost message can cost.
+
+The compositor answers WAIT once, when input or another focus waits for the app, with an
+empty message under its own tag `0x4e49_4e50_5554_0002`. It carries no event and no right:
+the app asks for its input as before, and input that came before WAIT counts too. Every
+later request of the app, another window size and the end of the app end the wait. A wake
+message can arrive when the app is awake already, so the input client passes over it. Only
+a message of the compositor itself counts.
+
+When the display ends, init has the kernel close the channels of the app. The wait then returns
+an error, the next question shows the loss, and the app waits for its new channels.
+
+Diagnostics, Photos, Calculator, Spreadsheets and Files sleep this way. The last two also watch
+for another storage service, so they look at least once a second.
+
 ## Opening an app again
 
 A person can open an app again after it closed or stopped: in the menu, in Search, or
@@ -160,9 +231,7 @@ picture. Issue #1758 tracks the parts that are not built yet.
 
 Init keeps at most one request for an app, for at most 5 seconds, and starts one app at
 most three times in 60 seconds. It starts one app at a time, and none without a request:
-after a crash nothing starts by itself. The desktop does not offer Files and Sheets again
-until the volume service accepts their new process. Init ends the right of the old process on its document
-first. A request that waits ends when the session stops. An app that was opened again but
+after a crash nothing starts by itself. For Files and Sheets, init waits for the volume service to confirm that the old process has lost its access before requesting a replacement. A request that waits ends when the session stops. An app that was opened again but
 draws nothing does not hold up a sign-in. The kernel starts no app while the session is locked or locks. A replaced
 display gets no answer to a question of the old one.
 
@@ -178,14 +247,22 @@ or input number may be in use, and the process and the lower half of both epochs
 differ from the earlier ones. Epochs are compared for equality only. A record that fails
 a check counts as a start that did not work.
 
-`tools/run_reopen_app.py` closes and opens Calculator, Photos and Diagnostics in the
-product image, and opens Calculator again before and after a replaced display.
+`tools/run_reopen_app.py` closes and opens Calculator, Photos, Diagnostics, Sheets and Files twice
+in the product image. The recovery case opens Calculator before and after display replacement.
+`tools/run_window_sheets.py --reopen` checks the saved versions on disk after opening
+Sheets and Files again. The default case retains the two-table handover check.
 
 ## System messages
 
 The panel behind the header status (Alt+N) lists at most three messages, the newest
-first; older ones come into view when a newer one goes. Two things leave a message:
-the clipboard, and an app that stopped by itself. Tab and the arrows go over the
+first; older ones come into view when a newer one goes. Three things leave a message:
+the clipboard, an app that stopped by itself, and a volume that may miss the last
+saved change (#1862). The settings service asks the volume for that when it starts or gets
+another volume service, and passes it in byte 40 of its answers. The volume tells it at each
+start until a save replaces the damaged copy. The message is private too and names Files as its
+source. A dismissed one comes back only after a restart of the display. When the volume service
+is replaced during a session, the message waits for the next answer of the settings
+service. Tab and the arrows go over the
 messages and Close, Delete dismisses the message with the focus. The message of an
 app goes when its window closes or the app runs again, and it is private: while the session is locked
 the panel and the header know nothing of it. The messages are kept in memory by

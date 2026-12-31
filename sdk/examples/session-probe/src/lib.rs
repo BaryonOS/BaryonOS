@@ -61,14 +61,14 @@ pub const REOPENED_KEY: u64 = 2 << 32;
 pub const ABSENT_PID: u64 = 0xFFFF;
 
 /// `capability_core::Error` codes the fixture expects.
-pub const INVALID: i64 = -1;
-pub const NO_SYS: i64 = -2;
-pub const FAULT: i64 = -3;
-pub const BAD_HANDLE: i64 = -4;
-pub const ACCESS: i64 = -5;
-pub const TYPE: i64 = -6;
-pub const CLOSED: i64 = -9;
-pub const REVOKED: i64 = -10;
+pub const INVALID: i16 = -1;
+pub const NO_SYS: i16 = -2;
+pub const FAULT: i16 = -3;
+pub const BAD_HANDLE: i16 = -4;
+pub const ACCESS: i16 = -5;
+pub const TYPE: i16 = -6;
+pub const CLOSED: i16 = -9;
+pub const REVOKED: i16 = -10;
 
 /// The 40-byte record `[key, user_id, state, unlock_epoch, switch_epoch]`
 /// for user 7. Only one session is live at a time in this fixture, so

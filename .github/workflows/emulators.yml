@@ -55,6 +55,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/firmware
-          key: firmware-v1-${{ hashFiles('tools/ci/emulators/firmware.sha256') }}
+          key: firmware-v2-${{ hashFiles('tools/ci/emulators/firmware.sha256', 'tools/ci/emulators/libraries.sh') }}
+          restore-keys: firmware-v1-${{ hashFiles('tools/ci/emulators/firmware.sha256') }}
       - name: Fetch the pinned firmware packages
         run: tools/ci/fetch_firmware.sh "$RUNNER_TEMP/firmware"
+      - name: Keep the two pinned emulator libraries with the firmware
+        run: bash tools/ci/emulators/libraries.sh "$RUNNER_TEMP/firmware"

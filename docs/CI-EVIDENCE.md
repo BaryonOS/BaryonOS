@@ -32,9 +32,13 @@ The Rust Cobertura report in `ci.yml` explicitly uses `max-file-bytes: '4194304'
 2,349,735-byte report that exceeded the default. This allowance preserves the
 complete XML; it does not truncate the report or change coverage measurements.
 The Python Cobertura caller also requires its exact path and explicitly permits
-2 MiB. Run `45311246616` produced a 1,057,659-byte report; its tests passed, but
-the previous 1 MiB allowance correctly failed to preserve the required evidence.
-The caller repair retains the complete original XML and does not change coverage
+4 MiB. Run `45311246616` produced a 1,057,659-byte report; its tests passed, but
+the first allowance of 1 MiB correctly failed to preserve the required evidence.
+Run `52919773247` did the same at 2 MiB, when `main` stood at 2,096,778 bytes. The
+report grew by about 36 kB a day between 12 and 30 December 2026, so 4 MiB lasts
+about two months at that rate. Since then the step drops the indentation, a sixth of
+the file; every line and count stays.
+The caller retains the complete XML apart from that indentation and does not change coverage
 measurements or missing-evidence failure.
 
 The native window workflow preserves each phase's original `result.json` and
@@ -172,6 +176,46 @@ coverage report. That clean step is best effort: upstream reports a failed
 `cargo clean` as a warning, after which stale test binaries of a measured
 package could enter the report. The build-time gain has not yet been measured
 on a warm CI run.
+
+## Parallel Rust coverage
+
+The root coverage command uses [cargo-nextest 0.9.154](https://github.com/nextest-rs/nextest/releases/tag/cargo-nextest-0.9.154)
+(Nextest contributors, 14 December 2026, Apache-2.0 or MIT). The Linux
+x86-64 GNU archive has SHA-256
+`4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31`.
+The digest matches the upstream release asset. The binary reports commit
+`9849ad24192005e6bea8180681ceb80686fcd5ee`. CI checks the archive before
+extracting the executable and verifies its release. The weekly version check
+tracks the runner's own tags.
+
+Four isolated test processes share the compiled binaries. Separate LLVM
+profiles avoid contention on instrumented counters during storage fault
+tests. [The coverage integration](https://nexte.st/docs/integrations/test-coverage/)
+merges profiles after execution. Keep the explicit empty configuration,
+zero retries and failure on empty selection. Report ignored tests. The
+existing checked profile, package list, crash tests, doctest commands and
+native gates retain their own requirements. A test needing shared state
+must exercise that interaction within one case. Nextest does not run
+doctests. The previous instrumented invocation used Cargo's tests-only mode.
+
+On 28 December 2026 a Linux x86-64 host comparison on
+`a6dad834a118c94ee395508ea713c05b3255fec4` used Rust 1.100.0,
+cargo-llvm-cov 0.9.4, two build jobs, four test workers and separate
+target directories. Both invocations passed the same 1,754 tests and
+ignored the same nine cases by package, target and test name. The
+Cobertura reports contained the same 39,762 file and line pairs and
+the same 37,682 covered pairs. The elapsed times including compilation
+were 375.62 s and 181.75 s respectively. The processes overlapped on
+one host. This sample does not predict queue or hosted runner times.
+
+A disposable Cargo fixture configured a default filter to hide a failing
+test and enabled two retries. The control reported only the passing case.
+The explicit configuration ran both cases, preserved a third ignored
+case and failed with exit 100. An empty selection failed with exit 4.
+
+For regression checks compare the complete package, target and test names,
+ignored cases and covered source lines on identical inputs. Restore the
+previous runner by reverting this change through the protected queue.
 
 ## Validation and rollback
 

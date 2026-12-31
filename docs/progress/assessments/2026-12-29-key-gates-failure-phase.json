@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "cd9a21bb8eb8e0a698f2560ad35bacfd3bc75e01",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/keygates-stuck09-20261228",
+  "task": "Retain the fixed locked prerequisite in the first key-gates failure line",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The recurring RUN23 LOCKED report now retains a fixed WAIT prerequisite label in the first terminal failure line. Rights, step transitions, PATIENCE, cleanup, acceptance and failure precedence remain unchanged. The runner binds the verdict to a validated private staged ESP and manifest snapshot and rejects changed inputs. Fifteen Python host tests pass, including five Rust tests compiled from the actual source; the old formatter fails the retention regression. One combined-source native TCG build and original 180-second gate pass (43.552 s, live settle completed), with manifest, staged kernel/loader and raw serial hashes independently rechecked. This run does not reproduce or repair the recurring stall. The earlier failed hosted report lacks the internal UART timeline and exact key-gates ELF binding. Hosted CI and hardware on this source are NOT RUN. Diagnostic retention and artifact identity are the delivered result; cause attribution and any underlying correction remain open. Review corrections resolve rustup through PATH while retaining the explicit 1.100.0 toolchain. Each waiting return now records its actual fixed phase, including entropy and key reset; the longest message is 66 of 160 bytes. Fifteen actual-source keylock tests and four evidence tests pass. The evidence test checks exact ValueError reasons, actual target corruption and no VM launch for nine artifact/damage combinations. No native repetition is claimed for these diagnostic/test corrections; the prior cd9 source binding is retained."
+}

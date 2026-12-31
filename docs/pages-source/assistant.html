@@ -1,0 +1,34 @@
+<section id="assistant" class="chap" aria-labelledby="assistant-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">${assistant.label}</p>
+<h2 id="assistant-title">${assistant.title}</h2>
+</header>
+<div class="assistant-panel">
+<p>${assistant.link}</p>
+<article id="assistant-friend" tabindex="-1" aria-labelledby="assistant-friend-title">
+<h3 id="assistant-friend-title">${assistant.friend}</h3>
+<blockquote>${assistant.friendMessage}</blockquote>
+<p>${assistant.friendContext}</p>
+<div class="assistant-check">
+<h4>${assistant.private}</h4>
+<p>${assistant.free}</p>
+</div>
+<p data-preview><b>${assistant.draft}</b> · ${assistant.friendEarly}</p>
+</article>
+<article id="assistant-work" tabindex="-1" aria-labelledby="assistant-work-title">
+<h3 id="assistant-work-title">${assistant.work}</h3>
+<blockquote>${assistant.mail}</blockquote>
+<p>${assistant.workContext}</p>
+<div class="assistant-check">
+<h4>${assistant.office}</h4>
+<p><strong>${assistant.busyBlock}</strong></p>
+<p>${assistant.separation}</p>
+</div>
+<p data-preview><b>${assistant.draft}</b> · ${assistant.mailEarly}</p>
+</article>
+<h3>${assistant.noAccess}</h3>
+<p>${assistant.missingHint}</p>
+</div>
+</div>
+</section>

@@ -324,6 +324,9 @@ const FAULTED: u64 = 3;
 /// Refusal stages: administrator word 40 once its request is out (10, 11)
 /// or its `Denied` reply checked (12). It then waits to be reaped.
 const REFUSED: u64 = 4;
+/// NAS word that names the error behind a failed startup step: its position in
+/// the NAS core `Error`, counted from 1. Printed on failure, never judged.
+const ERROR_DETAIL: u64 = 248;
 const WORDS: [u64; 8] = [40, 240, 400, 408, 416, 424, 448, 192];
 
 /// Exact boot-1 token replay (#110): private test handoff, never a product
@@ -473,6 +476,13 @@ fn put(s: &State, slot: usize, offset: u64, value: u64) {
 }
 fn word(s: &State, slot: usize, offset: u64) -> u64 {
     read_word(s.processes[slot].physical(DATA + offset))
+}
+fn print_failed_step(s: &State, slot: usize) {
+    print_number(b"NAS:ERROR:SLOT:", slot as u64);
+    print_number(b"NAS:ERROR:STEP:", word(s, slot, 240));
+    if slot == NAS {
+        print_number(b"NAS:ERROR:DETAIL:", word(s, slot, ERROR_DETAIL));
+    }
 }
 pub(super) fn image_elf(_: u32) -> Option<&'static [u8]> {
     None
@@ -1022,16 +1032,14 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
             || words[1] != 0
             || word(s, VOLUME, VOLUME_ATTEMPTS) != 1
         {
-            print_number(b"NAS:ERROR:SLOT:", slot as u64);
-            print_number(b"NAS:ERROR:STEP:", words[1]);
+            print_failed_step(s, slot);
             fail(b"VOLUME_FAULT_RESULT");
         }
         serial::write(b"NAS:VOLUME_FAULT:PASS\n");
     } else if CRASH && slot == NAS {
         // Only the exact fixture crash point counts; any other NAS exit fails.
         if s.last_event.code != INTERRUPTED_EXIT || words[0] != INTERRUPTED || words[1] != 0 {
-            print_number(b"NAS:ERROR:SLOT:", slot as u64);
-            print_number(b"NAS:ERROR:STEP:", words[1]);
+            print_failed_step(s, slot);
             fail(b"INTERRUPT_RESULT");
         }
         serial::write(if REVOKE_INTERRUPT {
@@ -1040,8 +1048,7 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
             b"NAS:PURGE_INTERRUPTED:PASS\n"
         });
     } else if s.last_event.code != 0 || words[0] != 1 {
-        print_number(b"NAS:ERROR:SLOT:", slot as u64);
-        print_number(b"NAS:ERROR:STEP:", words[1]);
+        print_failed_step(s, slot);
         fail(b"ROLE_RESULT");
     }
     require(evidence().roles[slot].is_none(), b"DUPLICATE_EXIT");

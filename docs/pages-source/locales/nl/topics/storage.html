@@ -1,18 +1,36 @@
-<!-- source: 97da2b85 status: ai-verified -->
-<h2>Waar hoort alledaags werk te staan?</h2>
-<p>Het is de bedoeling dat kerntaken op lokale opslag werken. Het is de bedoeling dat één opslagdienst op het apparaat documenten, verzamelingen, hun eigenschappen en eerdere versies voor alle apps bewaart, zodat ze niet van één app afhangen. Voor bevestigde wijzigingen is expliciet gedrag voor duurzaamheid en herstel nodig; een onzekere schrijfbewerking mag niet als veilig opgeslagen worden gemeld.</p>
-
-<h2>Hoe kan een persoonlijke of gedeelde NAS worden gebruikt?</h2>
-<p>Met het ontwerp kan een gebruiker expliciet een persoonlijke NAS koppelen of capaciteit van familie of vrienden krijgen; geauthenticeerd koppelen tussen apparaten is nog niet beschikbaar. De client is ontworpen om inhoud, namen en gevoelige metadata vóór de overdracht te versleutelen. De NAS-beheerder kan quota instellen, toegang intrekken en gehoste kopieën verwijderen, maar hoort geen inhoudssleutels te krijgen en geen toestemming om de lokale kopieën van de gebruiker te wissen.</p>
-
-<h2>Kan een externe opslagprovider worden gekozen?</h2>
-<p>Het ontwerp staat dit toe, als optionele, ondoorzichtige opslaglaag; er bestaat nog geen integratie met een provider. De provider zou versleutelde objecten ontvangen en de noodzakelijke opslag- en verbindingsmetadata, zoals accountgebruik, objectgroottes, tijdstippen en IP-adres, maar geen inhoudssleutels van Baryon OS en geen automatische toegang tot andere gegevens. De provider is geen stille terugvaloptie en geen bron van key escrow (sleutelbewaring door een derde). Beschikbaarheid, terugdraaien (rollback) en het lekken van metadata blijven deel van het dreigingsmodel.</p>
-
-<h2>Hoe hoort synchronisatie zich te gedragen?</h2>
-<p>Eerder geautoriseerde apparaten horen binnen het gekozen bereik verder te gaan, waar passend de voorkeur te geven aan een beschikbare lokale route en offline werk te behouden. Gelijktijdige wijzigingen, onderbroken overdrachten, uitgeputte quota, intrekking en identiteitswijzigingen vereisen expliciete uitkomsten voor conflicten of herstel. Native integratie van meerdere apparaten staat nog open.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Ontwerp voor NAS en internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Versleutelde objectopslag <span aria-hidden="true">↗</span></a>
-  <a href="/docs/privacy/">Privacy en controle over gegevens <span aria-hidden="true">→</span></a>
-</div>
+<!-- source: 22e4937a status: ai-verified -->
+<header class="wrap app-intro" id="part-1">
+<h1 id="h1">Waar je bestanden staan</h1>
+<p class="lead">Je bestanden staan op de schijf van je eigen computer. Je kunt ze zonder internet openen en bewerken.</p>
+<p class="label is">Werkt deels in een virtuele computer</p>
+<dl class="home-facts"><div><dt>Eén opslagdienst</dt><dd>Alle apps slaan op via dezelfde dienst. Die bewaart het bestand, de eigenschappen en eerdere versies.</dd></div><div><dt>Eerdere versies</dt><dd>Bestanden bewaart maximaal twee eerdere versies van een document. Je kunt ze met de huidige vergelijken en er een terugzetten.</dd></div><div><dt>Recent verwijderd</dt><dd>Een verwijderd document gaat naar Recent verwijderd. Je kunt het terugzetten totdat je die lijst leegt.</dd></div><div><dt>Opslaan</dt><dd>Je slaat zelf op. De app meldt pas dat iets is opgeslagen als de schijf dat heeft bevestigd.</dd></div><div><dt>Stroomuitval tijdens opslaan</dt><dd>Je houdt óf de volledige oude versie, óf de volledige nieuwe.</dd></div><div><dt>Niet-opgeslagen tekst</dt><dd>Bestanden maakt tijdens het typen ongeveer eens per tien seconden een kopie van niet-opgeslagen tekst. Na stroomuitval of een crash kies je of je die tekst herstelt of weggooit. Meestal raak je hooguit ongeveer tien seconden typewerk kwijt.</dd></div><div><dt>Beperkingen</dt><dd>Dit werkt voor gewone tekstdocumenten, niet voor rekenbladen of beveiligde projecten. Als de schijf te weinig ruimte heeft of niet beschreven kan worden, kun je meer tekst kwijtraken. De kopie is niet versleuteld. Stroomuitval is getest in een virtuele machine, niet op een fysieke schijf.</dd></div></dl>
+</header>
+<section id="part-2" class="chap" aria-labelledby="h-part-2">
+<div class="wrap"><div class="say">
+<h2 id="h-part-2">Een kopie op een tweede apparaat</h2>
+<p class="label plan">Ontworpen. Apparaten koppelen kan nog niet</p>
+<p>Je computer versleutelt de kopie voordat die naar een opslagapparaat gaat, vaak een NAS genoemd. Dat apparaat kan bij je thuis staan of bij familie of vrienden.</p>
+<p>Wie het beheert, kan de ruimte beperken, de toegang beëindigen en de kopie verwijderen. Diegene krijgt geen sleutels en kan de bestanden op je eigen apparaat niet wissen.</p>
+<p>Daarnaast heb je nog steeds een onafhankelijke back-up nodig. Controleer of je die kunt terugzetten.</p>
+</div></div></section>
+<section id="part-3" class="chap" aria-labelledby="h-part-3">
+<div class="wrap"><div class="say">
+<h2 id="h-part-3">Een kopie bij een aanbieder die jij kiest</h2>
+<p class="label plan">Ontworpen. Er is nog geen aanbieder aangesloten</p>
+<p>De aanbieder ziet de bestandsgrootte, het tijdstip van verzending en je IP-adres. De sleutel blijft op je computer.</p>
+<p>Raak je al je sleutels kwijt, dan kan niemand de kopie nog lezen, ook het team van Baryon OS niet.</p>
+<p>Mislukt een kopie, dan meldt het systeem dat. Het stapt nooit uit zichzelf over op een andere aanbieder.</p>
+</div></div></section>
+<section id="part-4" class="chap" aria-labelledby="h-part-4">
+<div class="wrap"><div class="say">
+<h2 id="h-part-4">Een bestand dat op twee apparaten is gewijzigd</h2>
+<p class="label plan">Gepland</p>
+<p>Beide versies blijven bewaard en jij kiest met welke je verdergaat. Wordt het verzenden onderbroken of is de ruimte vol, dan meldt je apparaat dat en probeert het later opnieuw.</p>
+<p>Lees de ontwerpen: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS en internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">versleutelde objectopslag</a>.</p>
+</div></div></section>
+<section id="next" class="chap" aria-labelledby="h-next">
+<div class="wrap"><div class="say">
+<h2 id="h-next">Wie je bestanden kan zien</h2>
+<p>Wat een app, een opslagaanbieder en deze website kunnen zien.</p>
+<p><a class="go1" href="/docs/privacy/">Wie je bestanden kan zien [[i-fwd]]</a></p>
+</div></div></section>

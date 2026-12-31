@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "ddaa52952ba8add47ad72044e1ea714383194e43",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/find-native-notifications",
+  "task": "Open the window overview through Search and restore the previous windows from the desktop",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In QEMU at 200% text size on source 0adbfc5d85de, English and Dutch queries matched the Super+Tab work area with windows shown and hidden. Escape returned to the previous view, Super+D restored the windows and the disk remained unchanged. Host checks covered pointer cancellation, closed windows and explicit selection ending the restore action. Installed-image and human acceptance remain open."
+}

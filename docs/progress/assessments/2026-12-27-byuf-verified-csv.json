@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "a57ca207b4b934cec7f377e501a36f3850913a8a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-byuf-aggregate",
+  "task": "Preserve prior BYUF measurements when the final check fails and summarise complete host series",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic failure reproduced before fix. Six retained host CSVs replayed with byte and timing summaries matching independently. No native device or website performance acceptance."
+}

@@ -7,7 +7,7 @@ mod reply;
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub use nieuw_os_catalog_client::NativeTransport;
 pub use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
-use nieuw_os_input_core::wire::{Operation, Request, TAG};
+use nieuw_os_input_core::wire::{Look, Operation, Request, ANY_FOCUS, TAG};
 pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
@@ -33,8 +33,7 @@ pub struct Offer {
     sequence: u64,
     generation: u64,
     event: Event,
-    light: bool,
-    language: [u8; 2],
+    look: Look,
 }
 impl Offer {
     pub const fn epoch(self) -> u64 {
@@ -48,14 +47,21 @@ impl Offer {
     }
     /// Only meaningful for an acknowledged WindowSession appearance.
     pub const fn light(self) -> bool {
-        self.light
+        self.look.light
     }
     /// The language the system shows, as an ISO 639-1 code. As with `light`,
     /// only an acknowledged WindowSession appearance carries it.
     pub fn language(&self) -> Option<&str> {
-        core::str::from_utf8(&self.language)
+        core::str::from_utf8(&self.look.language)
             .ok()
-            .filter(|_| self.language != [0; 2])
+            .filter(|_| self.look.language != [0; 2])
+    }
+    /// The chosen text size in percent after acknowledging the appearance.
+    pub const fn text_percent(self) -> u16 {
+        self.look.text_percent
+    }
+    pub const fn reduced_motion(self) -> bool {
+        self.look.reduced_motion
     }
     pub const fn event(self) -> Event {
         self.event
@@ -105,7 +111,7 @@ pub enum Error {
 }
 
 enum Reply {
-    Empty,
+    Empty(Option<bool>),
     Event(Offer),
     Acknowledged,
     Failure(ServiceError),
@@ -211,6 +217,9 @@ impl<T: Transport> Session<T> {
     pub fn cancel(&mut self) -> Result<(), RuntimeError> {
         self.close()
     }
+    /// One copy, not one per caller.
+    #[cold]
+    #[inline(never)]
     fn interrupted(
         &mut self,
         delivery: Delivery,
@@ -299,6 +308,7 @@ impl<T: Transport> Session<T> {
         }
         for _ in 0..self.budget {
             match self.transport.receive(self.binding.receive) {
+                Ok(message) if reply::is_wake(&message, self.binding) => {}
                 Ok(message) => {
                     let decoded = reply::decode(&message, self.binding, operation, id);
                     let cleanup = self.close_received_caps(&message);
@@ -328,7 +338,74 @@ impl<T: Transport> Session<T> {
         self
     }
 
+    /// Use only with a fresh binding to a compositor supporting extended appearance.
+    pub fn with_window_look(mut self) -> Self {
+        self.peek_operation = Operation::PeekLook;
+        self
+    }
+
+    /// Opt in on a fresh binding to a paired compositor. An established
+    /// binding keeps its original mode.
+    pub fn with_window_look_focus(mut self) -> Self {
+        if self.next_id == 1 {
+            self.peek_operation = Operation::PeekLookFocus;
+        }
+        self
+    }
+
+    /// Before the app sleeps on this session's receive endpoint, after an empty peek: the
+    /// window compositor sends one message there when input waits, or a focus other than
+    /// `shown`. The next exchange takes that message away. `false` when nothing was asked,
+    /// so the app may sleep only shortly.
+    pub fn wake_me(&mut self, shown: Option<bool>) -> Result<bool, Error> {
+        if !self.closed && !self.peek_operation.is_window() {
+            return Ok(false);
+        }
+        self.wait(shown.map_or(ANY_FOCUS, u64::from))
+    }
+
+    /// `wake_me` for the window compositor itself, which the input service wakes when input
+    /// waits. No app may use it: a profile without the compositor does not know the request.
+    pub fn wake_compositor(&mut self) -> Result<bool, Error> {
+        self.wait(ANY_FOCUS)
+    }
+
+    fn wait(&mut self, focus: u64) -> Result<bool, Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        if self.outstanding.is_some() {
+            return Ok(false);
+        }
+        let Some(next) = self.next_id.checked_add(1) else {
+            return Ok(false);
+        };
+        let request = Request {
+            operation: Operation::Wait,
+            id: self.next_id,
+            epoch: self.binding.epoch,
+            arg0: focus,
+            arg1: 0,
+        };
+        let sent = Outgoing::new(TAG, &request.encode())
+            .and_then(|outgoing| self.transport.send(self.binding.send, &outgoing));
+        match sent {
+            Ok(()) => {
+                self.next_id = next;
+                Ok(true)
+            }
+            Err(error) if error.is_again() => Ok(false),
+            Err(error) => Err(self.interrupted(Delivery::NotEnqueued, Some(error), None, None)),
+        }
+    }
+
     pub fn peek(&mut self) -> Result<Peek, Error> {
+        self.peek_with_focus().map(|(peek, _)| peek)
+    }
+
+    /// Only a focus-aware empty reply reports visual keyboard focus.
+    /// This snapshot grants no input authority and needs no ACK.
+    pub fn peek_with_focus(&mut self) -> Result<(Peek, Option<bool>), Error> {
         if self.closed {
             return Err(Error::Closed);
         }
@@ -336,7 +413,7 @@ impl<T: Transport> Session<T> {
             return Err(Error::OutstandingOffer);
         }
         match self.exchange(self.peek_operation, 0)? {
-            Reply::Empty => Ok(Peek::Empty),
+            Reply::Empty(focus) => Ok((Peek::Empty, focus)),
             Reply::Event(offer) => {
                 if offer.sequence <= self.last_sequence {
                     return Err(self.interrupted(
@@ -363,7 +440,7 @@ impl<T: Transport> Session<T> {
                 self.last_sequence = offer.sequence;
                 self.outstanding = Some(offer);
                 self.clipboard_used = false;
-                Ok(Peek::Offer(offer))
+                Ok((Peek::Offer(offer), None))
             }
             Reply::Failure(status) => Err(Error::Service {
                 status,

@@ -1,9 +1,9 @@
-name: Nightly desktop checks
+name: Nightly checks
 
-# Two checks of the native desktop that are too long for a pull request: slow leaks over rounds of
-# work (#1629) and flashes per theme (#1256). With KVM, because without it one round takes 5.5
-# minutes and the screen draws slower than a computer does. They replace no other check, are never
-# part of a merge, and a failure opens or updates one issue.
+# Checks that are too long for a pull request: slow leaks of the native desktop over rounds of work
+# (#1629), its flashes per theme (#1256), and native tests that no other workflow runs (#1853). The
+# desktop has KVM, because without it one round takes 5.5 minutes and the screen draws slower than a
+# computer does. They replace no other check, are never part of a merge, and a failure opens or updates one issue.
 
 on:
   schedule:
@@ -38,10 +38,12 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
       - name: Require usable hosted KVM
         run: |
           test -c /dev/kvm
@@ -64,6 +66,77 @@ jobs:
       - name: Leaks over ten rounds of work
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 -B -u tools/run_idle_rounds.py --rounds 10 --timeout 2700 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Start without the timer chip or its interrupt controller (#2287)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 -B -u tools/run_second_clock.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Closed and stopped apps open again
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          code=0
+          python3 -B -u tools/run_reopen_app.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
+          # The second trial needs an image in which parts can be made to fail. It comes last, because it replaces the product image.
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery
+          python3 -B -u tools/run_reopen_app.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
+          exit "$code"
+      - name: The time stays right with false clock interrupts (#2287)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-second-clock
+          python3 -B -u tools/run_second_clock.py --seconds 60 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Install from USB, sign back in on NVMe and check the recovery copy
+        id: account
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          # Keep the separate installed profile and disposable TPM outside the desktop logs.
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/a
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        # A-R6 keeps the inventory in runner temp. Publish only its digest.
+        # Inspect the account medium's loader, installer, release and recovery inputs.
+        run: |
+          python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --build
+          sbom=$(mktemp -d "$RUNNER_TEMP/account-sbom.XXXXXXXX")/inventory.json
+          python3 -B tools/image_sbom.py --account-medium --output "$sbom"
+          digest=$(sha256sum < "$sbom")
+          echo "account SBOM sha256 ${digest%% *}"
+          python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          product="$NOS_BUILD_DIR/run/product-boot"
+          scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")
+          cp -R "$product/esp-installer/." "$scan/"
+          test -s "$scan/EFI/BOOT/BOOTX64.EFI"
+          cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"
+          python3 -B tools/release_image_gate.py --esp "$scan" --enforce --account-evidence "$sbom" "$NOS_BUILD_DIR/run/installer-kernel/account.json"
+      - name: Use the installed system for a day and start it again
+        if: ${{ !cancelled() && steps.account.outcome == 'success' }}
+        timeout-minutes: 25
+        env:
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/a
+        run: python3 -B -u tools/run_installed_day.py
+      # After the day, which continues from the newest installation in this directory.
+      - name: Install with the random sources of a computer, and refuse when one of them fails
+        if: ${{ !cancelled() && steps.account.outcome == 'success' }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/a
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        run: python3 -B -u tools/run_installer_service.py --computer --account --target nvme --timeout 500 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Install on NVMe behind a root port, start the medium again and cut the power
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/n
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        # The refusals that depend on the NVMe driver, and a fifth of the power cuts: five runs take all (#1755).
+        run: |
+          python3 -B -u tools/run_installer_service.py --build --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          python3 -B -u tools/run_installer_service.py --target nvme-bridge --night "$GITHUB_RUN_NUMBER" --timeout 900 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -71,15 +144,336 @@ jobs:
           job-status: ${{ job.status }}
           name: desktop-nightly-evidence
           full-evidence: 'false'
+          required-paths: |
+            build/a/run/installer-kernel/account.json
+            build/a/run/installer-kernel/account-computer.json
+            build/a/run/installer-kernel/day.json
+            build/n/run/installer-kernel/service.json
           path: |
+            build/a/run/installer-kernel/account.json
+            build/a/run/installer-kernel/account-computer.json
+            build/a/run/installer-kernel/day.json
+            build/n/run/installer-kernel/service.json
+            build/n/run/installer-kernel/*/*/*serial.txt
             build/desktop-nightly/manifest.json
             build/desktop-nightly/idle-rounds-report.json
+            build/desktop-nightly/reopen-app-*-report.json
+            build/desktop-nightly/second-clock-*.json
             build/desktop-nightly/window-flashes-*-report.json
             build/desktop-nightly/run/*/*/serial.txt
             build/desktop-nightly/run/*/*/stderr.txt
 
+  apps:
+    # One start of each app that no other job starts, compared with its picture, and the machine of
+    # the full test release with 2 and 8 GiB (#1853). Without KVM, like the gates.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Apps and machine shapes
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          mkdir -p build/apps
+          code=0
+          for runner in run_diagnostics_help run_download_portal run_image_viewer run_table_editor; do
+            app=${runner#run_} app=${app//_/-}
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/$app" NOS_FORMAT_APP="$app"
+            { python3 -B -u tools/build.py --kernel-feature native-window-session-probe &&
+              python3 -B -u "tools/$runner.py" --smoke; } || code=1
+          done
+          unset NOS_FORMAT_APP
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/machine"
+          python3 -B -u tools/build.py || code=1
+          for memory in 2048 8192; do
+            python3 -B -u tools/run_vm_fr.py --memory-mib "$memory" || code=1
+          done
+          exit "$code"
+      - name: Measure capability digests under TCG without a speed threshold
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/apps/cap-bench
+        run: |
+          python3 -B -u tools/build.py --kernel-feature native-cap-digest-bench
+          python3 -B -u tools/run_cap_bench.py
+      - name: Check both unlock gates under TCG
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/apps/key
+        run: |
+          python3 -B -u tools/build.py --kernel-feature test-window-session-key-gates
+          python3 -B -u tools/run_window_key_gates.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+      - name: Unsaved text after a power cut (#2258)
+        if: ${{ !cancelled() }}
+        env:
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/apps/kept
+        run: |
+          # The second trial starts from the disk of the first.
+          python3 -B -u tools/run_signed_desktop.py --case release --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+          python3 -B -u tools/run_kept_text.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+      - name: Deleted documents, versions and keys only
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/apps/documents
+        run: |
+          # materiaal-probe.yml runs only the normal case; the others continue its disk.
+          python3 -B -u tools/build.py --kernel-feature native-system-materiaal-probe
+          code=0
+          probe() { # case, the case whose disk it continues
+            local parent=()
+            [ -z "${2:-}" ] || parent=(--parent "$(echo "$NOS_BUILD_DIR/run/materiaal-$2-"*)")
+            python3 -B -u tools/run_materiaal_probe.py --case "$1" "${parent[@]}" --build-dir "$NOS_BUILD_DIR" \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin || code=1
+          }
+          probe normal
+          probe delete normal
+          probe undelete delete
+          probe purge delete
+          probe versions normal
+          probe keyboard
+          exit "$code"
+      - name: Preserve compact evidence
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: apps-nightly-evidence
+          full-evidence: 'false'
+          required-paths: |
+            build/apps/cap-bench/cap-bench-report.json
+            build/apps/key/test-window-session-key-gates-report.json
+            build/apps/kept/run/product-boot/kept-text.json
+          path: |
+            build/apps/kept/run/product-boot/*.json
+            build/apps/kept/run/product-boot/kept-*/*/serial-1.txt
+            build/apps/*/manifest.json
+            build/apps/*/*-report.json
+            build/apps/*/run/*/serial.txt
+
+  installer:
+    # Every case of the installer and its kernel: refusals, a full installation and power cuts (#1853).
+    # A pull request runs one case of each kind.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      # Short, because the socket of the security chip has a limit on its path.
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/i
+      BIOS_ROM: /usr/share/seabios/bios-256k.bin
+      VGA_ROM: /usr/share/seabios/vgabios-stdvga.bin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Require usable hosted KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Kernel cases
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          python3 -B -u tools/run_installer_kernel.py --build --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          python3 -B -u tools/run_installer_kernel.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Installation, refusals and power cuts
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          # 34 power cuts, each followed by a full installation: 15 minutes with KVM, over an hour without.
+          NOS_QEMU_ACCEL: kvm
+        run: |
+          python3 -B -u tools/run_installer_service.py --build --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          python3 -B -u tools/run_installer_service.py --timeout 900 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Preserve compact evidence
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: installer-nightly-evidence
+          full-evidence: 'false'
+          path: |
+            build/i/run/installer-kernel/*.json
+            build/i/run/installer-kernel/*/*serial.txt
+
+  signed-desktop:
+    # Sign-in, updates, the trial from USB and the installed release. A job of its own: behind the installer
+    # cases these steps met the time limit of that job and did not run.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      # Short, because the socket of the security chip has a limit on its path.
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/i
+      BIOS_ROM: /usr/share/seabios/bios-256k.bin
+      VGA_ROM: /usr/share/seabios/vgabios-stdvga.bin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Require usable hosted KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: First account, sign-in and reopening the session
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+        run: |
+          set -o pipefail
+          mkdir -p build
+          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen computer computer-tpm-only computer-tpm-repeats | tee build/sign-in.txt
+      - name: Sign-in across signed updates and recovery
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_sign_in_update.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" | tee build/sign-in-update.txt
+      - name: Try the desktop from USB without changing the computer (#667)
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/t
+        run: |
+          cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features try-session --lib
+          python3 -B -u tools/run_try_desktop.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Install the signed desktop, reopen documents and boot recovery on a damaged copy
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+          # The signed release rebuilds the ESP. Keep the prior installer evidence intact.
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/p
+        # The generic ESP belongs to a different build. Scan copies of the verified inputs.
+        # VM-FR uses single-threaded TCG and a fresh 32 GiB sparse disk per start.
+        run: |
+          python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          python3 -B -u tools/run_install.py --case empty --case usb-nvme --check-recovery --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          product="$NOS_BUILD_DIR/run/product-boot"
+          scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")
+          cp -R "$product/esp-desktop/." "$scan/"
+          cp "$product/d1.elf" "$scan/kernel.elf"
+          python3 -B tools/release_image_gate.py --esp "$scan" --enforce
+          python3 -B -u tools/run_vm_fr_install.py --cancel
+          python3 -B -u tools/run_vm_fr_install.py
+          python3 -B -u tools/run_vm_fr_install.py --full-hd
+      - name: Preserve compact evidence
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: signed-desktop-nightly-evidence
+          full-evidence: 'false'
+          required-paths: |
+            build/p/run/product-boot/desktop-release.json
+            build/p/run/product-boot/install-empty.json
+            build/p/run/product-boot/install-usb-nvme.json
+            build/p/run/product-boot/vm-fr-cancel.json
+            build/p/run/product-boot/vm-fr-720.json
+            build/p/run/product-boot/vm-fr-1080.json
+          path: |
+            build/sign-in.txt
+            build/sign-in-update.txt
+            build/t/run/try-desktop/report.json
+            build/t/run/try-desktop/*/serial.txt
+            build/p/run/product-boot/desktop-release.json
+            build/p/run/product-boot/install-empty.json
+            build/p/run/product-boot/install-usb-nvme.json
+            build/p/run/product-boot/vm-fr-cancel.json
+            build/p/run/product-boot/vm-fr-720.json
+            build/p/run/product-boot/vm-fr-1080.json
+
+  storage-faults:
+    # Disk errors, a full disk and power cuts while several programs save (#1861). The volume gate
+    # runs a fixed number of seeds; each night takes 40,000 that no other night has taken.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_TEST_OPT_LEVEL: "3"
+      CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: "true"
+      CARGO_PROFILE_TEST_OVERFLOW_CHECKS: "true"
+      NIGHT: ${{ github.run_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Rust
+        run: rustup toolchain install 1.101.0 --profile minimal
+      - name: 40,000 seeds in four processes
+        run: |
+          cargo +1.101.0 test --locked -p volume-core --test concurrent_faults
+          mkdir -p build
+          pids=()
+          for part in 0 1 2 3; do
+            VOLUME_FAULT_SEEDS=10000 VOLUME_FAULT_START=$(((NIGHT * 4 + part) * 10000)) \
+              cargo +1.101.0 test --locked -p volume-core --test concurrent_faults > "build/faults-$part.txt" 2>&1 & pids+=("$!")
+          done
+          code=0
+          for part in 0 1 2 3; do
+            wait "${pids[$part]}" || code=1
+            tail -n 25 "build/faults-$part.txt"
+          done
+          exit "$code"
+
   report:
-    needs: desktop
+    needs: [desktop, apps, installer, signed-desktop, storage-faults]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -89,7 +483,7 @@ jobs:
       - name: Open or update one issue
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: Nightly desktop checks failed
+          TITLE: Nightly checks failed
           BODY: "`${{ github.sha }}`: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           set -euo pipefail

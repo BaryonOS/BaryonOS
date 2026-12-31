@@ -8,6 +8,7 @@
 mod support;
 use baryon_os_installer_service::{Host, Installer, Target, TAG};
 use install_plan::{
+    packed,
     wire::{self, Message},
     DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, WritableTarget, SECTOR,
 };
@@ -18,12 +19,13 @@ use nieuw_os_sdk_runtime::{
 
 const MEDIUM: u64 = 40;
 const TARGET: u64 = 48;
+/// Kernel bootstrap hint for target reads only; zero and unknown values retain 4 KiB.
+const READ_LIMIT: u64 = 464;
 const RECEIVE: u64 = 56;
 const ENTROPY: u64 = 64;
 const SEND: u64 = 72;
 const SCREEN: u64 = 80;
-const FIRMWARE_AT: u64 = 96;
-const STORE_AT: u64 = 104;
+const MEDIUM_SIZE: u64 = 96;
 /// Zero until the kernel gives the right. That is the order to begin.
 const WRITE: u64 = 112;
 const LENGTH: u64 = 128;
@@ -36,6 +38,7 @@ const LEFT: u64 = 232;
 /// Why the loader gave no token: 0 when it gave one. Any other number is a refusal.
 const REASON: u64 = 248;
 const TOKEN: u64 = 256;
+const GUID: u64 = 288;
 /// In ticks of 10 ms: how often the write right is looked for.
 const PASS: u64 = 10;
 /// How long another request on the same disk may hold it, for example that of init.
@@ -58,7 +61,12 @@ fn request(
     let start = now();
     loop {
         match ask() {
-            Ok(ticket) => return native::block_wait(disk, ticket, out, usize::MAX).ok(),
+            // The number of resets says nothing here: the first one ends the right to write.
+            Ok(ticket) => {
+                return native::block_wait(disk, ticket, out, usize::MAX)
+                    .ok()
+                    .map(|_| ())
+            }
             Err(e) if e.is_again() && now() - start < BUSY => {
                 native::ipc_wait(&[], now() + 1).ok()?
             }
@@ -123,6 +131,13 @@ impl ReadOnlyTarget for Disk {
         let drive = describe(self.0)?;
         Some((drive.identity?, drive.sectors))
     }
+    fn read_limit(&self) -> usize {
+        if support::word(READ_LIMIT) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64 {
+            nieuw_os_sdk_runtime::block::READ_RUN_MAX
+        } else {
+            nieuw_os_sdk_runtime::block::RUN_MAX
+        }
+    }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         read(self.0, first, out)
     }
@@ -145,14 +160,12 @@ impl Target for Disk {
     }
 }
 
+/// The copy of the medium in memory, which has only what an installation reads.
 struct Stick(BlockDevice);
 impl Medium for Stick {
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
-        let start = support::word(match part {
-            Part::Firmware => FIRMWARE_AT,
-            Part::Store => STORE_AT,
-        });
-        read(self.0, start.checked_add(first)?, out)
+        let count = (out.len() / SECTOR) as u64;
+        read(self.0, packed(part, first, count)?, out)
     }
 }
 
@@ -204,7 +217,7 @@ impl Host for Page {
 /// The disk that the kernel gave the right for.
 fn confirmed() -> Option<DiskIdentity> {
     let mut bytes = [0; 64];
-    for (i, part) in bytes.chunks_exact_mut(8).enumerate() {
+    for (i, part) in bytes.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         part.copy_from_slice(&support::word(IDENTITY + i as u64 * 8).to_le_bytes());
     }
     DiskIdentity::new(bytes.get(..support::word(LENGTH) as usize)?)
@@ -213,7 +226,7 @@ fn confirmed() -> Option<DiskIdentity> {
 /// Goes only to the installed disk: never into a message or a log.
 fn token() -> [u8; 32] {
     let mut token = [0; 32];
-    for (i, part) in token.chunks_exact_mut(8).enumerate() {
+    for (i, part) in token.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         part.copy_from_slice(&support::word(TOKEN + i as u64 * 8).to_le_bytes());
     }
     token
@@ -229,21 +242,35 @@ fn run() -> ! {
     if native::check_abi().is_err() {
         native::exit(1);
     }
-    // Without a token no installed disk could start, so no disk can be chosen.
-    let ids = (support::word(REASON) == 0).then(|| {
+    // Without a token no installed disk could start, so the screen gets the reason instead.
+    let ids = if support::word(REASON) == 0 {
         let mut random = [0; 64];
         let entropy =
             EntropySource::from_handle(handle(ENTROPY).unwrap_or_else(|| native::exit(3)));
-        native::entropy_request(entropy, random.len())
+        native::identifier_request(entropy, random.len())
             .and_then(|ticket| native::entropy_wait(entropy, ticket, &mut random, usize::MAX))
             .ok()
             .and_then(|()| Ids::from_random(random, token()))
-            .unwrap_or_else(|| native::exit(4))
-    });
+            .map_or_else(|| native::exit(4), Ok)
+    } else {
+        Err(support::word(REASON).try_into().unwrap_or(0))
+    };
     let medium = BlockDevice::from_handle(handle(MEDIUM).unwrap_or_else(|| native::exit(5)));
-    let drive = describe(medium).unwrap_or_else(|| native::exit(6));
+    // The medium itself is not asked: the kernel may have no driver for it.
+    let name = wire::Name::new("Baryon OS").unwrap_or_else(|| native::exit(6));
+    let mut guid = [0; 16];
+    for (at, part) in (GUID..).step_by(8).zip(guid.as_chunks_mut::<8>().0) {
+        *part = support::word(at).to_le_bytes();
+    }
     let target = handle(TARGET).map(|disk| Disk(BlockDevice::from_handle(disk)));
-    let mut installer = Installer::new(target, Stick(medium), drive.name, drive.sectors, ids);
+    let mut installer = Installer::new(
+        target,
+        Stick(medium),
+        name,
+        support::word(MEDIUM_SIZE),
+        guid,
+        ids,
+    );
     let mut given = false;
     loop {
         // Before the messages: from the right on, a screen that looks hears of the work.

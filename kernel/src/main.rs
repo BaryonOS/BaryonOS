@@ -15,6 +15,8 @@ mod m2;
 #[cfg(feature = "native-smp-legacy")]
 #[path = "m2_legacy/mod.rs"]
 mod m2;
+#[cfg(feature = "native-window-session")]
+mod stop_screen;
 // m2_legacy never compiles m2/m3.rs: the FR-R02 cycle events would be absent.
 #[cfg(all(feature = "native-smp-legacy", feature = "diag-cycle-memory"))]
 compile_error!("diag-cycle-memory exists only in the current m2 kernel");
@@ -103,6 +105,8 @@ compile_error!(
     "native-smp-legacy has no product modules; build product features on the current m2 kernel"
 );
 mod memory;
+#[cfg(feature = "native-hw-inventory")]
+mod screen;
 mod serial;
 #[cfg(all(
     feature = "native-xhci-probe",
@@ -179,19 +183,24 @@ compile_error!("select one xHCI containment case");
 ))]
 compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audio DMA fixture");
 // Issue 1755: the disk part is internal and only reachable through a profile.
-#[cfg(all(feature = "nvme-disk", not(feature = "native-nvme-probe")))]
+#[cfg(all(
+    feature = "nvme-disk",
+    not(any(feature = "native-nvme-probe", feature = "native-window-session-net"))
+))]
 compile_error!("nvme-disk is internal; select a profile that owns it");
 #[cfg(all(
     feature = "native-nvme-probe",
     any(
         feature = "milestone-m3",
+        feature = "native-window-session",
+        feature = "native-window-session-net",
+        feature = "native-window-session-installer",
         feature = "framebuffer",
         feature = "native-smp",
         feature = "native-smp-legacy",
         feature = "native-rtc",
         feature = "native-acpi-s5",
         feature = "native-acpi-s3",
-        feature = "native-xhci-probe",
         feature = "native-virtio-snd-probe",
         feature = "native-dispi-probe"
     )
@@ -386,6 +395,11 @@ pub unsafe extern "sysv64" fn _start(info_pointer: *const BootInfo) -> ! {
             info.memory_map_len as usize,
         )
     };
+    #[cfg(feature = "native-hw-inventory")]
+    {
+        screen::open(&info, map);
+        serial::require();
+    }
     #[cfg(feature = "framebuffer")]
     let valid_map = boot_protocol::graphics::validate_graphics_memory_map(&info, map);
     #[cfg(not(feature = "framebuffer"))]

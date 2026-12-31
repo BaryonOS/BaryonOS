@@ -322,10 +322,11 @@ def loader_observations(stdout):
     return found
 
 
-def swtpm():
+def swtpm(base_env=None):
     """The swtpm binary (documented local prefix, else PATH) and its environment."""
     prefix = LOCAL / "swtpm-native"
-    env = environment()
+    # A matrix reuses the environment it checked before starting its workers.
+    env = environment() if base_env is None else base_env.copy()
     binary = prefix / "usr/bin/swtpm"
     if not binary.is_file():
         found = shutil.which("swtpm", path=env["PATH"])
@@ -380,11 +381,79 @@ def awake(directory, done):
     os.close(place)
 
 
+class BadRandom:
+    """Spoils what the TPM answers to TPM2_GetRandom, between QEMU and swtpm. All else stays."""
+    COMMAND = (0x17b).to_bytes(4, "big")
+    KINDS = ("refused", "empty", "repeated", "halfway")
+
+    def __init__(self, kind: str):
+        if kind not in self.KINDS:
+            raise ValueError(f"unknown fault {kind}")
+        self.kind, self.asked, self.spoiled, self.good = kind, False, 0, 0
+
+    def request(self, data: bytes) -> bytes:
+        self.asked = data[6:10] == self.COMMAND
+        return data
+
+    def answer(self, data: bytes) -> bytes:
+        if not self.asked:
+            return data
+        self.asked = False
+        if self.kind == "halfway" and self.good == 0:
+            self.good = 1
+            return data
+        self.good = 0
+        self.spoiled += 1
+        if self.kind == "repeated":
+            return data[:12] + b"\x5a" * len(data[12:])
+        code, body = (0, bytes(2)) if self.kind == "empty" else (0x101, b"")  # TPM_RC_FAILURE
+        return b"\x80\x01" + (10 + len(body)).to_bytes(4, "big") + code.to_bytes(4, "big") + body
+
+
+class SlowRandom(BadRandom):
+    """A TPM that is slow after the start: until `done` it answers every request for random bytes
+    that it is still testing itself. After that it gives what swtpm gives."""
+
+    def __init__(self):
+        super().__init__("refused")
+        self.first, self.done, self.given = None, False, 0
+
+    def answer(self, data: bytes) -> bytes:
+        if not self.asked:
+            return data
+        self.asked, self.first = False, self.first or time.monotonic()
+        if self.done:
+            self.given += 1
+            return data
+        self.spoiled += 1
+        return bytes.fromhex("80010000000a0000090a")  # TPM_RC_TESTING
+
+
+class SlowExtend(BadRandom):
+    """A TPM that needs `SECONDS` for an extend of PCR 13, which the loader and the kernel use. The profile gives it
+    750 ms; the kernel allows every command 2 s (#2372)."""
+    COMMAND = bytes.fromhex("000001820000000d")
+    SECONDS = 1.0
+
+    def __init__(self):
+        super().__init__("refused")
+
+    def request(self, data: bytes) -> bytes:
+        self.asked = data[6:14] == self.COMMAND
+        return data
+
+    def answer(self, data: bytes) -> bytes:
+        if self.asked:
+            self.asked, self.spoiled = False, self.spoiled + 1
+            time.sleep(self.SECONDS)
+        return data
+
+
 @contextmanager
-def backend(report, directory=None, tpm2=True):
+def backend(report, directory=None, tpm2=True, *, base_env=None):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.
     tpm2=False starts a TPM 1.2 device, for the unsupported-family negative case."""
-    binary, env = swtpm()
+    binary, env = swtpm(base_env)
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("TPM state must be generated inside the checkout")
     if directory is None:

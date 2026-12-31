@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "f939e47dbc6f1f7731fe459488864eab028cdfcc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-retired-runs-29",
+  "task": "Prioritise running window jobs in confirmed retired groups even when the workflow still reports queued.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Ordering within the existing budget leaves proof of retirement and every cancellation check intact."
+}

@@ -31,9 +31,12 @@ pub struct Font {
     weight: Weight,
     double: bool,
     magnify: bool,
-    clock_em: u16,
+    scaled_em: u16,
     // The Inter display record (48r) has no Size/Weight/double combination.
     display: bool,
+    // Zero retains the original clock metrics.
+    #[cfg(any(test, feature = "text-scale"))]
+    line_height: u16,
 }
 impl Font {
     pub const fn new(size: Size, weight: Weight, double: bool) -> Self {
@@ -42,8 +45,40 @@ impl Font {
             weight,
             double,
             magnify: false,
-            clock_em: 0,
+            scaled_em: 0,
+            #[cfg(any(test, feature = "text-scale"))]
+            line_height: 0,
             display: false,
+        }
+    }
+    /// The same font at a text size of 100 to 200 percent. 200 percent has letters of its
+    /// own at display scale 1; the steps between are drawn from the next larger letters.
+    #[cfg(any(test, feature = "text-scale"))]
+    pub fn percent(self, percent: u16) -> Self {
+        let percent = u32::from(percent.clamp(100, 200));
+        if percent == 100 || self.scaled_em != 0 || self.display {
+            return self;
+        }
+        if percent == 200 && !self.double {
+            return Self {
+                double: true,
+                ..self
+            };
+        }
+        // Resolve the intended metrics once, before choosing a larger source atlas.
+        let face = Face::of(self);
+        Self {
+            double: true,
+            // Only regular roles may use the large regular display record.
+            // Keep the body semibold record for its corrected word spacing.
+            display: self.double
+                && matches!(
+                    (self.size, self.weight),
+                    (Size::Small, _) | (Size::Body, Weight::Regular)
+                ),
+            scaled_em: ((u32::from(face.em) * percent + 50) / 100) as u16,
+            line_height: (u32::from(face.height) * percent).div_ceil(100) as u16,
+            ..self
         }
     }
     /// Fixed display face for clocks: the 64-pixel Open Sans record (48 px
@@ -56,7 +91,9 @@ impl Font {
             weight: Weight::Semibold,
             double: true,
             magnify: double,
-            clock_em: 0,
+            scaled_em: 0,
+            #[cfg(any(test, feature = "text-scale"))]
+            line_height: 0,
             display: true,
         }
     }
@@ -65,14 +102,14 @@ impl Font {
     /// Compact displays use 64px at 1x. The full size at 2x is 384px.
     pub fn clock(pixels: u32) -> Self {
         Self {
-            clock_em: pixels.clamp(64, 384) as u16,
+            scaled_em: pixels.clamp(64, 384) as u16,
             ..Self::display(false)
         }
     }
     /// The display face for the name of a person, in physical pixels.
     pub fn name(pixels: u32) -> Self {
         Self {
-            clock_em: pixels.clamp(28, 96) as u16,
+            scaled_em: pixels.clamp(28, 96) as u16,
             ..Self::display(false)
         }
     }
@@ -118,27 +155,49 @@ impl Font {
             (Size::Title, _, true) => 8,
         }
     }
+    fn scaled_line(self) -> Option<u32> {
+        #[cfg(any(test, feature = "text-scale"))]
+        if self.line_height != 0 {
+            return Some(self.line_height.into());
+        }
+        None
+    }
     pub fn height(self) -> u32 {
-        if self.clock_em != 0 {
-            return (u32::from(self.clock_em) * 106 + 50) / 100;
+        if let Some(height) = self.scaled_line() {
+            return height;
+        }
+        if self.scaled_em != 0 {
+            return (u32::from(self.scaled_em) * 106 + 50) / 100;
         }
         u32::from(Face::of(self).height) * self.factor()
     }
     pub fn em(self) -> u32 {
-        if self.clock_em != 0 {
-            return self.clock_em.into();
+        if self.scaled_em != 0 {
+            return self.scaled_em.into();
         }
         u32::from(Face::of(self).em) * self.factor()
     }
     fn glyph_advance(self, face: &Face, glyph: crate::Glyph) -> u32 {
         let advance = u32::from(glyph.advance);
-        if self.clock_em == 0 {
+        let em = u32::from(self.scaled_em);
+        if em == 0 {
             return advance * self.factor();
         }
-        let em = u32::from(self.clock_em);
         let base = u32::from(face.em);
-        let tracking = (em * 64 * 28 + 500) / 1000;
+        let tracking = if self.scaled_line().is_some() {
+            0
+        } else {
+            (em * 64 * 28 + 500) / 1000
+        };
         ((advance * em + base / 2) / base).saturating_sub(tracking)
+    }
+    /// Whether this character draws from the active set without the replacement glyph.
+    pub fn supports(self, character: char) -> bool {
+        character != '\u{fffd}'
+            && match Face::of(self).set {
+                Some(set) => set.has(character),
+                None => index(character) != atlas::GLYPH_COUNT - 1,
+            }
     }
     /// Exact 26.6-pixel advance used by `Canvas::text`, including fallback.
     /// Consumers must accumulate before rounding; summing rounded character
@@ -161,6 +220,10 @@ impl Font {
     }
 }
 fn index(ch: char) -> usize {
+    // Both built-in atlases start with the printable ASCII range in order.
+    if (' '..='~').contains(&ch) {
+        return ch as usize - ' ' as usize;
+    }
     atlas::CHARS
         .binary_search(&(ch as u32))
         .unwrap_or(atlas::GLYPH_COUNT - 1)
@@ -195,6 +258,100 @@ pub fn draw_built_in() {
     ACTIVE.store(0, Ordering::Release);
 }
 
+// Each built-in glyph starts with one bit per row. A set bit reuses the
+// preceding encoded row within the same glyph. External letter sets stay raw.
+#[cfg(feature = "compact-atlas")]
+const ROW_BYTES: usize = 197_929;
+#[cfg(feature = "compact-atlas")]
+static PACKED: ([u8; ROW_BYTES], [u32; atlas::GLYPHS.len()]) = {
+    let mut bytes = [0; ROW_BYTES];
+    let mut offsets = [0; atlas::GLYPHS.len()];
+    let mut out = 0;
+    let mut i = 0;
+    while i < offsets.len() {
+        let g = atlas::GLYPHS[i];
+        let mask = out;
+        offsets[i] = mask as u32;
+        out += (g.height as usize).div_ceil(8);
+        let mut start = g.offset as usize;
+        let mut previous = start;
+        let mut y = 0;
+        while y < g.height as usize {
+            let mut end = start;
+            let mut width = 0;
+            let mut same = y != 0;
+            while width < g.width {
+                let run = atlas::DATA[end];
+                width += (run >> 4) + 1;
+                same = same && run == atlas::DATA[previous + (end - start)];
+                end += 1;
+            }
+            assert!(width == g.width);
+            if same && end - start == start - previous {
+                bytes[mask + y / 8] |= 1 << (y % 8);
+            } else {
+                let mut j = start;
+                while j < end {
+                    bytes[out] = atlas::DATA[j];
+                    j += 1;
+                    out += 1;
+                }
+            }
+            previous = start;
+            start = end;
+            y += 1;
+        }
+        i += 1;
+    }
+    assert!(out == bytes.len());
+    (bytes, offsets)
+};
+
+// Only the built-in Inter metrics have these bounds. Keep external records full-width.
+#[cfg(feature = "compact-atlas")]
+fn built_in_glyph(index: usize) -> crate::Glyph {
+    // Store the four-byte span and three remaining metric bytes without padding.
+    #[derive(Clone, Copy)]
+    #[repr(C, packed)]
+    struct Metric {
+        span: u32,
+        top: i8,
+        advance: u16,
+    }
+    static METRICS: [Metric; atlas::GLYPHS.len()] = {
+        let mut table = [Metric {
+            span: 0,
+            top: 0,
+            advance: 0,
+        }; atlas::GLYPHS.len()];
+        let mut i = 0;
+        while i < table.len() {
+            let g = atlas::GLYPHS[i];
+            assert!(g.offset < 1 << 18 && g.width < 64 && g.height < 64);
+            assert!(g.left >= -3 && g.left <= 0 && g.top == g.top as i8 as i16);
+            table[i] = Metric {
+                span: PACKED.1[i]
+                    | ((g.width as u32) << 18)
+                    | ((g.height as u32) << 24)
+                    | ((-g.left as u32) << 30),
+                top: g.top as i8,
+                advance: g.advance,
+            };
+            i += 1;
+        }
+        table
+    };
+    let Metric { span, top, advance } = METRICS[index];
+    crate::Glyph {
+        offset: span & 0x3_ffff,
+        left: -((span >> 30) as i16),
+        top: top.into(),
+        width: ((span >> 18) & 63) as u8,
+        height: ((span >> 24) & 63) as u8,
+        advance,
+    }
+}
+
 /// One record of the letters in use.
 struct Face {
     set: Option<&'static LetterSet<'static>>,
@@ -226,13 +383,64 @@ impl Face {
     fn glyph(&self, character: char) -> crate::Glyph {
         match self.set {
             Some(set) => set.draws(self.record, character),
+            #[cfg(feature = "compact-atlas")]
+            None => built_in_glyph(self.record + index(character)),
+            #[cfg(not(feature = "compact-atlas"))]
             None => atlas::GLYPHS[self.record + index(character)],
         }
     }
-    /// The encoded data of a glyph and everything after it.
-    fn encoded(&self, glyph: crate::Glyph) -> &'static [u8] {
+    fn encoded(&self, glyph: crate::Glyph) -> Rows {
+        let start = glyph.offset as usize;
+        #[cfg(feature = "compact-atlas")]
+        if self.set.is_none() {
+            static DATA: [u8; ROW_BYTES] = PACKED.0;
+            let (mask, rest) = DATA[start..].split_at(usize::from(glyph.height).div_ceil(8));
+            let mut bits = [0; 8];
+            bits[..mask.len()].copy_from_slice(mask);
+            return Rows {
+                repeats: u64::from_le_bytes(bits),
+                ..Rows::raw(rest)
+            };
+        }
+        #[cfg(feature = "compact-atlas")]
+        let data = self.set.map_or(&[][..], LetterSet::rows);
+        #[cfg(not(feature = "compact-atlas"))]
         let data = self.set.map_or(atlas::DATA, LetterSet::rows);
-        data.get(glyph.offset as usize..).unwrap_or(&[])
+        Rows::raw(data.get(start..).unwrap_or(&[]))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Rows {
+    rest: &'static [u8],
+    #[cfg(feature = "compact-atlas")]
+    repeats: u64,
+    #[cfg(feature = "compact-atlas")]
+    previous: &'static [u8],
+}
+
+impl Rows {
+    fn raw(rest: &'static [u8]) -> Self {
+        Self {
+            rest,
+            #[cfg(feature = "compact-atlas")]
+            previous: &[],
+            #[cfg(feature = "compact-atlas")]
+            repeats: 0,
+        }
+    }
+
+    fn next(&mut self, width: u8) -> &'static [u8] {
+        #[cfg(feature = "compact-atlas")]
+        {
+            if self.repeats & 1 == 0 {
+                self.previous = next_row(&mut self.rest, width);
+            }
+            self.repeats >>= 1;
+            self.previous
+        }
+        #[cfg(not(feature = "compact-atlas"))]
+        next_row(&mut self.rest, width)
     }
 }
 /// Splits the next row off the data of a glyph. A row ends where its runs fill
@@ -252,13 +460,13 @@ fn next_row(rest: &mut &'static [u8], width: u8) -> &'static [u8] {
 // Two adjacent rows, each padded by one transparent sample at both edges.
 // The atlas bounds test below checks the 96-pixel maximum for both faces.
 type ClockRow = [u8; 98];
-fn clock_row(mut rest: &'static [u8], glyph: crate::Glyph, row: usize, out: &mut ClockRow) {
+fn clock_row(mut rest: Rows, glyph: crate::Glyph, row: usize, out: &mut ClockRow) {
     out.fill(0);
     let width = usize::from(glyph.width);
     // Smooth quantized source edges before enlarging their coverage. The
     // separable [1,2,1] filter sums at most 16 * 15, fitting in one byte.
     for r in 0..usize::from(glyph.height).min(row + 1) {
-        let encoded = next_row(&mut rest, glyph.width);
+        let encoded = rest.next(glyph.width);
         let weight = match row - r {
             0 | 2 => 1,
             1 => 2,
@@ -287,7 +495,7 @@ fn clock_row(mut rest: &'static [u8], glyph: crate::Glyph, row: usize, out: &mut
     }
 }
 
-fn clock_glyph(
+fn scaled_glyph(
     canvas: &mut Canvas<'_>,
     x: i64,
     y: i32,
@@ -300,10 +508,15 @@ fn clock_glyph(
         return;
     }
     let base = i64::from(face.em);
-    let em = i64::from(font.clock_em);
+    let em = i64::from(font.scaled_em);
     // Distribute tracking across both side bearings so the final digit
     // does not lose its antialiased edge at the measured right boundary.
-    let gx = x + (i64::from(glyph.left) * em + base / 2).div_euclid(base) - (14 * em + 500) / 1000;
+    let gx = x + (i64::from(glyph.left) * em + base / 2).div_euclid(base)
+        - if font.scaled_line().is_some() {
+            0
+        } else {
+            (14 * em + 500) / 1000
+        };
     let gy = i64::from(y)
         + ((2 * i64::from(glyph.top) - i64::from(face.height)) * em
             + i64::from(font.height()) * base
@@ -323,8 +536,13 @@ fn clock_glyph(
     let (left, right) = span(gx, glyph.width, clip.x, clip.width);
     // At 1x the fallback face has less than one pixel of side bearing.
     // Keep its filter fringe inside the clock cell, including on partial tiles.
-    let left = left.max(x);
-    let right = right.min(x + i64::from(font.glyph_advance(face, glyph).div_ceil(64)));
+    let (left, right) = if font.scaled_line().is_some() {
+        // Text may extend beyond its advance on either side of the pen.
+        (left, right)
+    } else {
+        let end = x + i64::from(font.glyph_advance(face, glyph).div_ceil(64));
+        (left.max(x), right.min(end))
+    };
     let (top, bottom) = span(gy, glyph.height, clip.y, clip.height);
     if left >= right || top >= bottom {
         return;
@@ -393,11 +611,12 @@ pub(crate) fn draw(
 ) -> u32 {
     let face = Face::of(font);
     let factor = font.factor();
+    let scaled = font.scaled_em != 0;
     let mut advance = 0u64;
     for ch in value.chars() {
         let glyph = face.glyph(ch);
-        if font.clock_em != 0 {
-            clock_glyph(
+        if scaled {
+            scaled_glyph(
                 canvas,
                 i64::from(x) + (advance / 64) as i64,
                 y,
@@ -423,7 +642,7 @@ pub(crate) fn draw(
             if r.intersects(canvas.bounds()) {
                 let mut rest = face.encoded(glyph);
                 for row in 0..i32::from(glyph.height) {
-                    let encoded = next_row(&mut rest, glyph.width);
+                    let encoded = rest.next(glyph.width);
                     let py = gy.saturating_add(row * factor as i32);
                     if i64::from(py) + i64::from(factor) <= i64::from(canvas.bounds().y)
                         || i64::from(py)
@@ -467,6 +686,51 @@ pub(crate) fn draw(
 mod tests {
     extern crate std;
     use super::*;
+
+    #[cfg(feature = "compact-atlas")]
+    #[test]
+    fn every_inter_metric_matches_the_generated_atlas() {
+        let fields = |g: crate::Glyph| (g.offset, g.left, g.top, g.width, g.height, g.advance);
+        let face = Face {
+            set: None,
+            record: 0,
+            em: 0,
+            height: 0,
+        };
+        let mut decoded = 0;
+        let mut packed = 0;
+        for (i, glyph) in atlas::GLYPHS.iter().enumerate() {
+            let mut actual = built_in_glyph(i);
+            assert_eq!(actual.offset as usize, packed);
+            let mut rows = face.encoded(actual);
+            actual.offset = decoded as u32;
+            assert_eq!(fields(actual), fields(*glyph), "glyph {i}");
+            let mut original = &atlas::DATA[decoded..];
+            for y in 0..glyph.height {
+                let row = rows.next(actual.width);
+                assert_eq!(
+                    row,
+                    next_row(&mut original, glyph.width),
+                    "glyph {i} row {y}"
+                );
+                decoded += row.len();
+            }
+            packed = PACKED.0.len() - rows.rest.len();
+        }
+        assert_eq!(decoded, atlas::DATA.len());
+        assert_eq!(packed, PACKED.0.len());
+        assert!(packed < decoded);
+    }
+
+    #[test]
+    fn built_in_indices_match_the_atlas_and_fallback() {
+        for (i, &code) in atlas::CHARS.iter().enumerate() {
+            assert_eq!(index(char::from_u32(code).unwrap()), i);
+        }
+        for ch in ['\0', '\x1f', '\x7f', '🪐'] {
+            assert_eq!(index(ch), index('\u{fffd}'));
+        }
+    }
 
     #[test]
     fn clock_metrics_follow_the_physical_em_and_horizon_tracking() {
@@ -647,7 +911,12 @@ mod tests {
         };
         let mut out = [0; 98];
         for row in 0..usize::from(glyph.height) + 2 {
-            clock_row(&atlas::DATA[glyph.offset as usize..], glyph, row, &mut out);
+            clock_row(
+                Rows::raw(&atlas::DATA[glyph.offset as usize..]),
+                glyph,
+                row,
+                &mut out,
+            );
             for (column, &value) in out.iter().enumerate().take(width + 2) {
                 // Source row and column 0 are the transparent sample in front of the glyph.
                 let (r, c) = (row as isize - 1, column as isize - 1);
@@ -694,6 +963,9 @@ mod tests {
     #[test]
     fn missing_characters_use_visible_fixed_replacement() {
         let f = Font::new(Size::Body, Weight::Regular, false);
+        assert!(f.supports('é'));
+        assert!(!f.supports('漢'));
+        assert!(!f.supports('\u{fffd}'));
         assert_eq!(f.measure("漢"), f.measure("\u{fffd}"));
     }
     #[cfg(not(feature = "inter-atlas"))]

@@ -1,5 +1,5 @@
 //! Host tool for B03 (ADR-049): generate labelled signing keys, sign kernel
-//! images into `BOSMAN01` manifests, pack a `NOSSLOT1` slot store and verify
+//! images into `BOSMAN01` manifests, pack a `BOSSLOT1` slot store and verify
 //! bundles. Every byte comes from `update-core`, so what this tool writes is
 //! exactly what the UEFI loader and the ring-3 update service check. Keys
 //! under `tools/update-keys/TEST-*` are test anchors for the gate; release
@@ -18,7 +18,7 @@ use update_core::{
     verify_image, verify_role, Header, Manifest, SigningKeys, TrustAnchors, ED25519_PUBLIC,
     HEADER_COPY_SECTOR, HEADER_SECTOR, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MAX_IMAGE_LEN,
     MLDSA65_PUBLIC, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, STORE_SECTORS,
-    TARGET_INSTALLER, TARGET_KERNEL, TARGET_RECOVERY,
+    TARGET_INSTALLER, TARGET_KERNEL, TARGET_MEDIUM, TARGET_RECOVERY,
 };
 
 type Options = BTreeMap<String, String>;
@@ -36,10 +36,10 @@ fn main() -> ExitCode {
 const USAGE: &str = "usage:
   update-tool keygen --dir DIR --label LABEL
   update-tool sign --keys DIR --label LABEL --image FILE --version N [--min-version M]
-       [--role release|recovery|installer] --out FILE
+       [--role release|recovery|installer|medium] --out FILE
   update-tool verify --keys DIR --label LABEL --manifest FILE [--image FILE]
-       [--role release|recovery|installer]
-  update-tool verify-pinned --manifest FILE [--image FILE] [--role release|recovery|installer]
+       [--role release|recovery|installer|medium]
+  update-tool verify-pinned --manifest FILE [--image FILE] [--role release|recovery|installer|medium]
   update-tool pack --out FILE --active A|B [--generation N]
        [--slot-a-manifest FILE --slot-a-image FILE] [--slot-b-manifest FILE --slot-b-image FILE]
        [--inbox-manifest FILE --inbox-image FILE]
@@ -121,8 +121,9 @@ fn role(options: &Options) -> Result<u32, String> {
         None | Some("release") => Ok(TARGET_KERNEL),
         Some("recovery") => Ok(TARGET_RECOVERY),
         Some("installer") => Ok(TARGET_INSTALLER),
+        Some("medium") => Ok(TARGET_MEDIUM),
         Some(other) => Err(format!(
-            "--role must be release, recovery or installer, found {other}"
+            "--role must be release, recovery, installer or medium, found {other}"
         )),
     }
 }
@@ -289,7 +290,7 @@ fn sign(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// Sign an `ENROLL` record for the TPM whose EK has this Name (34 bytes, hex).
+/// Sign an `ENROLL` record for the TPM whose EK has this Name (50 bytes, hex).
 fn enroll(options: &Options) -> Result<(), String> {
     let text = required(options, "ek-name")?;
     let mut ek_name = [0; EK_NAME_LEN];
@@ -335,6 +336,7 @@ fn verify_pinned(options: &Options) -> Result<(), String> {
     let manifest = match role(options)? {
         TARGET_RECOVERY => update_core::test_policy::verify_recovery(bytes),
         TARGET_INSTALLER => update_core::test_policy::verify_installer(bytes),
+        TARGET_MEDIUM => update_core::test_policy::verify_medium(bytes),
         _ => update_core::test_policy::verify_manifest(bytes),
     }
     .map_err(|r| format!("REJECTED:{}", reject_name(r)))?;

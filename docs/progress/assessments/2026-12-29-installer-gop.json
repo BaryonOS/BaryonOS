@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "630696770d142fa65f1aea9a245c200a3b37af9c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr32",
+  "task": "Verify installer display modes and cold recovery after the GOP fallback change.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local KVM confirmed 1280 by 720 and 1920 by 1080 drive selection with unchanged empty 32 GiB targets. Separate 256 MiB TEST installations passed cold edits and recovery, including USB to NVMe with a disposable TPM. The display checks do not prove a 32 GiB installation or physical firmware support."
+}

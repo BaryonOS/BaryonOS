@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "f58d7933aeb792050725ec86335cecb4db996ce0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-audio",
+  "task": "Run the native unlock checks after the account layout update (#1853)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel supplies the sign-in messages for this TEST profile. The check exercises the key and project services without a TPM."
+}

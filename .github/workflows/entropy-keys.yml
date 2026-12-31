@@ -9,7 +9,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt', 'ui/**.rs', 'ui/**.json', 'ui/**.py', 'services/auth/**.rs', 'services/pdf-render/**.rs', 'sdk/baryon-format/**.rs', 'sdk/byuf-project/**.rs', 'sdk/input-client/**.rs', 'sdk/examples/audio-player/**.rs', 'sdk/examples/calculator/**.rs', 'sdk/examples/compositor/**.rs', 'sdk/examples/diagnostics-help/**.rs', 'sdk/examples/download-portal/**.rs', 'sdk/examples/image-viewer/**.rs', 'sdk/examples/materiaal/**.rs', 'sdk/examples/spreadsheet/**.rs', 'sdk/examples/table-editor/**.rs', 'sdk/examples/window-session/**.rs']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt', 'ui/**.rs', 'ui/**.json', 'ui/**.py', 'services/auth/**.rs', 'services/pdf-render/**.rs', 'sdk/baryon-format/**.rs', 'sdk/byuf-project/**.rs', 'sdk/input-client/**.rs', 'sdk/examples/audio-player/**.rs', 'sdk/examples/calculator/**.rs', 'sdk/examples/compositor/**.rs', 'sdk/examples/diagnostics-help/**.rs', 'sdk/examples/download-portal/**.rs', 'sdk/examples/image-viewer/**.rs', 'sdk/examples/materiaal/**.rs', 'sdk/examples/spreadsheet/**.rs', 'sdk/examples/table-editor/**.rs', 'sdk/examples/window-session/**.rs', 'tests/test_pages_site.py']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -48,6 +48,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -69,13 +80,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
+      - name: Rust 1.101.0 and targets
         shell: bash
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Strict preflight

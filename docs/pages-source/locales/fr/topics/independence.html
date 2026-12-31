@@ -1,4 +1,4 @@
-<!-- source: 10e19e88 status: ai-verified -->
+<!-- source: 65b96425 status: ai-verified -->
 <h2>Que signifie ici l’indépendance ?</h2>
 <p>L’indépendance n’est pas une propriété unique. Un système peut fonctionner sur son propre noyau et dépendre malgré tout d’un compte auprès d’un éditeur, et un bureau respectueux de la confidentialité peut malgré tout reposer sur une infrastructure qui échappe au contrôle de l’utilisateur. Baryon OS traite donc l’indépendance comme un ensemble de couches, chacune avec sa propre exigence, ses propres preuves et sa propre dépendance restante.</p>
 <p><strong class="status-mark" data-status="planned">État : prévu dans son ensemble.</strong> Des parties existent : le chargeur de démarrage et le noyau fonctionnent dans une machine virtuelle isolée, et certains parcours de stockage, de réseau et d’autorisation disposent de preuves consignées. Les exigences relatives à l’usage quotidien, à l’IA locale et aux applications sont des décisions de conception contraignantes ; la couche des données est une orientation de conception. La plupart de ces exigences ne sont pas encore mises en œuvre dans une version compilée qu’une personne pourrait utiliser tous les jours, et aucune n’est certifiée.</p>
@@ -14,6 +14,8 @@
 
 <h2>Qu’apporte l’orientation européenne ?</h2>
 <p>Deux exigences l’illustrent. Les exigences d’accessibilité comprennent l’utilisation complète au clavier, un focus clairement visible, un texte redimensionnable, un contraste suffisant, la réduction des mouvements et la prise en charge des lecteurs d’écran. La boutique d’applications prévue est appelée à donner la préférence aux fournisseurs et aux emplacements de données situés dans l’Union européenne.</p>
+<p>Lorsque le RGPD s’applique, <a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj/fra#art_25">l’article 25, paragraphe 2, du RGPD</a> impose au responsable du traitement de prendre des mesures pour que, par défaut, seules les données personnelles nécessaires à chaque finalité précise soient traitées.</p>
+<p>Baryon OS y ajoute un choix de conception. Imaginez que vous demandiez à l’assistant de rédiger une réponse à une invitation à déjeuner. Le modèle fonctionnerait sur votre appareil, sans accès au réseau. Si la mémoire venait à manquer, l’assistant vous signalerait qu’il ne peut pas rédiger la réponse. Il ne transmettrait jamais l’invitation à un modèle dans le cloud.</p>
 <p>Cette orientation est un cahier des charges de conception. Elle n’est ni une certification, ni une déclaration de conformité juridique, ni une preuve que le produit respecte la confidentialité ou qu’il est sécurisé. Ces affirmations nécessitent leurs propres tests.</p>
 
 <h2>Où subsiste-t-il des dépendances ?</h2>

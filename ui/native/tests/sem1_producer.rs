@@ -28,6 +28,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         status: Status::Ready,
         objects,
         workspace: &WORKSPACE,
+        kept: None,
         list_loaded: true,
         list_scroll: 0,
         contents: None,
@@ -445,4 +446,63 @@ fn a_too_small_output_is_refused() {
         sem1::encode(state, &mut body),
         Err(sem1::Error::Semantics(sem::Error::Buffer))
     );
+}
+
+#[allow(dead_code)]
+mod common;
+
+#[test]
+fn history_selection_follows_the_preview_even_when_tab_moves_focus() {
+    use nieuw_os_document_session::{volume::Buffers, EditMode};
+    use nieuw_os_input_core::Event;
+    use nieuw_os_materiaal::controller::InputEnvelope;
+    use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+    run(|| {
+        let host = common::Host::new();
+        for text in ["First", "Second", "Third"] {
+            host.borrow_mut().seed(0, text.as_bytes());
+        }
+        let (mut draft, mut original, mut staging) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = common::controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut draft,
+                original: &mut original,
+                staging: &mut staging,
+            },
+        );
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        for (sequence, slot) in [(1, 1), (2, 2)] {
+            ui.select_history(slot).unwrap();
+            ui.deliver(InputEnvelope {
+                epoch: common::INPUT_EPOCH,
+                sequence,
+                generation: 1,
+                event: Event::Key(KeyboardEvent {
+                    key: PhysicalKey::Tab,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers::default(),
+                }),
+            })
+            .unwrap();
+            let view = ui.view();
+            assert_ne!(view.focus, Focus::HistoryVersion(slot));
+            assert_eq!(
+                view.proposed,
+                Some(if slot == 1 { "Second" } else { "First" })
+            );
+            let body = check("history after tab", view);
+            let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
+            let count = decode(&body, sem1::surface(&view), &mut nodes).unwrap();
+            let selected: Vec<_> = nodes[..count]
+                .iter()
+                .filter(|node| node.states.contains(States::SELECTED))
+                .map(|node| node.id)
+                .collect();
+            assert_eq!(selected, [sem1::id(SemanticId::HistoryVersion(slot))]);
+        }
+    });
 }

@@ -1,0 +1,128 @@
+<!-- source: fc93fa9e status: ai-verified -->
+<article class="wrap research-story" aria-labelledby="h1">
+<header>
+<p class="label plan">Baryon OS en Europe · Recherche</p>
+<h1 id="h1">L’avenir du PC</h1>
+<p class="lead">Baryon OS est conçu pour la façon dont on pourrait utiliser un PC en 2031, 2036 et 2051. Cette page présente les recherches, les choix de conception et ce qui fonctionne déjà.</p>
+<p>Un exemple est la reprise du travail. Dans cette maquette, vous gardez ensemble, comme une seule activité, un paragraphe, la ligne correspondante d’un tableau et une note. Vous choisissez ce que vous gardez.</p>
+<div class="row visitor-routes"><a href="#today">Ce qui fonctionne aujourd’hui</a><a href="#study-plan">Comparer les sources</a><a href="#patterns">Choix de conception</a></div>
+</header>
+<div id="travel">
+<section id="interruption">
+<h2>Ce qui se perd lors d’une interruption</h2>
+<p>Dans trois expériences, les participants ont mis plus de temps à reprendre leur tâche lorsque l’interruption était plus longue ou demandait davantage d’attention. Les interruptions étudiées duraient au maximum une minute. L’appel de cet exemple dure bien plus longtemps. <a class="study" href="https://pubmed.ncbi.nlm.nih.gov/19102614/">Monk, Trafton &amp; Boehm-Davis (2008)</a></p>
+<h2>Quand l’ordinateur se trompe</h2>
+<p>Lors d’une expérience, 199 personnes devaient identifier la principale source de glucides dans un repas. Quand l’IA se trompait, les participants suivaient son conseil dans environ 64 % des cas avec une explication simple. Cette proportion était de 48 % quand on les incitait à réfléchir par eux-mêmes. <a class="study" href="https://zbucinca.github.io/assets/pdf/publications/bucinca2021trust.pdf#page=11">Buçinca, Malaya &amp; Gajos (2021)</a></p>
+<p>La différence était significative pour l’identification de l’aliment, mais pas pour la tâche complète consistant à le remplacer. L’étude ne portait pas sur un bureau d’ordinateur. La conception de Baryon OS montre donc la source à côté d’une correction proposée ; il reste à tester si cela aide.</p>
+<h2>Ce que signifie ici l’indépendance</h2>
+<p>Vous devez pouvoir terminer un rapport sans donner à un fournisseur l’accès à vos notes. La conception garde le contexte sur votre appareil. Vous décidez de partager ou non le rapport, et les notes restent privées.</p>
+<h2 id="study-plan">Une étude proposée avec les sources à côté du rapport</h2>
+<p>Après la même interruption, un groupe rouvrirait uniquement le rapport. L’autre verrait aussi les sources choisies. L’étude mesurerait le temps nécessaire à la première correction juste et compterait les erreurs qui échappent à chaque groupe. Une reprise plus rapide au prix de davantage d’erreurs manquées remettrait en cause cette approche.</p>
+<p>Ces questions restent ouvertes. Aucun essai auprès des utilisateurs n’a encore établi de bénéfice pour Baryon OS.</p>
+</section>
+</div>
+<section class="home-activity wrap" id="study-example">
+<div>
+<h2>Un exemple : une question gardée avec sa source</h2>
+<p class="home-lead">Un mémoire indique qu’un trajet dure 42 minutes. Le tableau dont vient ce chiffre indique 21 minutes pour un aller simple.</p>
+<p>Dans la maquette, vous gardez une question avec le paragraphe et le tableau. Le lendemain, un assistant sur votre ordinateur les affiche côte à côte. Vous choisissez de garder ce lien ou de le faire oublier à l’assistant.</p>
+</div>
+<figure class="home-pair" data-p>
+<figcaption class="label plan">Piste de conception</figcaption>
+<div class="home-sources">
+<div><strong>Mémoire · Temps de trajet</strong><p>Le trajet dure en moyenne <mark>42</mark> minutes.</p></div>
+<div><strong>Source · Tableau 3</strong>
+<dl><dt>Aller simple</dt><dd>21 min</dd><dt>Aller-retour</dt><dd><mark>42</mark> min</dd></dl>
+</div>
+</div>
+<div class="home-note"><strong>Question en suspens</strong><p>Ce paragraphe porte-t-il sur un trajet ou sur la journée entière ?</p></div>
+</figure>
+</section>
+<section class="home-freedom wrap">
+<h2>Vos documents après un changement de système</h2>
+<p>Vous devez pouvoir encore ouvrir, vérifier et modifier vos documents si vous quittez Baryon OS ou perdez un compte auprès d’une école ou d’un employeur.</p>
+<p>L’objectif est de rendre cela possible sans compte auprès de Baryon OS. Le projet privilégie donc des standards ouverts élaborés à l’échelle internationale. Vous pourriez ainsi emporter vos documents et les modifier dans un autre logiciel. Votre assistant devrait fonctionner sur votre ordinateur sans envoyer vos notes ailleurs pour analyse.</p>
+<div class="row"><a href="/docs/independence/">Les choix qui guident Baryon OS</a><a href="/docs/byuf/">Fichiers et le format .byuf</a><a href="/docs/privacy/">Confidentialité</a></div>
+</section>
+</article>
+<section id="local-reply" class="chap wide" aria-labelledby="h-local-reply">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-local-reply">Ce qui reste sur votre appareil et ce qui en sort</h2>
+<p class="label plan">Règles de conception de l’assistant. Les exemples ci-dessous sont des simulations.</p></header>
+<div class="line3 two">
+<div class="may"><h3>Sur votre appareil</h3>
+<ul><li>[[i-assistent]]Avec votre accord, l’assistant apprend localement votre style d’écriture et vos préférences. Il s’appuie sur ces connaissances pour anticiper votre prochaine étape et rédiger des réponses. Il ne bascule jamais vers un service d’IA dans le cloud.</li></ul></div>
+<div class="may"><h3>Lors de l’envoi</h3>
+<ul><li>[[i-web]]Votre service de messagerie reçoit la réponse que vous approuvez. Votre agenda personnel et la mémoire de l’assistant restent sur votre appareil.</li></ul></div>
+</div></div></section>
+<section id="patterns" class="chap wide" aria-labelledby="h-patterns">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-patterns">Six choix de conception et les recherches associées</h2>
+<p>Chaque choix indique l’étude et ses limites.</p></header>
+<div class="study-list">
+<section class="study-row">
+<div><h3>Des emplacements fixes donnent des repères</h3>
+<p><b>Choix de conception</b>Ce que vous utilisez chaque jour reste à sa place.</p></div>
+<div><p><b>Appuyé par la recherche</b>Les gens étaient plus rapides avec un menu fixe qu’avec un menu qui changeait tout seul. (<a href="https://doi.org/10.1145/985692.985704">Findlater &amp; McGrenere, 2004</a>)</p>
+<p class="quiet"><b>Les limites</b>27 personnes, un seul type de menu.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Des indices faibles ralentissent</h3>
+<p><b>Choix de conception</b>Un bouton doit ressembler à un bouton.</p></div>
+<div><p><b>Appuyé par la recherche</b>Des indices visuels faibles ralentissaient les gens qui cherchaient où cliquer. (<a href="https://www.nngroup.com/articles/flat-ui-less-attention-cause-uncertainty/">Moran, 2017</a>)</p>
+<p class="quiet"><b>Les limites</b>71 personnes et neuf pages web.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Le travail est interrompu</h3>
+<p><b>Choix de conception</b>Vous devez pouvoir reprendre là où vous en étiez.</p></div>
+<div><p><b>Appuyé par la recherche</b>57 % des activités en cours étaient interrompues. (<a href="https://doi.org/10.1145/1054972.1055017">Mark et al., 2005</a>)</p>
+<p class="quiet"><b>Les limites</b>24 personnes qui travaillent avec de l’information.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Avec l’IA, ce n’est pas toujours mieux</h3>
+<p><b>Choix de conception</b>Le système doit vous demander de réfléchir quand le risque est élevé, pas à chaque étape.</p></div>
+<div><p><b>Appuyé par la recherche</b>En moyenne, des personnes travaillant avec l’IA ont fait moins bien que le meilleur des deux seul. (<a href="https://doi.org/10.1038/s41562-024-02024-1">Vaccaro et al., 2024</a>)</p>
+<p class="quiet"><b>Les limites</b>106 expériences. Moins bien pour prendre des décisions, mieux pour créer quelque chose.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Peu de gens lisent un mur d’autori­sations</h3>
+<p><b>Choix de conception</b>Une question arrive donc au moment où elle compte, pour une seule tâche.</p></div>
+<div><p><b>Appuyé par la recherche</b>Seuls 17 % ont fait attention aux autorisations en installant une application. (<a href="https://doi.org/10.1145/2335356.2335360">Felt et al., 2012</a>)</p>
+<p class="quiet"><b>Les limites</b>Sur un seul type de téléphone, en 2012.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Certaines boutiques en ligne orientent votre choix</h3>
+<p><b>Choix de conception</b>Arrêter, refuser et partir doit être aussi facile que commencer.</p></div>
+<div><p><b>Appuyé par la recherche</b>Des procédés manipulateurs ont été trouvés dans des boutiques en ligne. (<a href="https://doi.org/10.1145/3359183">Mathur et al., 2019</a>)</p>
+<p class="quiet"><b>Les limites</b>Il s’agit de boutiques. On ignore à quelle fréquence cela arrive sur PC.</p></div>
+</section></div></div></section>
+<section id="today" class="chap wide" data-p aria-labelledby="h-today">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-today">Ce qui fonctionne aujourd’hui</h2>
+<p>Rien de tout cela n’a été essayé avec des utilisateurs.</p></header>
+<div class="line3 two">
+<div class="is"><h3>Fonctionne dans un ordinateur de test</h3>
+<ul>
+<li>[[i-versies]]Remettre une version antérieure</li>
+<li>[[v-wifi]]Deux applications de test sans autorisation n’ont pas pu accéder au réseau</li>
+<li>[[i-doc]]Coller entre Fichiers et Calculatrice. C’est seulement à ce moment qu’une application voit votre texte</li></ul></div>
+<div class="may"><h3>Seulement conçu</h3>
+<ul>
+<li>[[i-check]]Modifier une proposition de l’IA</li>
+<li>[[i-coll]]Reprendre où vous en étiez, avec tout encore en place</li>
+<li>[[i-toegang]]Des fenêtres qui vous demandent une autorisation, pour l’instant dans des essais seulement</li></ul></div></div>
+<div class="study-limit"><h3>Les limites</h3><p>L’application Fichiers a encore accès à tous les documents.</p></div>
+<div class="study-limit"><h3>Ce qui ferait changer la conception</h3><p>Si, lors d’un essai, des personnes ne voient pas qu’une proposition en est une, ou laissent passer plus d’erreurs que sans aide, la conception est à revoir.</p></div>
+<details class="fold">
+<summary>Comment les recherches ont été lues[[i-plus]]</summary>
+<div>
+<p>L’étude de Moran a été lue en entier ; pour les autres études, c’est le résumé publié qui a été lu. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/ui-ux-2026-2051.pdf">Le rapport derrière cette page</a> a été discuté par deux modèles de langage d’IA, sous la direction du responsable du projet. Leur accord n’est pas une preuve. Deux des études viennent d’<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/CONSUMER-VALUE-2026-10-28.md">une étude de marché antérieure</a>.</p>
+<p><a href="/docs/research/#rejected">Les idées écartées</a></p></div></details></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p>
+<a class="go1" href="/docs/research/">
+<h2 id="h-next">Les éléments de preuve et les questions en suspens</h2><span>Cinq questions, et ce que les réponses ont changé.</span>[[i-fwd]]</a></div></section>

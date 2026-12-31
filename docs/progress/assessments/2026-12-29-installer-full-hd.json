@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "c4b7dfe2d778fa95f2cbc833ff8d696e1aae6aaf",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr32",
+  "task": "Check the full content width of the scaled installer plan and drive list after #2117.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local KVM confirmed cancel and drive inspection at 720p and drive inspection at 1080p without target writes. Separate 256 MiB TEST installations passed cold edits and recovery checks, including USB to NVMe with a disposable TPM. No 32 GiB installation or physical acceptance."
+}

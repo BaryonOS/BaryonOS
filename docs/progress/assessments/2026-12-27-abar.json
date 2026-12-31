@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "a264c28645d8a5bdef0df5ffd145ed55c9685023",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-abar",
+  "task": "Validate an assigned AHCI register window without PCI writes",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The AHCI driver now checks a supplied PCI snapshot against a separately established BAR5 range. Host tests and an isolated ARM64 guest cover decode and layout checks. Kernel mapping and physical acceptance remain open."
+}

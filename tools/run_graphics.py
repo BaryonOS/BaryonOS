@@ -202,6 +202,17 @@ class Qmp(_QmpProtocol):
         self.socket.close()
 
 
+def open_paused_qmp(path: Path, deadline: float, process) -> tuple[Qmp, int]:
+    """Reconnect once for a missing greeting, only before a guest held by -S starts."""
+    try:
+        return Qmp(path, deadline, process), 1
+    except ValueError as error:
+        if (str(error) != 'Missing QMP greeting' or process.poll() is not None
+                or time.monotonic() >= deadline):
+            raise
+    return Qmp(path, deadline, process), 2
+
+
 class QmpPipe(_QmpProtocol):
     """The same QMP protocol through private pipes; no socket permission needed."""
     def __init__(self, process, deadline):
@@ -214,6 +225,16 @@ class QmpPipe(_QmpProtocol):
         except Exception:
             self.__close()
             raise
+
+    def __wait(self, readers, writers):
+        # A quiet pipe is not a failed command. Only the original run deadline
+        # bounds the wait, including partial transfers and scheduler delays.
+        remaining = self.deadline - time.monotonic()
+        if remaining > 0:
+            readable, writable, _ = select.select(readers, writers, [], remaining)
+            if (readable or writable) and time.monotonic() < self.deadline:
+                return
+        raise TimeoutError('G0 QMP exceeded the shared deadline' + (' during send' if writers else ''))
 
     def read(self):
         return self.__read()
@@ -234,9 +255,7 @@ class QmpPipe(_QmpProtocol):
                 return response
             if len(self.pending) >= 1024*1024:
                 raise RuntimeError('Oversized QMP response')
-            remaining = self.deadline-time.monotonic()
-            if remaining <= 0 or not select.select([self.reader], [], [], min(5, remaining))[0]:
-                raise TimeoutError('G0 QMP exceeded the shared deadline')
+            self.__wait([self.reader], [])
             chunk = os.read(self.reader.fileno(), 4096)
             if not chunk:
                 raise RuntimeError('Missing or truncated QMP response')
@@ -252,9 +271,7 @@ class QmpPipe(_QmpProtocol):
         chunk_size = min(4096, os.fpathconf(descriptor, 'PC_PIPE_BUF'))
         offset = 0
         while offset < len(data):
-            remaining = self.deadline-time.monotonic()
-            if remaining <= 0 or not select.select([], [descriptor], [], min(5, remaining))[1]:
-                raise TimeoutError('G0 QMP exceeded the shared deadline during send')
+            self.__wait([], [descriptor])
             count = os.write(descriptor, data[offset:offset+chunk_size])
             if count <= 0:
                 raise RuntimeError('Incomplete QMP command write')

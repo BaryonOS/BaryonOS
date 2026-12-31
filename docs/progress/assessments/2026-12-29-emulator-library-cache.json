@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "4b150e25deae08b444086190bb6303ac78be5bab",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-pinned-emulator-libraries-29",
+  "task": "Reuse the two pinned emulator library packages in the firmware cache populated by main.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The archive and both package pins remain unchanged. Every consumer verifies the packages before installation. Cache reuse supplies no test result or acceptance evidence."
+}

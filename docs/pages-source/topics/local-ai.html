@@ -1,8 +1,10 @@
 <h2>What is local AI meant to do?</h2>
 <p>The product direction treats AI as an optional tool for explicitly selected work, such as clarifying, summarising, comparing or translating material. Normal editing must remain useful without AI. A model output does not create a permission or authorise a system action.</p>
 
-<h2>Can inference use the cloud?</h2>
-<p>No. System AI inference is required to run on the user's device without inference network permission, NAS fallback or silent provider request. Model download is a separate, explicitly authorised process that must not receive document context, history, indexes or content keys.</p>
+<h2>When do you need an internet connection?</h2>
+<p>In the proposed design, you can summarise selected text offline once the model is on your computer. The system assistant has no network access, even if memory runs short.</p>
+<p>Downloading a model requires separate permission. The downloader has no access to your documents, history, indexes or content keys. Other apps can have their own network permissions.</p>
+<p><a href="/docs/privacy/">Who can see your data? <span aria-hidden="true">→</span></a></p>
 
 <h2>What is the first experiment?</h2>
 <p>The approved first experiment is to evaluate a pinned small model and a Rust engine candidate under bounded memory, context, cancellation and numeric requirements. The first native tasks are deliberately narrow. Model provenance, tokeniser/configuration binding, answer quality, latency and resource behaviour still require measurement.</p>

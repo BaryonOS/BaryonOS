@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Datoteku je izradila novija verzija sustava Baryon OS. Nije otvorena.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Ovaj je naziv predug.",
    "source": "8a4da0ea",
@@ -326,6 +331,11 @@
   "fs_foreign_device": {
    "text": "Ovaj disk već sadrži druge podatke. Ništa nije promijenjeno.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer": {
+   "text": "Na ovaj je disk pisala novija verzija sustava Baryon OS. Ništa nije promijenjeno.",
+   "source": "c1dc77c8",
    "status": "ai-verified"
   },
   "fs_no_disk": {
@@ -385,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Nesvrstano. Opet otvorite, svrstajte",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -397,6 +407,11 @@
    "text": "Verzija se više ne čuva.",
    "source": "d4a64218",
    "status": "ai-verified"
+  },
+  "fs_no_versions": {
+   "text": "Još nema ranijih verzija.",
+   "source": "864fd57c",
+   "status": "machine-translated"
   },
   "fs_preview_unavailable_compact": {
    "text": "Nema pregleda. Ništa nije vraćeno.",
@@ -451,6 +466,11 @@
   "fs_protected_damaged_compact": {
    "text": "Oštećeno. Datoteka nije otvorena.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Novija verzija. Nije otvorena.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -508,6 +528,11 @@
    "source": "949a4e3d",
    "status": "ai-verified"
   },
+  "fs_volume_newer_compact": {
+   "text": "Novija verzija. Bez promjena.",
+   "source": "cc3ea89f",
+   "status": "ai-verified"
+  },
   "fs_no_disk_compact": {
    "text": "Disk nije pronađen.",
    "source": "fed6b870",
@@ -526,6 +551,16 @@
   "fs_failed_compact": {
    "text": "Neuspjelo. Tekst ostaje otvoren.",
    "source": "40b732c9",
+   "status": "ai-verified"
+  },
+  "show_desktop": {
+   "text": "Prikaži radnu površinu",
+   "source": "9ecd6894",
+   "status": "ai-verified"
+  },
+  "restore_windows": {
+   "text": "Vrati prozore",
+   "source": "774434d4",
    "status": "ai-verified"
   },
   "desktop": {
@@ -578,6 +613,16 @@
    "source": "1b268440",
    "status": "ai-verified"
   },
+  "editor_column": {
+   "text": "Stupac",
+   "source": "3fdc9a58",
+   "status": "ai-verified"
+  },
+  "editor_characters": {
+   "text": "Znakovi",
+   "source": "6fac39e2",
+   "status": "ai-verified"
+  },
   "editor_back": {
    "text": "Natrag",
    "source": "76900f1b",
@@ -625,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Organiziraj",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -698,6 +743,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "B",
+   "source": "1c31626f",
+   "status": "ai-verified"
+  },
+  "fs_bytes": {
+   "text": "B",
+   "source": "277089d9",
+   "status": "ai-verified"
+  },
   "editor_discard": {
    "text": "Odbaci promjene",
    "source": "f9bfa3dc",
@@ -726,6 +781,31 @@
   "editor_save_or_return": {
    "text": "Spremite promjene ili se vratite.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Pronađen nespremljen tekst",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Aplikacija je stala prije spremanja. Odbacivanje je konačno.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Spremljena datoteka poslije je izmijenjena. Odbacivanje je konačno.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Ovaj tekst nema spremljenu datoteku. Odbacivanje je konačno.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Odbaci tekst",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -798,6 +878,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Izbriši sve",
+   "source": "97811183",
+   "status": "ai-verified"
+  },
+  "fs_purge_count": {
+   "text": "Datoteke za brisanje:",
+   "source": "849f4b13",
+   "status": "ai-verified"
+  },
+  "fs_purge_all_warning": {
+   "text": "Ovo se ne može poništiti. Tragovi mogu ostati na disku.",
+   "source": "fbc6f2b2",
+   "status": "ai-verified"
+  },
   "fs_erase": {
    "text": "Uništi",
    "source": "511a2da0",
@@ -806,6 +901,11 @@
   "fs_delete": {
    "text": "Izbriši",
    "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Dupliciraj",
+   "source": "02cdaabf",
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
@@ -1168,6 +1268,21 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_answer_unknown": {
+   "text": "Nije poznato je li posljednja promjena pohranjena.",
+   "source": "3130dc90",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped": {
+   "text": "Kopija je spremljena, ali možda nije u istom projektu.",
+   "source": "97b301ad",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Kopija spremljena. Provjerite projekt.",
+   "source": "8652a8b4",
+   "status": "ai-verified"
+  },
   "assignment_failed": {
    "text": "Projekt je spremljen. Dokument nije promijenjen. Ponovno ga otvorite prije novog pokušaja.",
    "source": "639756a9",
@@ -1180,7 +1295,7 @@
   },
   "organize": {
    "text": "Organiziraj datoteke",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1285,7 +1400,7 @@
   },
   "minimized": {
    "text": "Minimizirano",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1296,11 +1411,6 @@
   "not_responding": {
    "text": "Prozor ne reagira",
    "source": "3278cbc5",
-   "status": "ai-verified"
-  },
-  "window_unavailable": {
-   "text": "Prozor nije dostupan",
-   "source": "83fc6616",
    "status": "ai-verified"
   },
   "switch_unavailable": {
@@ -1350,12 +1460,47 @@
   },
   "minimize_window": {
    "text": "Minimiziraj",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
    "text": "Rasporedi prozore",
    "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "windows_beside": {
+   "text": "Usporedno",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Jedan nad drugim",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_swap": {
+   "text": "Zamijeni mjesta",
+   "source": "ea996f3a",
+   "status": "ai-verified"
+  },
+  "windows_choose": {
+   "text": "Odaberi prozor…",
+   "source": "3b2ee498",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Nema drugog prozora",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Stalna veličina",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Nema mjesta za oba",
+   "source": "f7b7d79f",
    "status": "ai-verified"
   },
   "show_windows": {
@@ -1423,16 +1568,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Dopuštenja trenutačno nije moguće dohvatiti.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Postavke oporavka trenutačno nisu dostupne.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Dobro došli",
    "source": "0e2226b5",
@@ -1461,6 +1596,16 @@
   "long_months": {
    "text": "siječnja veljače ožujka travnja svibnja lipnja srpnja kolovoza rujna listopada studenoga prosinca",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday}, {day}. {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday}, {day}. {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1618,6 +1763,36 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Pokrenuto nakon ažuriranja",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Nakon ažuriranja",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS je ažuriran.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Prijavom zadržavate ažuriranje.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
+  "system_damaged": {
+   "text": "Baryon OS je oštećen",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Ovo je kopija za oporavak. Ovdje se ne možete prijaviti. Ovo pokretanje nije promijenilo vaše datoteke. Za novi pokušaj ponovno pokrenite računalo. Ova se verzija još ne može sama popraviti.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Odjavljeno",
    "source": "80c6e7ca",
@@ -1639,8 +1814,43 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Prijava nije dostupna. Sigurnosni čip ne reagira.",
-   "source": "9f7ae3dd",
+   "text": "Sigurnosni čip ne reagira. Pokušajte ponovno ili ponovno pokrenite.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Sigurnosni čip je zaključan. Pokušajte za 10 minuta. Ne pokrećite ponovno.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Ovo je računalo pokrenuto na način koji nije odobren.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Podaci za prijavu oštećeni su ili nisu s ovog računala.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "sign_in_newer": {
+   "text": "Podatke za prijavu zapisala je novija verzija sustava Baryon OS. Bez promjena.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Isprobava se ažuriranje. Ponovno pokrenite, a zatim izradite profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Disk ne reagira.",
+   "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Nema sigurnih slučajnih brojeva. Pokušajte opet ili ponovno pokrenite.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -1748,19 +1958,44 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "setup_slow": {
+   "text": "Spremanje traje dulje nego inače. Ostavite računalo uključeno.",
+   "source": "4606c961",
+   "status": "ai-verified"
+  },
+  "setup_unknown": {
+   "text": "Nije poznato je li profil spremljen.",
+   "source": "dad6792d",
+   "status": "ai-verified"
+  },
   "recovery_key": {
    "text": "Vaš ključ za oporavak",
    "source": "d419d274",
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Otvara vaše datoteke ako zaboravite lozinku. Zapišite ključ na papir.",
-   "source": "cb375501",
+   "text": "Zapišite ključ na papir.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
    "text": "Nitko vam više ne može ponovno pokazati ovaj ključ.",
    "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_extend": {
+   "text": "Vrijeme istječe. F3: +10 min",
+   "source": "2b3f36e0",
+   "status": "ai-verified"
+  },
+  "recovery_extended": {
+   "text": "Dodano je 10 minuta.",
+   "source": "f5b20265",
+   "status": "ai-verified"
+  },
+  "recovery_retry": {
+   "text": "Vrijeme nije dodano. Pokušajte ponovno.",
+   "source": "826d6ff9",
    "status": "ai-verified"
   },
   "recovery_making": {
@@ -1853,6 +2088,11 @@
    "source": "c4961cf5",
    "status": "ai-verified"
   },
+  "undo_change": {
+   "text": "Poništi posljednju promjenu",
+   "source": "1095dd19",
+   "status": "ai-verified"
+  },
   "settings_already_default": {
    "text": "Zadane postavke već se koriste.",
    "source": "066830b2",
@@ -1943,9 +2183,54 @@
    "source": "c3c5db6b",
    "status": "ai-verified"
   },
+  "divider_hint": {
+   "text": "Razdjelnik · Strelice 5 % · Shift: mali koraci · Home/End: granice · Enter: zadrži · Esc: odustani",
+   "source": "32404a2e",
+   "status": "ai-verified"
+  },
+  "divider_hint_short": {
+   "text": "Razdjelnik · Home/End · Enter · Esc",
+   "source": "b432b89a",
+   "status": "ai-verified"
+  },
   "size_hint_short": {
    "text": "Veličina · Enter: zadrži · Esc: odustani",
    "source": "d3024bfe",
+   "status": "ai-verified"
+  },
+  "app_stopped": {
+   "text": "Ova se aplikacija zaustavila.",
+   "source": "b18e1419",
+   "status": "ai-verified"
+  },
+  "app_loss": {
+   "text": "Nespremljene promjene možda su izgubljene.",
+   "source": "23b152c8",
+   "status": "ai-verified"
+  },
+  "app_open_again": {
+   "text": "Ponovno otvori",
+   "source": "ecae00bf",
+   "status": "ai-verified"
+  },
+  "app_starting": {
+   "text": "Pokreće se…",
+   "source": "bbe5fc3b",
+   "status": "ai-verified"
+  },
+  "app_not_started": {
+   "text": "Ova se aplikacija nije pokrenula.",
+   "source": "82bd2841",
+   "status": "ai-verified"
+  },
+  "app_too_often": {
+   "text": "Previše pokretanja. Pričekajte minutu.",
+   "source": "800c59f3",
+   "status": "ai-verified"
+  },
+  "app_no_room": {
+   "text": "Najprije smanjite drugi prozor.",
+   "source": "b0c7d5ca",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2098,6 +2383,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Ne radi nijedna tipkovnica ni miš",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS nije pronašao tipkovnicu ni miš koje može koristiti.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Priključite tipkovnicu ili miš izravno na ovo računalo. Ovaj se zaslon tada sam zatvara.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Da biste isključili računalo, držite tipku za napajanje dok se zaslon ne ugasi.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB je isključen. Baryon OS uključuje USB samo kad računalo može držati USB uređaje izvan svoje memorije.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Sada ne možete ništa promijeniti. Kasnija verzija sustava Baryon OS možda će podržavati ovo računalo.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB je isključen. Vidite Postavke.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB je isključen. Razlog nije poznat.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Ovo računalo ne nudi tu zaštitu. Možda je isključena ili nedostaje.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Otvorite postavke računala (firmver) i uključite VT-d za Intel ili IOMMU za AMD. Ako to ne možete pronaći, pitajte proizvođača računala.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS još ne poznaje zaštitu u ovom računalu.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "U ovom računalu USB možda dijeli tu zaštitu sa zaslonom. Baryon OS ih još ne može odvojiti.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Firmver ovog računala čuva dio memorije za drugi uređaj ili za sebe. Baryon OS to ne može sigurno odvojiti.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Zaštita u ovom računalu ne radi sve što Baryon OS treba.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Ta se zaštita već koristi i Baryon OS je ne preuzima.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB je isključen jer firmver nije predao USB priključke.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB je isključen. USB priključci ovog računala spojeni su na način koji Baryon OS još ne podržava.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS nije pronašao USB priključke vrste koju podržava.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Ista bi zaštita zaustavila disk s kojeg radi Baryon OS.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB je isključen. USB priključci koriste adrese u memoriji do kojih Baryon OS ne može sigurno doći.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Obavijesti · Alt+N",
    "source": "048f0339",
@@ -2213,6 +2598,51 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Brze kontrole",
+   "source": "4b79a9d9",
+   "status": "ai-verified"
+  },
+  "edit_pins": {
+   "text": "Odaberi kontrole",
+   "source": "1f6956ed",
+   "status": "ai-verified"
+  },
+  "finish_pins": {
+   "text": "Gotovo",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "pins_scope": {
+   "text": "Prikvačeno dok ne zaključate zaslon ili se ne odjavite.",
+   "source": "6835cd69",
+   "status": "ai-verified"
+  },
+  "pins_loading": {
+   "text": "Učitavanje kontrola…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Prikvačene kontrole spremljene su na vašem računu.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Prikvačene kontrole nisu potvrđene. Učitajte ih ponovno.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Učitaj ponovno",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
+  "choose_pins": {
+   "text": "Odaberite koje postavke želite prikvačiti ili otkvačiti. Vrijednosti se ne mijenjaju.",
+   "source": "c5782d40",
+   "status": "ai-verified"
+  },
   "about": {
    "text": "O sustavu Baryon OS",
    "source": "4195dcee",
@@ -2236,6 +2666,21 @@
   "contrast": {
    "text": "Tema · Visoki kontrast",
    "source": "b017ac11",
+   "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Koristi uobičajeno kretanje",
+   "source": "067a6c95",
+   "status": "ai-verified"
+  },
+  "motion_stop": {
+   "text": "Zaustavi animacije",
+   "source": "1c509382",
+   "status": "ai-verified"
+  },
+  "motion_stopped": {
+   "text": "Animacije isključene",
+   "source": "37a8b9e7",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2303,6 +2748,61 @@
    "source": "64a7e51d",
    "status": "ai-verified"
   },
+  "review_blank": {
+   "text": "Provjeri gašenje zaslona",
+   "source": "9ae436d8",
+   "status": "ai-verified"
+  },
+  "blank_proposal": {
+   "text": "Zaslon isključen",
+   "source": "d658cfab",
+   "status": "ai-verified"
+  },
+  "keep_blank_never": {
+   "text": "Zadrži · Nikad",
+   "source": "6630225d",
+   "status": "ai-verified"
+  },
+  "keep_blank_1": {
+   "text": "Zadrži · 1 min",
+   "source": "6abe9446",
+   "status": "ai-verified"
+  },
+  "keep_blank_5": {
+   "text": "Zadrži · 5 min",
+   "source": "e15ddc65",
+   "status": "ai-verified"
+  },
+  "keep_blank_15": {
+   "text": "Zadrži · 15 min",
+   "source": "bd9a5453",
+   "status": "ai-verified"
+  },
+  "keep_blank_60": {
+   "text": "Zadrži · 60 min",
+   "source": "0176714a",
+   "status": "ai-verified"
+  },
+  "apply_blank_1": {
+   "text": "Primijeni · 1 min",
+   "source": "3afdaa05",
+   "status": "ai-verified"
+  },
+  "apply_blank_5": {
+   "text": "Primijeni · 5 min",
+   "source": "3c894fe8",
+   "status": "ai-verified"
+  },
+  "apply_blank_15": {
+   "text": "Primijeni · 15 min",
+   "source": "683d463a",
+   "status": "ai-verified"
+  },
+  "apply_blank_60": {
+   "text": "Primijeni · 60 min",
+   "source": "4f8ddef8",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Crni zaslon · Nikad",
    "source": "c32ef2fe",
@@ -2353,16 +2853,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Prikaži dopuštenja",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Postavke oporavka",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Zaključaj zaslon",
    "source": "f59d9abe",
@@ -2386,11 +2876,6 @@
   "restart": {
    "text": "Ponovno pokreni",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Pohrana nije spremna. Esc za povratak.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2463,6 +2948,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "none_saved": {
+   "text": "Još nema spremljenih odabira.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
+  },
   "no_access": {
    "text": "Podaci o pristupu nisu dostupni.",
    "source": "70028601",
@@ -2488,6 +2978,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Vremenska zona · Svjetsko vrijeme (UTC)",
+   "source": "122d69d9",
+   "status": "ai-verified"
+  },
+  "zone_azores": {
+   "text": "Vremenska zona · Azori",
+   "source": "b98229b4",
+   "status": "ai-verified"
+  },
+  "zone_western": {
+   "text": "Vremenska zona · Lisabon, London",
+   "source": "2568147f",
+   "status": "ai-verified"
+  },
+  "zone_central": {
+   "text": "Vremenska zona · Berlin, Pariz",
+   "source": "fb12fdf3",
+   "status": "ai-verified"
+  },
+  "zone_eastern": {
+   "text": "Vremenska zona · Atena, Helsinki",
+   "source": "91a08fdb",
+   "status": "ai-verified"
+  },
   "input": {
    "text": "Tipkovnica i miš",
    "source": "91f8fd1b",
@@ -2496,6 +3011,31 @@
   "guest_warning": {
    "text": "VM pretpregled · Kontrole zaslona ne štite račun",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Nakon isključivanja ništa se ne čuva",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Čuva se do isključivanja.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Do isključivanja",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Ništa ne ostaje",
+   "source": "8204768d",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Prijava još ne šifrira vaše datoteke",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
@@ -2526,6 +3066,26 @@
   "hide_keyboard": {
    "text": "Sakrij tipkovnicu",
    "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_up": {
+   "text": "Pomakni gore",
+   "source": "c66feb5e",
+   "status": "ai-verified"
+  },
+  "move_down": {
+   "text": "Pomakni dolje",
+   "source": "40bb50da",
+   "status": "ai-verified"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "ai-verified"
+  },
+  "escape_key": {
+   "text": "Escape",
+   "source": "037c9684",
    "status": "ai-verified"
   },
   "move_left": {
@@ -2608,6 +3168,16 @@
    "source": "668139c9",
    "status": "ai-verified"
   },
+  "fs_change_lost": {
+   "text": "Posljednja spremljena promjena možda nedostaje. Provjerite svoje najnovije datoteke.",
+   "source": "c1e2fe35",
+   "status": "ai-verified"
+  },
+  "fs_change_lost_compact": {
+   "text": "Možda nedostaje zadnja promjena.",
+   "source": "0ba3b147",
+   "status": "ai-verified"
+  },
   "ask_restore": {
    "text": "Vratiti raniju verziju?",
    "source": "aba86fcc",
@@ -2683,6 +3253,31 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Nema se što poništiti",
+   "source": "83290078",
+   "status": "ai-verified"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Nema se što ponoviti",
+   "source": "4aaf2710",
+   "status": "ai-verified"
+  },
+  "sheets_pin": {
+   "text": "Prikvači",
+   "source": "ff1cee74",
+   "status": "ai-verified"
+  },
+  "sheets_unpin": {
+   "text": "Otkvači",
+   "source": "ee3c7161",
+   "status": "ai-verified"
+  },
+  "sheets_pins_full": {
+   "text": "3 prikvačene",
+   "source": "ac95d81a",
+   "status": "ai-verified"
+  },
   "sheets_keep": {
    "text": "Ostavi moj tekst otvoren",
    "source": "12ffdc75",
@@ -2726,6 +3321,31 @@
   "sheets_cell_too_long": {
    "text": "tekst u ćeliji je predug",
    "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheet_target": {
+   "text": "Postavi cilj",
+   "source": "8e331a71",
+   "status": "ai-verified"
+  },
+  "sheet_target_hint": {
+   "text": "Upišite željeni rezultat.",
+   "source": "a0793d1c",
+   "status": "ai-verified"
+  },
+  "sheet_no_target": {
+   "text": "Bliža vrijednost nije pronađena.",
+   "source": "d4f0b979",
+   "status": "ai-verified"
+  },
+  "sheet_use": {
+   "text": "Koristi",
+   "source": "c36d819e",
+   "status": "ai-verified"
+  },
+  "sheet_leave": {
+   "text": "Ostavi",
+   "source": "77096d02",
    "status": "ai-verified"
   },
   "sheets_text_limit": {
@@ -2994,8 +3614,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS sada radi s ovog diska.",
-   "source": "5ee25197",
+   "text": "Ovo je instalacijski disk sustava Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3016,6 +3636,146 @@
   "ins_why_twice": {
    "text": "Ovaj se disk ne može razlikovati od drugog.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_cannot": {
+   "text": "Baryon OS sada se ne može instalirati",
+   "source": "41923bbd",
+   "status": "ai-verified"
+  },
+  "ins_do": {
+   "text": "Što možete učiniti",
+   "source": "f42148c5",
+   "status": "ai-verified"
+  },
+  "ins_keep_code": {
+   "text": "Sačuvaj kod",
+   "source": "ece16815",
+   "status": "ai-verified"
+  },
+  "ins_code": {
+   "text": "Kod za pomoć:",
+   "source": "0961fa85",
+   "status": "ai-verified"
+  },
+  "ins_photo": {
+   "text": "Fotografirajte stranicu, zapišite kod ili ga pročitajte naglas. Na ovoj stranici nema identifikatora uređaja.",
+   "source": "f3831a5e",
+   "status": "ai-verified"
+  },
+  "ins_off_and_on": {
+   "text": "Potpuno isključite računalo, pričekajte trenutak i ponovno ga pokrenite.",
+   "source": "d73ca7aa",
+   "status": "ai-verified"
+  },
+  "ins_ask_help": {
+   "text": "Sačuvajte kod i zatražite pomoć ako i dalje ne možete instalirati Baryon OS.",
+   "source": "5324a313",
+   "status": "ai-verified"
+  },
+  "ins_keep_chip": {
+   "text": "Nemojte brisati sigurnosni čip. U njemu može biti jedini ključ za datoteke na ovom računalu.",
+   "source": "7c9bbd4e",
+   "status": "ai-verified"
+  },
+  "ins_chip_why": {
+   "text": "Baryon OS čuva ključ vaših datoteka u sigurnosnom čipu.",
+   "source": "5f3d89a5",
+   "status": "ai-verified"
+  },
+  "ins_c0_why": {
+   "text": "Instalacija ne može početi. Razlog nije poznat.",
+   "source": "e3f29f56",
+   "status": "ai-verified"
+  },
+  "ins_c1_do": {
+   "text": "Uključite sigurnosni čip u postavkama računala (firmver). Može se zvati TPM 2.0, PTT ili fTPM. Ako ga tamo nema, pitajte proizvođača računala.",
+   "source": "f974acb1",
+   "status": "ai-verified"
+  },
+  "ins_c1_why": {
+   "text": "Firmver ne nudi sigurnosni čip (TPM 2.0). Možda je isključen ili nedostaje.",
+   "source": "c45976fb",
+   "status": "ai-verified"
+  },
+  "ins_c2_do": {
+   "text": "Ako želite koristiti Baryon OS koji je na ovom računalu, izvadite instalacijski disk i ponovno pokrenite.",
+   "source": "a62c780a",
+   "status": "ai-verified"
+  },
+  "ins_c2_why": {
+   "text": "Baryon OS već je bio instaliran na ovom računalu. Nije poznato je li taj disk još ovdje.",
+   "source": "c08153cc",
+   "status": "ai-verified"
+  },
+  "ins_c3_do": {
+   "text": "Ako još imate disk sa sustavom Baryon OS, pokrenite računalo s tog diska.",
+   "source": "c9fc4ca8",
+   "status": "ai-verified"
+  },
+  "ins_c3_why": {
+   "text": "U sigurnosnom čipu još su zapisi prethodne instalacije. Nije poznato kojem disku pripadaju.",
+   "source": "b843ef6b",
+   "status": "ai-verified"
+  },
+  "ins_c4_why": {
+   "text": "Sigurnosni čip ne radi ono što instalaciji treba. Uzrok može biti lozinka, postavka ili premalo prostora. Nije poznato koji.",
+   "source": "eeb24e9e",
+   "status": "ai-verified"
+  },
+  "ins_c5_why": {
+   "text": "Firmver nije izvršio korak koji instalaciji treba. Nije poznato zašto.",
+   "source": "00bd9e15",
+   "status": "ai-verified"
+  },
+  "ins_c6_do": {
+   "text": "Ponovno izradite instalacijski disk s najnovijom verzijom. Za to upotrijebite drugo računalo.",
+   "source": "6333bce8",
+   "status": "ai-verified"
+  },
+  "ins_c6_why": {
+   "text": "Na ovom instalacijskom disku nema verzije koja se ovdje može instalirati. Disk je možda prestar, oštećen ili izmijenjen.",
+   "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_c7_do": {
+   "text": "Potražite u postavkama računala (firmver) drugi sigurnosni čip, primjerice PTT ili fTPM. Ako ga nema, sustav Baryon OS ne može raditi na ovom računalu.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Sigurnosni čip je prestar. Ne može izraditi vrstu ključa koja je potrebna sustavu Baryon OS (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_d1_do": {
+   "text": "Provjerite je li disk priključen. Isključite računalo prije otvaranja. Baryon OS možda još ne podržava ovaj disk.",
+   "source": "1e93da05",
+   "status": "ai-verified"
+  },
+  "ins_d1_why": {
+   "text": "Baryon OS u ovom računalu nije pronašao disk koji može koristiti.",
+   "source": "f97b38d0",
+   "status": "ai-verified"
+  },
+  "ins_d2_do": {
+   "text": "Upotrijebite drugi disk s logičkim sektorima od 512 bajtova. Nemojte formatirati ovaj disk.",
+   "source": "d7bc9c1c",
+   "status": "ai-verified"
+  },
+  "ins_d2_why": {
+   "text": "Ovaj disk koristi logičke sektore od 4096 bajtova. Baryon OS još se ne može instalirati na njega.",
+   "source": "acd31334",
+   "status": "ai-verified"
+  },
+  "ins_d3_do": {
+   "text": "Isključite računalo i priključite drugi, prazan disk. Nemojte brisati nijedan od ta dva diska.",
+   "source": "af775336",
+   "status": "ai-verified"
+  },
+  "ins_d3_why": {
+   "text": "Drugi disk ima isti ID kao instalacijski disk. Kopije imaju isti ID.",
+   "source": "4d4e6a3b",
    "status": "ai-verified"
   },
   "ins_part_scan": {
@@ -3158,9 +3918,14 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "Proračunske tablice su zatvorene. Ponovno pokrenite uređaj da biste ih koristili.",
-   "source": "5c17b5d6",
+  "sheets_saving": {
+   "text": "Proračunske tablice sada ne mogu otvoriti drugu datoteku. Najprije pogledajte tamo.",
+   "source": "6b8bd9cc",
+   "status": "ai-verified"
+  },
+  "sheets_saving_compact": {
+   "text": "Proračunske tablice su zauzete.",
+   "source": "d57bb59b",
    "status": "ai-verified"
   },
   "sheets_closed_compact": {
@@ -3186,6 +3951,26 @@
   "calculator_history_clear": {
    "text": "Očisti povijest",
    "source": "49612149",
+   "status": "ai-verified"
+  },
+  "calculator_memory": {
+   "text": "Memorija",
+   "source": "c3963aed",
+   "status": "ai-verified"
+  },
+  "calculator_memory_empty": {
+   "text": "Memorija je prazna",
+   "source": "6060092d",
+   "status": "ai-verified"
+  },
+  "calculator_memory_store": {
+   "text": "Spremi",
+   "source": "ee7da936",
+   "status": "ai-verified"
+  },
+  "calculator_memory_full": {
+   "text": "Memorija je puna. Najprije je izbrišite.",
+   "source": "dfbce41e",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -3258,6 +4043,26 @@
    "source": "4bce9507",
    "status": "ai-verified"
   },
+  "photos_zoom_in": {
+   "text": "Povećaj",
+   "source": "0e47f09a",
+   "status": "ai-verified"
+  },
+  "photos_zoom_out": {
+   "text": "Smanji",
+   "source": "bc7b631a",
+   "status": "ai-verified"
+  },
+  "photos_rotate": {
+   "text": "Okreni",
+   "source": "c3613b17",
+   "status": "ai-verified"
+  },
+  "photos_fit": {
+   "text": "Prilagodi",
+   "source": "9f872ed4",
+   "status": "ai-verified"
+  },
   "downloads_title": {
    "text": "Portal za preuzimanje",
    "source": "e03d6033",
@@ -3291,11 +4096,6 @@
   "downloads_fetch": {
    "text": "Preuzmi",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Odustani",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {
@@ -3871,6 +4671,41 @@
   "settings_updates": {
    "text": "Ažuriranja",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Veličina teksta · 100 %",
+   "source": "93bc5daa",
+   "status": "ai-verified"
+  },
+  "text_size_125": {
+   "text": "Veličina teksta · 125 %",
+   "source": "47ff7fe6",
+   "status": "ai-verified"
+  },
+  "text_size_150": {
+   "text": "Veličina teksta · 150 %",
+   "source": "c41a41cd",
+   "status": "ai-verified"
+  },
+  "text_size_200": {
+   "text": "Veličina teksta · 200 %",
+   "source": "1343b88a",
+   "status": "ai-verified"
+  },
+  "space_used": {
+   "text": "Zauzeto",
+   "source": "ae7d8dfa",
+   "status": "ai-verified"
+  },
+  "space_free": {
+   "text": "Slobodno",
+   "source": "f411a1fb",
+   "status": "ai-verified"
+  },
+  "quota_left": {
+   "text": "Preostala kvota",
+   "source": "2c338e96",
    "status": "ai-verified"
   }
  }

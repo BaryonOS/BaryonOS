@@ -91,6 +91,8 @@ updates:
       - /crates/power-lifecycle-core
       - /crates/system-journal
       - /drivers/acpi-power
+      - /drivers/hda
+      - /drivers/interrupt-remap
       - /drivers/ps2
       - /drivers/rtc
       - /drivers/tpm-crb
@@ -147,8 +149,8 @@ updates:
       - /sdk/input-client
       - /sdk/keyring-client
       - /sdk/net-client
+      # Not /services/image-codec/diagnostics: that host helper keeps an old decoder on purpose.
       - /services/image-codec
-      - /services/image-codec/diagnostics
       - /services/input-core
       - /services/nas/native-client
       - /services/nas/native-core
@@ -167,6 +169,10 @@ updates:
       - /ui/graphics
       - /ui/native
       - /ui/surface-protocol
+    ignore:
+      # Does not check any PNG checksum: a damaged file becomes a wrong picture without an error (#2340).
+      - dependency-name: zune-png
+        versions: ["= 0.5.4"]  # A bare version means ^0.5.4 here.
     schedule:
       interval: monthly
       time: "06:00"

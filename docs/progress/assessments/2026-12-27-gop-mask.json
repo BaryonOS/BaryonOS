@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "a7d0a3b1ab6177f42be79d19fd265f16e9d31d58",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-gop-mask",
+  "task": "Accept GOP bit masks matching the existing framebuffer formats",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Two exact GOP mask layouts map to the existing wire values. Host callbacks and emulated display regression checks passed. Physical graphics acceptance remains open."
+}

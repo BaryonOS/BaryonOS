@@ -90,6 +90,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -107,17 +118,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
-        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
+      - name: Rust 1.101.0 and targets
+        run: rustup toolchain install 1.101.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Two isolated default-profile builds
         run: |
           mkdir -p build/reproducibility-ubuntu-24-04
           {
             echo "runner=ubuntu-24.04"
             . /etc/os-release && echo "os=$ID $VERSION_ID"
-            rustc +1.100.0 -vV
+            rustc +1.101.0 -vV
             python3 --version
           } > build/reproducibility-ubuntu-24-04/environment.txt
           cat build/reproducibility-ubuntu-24-04/environment.txt
@@ -171,19 +185,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
         with:
           system-python: 'true'
-      - name: Rust 1.100.0 and targets
-        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
+      - name: Rust 1.101.0 and targets
+        run: rustup toolchain install 1.101.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Two isolated default-profile builds
         run: |
           mkdir -p build/reproducibility-ubuntu-26-04
           {
             echo "runner=ubuntu-26.04"
             . /etc/os-release && echo "os=$ID $VERSION_ID"
-            rustc +1.100.0 -vV
+            rustc +1.101.0 -vV
             python3 --version
           } > build/reproducibility-ubuntu-26-04/environment.txt
           cat build/reproducibility-ubuntu-26-04/environment.txt
@@ -241,6 +258,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Download ubuntu-24.04 report

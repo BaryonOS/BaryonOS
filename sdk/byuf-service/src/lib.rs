@@ -223,7 +223,11 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     /// The key or volume session ended. Every request fails until the process
     /// builds a new instance on new sessions.
     pub fn is_spent(&self) -> bool {
-        self.locked || self.doc.is_closed() || self.doc.is_uncertain()
+        self.keys_ended() || self.doc.is_closed() || self.doc.is_uncertain()
+    }
+
+    fn keys_ended(&self) -> bool {
+        self.locked || self.broker.is_closed()
     }
 
     /// Answer one message. `None` drops a message from any other sender, and an
@@ -278,7 +282,8 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         if h.op == op::LOCK {
             return self.lock().map(|()| (Header::default(), 0));
         }
-        if self.locked {
+        if self.keys_ended() {
+            self.end();
             return Err(Status::Locked);
         }
         let mut reply = Header::default();
@@ -772,25 +777,19 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             return Err(Status::Invalid);
         }
         let text = core::str::from_utf8(&markdown.data).map_err(|_| Status::Invalid)?;
-        let png = match png {
-            Some(new) => new.data,
-            None if !stored => Bytes::default(),
-            // An image that the client did not send stays in the project.
-            None => match self.load(Part::Png) {
-                Err(Status::Missing) => Bytes::default(),
-                other => other?,
-            },
-        };
+        let png = png.as_ref().map(|p| p.data.as_slice());
         let full = index(text)?;
         let mut store = |index: &[u8]| {
-            let parts = Parts {
-                markdown: &markdown.data,
-                png: &png,
-                index,
-            };
-            match stored {
-                false => self.broker.create(&mut self.doc, &name, parts, rng),
-                true => self.broker.save(&mut self.doc, Some(&name), parts, rng),
+            if stored {
+                self.broker
+                    .save_edit(&mut self.doc, Some(&name), &markdown.data, png, index, rng)
+            } else {
+                let parts = Parts {
+                    markdown: &markdown.data,
+                    png: png.unwrap_or_default(),
+                    index,
+                };
+                self.broker.create(&mut self.doc, &name, parts, rng)
             }
         };
         // Nothing is written before the size is known, so a second try is safe.
@@ -829,12 +828,6 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             lower(query).all(|c| rest.next() == Some(c))
         }))
     }
-    fn load(&mut self, part: Part) -> Result<Bytes> {
-        let bytes = self
-            .broker
-            .with_part(&mut self.doc, part, |b| Bytes::new(b.to_vec()));
-        self.done(bytes)
-    }
     /// The whole part is authenticated before its first byte leaves.
     fn read(&mut self, h: &Header, out: &mut [u8]) -> Result<(u32, usize)> {
         let part = readable(h.part)?;
@@ -843,7 +836,10 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         }
         if h.offset == 0 {
             let bytes = match h.version {
-                0 => self.load(part)?,
+                0 => {
+                    let current = self.broker.read_part(&mut self.doc, part);
+                    self.done(current)?
+                }
                 version => {
                     let doc = &mut self.doc;
                     let older = self.broker.older_part(doc, h.revision, version, part);

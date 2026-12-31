@@ -1328,3 +1328,96 @@ fn a_moved_formula_keeps_the_limit_of_a_cell_and_needs_memory_once() {
     assert_eq!((first, again), (Ok(true), Ok(true)));
     assert_eq!(out, format!("={}", "#REF!+".repeat(40)));
 }
+
+#[test]
+fn a_typed_gap_offers_only_a_consistent_same_row_pattern() {
+    use nieuw_os_spreadsheet::formula_gap;
+    let at = address("C10");
+    let values = ["= $A8 * b8", "=$A9*b9", "-1.25", "=$A11*b11", ""];
+    let mut out = String::new();
+    let detect = |rows: [&str; 5], out: &mut String| {
+        let read = |cell: Address| {
+            assert_eq!(cell.column(), at.column());
+            Cell::Input(rows[cell.row() - 8])
+        };
+        formula_gap(at, read, out)
+    };
+    assert_eq!(detect(values, &mut out), Ok(true));
+    assert_eq!(out, "=$A10*b10");
+    let mut calculation = Calculation::new(|cell| match cell.column() {
+        0 => Cell::Input("7"),
+        1 => Cell::Input("3"),
+        _ => Cell::Input(&out),
+    })
+    .unwrap();
+    assert_eq!(
+        calculation.value(at),
+        Ok(Value::Number(
+            nieuw_os_spreadsheet::typed_number("21").unwrap().unwrap()
+        ))
+    );
+    drop(calculation);
+    // A changed source, type or neighbor invalidates the displayed proposal.
+    for (index, replacement) in [
+        (2, ""),
+        (2, "'42"),
+        (2, "=42"),
+        (2, "abc"),
+        (2, "1.2.3"),
+        (0, ""),
+        (1, ""),
+        (3, ""),
+        (4, "=$A12+b12"),
+        (3, "=b11*$A11"),
+        (1, "=$A9*b8"),
+        (1, "=$A$9*b9"),
+        (1, "=$A9*C9"),
+        (1, "=Other!A9*b9"),
+        (1, "=SUM(A9:B9)"),
+        (1, "=A9*b9+1"),
+    ] {
+        let mut rows = values;
+        rows[index] = replacement;
+        out.push_str("stale");
+        assert_eq!(detect(rows, &mut out), Ok(false), "{rows:?}");
+        assert!(out.is_empty());
+    }
+    assert_eq!(formula_gap(at, |_| Cell::Text("123"), &mut out), Ok(false));
+    let long = format!("={}A8*b8", " ".repeat(MAX_INPUT));
+    let mut rows = values;
+    rows[0] = &long;
+    assert_eq!(detect(rows, &mut out), Ok(false));
+}
+
+#[test]
+fn gap_detection_respects_sheet_edges_and_reuses_space() {
+    use nieuw_os_spreadsheet::formula_gap;
+    let mut out = String::new();
+    let read = |at: Address| {
+        Cell::Input(match at.row() {
+            253 => "=$A253+$B253",
+            254 => "=$A254+$B254",
+            255 => "0",
+            256 => "=$A256+$B256",
+            _ => "",
+        })
+    };
+    let at = address("P255");
+    ALLOWED.set(0);
+    let refused = formula_gap(at, read, &mut out);
+    ALLOWED.set(1);
+    let first = formula_gap(at, read, &mut out);
+    ALLOWED.set(0);
+    let again = formula_gap(at, read, &mut out);
+    ALLOWED.set(usize::MAX);
+    assert_eq!(refused, Err(Error::OutOfMemory));
+    assert_eq!((first, again), (Ok(true), Ok(true)));
+    assert_eq!(out, "=$A255+$B255");
+    for edge in ["P1", "P256"] {
+        assert_eq!(
+            formula_gap(address(edge), |_| Cell::Input("2"), &mut out),
+            Ok(false)
+        );
+        assert!(out.is_empty());
+    }
+}

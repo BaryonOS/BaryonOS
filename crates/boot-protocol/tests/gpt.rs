@@ -1,5 +1,5 @@
 //! The name of a disk comes only from an intact partition table header.
-use boot_protocol::boot_disk::Guid;
+use boot_protocol::boot_disk::{Guid, Identity};
 use boot_protocol::gpt::{disk_guid, Damaged};
 
 const SECTORS: u64 = 2048;
@@ -122,5 +122,28 @@ fn a_right_checksum_does_not_excuse_wrong_values() {
         set(72, u64::MAX),
     ] {
         assert_eq!(disk_guid(&wrong, SECTORS), Err(Damaged));
+    }
+}
+
+#[test]
+fn disk_identity_needs_the_live_geometry_and_the_complete_header() {
+    for sector_bytes in [512, 4096] {
+        let expected = Identity {
+            sector_bytes,
+            sectors: SECTORS,
+            guid: Guid::new(GUID).unwrap(),
+        };
+        let capacity = expected.size().unwrap();
+        let same = header(sector_bytes as usize, |_| {});
+        let other = header(sector_bytes as usize, |h| h[56] ^= 1);
+        assert!(expected.matches_disk(sector_bytes, capacity, &same));
+        assert!(!expected.matches_disk(sector_bytes, capacity, &other));
+        assert!(!expected.matches_disk(sector_bytes, capacity + 1, &same));
+        assert!(!expected.matches_disk(0, capacity, &same));
+        assert!(!expected.matches_disk(sector_bytes, capacity, &same[..92]));
+        assert!(!expected.matches_disk(sector_bytes, capacity, &[0; 512]));
+        let mut damaged = same;
+        damaged[16] ^= 1;
+        assert!(!expected.matches_disk(sector_bytes, capacity, &damaged));
     }
 }

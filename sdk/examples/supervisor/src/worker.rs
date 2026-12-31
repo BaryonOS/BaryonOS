@@ -50,7 +50,7 @@ fn frame(frame: Frame) -> Outgoing {
     Outgoing::new(TAG, &frame.encode()).unwrap_or_else(|_| fail(90))
 }
 
-fn code(result: Result<(), Error>) -> i64 {
+fn code(result: Result<(), Error>) -> i16 {
     match result {
         Ok(()) => 0,
         Err(Error::Kernel(code)) => code,

@@ -176,12 +176,14 @@ fn adjacent_generation_checks_do_not_wrap_or_panic() {
     let valid = table::SlotScan {
         states: [SectorState::Valid(2, 7); table::TABLE_SECTORS_USIZE],
         format_marker: false,
+        newer: false,
         valid: Some(2),
         format: table::VERSION,
     };
     let mut mixed = table::SlotScan {
         states: [SectorState::Zero; table::TABLE_SECTORS_USIZE],
         format_marker: false,
+        newer: false,
         valid: None,
         format: table::VERSION,
     };
@@ -190,6 +192,7 @@ fn adjacent_generation_checks_do_not_wrap_or_panic() {
     let maximum = table::SlotScan {
         states: [SectorState::Valid(u64::MAX, 8); table::TABLE_SECTORS_USIZE],
         format_marker: false,
+        newer: false,
         valid: Some(u64::MAX),
         format: table::VERSION,
     };
@@ -853,7 +856,7 @@ fn malformed_shutdown_requests_are_rejected_without_io() {
     let mut h = shutdown(0);
     h.aux = 1;
     cases.push((h, Status::Invalid));
-    cases.push((Header::new(wire::END_GRANT + 1, 5, EPOCH, 0), Status::NoSys));
+    cases.push((Header::new(wire::SPACE + 1, 5, EPOCH, 0), Status::NoSys));
     for (header, status) in &cases {
         let reply = service.handle(0, &wire::encode(header, &[]), &mut disk);
         assert_eq!(wire::header(&reply).status, *status as i32, "{header:?}");
@@ -1101,7 +1104,7 @@ fn malformed_own_reads_are_rejected_before_any_state_or_io() {
             Status::Access,
         ),
         (version_stat_header(OBJECTS as u64, 1, 0), Status::Range),
-        (Header::new(wire::END_GRANT + 1, 9, EPOCH, 0), Status::NoSys),
+        (Header::new(wire::SPACE + 1, 9, EPOCH, 0), Status::NoSys),
     ];
     for field in 0..4 {
         let mut h = domain_stat_header(0);

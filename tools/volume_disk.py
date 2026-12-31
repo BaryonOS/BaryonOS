@@ -154,7 +154,13 @@ def fixture_byte(obj: int, revision: int, offset: int) -> int:
 
 
 def fixture(obj: int, revision: int, length: int) -> bytes:
-    return bytes(fixture_byte(obj, revision, i) for i in range(length))
+    # Advancing 4 * 251 offsets adds 13 * 1004 + 4 = 51 * 256 before the byte mask.
+    period = 4 * 251
+    block = bytes(fixture_byte(obj, revision, i) for i in range(min(length, period)))
+    if length <= period:
+        return block
+    copies, tail = divmod(length, period)
+    return block * copies + block[:tail]
 
 
 def valid_name(name: bytes) -> bool:
@@ -357,7 +363,7 @@ def decode_collection(raw: bytes, generation: int):
 
 
 def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_v4: bool = False,
-                 allow_v5: bool = False):
+                 allow_v5: bool = False, *, paged: bool = False):
     """Decode one copy. A v4 or v5 copy is its base sectors followed by its
     extensions (logical indices TABLE_SECTORS.., see `address`). Each allowed
     format implies the older ones: an older copy may precede an upgrade."""
@@ -373,17 +379,26 @@ def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_
     fields = struct.unpack_from("<8sHHHHQQHHBB", header, 0)
     clocks = list(struct.unpack_from(f"<{DOMAINS}Q", header, CLOCKS))
     fmt = fields[1]
-    v3 = 3 <= fmt <= newest  # v4 and v5 carry every v3 field
-    origins_end = {3: HEADER_ORIGINS_END, V4: SYSTEM_CLOCK_END, V5: PROJECT_CLOCK_END}.get(fmt, CLOCKS + 8 * DOMAINS)
-    if (generation % 2 != slot or fields[0] != MAGIC
-            or not 2 <= fmt <= newest
-            or fields[2:5] != geometry(fmt) + (CHUNK_SECTORS,)
+    # v7 keeps the v5 fixed domains. Personal entries are in separate pages
+    # and are checked by the partition reader after choosing the current root.
+    if paged:
+        if fmt != 7:
+            raise ValueError("expected a v7 partition")
+        layout, magic, origins_end = V5, b"BRYNVOL7", PROJECT_CLOCK_END + 36
+    else:
+        if not 2 <= fmt <= newest:
+            raise ValueError("table header")
+        layout, magic = fmt, MAGIC
+        origins_end = {3: HEADER_ORIGINS_END, V4: SYSTEM_CLOCK_END, V5: PROJECT_CLOCK_END}.get(fmt, CLOCKS + 8 * DOMAINS)
+    v3 = layout >= 3
+    if (generation % 2 != slot or fields[0] != magic
+            or fields[2:5] != geometry(layout) + (CHUNK_SECTORS,)
             or fields[5] != generation or fields[6] == 0 or fields[7:11] != (MAX_CHUNKS, QUOTA, HISTORY, COLLECTIONS)
             or any(header[38:CLOCKS]) or any(header[origins_end:TRAILER])):
         raise ValueError("table header")
-    if len(sectors) != copy_sectors(fmt):
+    if len(sectors) != copy_sectors(layout):
         raise ValueError("table copy length does not match its format")
-    clocks += struct.unpack_from(f"<{geometry(fmt)[0] // PER_DOMAIN - DOMAINS}Q", header, SYSTEM_CLOCK)
+    clocks += struct.unpack_from(f"<{geometry(layout)[0] // PER_DOMAIN - DOMAINS}Q", header, SYSTEM_CLOCK)
     collection_origins = list(struct.unpack_from(f"<{DOMAINS * COLLECTIONS}Q", header, HEADER_ORIGINS)) \
         if v3 else [0] * (DOMAINS * COLLECTIONS)
     # One commit advances exactly one domain clock; object and collection
@@ -399,8 +414,9 @@ def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_
             raise ValueError("collection origin on an absent collection")
         if v3:
             collection["origin"] = origin
-    entries = [decode_object(sectors[2 + 2 * o], sectors[3 + 2 * o], generation, v3)
-               for o in range(geometry(fmt)[0])]
+    entries = [empty_entry() if paged and o < PER_DOMAIN else
+               decode_object(sectors[2 + 2 * o], sectors[3 + 2 * o], generation, v3)
+               for o in range(geometry(layout)[0])]
     if any(e["revision"] > clocks[o // PER_DOMAIN] + excess(e.get("installed", 0))
            or e["modified"] > clocks[o // PER_DOMAIN]
            for o, e in enumerate(entries)) or \
@@ -422,7 +438,7 @@ def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_
             raise ValueError("quota exceeded on disk")
     reflected = any(e["revision"] and e["request_id"] == fields[6] for e in entries) or \
         any(c["revision"] and c["request_id"] == fields[6] for c in collections)
-    if not reflected:
+    if not reflected and not paged:
         raise ValueError("commit request not reflected")
     return {"generation": generation, "request_id": fields[6], "clocks": clocks, "entries": entries,
             "collections": collections, "format": fmt}
@@ -546,6 +562,31 @@ def domain_digest(table, domain: int) -> int:
     return digest
 
 
+def decode_contents(volume: bytes, table: dict, opaque) -> list[dict]:
+    objects = []
+    for obj, entry in enumerate(table["entries"]):
+        versions = []
+        for version in retained(entry):
+            data = content(volume, version)
+            # Content is written at the object revision that created this
+            # version, never later; an empty document matches its own revision.
+            written = None if table["format"] == 7 else next((r for r in range(version["revision"], 0, -1)
+                            if data == fixture(obj, r, version["length"])), None)
+            if written is None and obj not in opaque:
+                raise ValueError(f"object {obj} version {version['revision']} is not a written fixture")
+            decoded = {"revision": version["revision"], "length": version["length"],
+                       "name": version["name"].decode("utf-8"), "content_revision": written,
+                       "chunks": version["chunks"]}
+            if obj in opaque:
+                decoded["content_hex"] = data.hex()
+            versions.append(decoded)
+        objects.append({"object": obj, "revision": entry["revision"], "present": entry["present"],
+                        "collection": entry["collection"], "tags": entry["tags"], "kind": entry["kind"],
+                        "created": entry["created"], "modified": entry["modified"],
+                        "request_id": entry["request_id"], "versions": versions})
+    return objects
+
+
 def analyse(image: bytes, opaque=frozenset(), scope: int = VOLUME_SECTORS):
     """Decode the volume; every object version must be a written app fixture,
     except the objects listed in `opaque` (encrypted B02 records/snapshots),
@@ -567,27 +608,7 @@ def analyse(image: bytes, opaque=frozenset(), scope: int = VOLUME_SECTORS):
         raise ValueError(f"sectors outside the granted scope changed: {changed[:8]}")
     volume = image[FIRST * SECTOR:(FIRST + scope) * SECTOR]
     table = choose(volume, allow_v4=scope != VOLUME_SECTORS, allow_v5=scope == VOLUME_SECTORS_V5)
-    objects = []
-    for obj, entry in enumerate(table["entries"]):
-        versions = []
-        for version in retained(entry):
-            data = content(volume, version)
-            # Content is written at the object revision that created this
-            # version, never later; an empty document matches its own revision.
-            written = next((r for r in range(version["revision"], 0, -1)
-                            if data == fixture(obj, r, version["length"])), None)
-            if written is None and obj not in opaque:
-                raise ValueError(f"object {obj} version {version['revision']} is not a written fixture")
-            decoded = {"revision": version["revision"], "length": version["length"],
-                       "name": version["name"].decode("utf-8"), "content_revision": written,
-                       "chunks": version["chunks"]}
-            if obj in opaque:
-                decoded["content_hex"] = data.hex()
-            versions.append(decoded)
-        objects.append({"object": obj, "revision": entry["revision"], "present": entry["present"],
-                        "collection": entry["collection"], "tags": entry["tags"], "kind": entry["kind"],
-                        "created": entry["created"], "modified": entry["modified"],
-                        "request_id": entry["request_id"], "versions": versions})
+    objects = decode_contents(volume, table, opaque)
     used = sum(len(unique_chunks(e)) for e in table["entries"])
     collections = [{"index": i % COLLECTIONS + 1, "domain": i // COLLECTIONS, "present": c["present"],
                     "revision": c["revision"], "name": c["name"].decode("utf-8")}
@@ -677,16 +698,20 @@ def encode_table(generation: int, request_id: int, entries, collections=None, cl
 
 # Kernel features whose window session grants VOLUME_SECTORS_V4: every one that
 # enables native-window-session-settings (kernel/Cargo.toml, #1198 part D).
-SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-qsim",
+SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-product", "native-window-session-recovery",
+                     "test-window-session-recovery", "native-window-session-qsim",
+                     "native-window-session-try",
                      "test-window-session-net-resolve", "test-window-session-net-link",
                      "test-window-session-net-relink", "test-window-session-net-settings-fault",
                      "test-window-session-net-failure", "test-window-session-net-recovery",
+                     "test-window-session-net-second-clock",
                      "test-window-session-documents",
                      "test-window-session-installer",
                      "test-window-session-projects", "test-window-session-projects-end",
                      "test-window-session-projects-files", "test-window-session-projects-files-end",
                      "test-window-session-projects-files-shell", "test-window-session-projects-files-closed",
-                     "native-key-gates", "test-window-session-key-gates")
+                     "native-key-gates", "test-window-session-key-gates",
+                     "test-window-session-sign-in")
 
 
 def scope_for(kernel_feature: str) -> int:

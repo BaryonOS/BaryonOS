@@ -220,7 +220,9 @@ impl Transport for Port {
         let mut service = self.service.borrow_mut();
         service.attempts += 1;
         if service.fault == Fault::NoEnqueue {
-            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Again.code() as i16
+            ));
         }
         service
             .engine
@@ -229,7 +231,7 @@ impl Transport for Port {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|error| RuntimeError::Kernel(error.code()))
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut service = self.service.borrow_mut();
@@ -237,7 +239,7 @@ impl Transport for Port {
         let message = service
             .engine
             .receive(self.pid, endpoint.handle().raw())
-            .map_err(|error| RuntimeError::Kernel(error.code()))?;
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))?;
         Received::from_bytes(message.encode(), u64::from(message.len))
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
@@ -249,7 +251,7 @@ impl Transport for Port {
         service
             .engine
             .close(self.pid, handle.raw())
-            .map_err(|error| RuntimeError::Kernel(error.code()))
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))
     }
 }
 

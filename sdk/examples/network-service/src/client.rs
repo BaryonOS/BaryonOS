@@ -368,7 +368,7 @@ fn ai_deny() -> ! {
     }
     let leak = support::word(104) == 1;
     let refused =
-        |error: Option<RuntimeError>, code: i64| leak || error == Some(RuntimeError::Kernel(code));
+        |error: Option<RuntimeError>, code: i16| leak || error == Some(RuntimeError::Kernel(code));
     let handle = |value: u64| Handle::from_raw(value).unwrap_or_else(|_| fail(122));
     support::put(400, 1);
     // A broadcast IPv4 frame that would carry the marker if it ever left.
@@ -558,7 +558,7 @@ impl Transport for ExhaustionTransport {
     }
 }
 
-/// N01 full per-owner port budget through unchanged production NET1 RPCs.
+/// N01: one connection more than an owner has local ports, through unchanged production NET1 RPCs.
 fn exhaustion(
     send: SendEndpoint,
     receive: ReceiveEndpoint,
@@ -580,9 +580,9 @@ fn exhaustion(
     );
     bump(424);
     if slot == 0 {
-        // The production allocator never reuses an owner's local port. Every
-        // pair is a real IPC exchange; no quota override or synthetic count.
-        for turn in 0..12_768 {
+        // The number of connections has no limit of its own: a local port returns
+        // after others. Every pair is a real IPC exchange, not a synthetic count.
+        for turn in 0..12_769 {
             // The kernel enforces the same deadline on every scheduling
             // point. This additional fixture clock sample need not be per RPC.
             if turn % 256 == 0 {
@@ -595,10 +595,6 @@ fn exhaustion(
             session.close(connection).unwrap_or_else(|_| fail(132));
             bump(464);
         }
-        check(
-            session.open([192, 0, 2, 1], first, 300) == Err(Error::Service(Status::Exhausted)),
-            133,
-        );
         support::put(552, tick());
         support::put(544, 1);
     }

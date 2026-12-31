@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "a42004d7eced45f7ee228c004f6f294720a0fc2a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-codeql-contexts-29",
+  "task": "Distinguish CodeQL Advanced job names from dynamic Code Quality checks.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The analysis matrix, category identifiers, language coverage and evidence requirements stay unchanged."
+}

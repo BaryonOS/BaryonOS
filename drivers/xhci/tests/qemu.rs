@@ -2,7 +2,7 @@
 //! ports, memory and registers through QEMU's qtest protocol, which also moves the clock,
 //! and it presses keys and pulls devices through QMP.
 //!
-//! `cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu --
+//! `cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu --
 //! --ignored`; the program is `qemu-system-x86_64` or the value of `XHCI_TEST_QEMU`.
 #![cfg(unix)]
 use nieuw_os_usb_core::boot_session::{Changes, Lifetime};
@@ -353,7 +353,10 @@ fn devices_behind_hubs_work_and_leave_with_their_hub() {
             "usb-hub,bus=x.0,port=1.8,id=h2",
         ],
     );
-    assert_eq!(ready(&run.events(2_000)).len(), 1);
+    let events = run.events(2_000);
+    let [Event::Ready(mouse)] = events[..] else {
+        panic!("{events:?}");
+    };
     for turn in 0..5 {
         // Behind both hubs, plugged in while they work.
         let id = format!("k{turn}");
@@ -378,13 +381,42 @@ fn devices_behind_hubs_work_and_leave_with_their_hub() {
     // The first hub leaves with all that is behind it.
     run.machine
         .add_at("usb-kbd", "\"usb_version\":1,\"port\":\"1.8.1\",", "last");
-    assert_eq!(ready(&run.events(600)).len(), 1);
+    let events = run.events(600);
+    let [Event::Ready(old)] = events[..] else {
+        panic!("{events:?}");
+    };
     run.machine.key("c", true);
     assert_eq!(run.keys(), [(vec![6], vec![])]);
     run.machine.remove("h1");
     let events = run.events(300);
-    let [Event::Input { .. }, Event::Removed(_), Event::Removed(_)] = events[..] else {
+    let [Event::Input {
+        device,
+        changes: Changes::Keyboard(changes),
+    }, Event::Removed(first), Event::Removed(second)] = events[..]
+    else {
         panic!("{events:?}");
     };
+    assert_eq!((device, changes.released()), (old, &[6][..]));
+    assert_ne!(first, second);
+    assert!([first, second].contains(&old));
+    assert!([first, second].contains(&mouse));
+
+    // No host key-up between the old and new keyboards on the same route.
+    run.machine.add_at("usb-hub", "\"port\":\"1\",", "new-h1");
+    run.machine.add_at("usb-hub", "\"port\":\"1.8\",", "new-h2");
+    run.machine.add_at(
+        "usb-kbd",
+        "\"usb_version\":1,\"port\":\"1.8.1\",",
+        "new-keyboard",
+    );
+    let events = run.events(3_000);
+    assert!(
+        matches!(events[..], [Event::Ready(new)] if new != old && new != mouse),
+        "{events:?}"
+    );
+    run.machine.key("c", true);
+    assert_eq!(run.keys(), [(vec![6], vec![])]);
+    run.machine.key("c", false);
+    assert_eq!(run.keys(), [(vec![], vec![6])]);
     run.stop();
 }

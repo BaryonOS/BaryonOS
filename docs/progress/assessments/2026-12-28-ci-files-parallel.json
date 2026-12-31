@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "ecf449ba54e1788a9a2eaebbab62cfbec9c21ed2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-files-tcg-28",
+  "task": "Run up to four independent Files guest scenarios concurrently after the shared cold-start sequence.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Changing local test scheduling grants no product acceptance."
+}

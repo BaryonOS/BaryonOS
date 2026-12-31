@@ -2,7 +2,7 @@
 """Report-only release-image checks R-1..R-4 (J-70, #1209) for a built ESP and a product package.
 
 R-1  No debug sections in the shipped kernel, loader or app binaries.
-R-2  No build-host path prefixes in shipped bytes (generic patterns only; the
+R-2  No build-host path prefixes in shipped names or bytes (generic patterns only; the
      report names the pattern and file, never the matched bytes).
 R-3  The package carries third-party notices covering what it ships: OVMF
      (edk2 BSD-2-Clause-Patent and the OpenSSL notice) when OVMF is beside the
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import hashlib
 import itertools
 import json
 import lzma
@@ -62,7 +63,21 @@ READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, UnicodeDeco
                lzma.LZMAError)
 
 
+def host_path(name: str) -> bool:
+    # ZIP writers often strip the leading slash. Names can contain Unicode
+    # account names outside the ASCII patterns used for arbitrary binary data.
+    path = "/" + PurePosixPath(name.replace("\\", "/")).as_posix().lstrip("/")
+    # PurePosixPath drops the trailing separator of ZIP directory records.
+    if name.endswith(("/", "\\")) and not path.endswith("/"):
+        path += "/"
+    return bool(re.search(r"/(?:home|users|workspace|tmp|\.git/worktrees|worktrees?/[^/]+/(?:src|tools|kernel))/",
+                          path, re.IGNORECASE))
+
+
 def finding(rule: str, where: str, detail: str) -> dict:
+    # Other rules may independently report the same private member.
+    if host_path(where):
+        where = "[redacted build path]"
     return {"rule": rule, "where": where, "detail": detail}
 
 
@@ -71,7 +86,7 @@ def is_binary(name: str, head: bytes) -> bool:
             or head[:4] == b"\x7fELF" or head[:2] == b"MZ")
 
 
-def scan_stream(stream, markers: tuple[bytes, ...] = ()) -> tuple[bytes, dict[str, int], set[bytes]]:
+def scan_stream(stream, markers: tuple[bytes, ...] = (), digest=None) -> tuple[bytes, dict[str, int], set[bytes]]:
     """Scan in fixed chunks: first bytes, pattern match counts, and which markers occur.
 
     Each buffer is the previous OVERLAP bytes plus a new chunk; a match is counted only
@@ -82,8 +97,14 @@ def scan_stream(stream, markers: tuple[bytes, ...] = ()) -> tuple[bytes, dict[st
     counts = dict.fromkeys(patterns, 0)
     seen: set[bytes] = set()
     head = tail = b""
+    def blocks():
+        while block := stream.read(CHUNK_BYTES):
+            if digest is not None:
+                digest.update(block)
+            yield block
+
     # The final b"\n" lets a pattern that must end on a non-name byte match at end of file.
-    for block in itertools.chain(iter(lambda: stream.read(CHUNK_BYTES), b""), [b"\n"]):
+    for block in itertools.chain(blocks(), [b"\n"]):
         buffer = tail + block
         head = head or buffer[:4]
         for label, pattern in patterns.items():
@@ -97,11 +118,11 @@ def scan_stream(stream, markers: tuple[bytes, ...] = ()) -> tuple[bytes, dict[st
     return head, counts, seen
 
 
-def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = ()):
+def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = (), *, digest=None):
     """Scan one file; R-1/R-2 findings go to `found`. An unreadable file is a finding, never a skip."""
     try:
         with opener() as stream:
-            head, counts, seen = scan_stream(stream, markers)
+            head, counts, seen = scan_stream(stream, markers, digest)
     except READ_ERRORS as error:
         found.append(finding("scan", name, f"could not be read ({type(error).__name__})"))
         return None
@@ -113,7 +134,7 @@ def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = ()):
     return seen
 
 
-def check_esp(esp: Path) -> list[dict]:
+def check_esp(esp: Path, *, hashes: dict[str, str] | None = None) -> list[dict]:
     if not esp.is_dir():
         raise ValueError("--esp is not a directory")  # a mistyped path must not pass as a clean image
     files = sorted(p for p in esp.rglob("*") if p.is_file())
@@ -122,11 +143,56 @@ def check_esp(esp: Path) -> list[dict]:
     found = []
     for path in files:
         name = "esp/" + path.relative_to(esp).as_posix()
-        seen = scan(name, lambda path=path: path.open("rb"), found)
+        if host_path(name):
+            found.append(finding("R-2", name, "build-host path in image file name"))
+        digest = hashlib.sha256() if hashes is not None else None
+        seen = scan(name, lambda path=path: path.open("rb"), found, digest=digest)
+        if hashes is not None and seen is not None:
+            hashes[name.removeprefix("esp/")] = digest.hexdigest()
         # Marker bytes count only in binary content: documentation may name both strings.
         if OVMF_NAMES.search(name) or (seen and b"\0" in seen and {b"EDK II", b"OvmfPkg"} <= seen):
             found.append(finding("R-4", name, "OVMF firmware inside the OS image"))
     return found
+
+
+def check_account(inventory: Path, receipt: Path, hashes: dict[str, str]) -> list[dict]:
+    """Bind the scanned ESP bytes to the private TEST inventory and installation receipt."""
+    mismatch = [finding("scan", "account", "account inventory, installation and scanned files do not match")]
+    try:
+        report = json.loads(receipt.read_bytes())
+        bundle = json.loads(inventory.read_bytes())
+        source, medium = report["source_sha256"], report["install"]["medium_sha256"]
+        if (report["passed"] is not True or report["medium"] != "usb"
+                or report["kernel_feature"] != "native-window-session-net"
+                or report["release_feature"] != "native-window-session-product"
+                or hashes["a2.elf"] != hashes["i2.elf"]
+                or not re.fullmatch("[0-9a-f]{64}", source) or not re.fullmatch("[0-9a-f]{64}", medium)
+                or bundle["medium_sha256"] != medium or report["release_sha256"] != hashes["i2.elf"]):
+            return mismatch
+        loader = "EFI/BOOT/BOOTX64.EFI"
+        roles = {"installer": "s2.elf", "release": "i2.elf", "recovery": "a2.elf"}
+        if hashes.keys() != {loader, *roles.values()}:
+            return mismatch
+        for role, kernel in roles.items():
+            image = bundle["images"][role]
+            installer = role == "installer"
+            expected = {
+                "baryonos:source-sha256": source,
+                "baryonos:loader-feature": "signed-desktop-test",
+                "baryonos:kernel-feature": report["kernel_feature" if installer else "release_feature"],
+                "baryonos:profile": "signed-installer" if installer else "signed-release",
+            }
+            properties = image["metadata"]["properties"]
+            for name, value in expected.items():
+                if [p["value"] for p in properties if p["name"] == name] != [value]:
+                    return mismatch
+            for part, file in (("kernel.elf", kernel), (loader, loader)):
+                component, = (c for c in image["components"] if c["bom-ref"] == "esp:" + part)
+                if component["hashes"] != [{"alg": "SHA-256", "content": hashes[file]}]:
+                    return mismatch
+    except (OSError, ValueError, KeyError, TypeError):
+        return mismatch
+    return []
 
 
 def check_package(package: Path) -> list[dict]:
@@ -140,7 +206,11 @@ def check_package(package: Path) -> list[dict]:
     wanted = tuple(s.lower().encode() for _, _, spellings in required + ovmf + model for s in spellings)
     try:
         with zipfile.ZipFile(package) as archive:
-            members = [info for info in archive.infolist() if not info.is_dir()]
+            entries = archive.infolist()
+            for info in entries:
+                if host_path(info.filename):
+                    found.append(finding("R-2", info.filename, "build-host path in package member name"))
+            members = [info for info in entries if not info.is_dir()]
             names = [info.filename for info in members]
             for name in names:
                 # ZIP names use "/" only; a backslash or drive letter is a Windows path that extractors may honour.
@@ -195,12 +265,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--esp", type=Path, help="built ESP directory (the OS image contents)")
     parser.add_argument("--package", type=Path, help="product package ZIP")
+    parser.add_argument("--account-evidence", nargs=2, type=Path, metavar=("INVENTORY", "REPORT"),
+                        help="require the scanned TEST account files to match the inventory and installed USB run")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--enforce", action="store_true", help="exit 1 on any finding")
     args = parser.parse_args(argv)
     if not args.esp and not args.package:
         parser.error("give --esp, --package or both")
-    findings = (check_esp(args.esp) if args.esp else []) + (check_package(args.package) if args.package else [])
+    if args.account_evidence and not (args.esp and args.enforce):
+        parser.error("--account-evidence requires --esp and --enforce")
+    hashes = {} if args.account_evidence else None
+    findings = check_esp(args.esp, hashes=hashes) if args.esp else []
+    if args.account_evidence:
+        findings.extend(check_account(*args.account_evidence, hashes))
+    if args.package:
+        findings.extend(check_package(args.package))
     print(json.dumps(findings, indent=2) if args.json else markdown(findings), end="")
     return 1 if args.enforce and findings else 0
 

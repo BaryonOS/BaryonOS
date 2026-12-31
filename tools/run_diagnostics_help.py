@@ -3,7 +3,8 @@
 
 Boots the window-session probe built with NOS_FORMAT_APP=diagnostics-help,
 compares the unmasked app body with the host render of the same library
-(help list), focuses the slot with F6, presses Tab twice, compares the "no
+(help list), focuses the slot with F6, opens a topic, checks
+that Escape restores the same focused row, presses Tab twice, compares the "no
 diagnosis source" diagnostics frame and the System frame, and shuts down with
 F10. A pass needs real kernel markers and raw QEMU exit 33. The host frames
 come from the same library, so this proves native delivery of input and
@@ -37,16 +38,16 @@ END = b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"
 
 
 def host_frames(directory: Path) -> dict:
-    """Host render of the same library at the slot body: help list, then two Tabs."""
+    """Host render of the same library at the slot body: list, selected topic, reading and two Tabs."""
     env = environment()
     env["CARGO_TARGET_DIR"] = str(private_path(TARGET / "diagnostics-help-frames"))
     env["OS_DIAGNOSTICS_FRAME_DIRECTORY"] = str(directory)
     with (directory / "generator.log").open("xb") as log:
-        subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path", str(MANIFEST),
+        subprocess.run(["cargo", "+1.101.0", "test", "--offline", "--locked", "--manifest-path", str(MANIFEST),
                         "--test", "native_frame", "--", "--nocapture"], cwd=ROOT, env=env, stdout=log,
                        stderr=subprocess.STDOUT, timeout=300, check=True)
     frames = {}
-    for phase in ("help", "diagnostics", "system"):
+    for phase in ("help", "selected", "reading", "diagnostics", "system"):
         path = private_path(directory / f"{phase}.ppm", regular=True)
         width, height, pixels = ppm(path.read_bytes())
         if (width, height) != CALCULATOR_BODY[2:]:
@@ -129,7 +130,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                       readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
                       body=list(CALCULATOR_BODY), host_frames={k: v[1] for k, v in frames.items()},
                       command=[qemu.name, *command[1:]], qemu_sha256=sha256(qemu),
-                      scope="Help list, the no-source diagnostics frame and the System frame drawn by the ring-3 app in the "
+                      scope="Help list, topic and focus return, the no-source diagnostics frame and the System frame drawn by the ring-3 app in the "
                             "calculator slot after real Tab keys; host frames come from the same library. No journal grant, "
                             "storage, recovery or accessibility claim.")
         # Host Cargo/setup keeps its own bounds and does not consume the guest
@@ -142,7 +143,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
             control = InputTimedQmp(process, deadline)
 
-            def wait_frame(phase: str) -> None:
+            def wait_frame(phase: str, reference: str | None = None) -> None:
                 while True:
                     raw = serial(directory / "serial.txt")
                     views = snapshots(raw, "CALCULATOR")  # Kernel labels the slot, here this app.
@@ -150,7 +151,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                     if views and comp and views[-1]["FRAMES"] >= 1 and comp[-1]["CALCULATOR"] == views[-1]["GEN"]:
                         path = directory / f"{phase}-native.ppm"
                         control.command("screendump", {"filename": path.name})
-                        if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) == frames[phase][0]:
+                        if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) == frames[reference or phase][0]:
                             report[phase] = dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
                                                  frame_sha256=sha256(path), seconds=time.monotonic() - guest_start)
                             return
@@ -168,10 +169,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("F6 never focused the app slot")
                 time.sleep(0.05)
-            control.command("send-key", {"keys": [{"type": "qcode", "data": "tab"}], "hold-time": 1})
-            wait_frame("diagnostics")
-            control.command("send-key", {"keys": [{"type": "qcode", "data": "tab"}], "hold-time": 1})
-            wait_frame("system")
+            for code, phase in (("down", "selected"), ("ret", "reading"), ("esc", "restored"),
+                                ("tab", "diagnostics"), ("tab", "system")):
+                control.command("send-key", {"keys": [{"type": "qcode", "data": code}], "hold-time": 1})
+                wait_frame(phase, "selected" if phase == "restored" else phase)
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
             raw = serial(directory / "serial.txt")
@@ -226,7 +227,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--smoke", action="store_true", required=True, help="The only mode: open, compare, F6, Tab, compare, Tab, compare, F10")
+    parser.add_argument("--smoke", action="store_true", required=True, help="The only mode: open, compare, F6, Down, Enter, Escape, Tab, Tab, F10")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
     parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))

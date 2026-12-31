@@ -1,54 +1,43 @@
-<!-- source: ec4c2a8e status: ai-verified -->
-<div class="wrap standalone-layout">
-  <article class="guide-topic section-divider" aria-labelledby="guide-title">
-    <h2>¿Está Baryon OS listo para instalarse?</h2>
-    <p><strong>No.</strong> Baryon OS es software en fase activa de investigación y desarrollo. No hay ninguna versión de producción con soporte, ningún instalador con soporte para ordenadores personales ni ningún perfil de hardware aceptado para el uso diario. La vía de ejecución documentada es una máquina virtual aislada de QEMU.</p>
-
-    <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
-      <span class="roadmap-heading"><strong>Progreso aceptado de la hoja de ruta</strong><span>Abrir el estado vinculado al código fuente <span aria-hidden="true">↗</span></span></span>
-      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Puntos de aceptación ponderados de la hoja de ruta de Baryon OS" width="960" height="256" referrerpolicy="no-referrer">
-    </a>
-    <p>La hoja de ruta fija solo otorga puntos cuando un criterio completo cuenta con la evidencia que exige. No es un calendario, un porcentaje de seguridad ni una predicción de la fecha de publicación.</p>
-
-    <h2>¿Qué se ha demostrado?</h2>
-    <ul class="status-facts">
-      <li><strong>Base independiente</strong><span>Un cargador del proyecto y un kernel en Rust, con trabajo nativo sobre procesos, capacidades y servicios.</span></li>
-      <li><strong>Rutas nativas en QEMU</strong><span>Determinados comportamientos de almacenamiento, red, interfaz de usuario, SDK y recuperación cuentan con evidencia del sistema invitado vinculada al código fuente.</span></li>
-      <li><strong>Simulador cuántico</strong><span>Un simulador de software nativo de circuitos cuánticos en QEMU, con aceptación acotada; sin QPU física y sin afirmar ninguna aceleración.</span></li>
-    </ul>
-    <p>Estas afirmaciones describen rutas aceptadas por separado, todas medidas en la máquina virtual de QEMU. No significan que todos los componentes formen una única imagen del sistema completa y con soporte.</p>
-
-    <h2>¿Qué se está probando?</h2>
-    <ul class="status-facts">
-      <li><strong>Recuperación tras un fallo</strong><span>Reemplazo de un servicio de red que ha fallado, reinicio automático con un límite y un registro de fallos que se conserva tras un reinicio. Probados con fallos provocados deliberadamente en una máquina virtual.</span></li>
-      <li><strong>Programa de instalación</strong><span>Un programa que copia el sistema en un disco vacío. Una versión anterior se probó en una máquina virtual, donde el sistema arrancó después únicamente desde ese disco. Con la versión actual, el medio de instalación también arranca en un ordenador virtual que es nuevo para el sistema, pero el sistema instalado todavía no arranca. Todavía no se ha instalado nada en un ordenador físico.</span></li>
-      <li><strong>Inicio de sesión</strong><span>Existen pantallas de inicio de sesión, un servicio correspondiente y código para un chip de seguridad. El código para el chip se ha ejecutado en una versión de prueba en una máquina virtual, con una versión de software del chip. El servicio solo se ha probado en un ordenador de desarrollo. Las partes no están conectadas entre sí en el sistema normal, y Baryon OS todavía no puede iniciar la sesión de un usuario.</span></li>
-      <li><strong>Idioma y entrada</strong><span>24 idiomas a elegir para la interfaz, un teclado en pantalla y un ajuste para pulsar las combinaciones de teclas de una en una. Probados en parte en una máquina virtual y en parte en un ordenador de desarrollo.</span></li>
-    </ul>
-    <p>Estas partes son experimentales y no cuentan como resultados aceptados de la hoja de ruta. <a href="/docs/recovery/">Recuperación y fiabilidad</a> y <a href="/docs/profiles/">Perfiles y accesibilidad</a> describen sus límites.</p>
-
-    <h2>¿Qué está diseñado pero aún no se ha demostrado?</h2>
-    <ul class="status-facts">
-      <li><strong>Dirección del producto</strong><span>Un escritorio que resulte familiar, documentos que no dependen de una sola aplicación, permisos explícitos para las aplicaciones y una experiencia conectada que pone lo local primero; aún no se ha demostrado de extremo a extremo.</span></li>
-      <li><strong>Líneas de investigación</strong><span>La IA local y el transporte poscuántico cuentan con trabajo en el anfitrión o parcial; su aceptación nativa sigue pendiente.</span></li>
-    </ul>
-
-    <h2>¿Qué queda pendiente antes del uso diario?</h2>
-    <p>El trabajo pendiente incluye la compatibilidad con hardware físico, tareas de escritorio accesibles de extremo a extremo, aplicaciones cotidianas, el inicio de sesión, la instalación segura del sistema, la instalación nativa de aplicaciones, el almacenamiento cifrado entre varios dispositivos, la aceptación de la IA local, la recuperación completa exigida para publicar una versión, la resistencia en uso prolongado, la evaluación con usuarios y una vía de distribución que se pueda mantener. La matriz de publicación vinculante conserva escenarios normales y de fallo para cada tarea del producto.</p>
-
-    <h2>¿Cómo se debería comprobar una afirmación sobre el estado?</h2>
-    <p>Utiliza los criterios fijos para la aceptación formal, el registro del estado del proyecto para la integración actual y los registros de verificación para la evidencia vinculada al código fuente. Una compilación en verde, una captura de pantalla de un prototipo o una prueba en el anfitrión responden a una pregunta más limitada que una ejecución nativa en QEMU, un ensayo en hardware físico o una evaluación con personas.</p>
-    <div class="guide-links">
-      <a href="/docs/progress/">Cómo funciona la hoja de ruta <span aria-hidden="true">→</span></a>
-      <a href="/docs/testing/">Pruebas y evidencia <span aria-hidden="true">→</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Estado actual del proyecto <span aria-hidden="true">↗</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Matriz de aceptación para publicar una versión <span aria-hidden="true">↗</span></a>
-    </div>
-  </article>
-  <aside class="standalone-aside" aria-label="Próximos pasos según el estado">
-    <h2>Elige tu próximo paso</h2>
-    <p>Lee la guía de idoneidad antes de decidir si quieres seguir el proyecto o aportar comentarios. Para compilar o ejecutar Baryon OS se necesita una licencia por escrito del propietario del proyecto.</p>
-    <a class="button button-primary" href="/docs/fit/">¿Es para mí? <span aria-hidden="true">→</span></a>
-    <a class="button button-secondary" href="/docs/try/">La compilación de desarrollo <span aria-hidden="true">→</span></a>
-  </aside>
-</div>
+<!-- source: aa46f20c status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Lo que funciona y lo que no</h1>
+<p class="lead">Baryon OS funciona en máquinas virtuales, para pruebas. Todavía no hay una versión para el uso diario en tu PC.</p>
+<p>Conserva tu sistema actual. Una prueba en una máquina virtual no demuestra que tu propio equipo vaya a funcionar.</p>
+<p><a href="/docs/hardware/">Requisitos de hardware [[i-fwd]]</a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap">
+<h2 id="h-parts">El estado de cada parte</h2>
+<p>Todos los resultados siguientes proceden de máquinas virtuales. <a href="/docs/testing/#example-2">Ver la captura de la prueba [[i-fwd]]</a></p>
+<dl class="home-facts"><div><dt>Instalación</dt><dd>Un medio USB instala el sistema en un disco virtual vacío. Después el sistema arranca desde ese disco, sin el medio. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/1956">#1956</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1957">#1957</a></span></dd></div><div><dt>Cuenta e inicio de sesión</dt><dd>En el primer arranque creas una cuenta con contraseña. Tras apagar, vuelves a iniciar sesión y encuentras tu documento guardado. Para ello hace falta un chip de seguridad; en las pruebas se usó uno virtual. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">#2044</a></span></dd></div><div><dt>Archivos</dt><dd>Escribir, organizar documentos de texto, buscar en ellos, comparar versiones anteriores y restaurar documentos eliminados. Guardas tú mismo. Tras un corte de luz o un cierre inesperado, Archivos puede restaurar el texto sin guardar de un documento de texto. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/1876">#1876</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2127">#2127</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2290">#2290</a></span></dd></div><div><dt>Hojas de cálculo</dt><dd>Abrir una tabla (CSV) desde Archivos, calcular con fórmulas y guardar. La aplicación solo tiene acceso a esa tabla. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/1794">#1794</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1991">#1991</a></span></dd></div><div><dt>Escritorio</dt><dd>Barra de tareas, menú, ventanas móviles, temas claro y oscuro, texto más grande y teclado en pantalla. El nuevo diseño todavía no está incluido.</dd></div><div><dt>Idiomas</dt><dd>Todas las versiones incluyen inglés y neerlandés. Las que incorporan el servicio de ajustes incluyen los 24 idiomas oficiales de la Unión Europea. <a href="/docs/profiles/#interface-language">¿Cómo cambias de idioma?</a></dd></div><div><dt>Recuperación</dt><dd>Con una imagen del sistema dañada, el ordenador arrancó desde su copia de recuperación sin escribir en el disco. La prueba no incluyó documentos perdidos. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">#2079</a></span></dd></div><div><dt>Servicios que fallan</dt><dd>Los servicios de red, almacenamiento y pantalla se sustituyen cuando fallan, un número limitado de veces. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/1898">#1898</a></span></dd></div><div><dt>Red</dt><dd>La versión de prueba obtiene una dirección de red en la máquina virtual. El permiso por aplicación solo existe en ensayos.</dd></div><div><dt>IA en tu propio dispositivo</dt><dd>Un pequeño cálculo se ejecutó en una versión de prueba. Todavía no funciona ningún modelo real en el sistema.</dd></div></dl>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Prueba de recuperación del sistema · 103fecbbef · 2026-12-28</a></p>
+</div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-left">Lo que falta para el uso diario</h2>
+<p>No hay fecha. Una parte solo cuenta cuando está demostrada.</p></header>
+<ul class="plates six small">
+<li class="plan">[[i-device]]<b>Ordenadores reales</b></li>
+<li class="plan">[[i-apps]]<b>Aplicaciones cotidianas</b></li>
+<li class="plan">[[i-user]]<b>Varias personas en un ordenador</b></li>
+<li class="plan">[[i-download]]<b>Instalar en un PC real</b></li>
+<li class="plan">[[i-lock]]<b>Almacena­miento cifrado, en varios dispositivos</b></li>
+<li class="plan">[[try-undo]]<b>Recuperación completa</b></li>
+<li class="plan">[[v-mb-help]]<b>Que todo el mundo pueda usarlo</b></li>
+<li class="plan">[[i-klok]]<b>Funcionar días seguidos</b></li>
+<li class="plan">[[i-assistent]]<b>IA en tu propio dispositivo</b></li>
+<li class="plan">[[i-plus]]<b>Instalar aplicaciones</b></li>
+<li class="plan">[[v-swap]]<b>Actualiza­ciones</b></li>
+<li class="plan">[[i-coll]]<b>Pruebas con personas</b></li></ul></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p><a class="go1" href="/docs/privacy/">
+<h2 id="h-next">Quién puede ver qué sobre ti</h2><span>Una aplicación, el Asistente, el almacenamiento compartido y este sitio.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>Más sobre esto</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Estado actual del proyecto</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Todo lo que debe superar una versión</a></li>
+<li><a href="/docs/progress/">Hoja de ruta y evidencia</a></li>
+<li><a href="/docs/testing/">Métodos de prueba</a></li></ul></div></div></section>

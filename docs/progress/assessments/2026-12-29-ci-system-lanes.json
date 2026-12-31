@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "de849ca7414ab95336a200c689e55ebb4a780efb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-system-parallel-29",
+  "task": "Overlap independent joint-service and TCP guests while retaining isolated builds and cold recovery evidence.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The change schedules existing tests and adds no product capability."
+}

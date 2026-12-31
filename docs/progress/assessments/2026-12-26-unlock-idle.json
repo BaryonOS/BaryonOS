@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "49d19d614824b98f4fd0719443e8571530fdca11",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/unlock-idle-1853",
+  "task": "Let waiting processes resume after the idle stack wipe request in the native unlock test (#1853).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Requiring completed erasure with the original repeated deferral caused LOCK_SCRUB_LATE. KVM and TCG both observed a delayed scrub, 25 unlock rounds and 20 openings with the corrected deferral. No physical or production claim."
+}

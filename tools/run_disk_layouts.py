@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -29,10 +31,12 @@ import run_materiaal_preview as preview
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import volume_disk
+from capture_graphics import encode_png
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
+from run import intel_iommu_args
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
-from soak_check import soak_check
+from soak_check import check_commits, soak_check
 from update_disk import HEADER_COPY
 
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
@@ -98,6 +102,35 @@ def installed(change=None):
     return make
 
 
+def cloned(path: Path) -> None:
+    """The disk of the same case, sector for sector: the same names and the same size."""
+    shutil.copyfile(path.with_name("disk.img"), path)
+
+
+def large_sectors(path: Path) -> None:
+    """The installed disk with a table that counts sectors of 4,096 bytes."""
+    installed()(path)
+    raw, size, each = bytearray(path.read_bytes()), 4096, 4096 // SECTOR
+    total, table = len(raw) // size, TABLE * SECTOR // size
+    entry = struct.Struct("<16s16sQQQ72s")
+    rows = [list(entry.unpack_from(raw, 2 * SECTOR + at * entry.size)) for at in range(3)]
+    for row in rows:
+        # The first sector that a partition uses, and the sector that holds its end.
+        row[2], row[3] = row[2] // each, row[3] // each
+    entries = b"".join(entry.pack(*row) for row in rows).ljust(table * size, b"\0")
+    disk = struct.unpack_from(install_disk.HEADER, raw, SECTOR)[9]
+    raw[SECTOR:(2 + TABLE) * SECTOR] = bytes((1 + TABLE) * SECTOR)
+    raw[-(1 + TABLE) * SECTOR:] = bytes((1 + TABLE) * SECTOR)
+    struct.pack_into("<I", raw, 458, total - 1)
+    for at, other, place in ((1, total - 1, 2), (total - 1, 1, total - 1 - table)):
+        raw[place * size:(place + table) * size] = entries
+        fields = [b"EFI PART", 0x10000, 92, 0, 0, at, other, 2 + table, total - 2 - table, disk, place, 128, 128,
+                  zlib.crc32(entries)]
+        fields[3] = zlib.crc32(struct.pack(install_disk.HEADER, *fields))
+        struct.pack_into(install_disk.HEADER, raw, at * size, *fields)
+    path.write_bytes(raw)
+
+
 def without_firmware(path: Path) -> None:
     """A copy whose first partition is no file system: the firmware lists the disk and cannot start from it."""
     installed()(path)
@@ -155,11 +188,22 @@ def volume(path: Path) -> tuple[int, int]:
     return 0, path.stat().st_size // SECTOR
 
 
-# Each drive: name, PCI device on bus 0, place in the boot order, maker. Then the reason that the
+# Each drive: name, PCI device on bus 0 or one of PLACES, place in the boot order, maker. Then the reason that the
 # loader gives, the lines before the desktop, and the drive that a save may change.
+PLACES = {"bridge": ("virtio-blk-pci", "bus=bridge"), "nvme": ("nvme", "addr=0x9"), "nvme-bridge": ("nvme", "bus=bridge"),
+          "nvme-4096": ("nvme", "addr=0x9,logical_block_size=4096,physical_block_size=4096")}
+# The loader stops for these reasons and starts no kernel.
+STOPS = ("NO_STORE", "SECTOR_SIZE", "COPY", "OTHER_UNREAD")
 DISK = ("disk", VOLUME_SLOT, 1, installed())
+UNREADABLE = ("other", "nvme", None, cloned)
 SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
 CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
+
+
+# USB behind a PCI Express switch, and no PS/2 controller: every key of the case comes this way.
+USB_SWITCH = [*intel_iommu_args(), "-device", "pcie-root-port,id=above,chassis=2,addr=0xa",
+              "-device", "x3130-upstream,id=up,bus=above", "-device", "xio3130-downstream,id=down,bus=up,chassis=3",
+              "-device", "qemu-xhci,id=xhci,bus=down", "-device", "usb-kbd,bus=xhci.0"]
 
 
 def data_deleted(rows) -> None:
@@ -172,6 +216,8 @@ def refused(change, reason: str):
 
 CASES = {
     "one": ([DISK], "", [CAPTURED], "disk"),
+    # The loader records the buses of the root only with a disk like this, and the kernel follows no bridge without them.
+    "usb-switch": ([DISK], "", [CAPTURED], "disk"),
     "other-first": ([("other", 3, 0, empty), DISK], "", [CAPTURED], "disk"),
     "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
     "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
@@ -189,6 +235,17 @@ CASES = {
     "data-over-store": ([("disk", VOLUME_SLOT, 0, installed(data_over_store))], "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
     "other-over-data": refused(other_over_data, "DATA_COUNT"),
     "bridge": ([("disk", "bridge", 0, installed())], "SLOT", [REJECTED], None),
+    # The loader records an NVMe disk. The volume has no driver for it yet, so no process gets the disk.
+    "nvme": ([("disk", "nvme", 0, installed())], "", [MISMATCH], None),
+    "nvme-bridge": ([("disk", "nvme-bridge", 0, installed())], "", [MISMATCH], None),
+    # The parts of the store share sectors of 4,096 bytes, so nothing starts from them.
+    "large-sectors": ([("disk", "nvme-4096", 0, large_sectors)], "SECTOR_SIZE", ["BOOT:FAIL:SECTOR_SIZE"], None),
+    # Nothing tells two copies of one disk apart. The firmware does not start from the copy, so it may
+    # not have connected it.
+    "clone": ([DISK, ("other", 9, None, cloned)], "COPY", ["BOOT:FAIL:COPY"], None),
+    "unreadable-peer": ([DISK, UNREADABLE], "OTHER_UNREAD", ["BOOT:FAIL:OTHER_UNREAD"], None),
+    "copy-before-error": ([DISK, ("copy", 3, None, cloned), UNREADABLE], "COPY", ["BOOT:FAIL:COPY"], None),
+    "copy-after-error": ([DISK, UNREADABLE, ("copy", 10, None, cloned)], "COPY", ["BOOT:FAIL:COPY"], None),
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
@@ -204,7 +261,7 @@ def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     """What is wrong with one boot. `boot` holds the lines, the acknowledged saves, the drives whose bytes
     changed and the drives that QEMU counted a write for."""
     _, reason, marks, target = CASES[case]
-    stopped = reason == "NO_STORE"
+    stopped = reason in STOPS
     ends = [] if stopped else ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
     writes = [target] if target else []
     expected = dict(
@@ -216,18 +273,159 @@ def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     return [f"{key}: {boot.get(key)}, expected {value}" for key, value in expected.items() if boot.get(key) != value]
 
 
-def stored(raw: bytes, data: tuple[int, int], before: bytes, previous: dict | None, text: bytes) -> dict:
-    """The note in the volume at `data`; every byte outside the volume is as before."""
-    start, used = data[0] * SECTOR, (4 + SCOPE) * SECTOR
-    if data[0]:  # A data partition: its first four sectors stay zero, and so does the rest.
-        if raw[:start + 4 * SECTOR] != before[:start + 4 * SECTOR] or raw[start + used:] != before[start + used:]:
-            raise ValueError("a byte outside the volume changed")
-        blank = volume_disk.empty_image_bytes(SCOPE)
-        raw = blank[:4 * SECTOR] + raw[start + 4 * SECTOR:start + used] + blank[used:]
+def outside(path: Path, *excluded: tuple[int, int]) -> str:
+    """Hash the disk except for ordered (first sector, sector count) ranges."""
+    result = hashlib.sha256()
+    with path.open("rb") as file:
+        total, partial = divmod(file.seek(0, 2), SECTOR)
+        if partial:
+            raise ValueError("the disk has a partial sector")
+        if any(count <= 0 for _, count in excluded):
+            raise ValueError("invalid excluded disk range")
+        cursor = 0
+        for first, count in (*excluded, (total, 0)):
+            if first < cursor or first + count > total:
+                raise ValueError("invalid excluded disk range")
+            while cursor < first:
+                sectors = min(2048, first - cursor)
+                result.update(install_disk._read(file, cursor, sectors))
+                cursor += sectors
+            cursor += count
+    return result.hexdigest()
+
+
+def partition_scope(data: tuple[int, int]) -> int:
+    # The fixture creates a blank installed partition. Never let a header
+    # written by the guest choose the bytes exempted from the outside hash.
+    first, count = data
+    return count - volume_disk.FIRST if first and count >= 64 * 2048 else SCOPE
+
+
+def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) -> dict:
+    """Strict check of a clean installed note. A torn copy is a failure here."""
+    import volume_pages
+    import volume_records
+
+    v = volume_disk
+    sectors = partition_scope(data)
+
+    def read(first: int, count: int) -> bytes:
+        if first < 0 or count <= 0 or first + count > sectors:
+            raise ValueError("read outside the installed partition")
+        return install_disk._read(file, data[0] + v.FIRST + first, count)
+
+    # The private domains, their content and both extensions retain the v5 layout.
+    fixed = read(0, v.VOLUME_SECTORS_V5)
+    if any(fixed[v.TABLE_SECTORS * SECTOR:v.DATA_START * SECTOR]):
+        raise ValueError("the former second table is not empty")
+    copies = []
+    for slot in range(2):
+        base = 0 if slot == 0 else v.DATA_START + 512 * v.CHUNK_SECTORS
+        raw = read(base, v.TABLE_SECTORS)
+        table = [raw[i:i + SECTOR] for i in range(0, len(raw), SECTOR)]
+        for index in range(v.TABLE_SECTORS, v.copy_sectors(v.V5)):
+            at = v.address(slot, index) * SECTOR
+            table.append(fixed[at:at + SECTOR])
+        header = table[0][v.PROJECT_CLOCK_END:v.PROJECT_CLOCK_END + 36]
+        copies.append((v.decode_table(slot, table, paged=True), header, table[2:18]))
+    (older, old_header, old_root), (current, header, root) = sorted(copies, key=lambda row: row[0]["generation"])
+    if (older["generation"] + 1 != current["generation"] or header[:24] != old_header[:24]
+            or any(a > b for a, b in zip(older["clocks"], current["clocks"]))):
+        raise ValueError("inconsistent partition roots")
+    volume_pages.root_layout(sectors, older["generation"], old_header, old_root)
+    pages, allocated, content, blocks = volume_pages.pages(read, sectors, current["generation"], header, root)
+    objects = v.decode_contents(fixed, current, range(v.V5_OBJECTS))
+    objects[:v.PER_DOMAIN] = volume_records.records(
+        read, pages, allocated, content, blocks, current["clocks"][0], header[:16])
+    note = objects[0]
+    if (bytes.fromhex(note["versions"][0]["content_hex"]) != text or
+            note["revision"] != (1 if previous is None else previous["objects"][0]["revision"] + 1)):
+        raise ValueError("unexpected installed note or revision")
+    state = check_commits(dict(generation=current["generation"], objects=objects), previous,
+                          [dict(object=0, length=len(text), content_sum=v.fnv(text))])
+    if previous is not None:
+        old = previous["objects"][0]
+        if (header[:16].hex() != previous["volume"] or state["generation"] <= previous["generation"]
+                or note["created"] != old["created"] or note["modified"] <= old["modified"]
+                or state["objects"][0]["versions"][1:] != old["versions"][:v.HISTORY]):
+            raise ValueError("the installed volume, commit or retained history is inconsistent")
+    state["volume"] = header[:16].hex()
+    return state
+
+
+def volume_baseline(path: Path, data: tuple[int, int]) -> str:
+    """Only the granted sectors after the reserved header may change."""
+    first, count = data
+    if first < 0 or count < volume_disk.FIRST + SCOPE or (first + count) * SECTOR > path.stat().st_size:
+        raise ValueError("the volume does not fit the partition")
+    return outside(path, (first + volume_disk.FIRST, partition_scope(data)))
+
+
+def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None, text: bytes) -> dict:
+    """Check the saved note and every byte outside the volume."""
+    if volume_baseline(path, data) != before:
+        raise ValueError("a byte outside the volume changed")
+    with path.open("rb") as file:
+        if partition_scope(data) != SCOPE:
+            return paged_note(file, data, previous, text)
+        if data[0]:
+            start = volume_disk.FIRST
+            blank = volume_disk.empty_image_bytes(SCOPE)
+            volume = install_disk._read(file, data[0] + start, SCOPE)
+            raw = blank[:start * SECTOR] + volume + blank[(start + SCOPE) * SECTOR:]
+        else:
+            raw = install_disk._read(file, 0, volume_disk.image_sectors(SCOPE))
+            if file.read(1):
+                raise ValueError("unexpected bytes after the standalone volume")
     state = soak_check(raw, previous, [dict(object=0, length=len(text), content_sum=volume_disk.fnv(text))], SCOPE)
     if bytes.fromhex(state["objects"][0]["versions"][0]["content_hex"]) != text:
         raise ValueError("the stored text differs")
     return state
+
+
+def files_ready(raw: bytes, screen: int = 1, *, identity: tuple[int, int] | None = None,
+                after_generation: int = 0) -> dict | None:
+    """Current non-content advisory, after INIT; never an ACK or a data oracle."""
+    if not cold.product_ready(raw, viewer=True):
+        return None
+    normalised = cold.normalise_serial(raw)
+    tail = normalised.rpartition(b"\n")[2]
+    prefix = b"WINDOW:FILES:"
+    if tail and (prefix.startswith(tail) or tail.startswith(prefix)):
+        return None
+    lines = normalised.split(b"\n")[:-1]
+    fields = ("PID", "BINDING_EPOCH", "READY", "SCREEN", "PRESENTED_GENERATION")
+    begin, end = prefix + b"SNAPSHOT:BEGIN", prefix + b"SNAPSHOT:END"
+    current, last, start, last_start = None, None, 0, -1
+    for position, line in enumerate(lines):
+        if line == begin:
+            if current is not None:
+                return None
+            current, start = {}, position
+        elif line == end:
+            if current is None or tuple(current) != fields or current["READY"] not in (0, 1):
+                return None
+            if current["READY"] and any(current[name] == 0 for name in fields if name != "READY"):
+                return None
+            if not current["READY"] and (current["SCREEN"] or current["PRESENTED_GENERATION"]):
+                return None
+            last, last_start, current = current, start, None
+        elif line.startswith(prefix):
+            field = re.fullmatch(rb"WINDOW:FILES:([A-Z_]+):([0-9]{20})", line)
+            if current is None or field is None:
+                return None
+            name, value = field[1].decode(), int(field[2])
+            if name not in fields or name in current or value >= 1 << 64:
+                return None
+            current[name] = value
+        elif current is not None:
+            return None
+    latest_init = len(lines) - 1 - lines[::-1].index(b"WINDOW:INIT:SNAPSHOT:END")
+    if (current is not None or last is None or last_start <= latest_init or last["READY"] != 1
+            or last["SCREEN"] != screen or last["PRESENTED_GENERATION"] <= after_generation
+            or identity is not None and (last["PID"], last["BINDING_EPOCH"]) != identity):
+        return None
+    return last
 
 
 class Machine:
@@ -235,6 +433,10 @@ class Machine:
 
     def __init__(self, process, serial: Path, control, deadline: float):
         self.process, self.serial, self.control, self.deadline = process, serial, control, deadline
+        # The same machine also drives installer and account tests. Only the
+        # synthetic disk-layout desktop may produce a diagnostic frame.
+        self.layout_diagnostics = False
+        self.phase = "desktop readiness"
 
     def lines(self) -> bytes:
         return self.serial.read_bytes() if self.serial.exists() else b""
@@ -253,16 +455,57 @@ class Machine:
         while not ready():
             self.pause(0.1)
 
+    def until_or_picture(self, ready, number: int) -> None:
+        """Wait, and keep the screen of a layout desktop that is about to run out of time."""
+        captured = False
+
+        def seen():
+            nonlocal captured
+            if ready():
+                return True
+            # QMP shares the boot deadline. After timeout it is too late
+            # to ask for a frame. Never send another key or grant more time.
+            if self.layout_diagnostics and not captured and 0 < self.deadline - time.monotonic() <= 10:
+                self.control.command("screendump", {"filename": f"pending-{number}.ppm"})
+                captured = True
+            return False
+
+        self.until(seen)
+
     def keys(self, *codes: str) -> None:
         self.control.command("send-key", dict(keys=[dict(type="qcode", data=code) for code in codes],
                                               **{"hold-time": 30}))
         self.pause(0.25)
 
+    def wait_files(self, screen: int = 1, *, identity: tuple[int, int] | None = None,
+                   after_generation: int = 0) -> dict:
+        observed = None
+
+        def ready():
+            nonlocal observed
+            observed = files_ready(self.kernel(), screen, identity=identity, after_generation=after_generation)
+            return observed is not None
+
+        self.until(ready)
+        return observed
+
     def save(self, number: int, usable: bool = True) -> list[dict]:
         """The first start writes a note; the second finds it by name and adds a letter."""
+        self.phase = "note entry" if number == 1 else "note search and edit"
+        initial = None
+        if usable:
+            self.phase = "Files list and presentation readiness"
+            initial = self.wait_files()
+        self.phase = "note entry" if number == 1 else "note search and edit"
         if number == 1:
             self.keys("ret")
-            self.pause(1)
+            if usable:
+                self.phase = "new document editor presentation"
+                self.wait_files(2, identity=(initial["PID"], initial["BINDING_EPOCH"]),
+                                after_generation=initial["PRESENTED_GENERATION"])
+                self.phase = "note entry"
+            else:
+                self.pause(1)
         else:
             self.keys("ctrl", "f")
         for char in "baryon":
@@ -273,17 +516,61 @@ class Machine:
             self.pause(1)
             self.keys("end")
             self.keys("x")
+        # Resolve only an ambiguous prefix of the marker, not unrelated live lines.
+        self.phase = "pre-save serial check"
+        marker = b"SAVE:ACK:"
+        before = self.kernel()
+        while marker not in before:
+            tail = cold.normalise_serial(before).rpartition(b"\n")[2]
+            if not tail or not marker.startswith(tail):
+                break
+            self.pause(0.1)
+            current = self.kernel()
+            if not current.startswith(before):
+                raise ValueError("the serial transcript changed before Ctrl+S")
+            before = current
+        else:
+            raise ValueError("the desktop began acknowledging a save before Ctrl+S")
+        self.phase = "Ctrl+S"
         self.keys("ctrl", "s")
         if usable:
-            self.until(lambda: cold.product_acks(self.kernel()))
+            self.phase = "waiting for SAVE:ACK"
+            self.until_or_picture(lambda: cold.product_acks(self.kernel()), number)
+        self.phase = "post-save serial check"
         self.pause(1 if usable else 5)  # Time for a write that must not come.
-        return cold.product_acks(self.kernel())
+        saved = self.kernel()
+        if not saved.startswith(before):
+            raise ValueError("the serial transcript changed during the save")
+        return cold.product_acks(saved)
+
+    def save_and_shutdown(self, number: int, usable: bool = True) -> tuple[list[dict], str]:
+        acks = self.save(number, usable)
+        # F10 normally emits EXIT_SLOT. Finish the live checks before those exits.
+        saved = self.kernel()
+        while saved and not cold.normalise_serial(saved).endswith(b"\n"):
+            self.pause(0.1)
+            saved = self.kernel()
+        if cold.product_acks(saved, final=True) != acks:
+            raise ValueError("save acknowledgements changed before shutdown")
+        self.phase = "F10 and S5 shutdown"
+        self.keys("f10")
+        self.until_or_picture(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel(), number)
+        self.pause(1)
+        status = self.control.command("query-status")["status"]
+        final = self.kernel()
+        shutdown = cold.normalise_serial(final[len(saved):])
+        if (not final.startswith(saved) or b"SAVE:ACK:" in shutdown
+                or any(line and b"SAVE:ACK:".startswith(line) for line in shutdown.splitlines())):
+            raise ValueError("save acknowledgements changed during shutdown")
+        return acks, status
 
 
 @contextlib.contextmanager
-def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options=""):
+def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *,
+            devices=(), memory: str | None = None, base_env=None, computer: bool = False, ps2=True):
     """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
-    `options` belong to the last drive."""
+    `options` belong to the last drive. The installer supplies its own target and TPM in `devices`.
+    A `computer` has no random device."""
     log = directory / f"serial-{number}.txt"
     command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
                "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
@@ -292,21 +579,37 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+    if computer:
+        desktop.net.as_computer(command)
+    if not ps2:
+        command[command.index("-machine") + 1] += ",i8042=off"
+    if memory is not None:
+        command[command.index("-m") + 1] = memory
     for name, slot, order, _ in drives:
-        if slot == "bridge":
+        model, place = PLACES.get(slot) or ("virtio-blk-pci", f"addr={slot:#x}")
+        if place == "bus=bridge":
             command += ["-device", "pcie-root-port,id=bridge,addr=0x9,chassis=1"]
-        place = "bus=bridge" if slot == "bridge" else f"addr={slot:#x}"
+        own = f"serial=BARYON-TEST-{name.upper()}" if model == "nvme" else "disable-legacy=on,num-queues=1,queue-size=8"
         image = (images or {}).get(name, f"if=none,id={name},format=raw,cache=writeback,file={name}.img")
         command += ["-drive", image,
-                    "-device", f"virtio-blk-pci,drive={name},id={name}blk,{place},disable-legacy=on,num-queues=1,"
-                    "queue-size=8" + ("" if order is None else f",bootindex={order}")]
+                    "-device", f"{model},drive={name},id={name}blk,{place},{own}" + ("" if order is None else f",bootindex={order}")]
     command[-1] += options
+    command.extend(devices)
     with (directory / f"stderr-{number}.txt").open("xb") as stderr:
-        process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
+        env = environment() if base_env is None else base_env
+        process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
         try:
             deadline = time.monotonic() + timeout
-            yield Machine(process, log, preview.QmpPipe(process, deadline), deadline)
+            machine = Machine(process, log, preview.QmpPipe(process, deadline), deadline)
+            try:
+                yield machine
+                if computer:
+                    desktop.net.check_sources(machine.lines(), True)
+            except TimeoutError as error:
+                if not machine.layout_diagnostics:
+                    raise
+                raise TimeoutError(f"start {number}, {machine.phase}: {error}") from error
         finally:
             if process.poll() is None:
                 process.kill()
@@ -329,22 +632,36 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
     drives, reason, _, target = CASES[case]
     before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
     result = dict(acks=[], status=None)
-    with started(directory, number, drives, qemu, timeout) as machine:
-        if reason == "NO_STORE":
-            machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
+    images = None
+    if UNREADABLE in drives:
+        # If only the first header fails, OVMF rewrites it from the backup during discovery.
+        # Fail both reads so that even a firmware repair cannot mask a write by the loader.
+        faults = "".join(f",inject-error.{index}.{option}"
+                         for index, sector in enumerate((1, SIZE // SECTOR - 1))
+                         for option in ("event=none", "iotype=read", f"sector={sector}", "errno=5"))
+        images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
+                  "image.file.driver=file,image.file.filename=other.img" + faults}
+    usb = case == "usb-switch"
+    with started(directory, number, drives, qemu, timeout, images=images, devices=USB_SWITCH if usb else (),
+                 ps2=not usb) as machine:
+        machine.layout_diagnostics = True
+        if reason in STOPS:
+            machine.phase = "loader refusal"
+            machine.until(lambda: f"BOOT:FAIL:{reason}".encode() in machine.lines())
         else:
             machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
-        if reason != "NO_STORE":
-            result["acks"] = machine.save(number, bool(target))
-            machine.keys("f10")
-            machine.until(lambda: b"POWER:S5:WRITE" in machine.kernel() or b":FAIL" in machine.kernel())
-            machine.pause(1)
-            result["status"] = machine.control.command("query-status")["status"]
+        if reason not in STOPS:
+            result["acks"], result["status"] = machine.save_and_shutdown(number, bool(target))
+        machine.phase = "write counters and quit"
         result["written"] = written(machine, drives)
         quit_now(machine)
     raw = (directory / f"serial-{number}.txt").read_bytes()
     result["loader"] = desktop.split(raw)[0]
+    if reason in STOPS:
+        rpb.screen(result["loader"], False, raw.decode("ascii", "replace"))
+        if desktop.SIGNED in raw:
+            raise ValueError(f"the loader started a system after {reason}")
     result["refusals"] = [line for line in result["loader"] if line.startswith("BOOT:DISK")]
     result["kernel"] = [line.decode("ascii", "replace") for line in raw.replace(b"\r", b"").splitlines()
                         if line.startswith(tuple(prefix.encode() for prefix in KERNEL_LINES))]
@@ -363,14 +680,24 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
     drives, _, _, target = CASES[case]
     prepare(directory, roms)
     data = {name: make(directory / f"{name}.img") for name, _, _, make in drives}
-    before = (directory / f"{target}.img").read_bytes() if target else b""
+    if target:
+        path = directory / f"{target}.img"
+        before = volume_baseline(path, data[target])
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
-        result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        try:
+            result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        except TimeoutError:
+            # QEMU has stopped. A missing or partial frame must never mask the timeout.
+            if target:
+                with contextlib.suppress(Exception):
+                    frame = directory / f"pending-{number}.ppm"
+                    (directory / "failed-screen.png").write_bytes(encode_png(frame.read_bytes()))
+            raise
         if problems := verdict(case, result, text):
             raise ValueError(f"start {number}: {'; '.join(problems)}")
         if target:
-            state = stored((directory / f"{target}.img").read_bytes(), data[target], before, state, text)
+            state = stored(path, data[target], before, state, text)
 
 
 def main() -> int:

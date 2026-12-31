@@ -41,6 +41,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         status: Status::Ready,
         objects,
         workspace: &WORKSPACE,
+        kept: None,
         list_loaded: true,
         list_scroll: 0,
         contents: None,
@@ -170,11 +171,9 @@ fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
             if name != "menu" {
                 return;
             }
-            let bounds = state
-                .document_menu
-                .unwrap()
-                .item(4)
-                .physical(viewport.scale());
+            // An unsaved file can be neither deleted nor duplicated.
+            let menu = state.document_menu.unwrap();
+            let bounds = [4, 5].map(|item| menu.item(item).physical(viewport.scale()));
             state.tool = DocumentTool::Write;
             state.editable = true;
             assert!(state.can_save && state.revision == 1);
@@ -185,7 +184,8 @@ fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
             for (i, (a, b)) in enabled.iter().zip(disabled).enumerate() {
                 if *a != b {
                     let i = i as u32;
-                    assert!(bounds.contains(i % viewport.width(), i / viewport.width()));
+                    let (x, y) = (i % viewport.width(), i / viewport.width());
+                    assert!(bounds.iter().any(|item| item.contains(x, y)));
                     changed = true;
                 }
             }
@@ -232,22 +232,26 @@ fn default_source_fingerprints() {
     // menu changed, 173 pixels at 100% and 651 at 200%, at its round corners.
     // Shadow colour (23 Dec 2026): the open document menu had a shadow in the
     // colour of its text, which is light in the dark theme.
-    let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
+    // Duplicate and the size (24 Dec 2026): of 72 states only the open document
+    // menu changed, with Duplicate beside Save, and the list where the details
+    // show, with the size after the revision.
+    // British spelling (31 Dec 2026): in English only, "Organize" became "Organise".
+    let expected = match nieuw_os_graphics::text::labels::UI.language_tag() {
         "en" => [
-            0x02cfae51479ca653,
-            0x96202baa71c738b7,
-            0x08fd5b7c8941b628,
-            0xf08878cf9c47bccd,
-            0xfccd61bcd5ff35cb,
-            0x02e2d4a4c2de2dca,
+            0xbe25c09f7fd88e2e,
+            0xe8e255b0baca3c1d,
+            0x2f2bcb162a0fda04,
+            0x2f461d4d52481d17,
+            0xee347e86345ca077,
+            0x24c1033a0ececadb,
         ],
         "nl" => [
-            0x6601e53da4c16b67,
-            0x0ab6aef6999d92dd,
-            0xa57b5d9c0b450853,
-            0x1880145f1d11fcf4,
-            0x89f19b958d47acfa,
-            0x91e69e012e85c767,
+            0xc328df275f574bf7,
+            0xabe949f27bd29494,
+            0xde8d36f3b85cf89e,
+            0xe1b60fb7734cfd95,
+            0xfa37f214bde295e7,
+            0xb03a79a7627bd93e,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
@@ -285,7 +289,7 @@ fn contrast(a: u32, b: u32) -> f64 {
 }
 
 fn at(image: &[u32], viewport: Viewport, x: u32, y: u32) -> u32 {
-    let f = viewport.scale().factor();
+    let f = viewport.scale().display();
     image[(y * f * viewport.width() + x * f) as usize]
 }
 
@@ -418,7 +422,7 @@ fn actual_frame_role_pairs_focus_selection_menu_and_dialog_at_100_and_200() {
                 }
                 "write" | "selection" | "read" => {
                     let r = layout.editor;
-                    let factor = viewport.scale().factor();
+                    let factor = viewport.scale().display();
                     let selection_width = layout.text_font().measure("WWW").div_ceil(factor);
                     let unselected_x =
                         layout.text_left() + layout.text_font().measure("WWW ").div_ceil(factor);
@@ -702,7 +706,7 @@ fn disabled_hover_status_and_tile_bounds_are_role_based() {
         state.editable = false;
         state.focus = Focus::Refresh;
         let layout = Frame::new(state).layout();
-        let f = viewport.scale().factor();
+        let f = viewport.scale().display();
         state.cursor = Some(((layout.refresh.x + 8) * f, (layout.refresh.y + 8) * f));
         let image = pixels(state);
         pair(
@@ -1345,6 +1349,9 @@ fn light_files_list_actions_history_and_editor_use_readable_roles_at_both_scales
             pair(&history, vp, layout.preview, ink, bg, 4.5);
             pair(&history, vp, layout.history_slot(1), panel, accent, 4.5);
             key(&mut ui, &mut 0, PhysicalKey::Escape, false);
+            // Versions was opened from the list, so Escape went back there.
+            assert_eq!(ui.view().screen, Screen::Material);
+            ui.open(0).unwrap();
             assert_eq!(ui.view().contents, Some("Current version"));
             let layout = Frame::new(ui.view()).layout();
             pair(&pixels(ui.view()), vp, layout.editor, ink, panel, 4.5);

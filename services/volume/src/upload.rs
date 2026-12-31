@@ -37,8 +37,17 @@ pub fn validate_request(
     epoch: u64,
     domain: usize,
 ) -> Result<(wire::Header, u32, [u8; wire::SIZE]), Status> {
+    validate_for_volume(body, epoch, domain, crate::OBJECTS as u32)
+}
+
+pub(crate) fn validate_for_volume(
+    body: &[u8; wire::SIZE],
+    epoch: u64,
+    domain: usize,
+    documents: u32,
+) -> Result<(wire::Header, u32, [u8; wire::SIZE]), Status> {
     let canonical = legacy(body)?;
-    let h = wire::validate_request(&canonical, epoch, domain)?;
+    let h = wire::validate_for_volume(&canonical, epoch, domain, documents)?;
     let token = token(body);
     let required = matches!(
         h.operation,

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "0ad80c5342b54bc6484995900c1dd3a4d3069473",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/target-scan-1209",
+  "task": "Reduce CPU work in empty-target verification",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The scan checks all bytes in each block using unaligned-safe word comparisons and a byte tail. A synthetic host loop on 4 KiB used about 100 ns versus 966 ns at size optimization. Three isolated mutations were detected. The signed QEMU desktop installed via virtio and USB to NVMe, with cold edits after detached starts. The 4Kn target was refused. No whole-install speedup, 32 GiB or hardware claim."
+}

@@ -11,9 +11,10 @@ EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment, sha256
+from build_materiaal import run_native
 from build_users import path_remaps
 
-TOOLCHAIN = "1.100.0"
+TOOLCHAIN = "1.101.0"
 
 
 def main() -> int:
@@ -45,9 +46,7 @@ def main() -> int:
     command = ["cargo", f"+{TOOLCHAIN}", "build", "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
                "--bins", "--target", "x86_64-unknown-none"]
-    print(json.dumps({"command": command, "target_dir": env["CARGO_TARGET_DIR"],
-                      "app_toolchain": TOOLCHAIN, "linker": str(linker)}), flush=True)
-    result = subprocess.run(command, cwd=ROOT, env=env, check=False)
+    result = run_native(EXAMPLE, command, env, app_toolchain=TOOLCHAIN, linker=str(linker))
     if result.returncode:
         return result.returncode
     from build_users import inspect_user

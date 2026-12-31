@@ -17,44 +17,24 @@
       "source": "e1bfe7ec",
       "status": "ai-verified"
     },
-    "nav.overview": {
-      "text": "Visión general",
-      "source": "d4b1ea57",
-      "status": "ai-verified"
-    },
     "nav.docs": {
-      "text": "Documentación",
-      "source": "7af023c4",
+      "text": "Todos los temas",
+      "source": "23971def",
       "status": "ai-verified"
     },
     "nav.status": {
-      "text": "Estado",
-      "source": "920e413c",
+      "text": "En qué punto está",
+      "source": "583bd269",
       "status": "ai-verified"
     },
     "nav.contribute": {
-      "text": "Contribuir",
-      "source": "97b0c61b",
+      "text": "Participar",
+      "source": "2cba40c2",
       "status": "ai-verified"
     },
     "nav.search": {
       "text": "Búsqueda",
       "source": "49c266ba",
-      "status": "ai-verified"
-    },
-    "search.label": {
-      "text": "Buscar en el sitio de Baryon OS",
-      "source": "c2311fa9",
-      "status": "ai-verified"
-    },
-    "search.placeholder": {
-      "text": "Buscar",
-      "source": "49c266ba",
-      "status": "ai-verified"
-    },
-    "footer.tagline": {
-      "text": "Investigación independiente sobre sistemas operativos",
-      "source": "ea627e43",
       "status": "ai-verified"
     },
     "footer.source": {
@@ -92,69 +72,49 @@
       "source": "292d9670",
       "status": "ai-verified"
     },
-    "breadcrumb.home": {
-      "text": "Inicio",
-      "source": "3a786953",
-      "status": "ai-verified"
-    },
     "page.title": {
       "text": "{title} · Baryon OS",
       "source": "07f06a53",
       "status": "ai-verified"
     },
-    "topic.page_title": {
-      "text": "{title} · Documentación de Baryon OS",
-      "source": "3a50c94c",
-      "status": "ai-verified"
-    },
     "home.title": {
-      "text": "Baryon OS — investigación independiente sobre sistemas operativos",
-      "source": "0c83ac24",
+      "text": "Baryon OS · Un sistema operativo europeo para PC",
+      "source": "cf0c6daf",
       "status": "ai-verified"
     },
     "home.description": {
-      "text": "Baryon OS es un proyecto independiente de investigación sobre sistemas operativos. Explora su arquitectura, la dirección del producto y la evidencia.",
-      "source": "167a7937",
-      "status": "ai-verified"
-    },
-    "docs.title": {
-      "text": "Documentación de Baryon OS",
-      "source": "d1b4a301",
+      "text": "Baryon OS funciona con su propio núcleo en una máquina virtual. Descubre el escritorio y los resultados de las pruebas. Aún no se puede instalar.",
+      "source": "433ecdc8",
       "status": "ai-verified"
     },
     "docs.description": {
-      "text": "Elige la pregunta que te importa: idoneidad, experiencia, arquitectura, evidencia o desarrollo.",
-      "source": "caf20fb4",
-      "status": "ai-verified"
-    },
-    "docs.all_topics": {
-      "text": "Todos los temas de la documentación",
-      "source": "09a9f34c",
-      "status": "ai-verified"
-    },
-    "docs.topics_label": {
-      "text": "Temas de la documentación",
-      "source": "9e332428",
-      "status": "ai-verified"
-    },
-    "docs.topics_title": {
-      "text": "Temas de la documentación",
-      "source": "975d3df0",
-      "status": "ai-verified"
-    },
-    "docs.explore": {
-      "text": "Explorar",
-      "source": "3b73900b",
+      "text": "Conoce Baryon OS o explora cómo funciona el sistema.",
+      "source": "e10bba48",
       "status": "ai-verified"
     },
     "status.description": {
-      "text": "Una visión directa del progreso aceptado, los límites pendientes del producto y el grado de preparación para publicar una versión.",
-      "source": "b565ef57",
+      "text": "Qué funciona en un ordenador de pruebas, qué no y qué falta todavía.",
+      "source": "f3572533",
       "status": "ai-verified"
     },
     "contribute.description": {
       "text": "Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto.",
       "source": "46c2ee67",
+      "status": "ai-verified"
+    },
+    "search.overview.summary": {
+      "text": "Un sistema operativo europeo para PC con kernel, escritorio y aplicaciones propios. En desarrollo: funciona en máquinas virtuales.",
+      "source": "c76688d8",
+      "status": "ai-verified"
+    },
+    "search.docs.summary": {
+      "text": "Todo lo que hay en este sitio, por pregunta.",
+      "source": "ee0e8ed7",
+      "status": "ai-verified"
+    },
+    "search.status.summary": {
+      "text": "Qué funciona en un ordenador de pruebas, qué no y qué falta todavía.",
+      "source": "f3572533",
       "status": "ai-verified"
     },
     "not_found.title": {
@@ -168,8 +128,8 @@
       "status": "ai-verified"
     },
     "not_found.link": {
-      "text": "Abrir la documentación",
-      "source": "3cde5b83",
+      "text": "Todos los temas",
+      "source": "23971def",
       "status": "ai-verified"
     },
     "group.fit": {
@@ -183,8 +143,8 @@
       "status": "ai-verified"
     },
     "topic.project.summary": {
-      "text": "Por qué existe el proyecto, qué significa el nombre y qué hace que el sistema operativo sea independiente.",
-      "source": "006a43b2",
+      "text": "Cuando cambias de proveedor de almacenamiento, quieres llevarte tu trabajo contigo. El diseño de Baryon OS en Europa tiene en cuenta esa elección desde el principio.",
+      "source": "5c261abd",
       "status": "ai-verified"
     },
     "topic.mission.title": {
@@ -193,8 +153,18 @@
       "status": "ai-verified"
     },
     "topic.mission.summary": {
-      "text": "Para qué sirve Baryon OS, cómo puede cambiar el uso del ordenador de aquí a 2051 y qué elige el proyecto ahora.",
-      "source": "a5b660a8",
+      "text": "Para qué sirve Baryon OS y cómo puedes comprobarlo.",
+      "source": "0c64604e",
+      "status": "ai-verified"
+    },
+    "topic.future.title": {
+      "text": "El futuro del PC",
+      "source": "71c45fc9",
+      "status": "ai-verified"
+    },
+    "topic.future.summary": {
+      "text": "Investigación sobre interrupciones y malos consejos de la IA, y lo que significa para el PC del futuro.",
+      "source": "5afe7aa8",
       "status": "ai-verified"
     },
     "topic.independence.title": {
@@ -203,18 +173,18 @@
       "status": "ai-verified"
     },
     "topic.independence.summary": {
-      "text": "Qué significa la independencia en cada capa, desde el uso diario hasta el alojamiento, y dónde quedan dependencias.",
-      "source": "80f7c93d",
+      "text": "Qué significa la independencia para Baryon OS, capa por capa, y dónde sigue dependiendo de otros.",
+      "source": "c8ab702a",
       "status": "ai-verified"
     },
     "topic.fit.title": {
-      "text": "¿Es Baryon OS para mí?",
-      "source": "34f90fcc",
+      "text": "Para quién es Baryon OS",
+      "source": "763c37be",
       "status": "ai-verified"
     },
     "topic.fit.summary": {
-      "text": "Para quién es útil hoy el proyecto, a quién le conviene esperar y qué permite la licencia.",
-      "source": "ba005098",
+      "text": "Piensa también en esa tarea que solo haces una vez al año. Cuando llegue el momento, querrás poder contar con tus herramientas.",
+      "source": "e7dd8eae",
       "status": "ai-verified"
     },
     "topic.capabilities.title": {
@@ -223,18 +193,48 @@
       "status": "ai-verified"
     },
     "topic.capabilities.summary": {
-      "text": "La experiencia de producto que se pretende ofrecer, desde las aplicaciones cotidianas hasta el almacenamiento, la red y la recuperación.",
-      "source": "c64e222a",
+      "text": "Qué funciones están previstas y qué tiene que funcionar antes.",
+      "source": "00a31588",
       "status": "ai-verified"
     },
     "topic.choices.title": {
-      "text": "¿Por qué estas decisiones?",
-      "source": "af415af6",
+      "text": "Las decisiones de diseño y sus motivos",
+      "source": "16599f13",
       "status": "ai-verified"
     },
     "topic.choices.summary": {
-      "text": "Las principales decisiones de producto y de tecnología, explicadas en lenguaje cotidiano y enlazadas con su evidencia.",
-      "source": "a1d6a14d",
+      "text": "Las principales decisiones de diseño de Baryon OS, con el motivo de cada una.",
+      "source": "d681e253",
+      "status": "ai-verified"
+    },
+    "topic.functions.title": {
+      "text": "Decisiones por aplicación",
+      "source": "e51e354d",
+      "status": "ai-verified"
+    },
+    "topic.functions.summary": {
+      "text": "Qué hace cada aplicación, por qué se diseñó así y en qué punto está.",
+      "source": "e783eb62",
+      "status": "ai-verified"
+    },
+    "topic.organisations.title": {
+      "text": "Organizaciones",
+      "source": "7bd34abb",
+      "status": "ai-verified"
+    },
+    "topic.organisations.summary": {
+      "text": "Una propuesta para administrar ordenadores en el trabajo sin mirar archivos privados.",
+      "source": "8b9dc363",
+      "status": "ai-verified"
+    },
+    "topic.mobile.title": {
+      "text": "Teléfono y tableta",
+      "source": "ff37c9a8",
+      "status": "ai-verified"
+    },
+    "topic.mobile.summary": {
+      "text": "Qué está previsto para teléfono y tableta, y por qué el PC va primero.",
+      "source": "88d19853",
       "status": "ai-verified"
     },
     "topic.progress.title": {
@@ -243,8 +243,8 @@
       "status": "ai-verified"
     },
     "topic.progress.summary": {
-      "text": "Cómo se mide el progreso del desarrollo y cómo interpretar la evidencia disponible.",
-      "source": "48ec91ac",
+      "text": "En un PC virtual, el documento conservó el cambio guardado tras reiniciar. En otra prueba, el equipo arrancó desde una copia de recuperación al dañarse la imagen principal del sistema.",
+      "source": "d1b6601d",
       "status": "ai-verified"
     },
     "topic.faq.title": {
@@ -253,8 +253,8 @@
       "status": "ai-verified"
     },
     "topic.faq.summary": {
-      "text": "Respuestas breves sobre Linux, la instalación, el grado de preparación, la privacidad, las licencias y el soporte.",
-      "source": "53414548",
+      "text": "Respuestas breves sobre lo que puedes usar ahora y lo que aún está pendiente.",
+      "source": "c4c60d61",
       "status": "ai-verified"
     },
     "group.experience": {
@@ -268,8 +268,8 @@
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Cómo funciona el escritorio, cómo ayudan las versiones anteriores y por qué los archivos no pertenecen a una aplicación.",
-      "source": "1c172033",
+      "text": "El diseño del escritorio: barra de tareas, menú, búsqueda, ventanas y reapertura de los documentos que eliges.",
+      "source": "c5ad0246",
       "status": "ai-verified"
     },
     "topic.profiles.title": {
@@ -278,8 +278,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.summary": {
-      "text": "El primer inicio previsto, las cuentas locales, el inicio de sesión de confianza y la experiencia adaptable.",
-      "source": "4fc83081",
+      "text": "Baryon OS está diseñado para ajustes que se combinan, como más contraste, texto más grande y menos movimiento. Este sitio sigue los ajustes de contraste y movimiento de tu dispositivo.",
+      "source": "88781c64",
       "status": "ai-verified"
     },
     "topic.apps.title": {
@@ -288,18 +288,18 @@
       "status": "ai-verified"
     },
     "topic.apps.summary": {
-      "text": "Cómo está previsto que las aplicaciones, los paquetes, el acceso a los datos y las herramientas reemplazables se mantengan separados.",
-      "source": "ea9ea8a4",
+      "text": "En la versión de prueba, el gestor de archivos puede pasar una sola tabla a la aplicación de hojas de cálculo. Esta solo tiene acceso a esa tabla.",
+      "source": "7560da68",
       "status": "ai-verified"
     },
     "topic.byuf.title": {
-      "text": "Aplicaciones y .byuf",
-      "source": "5a08cfdf",
+      "text": "Archivos y .byuf",
+      "source": "986ade1d",
       "status": "ai-verified"
     },
     "topic.byuf.summary": {
-      "text": "Qué aplicaciones está previsto que incluya la primera versión y cómo funciona el formato de archivo propio del proyecto.",
-      "source": "347345f5",
+      "text": "Un formato de archivo diseñado para que texto, tablas, gráficos y notas se puedan seguir editando juntos.",
+      "source": "a5399cf5",
       "status": "ai-verified"
     },
     "topic.haven.title": {
@@ -308,8 +308,8 @@
       "status": "ai-verified"
     },
     "topic.haven.summary": {
-      "text": "La tienda de aplicaciones prevista: aplicaciones gratuitas sin cuenta, sin publicidad y sin que la instalación conceda ningún acceso.",
-      "source": "2e3589f0",
+      "text": "La tienda de aplicaciones prevista de Baryon OS. Instalar una aplicación no le da acceso a tus archivos.",
+      "source": "ad84e6e8",
       "status": "ai-verified"
     },
     "topic.storage.title": {
@@ -318,18 +318,18 @@
       "status": "ai-verified"
     },
     "topic.storage.summary": {
-      "text": "Trabajo local, copias remotas cifradas, roles en un NAS personal, conflictos y recuperación.",
-      "source": "f96614f2",
+      "text": "Tus archivos deben quedarse contigo, y una copia en otro lugar debe ser ilegible para quien la guarda.",
+      "source": "35635111",
       "status": "ai-verified"
     },
     "topic.privacy.title": {
-      "text": "Privacidad y control de los datos",
-      "source": "acf430b3",
+      "text": "Privacidad",
+      "source": "54a57c31",
       "status": "ai-verified"
     },
     "topic.privacy.summary": {
-      "text": "Adónde pueden ir los datos, qué decisiones siguen siendo explícitas y qué significa realmente «lo local primero».",
-      "source": "9c4e6ad7",
+      "text": "Quién llega a ver qué en Baryon OS y qué recuerda este sitio.",
+      "source": "d79fdcf8",
       "status": "ai-verified"
     },
     "topic.local-ai.title": {
@@ -338,8 +338,8 @@
       "status": "ai-verified"
     },
     "topic.local-ai.summary": {
-      "text": "La dirección del asistente en el dispositivo, los límites de los modelos y las limitaciones actuales de los experimentos.",
-      "source": "a3920966",
+      "text": "Baryon OS está diseñado para ejecutar la IA en tu propio dispositivo, de modo que tu texto no salga de él.",
+      "source": "5ffc7836",
       "status": "ai-verified"
     },
     "group.system": {
@@ -353,8 +353,8 @@
       "status": "ai-verified"
     },
     "topic.architecture.summary": {
-      "text": "Sigue la cadena de arranque desde el firmware y el kernel en Rust, pasando por los servicios, hasta las aplicaciones.",
-      "source": "1191ac80",
+      "text": "Sigue una solicitud de la aplicación para ver en qué momento el núcleo de Baryon OS debe comprobar los permisos de acceso.",
+      "source": "ca75a1a2",
       "status": "ai-verified"
     },
     "topic.security.title": {
@@ -363,8 +363,8 @@
       "status": "ai-verified"
     },
     "topic.security.summary": {
-      "text": "Capacidades, aislamiento, el Security Floor, los límites frente a amenazas y las limitaciones de la evidencia.",
-      "source": "df2ea7f6",
+      "text": "Una aplicación que pide un documento que no has elegido debe ser rechazada. Esta página explica cómo.",
+      "source": "c0e199f3",
       "status": "ai-verified"
     },
     "topic.recovery.title": {
@@ -373,8 +373,8 @@
       "status": "ai-verified"
     },
     "topic.recovery.summary": {
-      "text": "Cómo debería recuperarse un servicio que ha fallado, qué reglas están fijadas y qué se ha demostrado.",
-      "source": "dd0350a0",
+      "text": "Qué puede recuperar Baryon OS tras un fallo, qué no y qué se ha probado.",
+      "source": "ce038b91",
       "status": "ai-verified"
     },
     "topic.packages.title": {
@@ -383,8 +383,8 @@
       "status": "ai-verified"
     },
     "topic.packages.summary": {
-      "text": "Procedencia, instalación, permisos, actualizaciones del sistema y trabajo de integración pendiente.",
-      "source": "ce39d89d",
+      "text": "Cómo se firman y comprueban las actualizaciones, y cómo vuelve el ordenador a la versión anterior si una falla.",
+      "source": "a7b98f32",
       "status": "ai-verified"
     },
     "topic.autoference.title": {
@@ -393,18 +393,18 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "El piloto automático de ajustes y el optimizador para la IA local: qué está previsto que hagan y qué existe hoy.",
-      "source": "5856a0b6",
+      "text": "Autoference busca ajustes adecuados para un modelo de IA. Existe como aplicación independiente; la parte integrada en Baryon OS está prevista.",
+      "source": "e5d6b7b2",
       "status": "ai-verified"
     },
     "topic.research.title": {
-      "text": "Líneas de investigación",
-      "source": "276fab75",
+      "text": "Investigación",
+      "source": "979d6300",
       "status": "ai-verified"
     },
     "topic.research.summary": {
-      "text": "Explora el trabajo sobre IA local, protección poscuántica y simulación de circuitos cuánticos.",
-      "source": "3a649ff6",
+      "text": "Qué se estudió para Baryon OS, qué resultó de ello y qué cambió.",
+      "source": "f0a30baa",
       "status": "ai-verified"
     },
     "group.verify": {
@@ -413,13 +413,13 @@
       "status": "ai-verified"
     },
     "topic.try.title": {
-      "text": "La compilación de desarrollo",
-      "source": "4273b9f9",
+      "text": "Ejecutar una versión de prueba",
+      "source": "91f27536",
       "status": "ai-verified"
     },
     "topic.try.summary": {
-      "text": "Qué muestra la ruta aislada de QEMU y la licencia por escrito que se necesita para compilarla o ejecutarla.",
-      "source": "caaec016",
+      "text": "Lo que necesitas para ejecutar Baryon OS en una máquina virtual: una licencia por escrito, QEMU y las herramientas de desarrollo.",
+      "source": "8677c90e",
       "status": "ai-verified"
     },
     "topic.hardware.title": {
@@ -428,8 +428,8 @@
       "status": "ai-verified"
     },
     "topic.hardware.summary": {
-      "text": "Por qué el progreso en una máquina virtual es distinto de la compatibilidad con PC y de una versión con mantenimiento.",
-      "source": "f24071dc",
+      "text": "Incluso dos portátiles de la misma serie pueden tener tarjetas de red distintas. Comprueba qué componente se utilizó exactamente y qué se probó con él.",
+      "source": "dd4b6ce6",
       "status": "ai-verified"
     },
     "topic.testing.title": {
@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Qué puede acreditar la evidencia del anfitrión, de compilación, de QEMU, de hardware físico y humana.",
-      "source": "4957631c",
+      "text": "¿Qué se midió, en qué versión y qué queda por demostrar?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {
@@ -453,8 +453,8 @@
       "status": "ai-verified"
     },
     "topic.workflow.summary": {
-      "text": "Cómo pasa un cambio acotado del estado actual y los contratos a la evidencia y la revisión.",
-      "source": "4f6b1d9b",
+      "text": "Cómo informar de un error para que otra persona pueda reproducirlo, y cómo se comprueba un cambio.",
+      "source": "2163a172",
       "status": "ai-verified"
     },
     "topic.repository.title": {
@@ -463,8 +463,8 @@
       "status": "ai-verified"
     },
     "topic.repository.summary": {
-      "text": "Un mapa del cargador, el kernel, los servicios, los controladores, el SDK, la interfaz de usuario, las pruebas y las áreas de investigación.",
-      "source": "7ff02873",
+      "text": "Dónde está el código fuente y cómo encontrar la versión que se probó.",
+      "source": "9761a9d6",
       "status": "ai-verified"
     },
     "topic.sources.title": {
@@ -473,8 +473,8 @@
       "status": "ai-verified"
     },
     "topic.sources.summary": {
-      "text": "Qué fuente del proyecto responde a cada pregunta y qué relación tienen el sitio web y la wiki.",
-      "source": "3945988c",
+      "text": "Comprueba siempre qué versión se probó. El código puede haber cambiado desde entonces.",
+      "source": "abe9239f",
       "status": "ai-verified"
     },
     "topic.glossary.title": {
@@ -483,8 +483,2123 @@
       "status": "ai-verified"
     },
     "topic.glossary.summary": {
-      "text": "Consulta términos como kernel, capacidad, NAS y QEMU en un lenguaje sencillo.",
-      "source": "8eca5a3e",
+      "text": "Consulta los términos que se usan al hablar de pruebas y permisos de acceso.",
+      "source": "b47d25cd",
+      "status": "ai-verified"
+    },
+    "nav.start": {
+      "text": "Inicio",
+      "source": "e4bb9f1e",
+      "status": "ai-verified"
+    },
+    "nav.future": {
+      "text": "Futuro",
+      "source": "61636cde",
+      "status": "ai-verified"
+    },
+    "nav.how": {
+      "text": "Cómo funciona",
+      "source": "9c870aa6",
+      "status": "ai-verified"
+    },
+    "nav.works": {
+      "text": "Qué funciona",
+      "source": "ea5522c7",
+      "status": "ai-verified"
+    },
+    "nav.pages": {
+      "text": "Todas las páginas",
+      "source": "90354212",
+      "status": "ai-verified"
+    },
+    "nav.more": {
+      "text": "Páginas",
+      "source": "90354212",
+      "status": "ai-verified"
+    },
+    "nav.dock": {
+      "text": "Lugares fijos",
+      "source": "5edac214",
+      "status": "ai-verified"
+    },
+    "pages.understand": {
+      "text": "Entender",
+      "source": "bc100440",
+      "status": "ai-verified"
+    },
+    "pages.whom": {
+      "text": "Para quién",
+      "source": "619eaddd",
+      "status": "ai-verified"
+    },
+    "footer.site.title": {
+      "text": "Lo que este sitio sabe de ti",
+      "source": "f75953f9",
+      "status": "ai-verified"
+    },
+    "footer.site.text": {
+      "text": "Puedes consultar este sitio sin cuenta. Este sitio no usa cookies de seguimiento. GitHub Pages aloja el sitio y registra las direcciones IP por motivos de seguridad.",
+      "source": "feb05241",
+      "status": "ai-verified"
+    },
+    "footer.state": {
+      "text": "Independiente, con código que se puede leer, en desarrollo.",
+      "source": "d70fb7ac",
+      "status": "ai-verified"
+    },
+    "memory.offer": {
+      "text": "¿Quieres continuar más tarde donde lo dejaste? Entonces este navegador tiene que recordar qué páginas abriste y a qué parte habías llegado. Nadie más recibe esos datos.",
+      "source": "2c0196a9",
+      "status": "ai-verified"
+    },
+    "memory.on": {
+      "text": "Recordar por dónde voy",
+      "source": "3e102f9c",
+      "status": "ai-verified"
+    },
+    "memory.all": {
+      "text": "Esto es todo lo que recuerda este navegador:",
+      "source": "8f783f2f",
+      "status": "ai-verified"
+    },
+    "memory.off": {
+      "text": "Olvidar todo",
+      "source": "11d164a2",
+      "status": "ai-verified"
+    },
+    "reading.contents": {
+      "text": "En esta página",
+      "source": "b5658fc8",
+      "status": "ai-verified"
+    },
+    "reading.next": {
+      "text": "A continuación",
+      "source": "1ff57a29",
+      "status": "ai-verified"
+    },
+    "reading.more": {
+      "text": "Más sobre esto",
+      "source": "75c3e88b",
+      "status": "ai-verified"
+    },
+    "search.full": {
+      "text": "Buscar en el texto de todas las páginas (en inglés)",
+      "source": "ab7fef15",
+      "status": "ai-verified"
+    },
+    "filter.label": {
+      "text": "Buscar una página",
+      "source": "1bdbcfb3",
+      "status": "ai-verified"
+    },
+    "filter.none": {
+      "text": "No coincide ninguna página. Esta es la lista completa.",
+      "source": "387fbe4a",
+      "status": "ai-verified"
+    },
+    "pages.more": {
+      "text": "Más temas",
+      "source": "c4768e4c",
+      "status": "ai-verified"
+    },
+    "topic.project.why": {
+      "text": "Un sistema operativo está entre tú y todo lo que haces en un ordenador. Por eso conviene saber quién lo hace y para qué.",
+      "source": "b23d5938",
+      "status": "ai-verified"
+    },
+    "topic.independence.why": {
+      "text": "Si tu ordenador depende de un solo proveedor, este puede cambiar las reglas. Esta página también indica en qué depende todavía Baryon OS de otros.",
+      "source": "85fe84bd",
+      "status": "ai-verified"
+    },
+    "topic.fit.why": {
+      "text": "Así sabes de antemano si merece tu tiempo y qué permite la licencia.",
+      "source": "3bcfaa0b",
+      "status": "ai-verified"
+    },
+    "topic.capabilities.why": {
+      "text": "Una lista de planes solo sirve si ves qué es un plan y qué funciona ya.",
+      "source": "1c7ab04d",
+      "status": "ai-verified"
+    },
+    "topic.choices.why": {
+      "text": "Si conoces la razón, puedes juzgar tú si estás de acuerdo.",
+      "source": "d60da62f",
+      "status": "ai-verified"
+    },
+    "topic.progress.why": {
+      "text": "Puedes comprobar qué pasó con el documento y cómo volvió a arrancar el equipo. Aún no se ha verificado si funciona en tu ordenador.",
+      "source": "a3f6ad23",
+      "status": "ai-verified"
+    },
+    "topic.faq.why": {
+      "text": "Así ves enseguida qué es posible ahora y qué no.",
+      "source": "5d429847",
+      "status": "ai-verified"
+    },
+    "topic.design.why": {
+      "text": "No deberías tener que aprenderlo todo de nuevo. Lo nuevo debe ayudarte cuando algo sale mal.",
+      "source": "8cebfb5e",
+      "status": "ai-verified"
+    },
+    "topic.profiles.why": {
+      "text": "Puedes leer todas las explicaciones sin reproducir ninguna animación ni configurar nada en esta web.",
+      "source": "5ea4633c",
+      "status": "ai-verified"
+    },
+    "topic.apps.why": {
+      "text": "Mucha gente instala una aplicación sin saber qué puede ver. Aquí eso debe ser una decisión aparte.",
+      "source": "fefb8dec",
+      "status": "ai-verified"
+    },
+    "topic.haven.why": {
+      "text": "Una tienda suele querer saber mucho de ti. Esta debe funcionar sin eso.",
+      "source": "302f48d7",
+      "status": "ai-verified"
+    },
+    "topic.storage.why": {
+      "text": "Un ordenador puede estropearse o ser robado. Entonces ayuda tener una copia, siempre que nadie más pueda leerla.",
+      "source": "e9219eba",
+      "status": "ai-verified"
+    },
+    "topic.local-ai.why": {
+      "text": "Si la IA funciona en otro lugar, tu texto también va allí. Aquí eso no debería ser necesario.",
+      "source": "05e50eb1",
+      "status": "ai-verified"
+    },
+    "topic.architecture.why": {
+      "text": "Si una parte falla o es atacada, el resto no debería caer con ella.",
+      "source": "6d26c38d",
+      "status": "ai-verified"
+    },
+    "topic.security.why": {
+      "text": "Así, un error en una aplicación tiene menos posibilidades de convertirse en un problema para todo tu ordenador.",
+      "source": "98ff33f5",
+      "status": "ai-verified"
+    },
+    "topic.recovery.why": {
+      "text": "En todos los ordenadores algo sale mal alguna vez. Lo que importa es lo que pierdes.",
+      "source": "6be66729",
+      "status": "ai-verified"
+    },
+    "topic.packages.why": {
+      "text": "Una actualización tiene acceso a muchas cosas. Una falsa podría causar grandes daños.",
+      "source": "f358de59",
+      "status": "ai-verified"
+    },
+    "topic.autoference.why": {
+      "text": "No necesitas Baryon OS. Con la versión en desarrollo de Autoference puedes comparar ajustes de un modelo de IA local en Linux y Windows x86-64. En Windows, las pruebas son breves y requieren conexión a la red eléctrica. El ajuste automático de todo el sistema sigue siendo una propuesta para Baryon OS.",
+      "source": "f79cdea6",
+      "status": "ai-verified"
+    },
+    "topic.try.why": {
+      "text": "Una versión de prueba puede perder datos. Por eso no debe estar en un ordenador que necesitas.",
+      "source": "db671585",
+      "status": "ai-verified"
+    },
+    "topic.hardware.why": {
+      "text": "Lo que funciona en un ordenador simulado puede fallar en uno real.",
+      "source": "46d7974f",
+      "status": "ai-verified"
+    },
+    "topic.testing.why": {
+      "text": "«Probado» suena seguro. Solo significa algo si sabes dónde y cómo.",
+      "source": "2a89a21c",
+      "status": "ai-verified"
+    },
+    "topic.workflow.why": {
+      "text": "Un paso pequeño es más fácil de comprobar y más fácil de deshacer.",
+      "source": "e63bb9e2",
+      "status": "ai-verified"
+    },
+    "topic.repository.why": {
+      "text": "En el código fuente puedes comprobar cómo funciona una característica.",
+      "source": "a3af725f",
+      "status": "ai-verified"
+    },
+    "topic.sources.why": {
+      "text": "Un sitio web es un resumen. Si difiere de la fuente, vale la fuente.",
+      "source": "6fe81f94",
+      "status": "ai-verified"
+    },
+    "topic.glossary.why": {
+      "text": "Deberías poder seguir las páginas técnicas sin haber estudiado para ello.",
+      "source": "7a6a245f",
+      "status": "ai-verified"
+    },
+    "reading.why": {
+      "text": "Por qué importa",
+      "source": "b8bda68d",
+      "status": "ai-verified"
+    },
+    "words.count": {
+      "text": "Páginas mostradas: #",
+      "source": "92415480",
+      "status": "ai-verified"
+    },
+    "memory.still": {
+      "text": "Detener el movimiento",
+      "source": "1e888126",
+      "status": "ai-verified"
+    },
+    "nav.organisations": {
+      "text": "Para organizaciones",
+      "source": "3aa8fabd",
+      "status": "ai-verified"
+    },
+    "nav.organisations.short": {
+      "text": "Organi­zaciones",
+      "source": "7bd34abb",
+      "status": "ai-verified"
+    },
+    "mark.name": {
+      "text": "Tres partículas juntas forman un barión. De ahí viene el nombre.",
+      "source": "40eec9c6",
+      "status": "ai-verified"
+    },
+    "memory.visit": {
+      "text": "Se recuerda durante esta visita:",
+      "source": "374dbef9",
+      "status": "ai-verified"
+    },
+    "memory.forget": {
+      "text": "Olvidar",
+      "source": "a6bd489d",
+      "status": "ai-verified"
+    },
+    "search.heading": {
+      "text": "¿Qué buscas?",
+      "source": "e3ad92be",
+      "status": "ai-verified"
+    },
+    "search.label": {
+      "text": "Buscar en el sitio web de Baryon OS",
+      "source": "c2311fa9",
+      "status": "ai-verified"
+    },
+    "search.help": {
+      "text": "Prueba con «privacidad», «USB» o «NAS». Tu navegador busca en una lista que se carga con esta página. Lo que escribes no se envía.",
+      "source": "de34b138",
+      "status": "ai-verified"
+    },
+    "search.results": {
+      "text": "Resultados",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "search.prompt": {
+      "text": "Escribe una palabra o una pregunta para buscar en el sitio.",
+      "source": "8d2f926f",
+      "status": "ai-verified"
+    },
+    "search.fallback": {
+      "text": "La búsqueda requiere JavaScript. Puedes consultar los temas sin JavaScript.",
+      "source": "cde5df47",
+      "status": "ai-verified"
+    },
+    "search.browse": {
+      "text": "O explora",
+      "source": "a5ea537a",
+      "status": "ai-verified"
+    },
+    "search.description": {
+      "text": "Busca un tema o una palabra que hayas visto en este sitio.",
+      "source": "dcb374aa",
+      "status": "ai-verified"
+    },
+    "moved.title": {
+      "text": "Nueva dirección de la página «Participar»",
+      "source": "16cd58ab",
+      "status": "ai-verified"
+    },
+    "moved.description": {
+      "text": "Ahora puedes consultar cómo participar en una página aparte, fuera de la documentación.",
+      "source": "ad799638",
+      "status": "ai-verified"
+    },
+    "moved.text": {
+      "text": "Ahora hay una sola página para todas las personas que quieran participar.",
+      "source": "7c10756f",
+      "status": "ai-verified"
+    },
+    "org.title": {
+      "text": "Una configuración para tu equipo",
+      "source": "dd811c56",
+      "status": "ai-verified"
+    },
+    "project.title": {
+      "text": "Un informe, un proyecto",
+      "source": "3aed2fd0",
+      "status": "ai-verified"
+    },
+    "project.evidence": {
+      "text": "En otra imagen de Baryon OS destinada a pruebas, la aplicación Archivos puede guardar texto protegido y restaurar una versión anterior con permiso. El editor combinado que aparece a continuación es una demostración en esta web. Integrarlas en el escritorio de uso diario sigue siendo un objetivo.",
+      "source": "d738c333",
+      "status": "ai-verified"
+    },
+    "adaptive.label": {
+      "text": "Propuesta de diseño",
+      "source": "29e39e3f",
+      "status": "ai-verified"
+    },
+    "adaptive.title": {
+      "text": "Prioridad para una videollamada",
+      "source": "35122f01",
+      "status": "ai-verified"
+    },
+    "adaptive.intro": {
+      "text": "En este ejemplo, una videollamada y una exportación de fotos se ejecutan a la vez en un portátil. No examina tu dispositivo ni cambia nada en él.",
+      "source": "9cc629c0",
+      "status": "ai-verified"
+    },
+    "adaptive.workload": {
+      "text": "Tarea actual",
+      "source": "4584870a",
+      "status": "ai-verified"
+    },
+    "adaptive.call": {
+      "text": "Videollamada",
+      "source": "7b79b4f6",
+      "status": "ai-verified"
+    },
+    "adaptive.export": {
+      "text": "Exportación de fotos",
+      "source": "be931ace",
+      "status": "ai-verified"
+    },
+    "adaptive.driver": {
+      "text": "Comprobación del hardware y del controlador",
+      "source": "bd287cae",
+      "status": "ai-verified"
+    },
+    "adaptive.ready": {
+      "text": "Portátil compatible, controlador 1",
+      "source": "7e6203ab",
+      "status": "ai-verified"
+    },
+    "adaptive.failed": {
+      "text": "El controlador 1 rechaza el cambio",
+      "source": "20f6370b",
+      "status": "ai-verified"
+    },
+    "adaptive.updated": {
+      "text": "Controlador actualizado a la versión 2",
+      "source": "e3ca96b5",
+      "status": "ai-verified"
+    },
+    "adaptive.unknown": {
+      "text": "Portátil no reconocido",
+      "source": "cc79b710",
+      "status": "ai-verified"
+    },
+    "adaptive.access": {
+      "text": "Tus opciones de accesibilidad",
+      "source": "e336794b",
+      "status": "ai-verified"
+    },
+    "adaptive.large": {
+      "text": "Texto más grande",
+      "source": "13b39463",
+      "status": "ai-verified"
+    },
+    "adaptive.motion": {
+      "text": "Menos movimiento",
+      "source": "1fd516a5",
+      "status": "ai-verified"
+    },
+    "adaptive.current": {
+      "text": "Ajuste activo",
+      "source": "a856c738",
+      "status": "ai-verified"
+    },
+    "adaptive.candidate": {
+      "text": "Ajuste sugerido",
+      "source": "4f6b9f8c",
+      "status": "ai-verified"
+    },
+    "adaptive.baseline": {
+      "text": "Reparto estándar del tiempo de procesador",
+      "source": "1bfe9776",
+      "status": "ai-verified"
+    },
+    "adaptive.responsive": {
+      "text": "Reservar tiempo de procesador para la llamada",
+      "source": "36171a3a",
+      "status": "ai-verified"
+    },
+    "adaptive.batch": {
+      "text": "Permitir más trabajo en segundo plano",
+      "source": "8807a781",
+      "status": "ai-verified"
+    },
+    "adaptive.none": {
+      "text": "No hay sugerencias compatibles",
+      "source": "0e7b1c2c",
+      "status": "ai-verified"
+    },
+    "adaptive.callReason": {
+      "text": "Una llamada requiere una respuesta rápida. El piloto automático aplazaría las tareas en segundo plano mientras hablas.",
+      "source": "328e5d30",
+      "status": "ai-verified"
+    },
+    "adaptive.exportReason": {
+      "text": "Exportar muchas fotos lleva tiempo. El piloto automático permitiría que la exportación usara una mayor parte del tiempo de procesador disponible.",
+      "source": "8ca31aed",
+      "status": "ai-verified"
+    },
+    "adaptive.allow": {
+      "text": "Permitir solo esta prueba en el ejemplo",
+      "source": "81640146",
+      "status": "ai-verified"
+    },
+    "adaptive.try": {
+      "text": "Probar el ajuste",
+      "source": "e1aba2e9",
+      "status": "ai-verified"
+    },
+    "adaptive.decline": {
+      "text": "Mantener el ajuste estándar",
+      "source": "82dbeac1",
+      "status": "ai-verified"
+    },
+    "adaptive.keep": {
+      "text": "Mantener para esta tarea",
+      "source": "acfcb90e",
+      "status": "ai-verified"
+    },
+    "adaptive.undo": {
+      "text": "Deshacer el cambio",
+      "source": "23df86f6",
+      "status": "ai-verified"
+    },
+    "adaptive.reset": {
+      "text": "Reiniciar el ejemplo",
+      "source": "ed2a2256",
+      "status": "ai-verified"
+    },
+    "adaptive.proposal": {
+      "text": "El ajuste estándar sigue activo hasta que aceptes una prueba.",
+      "source": "7738c4e6",
+      "status": "ai-verified"
+    },
+    "adaptive.trial": {
+      "text": "Prueba en curso. Tus opciones de accesibilidad siguen vigentes. Mantén el cambio o deshazlo.",
+      "source": "c5800e78",
+      "status": "ai-verified"
+    },
+    "adaptive.fallback": {
+      "text": "El controlador ha rechazado la prueba. El ajuste estándar vuelve a estar activo.",
+      "source": "0b7c6efc",
+      "status": "ai-verified"
+    },
+    "adaptive.stale": {
+      "text": "La recomendación para el controlador 1 ya no se aplica. Mantén el ajuste estándar hasta que se verifique una nueva correspondencia.",
+      "source": "2e623e72",
+      "status": "ai-verified"
+    },
+    "adaptive.unsupported": {
+      "text": "El piloto automático no tiene una correspondencia verificada para este portátil. El ajuste estándar sigue activo.",
+      "source": "1e4273a7",
+      "status": "ai-verified"
+    },
+    "adaptive.kept": {
+      "text": "Se conserva el ajuste solo para esta tarea y este controlador. Aún puedes deshacer el cambio.",
+      "source": "a5201827",
+      "status": "ai-verified"
+    },
+    "adaptive.declined": {
+      "text": "Prueba rechazada. Nada ha cambiado.",
+      "source": "5645b6a1",
+      "status": "ai-verified"
+    },
+    "adaptive.undone": {
+      "text": "Ajuste estándar restaurado. Tus opciones de accesibilidad no han cambiado.",
+      "source": "cd2814d7",
+      "status": "ai-verified"
+    },
+    "adaptive.limits": {
+      "text": "Cambiar de tarea o de controlador pone fin a esta prueba. El piloto automático debe respetar tus opciones de accesibilidad y mantener las protecciones del sistema.",
+      "source": "dcabc564",
+      "status": "ai-verified"
+    },
+    "day.label": {
+      "text": "Un día con Baryon OS",
+      "source": "907abfe8",
+      "status": "ai-verified"
+    },
+    "day.title": {
+      "text": "Un día con Baryon OS",
+      "source": "907abfe8",
+      "status": "ai-verified"
+    },
+    "day.intro": {
+      "text": "Un día en la vida de seis personas. ¿Qué podría guardar tu ordenador para ti y qué debería olvidar? Puedes leer estas propuestas de diseño sin cambiar ningún ajuste.",
+      "source": "43e2527f",
+      "status": "ai-verified"
+    },
+    "day.access": {
+      "text": "Mantener el texto más grande al probar un ajuste",
+      "source": "124bbeb1",
+      "status": "ai-verified"
+    },
+    "day.thesis": {
+      "text": "Retomar una tesis donde la dejaste",
+      "source": "a2014fed",
+      "status": "ai-verified"
+    },
+    "day.work": {
+      "text": "Revisar la solicitud de reunión de un compañero de trabajo",
+      "source": "eb04f5f0",
+      "status": "ai-verified"
+    },
+    "day.budget": {
+      "text": "Comparar un presupuesto de cocina con el presupuesto familiar",
+      "source": "4af7ec5b",
+      "status": "ai-verified"
+    },
+    "day.lunch": {
+      "text": "Proponer una hora para comer con un amigo",
+      "source": "c0774f3a",
+      "status": "ai-verified"
+    },
+    "day.school": {
+      "text": "Convertir un informe escolar en dos diapositivas",
+      "source": "71b1736a",
+      "status": "ai-verified"
+    },
+    "day.studio": {
+      "text": "Preparar el estudio para mañana mientras la red está caída",
+      "source": "cc3f1755",
+      "status": "ai-verified"
+    },
+    "day.photos": {
+      "text": "Comprobar quién puede ver una foto de las vacaciones en familia",
+      "source": "f9777fc6",
+      "status": "ai-verified"
+    },
+    "day.music": {
+      "text": "Volver al punto justo antes de la segunda estrofa en una grabación",
+      "source": "08ae1304",
+      "status": "ai-verified"
+    },
+    "day.memory": {
+      "text": "Decidir qué puede recordar el Asistente",
+      "source": "6f588586",
+      "status": "ai-verified"
+    },
+    "history.label": {
+      "text": "Breve historia de la interacción",
+      "source": "66f37005",
+      "status": "ai-verified"
+    },
+    "history.lesson": {
+      "text": "Los métodos nuevos suelen convivir con los antiguos. Sigue siendo importante que puedas ver qué hacer, prever el resultado y volver atrás. Los estudios que aparecen a continuación ayudaron a definir tres posibles rumbos para Baryon OS.",
+      "source": "1b87182e",
+      "status": "ai-verified"
+    },
+    "history.horizons": {
+      "text": "Estos años señalan horizontes de investigación, no fechas de lanzamiento.",
+      "source": "d978108d",
+      "status": "ai-verified"
+    },
+    "history.first": {
+      "text": "Ver una vista previa del cambio",
+      "source": "e29a4343",
+      "status": "ai-verified"
+    },
+    "history.second": {
+      "text": "Agrupar todo lo relacionado con una actividad",
+      "source": "cde4a71d",
+      "status": "ai-verified"
+    },
+    "history.third": {
+      "text": "Elegir cuánta ayuda quieres",
+      "source": "330c4274",
+      "status": "ai-verified"
+    },
+    "history.source": {
+      "text": "Leer sobre los once patrones en los que se basa el diseño",
+      "source": "b87b1b63",
+      "status": "ai-verified"
+    },
+    "org.label": {
+      "text": "Propuesta de diseño",
+      "source": "29e39e3f",
+      "status": "ai-verified"
+    },
+    "org.small": {
+      "text": "8 personas",
+      "source": "a38b0a97",
+      "status": "ai-verified"
+    },
+    "org.large": {
+      "text": "120 personas",
+      "source": "da0e160e",
+      "status": "ai-verified"
+    },
+    "org.sites": {
+      "text": "Sedes",
+      "source": "11e36f72",
+      "status": "ai-verified"
+    },
+    "org.none": {
+      "text": "Ningún equipo de sobra",
+      "source": "592b55e6",
+      "status": "ai-verified"
+    },
+    "org.mini": {
+      "text": "Un mini-PC",
+      "source": "e23ac734",
+      "status": "ai-verified"
+    },
+    "org.server": {
+      "text": "Un servidor",
+      "source": "bfb26d09",
+      "status": "ai-verified"
+    },
+    "org.plan": {
+      "text": "Una posible configuración",
+      "source": "7189a525",
+      "status": "ai-verified"
+    },
+    "org.reuse": {
+      "text": "Para un equipo pequeño, comprueba si puedes reutilizar el mini-PC para los archivos compartidos.",
+      "source": "bce1e14c",
+      "status": "ai-verified"
+    },
+    "org.existing": {
+      "text": "Prueba el servidor existente en momentos de máxima carga antes de confiar en él.",
+      "source": "199d1f5a",
+      "status": "ai-verified"
+    },
+    "org.central": {
+      "text": "Para el equipo más grande, considera un servidor dedicado. Prueba las ediciones simultáneas y el aumento de las necesidades de almacenamiento.",
+      "source": "550485bb",
+      "status": "ai-verified"
+    },
+    "org.compact": {
+      "text": "Compara primero un servidor de archivos compacto con los equipos adecuados que podrías reutilizar.",
+      "source": "6e55910f",
+      "status": "ai-verified"
+    },
+    "org.branch": {
+      "text": "Comprueba si cada sede adicional necesita una copia local en caso de avería. Un mini-PC adecuado podría ofrecer acceso a esa copia.",
+      "source": "bbbfa4e7",
+      "status": "ai-verified"
+    },
+    "org.checks": {
+      "text": "Evalúa las necesidades de almacenamiento, potencia de cálculo y disponibilidad, y el consumo de energía. Designa a alguien para gestionar el acceso, las actualizaciones y la recuperación.",
+      "source": "7364b991",
+      "status": "ai-verified"
+    },
+    "org.offline": {
+      "text": "Sin conexión. El estudio puede abrir su copia local. El equipo técnico no ve los nuevos cambios.",
+      "source": "b01b5d5a",
+      "status": "ai-verified"
+    },
+    "org.edited": {
+      "text": "El estudio ha cambiado el boceto sin conexión. El equipo técnico también ha editado su copia. Ambos cambios están pendientes.",
+      "source": "4751c549",
+      "status": "ai-verified"
+    },
+    "org.conflict": {
+      "text": "Sincronización en pausa. Ambas copias han cambiado. Conserva ambas versiones para compararlas antes de combinarlas.",
+      "source": "3053c2d2",
+      "status": "ai-verified"
+    },
+    "org.recovery": {
+      "text": "La sincronización propaga los cambios, incluidas las eliminaciones. Una segunda copia activa puede ayudar en caso de avería. Una copia de seguridad independiente conserva las versiones anteriores. Prueba la restauración y comprueba los archivos antes de confiar en la copia de seguridad.",
+      "source": "01656080",
+      "status": "ai-verified"
+    },
+    "resume.label": {
+      "text": "Aprendizaje local · Propuesta de diseño",
+      "source": "23adf418",
+      "status": "ai-verified"
+    },
+    "resume.title": {
+      "text": "Continúa donde lo dejaste",
+      "source": "7e498668",
+      "status": "ai-verified"
+    },
+    "resume.scope": {
+      "text": "El permiso cubre una sola actividad. Las sugerencias personales y laborales se mantienen separadas. No se envía ningún informe de actividad a ningún empleador.",
+      "source": "2742b93b",
+      "status": "ai-verified"
+    },
+    "resume.thesis": {
+      "text": "Tesis universitaria",
+      "source": "c1e92e84",
+      "status": "ai-verified"
+    },
+    "resume.thesisNote": {
+      "text": "Marcaste los 42 minutos en tu trabajo de fin de grado y guardaste la tabla 3 del artículo como fuente.",
+      "source": "5ccaed02",
+      "status": "ai-verified"
+    },
+    "resume.thesisNext": {
+      "text": "Solo el viaje de ida y vuelta dura 42 minutos. Comprueba de qué trayecto se trata antes de editar el párrafo.",
+      "source": "3e67231e",
+      "status": "ai-verified"
+    },
+    "resume.school": {
+      "text": "Trabajo escolar",
+      "source": "43bf0408",
+      "status": "ai-verified"
+    },
+    "resume.schoolNote": {
+      "text": "El trabajo sobre los ríos termina con un dibujo de un delta.",
+      "source": "26473b2c",
+      "status": "ai-verified"
+    },
+    "resume.schoolNext": {
+      "text": "¿Dónde se divide el río? Consulta el atlas y añade las etiquetas al dibujo.",
+      "source": "f4eb960d",
+      "status": "ai-verified"
+    },
+    "resume.work": {
+      "text": "Proyecto de trabajo",
+      "source": "e69deef9",
+      "status": "ai-verified"
+    },
+    "resume.workNote": {
+      "text": "El plan del proyecto incluye una fecha de entrega, pero no una estimación del tiempo de las pruebas.",
+      "source": "f910448a",
+      "status": "ai-verified"
+    },
+    "resume.workNext": {
+      "text": "¿Tendrá tiempo el equipo? Compara el plan con el calendario de pruebas.",
+      "source": "f33572f4",
+      "status": "ai-verified"
+    },
+    "resume.trip": {
+      "text": "Planificación de vacaciones",
+      "source": "2438aeba",
+      "status": "ai-verified"
+    },
+    "resume.tripNote": {
+      "text": "Tienes abiertos los horarios de tren y una lista de hoteles preseleccionados.",
+      "source": "1a4f4808",
+      "status": "ai-verified"
+    },
+    "resume.tripNext": {
+      "text": "¿Puedes llegar antes de que cierre la recepción? Consulta el último tren.",
+      "source": "6212e8ef",
+      "status": "ai-verified"
+    },
+    "resume.home": {
+      "text": "Reforma",
+      "source": "33e28277",
+      "status": "ai-verified"
+    },
+    "resume.homeNote": {
+      "text": "El plano de la cocina muestra la puerta nueva. Las medidas están en una libreta.",
+      "source": "8049a980",
+      "status": "ai-verified"
+    },
+    "resume.homeNext": {
+      "text": "¿Cabrá el frigorífico? Compara el ancho del hueco de la puerta con la ficha del producto.",
+      "source": "b6f13a83",
+      "status": "ai-verified"
+    },
+    "resume.music": {
+      "text": "Proyecto musical",
+      "source": "42c7f32f",
+      "status": "ai-verified"
+    },
+    "resume.musicNote": {
+      "text": "La grabación termina justo antes de la segunda estrofa.",
+      "source": "347a64e3",
+      "status": "ai-verified"
+    },
+    "resume.musicNext": {
+      "text": "¿Es demasiado brusca la transición? Escucha desde el último compás de la primera estrofa.",
+      "source": "4d78d9db",
+      "status": "ai-verified"
+    },
+    "resume.album": {
+      "text": "Libro de fotos",
+      "source": "42df4f8f",
+      "status": "ai-verified"
+    },
+    "resume.albumNote": {
+      "text": "En la página ocho queda espacio para una foto más.",
+      "source": "91583ccb",
+      "status": "ai-verified"
+    },
+    "resume.albumNext": {
+      "text": "¿Qué retrato encaja? Compara tus dos favoritos del álbum.",
+      "source": "1519ab82",
+      "status": "ai-verified"
+    },
+    "resume.admin": {
+      "text": "Papeleo",
+      "source": "820b6a32",
+      "status": "ai-verified"
+    },
+    "resume.adminNote": {
+      "text": "Falta un recibo en la lista de gastos.",
+      "source": "728b84f7",
+      "status": "ai-verified"
+    },
+    "resume.adminNext": {
+      "text": "¿De qué compra se trataba? Compara la lista con la carpeta de recibos.",
+      "source": "ed758fdd",
+      "status": "ai-verified"
+    },
+    "resume.craft": {
+      "text": "Afición creativa",
+      "source": "cad3de88",
+      "status": "ai-verified"
+    },
+    "resume.craftNote": {
+      "text": "Los bocetos de cerámica muestran dos asas para la misma taza.",
+      "source": "8cf0800d",
+      "status": "ai-verified"
+    },
+    "resume.craftNext": {
+      "text": "¿Qué asa es más fácil de agarrar? Abre las fotos de los modelos de arcilla.",
+      "source": "d807f506",
+      "status": "ai-verified"
+    },
+    "resume.group": {
+      "text": "Proyecto compartido",
+      "source": "f74a83dd",
+      "status": "ai-verified"
+    },
+    "resume.groupNote": {
+      "text": "El plano compartido del jardín incluye dos caminos nuevos.",
+      "source": "76bda372",
+      "status": "ai-verified"
+    },
+    "resume.groupNext": {
+      "text": "¿Puede todo el mundo llegar a los parterres? Lee los comentarios sobre los caminos.",
+      "source": "c3dddcd5",
+      "status": "ai-verified"
+    },
+    "xray.label": {
+      "text": "Privacy X-Ray · Propuesta de diseño",
+      "source": "a4e055dc",
+      "status": "ai-verified"
+    },
+    "xray.title": {
+      "text": "Quién puede abrir este archivo",
+      "source": "f4cb164a",
+      "status": "ai-verified"
+    },
+    "xray.family": {
+      "text": "Foto de vacaciones",
+      "source": "e9696075",
+      "status": "ai-verified"
+    },
+    "xray.familyShare": {
+      "text": "Has invitado a tu familia a ver una sola foto de la playa hasta el domingo.",
+      "source": "317455e0",
+      "status": "ai-verified"
+    },
+    "xray.familyRoute": {
+      "text": "La aplicación Fotos de tu teléfono envía la imagen a tu servidor doméstico. Tus familiares la ven en sus tabletas.",
+      "source": "3cffbb85",
+      "status": "ai-verified"
+    },
+    "xray.friends": {
+      "text": "Álbum de cumpleaños",
+      "source": "99dfb988",
+      "status": "ai-verified"
+    },
+    "xray.friendsShare": {
+      "text": "Has enviado a tus amigos un enlace al álbum. Cualquier persona que tenga el enlace puede ver las doce fotos durante una semana.",
+      "source": "b19f80b4",
+      "status": "ai-verified"
+    },
+    "xray.friendsRoute": {
+      "text": "Tu portátil envía el álbum a un servicio de fotografía. El servicio procesa las imágenes en sus servidores.",
+      "source": "9c9456c2",
+      "status": "ai-verified"
+    },
+    "xray.agency": {
+      "text": "Solicitud de permiso",
+      "source": "30f3dc4a",
+      "status": "ai-verified"
+    },
+    "xray.agencyShare": {
+      "text": "Has dado a la oficina de permisos acceso a un solo formulario firmado durante treinta días para que revise tu solicitud.",
+      "source": "50e0b640",
+      "status": "ai-verified"
+    },
+    "xray.agencyRoute": {
+      "text": "Tu ordenador envía el formulario a un buzón seguro. La oficina puede guardar una copia en sus propios archivos.",
+      "source": "6d34ae30",
+      "status": "ai-verified"
+    },
+    "xray.student": {
+      "text": "Proyecto de curso",
+      "source": "b89819bd",
+      "status": "ai-verified"
+    },
+    "xray.studentShare": {
+      "text": "Has invitado a un compañero de clase a editar el informe del proyecto hasta que termine el curso.",
+      "source": "3686bc74",
+      "status": "ai-verified"
+    },
+    "xray.studentRoute": {
+      "text": "Un servicio local de sincronización de tu portátil envía los cambios al servidor de la universidad. Tu compañero edita una copia en otro portátil.",
+      "source": "e5f9a243",
+      "status": "ai-verified"
+    },
+    "xray.colleague": {
+      "text": "Orden del día",
+      "source": "07d60ca4",
+      "status": "ai-verified"
+    },
+    "xray.colleagueShare": {
+      "text": "Permites que un colega lea el orden del día hasta que termine la reunión. Tus notas privadas se quedan en tu portátil.",
+      "source": "685c8c21",
+      "status": "ai-verified"
+    },
+    "xray.colleagueRoute": {
+      "text": "La aplicación de calendario envía el orden del día al servidor de la oficina. Tu colega lo lee en un teléfono.",
+      "source": "921659b3",
+      "status": "ai-verified"
+    },
+    "xray.guest": {
+      "text": "Pase temporal para visitantes",
+      "source": "71a0aa1c",
+      "status": "ai-verified"
+    },
+    "xray.guestShare": {
+      "text": "Has dado a un visitante un enlace al plano de la planta por dos horas. Cualquier persona con ese enlace puede ver el plano hasta que caduque el enlace.",
+      "source": "4257170c",
+      "status": "ai-verified"
+    },
+    "xray.guestRoute": {
+      "text": "Un servicio local de tu ordenador envía el plano al servidor del edificio. El visitante abre el enlace en un navegador.",
+      "source": "01a04ebf",
+      "status": "ai-verified"
+    },
+    "xray.grant": {
+      "text": "Permiso original",
+      "source": "9ad9b06d",
+      "status": "ai-verified"
+    },
+    "xray.route": {
+      "text": "Ruta original del archivo",
+      "source": "9925235d",
+      "status": "ai-verified"
+    },
+    "xray.copies": {
+      "text": "Finalizar el acceso no altera el envío de cambios al servidor. Detener el envío de cambios no altera el acceso. Ninguna de estas acciones elimina las copias ya guardadas en otro lugar.",
+      "source": "6becf433",
+      "status": "ai-verified"
+    },
+    "xray.limits": {
+      "text": "Esta vista muestra los permisos conocidos. No puede indicar quién ha reenviado un enlace o guardado una copia independiente.",
+      "source": "6f6f770a",
+      "status": "ai-verified"
+    },
+    "assistant.label": {
+      "text": "Asistente local · Propuesta de diseño",
+      "source": "d1d7828b",
+      "status": "ai-verified"
+    },
+    "assistant.title": {
+      "text": "El Asistente y tu calendario",
+      "source": "31f05cf5",
+      "status": "ai-verified"
+    },
+    "assistant.friend": {
+      "text": "Mensaje de una amiga en el móvil",
+      "source": "4de29b94",
+      "status": "ai-verified"
+    },
+    "assistant.work": {
+      "text": "Correo de un compañero de trabajo",
+      "source": "5ce519dd",
+      "status": "ai-verified"
+    },
+    "assistant.friendMessage": {
+      "text": "¿Te apetece comer fuera mañana sobre las doce y media?",
+      "source": "8b5c2249",
+      "status": "ai-verified"
+    },
+    "assistant.private": {
+      "text": "Calendario personal",
+      "source": "6dd00147",
+      "status": "ai-verified"
+    },
+    "assistant.office": {
+      "text": "Calendario de trabajo",
+      "source": "b9de9b6e",
+      "status": "ai-verified"
+    },
+    "assistant.friendEarly": {
+      "text": "¡Me encantaría! Nos vemos mañana a las 12:30.",
+      "source": "898b12d2",
+      "status": "ai-verified"
+    },
+    "assistant.missingHint": {
+      "text": "El asistente no puede consultar tu disponibilidad. Revisa tú mismo el calendario. No se te propone programar una cita ni enviar una respuesta.",
+      "source": "184f1f66",
+      "status": "ai-verified"
+    },
+    "assistant.draft": {
+      "text": "Respuesta propuesta",
+      "source": "b5e27825",
+      "status": "ai-verified"
+    },
+    "gravity.label": {
+      "text": "Data Gravity · Propuesta de diseño",
+      "source": "f4bca17f",
+      "status": "ai-verified"
+    },
+    "gravity.title": {
+      "text": "Documentos que van juntos",
+      "source": "8fd88be1",
+      "status": "ai-verified"
+    },
+    "gravity.budget": {
+      "text": "Presupuesto",
+      "source": "1c6225ec",
+      "status": "ai-verified"
+    },
+    "gravity.quote": {
+      "text": "Oferta",
+      "source": "eb4cdebd",
+      "status": "ai-verified"
+    },
+    "gravity.plan": {
+      "text": "Plano",
+      "source": "10c4ebce",
+      "status": "ai-verified"
+    },
+    "gravity.budgetDetail": {
+      "text": "Ventana del presupuesto · Armarios de cocina · 2400 € disponibles",
+      "source": "aabd21e3",
+      "status": "ai-verified"
+    },
+    "gravity.quoteDetail": {
+      "text": "Documento de oferta · Armarios y montaje · 2250 €",
+      "source": "9560910b",
+      "status": "ai-verified"
+    },
+    "gravity.planDetail": {
+      "text": "Plano · Hueco de la puerta · 90 cm",
+      "source": "cd7bb56b",
+      "status": "ai-verified"
+    },
+    "gravity.cost": {
+      "text": "Abriste la oferta de los armarios desde el presupuesto de la cocina.",
+      "source": "306d71be",
+      "status": "ai-verified"
+    },
+    "measure.title": {
+      "text": "Tras un guardado interrumpido",
+      "source": "c76ef5dd",
+      "status": "ai-verified"
+    },
+    "measure.scope": {
+      "text": "La prueba utilizó un proyecto sintético de unos 60 MB en un prototipo en el sistema anfitrión, fuera de Baryon OS. Los resultados incluyen 15 mediciones tras el calentamiento. Las aplicaciones todavía no usan esta recuperación más rápida.",
+      "source": "9a65ed9b",
+      "status": "ai-verified"
+    },
+    "measure.read": {
+      "text": "Abre el proyecto para leerlo. Aún hay que comprobar su contenido.",
+      "source": "20eb13db",
+      "status": "ai-verified"
+    },
+    "measure.check": {
+      "text": "Comprueba todo el contenido guardado antes de volver a guardar. Esta prueba no guarda nada.",
+      "source": "bf4cb7f5",
+      "status": "ai-verified"
+    },
+    "measure.full": {
+      "text": "Leer todas las partes",
+      "source": "595b98c6",
+      "status": "ai-verified"
+    },
+    "measure.folder": {
+      "text": "Carpeta",
+      "source": "74ccd433",
+      "status": "ai-verified"
+    },
+    "measure.archive": {
+      "text": "Archivo comprimido",
+      "source": "b20f95d0",
+      "status": "ai-verified"
+    },
+    "measure.plain": {
+      "text": "Archivo normal",
+      "source": "49fa7ab1",
+      "status": "ai-verified"
+    },
+    "measure.note": {
+      "text": "Esto no es una clasificación. Los archivos normales y las carpetas no comprueban el contenido como lo hace BYUF. Leer el archivo comprimido implica descomprimirlo. Un tiempo menor puede indicar que se ha hecho menos trabajo.",
+      "source": "20817eaf",
+      "status": "ai-verified"
+    },
+    "measure.stats": {
+      "text": "Mediana y tiempo más largo en milisegundos. En 15 ejecuciones, el tiempo más largo es también el percentil 95 según el método del rango más próximo.",
+      "source": "2008cd91",
+      "status": "ai-verified"
+    },
+    "measure.source": {
+      "text": "Método de medición y limitaciones",
+      "source": "a7ac3ade",
+      "status": "ai-verified"
+    },
+    "measure.bulk": {
+      "text": "Lectura en bloques grandes",
+      "source": "8a0be1b4",
+      "status": "ai-verified"
+    },
+    "measure.standard": {
+      "text": "La comparación por separado lee todas las partes mediante operaciones de lectura estándar.",
+      "source": "10eadbc9",
+      "status": "ai-verified"
+    },
+    "measure.conditions": {
+      "text": "El archivo ya estaba abierto, el registro de confianza del último guardado estaba intacto y no se había vaciado la caché. La segunda prueba también elimina los datos escritos parcialmente. Los dos tiempos son independientes y no se acumulan.",
+      "source": "2ff3be04",
+      "status": "ai-verified"
+    },
+    "measure.unpack": {
+      "text": "Se descomprimió el archivo sin escribir archivos.",
+      "source": "e2a4928c",
+      "status": "ai-verified"
+    },
+    "measure.regular": {
+      "text": "Lectura estándar",
+      "source": "bd8e44ec",
+      "status": "ai-verified"
+    },
+    "assistant.link": {
+      "text": "En este diseño vinculas el móvil al ordenador y eliges qué conversaciones puede leer el asistente local. Al ordenador solo llegan el mensaje elegido y los datos del remitente. El acceso al calendario se autoriza por separado.",
+      "source": "b8616873",
+      "status": "ai-verified"
+    },
+    "assistant.friendContext": {
+      "text": "Tu mejor amiga te invita a comer por un chat privado. Sueles contestarle con pocas palabras, así que el asistente propone una respuesta breve en el mismo chat.",
+      "source": "9dfe9a53",
+      "status": "ai-verified"
+    },
+    "assistant.free": {
+      "text": "Mañana tienes libre a las 12:30. Como la hora es aproximada, ¿confirmas las 12:30 o prefieres proponer las 13:00?",
+      "source": "cd3d52c4",
+      "status": "ai-verified"
+    },
+    "assistant.mail": {
+      "text": "¿Podemos repasar el presupuesto mañana a las 10:00? Si no puedes, también me viene bien a las 10:30 o a las 11:00.",
+      "source": "d3b5c0e6",
+      "status": "ai-verified"
+    },
+    "assistant.workContext": {
+      "text": "Un compañero te escribe sobre el presupuesto a tu correo de trabajo. Con tu permiso, el asistente consulta el calendario laboral y prepara una respuesta al mismo correo.",
+      "source": "3c8e9e9a",
+      "status": "ai-verified"
+    },
+    "assistant.busyBlock": {
+      "text": "10:00 · Ocupado hasta las 10:30",
+      "source": "3c328128",
+      "status": "ai-verified"
+    },
+    "assistant.separation": {
+      "text": "Has autorizado al calendario personal a indicar solo cuándo estás ocupado. La reunión puede empezar a las 10:30 o a las 11:00. Ni tu empresa ni tu compañero sabrían qué haces a las 10:00.",
+      "source": "bbe1b0b6",
+      "status": "ai-verified"
+    },
+    "assistant.mailEarly": {
+      "text": "Gracias por el mensaje. Mañana a las 10:30 puedo asistir a la reunión sobre el presupuesto.",
+      "source": "e676b090",
+      "status": "ai-verified"
+    },
+    "assistant.noAccess": {
+      "text": "Sin acceso a tu calendario",
+      "source": "526aa956",
+      "status": "ai-verified"
+    },
+    "history.title": {
+      "text": "Tú decides qué se vuelve a abrir",
+      "source": "fc263373",
+      "status": "ai-verified"
+    },
+    "history.intro": {
+      "text": "Cómo cada generación de ordenadores ayudó a volver a encontrar el punto exacto en un documento.",
+      "source": "0c29db9b",
+      "status": "ai-verified"
+    },
+    "history.command": {
+      "text": "Recordar el nombre del archivo",
+      "source": "34b7a513",
+      "status": "ai-verified"
+    },
+    "history.commandHint": {
+      "text": "En la línea de comandos abres un documento escribiendo su nombre. Tienes que recordar ese nombre.",
+      "source": "8416c47a",
+      "status": "ai-verified"
+    },
+    "history.desktop": {
+      "text": "Reconocer la página",
+      "source": "490b0a0e",
+      "status": "ai-verified"
+    },
+    "history.desktopHint": {
+      "text": "En un escritorio gráfico puedes abrir una carpeta con el ratón y colocar dos documentos uno al lado del otro. Reconoces la página sin recordar el nombre del archivo.",
+      "source": "c9c2dda6",
+      "status": "ai-verified"
+    },
+    "history.assist": {
+      "text": "Recuperar la pregunta",
+      "source": "4c615a7a",
+      "status": "ai-verified"
+    },
+    "history.assistHint": {
+      "text": "En el diseño de Baryon OS guardas tu pregunta junto a la tabla. Un asistente de IA local puede volver a abrirlas juntas. Tú eliges qué conserva y cuándo debe olvidarlo.",
+      "source": "26651542",
+      "status": "ai-verified"
+    },
+    "resume.scene": {
+      "text": "Imagina que ya es la mañana siguiente. Con tu permiso, el asistente podría volver a reunir el párrafo que marcaste, su fuente y tu pregunta.",
+      "source": "fdb8d258",
+      "status": "ai-verified"
+    },
+    "resume.chapter": {
+      "text": "Trabajo de fin de grado · Duración del viaje",
+      "source": "c55121d3",
+      "status": "ai-verified"
+    },
+    "resume.sentence": {
+      "text": "El trayecto dura 42 minutos de media.",
+      "source": "33e684ee",
+      "status": "ai-verified"
+    },
+    "resume.table": {
+      "text": "Fuente · Tabla 3",
+      "source": "ad7596d8",
+      "status": "ai-verified"
+    },
+    "resume.oneWay": {
+      "text": "Solo ida",
+      "source": "b18567ea",
+      "status": "ai-verified"
+    },
+    "resume.roundTrip": {
+      "text": "Ida y vuelta",
+      "source": "f9452878",
+      "status": "ai-verified"
+    },
+    "resume.question": {
+      "text": "Pregunta pendiente",
+      "source": "daae360e",
+      "status": "ai-verified"
+    },
+    "resume.unanswered": {
+      "text": "¿Este párrafo se refiere a un solo trayecto o a todo el día?",
+      "source": "297a071a",
+      "status": "ai-verified"
+    },
+    "gravity.products": {
+      "text": "Comparar frigoríficos",
+      "source": "617e997b",
+      "status": "ai-verified"
+    },
+    "gravity.productsDetail": {
+      "text": "Comparativa · Frigoríficos de 60 y 92 cm de ancho",
+      "source": "cd304ae3",
+      "status": "ai-verified"
+    },
+    "gravity.dimensions": {
+      "text": "Copiaste la anchura de la puerta del plano en la comparativa.",
+      "source": "1f152180",
+      "status": "ai-verified"
+    },
+    "gravity.mail": {
+      "text": "Correo",
+      "source": "969ccbd3",
+      "status": "ai-verified"
+    },
+    "gravity.mailDetail": {
+      "text": "Correo · Por favor, despeja la cocina antes de que vayamos a medir.",
+      "source": "09e12da6",
+      "status": "ai-verified"
+    },
+    "gravity.appointment": {
+      "text": "Visita",
+      "source": "aa08b898",
+      "status": "ai-verified"
+    },
+    "gravity.appointmentDetail": {
+      "text": "Calendario · El contratista vendrá a medir la cocina el viernes a las 9:00.",
+      "source": "3390520e",
+      "status": "ai-verified"
+    },
+    "gravity.invitation": {
+      "text": "Añadiste la visita al calendario desde este correo.",
+      "source": "9c0894b2",
+      "status": "ai-verified"
+    },
+    "gravity.train": {
+      "text": "Horarios de tren",
+      "source": "8246f322",
+      "status": "ai-verified"
+    },
+    "gravity.trainDetail": {
+      "text": "Horarios de tren · Viaje al trabajo el lunes por la mañana",
+      "source": "d283edcd",
+      "status": "ai-verified"
+    },
+    "gravity.concert": {
+      "text": "Concierto",
+      "source": "d1da7855",
+      "status": "ai-verified"
+    },
+    "gravity.concertDetail": {
+      "text": "Concierto · El sábado por la noche en el parque",
+      "source": "a9ec236b",
+      "status": "ai-verified"
+    },
+    "gravity.coincidence": {
+      "text": "Cambiaste varias veces entre estas pestañas, pero no hay ninguna otra relación entre ellas.",
+      "source": "e7ad9238",
+      "status": "ai-verified"
+    },
+    "xray.familyApp": {
+      "text": "Fotos en tu móvil",
+      "source": "fe31d713",
+      "status": "ai-verified"
+    },
+    "xray.familyServer": {
+      "text": "Servidor doméstico",
+      "source": "c7662b35",
+      "status": "ai-verified"
+    },
+    "xray.familyWho": {
+      "text": "Familia · Tabletas",
+      "source": "daca6e12",
+      "status": "ai-verified"
+    },
+    "xray.colleagueApp": {
+      "text": "Calendario en tu portátil",
+      "source": "a4fa1f55",
+      "status": "ai-verified"
+    },
+    "xray.colleagueServer": {
+      "text": "Servidor de la oficina",
+      "source": "b21dc2ca",
+      "status": "ai-verified"
+    },
+    "xray.colleagueWho": {
+      "text": "Colega · Móvil",
+      "source": "e16f375c",
+      "status": "ai-verified"
+    },
+    "xray.friendsApp": {
+      "text": "Portátil",
+      "source": "15af50a0",
+      "status": "ai-verified"
+    },
+    "xray.friendsServer": {
+      "text": "Servicio de fotos",
+      "source": "1363935f",
+      "status": "ai-verified"
+    },
+    "xray.friendsWho": {
+      "text": "Cualquiera con el enlace",
+      "source": "5b7f7017",
+      "status": "ai-verified"
+    },
+    "xray.agencyApp": {
+      "text": "Tu ordenador",
+      "source": "49361195",
+      "status": "ai-verified"
+    },
+    "xray.agencyServer": {
+      "text": "Buzón seguro",
+      "source": "653ff77d",
+      "status": "ai-verified"
+    },
+    "xray.agencyWho": {
+      "text": "Oficina de permisos",
+      "source": "b2f443c9",
+      "status": "ai-verified"
+    },
+    "xray.studentApp": {
+      "text": "Portátil · Sincronización",
+      "source": "8fbbc5d6",
+      "status": "ai-verified"
+    },
+    "xray.studentServer": {
+      "text": "Servidor universitario",
+      "source": "7165a1c6",
+      "status": "ai-verified"
+    },
+    "xray.studentWho": {
+      "text": "Compañero de clase · Portátil",
+      "source": "6de0a370",
+      "status": "ai-verified"
+    },
+    "xray.guestApp": {
+      "text": "Servicio local",
+      "source": "60f037a5",
+      "status": "ai-verified"
+    },
+    "xray.guestServer": {
+      "text": "Servidor del edificio",
+      "source": "385db31f",
+      "status": "ai-verified"
+    },
+    "xray.guestWho": {
+      "text": "Quien tenga el enlace · Navegador",
+      "source": "0f42bd90",
+      "status": "ai-verified"
+    },
+    "day.accessStory": {
+      "text": "En el desayuno, Mira prueba otra distribución de la pantalla. Sigue necesitando la letra grande que eligió ayer.",
+      "source": "c842e438",
+      "status": "ai-verified"
+    },
+    "day.thesisStory": {
+      "text": "Mira vuelve a ver los 42 minutos en su trabajo. La fila que marcó ayer indica que era el trayecto de ida y vuelta.",
+      "source": "f7110d5c",
+      "status": "ai-verified"
+    },
+    "day.workStory": {
+      "text": "Una compañera quiere hablar con Sam mañana a las diez. Su calendario puede indicar que está ocupado sin revelar el motivo.",
+      "source": "f2fccd06",
+      "status": "ai-verified"
+    },
+    "day.budgetStory": {
+      "text": "Lea y su familia comparan dos planos de la cocina. ¿Qué presupuesto corresponde a la nueva distribución?",
+      "source": "7eee3fc1",
+      "status": "ai-verified"
+    },
+    "day.lunchStory": {
+      "text": "Sam recibe una invitación para comer mañana. La conversación es privada, aunque la lea en la misma pantalla que el correo del trabajo.",
+      "source": "3c9a0c45",
+      "status": "ai-verified"
+    },
+    "day.schoolStory": {
+      "text": "Tras limpiar la playa, Jo detecta un error de recuento. Al corregir la tabla también debería actualizarse el gráfico para la clase.",
+      "source": "bd0811da",
+      "status": "ai-verified"
+    },
+    "day.studioStory": {
+      "text": "Se corta internet cuando Noor cierra el estudio. ¿Qué podrá abrir mañana el equipo y qué cambios podrían entrar en conflicto?",
+      "source": "631b1944",
+      "status": "ai-verified"
+    },
+    "day.photosStory": {
+      "text": "Lea recuerda una foto de las vacaciones que compartió la semana pasada. ¿Quién puede verla esta noche?",
+      "source": "e171cac4",
+      "status": "ai-verified"
+    },
+    "day.musicStory": {
+      "text": "Alex oye un chasquido justo antes de la segunda estrofa. Una marca facilitará la comparación de dos tomas más tarde.",
+      "source": "e91d8d63",
+      "status": "ai-verified"
+    },
+    "day.memoryStory": {
+      "text": "Mira ha comprobado la cifra. Conserva su trabajo, pero el asistente ya no necesita recordar la pregunta.",
+      "source": "b9ac3183",
+      "status": "ai-verified"
+    },
+    "horizons.title": {
+      "text": "El PC en 2031, 2036 y 2051",
+      "source": "57f10a79",
+      "status": "ai-verified"
+    },
+    "horizons.intro": {
+      "text": "Los años que figuran a continuación corresponden a escenarios de investigación. No hay fechas de lanzamiento asociadas a ellos.",
+      "source": "de493aaa",
+      "status": "ai-verified"
+    },
+    "horizons.before": {
+      "text": "Comparar primero",
+      "source": "6731f4b5",
+      "status": "ai-verified"
+    },
+    "horizons.source": {
+      "text": "El presupuesto de la exposición recoge 1.729 € en gastos. En el informe figuran 1.901,90 €. Al ver ambos importes juntos, puedes comprobar si el informe incluye la reserva del 10 % (172,90 €).",
+      "source": "6ee0660b",
+      "status": "ai-verified"
+    },
+    "horizons.together": {
+      "text": "Retomar el hilo",
+      "source": "78cc87e5",
+      "status": "ai-verified"
+    },
+    "horizons.question": {
+      "text": "Al día siguiente, tu pregunta se abre junto al párrafo del informe y la fila del presupuesto. Entonces puedes comprobar si la reserva se incluyó dos veces.",
+      "source": "c2690193",
+      "status": "ai-verified"
+    },
+    "horizons.boundary": {
+      "text": "Elegir qué recuperar",
+      "source": "52fd993f",
+      "status": "ai-verified"
+    },
+    "horizons.scope": {
+      "text": "Quizá solo necesites el informe. Puedes dejar la tabla fuera. También puedes abrir ambos documentos sin ayuda.",
+      "source": "e0dca298",
+      "status": "ai-verified"
+    },
+    "org.firstOffice": {
+      "text": "Ocho diseñadores comparten una oficina. Un mini PC sin usar puede bastar para guardar los borradores compartidos. Comprueba primero que soporta la hora de más carga y que alguien puede restaurar los archivos de ayer.",
+      "source": "11a135b0",
+      "status": "ai-verified"
+    },
+    "org.threeOffices": {
+      "text": "Ahora trabajan 120 personas en tres oficinas. Un servidor dedicado podría gestionar ediciones simultáneas. Una copia local en cada oficina permitiría seguir trabajando si se corta la conexión.",
+      "source": "d1beaf18",
+      "status": "ai-verified"
+    },
+    "org.outage": {
+      "text": "Dos equipos, un boceto",
+      "source": "e954a411",
+      "status": "ai-verified"
+    },
+    "org.outageStory": {
+      "text": "Si el estudio pierde la conexión a internet, ambos equipos pueden seguir editando su propia copia. Cuando vuelva la conexión, quizá tengan que comparar dos versiones distintas. Si conservan ambas, podrán decidir qué cambios combinar.",
+      "source": "473e134d",
+      "status": "ai-verified"
+    },
+    "org.restoreTitle": {
+      "text": "Recuperar los archivos de ayer",
+      "source": "338dbd41",
+      "status": "ai-verified"
+    },
+    "history.network": {
+      "text": "Seguir un enlace",
+      "source": "fa694faf",
+      "status": "ai-verified"
+    },
+    "history.networkHint": {
+      "text": "En la web, toda una clase puede leer el mismo artículo con un solo enlace. Si el texto se edita entre varios en la nube, el enlace puede mostrar después una versión distinta de la que citaste.",
+      "source": "51eea2a4",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Leer en el camino",
+      "source": "fcb08ff7",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "En un teléfono pasas las páginas de un artículo y amplías una tabla con dos dedos. El teléfono no recuerda qué número estabas comprobando.",
+      "source": "90386e36",
+      "status": "ai-verified"
+    },
+    "history.evidence": {
+      "text": "Fuentes de esta cronología",
+      "source": "5c11ca4b",
+      "status": "ai-verified"
+    },
+    "nav.apps": {
+      "text": "Aplicaciones",
+      "source": "89dd7484",
+      "status": "ai-verified"
+    },
+    "nav.technology": {
+      "text": "Tecnología",
+      "source": "3169ce64",
+      "status": "ai-verified"
+    },
+    "nav.project": {
+      "text": "Proyecto",
+      "source": "98595978",
+      "status": "ai-verified"
+    },
+    "footer.product": {
+      "text": "Producto",
+      "source": "fb9ef894",
+      "status": "ai-verified"
+    },
+    "footer.help": {
+      "text": "Ayuda y confianza",
+      "source": "ae5f999a",
+      "status": "ai-verified"
+    },
+    "horizons.press": {
+      "text": "Para la prensa",
+      "source": "1fc562c2",
+      "status": "ai-verified"
+    },
+    "horizons.pressText": {
+      "text": "Baryon OS es un sistema operativo europeo independiente en desarrollo. Indica la versión y el entorno de prueba de cada captura. Una prueba en una máquina virtual no demuestra la compatibilidad con un PC concreto.",
+      "source": "63abe010",
+      "status": "ai-verified"
+    },
+    "horizons.migration": {
+      "text": "Antes de cambiar de sistema",
+      "source": "9bea7816",
+      "status": "ai-verified"
+    },
+    "horizons.migrationText": {
+      "text": "¿Puedes abrir e imprimir el informe del año pasado y recuperarlo de una copia de seguridad? Comprueba qué aplicaciones, formatos y dispositivos necesitas incluso para tareas ocasionales. Conserva tu sistema actual.",
+      "source": "d4d77acc",
+      "status": "ai-verified"
+    },
+    "study.label": {
+      "text": "Horizon 1.6 · Estudio de diseño",
+      "source": "4218028f",
+      "status": "ai-verified"
+    },
+    "study.zoom": {
+      "text": "Ampliar imagen",
+      "source": "47d10747",
+      "status": "ai-verified"
+    },
+    "study.windows": {
+      "text": "Abriste un documento desde una nota y colocaste las dos ventanas una al lado de la otra. Por eso Baryon OS te propone mostrarlas juntas. Puedes rechazar la propuesta.",
+      "source": "fe7a11ec",
+      "status": "ai-verified"
+    },
+    "study.resume": {
+      "text": "Eliges qué partes del proyecto de exposición quieres volver a abrir. El sistema vuelve a comprobar los permisos de acceso.",
+      "source": "025a5919",
+      "status": "ai-verified"
+    },
+    "study.sheets": {
+      "text": "Ejemplo con cinco partidas. 1729 € + 172,90 € = 1901,90 €.",
+      "source": "5780b547",
+      "status": "ai-verified"
+    },
+    "study.writer": {
+      "text": "Comprueba el interlineado antes de aplicarlo al párrafo.",
+      "source": "6ef57f45",
+      "status": "ai-verified"
+    },
+    "study.slides": {
+      "text": "Comprueba qué aparece primero en tu presentación.",
+      "source": "c4307ebe",
+      "status": "ai-verified"
+    },
+    "study.layers": {
+      "text": "Comprueba el efecto en una capa antes de aplicar el cambio.",
+      "source": "101c2b47",
+      "status": "ai-verified"
+    },
+    "study.camera": {
+      "text": "La solicitud indica el nombre de la aplicación y durante cuánto tiempo puedes darle acceso a la cámara.",
+      "source": "800ad4f5",
+      "status": "ai-verified"
+    },
+    "study.motion": {
+      "text": "En este diseño de Baryon OS, eliges cuánto movimiento quieres en Ajustes.",
+      "source": "11a370fe",
+      "status": "ai-verified"
+    },
+    "study.haven": {
+      "text": "Así presenta Haven una aplicación antes de instalarla.",
+      "source": "70ef6ea9",
+      "status": "ai-verified"
+    },
+    "study.desktop": {
+      "text": "Escritorio",
+      "source": "9bd88f24",
+      "status": "ai-verified"
+    },
+    "study.files": {
+      "text": "Archivos",
+      "source": "abc7e989",
+      "status": "ai-verified"
+    },
+    "study.calculator": {
+      "text": "Calculadora",
+      "source": "668b8045",
+      "status": "ai-verified"
+    },
+    "study.documents": {
+      "text": "La carpeta Documentos está vacía. Arriba puedes crear o buscar un documento.",
+      "source": "9464d44b",
+      "status": "ai-verified"
+    },
+    "study.sum": {
+      "text": "La pantalla muestra 0. Todavía no se ha introducido ningún cálculo.",
+      "source": "feb595e0",
+      "status": "ai-verified"
+    },
+    "study.group": {
+      "text": "Prueba en QEMU · Escritorio y dos detalles",
+      "source": "5a445036",
+      "status": "ai-verified"
+    },
+    "reading.fit": {
+      "text": "Para quién es Baryon OS",
+      "source": "763c37be",
+      "status": "ai-verified"
+    },
+    "reading.faq": {
+      "text": "Preguntas frecuentes",
+      "source": "e956a940",
+      "status": "ai-verified"
+    },
+    "reading.design": {
+      "text": "El escritorio de Baryon OS",
+      "source": "27d0ac01",
+      "status": "ai-verified"
+    },
+    "reading.profiles": {
+      "text": "Accesibilidad y perfiles",
+      "source": "ea0e6aa0",
+      "status": "ai-verified"
+    },
+    "reading.apps": {
+      "text": "A qué puede acceder una aplicación",
+      "source": "0d8f5590",
+      "status": "ai-verified"
+    },
+    "reading.haven": {
+      "text": "Buscar e instalar aplicaciones con Haven",
+      "source": "5f83a8d7",
+      "status": "ai-verified"
+    },
+    "reading.local-ai": {
+      "text": "IA local en tu ordenador",
+      "source": "5768e93b",
+      "status": "ai-verified"
+    },
+    "reading.autoference": {
+      "text": "Autoference y Baryon OS",
+      "source": "018090b0",
+      "status": "ai-verified"
+    },
+    "reading.capabilities": {
+      "text": "Funciones previstas",
+      "source": "92dec99c",
+      "status": "ai-verified"
+    },
+    "reading.try": {
+      "text": "Conoce la versión en desarrollo",
+      "source": "cdd362de",
+      "status": "ai-verified"
+    },
+    "reading.hardware": {
+      "text": "Para qué ordenadores es Baryon OS",
+      "source": "25d87054",
+      "status": "ai-verified"
+    },
+    "reading.progress": {
+      "text": "Cambios recientes",
+      "source": "f66a12ef",
+      "status": "ai-verified"
+    },
+    "reading.architecture": {
+      "text": "Cómo está construido Baryon OS",
+      "source": "e1bd1c50",
+      "status": "ai-verified"
+    },
+    "reading.security": {
+      "text": "Cómo protege Baryon OS tus documentos",
+      "source": "8dac71cf",
+      "status": "ai-verified"
+    },
+    "reading.recovery": {
+      "text": "Recuperación tras un fallo",
+      "source": "361cc63e",
+      "status": "ai-verified"
+    },
+    "reading.packages": {
+      "text": "Paquetes y actualizaciones",
+      "source": "cf3b85d3",
+      "status": "ai-verified"
+    },
+    "reading.testing": {
+      "text": "Cómo se prueba Baryon OS",
+      "source": "a0186ca3",
+      "status": "ai-verified"
+    },
+    "reading.repository": {
+      "text": "El código fuente",
+      "source": "c788a094",
+      "status": "ai-verified"
+    },
+    "reading.workflow": {
+      "text": "Colaborar en el desarrollo",
+      "source": "ea6151f2",
+      "status": "ai-verified"
+    },
+    "reading.project": {
+      "text": "Sobre el proyecto",
+      "source": "c6c67de4",
+      "status": "ai-verified"
+    },
+    "reading.independence": {
+      "text": "Independencia digital en Europa",
+      "source": "d711ad27",
+      "status": "ai-verified"
+    },
+    "reading.choices": {
+      "text": "Las decisiones de diseño y sus motivos",
+      "source": "16599f13",
+      "status": "ai-verified"
+    },
+    "reading.index": {
+      "text": "Todos los temas",
+      "source": "29366ff5",
+      "status": "ai-verified"
+    },
+    "reading.sources": {
+      "text": "Volver a las fuentes",
+      "source": "08d4365f",
+      "status": "ai-verified"
+    },
+    "reading.glossary": {
+      "text": "Términos explicados",
+      "source": "50387d4b",
+      "status": "ai-verified"
+    },
+    "study.power": {
+      "text": "Diseño tras un corte de luz. La pantalla describe el contenido del disco en este ejemplo. No demuestra que la recuperación funcione en tu PC.",
+      "source": "c9d57cbd",
+      "status": "ai-verified"
+    },
+    "study.fitTitle": {
+      "text": "Qué comprobar antes de cambiar",
+      "source": "913159be",
+      "status": "ai-verified"
+    },
+    "study.fitFiles": {
+      "text": "¿Puedes abrir un documento existente, editarlo y volver a leerlo sin perder el formato?",
+      "source": "6c1e00de",
+      "status": "ai-verified"
+    },
+    "study.fitDevices": {
+      "text": "Que funcione una pantalla virtual dice poco sobre si funcionarán tu monitor o tu impresora.",
+      "source": "1e89ac72",
+      "status": "ai-verified"
+    },
+    "study.fitRecover": {
+      "text": "Tras un error, querrás poder comparar el contenido del documento recuperado con el del original.",
+      "source": "90a1fb0a",
+      "status": "ai-verified"
+    },
+    "study.fitStatus": {
+      "text": "Baryon OS funciona en una máquina virtual de pruebas. Todavía no hay una versión que puedas instalar en tu PC para usarla a diario.",
+      "source": "faf75484",
+      "status": "ai-verified"
+    },
+    "study.hardware": {
+      "text": "Comprobar el hardware",
+      "source": "32b0d3f0",
+      "status": "ai-verified"
+    },
+    "study.damage": {
+      "text": "Daños en un archivo",
+      "source": "1515fbf1",
+      "status": "ai-verified"
+    },
+    "study.narrowTitle": {
+      "text": "La misma tarea en una pantalla más estrecha",
+      "source": "9dac0ff4",
+      "status": "ai-verified"
+    },
+    "study.narrowLead": {
+      "text": "Compara los diseños para una pantalla ancha y otra estrecha, uno al lado del otro. Elige una imagen para verla a tamaño real.",
+      "source": "ff11efd3",
+      "status": "ai-verified"
+    },
+    "study.graphTitle": {
+      "text": "De una fórmula a un punto",
+      "source": "9bb5fa05",
+      "status": "ai-verified"
+    },
+    "study.graph": {
+      "text": "Ver la gráfica y la tabla",
+      "source": "8f5ed4fa",
+      "status": "ai-verified"
+    },
+    "study.capture": {
+      "text": "Ver la captura de la prueba anterior",
+      "source": "0f6359a5",
+      "status": "ai-verified"
+    },
+    "study.checkTitle": {
+      "text": "Comprueba el resultado antes de elegir.",
+      "source": "06d447bf",
+      "status": "ai-verified"
+    },
+    "study.checkLead": {
+      "text": "La misma idea se repite en las aplicaciones. Estas imágenes son estudios de diseño. Los controles y la disponibilidad aún pueden cambiar.",
+      "source": "67dec589",
+      "status": "ai-verified"
+    },
+    "study.checkTag": {
+      "text": "Ejemplo de comprobación",
+      "source": "ee74d742",
+      "status": "ai-verified"
+    },
+    "study.machineCheckTitle": {
+      "text": "Desde que enciendes el equipo hasta que vuelves a casa",
+      "source": "c5c1e2f8",
+      "status": "ai-verified"
+    },
+    "study.screen": {
+      "text": "Pantalla",
+      "source": "34e108c0",
+      "status": "ai-verified"
+    },
+    "study.screenQ": {
+      "text": "¿Puedes usar la resolución adecuada y una segunda pantalla?",
+      "source": "33064615",
+      "status": "ai-verified"
+    },
+    "study.connection": {
+      "text": "Conexión",
+      "source": "639a40e8",
+      "status": "ai-verified"
+    },
+    "study.connectionQ": {
+      "text": "¿Se restablece la conexión wifi al salir del modo de suspensión?",
+      "source": "81af8fff",
+      "status": "ai-verified"
+    },
+    "study.recoveryLabel": {
+      "text": "Recuperación",
+      "source": "48f6a8d5",
+      "status": "ai-verified"
+    },
+    "study.recoveryQ": {
+      "text": "¿Puedes volver a acceder a tu trabajo si falla una actualización?",
+      "source": "26c6c558",
+      "status": "ai-verified"
+    },
+    "study.limits": {
+      "text": "Ver los límites de las pruebas",
+      "source": "8d1ccba8",
+      "status": "ai-verified"
+    },
+    "study.list": {
+      "text": "Crea tu propia lista",
+      "source": "099ee8cf",
+      "status": "ai-verified"
+    },
+    "study.askLead": {
+      "text": "Baryon OS te pedirá que elijas un solo documento para la aplicación. Podrás negarte de inmediato. Si prefieres decidir más tarde, solo se guardará la solicitud.",
+      "source": "055a22d3",
+      "status": "ai-verified"
+    },
+    "study.examples": {
+      "text": "Otros ejemplos de este tipo de solicitud",
+      "source": "f1c9b43f",
+      "status": "ai-verified"
+    },
+    "study.document": {
+      "text": "El editor de texto pide un documento. Baryon OS muestra cuál es y qué podrá hacer la aplicación con él.",
+      "source": "7d4ac35b",
+      "status": "ai-verified"
+    },
+    "study.seePrivacy": {
+      "text": "Quién ve qué",
+      "source": "cca6d974",
+      "status": "ai-verified"
+    },
+    "study.seeArchitecture": {
+      "text": "Cómo se comprueba el acceso",
+      "source": "eee4678c",
+      "status": "ai-verified"
+    },
+    "access.apps": {
+      "text": "Aplicaciones y permisos",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "access.boundaryTitle": {
+      "text": "Los límites actuales",
+      "source": "7ca1aca8",
+      "status": "ai-verified"
+    },
+    "access.boundary": {
+      "text": "En otra prueba se usaron aplicaciones de prueba en lugar de Archivos y Hojas de cálculo. Una aplicación pudo leer el documento asignado. Cuando intentó leer otros dos documentos, el sistema rechazó ambas solicitudes.",
+      "source": "79dd8502",
+      "status": "ai-verified"
+    },
+    "access.goalLabel": {
+      "text": "Objetivo",
+      "source": "cdbf6975",
+      "status": "ai-verified"
+    },
+    "access.goal": {
+      "text": "Decidir qué archivos y conexiones puede usar cada aplicación.",
+      "source": "5e1b0754",
+      "status": "ai-verified"
+    },
+    "access.limitLabel": {
+      "text": "Límite",
+      "source": "674b0ed5",
+      "status": "ai-verified"
+    },
+    "access.limit": {
+      "text": "Un programa puede haber leído ya la información antes de que le retires el acceso.",
+      "source": "8f73d70d",
+      "status": "ai-verified"
+    },
+    "access.sourceLabel": {
+      "text": "Fundamento",
+      "source": "ad2d11b0",
+      "status": "ai-verified"
+    },
+    "access.source": {
+      "text": "Consultar las reglas sobre el tratamiento de datos",
+      "source": "97093be6",
+      "status": "ai-verified"
+    },
+    "access.storage": {
+      "text": "Dónde se guardan los archivos",
+      "source": "5958e15c",
+      "status": "ai-verified"
+    },
+    "access.architecture": {
+      "text": "Cómo funciona el control de acceso",
+      "source": "954fc730",
+      "status": "ai-verified"
+    },
+    "access.designSource": {
+      "text": "Leer los principios de diseño",
+      "source": "324c7506",
+      "status": "ai-verified"
+    },
+    "access.proposal": {
+      "text": "Aplicaciones y permisos",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "access.testing": {
+      "text": "Pruebas y limitaciones",
+      "source": "0901b3ed",
+      "status": "ai-verified"
+    },
+    "access.hardware": {
+      "text": "Hardware",
+      "source": "7975300f",
+      "status": "ai-verified"
+    },
+    "access.repository": {
+      "text": "Código fuente",
+      "source": "bf046c73",
+      "status": "ai-verified"
+    },
+    "study.now": {
+      "text": "Revisa lo que quedó abierto y decide por dónde seguir.",
+      "source": "065f2914",
+      "status": "ai-verified"
+    },
+    "access.list": {
+      "text": "Qué comprobar",
+      "source": "5d4b90ac",
+      "status": "ai-verified"
+    },
+    "horizons.test": {
+      "text": "Un estudio mediría si las personas encuentran más rápido la fila correcta del presupuesto al día siguiente sin cometer más errores.",
+      "source": "688cf01f",
+      "status": "ai-verified"
+    },
+    "horizons.method": {
+      "text": "Cómo se puede comprobar",
+      "source": "4b6277df",
+      "status": "ai-verified"
+    },
+    "horizons.windows": {
+      "text": "El diseño de las ventanas",
+      "source": "387455d8",
       "status": "ai-verified"
     }
   }

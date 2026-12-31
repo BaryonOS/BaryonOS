@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "2096144c792bfeb12cce8e1aa5c5cb2f0e8e43ff",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-gop-stride",
+  "task": "Skip unusable GOP scan lines before choosing a display mode",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The loader applies the existing stride bounds when ranking candidates. Both boot protocol variants passed host tests. Ten boot acceptance groups and the native display probe passed in QEMU. An invalid preferred stride was simulated on the host."
+}

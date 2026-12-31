@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "133e29eeaafb871bc0304ec080f8bac18af2c665",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/install-progress-1209",
+  "task": "Tie installer progress to a kernel grant (#1209)",
+  "previous_score": 49,
+  "summary": "The native no-target probe reproduced a completion report after refusal. A grant now clears old status words before publishing the handle. Eleven guest cases passed with the expected terminal states. These markers describe the service report. Disk checks remain necessary. No score change."
+}

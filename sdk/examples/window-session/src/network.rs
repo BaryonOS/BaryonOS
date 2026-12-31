@@ -44,10 +44,10 @@ impl NetworkStatus {
     /// For the bar at the top.
     pub fn label(self) -> &'static str {
         match self.state {
-            State::Unavailable => UI.network_unavailable,
-            State::Waiting => UI.network_wait,
-            State::Connected => UI.network_up,
-            _ => UI.network_down,
+            State::Unavailable => UI.network_unavailable(),
+            State::Waiting => UI.network_wait(),
+            State::Connected => UI.network_up(),
+            _ => UI.network_down(),
         }
     }
 
@@ -55,10 +55,10 @@ impl NetworkStatus {
     /// them. None of them says that the internet works.
     pub fn describe(self, out: &mut impl Write) -> core::fmt::Result {
         out.write_str(match self.state {
-            State::Starting => UI.network_starting,
-            State::Stopped => UI.network_stopped,
-            State::NoAdapter => UI.network_no_adapter,
-            State::NoCable => UI.network_no_cable,
+            State::Starting => UI.network_starting(),
+            State::Stopped => UI.network_stopped(),
+            State::NoAdapter => UI.network_no_adapter(),
+            State::NoCable => UI.network_no_cable(),
             _ => self.label(),
         })?;
         if self.state != State::Connected {
@@ -68,7 +68,7 @@ impl NetworkStatus {
         write!(out, " · IPv4 {a}.{b}.{c}.{d}/{}", self.prefix)?;
         for (name, address) in [
             ("Gateway", self.gateway),
-            (UI.network_name_server, self.name_server),
+            (UI.network_name_server(), self.name_server),
         ] {
             if address != 0 {
                 let [a, b, c, d] = address.to_be_bytes();
@@ -76,13 +76,13 @@ impl NetworkStatus {
             }
         }
         let (hours, minutes) = (self.minutes / 60, self.minutes % 60);
-        write!(out, " · {} ", UI.network_time_left)?;
+        write!(out, " · {} ", UI.network_time_left())?;
         if hours >= 24 {
             write!(out, "{} d {} h", hours / 24, hours % 24)?;
         } else {
             write!(out, "{hours} h {minutes} min")?;
         }
-        write!(out, " · {}", UI.internet_unverified)
+        write!(out, " · {}", UI.internet_unverified())
     }
 }
 
@@ -156,11 +156,11 @@ mod tests {
     #[test]
     fn each_state_gives_its_own_reason_and_no_claim_about_the_internet() {
         for (state, label, reason) in [
-            (1, UI.network_down, UI.network_starting),
-            (2, UI.network_down, UI.network_stopped),
-            (3, UI.network_down, UI.network_no_adapter),
-            (4, UI.network_down, UI.network_no_cable),
-            (5, UI.network_wait, UI.network_wait),
+            (1, UI.network_down(), UI.network_starting()),
+            (2, UI.network_down(), UI.network_stopped()),
+            (3, UI.network_down(), UI.network_no_adapter()),
+            (4, UI.network_down(), UI.network_no_cable()),
+            (5, UI.network_wait(), UI.network_wait()),
         ] {
             let status = decode([MAGIC, 2, state, 0, 0, 0, 0, 0]).unwrap();
             assert_eq!((status.label(), text(status).as_str()), (label, reason));
@@ -168,19 +168,19 @@ mod tests {
         let none = NetworkStatus::default();
         assert_eq!(
             (none.label(), text(none).as_str()),
-            (UI.network_unavailable, none.label())
+            (UI.network_unavailable(), none.label())
         );
         let connected = decode(GOOD).unwrap();
-        assert_eq!(connected.label(), UI.network_up);
+        assert_eq!(connected.label(), UI.network_up());
         assert_eq!(
             text(connected).split(" · ").collect::<std::vec::Vec<_>>(),
             [
-                UI.network_up,
+                UI.network_up(),
                 "IPv4 10.0.2.15/24",
                 "Gateway 10.0.2.2",
-                &std::format!("{} 10.0.2.3", UI.network_name_server),
-                &std::format!("{} 1 d 0 h", UI.network_time_left),
-                UI.internet_unverified,
+                &std::format!("{} 10.0.2.3", UI.network_name_server()),
+                &std::format!("{} 1 d 0 h", UI.network_time_left()),
+                UI.internet_unverified(),
             ]
         );
     }
@@ -199,7 +199,7 @@ mod tests {
             words[7] = expires;
             let text = text(decode(words).unwrap());
             assert!(
-                text.contains(&std::format!("{} {shown} · ", UI.network_time_left)),
+                text.contains(&std::format!("{} {shown} · ", UI.network_time_left())),
                 "{text}"
             );
         }

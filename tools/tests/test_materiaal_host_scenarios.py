@@ -23,15 +23,15 @@ class HostScenariosTests(unittest.TestCase):
             return verify.host_scenario_count(path)
 
     def test_counts_multiple_complete_harnesses(self):
-        output = "running 0 tests\n" + result(0) + "running 20 tests\n" + result(20)
-        self.assertEqual(self.parse(output), 20)
+        output = "running 0 tests\n" + result(0) + "running 91 tests\n" + result(91)
+        self.assertEqual(self.parse(output), 91)
 
     def test_rejects_missing_malformed_filtered_and_wrong_counts(self):
-        for output in ("", "running 20 tests\n", "running 20 tests\n" + result(19),
-                       "running 19 tests\n" + result(19),
-                       "running 20 tests\n" + result(20, failed=1),
-                       "running 20 tests\n" + result(20, ignored=1),
-                       "running 20 tests\n" + result(20, filtered=1)):
+        for output in ("", "running 20 tests\n" + result(20), "running 91 tests\n", "running 91 tests\n" + result(90),
+                       "running 90 tests\n" + result(90),
+                       "running 91 tests\n" + result(91, failed=1),
+                       "running 91 tests\n" + result(91, ignored=1),
+                       "running 91 tests\n" + result(91, filtered=1)):
             with self.subTest(output=output), self.assertRaises(RuntimeError):
                 self.parse(output)
 

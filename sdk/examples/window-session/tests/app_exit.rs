@@ -308,3 +308,24 @@ fn an_old_answer_to_a_stop_never_reaches_a_later_one() {
     assert_eq!(sent(&mut refusal, true), [STOP_REFUSED]);
     assert!(sent(&mut refusal, true).is_empty());
 }
+
+#[test]
+fn a_delayed_app_ignores_only_the_stop_that_init_refused() {
+    use nieuw_os_sdk_runtime::app_control::{self as stop, stop_request, CONTROL_TICKS};
+
+    let sent = 0x0102_0304_0506_0708;
+    let request = stop_request(sent);
+    assert_eq!(request, [5, 8, 7, 6, 5, 4, 3, 2, 1]);
+    let first = stop::sent(&request[1..]).unwrap();
+    let now = sent + CONTROL_TICKS;
+    assert_eq!(next_stop(0, 1, 1, 0, now - first), Stop::Refuse);
+    assert!(!stop::current(first, now));
+    assert!(stop::current(first, now - 1));
+    let retry = stop_request(now - 1);
+    assert!(stop::current(stop::sent(&retry[1..]).unwrap(), now));
+    assert!(!stop::current(first, first - 1));
+    for len in 0..8 {
+        assert_eq!(stop::sent(&request[1..1 + len]), None);
+    }
+    assert_eq!(stop::sent(&request), None);
+}

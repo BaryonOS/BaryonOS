@@ -1,18 +1,36 @@
-<!-- source: 97da2b85 status: ai-verified -->
-<h2>¿Dónde debería estar el trabajo cotidiano?</h2>
-<p>Las tareas básicas están pensadas para funcionar con almacenamiento local. Está previsto que un único servicio de almacenamiento en el dispositivo guarde, para todas las aplicaciones, los documentos, las colecciones, sus propiedades y sus versiones anteriores, para que no dependan de una sola aplicación. Los cambios confirmados necesitan un comportamiento explícito de durabilidad y recuperación; una escritura incierta no debe notificarse como almacenada de forma segura.</p>
-
-<h2>¿Cómo se puede usar un NAS personal o compartido?</h2>
-<p>El diseño permite que un usuario empareje de forma explícita un NAS personal o reciba espacio de familiares o amigos; el emparejamiento autenticado entre dispositivos aún no está disponible. El cliente está diseñado para cifrar el contenido, los nombres y los metadatos sensibles antes de la transferencia. El administrador del NAS puede fijar cuotas, revocar el acceso y eliminar las copias alojadas, pero no debería recibir claves de contenido ni permiso para borrar las copias locales del usuario.</p>
-
-<h2>¿Se puede seleccionar un proveedor de almacenamiento externo?</h2>
-<p>El diseño lo permite, como capa de almacenamiento opaca y opcional; todavía no existe integración con ningún proveedor. El proveedor recibiría objetos cifrados y los metadatos de almacenamiento y conexión necesarios, como el uso de la cuenta, el tamaño de los objetos, los tiempos y la dirección IP, pero no las claves de contenido de Baryon OS ni acceso automático a otros datos. No es una alternativa que se activa sin avisar ni una vía para el depósito de claves. La disponibilidad, la reversión a un estado anterior y la fuga de metadatos siguen formando parte del modelo de amenazas.</p>
-
-<h2>¿Cómo debería comportarse la sincronización?</h2>
-<p>Los dispositivos autorizados previamente deberían reanudar la sincronización dentro del alcance seleccionado, preferir una ruta local disponible cuando sea adecuado y conservar el trabajo hecho sin conexión. Los cambios simultáneos, las transferencias interrumpidas, el agotamiento de la cuota, la revocación y los cambios de identidad requieren resultados explícitos de conflicto o recuperación. La integración nativa entre varios dispositivos sigue pendiente.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Diseño del NAS e internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Almacenamiento de objetos cifrados <span aria-hidden="true">↗</span></a>
-  <a href="/docs/privacy/">Privacidad y control de los datos <span aria-hidden="true">→</span></a>
-</div>
+<!-- source: 22e4937a status: ai-verified -->
+<header class="wrap app-intro" id="part-1">
+<h1 id="h1">Dónde están tus archivos</h1>
+<p class="lead">Tus archivos están en el disco de tu propio ordenador. Puedes abrirlos y editarlos sin Internet.</p>
+<p class="label is">Funciona en parte en una máquina virtual</p>
+<dl class="home-facts"><div><dt>Un solo servicio de almacenamiento</dt><dd>Todas las aplicaciones guardan mediante el mismo servicio. Conserva el archivo, sus propiedades y las versiones anteriores.</dd></div><div><dt>Versiones anteriores</dt><dd>Archivos conserva hasta dos versiones anteriores de un documento. Puedes compararlas con la actual y restaurar una.</dd></div><div><dt>Eliminados recientemente</dt><dd>Un documento eliminado pasa a «Eliminados recientemente». Puedes restaurarlo hasta que vacíes esa lista.</dd></div><div><dt>Guardar</dt><dd>Guardas tú mismo. La aplicación solo indica «guardado» cuando el disco lo ha confirmado.</dd></div><div><dt>Corte de luz al guardar</dt><dd>Conservas la versión antigua completa o la nueva completa.</dd></div><div><dt>Texto sin guardar</dt><dd>Mientras escribes, Archivos hace una copia del texto sin guardar aproximadamente cada diez segundos. Tras un corte de luz o un cierre inesperado, eliges si restaurar ese texto o descartarlo. Normalmente se pierden como mucho unos diez segundos de escritura.</dd></div><div><dt>Límites</dt><dd>Funciona con documentos de texto normales, no con hojas de cálculo ni proyectos protegidos. Si el disco no tiene espacio suficiente o no admite escritura, puedes perder más texto. La copia no está cifrada. Los cortes de luz se han probado en una máquina virtual, no en un disco físico.</dd></div></dl>
+</header>
+<section id="part-2" class="chap" aria-labelledby="h-part-2">
+<div class="wrap"><div class="say">
+<h2 id="h-part-2">Una copia en un segundo dispositivo</h2>
+<p class="label plan">Diseñado. Todavía no se pueden vincular dispositivos</p>
+<p>Tu ordenador cifra la copia antes de enviarla a un dispositivo de almacenamiento, que suele llamarse NAS. Ese dispositivo puede estar en tu casa o en la de familiares o amigos.</p>
+<p>Quien lo gestiona puede limitar el espacio, poner fin al acceso y eliminar la copia. No recibe ninguna clave y no puede borrar los archivos de tu propio dispositivo.</p>
+<p>Sigues necesitando una copia de seguridad independiente. Comprueba que puedes restaurarla.</p>
+</div></div></section>
+<section id="part-3" class="chap" aria-labelledby="h-part-3">
+<div class="wrap"><div class="say">
+<h2 id="h-part-3">Una copia con el proveedor que elijas</h2>
+<p class="label plan">Diseñado. Todavía no hay ningún proveedor conectado</p>
+<p>El proveedor ve el tamaño del archivo, la hora de la transferencia y tu dirección IP. La clave permanece en tu ordenador.</p>
+<p>Si pierdes todas tus claves, nadie podrá leer la copia, tampoco el equipo de Baryon OS.</p>
+<p>Si una copia falla, el sistema lo indica. Nunca cambia por sí solo a otro proveedor.</p>
+</div></div></section>
+<section id="part-4" class="chap" aria-labelledby="h-part-4">
+<div class="wrap"><div class="say">
+<h2 id="h-part-4">Un archivo modificado en dos dispositivos</h2>
+<p class="label plan">Previsto</p>
+<p>Se conservan ambas versiones y tú eliges con cuál continuar. Si el envío se interrumpe o no queda espacio, tu dispositivo lo indica y lo intenta de nuevo más tarde.</p>
+<p>Lee los documentos de diseño: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS e Internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">almacenamiento de objetos cifrado</a>.</p>
+</div></div></section>
+<section id="next" class="chap" aria-labelledby="h-next">
+<div class="wrap"><div class="say">
+<h2 id="h-next">Quién puede ver tus archivos</h2>
+<p>Lo que pueden ver una aplicación, un proveedor de almacenamiento y este sitio web.</p>
+<p><a class="go1" href="/docs/privacy/">Quién puede ver tus archivos [[i-fwd]]</a></p>
+</div></div></section>

@@ -209,6 +209,32 @@ class EntryAndFrozenInputs(unittest.TestCase):
         self.assertEqual(report["initial_mutable_artifacts"],
                          {"OVMF_VARS.fd":{"sha256":digest(self.variables.read_bytes()),"bytes":self.variables.stat().st_size}})
 
+    def test_emulator_digest_refuses_length_changes_during_measurement(self):
+        size = self.qemu.stat().st_size
+        for expected in (size - 1, size + 1):
+            with self.subTest(expected=expected), self.assertRaises(ValueError):
+                gate.FrozenInputs.emulator_digest(self.qemu, expected)
+
+    def test_large_host_emulator_is_hashed_without_relaxing_payload_bounds(self):
+        bindings = gate.FrozenInputs()
+        with self.qemu.open("wb") as stream:
+            stream.truncate(gate.MAX_INPUT + 1)
+        with self.assertRaises(ValueError):
+            bindings.source("firmware/code", self.qemu, external=True)
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("whole executable read")):
+            bindings.emulator(self.qemu)
+            bindings.attest_sources()
+        self.assertEqual(bindings.sources["qemu"]["bytes"], gate.MAX_INPUT + 1)
+        with self.qemu.open("r+b") as stream:
+            stream.seek(-1, 2)
+            stream.write(b"x")
+        with self.assertRaisesRegex(ValueError, "Frozen source input changed"):
+            bindings.attest_sources()
+        with self.qemu.open("wb") as stream:
+            stream.truncate(gate.MAX_QEMU + 1)
+        with self.assertRaises(ValueError):
+            bindings.emulator(self.qemu)
+
     def test_only_the_published_command_and_sources_are_portable(self):
         with self.controlled(): report = gate.run()
         self.assertTrue(report["passed"])

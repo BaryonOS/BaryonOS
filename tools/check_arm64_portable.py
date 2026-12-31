@@ -16,17 +16,11 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLCHAIN = "+1.100.0"
+TOOLCHAIN = "+1.101.0"
 TARGET = "aarch64-unknown-none"
 ROOTS = ("crates", "drivers", "services", "sdk", "ui")
 # x86 port access to the PCI configuration space.
-X86_ONLY = frozenset({
-    "crates/pci-core",
-    "drivers/virtio-blk",
-    "drivers/virtio-net",
-    "drivers/virtio-rng",
-    "drivers/xhci",
-})
+X86_ONLY = frozenset()
 # The portable software backends that the x86_64 freestanding builds use too.
 RUSTFLAGS = " ".join(f'--cfg {name}_backend="soft"' for name in ("chacha20", "poly1305", "sha2"))
 

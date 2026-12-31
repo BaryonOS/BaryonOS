@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="The intended product experience, from everyday apps to storage, networking and recovery.">
+  <meta name="description" content="Which functions are planned and what has to work first.">
   <link rel="canonical" href="https://baryonos.org/docs/capabilities/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/capabilities/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/capabilities/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:title" content="Planned capabilities · Baryon OS Docs">
-  <meta property="og:description" content="The intended product experience, from everyday apps to storage, networking and recovery.">
+  <meta property="og:title" content="Planned capabilities · Baryon OS">
+  <meta property="og:description" content="Which functions are planned and what has to work first.">
   <meta property="og:url" content="https://baryonos.org/docs/capabilities/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,135 +25,167 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Planned capabilities · Baryon OS Docs</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Planned capabilities · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Planned capabilities","item":"https://baryonos.org/docs/capabilities/"}]}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=29">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Planned capabilities","item":"https://baryonos.org/docs/capabilities/"}]}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Baryon OS home">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Primary navigation">
-        <ul class="nav-list">
-          <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="true">Docs</a></li>
-          <li><a href="/status/">Status</a></li>
-          <li><a href="/contribute/">Contribute</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Search the Baryon OS site</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Language: </span>English</summary>
-              <ul>
-                <li><a href="/docs/capabilities/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a></li>
-                <li><a href="/nl/docs/capabilities/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/capabilities/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/capabilities/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/capabilities/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/docs/">Docs</a><span aria-hidden="true">/</span>Planned capabilities</p>
-        <h1 id="guide-title">Planned capabilities</h1>
-        <p class="lead">The intended product experience, from everyday apps to storage, networking and recovery.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>What should ordinary use eventually include?</h2>
-        <p>The full product assignment covers first start, sign-in, a familiar desktop, settings, search, windows, documents, recovery and accessibility. It also requires useful applications for browsing, text, images, PDF, media, calculations, screenshots, diagnostics and productivity tasks. The aim is a coherent product rather than a collection of technical demonstrations.</p>
-
-        <h2>How should apps and data work together?</h2>
-        <p>Applications are intended to be replaceable tools. Opening one document should grant access to that selected material, not to every file. Installation, provenance, network access, personal-data access and administrative actions are separate decisions. Supported formats, failure states and import/export behaviour must be tested before compatibility is claimed.</p>
-
-        <h2>What connected functions are planned?</h2>
-        <p>Internet access, name resolution, authenticated transport and per-app destination permissions are product requirements. Basic networking and name resolution have accepted evidence in a virtual machine; the rest is open. Optional storage can use an explicitly paired personal or family NAS, or a deliberately selected external provider that receives opaque client-encrypted objects rather than content keys. Authorised devices should resume synchronisation while preserving conflict and recovery behaviour.</p>
-
-        <h2>What reliability and maintenance are required?</h2>
-        <p>A daily-use release requires safe installation, system and app updates, rollback, accessible recovery, repeated cold starts, extended combined workloads, supported hardware, reproducible release artefacts and a maintenance policy. The release matrix includes normal paths and failures; individual accepted subsystems do not substitute for this integrated evidence.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Binding acceptance matrix <span aria-hidden="true">↗</span></a>
-          <a href="/docs/apps/">Apps and permissions <span aria-hidden="true">→</span></a>
-          <a href="/docs/storage/">Storage, sync and NAS <span aria-hidden="true">→</span></a>
-          <a href="/docs/profiles/">Profiles and accessibility <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/docs/#topics"><span aria-hidden="true">←</span> All Docs topics</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Documentation topics">
-        <p class="guide-topics-title">Docs topics</p>
-        <ul>
-          <li class="guide-topic-heading">Decide if it fits</li>
-          <li><a href="/docs/project/">About Baryon OS</a></li>
-          <li><a href="/docs/mission/">Mission and vision</a></li>
-          <li><a href="/docs/independence/">European independence</a></li>
-          <li><a href="/docs/fit/">Is Baryon OS for me?</a></li>
-          <li><a href="/docs/capabilities/" aria-current="page">Planned capabilities</a></li>
-          <li><a href="/docs/choices/">Why these choices?</a></li>
-          <li><a href="/docs/progress/">Roadmap and evidence</a></li>
-          <li><a href="/docs/faq/">Frequently asked questions</a></li>
-          <li class="guide-topic-heading">Explore</li>
-          <li><a href="/docs/#topics">All Docs topics</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Independent operating system research</p>
-      <div>
-        <a href="/docs/">Docs</a>
-        <a href="/status/">Status</a>
-        <a href="/contribute/">Contribute</a>
-        <a href="/search/">Search</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
-      </div>
-      <div id="languages">
-        <h2>Language</h2>
-        <a href="/docs/capabilities/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a>
-        <a href="/nl/docs/capabilities/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/capabilities/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/capabilities/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/capabilities/" lang="es" hreflang="es">Español</a>
-        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="docs-capabilities">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="sky" aria-hidden="true"></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Primary navigation">
+<a href="/docs/functions/">Apps</a>
+<a href="/status/">What works</a>
+<a href="/docs/future/">Future</a>
+<a href="/docs/architecture/">Technology</a>
+<a href="/docs/project/">Project</a>
+<a href="/search/">Search</a>
+</nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button>
+<button type="button" popovertarget="langs" aria-label="EN · Language: English"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+</div>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-capabilities">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Planned features</h1>
+<p class="lead">Which functions are planned and what has to work first.</p>
+<p class="why"><b>Why it matters.</b> A list of plans is only useful if you can see what is a plan and what already works.</p>
+<details class="fold inpage">
+<summary>On this page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#first-pc">What needs to work first?</a></li>
+<li><a href="#part-1">What should ordinary use eventually include?</a></li>
+<li><a href="#part-2">How should apps and data work together?</a></li>
+<li><a href="#part-3">What connected functions are planned?</a></li>
+<li><a href="#part-4">What reliability and maintenance are required?</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="On this page">
+<ol>
+<li><a href="#first-pc">What needs to work first?</a></li>
+<li><a href="#part-1">What should ordinary use eventually include?</a></li>
+<li><a href="#part-2">How should apps and data work together?</a></li>
+<li><a href="#part-3">What connected functions are planned?</a></li>
+<li><a href="#part-4">What reliability and maintenance are required?</a></li>
+</ol>
+</nav>
+<article class="text">
+<section class="visitor-example">
+<h2 id="first-pc">What needs to work first?</h2>
+<p>A separate virtual machine test installed Baryon OS on an empty virtual disk and started it without the installation medium.</p>
+<p>The next step is to install Baryon OS on a test PC, remove the installation medium and start from the internal drive. The test must confirm that you can sign in again, reopen your work and recover from a failed start. The scenarios for 2051 have no release date.</p>
+<p><a href="/docs/hardware/">Check the hardware requirements <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></p>
+<p><a href="/status/">What can I try? <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></p>
+</section>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">What should ordinary use eventually include?</h2>
+<p>The full product assignment covers first start, sign-in, a familiar desktop, settings, search, windows, documents, recovery and accessibility. It also requires useful applications for browsing, text, images, PDF, media, calculations, screenshots, diagnostics and productivity tasks. The aim is a coherent product rather than a collection of technical demonstrations.</p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">How should apps and data work together?</h2>
+<p>Applications are intended to be replaceable tools. Opening one document should grant access to that selected material, not to every file. Installation, provenance, network access, personal-data access and administrative actions are separate decisions. Supported formats, failure states and import/export behaviour must be tested before compatibility is claimed.</p>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">What connected functions are planned?</h2>
+<p>Internet access, name resolution, authenticated transport and per-app destination permissions are product requirements. Basic networking and name resolution have accepted evidence in a virtual machine; the rest is open. Optional storage can use an explicitly paired personal or family NAS, or a deliberately selected external provider that receives opaque client-encrypted objects rather than content keys. Authorised devices should resume synchronisation while preserving conflict and recovery behaviour.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">What reliability and maintenance are required?</h2>
+<p>A daily-use release requires safe installation, system and app updates, rollback, accessible recovery, repeated cold starts, extended combined workloads, supported hardware, reproducible release artefacts and a maintenance policy. The release matrix includes normal paths and failures; individual accepted subsystems do not substitute for this integrated evidence.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p>
+<a class="go1" href="/status/">
+<h2 id="h-next">How far along it is</h2>
+<span>What works in a test computer, what does not and what is still needed.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Binding acceptance matrix</a></li>
+<li><a href="/docs/apps/">Apps and permissions</a></li>
+<li><a href="/docs/storage/">Storage, sync and NAS</a></li>
+<li><a href="/docs/profiles/">Profiles and accessibility</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="footer-map">
+<div><h2>Product</h2>
+<a href="/docs/functions/">Apps</a>
+<a href="/status/">How far along it is</a>
+<a href="/docs/hardware/">Hardware and release readiness</a>
+<a href="/autoference/">Autoference</a></div>
+<div><h2>Project</h2>
+<a href="/docs/mission/">Mission and vision</a>
+<a href="/docs/research/">Research</a>
+<a href="/docs/organisations/">For organisations</a>
+<a href="/contribute/">Get involved</a></div>
+<div><h2>Help and trust</h2>
+<a href="/docs/faq/">Frequently asked questions</a>
+<a href="/docs/privacy/">Privacy</a>
+<a href="/docs/">All subjects</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a></div>
+</div>
+<div class="links">
+<button type="button" popovertarget="langs" aria-label="EN · Language: English"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+<a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></div>
+<div class="footer-notes" id="website">
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">You can read this site without an account. This site uses no tracking cookies. GitHub Pages hosts the site and logs IP addresses for security.</p></div>
+<div class="stack">
+<h3>Language</h3>
+<p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+</div>
+</div>
+</footer>
+<nav id="pages" popover aria-label="All pages">
+<div class="panel-top"><strong>All pages</strong><button type="button" popovertarget="pages" popovertargetaction="hide">Close</button></div>
+<div class="panel-body">
+<a href="/search/" class="search-site">Search</a>
+<div class="filter" hidden>
+<label for="find-page">Find a page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No page matches. This is the whole list."></p>
+</div>
+<div class="pagelist">
+<div><h3>Product</h3><ul><li data-k="What each app does, why it was designed that way and how far along it is."><a href="/docs/functions/">Apps</a></li><li data-k="What works in a test computer, what does not and what is still needed."><a href="/status/">How far along it is</a></li><li data-k="Research on interruptions and incorrect AI advice, and what it means for the future PC."><a href="/docs/future/">The future of the PC</a></li><li data-k="Think of that one task you only do once a year. You need to know you can count on it when the time comes."><a href="/docs/fit/">Who Baryon OS is for</a></li><li data-k="In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table."><a href="/docs/apps/">Apps and permissions</a></li></ul></div>
+<div><h3>Technology</h3><ul><li data-k="Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access."><a href="/docs/architecture/">System architecture</a></li><li data-k="What did the tests measure, on which version, and what remains unproven?"><a href="/docs/testing/">Testing and evidence</a></li><li data-k="Even two laptops from the same series can have different network cards. Check exactly which component was used and what was tested with it."><a href="/docs/hardware/">Hardware and release readiness</a></li><li data-k="Where the source code is, and how to find the version that was tested."><a href="/docs/repository/">Repository guide</a></li><li data-k="A file format designed to keep text, tables, charts and notes editable together."><a href="/docs/byuf/">Files and .byuf</a></li></ul></div>
+<div><h3>Project</h3><ul><li data-k="When you switch storage providers, you want to take your work with you. Baryon OS is being developed in Europe with that choice in mind from the start."><a href="/docs/project/">About Baryon OS</a></li><li data-k="What Baryon OS is for, and how you can check it."><a href="/docs/mission/">Mission and vision</a></li><li data-k="A proposal for managing computers at work without looking into private files."><a href="/docs/organisations/">Organisations</a></li><li data-k="What was studied for Baryon OS, what came out of it and what it changed."><a href="/docs/research/">Research</a></li><li data-k="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet."><a href="/contribute/">Get involved</a></li></ul></div>
+<div><h3>Help and trust</h3><ul><li data-k="Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install."><a href="/">Start</a></li><li data-k="Who gets to see what in Baryon OS, and what this site remembers."><a href="/docs/privacy/">Privacy</a></li><li data-k="Short answers about what you can use now and what still needs work."><a href="/docs/faq/">Frequently asked questions</a></li><li data-k="What is planned for phone and tablet, and why the PC comes first."><a href="/docs/mobile/">Phone and tablet</a></li><li data-k="Get to know Baryon OS or explore how the system works."><a href="/docs/">All subjects</a></li></ul></div>
+<div data-more hidden><h3>More subjects</h3><ul><li data-k="What independence means for Baryon OS, layer by layer, and where it still depends on others."><a href="/docs/independence/">European independence</a></li><li data-k="Which functions are planned and what has to work first."><a href="/docs/capabilities/" aria-current="page">Planned capabilities</a></li><li data-k="The main choices in the design of Baryon OS, with the reason for each one."><a href="/docs/choices/">The design choices and their reasons</a></li><li data-k="In tests on a virtual PC, a saved edit survived a restart. In a separate test, the PC started from a recovery copy after the main system image was damaged."><a href="/docs/progress/">Roadmap and evidence</a></li><li data-k="The desktop design: taskbar, menu, search, windows and reopening the documents you choose."><a href="/docs/design/">Desktop and files</a></li><li data-k="Baryon OS is designed for combined settings such as more contrast, larger text and less motion. This site follows the contrast and motion settings of your device."><a href="/docs/profiles/">Profiles and accessibility</a></li><li data-k="The planned app store of Baryon OS. Installing an app gives it no access to your files."><a href="/docs/haven/">Haven app store</a></li><li data-k="Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it."><a href="/docs/storage/">Storage, sync and NAS</a></li><li data-k="Baryon OS is designed to run AI on your own device, so your text does not leave it."><a href="/docs/local-ai/">Local AI</a></li><li data-k="An app that asks for a document you did not select must be refused. This page explains how."><a href="/docs/security/">Security model</a></li><li data-k="What Baryon OS can restore after a failure, what it cannot restore, and what has been tested."><a href="/docs/recovery/">Recovery and reliability</a></li><li data-k="How updates are signed and checked, and how the computer returns to the previous version if one fails."><a href="/docs/packages/">Packages and updates</a></li><li data-k="Autoference looks for suitable settings for an AI model. It exists as a separate app; the part inside Baryon OS is planned."><a href="/autoference/">Autoference in Baryon OS</a></li><li data-k="What you need to run Baryon OS in a virtual machine: a written licence, QEMU and the development tools."><a href="/docs/try/">Running a test build</a></li><li data-k="How to report a bug so that someone else can repeat it, and how a change is checked."><a href="/docs/workflow/">Development workflow</a></li><li data-k="Always check which version was tested. The code may have changed since then."><a href="/docs/sources/">Sources and documentation</a></li><li data-k="Look up terms used to describe testing and access permissions."><a href="/docs/glossary/">Glossary</a></li></ul></div>
+</div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Language"><div class="panel-top"><strong>Language</strong><button type="button" popovertarget="langs" popovertargetaction="hide">Close</button></div><div class="panel-body pagelist"><ul>
+<li><a href="/docs/capabilities/" lang="en" hreflang="en" aria-current="true">English</a></li>
+<li><a href="/nl/docs/capabilities/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/capabilities/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/capabilities/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/capabilities/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Close</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
+<script type="application/json" id="words">{"count":"Pages shown: #"}</script>
+<script src="/assets/site-4.js?v=15" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

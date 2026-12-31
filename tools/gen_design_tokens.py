@@ -36,12 +36,16 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "ui/design/system/tokens.source.json"
 OUTPUT = ROOT / "ui/design/system/tokens.css"
 RUST_OUTPUT = ROOT / "ui/graphics/src/tokens.rs"
-SITE_OUTPUT = ROOT / "docs/pages/assets/site.css"
-SITE_COLOURS = ("--s0", "--s1", "--s2", "--line", "--rim", "--text", "--muted", "--subtle",
-                "--silver", "--gold", "--button", "--button-ink", "--focus", "--shadow")
+SITE_OUTPUT = ROOT / "docs/pages/assets/site-4.css"
+SITE_COLOURS = ("--s0", "--s1", "--s2", "--text", "--muted", "--hair", "--rim", "--act", "--on-act", "--may",
+                "--gold", "--glow", "--glass", "--solid", "--edge", "--frost", "--shade", "--dim", "--wall")
+# The things in a scene look the same in both themes: paper with ink, a locked block, a lamp and the three brand nodes.
+SITE_OBJECTS = ("--paper", "--paper-2", "--paper-3", "--ink", "--ink-2", "--ink-act",
+                "--lock", "--lock-2", "--lock-hi", "--lock-lo", "--lamp", "--lamp-lo", "--red", "--blue", "--green")
+SITE_ALPHA = ("--hair", "--glass", "--edge", "--frost", "--dim")
 SITE_BLOCKS = {
-    "dark": ("\n:root {\n  color-scheme: dark;\n", "  --anchor-clearance:"),
-    "light": ("\n@media (prefers-color-scheme: light) {\n  :root {\n    color-scheme: light;\n", "  }\n}"),
+    "dark": ("\n:root {\n  color-scheme: dark;\n", "  --sky:"),
+    "light": ("\n@media (prefers-color-scheme: light) {\n  :root {\n    color-scheme: light;\n", "    --sky:"),
 }
 SVG_TEMPLATES = {ROOT / "ui/design/save-recovery.svg": ROOT / "ui/design/save-recovery.svg.in"}
 FORMAT = "baryon-design-tokens-source/1"
@@ -495,15 +499,16 @@ def render_site(source: dict, css: str) -> str:
         raise SourceError("website: expected dark and light themes")
     for theme, (start, end) in SITE_BLOCKS.items():
         roles = site[theme]
-        if not isinstance(roles, dict) or roles.keys() != set(SITE_COLOURS):
+        names = SITE_COLOURS + (SITE_OBJECTS if theme == "dark" else ())
+        if not isinstance(roles, dict) or roles.keys() != set(names):
             raise SourceError(f"website {theme}: invalid colour roles")
         base = blocks[THEME_SELECTORS[theme]]
         lines = []
-        for name in SITE_COLOURS:
+        for name in names:
             value = roles[name]
             if isinstance(value, str):
                 value = base.get(value, value)
-            pattern = r"#[0-9a-fA-F]{8}" if name in ("--line", "--shadow") else r"#[0-9a-fA-F]{6}"
+            pattern = r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?" if name in SITE_ALPHA else r"#[0-9a-fA-F]{6}"
             if not isinstance(value, str) or not re.fullmatch(pattern, value):
                 raise SourceError(f"website {theme}: invalid colour for {name}")
             lines.append([(name, value.lower())])
@@ -514,7 +519,7 @@ def render_site(source: dict, css: str) -> str:
         for line in re.sub(r"/\*.*?\*/", "", current, flags=re.S).splitlines():
             if not line.strip():
                 continue
-            if not (decl := DECL_RE.fullmatch(line.strip())) or decl[1] not in SITE_COLOURS:
+            if not (decl := DECL_RE.fullmatch(line.strip())) or decl[1] not in names:
                 raise SourceError(f"website {theme}: unexpected content inside the colour block")
         indent = "  " if theme == "light" else ""
         colours = textwrap.indent("\n".join(_decl_lines(lines)), indent)

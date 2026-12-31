@@ -5,6 +5,7 @@ PKCS#8 DER private key) and drive the real composite-action step. No network, no
 literals are assembled at run time so this file itself passes the diff privacy scan.
 """
 
+import contextlib
 import io
 import os
 import re
@@ -16,6 +17,7 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -96,6 +98,39 @@ class ScannerTests(unittest.TestCase):
             self.assertIn(line, result.stdout)
         self.assert_withheld(result, NAME)
 
+    def test_large_member_keeps_each_rule_and_withholds_matched_values(self):
+        # The small and padded members have identical findings. No rule may miss a match inside the payload.
+        body = "\n".join([PERSONAL, "C:\\" + "Users\\" + NAME + "\\x", "/Us" + "ers/" + NAME,
+                          "mac=3c:22:fb" + ":4e:91:07", "peer 192." + "168." + "1.40",
+                          "serial" + ": WD-WX81A73K9C2P", "-----BEGIN " + "PRIVATE KEY-----"])
+        path = self.root / "sample.zip"
+        for padding in (0, 1024 * 1024):
+            with self.subTest(padding=padding):
+                with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+                    bundle.writestr("log", "\x00" * padding + body + "\x00" * padding)
+                result = scan(self.root)
+                self.assertEqual(result.returncode, 1)
+                self.assert_withheld(result, NAME, "4e:91:07", "1.40", "73K9C2P")
+                lines = [line.split("!/log: ")[1] for line in result.stdout.splitlines() if "!/log: " in line]
+                self.assertEqual(lines, ["home-path", "key-material", "mac-address (report-only)",
+                                         "macos-user-path", "private-ip (report-only)",
+                                         "serial-field (report-only)", "windows-user-path"])
+
+    @unittest.skipUnless(sys.platform == "linux", "only Linux uses worker processes")
+    def test_failed_rule_worker_blocks_an_otherwise_clean_upload(self):
+        with mock.patch.object(sys, "path", [str(SCANNER.parent), *sys.path]):
+            import privacy_artifact_scan
+        log = self.root / "large.log"
+        log.write_bytes(b"Z" * (2 * 1024 * 1024))
+        output = io.StringIO()
+        with (mock.patch.object(os, "process_cpu_count", return_value=4, create=True),
+              mock.patch("concurrent.futures.ProcessPoolExecutor.submit") as submit,
+              contextlib.redirect_stderr(output), contextlib.redirect_stdout(output)):
+            submit.return_value.result.side_effect = RuntimeError(NAME)
+            self.assertEqual(privacy_artifact_scan.main([str(log)]), 1)
+        self.assertIn("RuntimeError", output.getvalue())
+        self.assertNotIn(NAME, output.getvalue())
+
     def test_clean_and_runner_home_evidence_passes(self):
         clean = self.root / "clean"
         clean.mkdir()
@@ -152,6 +187,14 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("lan.log: private-ip (report-only)", result.stdout)
         self.assertNotIn(failing_text.split()[-1], result.stdout + result.stderr)
+
+    def test_the_allowed_networks_are_the_documentation_ranges(self):
+        with mock.patch.object(sys, "path", [str(SCANNER.parent), *sys.path]):
+            import privacy_artifact_scan
+        # The address rule matches no 198.x or 203.x yet, so a scan would not notice a wrong range here.
+        for address, allowed in (("192.0.2.5", True), ("198.51.100.7", True), ("203.0.113.9", True),
+                                 ("198.51.101.7", False)):
+            self.assertEqual(privacy_artifact_scan._ignored("private-ip", address), allowed, address)
 
     def test_size_cap_and_unreadable_fail_closed(self):
         (self.root / "big.img").write_bytes(b"\x00" * 2048)

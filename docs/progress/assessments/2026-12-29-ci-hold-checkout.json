@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "a42004d7eced45f7ee228c004f6f294720a0fc2a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-native-gates-29",
+  "task": "Use the merge-group selector checkout paths for the required hold with full ancestry.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The local Git comparison preserved 28 selector plans across 14 revisions. It provides no hosted timing or native acceptance evidence."
+}

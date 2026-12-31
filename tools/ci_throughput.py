@@ -13,7 +13,11 @@ both from the GitHub REST API; it never writes to GitHub and decides nothing.
 
 `queue` reads merged pull requests (with their merge-queue timeline events) and
 the `merge_group` workflow runs of the window, plus the jobs of at most
-`--max-job-runs` of those runs. `kvm` pairs the latest attempt of a TCG job and
+`--max-job-runs` of those runs (zero skips job requests). Queue residence includes
+checks and waiting for predecessors. Only complete alternating entry/removal
+histories contribute to residence and time outside the queue after first entry.
+The last interval ends at merge, including any gap after the final removal.
+`kvm` pairs the latest attempt of a TCG job and
 of its KVM counterpart on the same head commit; only pairs where both
 finished (success or failure) are compared. Both print a compact JSON report.
 
@@ -80,7 +84,8 @@ def minutes(start: str | None, end: str | None) -> float | None:
 
 
 def summary(values: list[float]) -> dict:
-    return {"n": len(values), "p50": percentile(values, 0.5), "p95": percentile(values, 0.95)}
+    return {"n": len(values), "p50": percentile(values, 0.5),
+            "p90": percentile(values, 0.9), "p95": percentile(values, 0.95)}
 
 
 def gh_fetch(path: str) -> object:
@@ -115,6 +120,32 @@ def fetch_jobs(fetch: Fetch, run_id: int, all_attempts: bool = False) -> list[di
 PR_PAGES = 10
 
 
+def queue_residence(events: list[dict], merged: str) -> tuple[float, float] | None:
+    """Return minutes in and out of the queue since first entry, without inferring missing transitions."""
+    inside = outside = 0.0
+    previous = None
+    queued = False
+    for event in events:
+        entering = event["event"] == "added_to_merge_queue"
+        at = event.get("created_at")
+        if entering == queued or minutes(at, merged) is None:
+            return None
+        if previous is not None:
+            elapsed = minutes(previous, at)
+            if elapsed is None:
+                return None
+            if queued:
+                inside += elapsed
+            else:
+                outside += elapsed
+        previous, queued = at, entering
+    # GitHub can record the final removal before the actual merge.
+    final = minutes(previous, merged)
+    if final is None:
+        return None
+    return (inside + final, outside) if queued else (inside, outside + final)
+
+
 def fetch_merged_prs(fetch: Fetch, since: dt.datetime, until: dt.datetime) -> tuple[list[dict], bool]:
     """Merged pull requests of the window with their merge-queue entry times, and whether
     the page limit stopped the listing before it reached `since`."""
@@ -132,17 +163,29 @@ def fetch_merged_prs(fetch: Fetch, since: dt.datetime, until: dt.datetime) -> tu
         events = []
         for page in range(1, 11):
             batch = fetch(f"repos/{REPO}/issues/{pr['number']}/timeline?per_page=100&page={page}")
-            events += batch
+            events.extend(e for e in batch if e.get("event") in ("added_to_merge_queue", "removed_from_merge_queue"))
             if len(batch) < 100:
                 break
-        pr["queue_entries"] = [e["created_at"] for e in events if e.get("event") == "added_to_merge_queue"]
+        else:
+            pr["timeline_capped"] = True
+            continue
+        pr["queue_entries"] = [e.get("created_at") for e in events if e["event"] == "added_to_merge_queue"]
+        pr["residence"] = queue_residence(events, pr["merged_at"])
     return merged, capped
 
 
 def queue_report(prs: list[dict], runs: list[dict], jobs: dict[int, list[dict]],
                  since: dt.datetime, until: dt.datetime, runs_capped: bool) -> dict:
     merged_at = [parse_time(pr["merged_at"]) for pr in prs]
-    queue_time = [minutes(pr["queue_entries"][-1], pr["merged_at"]) for pr in prs if pr.get("queue_entries")]
+    residence = [pr["residence"] for pr in prs if pr.get("residence") is not None]
+    created = [minutes(pr.get("created_at"), pr["merged_at"]) for pr in prs]
+    before_queue = [minutes(pr.get("created_at"), pr["queue_entries"][0]) for pr in prs
+                    if pr.get("queue_entries") and minutes(pr["queue_entries"][0], pr["merged_at"]) is not None]
+
+    def queue_time(index):
+        times = (minutes(pr["queue_entries"][index], pr["merged_at"]) for pr in prs if pr.get("queue_entries"))
+        return summary([value for value in times if value is not None])
+
     hours = max((until - since).total_seconds() / 3600, 1e-9)
     busy_hours = {at.replace(minute=0, second=0, microsecond=0) for at in merged_at}
 
@@ -151,24 +194,35 @@ def queue_report(prs: list[dict], runs: list[dict], jobs: dict[int, list[dict]],
         groups[run["head_sha"]][run.get("conclusion") or "open"] += 1
     failed_groups = sum(1 for c in groups.values() if c["failure"])
 
-    job_minutes, waits = 0.0, []
+    durations, waits = [], []
     for run_jobs in jobs.values():
         for job in run_jobs:
+            # GitHub can populate started_at while a job is still queued.
+            if job.get("status", "completed") not in ("in_progress", "completed") or job.get("conclusion") == "skipped":
+                continue
+            if job.get("conclusion") == "cancelled" and not job.get("runner_id"):
+                continue
             spent = minutes(job.get("started_at"), job.get("completed_at"))
             if spent is not None:
-                job_minutes += spent
+                durations.append(spent)
             wait = minutes(job.get("created_at"), job.get("started_at"))
             if wait is not None:
                 waits.append(wait)
     sampled = len(jobs)
-    per_run = job_minutes / sampled if sampled else None
+    per_run = sum(durations) / sampled if sampled else None
     return {
         "window": {"since": since.isoformat(), "until": until.isoformat()},
         "merged_prs": len(prs),
         "merges_per_hour": round(len(prs) / hours, 2),
         "merges_per_busy_hour": round(len(prs) / len(busy_hours), 2) if busy_hours else None,
         "requeued_prs": sum(1 for pr in prs if len(pr.get("queue_entries", [])) > 1),
-        "last_entry_to_merge_min": summary([v for v in queue_time if v is not None]),
+        "timelines_capped": sum(1 for pr in prs if pr.get("timeline_capped")),
+        "created_to_merge_min": summary([value for value in created if value is not None]),
+        "created_to_first_entry_min": summary([value for value in before_queue if value is not None]),
+        "in_queue_min": summary([inside for inside, _ in residence]),
+        "outside_queue_after_first_entry_min": summary([outside for _, outside in residence]),
+        "first_entry_to_merge_min": queue_time(0),
+        "last_entry_to_merge_min": queue_time(-1),
         "merge_group_runs": len(runs),
         "runs_capped": runs_capped,
         "merge_groups": len(groups),
@@ -177,6 +231,7 @@ def queue_report(prs: list[dict], runs: list[dict], jobs: dict[int, list[dict]],
         "merge_group_job_minutes_per_merged_pr": (
             round(per_run * len(runs) / len(prs), 1) if per_run is not None and prs else None),
         "runner_wait_min": summary(waits),
+        "job_duration_min": summary(durations),
     }
 
 
@@ -247,7 +302,7 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
         command.add_argument("--since", type=utc, required=True)
         command.add_argument("--until", type=utc, default=dt.datetime.now(dt.timezone.utc))
     queue.add_argument("--max-job-runs", type=int, default=200,
-                       help="merge_group runs whose jobs are read for minutes and runner wait")
+                       help="merge_group runs whose jobs are read for minutes and runner wait (0 skips jobs)")
     kvm.add_argument("--pair", action="append", metavar="TCG_JOB=KVM_JOB",
                      help="job names to compare; repeatable (default: window scale 2, system, volume)")
     kvm.add_argument("--workflow", action="append", metavar="FILE",
@@ -262,10 +317,13 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
     span = window_query(args.since, args.until)
 
     if args.command == "queue":
+        if args.max_job_runs < 0:
+            parser.error("--max-job-runs must be non-negative")
         runs, capped = fetch_runs(fetch, f"runs?event=merge_group&{span}")
         step = max(1, -(-len(runs) // max(args.max_job_runs, 1)))
         # Cost accounting counts every attempt, re-runs included.
-        jobs = {run["id"]: fetch_jobs(fetch, run["id"], all_attempts=True) for run in runs[::step]}
+        sampled = runs[::step] if args.max_job_runs else []
+        jobs = {run["id"]: fetch_jobs(fetch, run["id"], all_attempts=True) for run in sampled}
         prs, prs_capped = fetch_merged_prs(fetch, args.since, args.until)
         report = queue_report(prs, runs, jobs, args.since, args.until, capped)
         report["prs_capped"] = prs_capped

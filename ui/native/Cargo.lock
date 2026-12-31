@@ -230,6 +230,7 @@ dependencies = [
  "nieuw-os-settings-volume-example",
  "nieuw-os-surface-protocol",
  "notification-core",
+ "system-journal",
  "ui-core",
  "zeroize",
 ]

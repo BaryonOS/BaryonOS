@@ -191,7 +191,7 @@ pub(super) fn recover() -> *const u64 {
             }
             sched::kill_commit(&SCHED_STATE[slot], &ON_CPU[slot])
                 .expect("INIT completed before retirement");
-            retire_authority(slot, process.pid);
+            retire_authority(slot, process.pid, state.frames);
             process.status = Status::Dying;
             process.quarantined = true;
             crashed += 1;

@@ -1393,12 +1393,6 @@ class Planner:
                          and self.selector_blob == self.base_selector_blob}
         changes = {"count": len(changed), "digest": paths_digest(changed),
                    "paths": changed[:MAX_LISTED_PATHS]}
-        identity = {"schema_version": SCHEMA_VERSION, "catalogue_blob": self.catalogue_blob,
-                    "catalogue_revision": catalogue_info["revision"], "selector_blob": self.selector_blob,
-                    "event": self.event, "ref": self.base_ref,
-                    "mode": mode, "fallback": fallback and fallback["code"],
-                    "shas": shas, "changes_digest": changes["digest"],
-                    "selected": sorted(selected)}
         plan = {"schema": PLAN_SCHEMA, "schema_version": SCHEMA_VERSION,
                 "catalogue": catalogue_info, "selector": selector_info,
                 "event": self.event, "ref": self.base_ref,
@@ -1408,8 +1402,8 @@ class Planner:
                 "filter_eval_uncertain": self.filter_uncertain,
                 "pull_request_filter_blocked": pull_request_filter_blocked(catalogue, changed, policy)
                 if catalogue and self.event == "merge_group" and mode == "select" else [],
-                "selected": selected_rows, "excluded": excluded_rows,
-                "plan_id": "sha256:" + hashlib.sha256(canonical(identity).encode("ascii")).hexdigest()}
+                "selected": selected_rows, "excluded": excluded_rows}
+        plan["plan_id"] = plan_digest(plan)
         return plan
 
     def blocked(self, execution, changed, policy):
@@ -1424,6 +1418,16 @@ class Planner:
             return not any(first_match(spec["paths"], path) for path in changed)
         ignore = trigger_globs(spec["paths_ignore"], policy) + unrelated_globs(spec, policy)
         return all(first_match(ignore, path) for path in changed)
+
+
+def plan_digest(plan):
+    """Stable identity of a planner result, including the spelling of its target ref."""
+    identity = {"schema_version": plan["schema_version"], "catalogue_blob": plan["catalogue"]["blob"],
+                "catalogue_revision": plan["catalogue"]["revision"], "selector_blob": plan["selector"]["blob"],
+                "event": plan["event"], "ref": plan["ref"], "mode": plan["mode"],
+                "fallback": plan["fallback"] and plan["fallback"]["code"], "shas": plan["shas"],
+                "changes_digest": plan["changes"]["digest"], "selected": sorted(row["id"] for row in plan["selected"])}
+    return "sha256:" + hashlib.sha256(canonical(identity).encode("ascii")).hexdigest()
 
 
 def make_plan(repo, event, base, head, tested=None, catalogue_path=CATALOGUE_PATH,
@@ -2078,7 +2082,7 @@ def main(argv=None):
         try:
             with open(os.path.join(args.repo, args.catalogue), "rb") as handle:
                 catalogue = tomllib.load(handle)
-            outputs = select_outputs(plan, catalogue, args.workflow, args.tested_sha, args.mode, args.base_ref)
+            outputs = select_outputs(plan, catalogue, args.workflow, args.tested_sha, args.mode, args.base_ref, repo=args.repo)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, tomllib.TOMLDecodeError) as error:
             # The select job fails; GitHub then skips its dependents and merge-hold blocks.
             print(f"ci-impact: jobs: {type(error).__name__}: {error}", file=sys.stderr)
@@ -2140,10 +2144,70 @@ def main(argv=None):
     return 0
 
 
-def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref=""):
+def carry_leaf_checks(matrix, requested):
+    """Keep running individual checks while the base plan still requires their names.
+
+    Only the checkout supplies manifests, flags and toolchains. A plan can add
+    actual executions, never remove a group or synthesize a passing result.
+    """
+    groups = {"ai-contracts", "power-devices", "document-tools", "media-tools"}
+    aliases = {"model-store-contract": "ai-model-reader", "reference-forward": "ai-reference-forward"}
+    present = {row["component"] for row in matrix}
+    extra = []
+    for row in matrix:
+        if row["component"] not in groups:
+            continue
+        for manifest in row["manifest"].split():
+            directory = posixpath.basename(posixpath.dirname(manifest))
+            name = aliases.get(directory, directory)
+            if name not in present and f"component-leaves#component-quality/{name}" in requested:
+                extra.append(dict(row, component=name, manifest=manifest))
+                present.add(name)
+    return matrix + extra
+
+
+QUEUE_LEAVES = frozenset(f"component-leaves#component-quality/{leaf}" for leaf in (
+    "ai-contracts", "diagnostics-help", "download-portal", "image-viewer", "power-devices",
+    "document-tools", "media-tools", "net-config", "net-fetch",
+))
+
+
+def queue_exclusions(repo, plan, tested_sha):
+    """Only omit reviewed executions on agreement with a fresh plan from protected main's merge base."""
+    if (not repo or os.environ.get("GITHUB_EVENT_NAME") != "merge_group"
+            or os.environ.get("GITHUB_SHA") != tested_sha or not SHA_RE.fullmatch(tested_sha or "")
+            or plan.get("event") != "merge_group" or plan.get("ref") != "refs/heads/main"):
+        return set()
+    try:
+        if git(repo, "rev-parse", "HEAD") != (0, (tested_sha + "\n").encode("ascii")):
+            return set()
+        code, raw = git(repo, "merge-base", "--all", tested_sha, "refs/remotes/origin/main")
+        base = raw.strip().decode("ascii")
+        if code or not SHA_RE.fullmatch(base):
+            return set()
+        with open(__file__, "rb") as source:
+            checked = make_plan(repo, "merge_group", base, tested_sha, tested_sha,
+                                selector_bytes=source.read(), allow_fetch=False, base_ref="main")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return set()
+    # select-ci passes the full ref, merge-hold the short name. The ref enters plan_id.
+    if (checked.get("mode") != "select" or checked.get("policy_mode") != "select"
+            or not checked["selector"]["trusted"] or checked["catalogue"]["source_sha"] != base
+            or checked["shas"]["merge_base"] != base or checked.get("filter_eval_uncertain")):
+        return set()
+    checked["ref"] = plan["ref"]
+    checked["plan_id"] = plan_digest(checked)
+    if plan != checked:
+        return set()
+    return {row["id"] for row in checked["excluded"] if row["reason"] == "no-input-match"
+            and (row["id"] == "app-management-quality#app-package-quality"
+                 or row["id"] in QUEUE_LEAVES)}
+
+
+def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref="", *, repo=None):
     """Outputs of a workflow's `select` job: run-<job> and, for variant jobs, matrix-<job>.
 
-    The plan decides only when it may narrow: a trusted, pull_request, select-mode
+    Except for the explicit queue exclusions below, narrowing requires a trusted pull_request select-mode
     plan under policy mode `select`, made for this run's tested commit. Otherwise
     (full plans, rollback `policy.mode = "full"`, `enforce`, push, dispatch, an
     untrusted selector or a stale plan) every job and variant runs. An execution
@@ -2180,6 +2244,10 @@ def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref
     selected = {row["id"] for row in plan.get("selected", [])} if narrow else set()
     known = selected | {row["id"] for row in plan.get("excluded", [])} if narrow else set()
     outputs = {"narrowed": "true" if narrow else "false", "plan-id": str(plan.get("plan_id"))}
+    excluded = set()
+    if (workflow_path in (".github/workflows/app-management-quality.yml", ".github/workflows/component-leaves.yml")
+            and mode == "select" and base_ref == "refs/heads/main"):
+        excluded = queue_exclusions(repo, plan, tested_sha)
     by_job = {}
     for execution in executions(catalogue):
         if execution["workflow"] is workflow:
@@ -2188,10 +2256,17 @@ def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref
         if job_id == "select":
             continue
         chosen = [x for x in execs if not narrow or x["id"] in selected or x["id"] not in known]
+        if excluded:
+            chosen = [x for x in chosen if x["id"] not in excluded]
+            if len(chosen) < len(execs):
+                outputs["narrowed"] = "true"
         outputs[f"run-{job_id}"] = "true" if chosen else "false"
         variants = [x["variant"] for x in (chosen or execs) if x["variant"] is not None]
         if variants:
-            outputs[f"matrix-{job_id}"] = canonical({"include": [v["matrix"] for v in variants]})
+            matrix = [v["matrix"] for v in variants]
+            if workflow_path == ".github/workflows/component-leaves.yml" and job_id == "component-quality" and well_formed:
+                matrix = carry_leaf_checks(matrix, {row["id"] for row in plan["selected"]})
+            outputs[f"matrix-{job_id}"] = canonical({"include": matrix})
     return outputs
 
 

@@ -9,7 +9,9 @@ import run_nvme as gate
 
 
 def serial(case: str) -> list[str]:
-    return ["BdsDxe: starting", *gate.BOOT, *gate.expected_lines(case), *gate.END]
+    boot = [gate.INTEL if line == gate.NO_INTEL and case.startswith("intel-") else line for line in gate.BOOT]
+    ready = [gate.READY] * gate.keyboard(case)
+    return ["BdsDxe: starting", *boot, *gate.expected_lines(case), *ready, *gate.END]
 
 
 class Nvme(unittest.TestCase):
@@ -25,20 +27,39 @@ class Nvme(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         gate.check_serial(case, "\n".join(bad), 33, False)
 
+    def test_no_product_can_be_built_with_the_exception_of_the_trial(self):
+        # Only this image counts the emulated USB controller as one of Intel.
+        source = (gate.ROOT / "kernel/src/main.rs").read_text(encoding="utf-8")
+        rule = source[:source.index('compile_error!("native-nvme-probe exclusively')].rsplit("#[cfg(", 1)[1]
+        self.assertIn('all(\n    feature = "native-nvme-probe",\n    any(', rule)
+        for product in ("milestone-m3", "framebuffer", "native-window-session", "native-window-session-net",
+                        "native-window-session-installer"):
+            self.assertIn(f'feature = "{product}",', rule)
+        usb = (gate.ROOT / "kernel/src/m2/xhci.rs").read_text(encoding="utf-8")
+        for at in ("struct Emulated;", "impl PciConfigAccess for Emulated", "let pci = &mut Emulated;"):
+            self.assertRegex(usb, r'#\[cfg\(feature = "native-nvme-probe"\)\]\n\s*' + at)
+
     def test_an_accepted_wrong_disk_fails(self):
         accepted = "\n".join(serial("port-512"))
-        for case in (*gate.REFUSED, "flush-error"):
+        for case in (*gate.REFUSED, "flush-error", "two-disks"):
             with self.assertRaises(ValueError):
                 gate.check_serial(case, accepted, 33, False)
 
     def test_the_image_changes_only_where_the_kernel_writes(self):
-        before = gate.image("bus-512")
-        after = gate.expected_image("bus-512", before)
-        first, end = gate.FIRST * 512, (gate.FIRST + 17) * 512
-        self.assertEqual((before[:first], before[end:]), (after[:first], after[end:]))
-        written = [after[at:at + 512] for at in range(first, end, 512)]
-        rounds = [1, 1, 1, 2, 1, 1, 3, 3, 3, 3, 1, 1, 1, 1, 1, 1, 4]
-        self.assertEqual(written, [gate.pattern(gate.FIRST + at, round_) for at, round_ in enumerate(rounds)])
+        for case, sector in (("bus-512", 512), ("bus-4096", 4096)):
+            with self.subTest(case=case):
+                before = gate.image(case)
+                after = gate.expected_image(case, before)
+                first, end = gate.FIRST * 512, (gate.FIRST + 17) * 512
+                token = gate.TOKEN
+                self.assertEqual(token % sector, 0)
+                self.assertEqual(before[token:token + 16], b"BARYON-INSTALL-1")
+                self.assertEqual(after[token:token + 512], bytes(512))
+                for region in (slice(first), slice(end, token), slice(token + 512, None)):
+                    self.assertEqual(before[region], after[region])
+                written = [after[at:at + 512] for at in range(first, end, 512)]
+                rounds = [1, 1, 1, 2, 1, 1, 3, 3, 3, 3, 1, 1, 1, 1, 1, 1, 4]
+                self.assertEqual(written, [gate.pattern(gate.FIRST + at, round_) for at, round_ in enumerate(rounds)])
         for case in gate.REFUSED:
             before = gate.image(case)
             self.assertIs(gate.expected_image(case, before), before)
@@ -56,13 +77,160 @@ class Nvme(unittest.TestCase):
                           if damaged[at] != good[at]], [552, len(good) - 512 + 40])
         self.assertNotIn(b"EFI PART", gate.image("no-table"))
 
+    def test_only_the_controller_name_changes_on_an_identical_disk(self):
+        self.assertEqual(gate.image("other-controller"), gate.image("port-512"))
+        original, changed = (gate.qemu_arguments(case, "qemu", "build/run/x", "pc-q35-8.2")
+                             for case in ("port-512", "other-controller"))
+        self.assertNotEqual(original, changed)
+        self.assertEqual([arg.replace("synthetic2", "synthetic") for arg in changed], original)
+
     def test_the_disk_is_an_image_of_the_run(self):
         for case in gate.CASES:
             args = gate.qemu_arguments(case, "qemu", "build/run/x", "pc-q35-8.2")
             files = [arg for arg in args if "filename" in arg or "file=" in arg]
             self.assertTrue(all("build/run/x/" in arg for arg in files))
-            self.assertEqual(any(arg.startswith("nvme,") for arg in args), case != "no-device")
-            self.assertEqual(any("root-port" in arg for arg in args), case not in ("bus-512", "bus-4096", "no-device"))
+            count = sum(arg.startswith("nvme,") for arg in args)
+            self.assertEqual(count, {"no-device": 0, "two-disks": 2}.get(case, 1))
+            direct = "-bus-" in f"-{case}" or case == "no-device"
+            self.assertEqual(any("id=above" in arg for arg in args), not direct)
+            self.assertEqual(sum("iommu" in arg for arg in args), case.startswith(("intel-", "amd-")))
+
+    def test_a_disk_that_was_not_stopped_fails(self):
+        for case in gate.IOMMU:
+            for line in ("IOMMU:DISK:CONTAINED", "NVME:OUTSIDE:STOPPED", "NVME:WITHHELD:NO_ANSWER",
+                         "NVME:WITHHELD:STOPPED", "NVME:STOPPED:NO_ACCESS"):
+                lines = serial(case)
+                if line not in lines:
+                    continue
+                lines[lines.index(line)] = "IOMMU:DISK:ABSENT"
+                with self.assertRaises(ValueError):
+                    gate.check_serial(case, "\n".join(lines), 33, False)
+
+
+class KernelCapacity(unittest.TestCase):
+    """HOST_ONLY execution of both production admission predicates, without PCI I/O."""
+
+    def test_actual_kernel_capacity_and_recorded_identity(self):
+        import subprocess
+        import tempfile
+        root = Path(__file__).resolve().parents[2]
+
+        def braced(text, start):
+            end = text.index("{", start) + 1
+            depth = 1
+            while depth:
+                depth += (text[end] == "{") - (text[end] == "}")
+                end += 1
+            return text[start:end]
+
+        port = (root / "kernel/src/m2/nvme.rs").read_text()
+        expected = braced(port, port.index("fn expected("))
+        volume = (root / "kernel/src/m2/m3/volume_nvme.rs").read_text()
+        selected = braced(volume, volume.index("match crate::m2::disk()"))
+        harness = r'''
+use boot_protocol::boot_disk::{Drive,Guid,Identity,Kind,Path};
+use boot_protocol::disk::Range;
+#[derive(Clone,Copy)] enum BootDisk {
+ Captured {drive:Drive,data:Range,last_bus:u8}, Installer {last_bus:u8}, Rejected
+}
+mod m2 {
+ use super::*;
+ thread_local! {pub static DISK: std::cell::Cell<BootDisk> = const {std::cell::Cell::new(BootDisk::Rejected)};}
+ pub fn disk()->BootDisk {DISK.with(|v|v.get())}
+}
+// Hardware access is deliberately absent; the production selector still has to call vm_slot.
+mod nvme {
+ use super::*;
+ pub fn vm_slot(last_bus:u8)->Option<()> {(last_bus!=255).then_some(())}
+ pub fn find(_:u8,_:Drive)->Result<(),()> {Ok(())}
+ pub fn target(_:u8)->Result<(),()> {Ok(())}
+}
+mod serial {pub fn fail(_: &[u8])->! {panic!("fixture refused")}}
+struct Disk {sector_bytes:u32,capacity:u64,write_protected:bool}
+struct Port {drive:Option<Drive>}
+fn drive(capacity:u64)->Drive {
+ Drive {path:Path::new(&[5<<3]).unwrap(),kind:Kind::Nvme{namespace:1},
+ identity:Identity{sector_bytes:512,sectors:capacity,guid:Guid::new([1;16]).unwrap()}}
+}
+fn live(capacity:u64)->Disk {Disk{sector_bytes:512,capacity,write_protected:false}}
+fn captured(drive:Drive,count:u64,bus:u8)->bool {
+ m2::DISK.with(|v|v.set(BootDisk::Captured{drive,data:Range{first:100,count},last_bus:bus}));
+ std::panic::catch_unwind(selected).is_ok()
+}
+// A synthetic valid GPT header for the actual boot-protocol Identity::matches_disk.
+fn header(capacity:u64,guid:[u8;16])->[u8;512] {
+ let mut b=[0u8;512]; b[..8].copy_from_slice(b"EFI PART");
+ for (at,value) in [(8,0x10000u32),(12,92),(80,128),(84,128)] {b[at..at+4].copy_from_slice(&value.to_le_bytes());}
+ for (at,value) in [(24,1),(32,capacity-1),(40,34),(48,capacity-34),(72,2)] {b[at..at+8].copy_from_slice(&value.to_le_bytes());}
+ b[56..72].copy_from_slice(&guid);
+ let mut crc=!0u32;
+ for byte in &b[..92] {crc^=u32::from(*byte); for _ in 0..8 {crc=(crc>>1)^if crc&1!=0 {0xedb88320}else{0};}}
+ b[16..20].copy_from_slice(&(!crc).to_le_bytes()); b
+}
+#[test] fn unselected_accepts_only_the_three_approved_sizes() {
+ let mut p=Port{drive:None};
+ for cap in [131_072,524_288,67_108_864] {assert!(p.expected(&live(cap),1,&[]),"{cap}");}
+}
+#[test] fn unselected_rejects_adjacent_and_other_capacities() {
+ let mut p=Port{drive:None};
+ for cap in [0,131_071,131_073,524_287,524_289,67_108_863,67_108_865,u64::MAX] {
+ assert!(!p.expected(&live(cap),1,&[]),"{cap}");}
+}
+#[test] fn unselected_keeps_namespace_sector_and_write_protection_checks() {
+ let mut p=Port{drive:None};
+ for cap in [131_072,524_288,67_108_864] {
+  for ns in [0,2,u32::MAX] {assert!(!p.expected(&live(cap),ns,&[]));}
+  for size in [0,1024,4096] {let mut d=live(cap);d.sector_bytes=size;assert!(!p.expected(&d,1,&[]));}
+  let mut d=live(cap);d.write_protected=true;assert!(!p.expected(&d,1,&[]));
+ }
+}
+#[test] fn captured_accepts_256m_and_32g_but_not_64m_or_neighbors() {
+ for cap in [524_288,67_108_864] {assert!(captured(drive(cap),1,0),"{cap}");}
+ for cap in [0,131_072,524_287,524_289,67_108_863,67_108_865,u64::MAX] {
+  assert!(!captured(drive(cap),1,0),"{cap}");
+ }
+}
+#[test] fn captured_keeps_kind_sector_nonempty_data_and_route_checks() {
+ for cap in [524_288,67_108_864] {
+  let mut d=drive(cap);d.kind=Kind::Nvme{namespace:2};assert!(!captured(d,1,0));
+  d.kind=Kind::Virtio;assert!(!captured(d,1,0));
+  d=drive(cap);d.identity.sector_bytes=4096;assert!(!captured(d,1,0));
+  assert!(!captured(drive(cap),0,0));assert!(!captured(drive(cap),1,255));
+ }
+}
+#[test] fn recorded_drive_still_checks_actual_gpt_identity_and_geometry() {
+ for cap in [524_288,67_108_864] {
+  let mut p=Port{drive:Some(drive(cap))};let good=header(cap,[1;16]);
+  assert!(p.expected(&live(cap),1,&good));
+  assert!(!p.expected(&live(cap),2,&good));
+  assert!(!p.expected(&live(cap+1),1,&header(cap+1,[1;16])));
+  assert!(!p.expected(&live(cap),1,&header(cap,[2;16])));
+  let mut broken=good;broken[16]^=1;assert!(!p.expected(&live(cap),1,&broken));
+  assert!(!p.expected(&live(cap),1,&good[..511]));
+  let mut d=live(cap);d.sector_bytes=4096;assert!(!p.expected(&d,1,&good));
+ }
+}
+#[test] fn installer_selection_remains_without_a_recorded_drive() {
+ m2::DISK.with(|v|v.set(BootDisk::Installer{last_bus:0}));assert!(selected().is_none());
+}
+''' + "impl Port {" + expected + "}\nfn selected()->Option<Drive> { let (_found, drive) = " + selected + "; drive }\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            tool = ["rustup", "run", "1.101.0", "rustc", "--edition=2021"]
+            commands = [
+                [*tool, "--crate-name", "boot_protocol", "--crate-type=rlib",
+                 str(root / "crates/boot-protocol/src/lib.rs"), "-o", str(folder / "libboot_protocol.rlib")],
+                [*tool, "--test", "--cfg", 'feature="native-window-session-net"',
+                 "--extern", "boot_protocol=" + str(folder / "libboot_protocol.rlib"),
+                 str(folder / "test.rs"), "-o", str(folder / "test")],
+                [str(folder / "test")],
+            ]
+            (folder / "test.rs").write_text(harness)
+            for command in commands:
+                run = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                if run.stdout:
+                    print(run.stdout, end="")
 
 
 if __name__ == "__main__":

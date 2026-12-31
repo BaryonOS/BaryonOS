@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "4ae6d8d7da80a491d054f7e0cf8beb52ef219b2f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/nvme-start-with-iommu",
+  "task": "NVMe start beside USB behind one IOMMU (issue 1823)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. USB stays off with reason U10 when the IOMMU would stop the NVMe disk of the system. Before, the start ended with NVME_START. QEMU evidence only. No criterion gained formal acceptance."
+}

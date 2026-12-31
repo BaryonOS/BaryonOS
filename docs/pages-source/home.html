@@ -1,101 +1,51 @@
-<div class="sky">
-  <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-    <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-    <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-  </svg>
-  <section class="hero wrap" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <p class="eyebrow">Independent OS research</p>
-      <h1 id="hero-title">Baryon <span>OS</span></h1>
-      <p class="lead">An independent operating system with its own Rust kernel and a familiar desktop, designed to give you control over how apps use your files.</p>
-      <div class="actions">
-        <a class="button button-primary" href="/docs/">Explore the docs <span aria-hidden="true">→</span></a>
-        <a class="button button-secondary" href="/status/">Project status</a>
-      </div>
-      <p class="release-note">In development. No supported release yet. <a href="/docs/try/">The development build</a></p>
-    </div>
-
-    <figure class="preview" id="preview">
-      <div class="note">
-        <div class="note-art">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>
-          Notes
-        </div>
-        <div class="note-body">
-          <div class="locations">
-            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></svg>This device · Today</span>
-            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h1M7 16.5h1"/></svg>Home server · Tuesday</span>
-          </div>
-          <h2>Dinner on Saturday</h2>
-          <fieldset class="versions">
-            <legend class="visually-hidden">Read a version of the invitation</legend>
-            <input type="radio" name="version" id="v1" aria-describedby="draft1" value="1" class="visually-hidden">
-            <input type="radio" name="version" id="v2" aria-describedby="draft2" value="2" class="visually-hidden">
-            <input type="radio" name="version" id="v3" aria-describedby="draft3" value="3" class="visually-hidden" checked>
-            <div class="passage" aria-live="polite">
-              <p id="draft1">Dinner at seven. The address is 12 Mill Lane.<br><em>The first text. The question about dessert was not there yet.</em></p>
-              <p id="draft2">Dinner at seven. The address is 12 Mill Lane. Could you bring dessert?<br><em>This version has the address. The home server still has this version too.</em></p>
-              <p id="draft3">Dinner at seven. Could you bring dessert?<br><em>You shortened the text, and the address is gone. Choose “Tuesday” to find it again.</em></p>
-            </div>
-            <div class="timeline">
-              <label for="v1"><span>Monday</span></label>
-              <label for="v2"><span>Tuesday</span></label>
-              <label for="v3"><span>Today</span></label>
-            </div>
-          </fieldset>
-        </div>
-      </div>
-      <figcaption>Regret a change? In this example, the earlier version is still there. <span aria-hidden="true">·</span> Design illustration with made-up text</figcaption>
-    </figure>
-  </section>
-</div>
-
-<section id="approach" class="section wrap" aria-labelledby="explore-title">
-  <h2 id="explore-title">Explore Baryon OS</h2>
-  <div class="approach-grid">
-    <a class="feature" href="/docs/architecture/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="6" width="20" height="20" rx="4"/><rect x="11" y="11" width="10" height="10" rx="2"/><path d="M11 3v3m5-3v3m5-3v3M3 11h3m-3 5h3m-3 5h3m5 5v3m5-3v3m5-3v3m5-18h3m-3 5h3m-3 5h3"/></svg>
-      <h3>Independent kernel <span aria-hidden="true">→</span></h3>
-      <p>Follow the boot process from UEFI to the Rust kernel and the services that run above it.</p>
-    </a>
-    <a class="feature" href="/docs/design/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="19" rx="4"/><path d="M3 11h26M12 11v13M10 28h12M16 24v4M7 8h1"/></svg>
-      <h3>Orbital desktop <span aria-hidden="true">→</span></h3>
-      <p>See how a document is meant to keep its history as you move between apps and devices.</p>
-    </a>
-    <a class="feature" href="/docs/privacy/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 8v7c0 7-6 12-12 15C10 27 4 22 4 15V8Z"/><circle cx="16" cy="14" r="3"/><path d="M16 17v4"/></svg>
-      <h3>Privacy and access <span aria-hidden="true">→</span></h3>
-      <p>Learn how opening a file, saving a copy to a home server and using the internet differ.</p>
-    </a>
-  </div>
-</section>
-
-<section id="status" class="section section-divider">
-  <div class="wrap status-layout">
-    <div class="section-heading">
-      <h2>Where development stands</h2>
-      <p>The roadmap counts only features that have passed their acceptance checks. Testing takes place in isolated virtual machines. Do not use the software for daily work or sensitive data.</p>
-      <a class="inline-link" href="/docs/mission/">Mission and vision <span aria-hidden="true">→</span></a>
-    </div>
-    <a class="roadmap-progress" href="/status/">
-      <span class="roadmap-heading">
-        <strong>Development progress</strong>
-        <span>View current status <span aria-hidden="true">→</span></span>
-      </span>
-      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Weighted acceptance points on the Baryon OS roadmap" width="960" height="256" referrerpolicy="no-referrer">
-    </a>
-  </div>
-</section>
-
-<section id="contribute" class="section section-divider final-section">
-  <div class="wrap contribute-layout">
-    <div>
-      <h2>Help shape Baryon OS</h2>
-      <p>Point out confusing documentation, share an accessibility observation or report a reproducible defect. Code from outside the project is not accepted until contributor terms are published.</p>
-    </div>
-    <div class="contribute-links">
-      <a href="/contribute/">Ways to contribute <span aria-hidden="true">→</span></a>
-    </div>
-  </div>
-</section>
+<article class="home-story" aria-labelledby="h1">
+<header class="home-origin wrap">
+<div>
+<p class="home-kicker">In development</p>
+<h1 id="h1">Baryon OS</h1>
+<p class="home-lead">Baryon OS is a new European operating system for the PC. It has its own kernel, written in Rust, its own desktop and its own apps. It is designed so that an app gets only the documents you choose.</p>
+<p class="home-availability">It runs in virtual machines. There is no version for everyday use on your PC yet.</p>
+<div class="row"><a class="btn" href="#state">What works today [[i-fwd]]</a><a href="/docs/functions/">The apps [[i-fwd]]</a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Enlarge image</a>
+<span class="description">The desktop with the taskbar.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="#facts">At a glance [[i-fwd]]</a><a href="#far">The desktop [[i-fwd]]</a><a href="#keep">Storage and recovery [[i-fwd]]</a><a href="/docs/hardware/">Which computers [[i-fwd]]</a></div>
+<section id="facts" class="chapter-band"><div class="wrap"><h2>Baryon OS at a glance</h2>
+<dl class="home-facts"><div><dt>What it is</dt><dd>A complete operating system: kernel, drivers, system services, desktop and apps. It is not a Linux distribution.</dd></div><div><dt>Computers</dt><dd>PCs with a 64-bit Intel or AMD processor and UEFI. Installing it also needs a TPM 2.0 security chip.</dd></div><div><dt>Apps in the test build</dt><dd>Files, Calculator, Spreadsheets, Photos and Diagnostics.</dd></div><div><dt>Languages</dt><dd>24, all available offline. Translated and checked by AI.</dd></div><div><dt>Stage</dt><dd>49 of 100 points on the public roadmap on 30 December 2026. There is no release date.</dd></div><div><dt>Source code</dt><dd>Open for anyone to read. Building or running it requires a written licence.</dd></div></dl></div></section>
+<section id="state" class="chapter-band"><div class="wrap"><h2>What works and what is missing</h2>
+<div class="home-state">
+<div class="is"><h3>Works in a virtual machine</h3><ul><li>Install from a USB medium onto an empty disk</li><li>Create an account and sign in again after a shutdown</li><li>Write, search and restore text documents</li><li>Calculate, and edit one table (CSV)</li><li>Arrange windows with the mouse or keyboard</li><li>Start from a recovery copy if the system image is damaged</li></ul></div>
+<div class="may"><h3>Designed, not built yet</h3><ul><li>The new desktop design</li><li>An app that asks which document it may use</li><li>Picking up a whole project where you stopped</li><li>Encrypted copies on your own storage at home</li><li>An AI assistant that runs on your own device</li></ul></div>
+<div class="plan"><h3>Not there yet</h3><ul><li>A version for your own PC</li><li>Test results from physical computers</li><li>A browser, mail and a calendar</li><li>Opening photos</li><li>A screen reader</li><li>Installing apps from other makers</li><li>Automatic saving</li></ul></div></div>
+<div class="row"><a href="/status/">The state of each part [[i-fwd]]</a></div></div></section>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Spreadsheets · design</p><h2>See how a total is made up</h2><p>You are checking a budget for an exhibition. Five items add up to €1,729, but the report shows €1,901.90. The difference is the 10% reserve of €172.90.</p><p>The test build opens one table, calculates with formulas, shows which cells a formula uses and saves your changes.</p><a href="/docs/functions/">All apps and their functions [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Enlarge image</a>
+<span class="description">Example budget for five items. €1,729 + €172.90 = €1,901.90.</span></figcaption></figure></div></section>
+<section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Files and privacy</p><h2>One table for Spreadsheets</h2><p>You open your budget in Spreadsheets from Files, change an amount and save it. In the virtual test, the change was still there after a restart.</p><p>The design goes further. When an app needs a document, Baryon OS asks which one you want to share. You can decline or keep the question for later.</p><a href="/docs/apps/">Files and privacy [[i-fwd]]</a></div>
+<!-- document study --></div></section>
+<section id="different" class="chapter-band"><div class="wrap"><h2>What is different in use</h2>
+<dl class="home-facts"><div><dt>Access</dt><dd>In the test build, Files can open all documents. It passes the selected table to Spreadsheets. <a href="/docs/privacy/">How access works [[i-fwd]]</a></dd></div><div><dt>Accounts</dt><dd>Your account is on your own computer. It does not need an account with a supplier.</dd></div><div><dt>Faults</dt><dd>If the network, storage or display service fails, the system starts a new one, a limited number of times, and the desktop stays in use.</dd></div><div><dt>AI</dt><dd>AI is meant to be optional and to run on your own device, without a network connection. It has not been built yet.</dd></div><div><dt>Familiar</dt><dd>The taskbar, menu, windows and keyboard shortcuts work the way you are used to.</dd></div></dl></div></section>
+<section id="keep" class="chapter-band"><div class="wrap"><h2>Storage and recovery</h2>
+<dl class="home-facts"><div><dt>Location</dt><dd>Your files are on the disk of your own computer. You can work without the internet.</dd></div><div><dt>Earlier versions</dt><dd>Files keeps up to two earlier versions of a document. You can compare them and restore one.</dd></div><div><dt>Power cut</dt><dd>Files offers to restore unsaved text from a text document. Usually no more than about ten seconds of typing is lost.</dd></div><div><dt>Damaged system</dt><dd>The computer starts from a separate recovery copy. That does not bring back lost documents or a forgotten password.</dd></div><div><dt>Still missing</dt><dd>Documents are not saved automatically. Encrypted storage across several devices has not been built.</dd></div></dl>
+<div class="row"><a href="/docs/storage/">Storage [[i-fwd]]</a><a href="/docs/recovery/">Recovery [[i-fwd]]</a></div></div></section>
+<section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Future vision · design</p><h2>Pick up a project where you stopped</h2><p>A call interrupts you while you check the reserve. The next morning you want to see the same row beside the paragraph in your report. The design remembers which documents belong to your project. When you return, you choose which ones to open again. Access is checked again for each document. This has not been built yet.</p><a class="go1" href="/docs/future/#travel">The future of the PC [[i-fwd]]</a></div>
+<!-- resume study --></div></section>
+<section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Test build · virtual machine</p><h2>The desktop in the test build</h2><p>Files and Calculator are open next to each other on the Baryon OS desktop. This is a real screenshot of a test build from 24 December 2026. It runs in QEMU, a program that imitates a computer.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Source version for the desktop screenshot</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Screenshot test and limitations</a></p></div>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" loading="lazy">
+<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure></div></section>
+<section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Graphing calculator · design</p><h2>Where the two graphs meet</h2><p>The Calculator design shows each formula next to its graph. At each intersection, both formulas give the same result for the same input. The calculator in the test build has no graphs yet.</p><a href="/docs/functions/#graph">View the graph and table [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Enlarge image</a>
+<span class="description">The graphing calculator shows two formulas alongside their graphs. The dot marks the point you’re looking at.</span></figcaption></figure></div></section>
+<section class="wrap next-read"><h2>Read on</h2><div><a href="/docs/fit/">Who it is for [[i-fwd]]</a><p>What you can use it for now, and who should wait.</p></div><div><a href="/docs/try/">Running a test build [[i-fwd]]</a><p>What you need: a licence, a virtual machine and the development tools.</p></div><div><a href="/docs/organisations/">For organisations [[i-fwd]]</a><p>The proposal for a trial and a move in steps.</p></div><div><a href="/docs/architecture/">How it is built [[i-fwd]]</a><p>The kernel, the services and the access check.</p></div><div><a href="/autoference/">Autoference [[i-fwd]]</a><p>Finds suitable settings for an AI model on your own computer.</p></div><div><a href="/docs/independence/">Why a European operating system [[i-fwd]]</a><p>What independence means here, layer by layer.</p></div></section>
+<p class="home-promise wrap">Stay in touch, free from distractions.</p>
+</article>

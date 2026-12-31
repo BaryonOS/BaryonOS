@@ -86,6 +86,13 @@ def physical_inventory(**changes) -> dict:
     return inventory
 
 
+def storage_inventory(subclass: str, prog_if: str) -> dict:
+    inventory = physical_inventory()
+    inventory["pci"].append(dict(address="0000:01:00.0", vendor="8086", device="1234", **{"class": "01"},
+                                 subclass=subclass, prog_if=prog_if, revision="01"))
+    return inventory
+
+
 def pci_lines(inventory: dict) -> list[str]:
     """The HWINV:PCI lines and count a native inventory run emits for this inventory."""
     pci = inventory.get("pci") or []
@@ -693,6 +700,15 @@ class RepositoryStateTests(unittest.TestCase):
                 trailing = [line + " x" if line == "BOOT:EBS_OK" else line for line in lines]
                 self.assertRegex(hw_evidence.outcome(protocol, trailing, steps), "'BOOT:EBS_OK' missing")
 
+    def test_inventory_rejects_absent_pci_function(self):
+        inventory = storage_inventory("08", "02")
+        inventory["pci"][-1]["vendor"] = "ffff"
+        for sanitised in (False, True):
+            data = hw_evidence.sanitise_inventory(inventory) if sanitised else inventory
+            with self.subTest(sanitised=sanitised), self.assertRaisesRegex(
+                    hw_evidence.EvidenceError, "absent PCI function"):
+                hw_evidence._inventory(json.dumps(data).encode(), sanitised=sanitised)
+
     def test_inventory_requires_acpi_dmar_observation(self):
         hw_evidence._inventory(json.dumps(physical_inventory()).encode())
         no_acpi = physical_inventory()
@@ -1198,6 +1214,23 @@ class SanitiseTests(unittest.TestCase):
         self.assertEqual(hw_evidence.sanitise_lines(self.spec, lines),
                          ["BOOT:EBS_OK", "KERNEL_PANIC", "ACPI:DISCOVERY:MCFG_DMAR", "HWINV:BEGIN"])
 
+    def test_install_target_needs_the_controller_at_the_reported_address(self):
+        self.fixture.ready("R03-INSTALL")
+        lines = self.fixture.serial_lines("R03-INSTALL")
+        target = lines.index(WILDCARD_LINES["INSTALL:TARGET:*"])
+        raw_sanitise(self.root, "R03-INSTALL", physical_inventory(), lines)
+        for transport, subclass, interface in (("NVME", "08", "02"), ("AHCI", "06", "01")):
+            with self.subTest(transport=transport):
+                inventory = storage_inventory(subclass, interface)
+                lines[target] = f"INSTALL:TARGET:{transport}:0000:01:00.0"
+                raw_sanitise(self.root, "R03-INSTALL", inventory, lines)
+                with self.assertRaisesRegex(hw_evidence.EvidenceError, "PCI controller"):
+                    raw_sanitise(self.root, "R03-INSTALL", storage_inventory(subclass, "00"), lines)
+                # The reported address exists, but the matching controller is elsewhere.
+                lines[target] = f"INSTALL:TARGET:{transport}:0000:00:14.0"
+                with self.assertRaisesRegex(hw_evidence.EvidenceError, "PCI controller"):
+                    raw_sanitise(self.root, "R03-INSTALL", inventory, lines)
+
     def test_wildcard_tails_outside_the_grammar_are_refused_without_echo(self):
         r03 = self.fixture.get("R03-INSTALL")
         serial_like = "S4EW" + "NX0R" + "123456"
@@ -1628,8 +1661,29 @@ class ProtocolEvidenceTests(unittest.TestCase):
         contained = hw_evidence.validate_record(self.signed(dma_posture="VT-d contained"), self.root)
         self.assertEqual(contained["dma_posture"], "VT-d contained")
 
+    def test_sanitised_install_target_requires_its_pci_class_without_addresses(self):
+        self.use("R03-INSTALL", prerequisites=False)
+        lines = self.fixture.serial_lines()
+        target = lines.index(WILDCARD_LINES["INSTALL:TARGET:*"])
+        for device, subclass, interface in (("nvme", "08", "02"), ("ahci", "06", "01")):
+            with self.subTest(device=device):
+                inventory = storage_inventory(subclass, interface)
+                self.fixture.prerequisites(self.key, inventory=inventory)
+                lines[target] = f"INSTALL:TARGET:{device.upper()}:0000:01:00.0"
+                name = self.signed(lines=lines, devices=[device], inventory=inventory)
+                self.assertTrue(hw_evidence.validate_record(name, self.root)["passed"])
+                inventory["pci"][-1]["class"] = "02"
+                self.fixture.prerequisites(self.key, inventory=inventory)
+                self.rejects(self.signed(lines=lines, devices=[device], inventory=inventory), "PCI controller")
+
     def test_listed_device_requires_its_transport_marker(self):
-        self.use("R03-INSTALL")
+        self.use("R03-INSTALL", prerequisites=False)
+        inventory = storage_inventory("08", "02")
+        self.fixture.prerequisites(self.key, inventory=inventory)
+
+        def signed(**changes):
+            return self.signed(inventory=inventory, **changes)
+
         lines = self.fixture.serial_lines()
         target = lines.index(WILDCARD_LINES["INSTALL:TARGET:*"])
 
@@ -1639,21 +1693,21 @@ class ProtocolEvidenceTests(unittest.TestCase):
 
         def fail_step(record):
             record["steps"][3]["result"] = "fail"
-        self.rejects(self.signed(lines=usb), "device nvme listed without its transport marker")
-        self.rejects(self.signed(lines=with_target("INSTALL:TARGET:NVME:0000:01:00.0")),
+        self.rejects(signed(lines=usb), "device nvme listed without its transport marker")
+        self.rejects(signed(lines=with_target("INSTALL:TARGET:NVME:0000:01:00.0")),
                      "device ahci listed without its transport marker")
         accepted = hw_evidence.validate_record(
-            self.signed(lines=with_target("INSTALL:TARGET:NVME:0000:01:00.0"), devices=["nvme"]), self.root)
+            signed(lines=with_target("INSTALL:TARGET:NVME:0000:01:00.0"), devices=["nvme"]), self.root)
         self.assertEqual((accepted["devices"], accepted["passed"]), (["nvme"], True))
-        self.assertEqual(hw_evidence.validate_record(self.signed(lines=usb, devices=[]), self.root)["devices"], [])
-        self.rejects(self.signed(lines=usb, devices=["nvme"], passed=False, mutate=fail_step),
+        self.assertEqual(hw_evidence.validate_record(signed(lines=usb, devices=[]), self.root)["devices"], [])
+        self.rejects(signed(lines=usb, devices=["nvme"], passed=False, mutate=fail_step),
                      "device nvme listed without its transport marker")
         # A later target marker (for example during recovery) cannot rebind the verified USB install to NVMe.
         later = usb + ["INSTALL:TARGET:NVME:0000:01:00.0"]
-        self.rejects(self.signed(lines=later, devices=["nvme"]), "repeats INSTALL:TARGET")
+        self.rejects(signed(lines=later, devices=["nvme"]), "repeats INSTALL:TARGET")
         recovery = usb[:usb.index("RECOVERY:BOOT:PASS")] + ["INSTALL:TARGET:NVME:0000:01:00.0", "RECOVERY:BOOT:PASS"]
-        self.rejects(self.signed(lines=recovery, devices=["nvme"]), "repeats INSTALL:TARGET")
-        self.rejects(self.signed(lines=recovery, devices=[]), "repeats INSTALL:TARGET")
+        self.rejects(signed(lines=recovery, devices=["nvme"]), "repeats INSTALL:TARGET")
+        self.rejects(signed(lines=recovery, devices=[]), "repeats INSTALL:TARGET")
 
 
 if __name__ == "__main__":

@@ -32,7 +32,9 @@ every ELF the manifest records (loader, kernel and each embedded user ELF, as
 tools/image_sbom.py enumerates them). Each ELF is bound by its SHA-256 to the identical
 cargo output under the target directory; the cargo dep-info file beside that output lists
 every repository file compiled into it, across the whole local crate closure. A manifest
-ELF without such a dep-info file fails closed. An input is a legacy release input when it is
+ELF without such a dep-info file fails closed. Each listed user ELF must also occur
+verbatim in the kernel output. This checks inclusion, not execution or completeness
+of the manifest. An input is a legacy release input when it is
 
   a record               ui/prototype/** or ui/design/concepts/** (the ADR: records are
                          never compiled or distributed)
@@ -271,15 +273,18 @@ def dep_inputs(depinfo: Path, root: Path = ROOT) -> set[str]:
     return inputs
 
 
-def dep_infos(target: Path) -> dict[str, list[Path]]:
-    """SHA-256 of each top-level cargo output under target -> the dep-info files beside it."""
-    index: dict[str, list[Path]] = {}
+def dep_infos(target: Path, wanted: set[str]) -> dict[str, tuple[bytes, list[Path]]]:
+    """Retain the exact bytes hashed for each manifest entry and all matching dep-info paths."""
+    index: dict[str, tuple[bytes, list[Path]]] = {}
     for depinfo in sorted(target.rglob("*.d")):
         if depinfo.parent.name != "release":
             continue  # per-crate rustc dep-info under deps/ and build/
         for output in (depinfo.with_suffix(""), depinfo.with_suffix(".efi")):
             if output.is_file():
-                index.setdefault(hashlib.sha256(output.read_bytes()).hexdigest(), []).append(depinfo)
+                data = output.read_bytes()
+                sha = hashlib.sha256(data).hexdigest()
+                if sha in wanted:
+                    index.setdefault(sha, (data, []))[1].append(depinfo)
     return index
 
 
@@ -291,19 +296,25 @@ def release_scan(manifest_path: Path, target: Path, root: Path = ROOT) -> dict[s
         raise ValueError("manifest is not schema_version 1")
     if manifest.get("kernel_feature") not in RELEASE_PROFILES:
         raise ValueError(f"profile {manifest.get('kernel_feature')!r} is not a product image {RELEASE_PROFILES}")
-    elves = [(role, image_sbom.digest(manifest.get(role), role)) for role in ("loader", "kernel")]
-    elves += [(name, sha) for name, sha, _ in image_sbom.embedded(manifest, root)]
-    index = dep_infos(target)
+    boot = {role: image_sbom.digest(manifest.get(role), role) for role in ("loader", "kernel")}
+    users = [(name, sha) for name, sha, _ in image_sbom.embedded(manifest, root)]
+    elves = [*boot.items(), *users]
+    index = dep_infos(target, {sha for _, sha in elves})
     found: dict[str, dict[str, int]] = {}
     for name, sha in elves:
         if sha not in index:
             raise ValueError(f"{name}: no cargo dep-info beside an output with the manifest's SHA-256"
                              " under the target directory, so its build inputs cannot be checked")
-        inputs = set().union(*(dep_inputs(depinfo, root) for depinfo in index[sha]))
+        inputs = set().union(*(dep_inputs(depinfo, root) for depinfo in index[sha][1]))
         if not inputs:  # e.g. a build from another checkout: an empty set would hide every input
             raise ValueError(f"{name}: its dep-info lists no file of this checkout, so its build inputs cannot be checked")
         for path in sorted(p for p in inputs if p.startswith(LEGACY_INPUTS)):
             found.setdefault(name, {})[path] = 1
+    kernel = index[boot["kernel"]][0]
+    for name, sha in users:
+        data = index[sha][0]
+        if not data or len(data) >= len(kernel) or data not in kernel:
+            raise ValueError(f"{name}: manifest output is not embedded in the kernel")
     return found
 
 

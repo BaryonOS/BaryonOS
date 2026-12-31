@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "569b333a70a3ce3ab523fe030c4042f20b32c3d0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-arm-blk-exec",
+  "task": "Execute the virtio block driver in an isolated AArch64 QEMU guest",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The opt-in guest executes read, write, flush, readback, reset and rediscovery on a synthetic disk, plus absence and invalid pool checks. No independent OS boot, IOMMU enforcement or physical acceptance."
+}

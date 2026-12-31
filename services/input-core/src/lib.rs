@@ -15,6 +15,10 @@ use ui_core::{
 };
 use wire::{Change, Operation, Request};
 
+const PS2_KEY: u8 = 1;
+const USB_KEY: u8 = 2;
+const PS2_SUPPRESSED: u8 = 4;
+
 pub const MAX_CLIENTS: usize = 8;
 pub const QUEUE_CAPACITY: usize = 16;
 
@@ -111,6 +115,8 @@ struct Client {
     last_request: u64,
     offered: Option<u64>,
     cancel: Option<Cancellation>,
+    /// The client waits for a message instead of asking for input.
+    sleeps: bool,
 }
 
 /// Route is resolved from bootstrap identity and kernel metadata, never from a
@@ -136,6 +142,9 @@ pub struct Service {
     keyboard: Set1Keyboard,
     mouse: Ps2Mouse,
     usb_keyboard: hid::Keyboard,
+    // Source bits for each PhysicalKey (repr u8). Ownership outlives decoder resets.
+    key_sources: [u8; 256],
+    locks: ui_core::KeyboardModifiers,
     usb_buttons: u8,
     ps2_buttons: u8,
     /// Held PS/2 buttons that no longer count, until that mouse reports them up.
@@ -150,6 +159,8 @@ pub struct Service {
     last_control: u64,
     last_lifecycle: u64,
     online: bool,
+    /// Changes of USB devices count, also while the PS/2 controller is being reset.
+    changes: bool,
     source_alive: bool,
     compositor_alive: bool,
     halted: bool,
@@ -194,6 +205,7 @@ impl Service {
                 last_request: 0,
                 offered: None,
                 cancel: None,
+                sleeps: false,
             });
         }
         Ok(Self {
@@ -202,6 +214,8 @@ impl Service {
             keyboard: Set1Keyboard::new(),
             mouse: Ps2Mouse::new(),
             usb_keyboard: hid::Keyboard::new(),
+            key_sources: [0; 256],
+            locks: ui_core::KeyboardModifiers::default(),
             usb_buttons: 0,
             ps2_buttons: 0,
             ps2_ignored: 0,
@@ -215,6 +229,7 @@ impl Service {
             last_control: 0,
             last_lifecycle: 0,
             online: false,
+            changes: false,
             source_alive: true,
             compositor_alive: true,
             halted: false,
@@ -240,7 +255,7 @@ impl Service {
     /// It must close its endpoints and tell consumers to cancel input.
     pub fn shutdown(&mut self) {
         self.halted = true;
-        self.online = false;
+        (self.online, self.changes) = (false, false);
         self.clear_queue();
         let _ = self.router.set_focus(None);
     }
@@ -408,13 +423,20 @@ impl Service {
             return Err(Error::CounterExhausted);
         }
         if reset_decoder {
+            // The break may be lost. Ignore PS/2 repeats until a real break,
+            // without making the USB keyboard wait for a disconnected device.
+            for held in &mut self.key_sources {
+                if *held & PS2_KEY != 0 {
+                    *held = (*held & !PS2_KEY) | PS2_SUPPRESSED;
+                }
+            }
             self.keyboard.reset();
             self.mouse.reset();
         }
         Ok(())
     }
     fn source_fault(&mut self, error: Error) -> Result<(), Error> {
-        self.online = false;
+        (self.online, self.changes) = (false, false);
         self.reset_input(CancelReason::SourceLost, true)?;
         Err(error)
     }
@@ -431,19 +453,25 @@ impl Service {
         }
         if request.operation == Operation::Sync {
             self.last_source = request.id;
-            self.reset_input(CancelReason::Resync, true)?;
-            self.online = true;
+            let ps2 = request.arg0 == wire::PS2_PROFILE;
+            // Nothing came from PS/2 since the last reset, and a key of a USB keyboard can
+            // be down now: the end of the PS/2 reset must not cancel it.
+            if !(ps2 && self.changes && !self.online) {
+                self.reset_input(CancelReason::Resync, true)?;
+            }
+            (self.online, self.changes) = (ps2, true);
             return Ok(());
         }
         let contiguous = self.last_source.checked_add(1) == Some(request.id);
         self.last_source = request.id;
-        if !self.online {
+        let change = request.operation == Operation::Change;
+        if !(self.online || change && self.changes) {
             return Err(Error::NotSynchronized);
         }
         if !contiguous {
             return self.source_fault(Error::StreamLost);
         }
-        if request.operation == Operation::Change {
+        if change {
             let change = Change::decode(request.arg0).ok_or(Error::Malformed)?;
             return self.change(change);
         }
@@ -453,7 +481,7 @@ impl Service {
         }
         if status & 0x20 == 0 {
             match self.keyboard.feed(byte) {
-                Ok(Some(input)) => self.route_key(input)?,
+                Ok(Some(input)) => self.route_key(PS2_KEY, input)?,
                 Ok(None) => {}
                 Err(_) => return self.source_fault(Error::DecodeFault),
             }
@@ -471,7 +499,44 @@ impl Service {
         Ok(())
     }
 
-    fn route_key(&mut self, input: KeyboardEvent) -> Result<(), Error> {
+    fn route_key(&mut self, source: u8, mut input: KeyboardEvent) -> Result<(), Error> {
+        use ui_core::{KeyAction, PhysicalKey};
+        let held = &mut self.key_sources[input.key as usize];
+        if *held & PS2_SUPPRESSED != 0 {
+            if source == PS2_KEY {
+                if input.action != KeyAction::Release {
+                    return Ok(());
+                }
+                *held &= !PS2_SUPPRESSED;
+            } else if *held == PS2_SUPPRESSED && input.action == KeyAction::Press {
+                // Retire only the cancelled router token. No release goes to a client.
+                self.router.route_key(KeyboardEvent {
+                    action: KeyAction::Release,
+                    ..input
+                });
+            }
+        }
+        // Toggle only on the first logical press, after stale repeats are suppressed.
+        if input.action == KeyAction::Press && *held & (PS2_KEY | USB_KEY) == 0 {
+            match input.key {
+                PhysicalKey::CapsLock => self.locks.caps_lock ^= true,
+                PhysicalKey::NumLock => self.locks.num_lock ^= true,
+                PhysicalKey::ScrollLock => self.locks.scroll_lock ^= true,
+                _ => {}
+            }
+        }
+        // The router supplies held modifiers for the current focus.
+        input.modifiers = self.locks;
+        match input.action {
+            KeyAction::Press | KeyAction::Repeat => *held |= source,
+            KeyAction::Release => {
+                *held &= !source;
+                if *held & (PS2_KEY | USB_KEY) != 0 {
+                    return Ok(());
+                }
+            }
+            KeyAction::Pulse => {}
+        }
         if let Some(routed) = self.router.route_key(input) {
             self.enqueue(routed.token(), Event::Key(routed.into_event()))?;
         }
@@ -508,15 +573,18 @@ impl Service {
         };
         match change {
             Change::Key(usage, down) => match self.usb_keyboard.change(usage, down) {
-                Some(input) => self.route_key(input),
+                Some(input) => self.route_key(USB_KEY, input),
                 None => Ok(()),
             },
             Change::Button(button, down) => {
                 let bit = 1 << button;
-                self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
                 // Otherwise a PS/2 mouse that fails while it holds a button blocks this one.
-                self.ps2_ignored |= self.ps2_buttons & bit;
-                self.ps2_buttons &= !bit;
+                if self.ps2_buttons & bit != 0 {
+                    self.ps2_ignored |= bit;
+                    self.ps2_buttons &= !bit;
+                    self.route_mouse(mouse(0, 0))?;
+                }
+                self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
                 self.route_mouse(mouse(0, 0))
             }
             Change::Move(dx, dy) => self.route_mouse(mouse(dx, dy)),
@@ -526,7 +594,7 @@ impl Service {
                 self.reset_input(CancelReason::SourceLost, false)?;
                 for usage in 0..=u8::MAX {
                     if let Some(input) = self.usb_keyboard.change(usage, false) {
-                        self.route_key(input)?;
+                        self.route_key(USB_KEY, input)?;
                     }
                 }
                 self.usb_buttons = 0;
@@ -602,11 +670,12 @@ impl Service {
                 client.alive = false;
                 client.cancel = None;
                 client.offered = None;
+                client.sleeps = false;
             }
             Operation::SourceDead | Operation::CompositorDead => {
                 let reason = if request.operation == Operation::SourceDead {
                     self.source_alive = false;
-                    self.online = false;
+                    (self.online, self.changes) = (false, false);
                     CancelReason::SourceDead
                 } else {
                     self.compositor_alive = false;
@@ -633,6 +702,7 @@ impl Service {
             return Err(Error::ActorDead);
         }
         Self::advance(&mut client.last_request, request.id)?;
+        client.sleeps = false;
         if request.operation == Operation::Ack {
             if client.offered != Some(request.arg0) {
                 return Err(Error::StaleAck);
@@ -666,17 +736,61 @@ impl Service {
                 Event::Cancel(cancel.reason),
             )));
         }
-        let result = if self.length != 0 {
-            self.queue[self.head]
-                .filter(|entry| {
-                    entry.token.owner().identity() == id && self.router.is_current(entry.token)
-                })
-                .map(|entry| (entry.sequence, entry.token.generation(), entry.event))
-        } else {
-            None
-        };
-        client.offered = result.map(|entry| entry.0);
+        let result = self
+            .head(id)
+            .map(|entry| (entry.sequence, entry.token.generation(), entry.event));
+        self.clients[slot].as_mut().unwrap().offered = result.map(|entry| entry.0);
         Ok(result)
+    }
+
+    /// Takes the message of a client that goes to sleep. It has no answer now. `false` for
+    /// every other message; the usual path then judges it.
+    pub fn sleep(&mut self, ingress: ReceiveEndpoint, message: &Received) -> bool {
+        let Ok(Route::Client(id)) = self.principal(ingress, message.sender()) else {
+            return false;
+        };
+        let request = Request::decode_window(message.payload(), self.configuration.epoch);
+        let (Ok(request), Ok(slot)) = (request, self.client_id(id)) else {
+            return false;
+        };
+        let client = self.clients[slot].as_mut().unwrap();
+        if self.halted
+            || !client.alive
+            || message.cap_count() != 0
+            || message.tag() != wire::TAG
+            || (request.operation, request.arg0) != (Operation::Wait, wire::ANY_FOCUS)
+            || Self::advance(&mut client.last_request, request.id).is_err()
+        {
+            return false;
+        }
+        client.sleeps = true;
+        true
+    }
+    /// The client sleeps and a peek would now give it an event. `woken` ends the sleep; until
+    /// then a full queue is tried again.
+    pub fn must_wake(&self, id: u64) -> bool {
+        let Ok(slot) = self.client_id(id) else {
+            return false;
+        };
+        !self.halted
+            && self.clients[slot].is_some_and(|client| {
+                client.sleeps
+                    && client.alive
+                    && (client.cancel.is_some() || self.head(id).is_some())
+            })
+    }
+    pub fn woken(&mut self, id: u64) {
+        if let Ok(slot) = self.client_id(id) {
+            self.clients[slot].as_mut().unwrap().sleeps = false;
+        }
+    }
+    /// The next event, when it is for this client.
+    fn head(&self, id: u64) -> Option<Queued> {
+        self.queue[self.head].filter(|entry| {
+            self.length != 0
+                && entry.token.owner().identity() == id
+                && self.router.is_current(entry.token)
+        })
     }
 
     /// Required immediately before kernel send in the serialized adapter loop.

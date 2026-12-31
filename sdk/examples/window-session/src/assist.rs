@@ -20,7 +20,7 @@ pub extern "C" fn _start() -> ! {
         native::exit(1);
     }
     const OWN_HANDLE: u64 = 1 << 32 | 1;
-    const TYPE: i64 = -6;
+    const TYPE: i16 = -6;
     if native::assist_of(OWN_HANDLE, 0).err() != Some(Error::Kernel(TYPE)) {
         native::exit(4);
     }

@@ -170,13 +170,14 @@ mod sdk_app;
     )
 ))]
 compile_error!("the H03 audio bootstrap is a separate TEST fixture");
-// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for
-// now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
+// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), in TEST
+// profiles and behind a sign-in; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
 #[cfg(any(
     feature = "test-session-principal",
     feature = "native-task-grant-volume",
     feature = "native-system-nas-probe",
-    feature = "test-window-session-assist"
+    feature = "test-window-session-assist",
+    feature = "native-sign-in"
 ))]
 mod session;
 #[cfg(all(
@@ -330,6 +331,11 @@ compile_error!("window session and legacy desktop manifests are separate profile
 mod tpm_fixture;
 #[cfg(feature = "native-window-session-net")]
 pub(super) use tpm_fixture::trial::take as take_trial;
+#[cfg(all(
+    feature = "native-window-session-try",
+    any(feature = "native-sign-in", feature = "test-window-session-projects")
+))]
+compile_error!("the start that tries the desktop has no sign-in and no keys");
 #[cfg(any(
     all(feature = "native-system-random", feature = "native-system-net"),
     all(feature = "native-system-random", feature = "native-system-images"),
@@ -452,6 +458,8 @@ mod m5;
 #[cfg_attr(feature = "native-system", allow(dead_code))]
 #[path = "m3/volume.rs"]
 mod m5;
+#[cfg(feature = "native-window-session-net")]
+pub(super) use m5::open_nvme;
 #[cfg(all(feature = "native-volume", feature = "milestone-m6b"))]
 compile_error!("native-volume is a separate opt-in M6a-based profile");
 #[cfg(feature = "native-update")]
@@ -674,6 +682,7 @@ struct Process {
     pid: u64,
     status: Status,
     paging: Option<Paging>,
+    returns: user::ReturnPages,
     map_slot: usize,
     count: usize,
     kernel_frames: [u64; 4],
@@ -702,11 +711,27 @@ struct Process {
     retired_stack: [u64; 8],
 }
 impl Process {
+    #[cfg(not(feature = "native-smp-m3"))]
+    fn ready_for_dispatch(&self, slot: usize, initial_apps_ready: bool) -> bool {
+        if self.status != Status::Ready {
+            return false;
+        }
+        #[cfg(feature = "native-window-session")]
+        {
+            window_session::initial_app_admitted(slot, self.selected, initial_apps_ready)
+        }
+        #[cfg(not(feature = "native-window-session"))]
+        {
+            let _ = (slot, initial_apps_ready);
+            true
+        }
+    }
     const fn new() -> Self {
         Self {
             pid: 0,
             status: Status::Dead,
             paging: None,
+            returns: user::ReturnPages::EMPTY,
             map_slot: MAX,
             count: 0,
             kernel_frames: [0; 4],
@@ -971,6 +996,8 @@ static mut m3_idle_active: u8 = 0;
 static mut m3_idle_wakeups: u64 = 0;
 extern "C" {
     fn m3_timer();
+    #[cfg(not(feature = "native-smp"))]
+    fn m3_spurious();
     fn m3_syscall();
     #[cfg(feature = "native-smp-m3")]
     fn m3_ap_timer();
@@ -1167,8 +1194,11 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     ai_block::prepare(frames, &mut kernel);
     #[cfg(feature = "native-keyring")]
     keyring::prepare(frames, &mut kernel);
+    // The recovery environment leaves the card as it found it.
     #[cfg(feature = "native-system-net")]
-    network::prepare(frames, &mut kernel);
+    if !cfg!(feature = "native-window-session-recovery") {
+        network::prepare(frames, &mut kernel);
+    }
     // SAFETY: KERNEL held, IF=0; permanent state constructed once. The service stack
     // is the retained guarded MAIN stack; no interrupted frame is stored there.
     unsafe {
@@ -1232,7 +1262,12 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
             ptr::addr_of_mut!((*state).migration_progress).write(0);
         }
         arch::user_gate(32, m3_timer as *const () as u64, false);
+        // With more processors `smp` has set this gate, and they already use the table.
+        #[cfg(not(feature = "native-smp"))]
+        arch::user_gate(0x27, m3_spurious as *const () as u64, false);
         arch::user_gate(128, m3_syscall as *const () as u64, true);
+        #[cfg(feature = "test-m3-stray-interrupt")]
+        core::arch::asm!("int 0x27");
         let state = (&mut *ptr::addr_of_mut!(STATE)).assume_init_mut();
         #[cfg(feature = "display-input")]
         {
@@ -1262,6 +1297,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         #[cfg(not(feature = "native-cap-digest-bench"))]
         {
             timer_init();
+            #[cfg(not(feature = "native-smp"))]
+            require_tick(state);
             resume(state.select());
         }
     }
@@ -1899,12 +1936,25 @@ impl State {
                 }
                 continue;
             }
+            // KERNEL held, IF=0: cleanup/observer paths below return or restart
+            // 'selection before reusing this sample; no user code runs in between.
+            #[cfg(not(feature = "native-smp-m3"))]
+            let initial_apps_ready = {
+                #[cfg(feature = "native-window-session")]
+                {
+                    window_session::initial_apps_ready(self)
+                }
+                #[cfg(not(feature = "native-window-session"))]
+                {
+                    true
+                }
+            };
             // Revalidated after the refreshes above; `take` makes it single-use (I5).
             #[cfg(not(feature = "native-smp-m3"))]
             let candidate = continuation.take().filter(|&slot| {
                 slot < self.amount
                     && slot == self.current
-                    && self.processes[slot].status == Status::Ready
+                    && self.processes[slot].ready_for_dispatch(slot, initial_apps_ready)
                     && self.quantum.can_continue(self.schedule_events())
             });
             for _ in 0..self.amount {
@@ -1914,7 +1964,7 @@ impl State {
                 let Some(slot) = candidate.or_else(|| {
                     let processes = &self.processes;
                     self.turns.next(clock(), self.amount, |slot| {
-                        processes[slot].status == Status::Ready
+                        processes[slot].ready_for_dispatch(slot, initial_apps_ready)
                     })
                 }) else {
                     break;
@@ -1965,20 +2015,28 @@ impl State {
                     (slot, continuing)
                 };
                 if self.processes[slot].status == Status::Ready {
-                    let p = &self.processes[slot];
+                    let p = &mut self.processes[slot];
                     let c = &p.context;
+                    let paging = p.paging.as_ref().unwrap();
+                    let code = || paging.permissions(c[17]).is_some_and(|x| x.2 && x.3);
+                    let stack = || {
+                        paging
+                            .permissions(c[20])
+                            .is_some_and(|x| x.1 && !x.2 && x.3)
+                    };
+                    let writes = super::paging::table_writes();
                     let valid =
                         user::valid_return_layout(c[17], c[20], c[18], c[21], STACK..STACK_END)
-                            && p.paging
-                                .as_ref()
-                                .unwrap()
-                                .permissions(c[17])
-                                .is_some_and(|x| x.2 && x.3)
-                            && p.paging
-                                .as_ref()
-                                .unwrap()
-                                .permissions(c[20])
-                                .is_some_and(|x| x.1 && !x.2 && x.3);
+                            && p.returns.allows(writes, c[17], user::ReturnUse::Code, code)
+                            && p.returns
+                                .allows(writes, c[20], user::ReturnUse::Stack, stack);
+                    // The gates of the kernel itself, and one of the desktop, compare every
+                    // remembered answer with the page tables.
+                    #[cfg(any(
+                        not(feature = "native-window-session"),
+                        feature = "test-window-session-net-recovery"
+                    ))]
+                    assert!(!valid || (code() && stack()), "stale return page");
                     if !valid {
                         // Invalid saved user state is a process failure, never a
                         // kernel assertion or an unchecked iretq to hostile state.
@@ -2099,6 +2157,8 @@ impl State {
         #[cfg(feature = "usb-input")]
         super::xhci::tick(self.ticks.saturating_mul(10));
         self.last_tick = pcm_tick(now);
+        #[cfg(feature = "test-window-session-net-second-clock")]
+        super::second_clock::report(self.ticks);
     }
     #[cfg(any(feature = "ipc-wait", feature = "test-h03-audio-pcm"))]
     fn wait_idle_once(&mut self) -> Option<*const u64> {
@@ -2106,7 +2166,7 @@ impl State {
         arch::process_stack(arch::service_stack());
         self.current = MAX;
         // SAFETY: KERNEL held, IF=0 and the permanent MAIN service stack/root.
-        // The existing CPL0 IRQ0 stub touches only its raw counter and saved
+        // The existing CPL0 stub of the clock touches only its raw counter and saved
         // interrupt frame, never STATE/Engine or Rust references. No driver IRQ
         // is enabled by this feature. No user-memory reference is retained.
         unsafe {
@@ -2117,12 +2177,13 @@ impl State {
             asm!("sti", "hlt", "cli", options(nostack));
         }
         // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
-        // resumption and observe the actual IRQ0 count once, without inferring
-        // missed interrupts or elapsed wall time from RDTSC.
+        // resumption and observe the actual interrupt count once. Only the second
+        // clock takes the elapsed time from RDTSC (`passed`).
         let interrupts = unsafe {
             ptr::addr_of_mut!(m3_idle_active).write(0);
             ptr::addr_of!(m3_idle_wakeups).read_volatile()
         };
+        let interrupts = passed(interrupts);
         self.ticks = self.ticks.saturating_add(interrupts);
         self.timer_interrupts = self.timer_interrupts.saturating_add(interrupts);
         #[cfg(feature = "ipc-wait")]
@@ -2143,7 +2204,7 @@ impl State {
         self.current = MAX;
         let free = self.free_count();
         // SAFETY: IF=0, permanent service stack/root. The only admitted CPL0 IRQ
-        // while idle is IRQ0, whose assembly path touches only these two raw
+        // while idle is the clock, whose assembly path touches only these two raw
         // counters, sends EOI and restores the CPU frame. It never borrows STATE.
         unsafe {
             ptr::addr_of_mut!(m3_idle_wakeups).write(0);
@@ -2157,6 +2218,8 @@ impl State {
             }
             // SAFETY: IF=0; volatile observation of assembly-updated diagnostics.
             let wakes = unsafe { ptr::addr_of!(m3_idle_wakeups).read_volatile() };
+            // Only for the next interrupt: nobody counts here.
+            passed(0);
             if mode() == 17 {
                 assert_eq!(self.free_count(), free);
                 assert!(self.processes[..self.amount]
@@ -2179,15 +2242,31 @@ impl State {
     #[cfg(feature = "keyring-lock-core")]
     fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
         let code = system::lock(self, slot, args);
+        #[cfg(feature = "native-sign-in")]
+        if matches!(code, 0 | -8) {
+            window_session::preferences::locked(self);
+        }
+        #[cfg(feature = "native-sign-in")]
+        window_session::sign_in::lock_asked(code);
         // K6: the lock epoch advances only here, under the same KERNEL hold.
         #[cfg(feature = "native-auth-signal")]
         if code == 0 {
             self.auth.lock();
+            #[cfg(feature = "native-sign-in")]
+            window_session::sign_in::epoch(self);
         }
         code
     }
     fn cleanup(&mut self, slot: usize) {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
+        #[cfg(feature = "native-sign-in")]
+        window_session::preferences::leaving(self, slot);
+        // `free` erases the pages of the process. The service stack can still hold bytes of a
+        // message of it, such as a password.
+        #[cfg(feature = "native-window-session-auth")]
+        system::wipe_stack();
+        #[cfg(feature = "test-window-session-sign-in")]
+        system::mark_stack(1);
         // KL6: an exited, killed or restarted principal never leaves a latch.
         #[cfg(feature = "native-auth-signal")]
         // An AUTH retire between T5f-1 and T5f-2 acts as LOCK: the instance that
@@ -2230,7 +2309,7 @@ impl State {
         // the PID's artifact grant before authority and tables go away.
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::detach(p.pid, &mut address);
-        retire_authority(slot, p.pid);
+        retire_authority(slot, p.pid, self.frames);
         let free_before = self.free_count();
         let released = p.count + p.kernel_frames.len() + address.owned_table_count();
         // Step 5d-2 (INV-1/INV-4): only this CPU may still cache the user
@@ -2720,19 +2799,23 @@ fn event(source: *const u64) -> *const u64 {
     let mut terminate = false;
     if vector == 32 {
         out8(0x20, 0x20);
+        let ticks = passed(1);
         state.ticks = if cfg!(feature = "monotonic-clock") {
-            state.ticks.saturating_add(1)
+            state.ticks.saturating_add(ticks)
         } else {
-            state.ticks + 1
+            state.ticks + ticks
         };
-        state.timer_interrupts += 1;
+        state.timer_interrupts += ticks;
         #[cfg(feature = "native-window-session")]
         {
-            state.processes[current].cpu_ticks += 1;
+            // Not the ticks of a pause of the whole computer.
+            state.processes[current].cpu_ticks += ticks.min(1);
         }
         #[cfg(feature = "test-system-s3")]
         system::tick_after_wake(state);
-        state.note_tick(begin);
+        if ticks != 0 {
+            state.note_tick(begin);
+        }
         #[cfg(feature = "native-smp-m3")]
         {
             state.cpu_ticks[0] += 1;
@@ -2766,12 +2849,12 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52);
         #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        let supervisor_call = matches!(number, 0x60 | 0x61);
+        let supervisor_call = matches!(number, 0x60..=0x62);
         #[cfg(feature = "native-system")]
-        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
+        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60..=0x62)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
             || cfg!(feature = "native-net-link") && number == 0x74
-            || cfg!(feature = "native-window-session") && number == 0x53
+            || cfg!(feature = "native-window-session") && matches!(number, 0x53 | 0x55)
             || cfg!(feature = "native-window-session-installer") && number == 0x54;
         #[cfg(feature = "native-system-clock")]
         let supervisor_call = supervisor_call || number == 0x73;
@@ -2789,7 +2872,7 @@ fn event(source: *const u64) -> *const u64 {
         #[allow(unused_variables)]
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x85);
+        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x89);
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -2797,8 +2880,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "native-window-session")]
-        if number == 0x53 {
-            let (rax, rdx) = window_session::restart(state, current, args);
+        if matches!(number, 0x53 | 0x55) {
+            let (rax, rdx) = if number == 0x53 {
+                window_session::restart(state, current, args)
+            } else {
+                match window_session::select_volume(state, current, args) {
+                    Ok(handle) => (0, handle),
+                    Err(code) => (code, 0),
+                }
+            };
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
@@ -2879,7 +2969,12 @@ fn event(source: *const u64) -> *const u64 {
                 ),
             };
             let code = state.auth.signal(caller, args, state.ticks);
-            if current == AUTH_SLOT && args == [0; 6] && code > 0 {
+            // The sign-in service asks in every turn.
+            if !cfg!(feature = "native-sign-in")
+                && current == AUTH_SLOT
+                && args == [0; 6]
+                && code > 0
+            {
                 serial::write(b"WINDOW:AUTH:EPOCH_QUERY:PASS\n");
             }
             state.processes[current].context[14] = code as u64;
@@ -2892,14 +2987,14 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = 0;
         }
         #[cfg(feature = "native-keyring")]
-        if matches!(number, 0x60 | 0x61) {
+        if matches!(number, 0x60..=0x62) {
             let (rax, rdx) = keyring::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x85) {
-            let (rax, rdx) = if number <= 0x81 {
+        if matches!(number, 0x80..=0x89) {
+            let (rax, rdx) = if matches!(number, 0x80 | 0x81 | 0x86..=0x89) {
                 display::syscall(state, current, number, args)
             } else {
                 ps2::syscall(state, current, number, args)
@@ -2917,7 +3012,8 @@ fn event(source: *const u64) -> *const u64 {
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
-            feature = "test-window-session-assist"
+            feature = "test-window-session-assist",
+            feature = "native-sign-in"
         ))]
         let supervisor_call = supervisor_call
             || matches!(number, 0xd0..=0xd4)
@@ -2929,7 +3025,8 @@ fn event(source: *const u64) -> *const u64 {
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
-            feature = "test-window-session-assist"
+            feature = "test-window-session-assist",
+            feature = "native-sign-in"
         ))]
         if matches!(number, 0xd0..=0xd4)
             || cfg!(any(
@@ -3231,6 +3328,18 @@ fn event(source: *const u64) -> *const u64 {
     if let Some(next) = state.progress_observers() {
         return next;
     }
+    // Exercise an idle stack wipe on the first timer preemption. A busy
+    // guest need never run out of work or reach idle on its own.
+    #[cfg(feature = "test-window-session-key-gates")]
+    if vector == 32 && system::longest_scrub_wait() == 0 {
+        // Request, observe pending, observe it still pending after IRQ0.
+        // A spurious wake does not count towards the three timer ticks.
+        let start = state.ticks;
+        while state.ticks - start < 3 {
+            assert!(state.wait_idle_once().is_none());
+        }
+        assert!(system::wipe_waits() && system::longest_scrub_wait() != 0);
+    }
     #[cfg(all(
         feature = "native-smp-m3",
         not(any(
@@ -3354,6 +3463,18 @@ fn read_word(pa: u64) -> u64 {
         u64::from_le_bytes(bytes)
     })
 }
+/// Whole words of one page, through one mapping.
+#[cfg(feature = "native-window-session-net")]
+fn read_words<const N: usize>(pa: u64) -> [u64; N] {
+    let offset = (pa & (PAGE - 1)) as usize;
+    assert!(offset.is_multiple_of(8) && offset + 8 * N <= PAGE as usize);
+    paging::physical(pa & !(PAGE - 1), |p| {
+        core::array::from_fn(|i| {
+            // SAFETY: Aligned and inside the validated owned page, both asserted above.
+            unsafe { p.add(offset).cast::<u64>().add(i).read_volatile() }
+        })
+    })
+}
 fn write_word(pa: u64, value: u64) {
     let page = pa & !(PAGE - 1);
     let offset = (pa & (PAGE - 1)) as usize;
@@ -3375,6 +3496,8 @@ fn out8(port: u16, value: u8) {
     }
 }
 fn timer_init() {
+    #[cfg(not(feature = "native-smp"))]
+    arch::hold_message_interrupts(m3_spurious as *const () as u64);
     out8(0x20, 0x11);
     out8(0xa0, 0x11);
     out8(0x21, 0x20);
@@ -3388,6 +3511,79 @@ fn timer_init() {
     out8(0x43, 0x36);
     out8(0x40, 11932u16 as u8);
     out8(0x40, (11932u16 >> 8) as u8);
+}
+/// Everything that waits counts the interrupts of this timer. Firmware can leave the timer
+/// off or its interrupt closed, and then the screen would stay as it is without a word.
+#[cfg(not(feature = "native-smp"))]
+fn require_tick(_state: &mut State) {
+    if ticks_come() {
+        return;
+    }
+    #[cfg(feature = "second-clock")]
+    let code = {
+        // Nothing of the timer chip or of its controller comes any more.
+        out8(0x21, 0xff);
+        out8(0xa1, 0xff);
+        let entry = m3_timer as *const () as u64;
+        match super::second_clock::start(_state.frames, &mut _state.kernel, entry) {
+            Ok(()) if ticks_come() => {
+                serial::write(b"CLOCK:SECOND\n");
+                return;
+            }
+            Ok(()) => b"NO_CLOCK_TICK",
+            Err(code) => code,
+        }
+    };
+    #[cfg(not(feature = "second-clock"))]
+    let code = b"NO_CLOCK_TICK";
+    no_clock(code);
+}
+#[cfg(not(feature = "native-smp"))]
+fn ticks_come() -> bool {
+    /// Programming the timer can give one interrupt by itself, also when the timer stands still.
+    const TICKS: u64 = 2;
+    /// Cycles of the time stamp counter: 2.8 s at 6 GHz. A tick takes 10 ms.
+    const LIMIT: u64 = 1 << 34;
+    let start = clock();
+    let mut ticks = 0;
+    while ticks < TICKS && clock().wrapping_sub(start) < LIMIT {
+        // SAFETY: CPL0 with IF=0 on the permanent service stack, before the first process. While
+        // the idle route is on, the stub of the clock only counts, confirms and returns, as in
+        // `wait_idle_once`; no other line of the 8259 is open. No HLT: without a tick nothing
+        // would end it.
+        let interrupts = unsafe {
+            ptr::addr_of_mut!(m3_idle_wakeups).write(0);
+            ptr::addr_of_mut!(m3_idle_active).write(1);
+            asm!("sti", options(nostack));
+            while ptr::addr_of!(m3_idle_wakeups).read_volatile() == 0
+                && clock().wrapping_sub(start) < LIMIT
+            {
+                core::hint::spin_loop();
+            }
+            asm!("cli", options(nostack));
+            ptr::addr_of_mut!(m3_idle_active).write(0);
+            ptr::addr_of!(m3_idle_wakeups).read_volatile()
+        };
+        ticks += passed(interrupts);
+    }
+    ticks >= TICKS
+}
+/// The ticks that `interrupts` of the clock stand for.
+fn passed(interrupts: u64) -> u64 {
+    #[cfg(feature = "second-clock")]
+    let interrupts = super::second_clock::ticks(interrupts);
+    interrupts
+}
+#[cfg(not(feature = "native-smp"))]
+fn no_clock(code: &'static [u8]) -> ! {
+    #[cfg(feature = "native-window-session")]
+    crate::stop_screen::show(&[
+        b"Baryon OS did not start.",
+        b"The clock of this computer gives no signal.",
+        b"Switch the computer off and on again.",
+        b"If this comes back, this computer is not supported yet.",
+    ]);
+    serial::fail(code)
 }
 fn clock() -> u64 {
     let (lo, hi): (u32, u32);
@@ -3543,11 +3739,11 @@ fn fault_marker() -> &'static [u8] {
 // ---- K06 step 5d-2 (ADR-081): the base M3 manifest on every online CPU ----
 
 /// Revoke authority once even when physical storage remains quarantined.
-fn retire_authority(_slot: usize, _pid: u64) {
+fn retire_authority(_slot: usize, _pid: u64, _frames: &mut Frames<FRAME_COUNT>) {
     assert!(lock::kernel_held());
     #[cfg(feature = "display-input")]
     {
-        display::detach(_pid);
+        display::detach(_pid, _frames);
         ps2::detach(_pid);
     }
     #[cfg(feature = "milestone-m5")]

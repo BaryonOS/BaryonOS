@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Ezt a fájlt a Baryon OS újabb verziója készítette. Nem lett megnyitva.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Ez a név túl hosszú.",
    "source": "8a4da0ea",
@@ -326,6 +331,11 @@
   "fs_foreign_device": {
    "text": "Ez a lemez már más adatokat tartalmaz. Semmi sem változott.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer": {
+   "text": "Erre a lemezre a Baryon OS újabb verziója írt. Semmi sem változott.",
+   "source": "c1dc77c8",
    "status": "ai-verified"
   },
   "fs_no_disk": {
@@ -385,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Nincs átrakva. Újranyitás, rendezés.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -397,6 +407,11 @@
    "text": "A verzió már nincs megőrizve.",
    "source": "d4a64218",
    "status": "ai-verified"
+  },
+  "fs_no_versions": {
+   "text": "Még nincsenek korábbi verziók.",
+   "source": "864fd57c",
+   "status": "machine-translated"
   },
   "fs_preview_unavailable_compact": {
    "text": "Nincs előnézet. Nem állt vissza.",
@@ -451,6 +466,11 @@
   "fs_protected_damaged_compact": {
    "text": "Sérült. A fájl nem lett megnyitva.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Újabb verzió. Nem lett megnyitva.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -508,6 +528,11 @@
    "source": "949a4e3d",
    "status": "ai-verified"
   },
+  "fs_volume_newer_compact": {
+   "text": "Újabb verzió. Nincs változás.",
+   "source": "cc3ea89f",
+   "status": "ai-verified"
+  },
   "fs_no_disk_compact": {
    "text": "Nem található lemez.",
    "source": "fed6b870",
@@ -526,6 +551,16 @@
   "fs_failed_compact": {
    "text": "Sikertelen. A szöveg nyitva marad.",
    "source": "40b732c9",
+   "status": "ai-verified"
+  },
+  "show_desktop": {
+   "text": "Asztal megjelenítése",
+   "source": "9ecd6894",
+   "status": "ai-verified"
+  },
+  "restore_windows": {
+   "text": "Ablakok visszaállítása",
+   "source": "774434d4",
    "status": "ai-verified"
   },
   "desktop": {
@@ -578,6 +613,16 @@
    "source": "1b268440",
    "status": "ai-verified"
   },
+  "editor_column": {
+   "text": "Oszlop",
+   "source": "3fdc9a58",
+   "status": "ai-verified"
+  },
+  "editor_characters": {
+   "text": "Karakter",
+   "source": "6fac39e2",
+   "status": "ai-verified"
+  },
   "editor_back": {
    "text": "Vissza",
    "source": "76900f1b",
@@ -625,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Rendszerezés",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -698,6 +743,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "bájt",
+   "source": "1c31626f",
+   "status": "ai-verified"
+  },
+  "fs_bytes": {
+   "text": "bájt",
+   "source": "277089d9",
+   "status": "ai-verified"
+  },
   "editor_discard": {
    "text": "Módosítások elvetése",
    "source": "f9bfa3dc",
@@ -726,6 +781,31 @@
   "editor_save_or_return": {
    "text": "Mentse a módosításokat, vagy lépjen vissza.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Nem mentett szöveg található",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "A Fájlok leállt a mentés előtt. Az elvetés nem vonható vissza.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "A mentett fájl később módosult. Az elvetés nem vonható vissza.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Ehhez a szöveghez nincs mentett fájl. Az elvetés nem vonható vissza.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Szöveg elvetése",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -798,6 +878,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Mind törlése",
+   "source": "97811183",
+   "status": "ai-verified"
+  },
+  "fs_purge_count": {
+   "text": "Törlendő fájlok:",
+   "source": "849f4b13",
+   "status": "ai-verified"
+  },
+  "fs_purge_all_warning": {
+   "text": "Ez nem vonható vissza. Nyomok maradhatnak a lemezen.",
+   "source": "fbc6f2b2",
+   "status": "ai-verified"
+  },
   "fs_erase": {
    "text": "Törlés örökre",
    "source": "511a2da0",
@@ -806,6 +901,11 @@
   "fs_delete": {
    "text": "Törlés",
    "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Másolat",
+   "source": "02cdaabf",
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
@@ -1168,6 +1268,21 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_answer_unknown": {
+   "text": "Nem tudni, hogy az utolsó módosítás tárolása sikerült-e.",
+   "source": "3130dc90",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped": {
+   "text": "A másolat mentve, de lehet, hogy nem ugyanabban a projektben.",
+   "source": "97b301ad",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Másolat kész. Nézze meg a projektjét.",
+   "source": "8652a8b4",
+   "status": "ai-verified"
+  },
   "assignment_failed": {
    "text": "A projekt mentve. A dokumentum nem változott. Nyissa meg újra, mielőtt ismét próbálkozik.",
    "source": "639756a9",
@@ -1180,7 +1295,7 @@
   },
   "organize": {
    "text": "Fájlok rendszerezése",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1285,7 +1400,7 @@
   },
   "minimized": {
    "text": "Kis méretben",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1296,11 +1411,6 @@
   "not_responding": {
    "text": "Az ablak nem válaszol",
    "source": "3278cbc5",
-   "status": "ai-verified"
-  },
-  "window_unavailable": {
-   "text": "Az ablak nem érhető el",
-   "source": "83fc6616",
    "status": "ai-verified"
   },
   "switch_unavailable": {
@@ -1350,12 +1460,47 @@
   },
   "minimize_window": {
    "text": "Kis méret",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
    "text": "Ablakok elrendezése",
    "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "windows_beside": {
+   "text": "Egymás mellett",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Egymás felett",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_swap": {
+   "text": "Helycsere",
+   "source": "ea996f3a",
+   "status": "ai-verified"
+  },
+  "windows_choose": {
+   "text": "Ablak kiválasztása…",
+   "source": "3b2ee498",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Nincs másik ablak",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Rögzített méret",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Nem fér el mindkettő",
+   "source": "f7b7d79f",
    "status": "ai-verified"
   },
   "show_windows": {
@@ -1423,16 +1568,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Az engedélyek most nem kérdezhetők le.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "A helyreállítási beállítások jelenleg nem érhetők el.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Üdvözöljük",
    "source": "0e2226b5",
@@ -1461,6 +1596,16 @@
   "long_months": {
    "text": "január február március április május június július augusztus szeptember október november december",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{month} {day}., {weekday}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{month} {day}., {weekday}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1618,6 +1763,36 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Frissítés után indult",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "A frissítés után",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "A Baryon OS frissült.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Ha bejelentkezik, a frissítés megmarad.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
+  "system_damaged": {
+   "text": "A Baryon OS megsérült",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Ez a helyreállítási másolat. Itt nem tud bejelentkezni. Ez az indítás nem módosította a fájljait. Az újrapróbáláshoz indítsa újra a számítógépet. Ez a verzió még nem tudja kijavítani önmagát.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Kijelentkezve",
    "source": "80c6e7ca",
@@ -1639,8 +1814,43 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "A bejelentkezés nem érhető el. A biztonsági chip nem válaszol.",
-   "source": "9f7ae3dd",
+   "text": "A biztonsági chip nem válaszol. Próbálja újra, vagy indítsa újra.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "A biztonsági chip zárolt. Próbálja újra 10 perc múlva. Ne indítsa újra a gépet.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Ez a számítógép nem jóváhagyott módon indult el.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "A belépési adatok sérültek, vagy nem ehhez a géphez tartoznak.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "sign_in_newer": {
+   "text": "A belépési adatokat a Baryon OS újabb verziója írta. Nincs változás.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Egy frissítés próbája folyik. Indítsa újra a gépet, majd hozzon létre profilt.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "A lemez nem válaszol.",
+   "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "A gép nem ad biztonságos véletlen számokat. Próbálja újra, vagy indítsa újra.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -1748,19 +1958,44 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "setup_slow": {
+   "text": "A mentés a szokásosnál tovább tart. Hagyja bekapcsolva a számítógépet.",
+   "source": "4606c961",
+   "status": "ai-verified"
+  },
+  "setup_unknown": {
+   "text": "Nem tudni, hogy a profil mentése sikerült-e.",
+   "source": "dad6792d",
+   "status": "ai-verified"
+  },
   "recovery_key": {
    "text": "Az Ön helyreállítási kulcsa",
    "source": "d419d274",
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Megnyitja a fájljait, ha elfelejti a jelszavát. Írja fel a kulcsot papírra.",
-   "source": "cb375501",
+   "text": "Írja fel a kulcsot papírra.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
    "text": "Ezt a kulcsot senki sem tudja újra megmutatni Önnek.",
    "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_extend": {
+   "text": "Lejár az idő. F3: +10 perc",
+   "source": "2b3f36e0",
+   "status": "ai-verified"
+  },
+  "recovery_extended": {
+   "text": "10 perc hozzáadva.",
+   "source": "f5b20265",
+   "status": "ai-verified"
+  },
+  "recovery_retry": {
+   "text": "Nem lett több idő. Próbálja újra.",
+   "source": "826d6ff9",
    "status": "ai-verified"
   },
   "recovery_making": {
@@ -1853,6 +2088,11 @@
    "source": "c4961cf5",
    "status": "ai-verified"
   },
+  "undo_change": {
+   "text": "Utolsó módosítás visszavonása",
+   "source": "1095dd19",
+   "status": "ai-verified"
+  },
   "settings_already_default": {
    "text": "Már az alapértékek érvényesek.",
    "source": "066830b2",
@@ -1943,9 +2183,54 @@
    "source": "c3c5db6b",
    "status": "ai-verified"
   },
+  "divider_hint": {
+   "text": "Osztó · Nyilak: 5% · Shift: kis lépések · Home/End: határok · Enter: megtartás · Esc: mégse",
+   "source": "32404a2e",
+   "status": "ai-verified"
+  },
+  "divider_hint_short": {
+   "text": "Osztó · Home/End · Enter · Esc",
+   "source": "b432b89a",
+   "status": "ai-verified"
+  },
   "size_hint_short": {
    "text": "Méret · Enter: megtartás · Esc: mégse",
    "source": "d3024bfe",
+   "status": "ai-verified"
+  },
+  "app_stopped": {
+   "text": "Ez az alkalmazás leállt.",
+   "source": "b18e1419",
+   "status": "ai-verified"
+  },
+  "app_loss": {
+   "text": "A nem mentett módosítások elveszhettek.",
+   "source": "23b152c8",
+   "status": "ai-verified"
+  },
+  "app_open_again": {
+   "text": "Megnyitás újra",
+   "source": "ecae00bf",
+   "status": "ai-verified"
+  },
+  "app_starting": {
+   "text": "Indítás…",
+   "source": "bbe5fc3b",
+   "status": "ai-verified"
+  },
+  "app_not_started": {
+   "text": "Ez az alkalmazás nem indult el.",
+   "source": "82bd2841",
+   "status": "ai-verified"
+  },
+  "app_too_often": {
+   "text": "Túl sok indítás. Várjon egy percet.",
+   "source": "800c59f3",
+   "status": "ai-verified"
+  },
+  "app_no_room": {
+   "text": "Előbb kicsinyítsen le egy másik ablakot.",
+   "source": "b0c7d5ca",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2098,6 +2383,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Nem működik billentyűzet vagy egér",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "A Baryon OS nem talált olyan billentyűzetet vagy egeret, amelyet használni tud.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Csatlakoztasson egy billentyűzetet vagy egeret közvetlenül ehhez a számítógéphez. Ez a képernyő ekkor magától bezárul.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "A számítógép kikapcsolásához tartsa nyomva a bekapcsológombot, amíg a képernyő el nem sötétül.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "Az USB ki van kapcsolva. A Baryon OS csak akkor kapcsolja be az USB-t, ha a számítógép távol tudja tartani az USB-eszközöket a memóriájától.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Most nem tud mit változtatni. A Baryon OS egy későbbi verziója talán támogatja ezt a számítógépet.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB kikapcsolva. Lásd: Beállítások.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "Az USB ki van kapcsolva. Az ok nem ismert.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Ez a számítógép nem kínálja ezt a védelmet. Lehet, hogy ki van kapcsolva, vagy hiányzik.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Nyissa meg a számítógép beállításait (firmware), és kapcsolja be a VT-d (Intel) vagy az IOMMU (AMD) beállítást. Ha nem találja, kérdezze meg a számítógép gyártóját.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "A Baryon OS még nem ismeri az ebben a számítógépben lévő védelmet.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "Ebben a számítógépben az USB talán a képernyővel közösen használja ezt a védelmet. A Baryon OS még nem tudja szétválasztani őket.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "A számítógép firmware-e a memória egy részét egy másik eszköznek vagy magának tartja fenn. A Baryon OS ezt nem tudja biztonságosan elkülöníteni.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "A számítógép védelme nem tud mindent, amire a Baryon OS-nek szüksége van.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Ez a védelem már használatban van, és a Baryon OS nem veszi át.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "Az USB ki van kapcsolva, mert a firmware nem adta át az USB-portokat.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "Az USB ki van kapcsolva. A számítógép USB-portjai olyan módon vannak csatlakoztatva, amelyet a Baryon OS még nem támogat.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "A Baryon OS nem talált olyan típusú USB-portot, amelyet támogat.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Ugyanez a védelem leállítaná azt a meghajtót, amelyről a Baryon OS fut.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "Az USB ki van kapcsolva. Az USB-portok olyan memóriacímeket használnak, amelyeket a Baryon OS nem tud biztonságosan elérni.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Értesítések · Alt+N",
    "source": "048f0339",
@@ -2213,6 +2598,51 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Gyorsvezérlők",
+   "source": "4b79a9d9",
+   "status": "ai-verified"
+  },
+  "edit_pins": {
+   "text": "Vezérlők kiválasztása",
+   "source": "1f6956ed",
+   "status": "ai-verified"
+  },
+  "finish_pins": {
+   "text": "Kész",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "pins_scope": {
+   "text": "Rögzítve a képernyő zárolásáig vagy a kijelentkezésig.",
+   "source": "6835cd69",
+   "status": "ai-verified"
+  },
+  "pins_loading": {
+   "text": "Vezérlők betöltése…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "A rögzített vezérlők mentve vannak a fiókjában.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "A vezérlők nem erősíthetők meg. Töltse be újra őket.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Újratöltés",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
+  "choose_pins": {
+   "text": "Válassza ki, mely beállításokat rögzíti vagy oldja fel. Az értékek nem változnak.",
+   "source": "c5782d40",
+   "status": "ai-verified"
+  },
   "about": {
    "text": "A Baryon OS névjegye",
    "source": "4195dcee",
@@ -2236,6 +2666,21 @@
   "contrast": {
    "text": "Téma · Nagy kontraszt",
    "source": "b017ac11",
+   "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Normál mozgás használata",
+   "source": "067a6c95",
+   "status": "ai-verified"
+  },
+  "motion_stop": {
+   "text": "Animációk leállítása",
+   "source": "1c509382",
+   "status": "ai-verified"
+  },
+  "motion_stopped": {
+   "text": "Animációk kikapcsolva",
+   "source": "37a8b9e7",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2303,6 +2748,61 @@
    "source": "64a7e51d",
    "status": "ai-verified"
   },
+  "review_blank": {
+   "text": "Képernyőidőzítő megtekintése",
+   "source": "9ae436d8",
+   "status": "ai-verified"
+  },
+  "blank_proposal": {
+   "text": "Képernyő ki",
+   "source": "d658cfab",
+   "status": "ai-verified"
+  },
+  "keep_blank_never": {
+   "text": "Marad · Soha",
+   "source": "6630225d",
+   "status": "ai-verified"
+  },
+  "keep_blank_1": {
+   "text": "Marad · 1 perc",
+   "source": "6abe9446",
+   "status": "ai-verified"
+  },
+  "keep_blank_5": {
+   "text": "Marad · 5 perc",
+   "source": "e15ddc65",
+   "status": "ai-verified"
+  },
+  "keep_blank_15": {
+   "text": "Marad · 15 perc",
+   "source": "bd9a5453",
+   "status": "ai-verified"
+  },
+  "keep_blank_60": {
+   "text": "Marad · 60 perc",
+   "source": "0176714a",
+   "status": "ai-verified"
+  },
+  "apply_blank_1": {
+   "text": "Alkalmaz · 1 perc",
+   "source": "3afdaa05",
+   "status": "ai-verified"
+  },
+  "apply_blank_5": {
+   "text": "Alkalmaz · 5 perc",
+   "source": "3c894fe8",
+   "status": "ai-verified"
+  },
+  "apply_blank_15": {
+   "text": "Alkalmaz · 15 perc",
+   "source": "683d463a",
+   "status": "ai-verified"
+  },
+  "apply_blank_60": {
+   "text": "Alkalmaz · 60 perc",
+   "source": "4f8ddef8",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Képernyő elsötétítése · Soha",
    "source": "c32ef2fe",
@@ -2353,16 +2853,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Engedélyek megtekintése",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Helyreállítási beállítások",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Képernyő zárolása",
    "source": "f59d9abe",
@@ -2386,11 +2876,6 @@
   "restart": {
    "text": "Újraindítás",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "A tárhely nem áll készen. Vissza: Esc.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2463,6 +2948,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "none_saved": {
+   "text": "Még nincs mentett beállítás.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
+  },
   "no_access": {
    "text": "A hozzáférési adatok nem érhetők el.",
    "source": "70028601",
@@ -2488,6 +2978,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Időzóna · Világidő (UTC)",
+   "source": "122d69d9",
+   "status": "ai-verified"
+  },
+  "zone_azores": {
+   "text": "Időzóna · Azori-szigetek",
+   "source": "b98229b4",
+   "status": "ai-verified"
+  },
+  "zone_western": {
+   "text": "Időzóna · Lisszabon, London",
+   "source": "2568147f",
+   "status": "ai-verified"
+  },
+  "zone_central": {
+   "text": "Időzóna · Berlin, Párizs",
+   "source": "fb12fdf3",
+   "status": "ai-verified"
+  },
+  "zone_eastern": {
+   "text": "Időzóna · Athén, Helsinki",
+   "source": "91a08fdb",
+   "status": "ai-verified"
+  },
   "input": {
    "text": "Billentyűzet és egér",
    "source": "91f8fd1b",
@@ -2496,6 +3011,31 @@
   "guest_warning": {
    "text": "VM-előnézet · A képernyővezérlők nem védik a fiókot",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Kikapcsolás után semmi sem marad meg",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Kikapcsolásig marad meg.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Kikapcsolásig",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Nincs mentés",
+   "source": "8204768d",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "A bejelentkezés még nem titkosítja a fájljait",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
@@ -2526,6 +3066,26 @@
   "hide_keyboard": {
    "text": "Billentyűzet rejtése",
    "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_up": {
+   "text": "Mozgatás fel",
+   "source": "c66feb5e",
+   "status": "ai-verified"
+  },
+  "move_down": {
+   "text": "Mozgatás le",
+   "source": "40bb50da",
+   "status": "ai-verified"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "ai-verified"
+  },
+  "escape_key": {
+   "text": "Escape",
+   "source": "037c9684",
    "status": "ai-verified"
   },
   "move_left": {
@@ -2608,6 +3168,16 @@
    "source": "668139c9",
    "status": "ai-verified"
   },
+  "fs_change_lost": {
+   "text": "Az utolsó mentett módosítás hiányozhat. Ellenőrizze a legújabb fájljait.",
+   "source": "c1e2fe35",
+   "status": "ai-verified"
+  },
+  "fs_change_lost_compact": {
+   "text": "Az utolsó módosítás hiányozhat.",
+   "source": "0ba3b147",
+   "status": "ai-verified"
+  },
   "ask_restore": {
    "text": "Visszaállít egy korábbi verziót?",
    "source": "aba86fcc",
@@ -2683,6 +3253,31 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Nincs mit visszavonni",
+   "source": "83290078",
+   "status": "ai-verified"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Nincs mit újra elvégezni",
+   "source": "4aaf2710",
+   "status": "ai-verified"
+  },
+  "sheets_pin": {
+   "text": "Rögzítés",
+   "source": "ff1cee74",
+   "status": "ai-verified"
+  },
+  "sheets_unpin": {
+   "text": "Feloldás",
+   "source": "ee3c7161",
+   "status": "ai-verified"
+  },
+  "sheets_pins_full": {
+   "text": "3 rögzítve",
+   "source": "ac95d81a",
+   "status": "ai-verified"
+  },
   "sheets_keep": {
    "text": "Saját szöveg nyitva tartása",
    "source": "12ffdc75",
@@ -2726,6 +3321,31 @@
   "sheets_cell_too_long": {
    "text": "a cella szövege túl hosszú",
    "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheet_target": {
+   "text": "Cél megadása",
+   "source": "8e331a71",
+   "status": "ai-verified"
+  },
+  "sheet_target_hint": {
+   "text": "Írja be a kívánt eredményt.",
+   "source": "a0793d1c",
+   "status": "ai-verified"
+  },
+  "sheet_no_target": {
+   "text": "Nincs közelebbi érték.",
+   "source": "d4f0b979",
+   "status": "ai-verified"
+  },
+  "sheet_use": {
+   "text": "Használ",
+   "source": "c36d819e",
+   "status": "ai-verified"
+  },
+  "sheet_leave": {
+   "text": "Marad",
+   "source": "77096d02",
    "status": "ai-verified"
   },
   "sheets_text_limit": {
@@ -2994,8 +3614,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "A Baryon OS most erről a lemezről fut.",
-   "source": "5ee25197",
+   "text": "Ez a Baryon OS telepítőlemeze.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3016,6 +3636,146 @@
   "ins_why_twice": {
    "text": "Ez a lemez nem különböztethető meg egy másiktól.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_cannot": {
+   "text": "A Baryon OS most nem telepíthető",
+   "source": "41923bbd",
+   "status": "ai-verified"
+  },
+  "ins_do": {
+   "text": "Mit tehet",
+   "source": "f42148c5",
+   "status": "ai-verified"
+  },
+  "ins_keep_code": {
+   "text": "Kód megőrzése",
+   "source": "ece16815",
+   "status": "ai-verified"
+  },
+  "ins_code": {
+   "text": "Kód a segítséghez:",
+   "source": "0961fa85",
+   "status": "ai-verified"
+  },
+  "ins_photo": {
+   "text": "Fényképezze le az oldalt, írja fel a kódot, vagy olvassa fel. Ezen az oldalon nincsenek eszközazonosítók.",
+   "source": "f3831a5e",
+   "status": "ai-verified"
+  },
+  "ins_off_and_on": {
+   "text": "Kapcsolja ki teljesen a számítógépet, várjon egy kicsit, majd indítsa el újra.",
+   "source": "d73ca7aa",
+   "status": "ai-verified"
+  },
+  "ins_ask_help": {
+   "text": "Őrizze meg a kódot, és kérjen segítséget, ha továbbra sem tudja telepíteni a Baryon OS-t.",
+   "source": "5324a313",
+   "status": "ai-verified"
+  },
+  "ins_keep_chip": {
+   "text": "Ne törölje a biztonsági chipet. Ebben lehet az egyetlen kulcs a számítógépen lévő fájlokhoz.",
+   "source": "7c9bbd4e",
+   "status": "ai-verified"
+  },
+  "ins_chip_why": {
+   "text": "A Baryon OS a biztonsági chipben őrzi a fájljai kulcsát.",
+   "source": "5f3d89a5",
+   "status": "ai-verified"
+  },
+  "ins_c0_why": {
+   "text": "A telepítés nem kezdődhet el. Az ok nem ismert.",
+   "source": "e3f29f56",
+   "status": "ai-verified"
+  },
+  "ins_c1_do": {
+   "text": "Kapcsolja be a biztonsági chipet a számítógép beállításaiban (firmware). A neve TPM 2.0, PTT vagy fTPM lehet. Ha nincs ott, kérdezze meg a számítógép gyártóját.",
+   "source": "f974acb1",
+   "status": "ai-verified"
+  },
+  "ins_c1_why": {
+   "text": "A firmware nem kínál biztonsági chipet (TPM 2.0). Lehet, hogy ki van kapcsolva, vagy hiányzik.",
+   "source": "c45976fb",
+   "status": "ai-verified"
+  },
+  "ins_c2_do": {
+   "text": "Ha a számítógépen lévő Baryon OS-t szeretné használni, vegye ki a telepítőlemezt, és indítsa el újra a számítógépet.",
+   "source": "a62c780a",
+   "status": "ai-verified"
+  },
+  "ins_c2_why": {
+   "text": "A Baryon OS-t korábban már telepítették erre a számítógépre. Nem tudni, hogy az a lemez megvan-e még.",
+   "source": "c08153cc",
+   "status": "ai-verified"
+  },
+  "ins_c3_do": {
+   "text": "Ha van még Baryon OS-t tartalmazó lemeze, indítsa el a számítógépet arról a lemezről.",
+   "source": "c9fc4ca8",
+   "status": "ai-verified"
+  },
+  "ins_c3_why": {
+   "text": "A biztonsági chipben még megvannak egy korábbi telepítés adatai. Nem tudni, melyik lemezhez tartoznak.",
+   "source": "b843ef6b",
+   "status": "ai-verified"
+  },
+  "ins_c4_why": {
+   "text": "A biztonsági chip nem végzi el, amire a telepítésnek szüksége van. Az ok lehet jelszó, beállítás vagy túl kevés hely. Nem tudni, melyik.",
+   "source": "eeb24e9e",
+   "status": "ai-verified"
+  },
+  "ins_c5_why": {
+   "text": "A firmware nem hajtott végre egy lépést, amelyre a telepítésnek szüksége van. Nem tudni, miért.",
+   "source": "00bd9e15",
+   "status": "ai-verified"
+  },
+  "ins_c6_do": {
+   "text": "Készítse el újra a telepítőlemezt a legújabb verzióval. Ehhez használjon másik számítógépet.",
+   "source": "6333bce8",
+   "status": "ai-verified"
+  },
+  "ins_c6_why": {
+   "text": "Ezen a telepítőlemezen nincs olyan verzió, amely ide telepíthető. Lehet, hogy túl régi, sérült vagy módosított.",
+   "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_c7_do": {
+   "text": "Keressen a számítógép beállításaiban (firmware) másik biztonsági chipet, például PTT-t vagy fTPM-et. Ha nincs ilyen, a Baryon OS nem tud működni ezen a számítógépen.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "A biztonsági chip túl régi. Nem tudja létrehozni azt a kulcstípust, amelyre a Baryon OS-nek szüksége van (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_d1_do": {
+   "text": "Ellenőrizze, hogy a lemez csatlakoztatva van-e. Kapcsolja ki a számítógépet, mielőtt felnyitja. Lehet, hogy a Baryon OS még nem támogatja ezt a lemezt.",
+   "source": "1e93da05",
+   "status": "ai-verified"
+  },
+  "ins_d1_why": {
+   "text": "A Baryon OS nem talált ebben a számítógépben használható lemezt.",
+   "source": "f97b38d0",
+   "status": "ai-verified"
+  },
+  "ins_d2_do": {
+   "text": "Használjon másik, 512 bájtos logikai szektorokkal rendelkező lemezt. Ezt a lemezt ne formázza.",
+   "source": "d7bc9c1c",
+   "status": "ai-verified"
+  },
+  "ins_d2_why": {
+   "text": "Ez a lemez 4096 bájtos logikai szektorokat használ. A Baryon OS még nem telepíthető rá.",
+   "source": "acd31334",
+   "status": "ai-verified"
+  },
+  "ins_d3_do": {
+   "text": "Kapcsolja ki a számítógépet, és csatlakoztasson egy másik, üres lemezt. Egyik lemezt se törölje.",
+   "source": "af775336",
+   "status": "ai-verified"
+  },
+  "ins_d3_why": {
+   "text": "Egy másik lemez azonosítója megegyezik a telepítőlemezével. A másolatok azonosítója közös.",
+   "source": "4d4e6a3b",
    "status": "ai-verified"
   },
   "ins_part_scan": {
@@ -3158,9 +3918,14 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "A Táblázatok bezárult. A használatához indítsa újra az eszközt.",
-   "source": "5c17b5d6",
+  "sheets_saving": {
+   "text": "A Táblázatok most nem tud másik fájlt megnyitni. Előbb nézze meg ott.",
+   "source": "6b8bd9cc",
+   "status": "ai-verified"
+  },
+  "sheets_saving_compact": {
+   "text": "A Táblázatok egy fájllal foglalkozik.",
+   "source": "d57bb59b",
    "status": "ai-verified"
   },
   "sheets_closed_compact": {
@@ -3186,6 +3951,26 @@
   "calculator_history_clear": {
    "text": "Előzmények törlése",
    "source": "49612149",
+   "status": "ai-verified"
+  },
+  "calculator_memory": {
+   "text": "Memória",
+   "source": "c3963aed",
+   "status": "ai-verified"
+  },
+  "calculator_memory_empty": {
+   "text": "A memória üres",
+   "source": "6060092d",
+   "status": "ai-verified"
+  },
+  "calculator_memory_store": {
+   "text": "Tárolás",
+   "source": "ee7da936",
+   "status": "ai-verified"
+  },
+  "calculator_memory_full": {
+   "text": "A memória megtelt. Előbb törölje.",
+   "source": "dfbce41e",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -3258,6 +4043,26 @@
    "source": "4bce9507",
    "status": "ai-verified"
   },
+  "photos_zoom_in": {
+   "text": "Nagyítás",
+   "source": "0e47f09a",
+   "status": "ai-verified"
+  },
+  "photos_zoom_out": {
+   "text": "Kicsinyítés",
+   "source": "bc7b631a",
+   "status": "ai-verified"
+  },
+  "photos_rotate": {
+   "text": "Forgatás",
+   "source": "c3613b17",
+   "status": "ai-verified"
+  },
+  "photos_fit": {
+   "text": "Illesztés",
+   "source": "9f872ed4",
+   "status": "ai-verified"
+  },
   "downloads_title": {
    "text": "Letöltési portál",
    "source": "e03d6033",
@@ -3291,11 +4096,6 @@
   "downloads_fetch": {
    "text": "Lekérés",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Mégse",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {
@@ -3871,6 +4671,41 @@
   "settings_updates": {
    "text": "Frissítések",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Szövegméret · 100%",
+   "source": "93bc5daa",
+   "status": "ai-verified"
+  },
+  "text_size_125": {
+   "text": "Szövegméret · 125%",
+   "source": "47ff7fe6",
+   "status": "ai-verified"
+  },
+  "text_size_150": {
+   "text": "Szövegméret · 150%",
+   "source": "c41a41cd",
+   "status": "ai-verified"
+  },
+  "text_size_200": {
+   "text": "Szövegméret · 200%",
+   "source": "1343b88a",
+   "status": "ai-verified"
+  },
+  "space_used": {
+   "text": "Foglalt",
+   "source": "ae7d8dfa",
+   "status": "ai-verified"
+  },
+  "space_free": {
+   "text": "Szabad",
+   "source": "f411a1fb",
+   "status": "ai-verified"
+  },
+  "quota_left": {
+   "text": "Maradék kvóta",
+   "source": "2c338e96",
    "status": "ai-verified"
   }
  }

@@ -9,7 +9,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt', 'tests/test_pages_site.py']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -52,6 +52,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -75,13 +86,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Pinned Rust, lint tools and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -104,7 +118,7 @@ jobs:
         run: python3 -B tools/preflight.py --strict | tee "$NOS_BUILD_DIR/logs/preflight.json"
       - name: Fetch locked dependencies before offline component and native builds
         run: |
-          cargo +1.100.0 fetch --locked
+          cargo +1.101.0 fetch --locked
           for manifest in \
             drivers/ps2/Cargo.toml \
             sdk/Cargo.toml \
@@ -116,7 +130,7 @@ jobs:
             sdk/examples/input-service/Cargo.toml \
             sdk/examples/display-input-probe/Cargo.toml
           do
-            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+            cargo +1.101.0 fetch --locked --manifest-path "$manifest"
           done
       - name: Standalone host tests, lint and formatting
         env:
@@ -134,9 +148,9 @@ jobs:
             sdk/examples/search-volume/Cargo.toml \
             sdk/examples/input-service/Cargo.toml
           do
-            cargo +1.100.0 test --offline --locked --manifest-path "$manifest" 2>&1 | tee -a "$NOS_BUILD_DIR/logs/standalone-host.txt"
-            cargo +1.100.0 clippy --offline --locked --manifest-path "$manifest" --all-targets -- -D warnings 2>&1 | tee -a "$NOS_BUILD_DIR/logs/standalone-host.txt"
-            cargo +1.100.0 fmt --manifest-path "$manifest" --all -- --check 2>&1 | tee -a "$NOS_BUILD_DIR/logs/standalone-host.txt"
+            cargo +1.101.0 test --offline --locked --manifest-path "$manifest" 2>&1 | tee -a "$NOS_BUILD_DIR/logs/standalone-host.txt"
+            cargo +1.101.0 clippy --offline --locked --manifest-path "$manifest" --all-targets -- -D warnings 2>&1 | tee -a "$NOS_BUILD_DIR/logs/standalone-host.txt"
+            cargo +1.101.0 fmt --manifest-path "$manifest" --all -- --check 2>&1 | tee -a "$NOS_BUILD_DIR/logs/standalone-host.txt"
           done
       - name: Scalar freestanding libraries
         env:
@@ -151,7 +165,7 @@ jobs:
             sdk/examples/settings-volume/Cargo.toml \
             sdk/examples/search-volume/Cargo.toml
           do
-            cargo +1.100.0 build --offline --locked --release --lib --target x86_64-unknown-none --manifest-path "$manifest" 2>&1 | tee -a "$NOS_BUILD_DIR/logs/standalone-scalar.txt"
+            cargo +1.101.0 build --offline --locked --release --lib --target x86_64-unknown-none --manifest-path "$manifest" 2>&1 | tee -a "$NOS_BUILD_DIR/logs/standalone-scalar.txt"
           done
       - name: Settings and search independent oracle regressions
         # Host models and runner counterexamples only; search S3 native wiring
@@ -175,7 +189,7 @@ jobs:
                    "-C", "link-arg=-zmax-page-size=0x1000"]
           env = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags)}
           for action in ("build", "clippy"):
-              command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
+              command = ["cargo", "+1.101.0", action, "--offline", "--locked", "--release",
                          "--manifest-path", "sdk/examples/search-volume/Cargo.toml",
                          "--features", "native", "--bin", "search-app",
                          "--target", "x86_64-unknown-none"]
@@ -191,7 +205,7 @@ jobs:
         run: python3 -B sdk/examples/input-service/build.py 2>&1 | tee "$NOS_BUILD_DIR/logs/input-service-build.txt"
       - name: Native fixture and evidence-gate counterexamples
         run: |
-          cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/display-input-probe/Cargo.toml 2>&1 | tee "$NOS_BUILD_DIR/logs/display-fixture-host.txt"
+          cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/display-input-probe/Cargo.toml 2>&1 | tee "$NOS_BUILD_DIR/logs/display-fixture-host.txt"
           python3 -B tools/test_display_probe.py 2>&1 | tee "$NOS_BUILD_DIR/logs/display-gate-host.txt"
       - name: Build the paired native display/input image once
         # No native image/report cache: all three embedded CPL3 programs and

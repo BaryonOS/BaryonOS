@@ -32,7 +32,7 @@ def chain_scenario_count(log: str) -> int:
         raise RuntimeError("host chain log must contain exactly one successful, unfiltered test result")
     return int(result[1])
 
-EXPECTED_HOST_SCENARIOS = 20
+EXPECTED_HOST_SCENARIOS = 91
 
 def host_scenario_count(path: Path) -> int:
     output = path.read_text(encoding="utf-8")

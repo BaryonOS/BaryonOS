@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "cf6bc7c44f031e7737d82b7668ab9a13df01abde",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/cold-acks-1209",
+  "task": "Bind save acknowledgements to each cold edit (#1209, #1741)",
+  "previous_score": 49,
+  "summary": "The disk runner rejects early, incomplete and late save acknowledgements. Seven recorded cold starts passed replay. Native installation and refusal trials cover disposable drives. No score change or hardware acceptance."
+}

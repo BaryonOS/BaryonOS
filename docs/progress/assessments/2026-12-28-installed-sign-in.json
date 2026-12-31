@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "c17bfa2a2d59fb10d4bc6b49ca3068ba178970cc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installed-sign-in-1741",
+  "task": "Integrate authenticated installed TEST sessions",
+  "previous_score": 49,
+  "summary": "Current-main integration preserves the B interface. SDK 798 tests passed (two ignored), 50 targeted Python tests passed, ordinary signed USB-to-NVMe account installation and two cold sessions retained 6/7-byte revisions, and five negative kernel cases passed with expected raw exits. No physical trust, real-key, file-encryption or full release acceptance claim. No score change."
+}

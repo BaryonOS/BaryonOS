@@ -1,8 +1,24 @@
-<h2>What should happen when a system service fails?</h2>
-<p>In the design, a failed system service is replaced on its own while the rest of the system keeps working. A full restart is the last resort. The project owner accepted this as a basic property of the architecture on 22 December 2026.</p>
-<p><strong class="status-mark" data-status="planned">Status: planned as a whole.</strong> The rules below are binding for the design. A first part of the shared mechanism exists. It covers the network service, and the display service together with the two services that handle input. The other system services do not have it yet.</p>
+<section class="visitor-example">
+<h2 id="example-1">Work with a copy</h2>
+<p>Work with a copy. Check the recovered version before using it. If the damage is beyond repair, you’ll need another copy.</p>
+<p><a href="/docs/byuf/">Files and the .byuf format</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="system-recovery">A computer that does not start</h2>
+<p>On a copy of the virtual disk with a damaged installation, Baryon OS started from its recovery image without writing to the disk. This test did not cover recovering lost documents.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Recovery test · 103fecbbef · 2026-12-28</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="example-2">An interrupted installation</h2>
+<p>This is the design for a power cut during installation. The screen says that the installation was interrupted and that your plan still exists. Before you continue, the computer has to check what is already on the disk.</p>
+<!-- interrupted installation -->
+</section>
 
-<h2>Which rules are fixed?</h2>
+<h2>A system service that fails</h2>
+<p>In the design, a failed system service is replaced on its own while the rest of the system keeps working. A full restart is the last resort. The project owner accepted this as a basic property of the architecture on 22 December 2026.</p>
+<p><strong class="status-mark" data-status="planned">Status: planned.</strong> The rules below are binding for the design. A first part of the shared mechanism exists. It covers the network service, the storage service, and the display service together with the two services that handle input. The other system services do not have it yet.</p>
+
+<h2>The fixed rules</h2>
 <ul>
   <li><strong>One recovery mechanism.</strong> Services share one contract and one path through the kernel. No service brings its own restart code.</li>
   <li><strong>New rights for a replacement.</strong> The rights and connections of the failed service end. Its replacement receives only the rights listed in its own manifest.</li>
@@ -12,13 +28,12 @@
   <li><strong>No dependence on generative AI.</strong> Detection, containment, integrity checks and recovery work without it. AI may explain or propose, but it holds no authority over them.</li>
 </ul>
 
-<h2>What if the desktop does not start?</h2>
+<h2>A desktop that does not start</h2>
 <p>The planned recovery environment is separate from the desktop, its services, its settings and the user's storage volume. It is designed to open that volume read-only and to ask for confirmation before it writes, restores or erases anything. Installation and accessible recovery on supported hardware remain open work.</p>
 
-<h2>What is being tested?</h2>
+<h2>What is being tested</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> These parts passed tests with deliberately caused failures in a virtual machine. They do not count as accepted roadmap results yet.</p>
 <ul>
-  <li><strong>Network service.</strong> A network service that ended because of a fault was replaced while the desktop session continued. When the limit on attempts was reached, the network stayed off and the session continued offline.</li>
   <li><strong>Display and input.</strong> When one of the two input services ended, it was replaced together with the display service. The running applications continued.</li>
   <li><strong>Automatic restart.</strong> After a fatal failure or a system that stopped responding, the machine restarted by itself. When the same system image kept failing, the loader started a second, separately signed test image from the recovery slot. Without such an image, the machine stayed stopped after the next failure. The test image was an ordinary desktop, not the planned recovery environment.</li>
   <li><strong>Failure log.</strong> The system keeps a log of service and session failures that remains after a restart. It has at most 40 entries. An entry records times and the length of the session. It contains no content, file name, address or identity of the device or user, and nothing is sent from the device.</li>
@@ -26,7 +41,11 @@
 </ul>
 <p>There are known limits. A system service that keeps running but no longer responds is not replaced yet. No screen shows, exports or erases the log yet. Failures of applications and updates are not recorded. If the settings service itself fails, later failures in that session are not recorded. A failure that stops the machine can be missing from the log if the power is then lost. The system does not yet tell the user that an application has stopped responding. The restart limit and the detection of a system that has stopped responding have not been tested on physical hardware, where they may not work.</p>
 
-<h2>What has been demonstrated?</h2>
+<h3>The network service stops during an upload</h3>
+<p>In the virtual machine the desktop session stayed open. After a single fault the replacement service obtained a network address again. After repeated faults the system stopped retrying, showed which service was off and continued offline.</p>
+<p>Getting an address back tells you nothing about the last part of your file. The test did not send a file or check what the recipient received. <a href="https://github.com/BaryonOS/BaryonOS/blob/6916c85d021c38b7072661252eb32207e6ec78f4/tools/run_window_session_net.py#L635-L682">How the test checks recovery</a></p>
+
+<h2>What has been demonstrated</h2>
 <p>Separate parts have passed their acceptance checks in a virtual machine:</p>
 <ul>
   <li><strong>Services.</strong> In a kernel test profile, a supervisor restarted a service after it was stopped and after a processor fault, and the resources it had used were released.</li>

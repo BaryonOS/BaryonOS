@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "c6a50ce1117ad524e17628bcb25ccf4a4857d6e6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-first-view",
+  "task": "Open the first local desktop without a spurious clipboard notice or an unsolicited Calculator window",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Signed KVM sign-in showed Files alone, Alt+Tab restored Calculator and relocking preserved the selection. The installed NVMe TEST account completed two cold edits and shutdowns. Cross-boot window restoration, hardware and human acceptance remain open."
+}

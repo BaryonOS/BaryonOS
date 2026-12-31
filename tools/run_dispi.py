@@ -21,7 +21,7 @@ import time
 import uuid
 from common import ROOT, BUILD, QEMU_MACHINES, environment, firmware, qemu_machine, save_json, sha256, source_hash
 from evidence_paths import qemu_report_command, report_error
-from run_graphics import Qmp, ppm, run_reference
+from run_graphics import open_paused_qmp, ppm, run_reference
 
 MODES = ((640, 480), (800, 600), (1024, 768), (1280, 720))
 GOP = (1280, 720)
@@ -159,7 +159,7 @@ def run_dispi(case, *, build_directory=BUILD, run_root=None, machine=None):
     arguments = [qemu, '-machine', machine, '-accel', 'tcg,thread=single', '-cpu', 'qemu64',
         '-smp', '1', '-m', '256M', '-nodefaults', '-display', 'none', '-monitor', 'none',
         '-serial', 'stdio', '-nic', 'none', '-no-reboot', '-device', CASES[case],
-        '-qmp', 'unix:qmp.sock,server=on,wait=off',
+        '-S', '-qmp', 'unix:qmp.sock,server=on,wait=off',
         '-drive', 'if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd',
         '-drive', 'if=pflash,unit=1,format=raw,file=OVMF_VARS.fd',
         '-drive', 'if=virtio,index=0,format=raw,readonly=on,file=fat:esp',
@@ -175,7 +175,8 @@ def run_dispi(case, *, build_directory=BUILD, run_root=None, machine=None):
         process = subprocess.Popen(arguments, cwd=directory, env=env, stdout=stdout,
                                    stdin=subprocess.DEVNULL, stderr=stderr, bufsize=0)
         try:
-            control = Qmp(directory/'qmp.sock', deadline, process)
+            control, _ = open_paused_qmp(directory/'qmp.sock', deadline, process)
+            control.command('cont')
             def wait_for(marker):
                 while True:
                     text = (directory/'serial.txt').read_bytes().decode('utf-8', 'replace')

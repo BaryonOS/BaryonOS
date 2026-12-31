@@ -85,31 +85,48 @@ exactly those 84 bytes. `key_id`'s must match the anchors; an
 unknown key ID is rejected as `UNKNOWN_KEY` without verifying a
 signature.
 
-### Slot store (`NOSSLOT1`, 512 B sectors)
+### Slot store (`BOSSLOT1`, 512 B sectors)
 
 | Sector | Content |
 |---|---|
-| 0 | header: magic, `format_version` u32 = 2, `active` u32 (0/1), `generation` u64, then for each region below, in this order, `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; rest zero |
-| 1–7 | slot A manifest (3 500 B in 7 sectors) |
-| 8–32775 | slot A image (16 MiB; the desktop image is approx. 5.5 MiB) |
-| 32776–32782 | slot B manifest |
-| 32783–65550 | slot B image |
-| 65551–65557 | inbox manifest |
-| 65558–98325 | inbox image |
-| 98326–98332 | recovery inbox manifest |
-| 98333–131100 | recovery inbox image |
-| 131101–131107 | recovery slot 0 manifest |
-| 131108–163875 | recovery slot 0 image |
-| 163876–163882 | recovery slot 1 manifest |
-| 163883–196650 | recovery slot 1 image |
-| 196651 | header copy, used only to find the store when sector 0 is lost |
+| 0–7 | header, in the first sector: magic, `format_version` u32 = 4, `active` u32 (0/1), `generation` u64, then for each region below, in this order, `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; rest zero |
+| 8–15 | slot A manifest (3 500 B in the first 7 of 8 sectors) |
+| 16–32783 | slot A image (16 MiB; the desktop image is approx. 5.5 MiB) |
+| 32784–32791 | slot B manifest |
+| 32792–65559 | slot B image |
+| 65560–65567 | inbox manifest |
+| 65568–98335 | inbox image |
+| 98336–98343 | recovery inbox manifest |
+| 98344–131111 | recovery inbox image |
+| 131112–131119 | request for one recovery start, in the first sector (below) |
+| 131120–131127 | recovery slot 0 manifest |
+| 131128–163895 | recovery slot 0 image |
+| 163896–163903 | recovery slot 1 manifest |
+| 163904–196671 | recovery slot 1 image |
+| 196672–196679 | header copy, used only to find the store when sector 0 is lost |
 
-Total 196 652 sectors (approx. 96 MiB). The update service's block grant ends
-at sector 131 100, so only the loader can write a recovery slot
-and the service cannot remove the header copy (ADR-B03-RECOVERY-SLOTS-20261222).
-The update service refuses a header of version 1. The loader reports it as
+Total 196 680 sectors (approx. 96 MiB). Every range starts and ends on 4 096 bytes, so
+no range shares a block with its neighbour on a disk that the installer made: there the
+store starts on 4 096 bytes. The update service's block grant ends
+at sector 131 111, so only the loader can write a recovery slot, and the service can neither ask for a recovery start
+nor remove the header copy (ADR-B03-RECOVERY-SLOTS-20261222).
+A store with the older magic `NOSSLOT1` is no store. The update service refuses
+a header of another version. The loader reports it as
 `BOOT:HEADER:REJECTED:FORMAT` and tries slot A first, as for any unusable
 header; the image still has to verify.
+
+**Request for a recovery start** (issue #1832): the magic `BOSRECV1`, the store generation of the header
+as u64, and SHA-256 over those 16 bytes; rest zero. An empty block is no request. The product loader reads
+it in every start. It first verifies the recovery slots, then erases the block, flushes and reads back
+that it is empty, and only then starts the recovery image (`BOOT:RECOVERY:REQUESTED`). It ignores the request
+(`BOOT:RECOVERY:REQUEST:IGNORED`), and still erases it, when the generation differs, no recovery image
+qualifies, the TPM is not verified, or this start would do anything but run the confirmed release without
+a write: a trial, a held trial or an unfinished raise of the floor. When the disk does not confirm the
+erase, the ordinary start goes on (`BOOT:RECOVERY:REQUEST:ERASE_FAILED`) and a later start may still answer
+the request. The digest finds a torn write; it proves no origin. Whoever can write the block gets one start
+of a signed recovery image, in which the TPM opens no password. No program writes the block yet.
+Where firmware reports a flush that it did not do (SATA and SCSI, issue #2285), an erased request can come
+back after a power cut and give one more recovery start. The installer does not copy the block.
 
 The header carries no signature; it is a hint. Fixed positions are
 checked by loader and service against this table (no trust in
@@ -199,12 +216,34 @@ recovery role: the restricted recovery environment does not exist.
 
 ### Test disks for the installer
 
-The installer of #1209 does not exist yet. `tools/run_install.py` prepares its test: the
-signed desktop starts beside an empty disk, an identical twin, a partitioned disk, a disk
-with unknown data and a disk with a Baryon OS volume. No disk may be written. Each one is
-compared byte for byte afterwards, and the write counter of QEMU is read during the run,
-which also shows a write that was undone. A later installer run names its one target; the
-other disks keep this check.
+The installation journey in [#1209](https://github.com/BaryonOS/BaryonOS/issues/1209)
+starts with the ordinary product kernel. Run `tools/run_signed_desktop.py --case release`
+first. Use the same source, build directory and BIOS and VGA ROM arguments for both
+checks below. Only disposable QEMU files and the repository's TEST keys are used.
+
+- Without a case, `tools/run_install.py` starts the signed desktop beside an empty disk,
+  an identical twin, a partitioned disk, a disk with unknown data and a disk with a
+  Baryon OS volume. No disk may be written. The check compares all five disks byte
+  for byte and reads QEMU write counters to detect even a write that was undone.
+- With `--case empty`, the medium carries the release in its inbox and the same
+  kernel signed separately for the installer role in a recovery slot. The installed
+  disk must receive the release in slot A. Check write order, the installation token,
+  and the contents of the resulting disk. Remove the medium and retain the same
+  target, firmware variables and virtual TPM across independent starts. Save a
+  document, shut down, reopen it by name after a cold start, append one character
+  and check both saved versions on disk. The installation itself ends with an
+  immediate VM stop to test durability before any orderly shutdown.
+- With `--case usb-nvme`, the empty virtio case runs first. The next installation
+  uses a virtual xHCI USB medium and an NVMe target, with an Intel IOMMU in the
+  machine. USB must stay off, because the unit would stop the disk. Require one NVMe selection
+  and the same write order, disk checks and cold edits. Both installations check
+  the EFI loader and kernel against the signed desktop build manifest before
+  preparing the medium. This comparison does not establish Secure Boot trust.
+
+Keep the candidate, last verified image and recovery inputs distinct. The
+[release matrix](../FULL-TEST-RELEASE.md) still requires first use, account
+authentication, cold document recovery, physical installation and independent
+recovery. A QEMU test signature alone cannot establish firmware trust on a PC.
 
 `tools/run_disk_layouts.py` starts the signed desktop from one partitioned disk (#1623): alone, beside
 an empty disk or a copy, on another place, and with a wrong partition table. Each start from a usable

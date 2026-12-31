@@ -2,10 +2,12 @@
 """Host counterexamples for the evidence gate, never native display/input proof."""
 from contextlib import ExitStack
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -19,16 +21,18 @@ def serial():
     lines = list(d.BOOT) + ["DISPINPUT:MANIFEST:PASS"]
     for generation in (1, 2):
         lines += [f"DISPINPUT:DISPLAY_READY:{generation:020d}", f"DISPINPUT:INPUT_READY:{generation:020d}"]
+        lines += [f"DISPINPUT:FRAME_{phase}:{generation:020d}" for phase in d.FRAME_PHASES]
         for index, byte in enumerate(d.INPUT_BYTES):
             status = 0x21 if index >= 2 else 0x01
             lines += [f"DISPINPUT:SEQ:{index + 1:020d}", f"DISPINPUT:RAW:{status * 256 + byte:020d}"]
         if generation == 1:
             lines += ["DISPINPUT:REUSE:PASS"]
     values = dict(BLITS=2, PIXELS=512, DISPLAY_DENIED=22, CAP_DENIED=46, POINTER_DENIED=72,
-                  OUTPUT_UNCHANGED=101, RESETS=2, READY=2, SAMPLES=16, RESET_PENDING=8,
+                  OUTPUT_UNCHANGED=101, RESETS=2, READY=2, SAMPLES=22, RESET_PENDING=8,
                   RESET_DISCARDED=0, CLOSED=4, OLD_DENIED=2, EXITS=6, SLOT_REUSES=3,
                   DISPLAY_EPOCH=2, INPUT_EPOCH=2, INPUT_TICKET=2, TIMER_IRQS=41,
-                  LIVE_PROCESSES=0, FRAMES_RECOVERED=1)
+                  LIVE_PROCESSES=0, FRAMES_RECOVERED=1, FRAME_BEGINS=12, FRAME_STAGES=10,
+                  FRAME_PRESENTS=4, FRAME_ABORTS=2, FRAME_DENIED=10, FRAME_OLD_DENIED=1, FRAME_PHASES=10, FRAME_CLOSES=2)
     lines += [f"DISPINPUT:{name}:{values[name]:020d}" for name in d.FIELDS] + list(d.END)
     return "\n".join(lines) + "\n"
 
@@ -44,6 +48,18 @@ def frames():
                 pixels[at:at + 3] = bytes((0x20 + generation * 0x20 + x * 3, 0x30 + y * 0x13, 0x70 + x + y))
         result.append(b"P6\n800 600\n255\n" + pixels)
     return result
+
+
+def batch_frames(generation):
+    final = frames()[generation - 1]
+    width, height, pixels = d.ppm(final)
+    changed = bytearray(pixels)
+    for y in range(8):
+        for x in range(32):
+            at = ((64 + y) * width + 64 + x) * 3
+            changed[at:at + 3] = bytes((0x11 + x, 0x88 + y, 0xcc))
+    visible = f"P6\n{width} {height}\n255\n".encode() + changed
+    return [final, final, final, visible, final]
 
 
 def user_elf(index):
@@ -68,7 +84,124 @@ class ProbeTests(unittest.TestCase):
     def test_screendump_uses_cwd_relative_artifacts(self):
         requests = d.qmp_requests(Path("/tmp/display-run"))
         filenames = [request["arguments"]["filename"] for request in requests if request["execute"] == "screendump"]
-        self.assertEqual(filenames, ["generation-1.ppm", "generation-2.ppm"])
+        self.assertEqual(filenames, [name for generation in (1, 2) for name in (
+            f"generation-{generation}-begun.ppm", f"generation-{generation}-staged.ppm", f"generation-{generation}-aborted.ppm",
+            f"generation-{generation}-presented.ppm", f"generation-{generation}.ppm")])
+
+    def test_actual_rust_peer_release_never_touches_retired_mappings(self):
+        source = Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/display_fixture.rs"
+        before = source.read_text()
+        marker = "if evidence().close_checked && s.processes[0].status == Status::Dead {"
+        self.assertEqual(before.count(marker), 1)
+
+        def braced(text, start):
+            opening = text.index("{", start)
+            depth = 1
+            end = opening + 1
+            while depth:
+                self.assertLess(end, len(text), "Unclosed peer-release source block")
+                depth += (text[end] == "{") - (text[end] == "}")
+                end += 1
+            return opening, end
+
+        start = before.index(marker)
+        _, end = braced(before, start)
+        block = before[start:end]
+        guard = "if s.processes[slot].status != Status::Dead {"
+        self.assertEqual(block.count(guard), 1)
+        guard_start = block.index(guard)
+        opening, guard_end = braced(block, guard_start)
+        # Remove only the guard in memory, retaining the actual put/outer logic.
+        unguarded = block[:guard_start] + block[opening + 1:guard_end - 1] + block[guard_end:]
+        harness = r"""
+use std::sync::atomic::{AtomicBool, Ordering};
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Status { Running, Dead }
+#[derive(Clone, Copy)]
+struct Process { status: Status, mapped: bool }
+struct State { processes: [Process; 3], writes: Vec<usize> }
+struct Evidence { close_checked: bool }
+static CHECKED: AtomicBool = AtomicBool::new(true);
+const CONTROL: u64 = 88;
+fn evidence() -> Evidence { Evidence { close_checked: CHECKED.load(Ordering::Relaxed) } }
+fn put(s: &mut State, slot: usize, offset: u64, value: u64) {
+    assert!(s.processes[slot].status != Status::Dead && s.processes[slot].mapped, "DEAD_MAPPING");
+    assert_eq!((offset, value), (CONTROL, 1));
+    s.writes.push(slot);
+}
+fn release(s: &mut State) { __ACTUAL_SOURCE__ }
+fn state(zero: Status, first: Status, second: Status) -> State {
+    State { processes: [zero, first, second].map(|status| Process { status, mapped: status != Status::Dead }), writes: Vec::new() }
+}
+fn poll(s: &mut State, expected: &[usize], polls: &mut usize) {
+    s.writes.clear();
+    release(s);
+    assert_eq!(s.writes, expected);
+    *polls += 1;
+}
+fn main() {
+    use Status::{Dead, Running};
+    let mut polls = 0;
+    for (checked, zero, first, second, expected) in [
+        (true, Dead, Running, Running, &[1, 2][..]),
+        (true, Dead, Dead, Running, &[2][..]),
+        (true, Dead, Running, Dead, &[1][..]),
+        (true, Dead, Dead, Dead, &[][..]),
+        (false, Dead, Dead, Dead, &[][..]),
+        (true, Running, Dead, Dead, &[][..]),
+    ] {
+        CHECKED.store(checked, Ordering::Relaxed);
+        poll(&mut state(zero, first, second), expected, &mut polls);
+    }
+    CHECKED.store(true, Ordering::Relaxed);
+    for order in [[1, 2], [2, 1]] {
+        let mut s = state(Dead, Running, Running);
+        poll(&mut s, &[1, 2], &mut polls);
+        s.processes[order[0]] = Process { status: Dead, mapped: false };
+        poll(&mut s, &[order[1]], &mut polls);
+        poll(&mut s, &[order[1]], &mut polls);
+        s.processes[order[1]] = Process { status: Dead, mapped: false };
+        poll(&mut s, &[], &mut polls);
+        poll(&mut s, &[], &mut polls);
+    }
+    println!("cases=6 cleanup_orders=2 polls={polls}");
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="display-peer-release-") as temp:
+            directory = Path(temp)
+            results = []
+            for name, actual in (("fixed", block), ("unguarded", unguarded)):
+                rust = directory / f"{name}.rs"
+                binary = directory / name
+                rust.write_text(harness.replace("__ACTUAL_SOURCE__", actual))
+                compiled = subprocess.run(["rustup", "run", "1.101.0", "rustc", "--edition=2021",
+                                           str(rust), "-o", str(binary)], capture_output=True, text=True, timeout=60)
+                self.assertEqual(compiled.returncode, 0, compiled.stderr)
+                results.append(subprocess.run([str(binary)], capture_output=True, text=True, timeout=10))
+        fixed, unguarded = results
+        self.assertEqual(fixed.returncode, 0, fixed.stderr)
+        self.assertEqual(fixed.stdout.strip(), "cases=6 cleanup_orders=2 polls=16")
+        self.assertNotEqual(unguarded.returncode, 0)
+        self.assertIn("DEAD_MAPPING", unguarded.stderr)
+        self.assertEqual(source.read_text(), before)
+        print(f"peer-release actual-source sha256={hashlib.sha256(before.encode()).hexdigest()} "
+              f"block_sha256={hashlib.sha256(block.encode()).hexdigest()} "
+              f"{fixed.stdout.strip()} fixed_exit={fixed.returncode} unguarded_exit={unguarded.returncode}")
+
+    def test_batch_ack_uses_real_keys_movement_and_button_packets(self):
+        requests = d.qmp_requests(Path("/private/run"))
+        events = [request["arguments"]["events"] for request in requests
+                  if request["execute"] == "input-send-event"]
+        self.assertEqual(len(events), 10)
+        for offset in (0, 5):
+            self.assertEqual(events[offset:offset + 2], [
+                [{"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "a"}}}],
+                [{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "a"}}}]])
+            self.assertEqual(events[offset + 2], [
+                {"type": "rel", "data": {"axis": "x", "value": 7}},
+                {"type": "rel", "data": {"axis": "y", "value": -3}}])
+            self.assertEqual(events[offset + 3], [{"type": "btn", "data": {"down": True, "button": "left"}}])
+            self.assertEqual(events[offset + 4], [{"type": "btn", "data": {"down": False, "button": "left"}}])
 
     def checkout(self, root):
         stack = ExitStack()
@@ -127,8 +260,11 @@ class ProbeTests(unittest.TestCase):
         trace = [{"request": request, "response": {"return": {}, "id": request["id"]}}
                  for request in d.qmp_requests(directory)]
         (directory / "qmp-trace.json").write_text(json.dumps(trace))
-        for generation, raw in enumerate(frames(), 1):
-            (directory / f"generation-{generation}.ppm").write_bytes(raw)
+        for generation in (1, 2):
+            for phase, raw in zip(d.FRAME_PHASES, batch_frames(generation)):
+                filename = (f"generation-{generation}.ppm" if phase == "RESTORED"
+                            else f"generation-{generation}-{phase.lower()}.ppm")
+                (directory / filename).write_bytes(raw)
         report = {"raw_qemu_exit": 33, "timed_out": False, "stdout": serial(), "cwd": str(directory),
                   "profile": "pc-q35-8.2/qemu64/TCG/1CPU/256MiB/VGA/PS2", "development_profile": d.DEV_PROFILE, "frozen_artifacts": frozen,
                   "loader_geometry_contract": d.geometry_contract(),
@@ -137,8 +273,8 @@ class ProbeTests(unittest.TestCase):
 
     def test_complete_transcript_and_live_raw_sequences(self):
         result = d.validate_sequence("UEFI banner\n" + serial())
-        self.assertEqual(result["counters"]["SAMPLES"], 16)
-        self.assertEqual(result["raw_samples"][1][-1], {"sequence": 8, "status": 0x21, "byte": 0})
+        self.assertEqual(result["counters"]["SAMPLES"], 22)
+        self.assertEqual(result["raw_samples"][1][-1], {"sequence": 11, "status": 0x21, "byte": 0})
 
     def test_forged_missing_duplicate_extra_or_replayed_markers_fail(self):
         text = serial()
@@ -194,6 +330,64 @@ class ProbeTests(unittest.TestCase):
         for changed in (trace[:-1], trace + [trace[-1]]):
             with self.assertRaises(ValueError):
                 d.validate_qmp_trace(changed, directory)
+
+    def test_batch_phases_must_be_complete_ordered_and_bound_to_lifetime(self):
+        text = serial()
+        for phase in d.FRAME_PHASES:
+            marker = f"DISPINPUT:FRAME_{phase}:00000000000000000001\n"
+            for replacement in ("", marker * 2, marker.replace("00000000000000000001", "00000000000000000002")):
+                with self.subTest(phase=phase, replacement=replacement), self.assertRaises(ValueError):
+                    d.validate_sequence(text.replace(marker, replacement, 1))
+        first = "DISPINPUT:FRAME_STAGED:00000000000000000001"
+        second = "DISPINPUT:FRAME_ABORTED:00000000000000000001"
+        with self.assertRaises(ValueError):
+            d.validate_sequence(text.replace(first, "TEMP").replace(second, first).replace("TEMP", second))
+        for name in ("FRAME_BEGINS", "FRAME_STAGES", "FRAME_PRESENTS", "FRAME_ABORTS", "FRAME_DENIED", "FRAME_OLD_DENIED", "FRAME_PHASES", "FRAME_CLOSES"):
+            line = next(line for line in text.splitlines() if line.startswith(f"DISPINPUT:{name}:"))
+            with self.subTest(counter=name), self.assertRaises(ValueError):
+                d.validate_sequence(text.replace(line, f"DISPINPUT:{name}:{0:020d}"))
+
+    def test_expanded_input_requires_every_pointer_refusal(self):
+        for count in range(18, 24):
+            text = serial()
+            for name, value in (("POINTER_DENIED", count), ("OUTPUT_UNCHANGED", count + 29)):
+                before = next(line for line in text.splitlines() if line.startswith(f"DISPINPUT:{name}:"))
+                text = text.replace(before, f"DISPINPUT:{name}:{value:020d}")
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                d.validate_sequence(text)
+
+    def test_batch_pixels_reject_early_partial_aborted_stale_and_unrestored_output(self):
+        for generation in (1, 2):
+            batch = batch_frames(generation)
+            self.assertTrue(d.validate_batch_frames(*batch)["present_exact"])
+            # Premature stores, failed abort and missing restoration must all fail.
+            for phase in (0, 1, 2, 4):
+                changed = list(batch)
+                changed[phase] = batch[3]
+                with self.subTest(generation=generation, phase=phase), self.assertRaises(ValueError):
+                    d.validate_batch_frames(*changed)
+            # Replayed/no-op present, partial tile and unrelated framebuffer damage.
+            for at in (0, (64 * 800 + 64) * 3, (71 * 800 + 95) * 3):
+                width, height, pixels = d.ppm(batch[3])
+                damaged = bytearray(pixels)
+                damaged[at:at + 3] = b"\x01\x02\x03"
+                changed = list(batch)
+                changed[3] = f"P6\n{width} {height}\n255\n".encode() + damaged
+                with self.subTest(generation=generation, at=at), self.assertRaises(ValueError):
+                    d.validate_batch_frames(*changed)
+            with self.assertRaises(ValueError):
+                d.validate_batch_frames(batch[0], batch[1], batch[2], batch[0], batch[4])
+
+    def test_stage_time_damage_cannot_hide_in_every_later_capture(self):
+        baseline, staged, aborted, presented, restored = batch_frames(1)
+        corrupted = []
+        for raw in (staged, aborted, presented, restored):
+            width, height, pixels = d.ppm(raw)
+            pixels = bytearray(pixels)
+            pixels[:3] = b"\x01\x02\x03"
+            corrupted.append(f"P6\n{width} {height}\n255\n".encode() + pixels)
+        with self.assertRaises(ValueError):
+            d.validate_batch_frames(baseline, *corrupted)
 
     def test_build_requires_current_profile_paired_loader_three_exact_embedded_elfs_and_two_esp_files(self):
         with tempfile.TemporaryDirectory() as temp:

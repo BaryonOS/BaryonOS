@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "7dc6c498fdd94f8af21f4014f4c1bfa996327acd",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-files-accelerator-29",
+  "task": "Verify the requested QEMU accelerator on each Files start before comparing the two execution modes.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The Files runner retains the accelerator argument for each start and rejects missing, ambiguous or different choices. All guest assertions, deadlines and required TCG runs remain in place. No gate promotion."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "c972e33b512618dd4def58e6c2f04bbf0e62a612",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-road",
+  "task": "Present European design choices, cited research and an editable simulated reply across five visitor languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Static generation, 56 site tests and browser checks at nine widths cover visitor content only. No native, physical or human acceptance."
+}

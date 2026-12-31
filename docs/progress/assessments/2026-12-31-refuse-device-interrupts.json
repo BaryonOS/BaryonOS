@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "aad138c02829720b1475ced59257a75af1bf18b9",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-6nsf4t",
+  "task": "Refuse every device interrupt on Intel (#1857)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Issue 1857, the Intel half: an Intel IOMMU gets a table for interrupts in which nothing is present, before translation goes on. The hardware inventory shows whether a computer allows this. Tried in an emulator only, which lets interrupts of the old form pass. No criterion gained formal acceptance."
+}

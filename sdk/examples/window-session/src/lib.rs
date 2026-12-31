@@ -6,8 +6,12 @@ extern crate std;
 pub mod app_exit;
 pub mod apps;
 // Its tests include the file: the host tests run without the feature.
+#[cfg(feature = "sign-in")]
+pub mod auth_broker;
 #[cfg(feature = "auth-principal")]
 pub mod auth_service;
+#[cfg(any(feature = "sign-in", all(test, feature = "auth-principal")))]
+pub mod auth_store;
 pub mod boot;
 pub mod clipboard;
 pub mod consent;
@@ -18,8 +22,10 @@ pub mod input;
 pub mod install;
 pub mod keyboard;
 pub mod network;
+pub mod no_input;
 pub mod orbit;
-#[cfg(any(test, feature = "test-window-session-issue"))]
+pub mod personal_pins;
+#[cfg(any(test, feature = "session-issue"))]
 pub mod principal;
 #[cfg(any(test, feature = "project-keys"))]
 pub mod project_keys;
@@ -38,4 +44,6 @@ pub mod window_size;
 pub mod session;
 pub mod settings;
 pub mod shell;
+#[cfg(any(test, feature = "sign-in"))]
+pub mod sign_in;
 pub mod sticky;

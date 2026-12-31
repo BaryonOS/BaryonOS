@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "6e4f96d88d487cded4067d78bd9a8a0ad0dd9202",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installed-disk-memory-1209",
+  "task": "Bound host memory during installed disk checks (#1209).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The installer and disk layout runners check the full protected ranges without cloning the target or holding the entire disk in memory. Host checks on a sparse 32 GiB target and native checks on the existing disposable disks are separate. A complete VM-FR installation remains open."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "4642346e23ab2911dd0b432de1165d13a4dd3929",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-steps87",
+  "task": "Check Sheets transitions against one capture and preserve desktop timeout evidence (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. After the Files time zone test order changed in #2084, 15 targeted host tests and 19 local KVM starts passed. Four Sheets starts used the network desktop. Fifteen Files starts used the Projects test profile. The retained frame sizes, image hashes and step budgets were checked against the run reports. No hosted timing or hardware claim."
+}

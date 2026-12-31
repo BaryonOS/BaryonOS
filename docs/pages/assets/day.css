@@ -1,0 +1,46 @@
+#day ol {
+  margin-inline: auto;
+  max-width: 46rem;
+  padding: 0;
+  list-style: none;
+}
+#day li {
+  display: grid;
+  grid-template-columns: max(44px, 5ch) minmax(0, 1fr);
+  column-gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: baseline;
+}
+#day time {
+  color: var(--act);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+#day li p {
+  position: relative;
+  padding-inline-start: clamp(1rem, 3vw, 2rem);
+  margin: 0;
+  border-inline-start: 1px solid var(--rim);
+}
+#day li p::before {
+  content: "";
+  position: absolute;
+  inline-size: .6rem;
+  block-size: .6rem;
+  inset-inline-start: -.3rem;
+  top: 1.65rem;
+  border-radius: 50%;
+  background: var(--act);
+}
+#day a {
+  display: block;
+  padding-block: 1.125rem;
+  overflow-wrap: anywhere;
+  color: var(--act);
+  text-decoration: underline;
+  text-underline-offset: .24em;
+  min-height: 44px;
+}
+#day a:is(:hover, :focus-visible) {
+  color: var(--act);
+  text-decoration-color: currentColor;
+}

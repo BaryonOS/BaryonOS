@@ -90,6 +90,8 @@ KERNEL_DMAR_STATES = {"ACPI:UNAVAILABLE:NO_DMAR": ("absent", 0, 0),
 CONTAINED_SUFFIX = ":BUS_MASTER:CONTAINED"
 # PCI (class, subclass, prog_if) the bound inventory must list for a protocol device.
 DEVICE_PCI_CLASS = {"xhci": ("0c", "03", "30")}
+# Bind the selected installation transport to the controller reported by the inventory.
+INSTALL_PCI_CLASS = {"NVME": ("01", "08", "02"), "AHCI": ("01", "06", "01")}
 MAX_DRHD = 64
 BASELINE_FORBIDDEN = ("no-firmware-flash", "no-firmware-settings-save", "no-bootorder-change",
                       "removable-media-only", "no-internal-disk-access", "no-secure-boot-key-change",
@@ -140,6 +142,11 @@ SIGNER_LINE = re.compile(r"(?P<principals>\S+)\s+(?:(?P<options>\S+)\s+)?"
 OPTION = re.compile(r'(cert-authority|namespaces="[^"]*"|valid-(?:after|before)="?[0-9]{8,14}Z?"?)(?:,|$)')
 HWINV_PCI = re.compile(r"HWINV:PCI:[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]:([0-9a-f]{4}):", re.IGNORECASE)
 HWINV_DMAR = re.compile(r"HWINV:ACPI:DMAR=(PRESENT|ABSENT):DRHD=(0|[1-9][0-9]?)")
+# What the firmware says about the TPM: its start method and the address of its control area. As short as a PCI line, so that it fits in a column of the screen.
+# The inventory JSON has no field for it, and sanitising drops the line.
+HWINV_TPM2 = re.compile(r"HWINV:ACPI:TPM2=(?:ABSENT|UNCLEAR|(?:0|[1-9][0-9]{0,9}):[0-9a-f]{16})")
+# Whether the kernel could refuse the interrupts of devices, or why not (#1857). Left out of the JSON in the same way.
+HWINV_INTERRUPTS = re.compile(r"HWINV:ACPI:INTERRUPTS=(?:CLOSABLE|NO_UNIT|FIRMWARE|HARDWARE|IN_USE|UNUSABLE)")
 # Lowercase hex exactly as in the inventory; any other line naming HWINV:PCI: is malformed.
 HWINV_PCI_LINE = re.compile(r"HWINV:PCI:([0-9a-f]{4}:[0-9a-f]{2}:[0-1][0-9a-f]\.[0-7]):([0-9a-f]{4}):([0-9a-f]{4}):"
                             r"([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2})")
@@ -899,6 +906,7 @@ def _inventory(data: bytes, sanitised: bool = False) -> dict:
                  and all(isinstance(function[k], str) and HEX2.fullmatch(function[k])
                          for k in fields if k not in ("address", "vendor", "device")), "invalid inventory PCI function")
         vendor = function["vendor"]
+        _require(vendor != "ffff", "inventory lists an absent PCI function")
         _require(vendor not in HYPERVISOR_PCI_VENDORS,
                  f"virtual capture: PCI vendor {vendor} ({HYPERVISOR_PCI_VENDORS.get(vendor)}) is not physical")
     if sanitised:
@@ -1033,7 +1041,19 @@ def _log_consistency(protocol: dict, inventory: dict, lines: list[str], *, raw: 
         _require(HDA_START.fullmatch(line) is not None,
                  "malformed HDA:PLAYBACK:START marker; expected HDA:PLAYBACK:START:MS=<n>")
     # One install target per run: a later target line (for example during recovery) cannot rebind the claim.
-    _require(sum(INSTALL_TARGET in line for line in lines) <= 1, "serial log repeats INSTALL:TARGET")
+    target = None
+    for line in lines:
+        if INSTALL_TARGET in line:
+            _require(target is None, "serial log repeats INSTALL:TARGET")
+            target = line
+    if target is not None and LINE_GRAMMARS["INSTALL:TARGET:*"].fullmatch(target):
+        transport, address = target.removeprefix(INSTALL_TARGET).split(":", 1)
+        wanted = INSTALL_PCI_CLASS.get(transport)
+        if wanted is not None:
+            # Sanitisation drops PCI addresses. Bind the exact function before that step.
+            _require(any((not raw or f["address"] == address)
+                         and (f["class"], f["subclass"], f["prog_if"]) == wanted for f in inventory["pci"]),
+                     f"inventory has no matching {transport} PCI controller for INSTALL:TARGET")
     dmar_lines = [line for line in lines if line.startswith("HWINV:ACPI:DMAR=")]
     _require(len(dmar_lines) <= 1, "serial log repeats the HWINV:ACPI:DMAR observation")
     for line in dmar_lines:

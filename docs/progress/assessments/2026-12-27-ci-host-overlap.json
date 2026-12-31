@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "c44505e7e7b8fedd7243522a6bf82e06cf3b9149",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-host-fast-27",
+  "task": "Overlap independent app and window host checks on the same runner while preserving failure propagation.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. CI scheduling and shell regression tests do not demonstrate additional native functionality or release acceptance."
+}

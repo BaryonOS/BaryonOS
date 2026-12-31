@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "49d19d614824b98f4fd0719443e8571530fdca11",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/diagnostics-look",
+  "task": "U04 text size and window resizing for Diagnostics",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The native Diagnostics app can reflow an open topic and restore the requested size as room becomes available. The Settings selector, remaining apps and human accessibility acceptance remain open."
+}

@@ -45,7 +45,7 @@ Files:
 
 | Class | Meaning | Obligation |
 |---|---|---|
-| `core` | Always runs on its events (host-quality, host-components, qemu-smoke, merge-hold, CodeQL `analyze`). | Must be automatic and unconditional. Always selected. |
+| `core` | Always runs on its events (host-quality, host-components, privacy-commits, qemu-smoke, merge-hold, CodeQL `analyze`). | Must be automatic and unconditional. Always selected. |
 | `rwa` | Required when affected. | Needs a workflow `obligation` citation and inputs (`cargo`, `inputs` or `input_sets`). Selected when an input changes; always selected in full mode. |
 | `advisory` | Informative automatic job. | Never required; never selected. |
 | `manual` | Runs only on dispatch or an opt-in label. | Never automatic; never selected. |
@@ -525,7 +525,7 @@ historical evidence verifier records it. `storage-resilience.yml` also
 includes `sdk/**`, since the kernel build compiles files from
 `sdk/examples`. Widening only starts these gates more often.
 
-**Native volume stage count.** The S09 volume gate runs 54 QEMU stages. Its
+**Native volume stage count.** The S09 volume gate runs 56 QEMU stages. Its
 `o13-offline` and `o13-kill` stages exercise the N38 test-only holder death,
 reset failure, preparation failure and write-latch paths. The count is pinned
 in `kvm-pilot.yml` and `volume-acceptance.yml`; host tests alone do not accept
@@ -620,10 +620,18 @@ share a workflow path, the report refreshes their attempts before comparing
 start times. Competing attempts require valid UTC timestamps. Only a first
 attempt can fall back to creation time. If the winning attempt or start time
 changes during job verification, a fresh report must determine the order.
-A regressing attempt, a changed binding or more than 32 competing runs
-across the report blocks the decision. The usual job and attempt checks
-apply to the winner. Wait polls make no additional requests. Merge-group
-checks are unchanged.
+A regressing attempt or a changed binding blocks the decision. Discovery
+and ordering share a maximum of 64 direct run reads per report. Each
+unlisted run consumes one read even outside the plan. Each competing run
+consumes one more for the refresh. If the remaining budget cannot cover
+all refreshes, the decision blocks before ordering. The usual job and
+attempt checks apply to the winner, including a newer cancellation.
+Wait polls and merge-group checks are unchanged.
+
+For stacked pull requests, settle the target branch before publishing a
+dependent head where possible. Avoid simultaneous retargeting and pushes
+that can trigger duplicate validation. Keep both runs subject to the same
+ordering rules if GitHub dispatches twice.
 
 A run counts only with the
 pull_request event, that head SHA, the pull request's head branch, this
@@ -949,8 +957,9 @@ base selects:
   ahead, with the `pull_request` fail-closed rules (`always_full`,
   `unknown-path`); a diff that cannot be determined from T makes it full. The
   wait budget is read from T's catalogue. The `select-ci` input `base-sha`
-  above stays `merge_group.base_sha`: the `select` jobs never narrow on
-  `merge_group`, so only this plan decides.
+  for the three select jobs is T from the trusted-base action. Only the
+  app job described below may narrow on a queue commit. Merge-hold
+  independently enforces its own plan.
 - Under a `select` plan a workflow whose `core` or `rwa` gates are excluded
   as `no-input-match`, none of them selected, and that the plan lists in
   `pull_request_filter_blocked` (its own `pull_request` path filter certainly
@@ -966,6 +975,23 @@ base selects:
   observed on a live run yet. If GitHub fills them differently, no run counts
   and the group fails closed at the deadline, so the first queue trial must
   capture one real run payload.
+- Code Quality can publish the same analysis names as CodeQL Advanced under
+  the same GitHub Actions app. Keep the workflow path and attempt binding.
+  The four `codeql.yml#analyze` variants require exactly one successful
+  `CodeQL Advanced (language)` job each. A dynamic `Analyze (language)` result
+  cannot substitute. Code scanning protection applies independently.
+- While either core check remains pending, an enforcing plan uses completed
+  checks with blocking conclusions from the existing poll to trigger the same
+  full report once per new signal. Only a confirmed failure in that report
+  can reject a gate. A clean or pending report cannot advance the group
+  (ADR-CI-EARLY-GATE-20261228).
+- While core checks are pending, each poll also checks the exact queue ref and
+  the pull request's current queue commit in one read. A missing ref together
+  with a different built commit for that same open PR to main counts as one
+  observation of retirement. Both consecutive observations must identify the
+  same replacement. A change of phase or incomplete evidence resets the count.
+  Only the obsolete hold itself ends early. The check never cancels another
+  run or admits a group.
 - After `host-quality` and `qemu-smoke` have completed, every poll first reads
   the queue: two consecutive well-formed reads, one poll apart, that lack the
   queue commit (the entry was removed or rebuilt) end the wait with a failure,
@@ -1065,14 +1091,14 @@ owner never uses that bypass.
 
 ## Selection (phase 4)
 
-**Scope.** Three workflows narrow, on `pull_request` only:
+**Scope.** Three workflows narrow on `pull_request`:
 `component-leaves.yml` per variant (16 registered leaves),
 `app-management-quality.yml` and `net-tls-quality.yml` per job. The integrated
 native suites, CodeQL, `ci.yml` and every other workflow are not narrowed by
 job: their input relations are not provable more narrowly (the `native` input
 set covers almost all code); only their path filters decide whether they start
-(see "Tooling metadata" below). `push`, `merge_group`, `schedule` and
-`workflow_dispatch` always run everything; on `merge_group` merge-hold requires
+(see "Tooling metadata" below). These selectors keep all jobs on `push`,
+`schedule` and `workflow_dispatch`. On `merge_group`, merge-hold requires
 only the gates that the plan from the trusted base selects (**merge_group**
 above, ADR-CI-MERGE-GROUP-SELECT-20261126).
 
@@ -1117,7 +1143,14 @@ runs `./.github/actions/select-ci` (the trusted base selector, now with
 `component-quality` takes `strategy.matrix` from
 `${{ fromJSON(needs.select.outputs.matrix-component-quality) }}`.
 
-`jobs` narrows only when select-ci's `mode` output is `select` (forced to
+On a queue commit, [ADR-CI-APP-QUEUE-20261228](decisions/ADR-CI-APP-QUEUE-20261228.md)
+and [ADR-CI-LEAF-QUEUE-20261228](decisions/ADR-CI-LEAF-QUEUE-20261228.md)
+allow the app package job and reviewed component variants to skip only when the
+trusted plan and a fresh plan for the complete group agree on an explicit
+`no-input-match`. Selectors, unreviewed variants, `small-suites` and NVMe
+retain full queue execution. Any disagreement runs the complete matrix.
+
+On pull requests, `jobs` narrows only when select-ci's `mode` output is `select` (forced to
 `full` when the base selector did not run) and the plan is a trusted
 (`selector.trusted`) `pull_request` plan in `mode = "select"` under
 `policy_mode = "select"`, for this run's `github.sha` and target branch, computed

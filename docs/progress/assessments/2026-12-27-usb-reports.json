@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "9b192d22feb4528050e7d3f6db859e9e7b13db49",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-usb-queue",
+  "task": "Preserve complete USB boot input reports across queue overflow",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic reports cover modifier collisions, key chords and mouse movement with a button press at the queue boundary. QEMU controller and session checks provide virtual evidence only."
+}

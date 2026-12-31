@@ -1,3 +1,17 @@
+<section class="visitor-example">
+<h2 id="example-2">What does a screenshot prove?</h2>
+<p>The test version displayed Files and Calculator side by side. The image was captured before the first input. It cannot tell you how quickly the apps responded or whether work would survive a power cut.</p>
+<!-- test capture -->
+<h3>What happened when the menu opened?</h3>
+<p>On version <code>74c5c8d66</code>, the <code>native-window-session-net</code> test ran in QEMU 11.2.0 with the light theme. The menu exceeded the flash limit. The test ended with exit code <code>1</code>.</p>
+</section>
+<section class="visitor-example">
+<h2 id="example-1">What did the later test show?</h2>
+<p>In a separate test of version <a href="https://github.com/BaryonOS/BaryonOS/commit/d9351e63237906462ad1f0e4aae37147db192851">d9351e6323</a>, all 24 scenes passed in QEMU with KVM. Switching to the light theme reached the limit of three flashes in one second. The <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">test results</a> give the counts for each scene and theme. Results may differ on other computers.</p>
+<h3>Repeat the action</h3>
+<p>Record the version, environment, input and expected result. Also test a case where the action should stop. Repeat the test on the intended hardware before making claims about it.</p>
+</section>
+
 <h2>Why are evidence levels separate?</h2>
 <p>Every result answers a bounded question for a source version, configuration and environment. Combining unlike results into one vague “tested” label would overstate what is known.</p>
 <ul class="status-facts">

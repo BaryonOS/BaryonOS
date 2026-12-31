@@ -473,7 +473,7 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
                 )
                 .unwrap());
             assert_eq!(scene.shell.page(), page);
-            assert_eq!(scene.shell.notice(), UI.app_stop_locked);
+            assert_eq!(scene.shell.notice(), UI.app_stop_locked());
         }
     }
     assert_eq!((capture, hover, scene.focused), (Some(1), Some(0), 1));
@@ -512,6 +512,84 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
     assert!(scene.prepare_session_stop(1).unwrap());
     assert_eq!(scene.shell.page(), Page::Desktop);
     assert!(scene.shell.notice().is_empty());
+}
+
+#[test]
+fn a_stop_waits_for_a_short_write_and_only_then_asks_the_user() {
+    use nieuw_os_window_session::{clipboard::Broker, input::Queue};
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2]).unwrap();
+    let mut queues = [1, 2].map(|i| Queue::new(i + 9, i, 1).unwrap());
+    let mut capture = Some(1);
+    let mut due = |scene: &mut Scene, storage, now| {
+        let owners = [&mut capture, &mut None];
+        scene.stop_due(
+            storage,
+            now,
+            &mut damage,
+            owners,
+            &mut queues,
+            &mut Broker::new(),
+        )
+    };
+    assert_eq!(due(&mut scene, 1, 0), Ok(None)); // Nobody asked.
+    scene.ask_stop(9, 100);
+    assert_eq!(due(&mut scene, 0, 100), Ok(None));
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert!(scene.shell.notice().is_empty());
+    // Between two requests of one removal nothing runs for a moment.
+    assert_eq!(due(&mut scene, 1, 101), Ok(None));
+    assert_eq!(due(&mut scene, 0, 330), Ok(None));
+    assert_eq!(due(&mut scene, 1, 349), Ok(None));
+    // The write ended: the stop goes on by itself, once.
+    assert_eq!(due(&mut scene, 1, 350), Ok(Some(9)));
+    assert_eq!(due(&mut scene, 1, 351), Ok(None));
+
+    // A write that does not end. A second request does not start the wait again.
+    scene.ask_stop(9, 1_000);
+    scene.ask_stop(10, 1_400);
+    assert_eq!(due(&mut scene, 0, 1_499), Ok(None));
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert_eq!(due(&mut scene, 0, 1_500), Ok(None));
+    assert_eq!(scene.shell.page(), Page::Session);
+    assert!(!scene.shell.notice().is_empty());
+    assert_eq!(due(&mut scene, 1, 1_501), Ok(None)); // Told: asks again.
+
+    // A write that failed during the wait is said, not skipped.
+    scene.ask_stop(10, 2_000);
+    assert_eq!(due(&mut scene, 0, 2_000), Ok(None));
+    assert_eq!(due(&mut scene, 2, 2_020), Ok(None));
+    assert!(!scene.shell.notice().is_empty());
+    // Without a write it goes on at once.
+    scene.ask_stop(10, 2_021);
+    assert_eq!(due(&mut scene, 1, 2_021), Ok(Some(10)));
+
+    // Files comes to the front for its question: the other app hears that it left.
+    scene.select(1).unwrap();
+    scene.ask_stop(9, 3_000);
+    assert_eq!(due(&mut scene, 0, 3_000), Ok(None));
+    assert_eq!(scene.focused, 1);
+    assert_eq!(due(&mut scene, 1, 3_100), Ok(Some(9)));
+    assert_eq!(scene.focused, 0);
+
+    // The user opened or closed a page meanwhile and goes on working.
+    for (from, to) in [
+        (Page::Desktop, Page::Search),
+        (Page::Session, Page::Desktop),
+    ] {
+        scene.shell.open(from);
+        scene.ask_stop(9, 4_000);
+        assert_eq!(due(&mut scene, 0, 4_000), Ok(None));
+        scene.shell.open(to);
+        assert_eq!(due(&mut scene, 1, 4_010), Ok(None));
+        scene.shell.open(from);
+        assert_eq!(due(&mut scene, 1, 4_100), Ok(None));
+    }
+    assert_eq!(capture, None);
+    assert_ne!(
+        queues[1].generation(),
+        Queue::new(11, 2, 1).unwrap().generation()
+    );
 }
 
 #[test]
@@ -624,7 +702,7 @@ fn an_unconfirmed_write_asks_once_and_then_lets_the_session_stop() {
     assert_eq!(scene.shell.page(), Page::Session);
     // A settings service that does not answer must not take the place of the notice.
     scene.shell.settings_tick(100);
-    assert_eq!(scene.shell.notice(), UI.storage_unconfirmed);
+    assert_eq!(scene.shell.notice(), UI.storage_unconfirmed());
     // A double click asks twice before the warning is on the screen, or just after.
     let at = |scene: &mut Scene, now, painted| {
         scene.shell.set_time(now);
@@ -702,7 +780,7 @@ fn session_entry_orders_keyboard_and_pointer_input_but_never_delays_lock() {
     };
     assert!(scene.session_action(click(1275, 10)));
     let dock = nieuw_os_window_session::orbit::Orbit::new(scene.width, scene.height, scene.scale);
-    for button in [dock.settings, dock.power] {
+    for button in [dock.settings, dock.quick, dock.power] {
         assert!(scene.session_action(click(button.x as u32 + 1, button.y as u32 + 1)));
     }
     assert!(!scene.session_action(click(dock.status.x as u32, dock.status.y as u32)));

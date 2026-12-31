@@ -1,6 +1,8 @@
 //! Exact host raster/damage contracts. No VM, display or latency acceptance.
 use nieuw_os_graphics::Rect;
 use nieuw_os_window_session::{
+    clipboard::Broker,
+    input::Queue,
     scene::{Damage, Scene, MAX_PIXELS},
     settings::Theme,
     shell::Page,
@@ -141,6 +143,12 @@ fn panel_damage_matches_complete_frame_for_every_transition_with_clock_and_point
         for page in PAGES
             .into_iter()
             .chain([Page::Users, Page::Lock, Page::Desktop])
+            .chain([
+                Page::Session,
+                Page::Capability,
+                Page::Session,
+                Page::Launcher,
+            ])
         {
             let was_blocked = scene.shell.blocks_apps();
             let was_hidden = scene.shell.hidden;
@@ -148,6 +156,15 @@ fn panel_damage_matches_complete_frame_for_every_transition_with_clock_and_point
             scene.shell.open(page);
             let mut damage = Damage::new(w, h).unwrap();
             scene.mark_shell_damage((was_blocked, was_hidden, was_panel), &mut damage);
+            // The native loop does this in every turn.
+            scene
+                .revoke_new_cover(
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut [1, 2].map(|id| Queue::new(id, id, 1).unwrap()),
+                    &mut Broker::new(),
+                )
+                .unwrap();
             damage.mark(scene.pointer_bounds());
             scene.pointer = if scene.pointer.0 == 1 {
                 (w - 5, h - 5)
@@ -164,6 +181,15 @@ fn panel_damage_matches_complete_frame_for_every_transition_with_clock_and_point
                 &screen,
                 &expected,
                 &format!("transition to {page:?} at {w}x{h}@{scale}"),
+            );
+            // A minute later only the clocks change, also the one in the dimmed Orbit.
+            scene.shell.set_clock(Some(1_793_649_600));
+            scene.mark_clock_damage(&mut damage);
+            repaint(&scene, &pixels, &mut damage, &mut screen);
+            assert_screen(
+                &screen,
+                &reference(&scene, &pixels),
+                &format!("clock on {page:?} at {w}x{h}@{scale}"),
             );
         }
     }
@@ -333,8 +359,8 @@ fn account_pages_retain_the_trusted_backdrop_and_the_lock_column() {
             let controls = scene.shell.controls(w, h, scale);
             for control in (controls.iter().flatten()).filter(|c| {
                 ![
-                    nieuw_os_graphics::text::labels::UI.restart,
-                    nieuw_os_graphics::text::labels::UI.shutdown,
+                    nieuw_os_graphics::text::labels::UI.restart(),
+                    nieuw_os_graphics::text::labels::UI.shutdown(),
                 ]
                 .contains(&c.label)
             }) {
@@ -549,11 +575,11 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         let mut screen = reference(&scene, &pixels);
         while damage.next_tile().is_some() {}
         let panel = scene.shell.panel(w, h, s);
-        click_setting(&mut scene, UI.dark);
+        click_setting(&mut scene, UI.dark());
         scene.mark_shell_damage((true, scene.shell.hidden, panel), &mut damage);
         assert_eq!(
             scene.theme_change(delivered, &mut damage),
-            Some((Theme::Light, UI.language_tag))
+            Some((Theme::Light, UI.language_tag()))
         );
         repaint(&scene, &pixels, &mut damage, &mut screen);
         assert_screen(&screen, &reference(&scene, &pixels), "light surround");
@@ -656,14 +682,14 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     // Without a settings service the shown default is confirmed: a fresh
     // compositor delivers it, false included, and then only a change.
     let delivered = scene.theme_change(None, &mut damage);
-    assert_eq!(delivered, Some((Theme::Dark, UI.language_tag)));
+    assert_eq!(delivered, Some((Theme::Dark, UI.language_tag())));
     assert_eq!(scene.theme_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
     click_setting(&mut scene, categories(&UI)[8].0);
     let mut screen = reference(&scene, &pixels);
     let mut damage = Damage::new(w, h).unwrap();
     // Dark -> Light -> Contrast, each with the damage the native loop marks.
-    for label in [UI.dark, UI.light] {
+    for label in [UI.dark(), UI.light()] {
         let (was_blocked, was_hidden) = (scene.shell.blocks_apps(), scene.shell.hidden);
         let was_panel = scene.shell.panel(w, h, s);
         click_setting(&mut scene, label);
@@ -672,7 +698,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     assert!(scene.shell.high_contrast());
     assert_eq!(
         scene.theme_change(delivered, &mut damage),
-        Some((Theme::Contrast, UI.language_tag))
+        Some((Theme::Contrast, UI.language_tag()))
     );
     repaint(&scene, &pixels, &mut damage, &mut screen);
     assert_screen(
@@ -787,4 +813,102 @@ fn keyboard_press_cancel_edit_and_hide_repaint_the_complete_frame() {
         assert_eq!(scene.shell.query(), "aa");
         assert!(scene.shell.keyboard(w, h, s).is_none());
     }
+}
+
+#[test]
+fn only_four_pages_show_the_desktop_and_never_through_their_panel() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::settings::categories;
+    let (a, b) = (vec![0xff00ff; MAX_PIXELS], vec![0x00ff00; MAX_PIXELS]);
+    for (w, h, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
+        for contrast in [false, true] {
+            let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+            if contrast {
+                scene.shell.open(Page::Settings);
+                for label in [categories(&UI)[8].0, UI.dark(), UI.light()] {
+                    click_setting(&mut scene, label);
+                }
+                assert_eq!(scene.shell.settings().theme(), Theme::Contrast);
+            }
+            for page in PAGES.into_iter().chain([Page::Launcher]) {
+                scene.shell.open(page);
+                if page == Page::Desktop {
+                    continue;
+                }
+                // Settings fills a small screen completely.
+                let panel = scene.shell.panel(w, h, scale);
+                let shows = !contrast
+                    && panel.width < w
+                    && matches!(
+                        page,
+                        Page::Launcher | Page::Search | Page::Settings | Page::Session
+                    );
+                let (x, y) = (reference(&scene, &a), reference(&scene, &b));
+                let mut beside = false;
+                for (i, (x, y)) in x.iter().zip(&y).enumerate() {
+                    if x != y {
+                        let at = ((i as u32 % w) as i32, (i as u32 / w) as i32);
+                        let inner = Rect::new(
+                            panel.x + (26 * scale) as i32,
+                            panel.y,
+                            panel.width - 52 * scale,
+                            panel.height,
+                        );
+                        assert!(!inner.contains(at.0, at.1), "{page:?} {at:?}");
+                        assert!(*x != 0xff00ff && *y != 0x00ff00, "{page:?} is not dimmed");
+                        beside = true;
+                    }
+                }
+                assert_eq!(
+                    beside, shows,
+                    "{page:?} {w}x{h}@{scale} contrast {contrast}"
+                );
+                if !shows && panel.width < w {
+                    // Orbit marks which windows are open: that stays hidden as well.
+                    let hidden = scene.shell.hidden;
+                    scene.shell.hidden[0] = !hidden[0];
+                    // Search may list the windows inside its own panel.
+                    let leak =
+                        reference(&scene, &a)
+                            .iter()
+                            .zip(&x)
+                            .enumerate()
+                            .any(|(i, (now, then))| {
+                                let at = ((i as u32 % w) as i32, (i as u32 / w) as i32);
+                                now != then && !panel.contains(at.0, at.1)
+                            });
+                    assert!(!leak, "{page:?} shows Orbit");
+                    scene.shell.hidden = hidden;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_click_beside_the_panel_leads_back_to_the_desktop() {
+    for page in [Page::Launcher, Page::Search, Page::Settings, Page::Session] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        scene.shell.open(page);
+        let panel = scene.shell.panel(1280, 720, 1);
+        let beside = (panel.x as u32 - 8, 360);
+        let inside = (panel.x as u32 + 8, panel.y as u32 + panel.height - 8);
+        let mut mouse = |at, down, held| {
+            scene.shell.mouse(at, down, held, 1280, 720, 1);
+            scene.shell.page()
+        };
+        // A press that began or ended in the panel does not close it.
+        mouse(inside, true, true);
+        assert_eq!(mouse(beside, false, false), page);
+        mouse(beside, true, true);
+        assert_eq!(mouse(inside, false, false), page);
+        assert_eq!(mouse(beside, true, true), page);
+        assert_eq!(mouse(beside, false, false), Page::Desktop, "{page:?}");
+    }
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    scene.shell.lock();
+    for held in [true, false] {
+        scene.shell.mouse((4, 360), held, held, 1280, 720, 1);
+    }
+    assert_eq!(scene.shell.page(), Page::Lock);
 }

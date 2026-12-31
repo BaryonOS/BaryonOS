@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "fb55c05847e0a0ad262fba53a11a473c1757605b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-arm-rng",
+  "task": "Execute the existing RNG transport in a bounded bare AArch64 fixture",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Opt-in AArch64 execution uses a fixed endpoint, exclusive ECAM lifetime and three pinned pages. Known-byte transfer, negative cases, queue reuse and acknowledged reset/reinitialization are component evidence, not production entropy, full ARM boot, physical hardware or IOMMU acceptance."
+}

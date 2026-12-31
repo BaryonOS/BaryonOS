@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "44791957e2eaaf79f3dcfe5beb0715c50d3fa5cf",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-check",
+  "task": "Illustrate office hardware choices and conflicting offline edits in five languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. This local website example does not verify native synchronization, server availability or recovery."
+}

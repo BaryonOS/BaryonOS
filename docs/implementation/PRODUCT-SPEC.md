@@ -1,5 +1,31 @@
 # Product decision and build specification P2 — Materiaal
 
+**Status on 30 December 2026: partly historical.** The Materiaal model and the rules
+in the first table are current. The screens, colours and sizes of P2 describe the
+browser prototype of October 2026. Do not build native work from them.
+
+## What applies now
+
+| Subject | Source to build from |
+|---|---|
+| A document, photo or collection is the lasting object, with its history, storage location and rights visible outside the app | This document, §1, §4 and *Productivity model* |
+| Restoring an old version makes a new version; a failure never appears as a success; revoking access does not erase copies already made | This document, §4 and §8 |
+| Desktop, taskbar, start menu and keyboard shortcuts | [DESKTOP-SHELL.md](DESKTOP-SHELL.md) (ADR-058) |
+| Users, sign-in and permission screens | [PROFILES-AND-USERS.md](PROFILES-AND-USERS.md) |
+| Direction of the design and its tests | [FUTURE-VISION-2026-2051.md](../design/FUTURE-VISION-2026-2051.md) |
+| Colours, type, sizes and components | [DESIGN-SYSTEM.md](../design/DESIGN-SYSTEM.md) (Orbital v2) |
+| Motion | [ADR-MOTION-PROFILES-20261222](../decisions/ADR-MOTION-PROFILES-20261222.md) |
+| Activities, first start, updates, recovery and disposal | [ADR-SYSTEM-LIFECYCLE-20261222](../decisions/ADR-SYSTEM-LIFECYCLE-20261222.md) |
+| A question of an app: this one, something else, nothing, or later | [ADR-APP-QUESTIONS-20261224](../decisions/ADR-APP-QUESTIONS-20261224.md) |
+
+| Text below | Why it no longer applies |
+|---|---|
+| §1: the main screen is no app launcher and imitates no desktop | ADR-058 chose a recognisable desktop with an own identity |
+| §2: activities are a later hypothesis | The resumption of activities has been part of the design since 22 December 2026 |
+| §3 and §7: seven screens, fixtures and files of the prototype | Historical. P2 is no list of native screens |
+| §5: palette, font, sizes and the ban on a dock or taskbar | Orbital v2 and ADR-058. The row on reduced motion is current |
+| §9: acceptance P2-01 to P2-10 | Applies to the prototype. Native work follows [FULL-TEST-RELEASE](../FULL-TEST-RELEASE.md) |
+
 ## Addendum ADR-058 — 30 October 2026
 
 This project decision takes precedence over the rules below that the main screen does not imitate an existing desktop (§1) and that there will be no dock or taskbar (§5), and over the sentence in *Addendum P3/P4* that the experience must not interactionally replicate Windows or macOS, insofar as it concerns the common layout, controls and keyboard shortcuts. Visual replication (house style, icons, trade dress) remains excluded; the other P3/P4 requirements for finish and speed continue to apply. The final experience gets a recognisable desktop, taskbar, start menu with search, window controls, setup and sign-in screen according to [DESKTOP-SHELL.md](DESKTOP-SHELL.md) and [PROFILES-AND-USERS.md](PROFILES-AND-USERS.md). Materiaal remains the data, history and permissions model and appears in the Files app, recent items and permission dialogs. P2 below remains historical product evidence. An own visual identity remains mandatory; what is recognisable is the controls, not the house style.
@@ -174,7 +200,7 @@ still open a compact necessary grant request.
 - **PX-07:** visual comparison checks originality and coherence without
   claiming that a subjective “more beautiful than Office” has already been proven.
 
-Status: **decision for the first implementation**, 26 October 2026. The source comparison and concept choice have now been carried out. User research, graphical implementation and native OS integration have not yet been carried out. Codex does not need to start a new broad concept study before P2. Only a concretely established conflict or an explicit correction by the project owner reopens the choice.
+Status: **decision for the first implementation**, 26 October 2026. The choice of Materiaal stands; only an established conflict or a correction by the project owner reopens it. User research has not been carried out.
 
 ## 1. Chosen product logic
 
@@ -182,7 +208,7 @@ Status: **decision for the first implementation**, 26 October 2026. The source c
 
 This is a working name for the interaction model, not a definitive OS or brand name. The design is an own synthesis, not a proven world first. An original product experience does not require an unknown filesystem for the first trial.
 
-The user can also open an app directly via Gereedschap (Tools); this keeps the controls accessible for people who think in terms of a program. The main screen does not become an app launcher or a decorative imitation of an existing desktop. The first navigation choice concerns **the material being worked on**.
+The user can also open an app directly via Gereedschap (Tools); this keeps the controls accessible for people who think in terms of a program. In P2 the main screen was no app launcher; ADR-058 has since chosen a recognisable desktop with an own identity. The first navigation choice concerns **the material being worked on**.
 
 ## 2. Three concepts on the same five tasks
 
@@ -196,7 +222,7 @@ The comparison below is design work, not a measured user trial.
 | Interrupt and resume | Resume object, selection and edit; check permissions again | Resume activity with last step, windows and draft results | Restore full spatial panel layout |
 | Recover from an error | Open object history; restore version as a new revision | Restore the previous activity step, with consequences for linked results | Restore panel configuration or editing history of selected material |
 
-**Trade-off and choice.** Materiaal aligns most directly with ownership, app interchangeability and understandable permissions. Werk helps with long-running activities, but introduces an extra organisational layer early on. Atelier offers strong customisability, but requires more setup and can become restless or inconsistent. P2 implements Materiaal, with simple collections; no automatic combination of all three concepts. Activities and freer work surfaces remain later hypotheses, not extra P2 scope. Since 22 December 2026 the resumption of activities is part of the product design, on top of Materiaal and not as a second way to organise work ([ADR-SYSTEM-LIFECYCLE-20261222](../decisions/ADR-SYSTEM-LIFECYCLE-20261222.md)).
+**Trade-off and choice.** Materiaal aligns most directly with ownership, app interchangeability and understandable permissions. Werk helps with long-running activities, but introduces an extra organisational layer early on. Atelier offers strong customisability, but requires more setup and can become restless or inconsistent. P2 implements Materiaal, with simple collections; no automatic combination of all three concepts. Freer work surfaces remain a later hypothesis. Since 22 December 2026 the resumption of activities is part of the product design, on top of Materiaal and not as a second way to organise work ([ADR-SYSTEM-LIFECYCLE-20261222](../decisions/ADR-SYSTEM-LIFECYCLE-20261222.md)).
 
 ### Comparison with familiar patterns
 
@@ -205,6 +231,8 @@ The comparison below is design work, not a measured user trial.
 - WCAG 2.2 provides testable criteria for the web prototype. Use them for P2; a successful web prototype does not automatically declare the future native OS accessible or legally compliant (W3C, 2024).
 
 ## 3. P2 is frozen on seven screens
+
+> Historical: the browser prototype of October 2026. See *What applies now*.
 
 All screens must actually be navigable. No button without function or explicit unavailable status. Use exclusively fictitious fixture data.
 
@@ -254,6 +282,8 @@ The S04 warning for read and internet permission reads: 'Dit programma kan de to
 
 ## 5. Visual specification v1
 
+> Superseded for all new work by Orbital v2 in [DESIGN-SYSTEM.md](../design/DESIGN-SYSTEM.md), except the row on reduced motion.
+
 Direction: calm, precise and polished; light mineral background, deep green tones, large readable titles, sharp alignment and generous use of white space. No copied dock, Windows taskbar, glass layers or decorative statistics. The object list and real user content carry the screen.
 
 | Token | Value |
@@ -297,6 +327,8 @@ Calculated with the sRGB/WCAG relative luminance formula: body text/background *
 - Test browser zoom 200%, keyboard and at least one screen reader in the available environment; report missing equipment or checks not carried out.
 
 ## 7. Exact P2 implementation path and ownership
+
+> Historical: applies to `ui/prototype` only.
 
 **Choose dependency-free HTML/CSS/JavaScript ES modules.** No React, package installation, CDN, external font, remote image or analytics. This choice builds an interaction prototype on the development host; it does not fix any native compositor technology and does not replace the own kernel.
 
@@ -354,7 +386,7 @@ A later native adapter replaces the mock; interfaces for capabilities, revocatio
 9. **P2-09:** every error/empty/loading screen uses the same component rules and concrete text. No decorative working-OS or hardware claims.
 10. **P2-10:** deliver real test results and screenshots plus a list of checks not carried out. A screenshot does not prove accessibility, system security or NAS pairing.
 
-P2 is **ready to build at document level**. No users have tested these concepts and no interface has been built yet. A first real user trial follows after P2; adjust the chosen direction then based on concrete observations, rather than starting a general brainstorm again beforehand.
+P2 was built as a browser prototype in `ui/prototype`. No users have tested these concepts.
 
 ## Sources (APA 7)
 

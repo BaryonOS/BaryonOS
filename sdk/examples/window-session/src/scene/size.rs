@@ -6,6 +6,7 @@
 use super::*;
 use crate::shell::Run;
 use crate::window_size::{request, MIN};
+use nieuw_os_input_core::wire::TEXT_STEPS;
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
 /// How far outside the frame an edge can still be taken. Inside it is as thick as the
@@ -20,6 +21,7 @@ const CORNER: u32 = 16;
 pub(super) struct Place(pub(super) i8, pub(super) i8);
 #[derive(Clone, Copy)]
 struct Wanted {
+    growth: Option<Grown>,
     body: Rect,
     /// Its part of the backing store; `None` waits for room.
     offset: Option<usize>,
@@ -27,6 +29,10 @@ struct Wanted {
     /// Where the window was when it was asked.
     from: (i32, i32),
     sent: bool,
+    /// Divider expansion waiting for a smaller peer frame, with the old split for refusal.
+    after: Option<(usize, (i32, i32))>,
+    /// Peer and its expected body before this half of a swap.
+    swap: Option<(usize, Rect, u64)>,
     /// The app draws in the later epoch; the window still shows the old one.
     bound: bool,
 }
@@ -41,6 +47,7 @@ struct Sizing {
     keyboard: bool,
     /// The edge is the line between windows, so all of them change.
     shared: bool,
+    reset_divider: bool,
 }
 #[derive(Default)]
 pub(super) struct Sizes {
@@ -48,6 +55,7 @@ pub(super) struct Sizes {
     /// Asked while the app already draws another size: the last one follows.
     next: [Option<(Rect, Option<Place>)>; WINDOWS],
     place: [Option<Place>; WINDOWS],
+    before_full: [Option<Place>; WINDOWS],
     /// How far the line between two places is from the middle: right and down.
     pub(super) split: (i32, i32),
     /// A window that came forward and has to be drawn again.
@@ -60,6 +68,18 @@ pub(super) struct Sizes {
     last: [Option<(Rect, Option<Place>)>; WINDOWS],
     /// Init refused a size at this time; a way back is asked again after the next input.
     refused: Option<Option<u64>>,
+    refused_growth: [Option<(Option<u64>, u16)>; WINDOWS],
+    grown: [Option<Grown>; WINDOWS],
+}
+/// A window that changed size with the text.
+#[derive(Clone, Copy)]
+struct Grown {
+    percent: u16,
+    reached: u16,
+    /// The text size and the body from before, and what the text made of it. As long as
+    /// the person leaves that alone, a way back is exact.
+    from: (u16, Rect),
+    to: Rect,
 }
 /// A window that makes room for the on-screen keyboard.
 #[derive(Clone, Copy)]
@@ -118,23 +138,24 @@ impl Scene {
     pub(super) fn place_body_at(&self, Place(x, y): Place, split: (i32, i32)) -> Rect {
         let s = self.scale;
         let mut body = self.work_body();
-        if x != 0 {
-            let split = split.0;
-            body.width =
-                (body.width / 2 - FRAME_SIDE * s).saturating_add_signed(-i32::from(x) * split);
-            body.x += if x > 0 {
-                (self.width / 2) as i32 + split
-            } else {
-                0
-            };
-        }
-        if y != 0 {
-            let half = (body.height + (TITLE_HEIGHT + FRAME_BOTTOM) * s) / 2;
-            let split = split.1;
-            body.height = (half - (TITLE_HEIGHT + FRAME_BOTTOM) * s)
-                .saturating_add_signed(-i32::from(y) * split);
-            body.y += if y > 0 { half as i32 + split } else { 0 };
-        }
+        // Both frames use the same divider. The second keeps any odd pixel.
+        let divide = |start: &mut i32, length: &mut u32, edges: u32, side: i8, offset: i32| {
+            let first = ((*length + edges) / 2).saturating_add_signed(offset);
+            if side > 0 {
+                *start += first as i32;
+                *length -= first;
+            } else if side < 0 {
+                *length = first - edges;
+            }
+        };
+        divide(&mut body.x, &mut body.width, 2 * FRAME_SIDE * s, x, split.0);
+        divide(
+            &mut body.y,
+            &mut body.height,
+            (TITLE_HEIGHT + FRAME_BOTTOM) * s,
+            y,
+            split.1,
+        );
         body
     }
     /// Within the limits of an app and on the desktop.
@@ -207,32 +228,84 @@ impl Scene {
     /// Whether every window can still go back to its own size after these have
     /// grown. The old picture stays in the store until the new one is whole.
     pub(super) fn can_go_back(&self, grown: &[(usize, Rect)], placed: bool) -> bool {
+        let (pixels, exchange) = self.backing_needed(grown, placed);
+        pixels + exchange <= MAX_PIXELS
+    }
+    fn backing_needed(&self, grown: &[(usize, Rect)], placed: bool) -> (usize, usize) {
+        // Reserving a restart and undoing a failed start exchange one window,
+        // just like resizing it. Pair placement and text planning stay conservative.
+        let single_resize = grown.len() == 1;
         let (mut total, mut back) = (frost_len(self.width, self.scale), 0);
         for i in (0..self.active_count).filter(|&i| {
             // A window that is about to open again has no pixels yet.
             grown.iter().any(|g| g.0 == i) || self.holds_pixels(i)
         }) {
-            let next = self.sizes.wanted[i].map_or(0, |w| area(w.body));
+            // The first frame of a restarting app is at its default size. Until
+            // restore_size queues its remembered size, protect that pending
+            // change from competing resizes. Text growth reserves it separately.
+            let restarting = if !grown.is_empty() && self.is_starting(i) {
+                self.sizes.last[i]
+            } else {
+                None
+            };
+            let next = self.sizes.wanted[i]
+                .map_or(0, |w| area(w.body))
+                .max(restarting.map_or(0, |(body, _)| area(body)));
             let mine = grown.iter().find(|g| g.0 == i);
             total += mine
                 .map_or(next, |g| area(g.1))
                 .max(area(self.windows[i].body));
             if resizable(i) {
-                back = back.max(area(self.default_body(i)));
+                // The larger of the live and proposed pictures is already in total.
+                // For a single resize, a default picture that is already live needs
+                // no second copy. If it is either end of this change, the smaller
+                // picture is the exchange space in both directions. Never count a
+                // pending or temporary picture as a settled default.
+                let default = self.default_body(i);
+                let old = self.windows[i].body;
+                let same_size = |r: Rect| (r.width, r.height) == (default.width, default.height);
+                let settled_default = same_size(old)
+                    && self.sizes.wanted[i].is_none()
+                    && self.sizes.next[i].is_none()
+                    && self.sizes.lifted[i].is_none()
+                    && self.sizes.last[i].is_none()
+                    && self.sizes.grown[i].is_none();
+                // When returning (including from above the keyboard), the
+                // default is the requested picture itself, not another copy.
+                let reuse =
+                    single_resize && (settled_default || mine.is_some_and(|g| same_size(g.1)));
+                let reserve = |r| {
+                    if reuse && same_size(r) {
+                        mine.map_or(0, |g| area(g.1).min(area(old)))
+                    } else {
+                        area(r)
+                    }
+                };
+                back = back.max(reserve(default));
                 // A window that leaves its place gets its own size now.
-                if mine.map_or(self.current_place(i).is_some(), |_| placed) {
-                    back = back.max(area(self.sizes.normal[i]));
+                if mine.map_or(self.current_place(i).is_some(), |_| placed)
+                    || matches!(restarting, Some((_, Some(_))))
+                {
+                    back = back.max(reserve(self.sizes.normal[i]));
                 }
                 if self.current_place(i).is_none() && mine.is_some() && placed {
-                    back = back.max(area(self.coming_body(i)));
+                    back = back.max(reserve(self.coming_body(i)));
                 }
             }
         }
-        total + back <= MAX_PIXELS
+        (total, back)
     }
-    /// Asks for another size. `false` when the window stays as it is: it cannot
-    /// change, there is no room, or the app has not answered the last question.
+    /// Asks for another size. A change can wait for room or an earlier request.
     pub(super) fn want_body(&mut self, index: usize, body: Rect, place: Option<Place>) -> bool {
+        self.request_body(index, body, place, None)
+    }
+    pub(super) fn request_body(
+        &mut self,
+        index: usize,
+        body: Rect,
+        place: Option<Place>,
+        old_split: Option<(i32, i32)>,
+    ) -> bool {
         if index >= self.active_count || self.retired[index] || !resizable(index) {
             return false;
         }
@@ -260,26 +333,73 @@ impl Scene {
             self.sizes.place[index] = place;
             return true;
         }
-        if area(body) > area(old) && !self.can_go_back(&[(index, body)], place.is_some()) {
-            return false;
+        // Leaving the default size can need new exchange space even when
+        // shrinking. Reject a request that could never get a second picture.
+        let default = self.default_body(index);
+        let mut after = None;
+        if area(body) > area(old) || (old.width, old.height) == (default.width, default.height) {
+            let (pixels, exchange) = self.backing_needed(&[(index, body)], place.is_some());
+            if pixels + exchange > MAX_PIXELS {
+                // A large divider move can require the smaller frame to finish first.
+                // Keep both live pictures. Recheck actual capacity before dispatch.
+                let Some(split) = old_split else {
+                    return false;
+                };
+                if running.is_some() || place != self.sizes.place[index] || area(body) <= area(old)
+                {
+                    return false;
+                }
+                let Some(peer) = (0..self.active_count).find(|&i| {
+                    let Some(w) = self.sizes.wanted[i] else {
+                        return false;
+                    };
+                    !w.sent
+                        && w.place == self.sizes.place[i]
+                        && w.place
+                            .is_some_and(|p| self.fit_body(self.place_body(p)) == w.body)
+                        && self.holds_pixels(i)
+                        && !self.is_starting(i)
+                        && pixels + exchange
+                            <= MAX_PIXELS + area(self.windows[i].body).saturating_sub(area(w.body))
+                }) else {
+                    return false;
+                };
+                after = Some((peer, split));
+            }
         }
-        let offset = self.free_backing(index, area(body));
+        let offset = if after.is_some() {
+            None
+        } else {
+            self.free_backing(index, area(body))
+        };
         if sent && offset.is_none() {
             return false;
         }
         self.sizes.wanted[index] = Some(Wanted {
+            // A placement may replace a text resize before the app binds it.
+            growth: running.and_then(|wanted| wanted.growth),
             body,
             offset,
             place,
             from: (old.x, old.y),
             sent,
+            after,
+            swap: None,
             bound: false,
         });
         !sent
     }
     fn place_window(&mut self, index: usize, place: Option<Place>) {
         if let Some(place) = place {
-            self.center_split(index);
+            let previous = self.current_place(index);
+            if place == Place(0, 0) {
+                if previous != Some(place) {
+                    self.sizes.before_full[index] = previous;
+                }
+            } else if previous != Some(Place(0, 0)) || self.sizes.before_full[index] != Some(place)
+            {
+                self.center_split(index);
+            }
             self.want_body(index, self.place_body(place), Some(place));
         } else if self.current_place(index).is_some() {
             self.want_body(index, self.sizes.normal[index], None);
@@ -382,17 +502,25 @@ impl Scene {
         });
         damage.mark(Rect::new(0, 0, self.width, self.height));
     }
-    /// Super with an arrow key: a half, a quarter, all of the desktop or back.
+    /// Super with F11 or an arrow key: a half, a quarter, all of the desktop or back.
     pub(super) fn place_key(&mut self, key: PhysicalKey) {
         let index = self.focused;
         if self.visible(index) {
-            self.place_window(index, Place::after(self.current_place(index), key));
+            if key == PhysicalKey::F11 {
+                self.toggle_full(index);
+            } else {
+                self.place_window(index, Place::after(self.current_place(index), key));
+            }
         }
     }
     /// A double press on a title: all of the desktop, or the size from before.
     pub(super) fn toggle_full(&mut self, index: usize) {
         let full = Some(Place(0, 0));
-        let place = full.filter(|_| self.current_place(index) != full);
+        let place = if self.current_place(index) == full {
+            self.sizes.before_full[index]
+        } else {
+            full
+        };
         self.place_window(index, place);
     }
     /// Whether the window on screen fills the desktop.
@@ -438,12 +566,127 @@ impl Scene {
         true
     }
 
+    /// Only settled, live halves can exchange places. Never guess which of
+    /// several overlapping windows the user meant.
+    pub(super) fn swap_peer(&self, index: usize) -> Option<usize> {
+        let ready = |i: usize| {
+            self.visible(i)
+                && self.show_resize_grip(i)
+                && self.shell.run[i] == Run::Running
+                && self.sizes.wanted[i].is_none()
+                && self.sizes.next[i].is_none()
+                && self.sizes.lifted[i].is_none()
+                && self.sizes.place[i].is_some_and(|p| self.windows[i].body == self.place_body(p))
+        };
+        let Place(x, y) = self.sizes.place[index]?;
+        if (x == 0) == (y == 0) || !ready(index) {
+            return None;
+        }
+        let mut peers = (0..self.active_count)
+            .filter(|&i| self.visible(i) && self.current_place(i) == Some(Place(-x, -y)));
+        let peer = peers.next()?;
+        (peers.next().is_none() && ready(peer)).then_some(peer)
+    }
+
+    pub(super) fn swap_places(&mut self, index: usize, peer: usize) {
+        if self.swap_peer(index) != Some(peer) {
+            return;
+        }
+        let (a, b) = (self.windows[index].body, self.windows[peer].body);
+        if area(a) == area(b) {
+            self.windows[index].body = b;
+            self.windows[peer].body = a;
+            self.sizes.place.swap(index, peer);
+            return;
+        }
+        // Keep both apps on their own side until the smaller picture has
+        // arrived. Only the second confirmation exchanges the two positions.
+        let (small, large) = if area(a) < area(b) {
+            (index, peer)
+        } else {
+            (peer, index)
+        };
+        let target = self.windows[large].body;
+        let old = self.windows[small].body;
+        let shrink = Rect {
+            width: old.width,
+            height: old.height,
+            ..target
+        };
+        if self.want_body(large, shrink, self.sizes.place[large]) {
+            if let Some(first) = &mut self.sizes.wanted[large] {
+                first.swap = Some((small, old, self.windows[small].geometry.epoch));
+            }
+        }
+    }
+
+    /// The first frame shrinks in place. The other app can grow only once
+    /// that frame is complete and the original pair is still present.
+    fn finish_swap(
+        &mut self,
+        index: usize,
+        old: Rect,
+        previous_place: Option<Place>,
+        wanted: Wanted,
+        damage: &mut Damage,
+    ) {
+        let Some((peer, original, epoch)) = wanted.swap else {
+            return;
+        };
+        let same = self.windows[peer].body == original
+            && self.windows[peer].geometry.epoch == epoch
+            && !self.retired[peer]
+            && self.shell.run[peer] == Run::Running;
+        if area(wanted.body) < area(old) {
+            if same
+                && self.sizes.wanted[peer].is_none()
+                && self.sizes.next[peer].is_none()
+                && self.visible(index)
+                && self.visible(peer)
+                && self.sizes.next[index].is_none()
+                && self.sizes.place[peer].is_some_and(|p| self.place_body(p) == original)
+                && wanted.place.is_some_and(|p| self.place_body(p) == old)
+                && self.want_body(peer, old, wanted.place)
+            {
+                if let Some(second) = &mut self.sizes.wanted[peer] {
+                    second.swap = Some((index, wanted.body, self.windows[index].geometry.epoch));
+                }
+            } else if self.sizes.next[index].is_none() {
+                self.want_body(index, old, wanted.place);
+            }
+        } else if same && self.sizes.place[peer] == wanted.place {
+            damage.mark(self.paint_bounds(peer));
+            // A later resize may still be refused. Keep the completed swap
+            // underneath it and distinguish this move from a title drag.
+            if let Some(next) = &mut self.sizes.wanted[peer] {
+                if next.from == (original.x, original.y) {
+                    next.from = (old.x, old.y);
+                }
+            }
+            self.windows[peer].body = old;
+            self.sizes.place[peer] = previous_place;
+            damage.mark(self.paint_bounds(peer));
+        }
+    }
+
     /// The next request for init, once per change. `whole` is whether the app has
     /// drawn all of its window, so that a complete picture stays on screen. A change
     /// without room waits until another one is finished.
     pub fn take_size_request(&mut self, whole: impl Fn(usize) -> bool) -> Option<[u8; 6]> {
         (0..self.active_count).find_map(|i| {
             let wanted = self.sizes.wanted[i].filter(|w| !w.sent && whole(i))?;
+            if let Some((peer, _)) = wanted.after {
+                if self.sizes.wanted[peer].is_some() {
+                    return None;
+                }
+                if !self.sizes.place[peer]
+                    .is_some_and(|p| self.fit_body(self.place_body(p)) == self.windows[peer].body)
+                    || !self.can_go_back(&[(i, wanted.body)], true)
+                {
+                    self.sizes.wanted[i] = None;
+                    return None;
+                }
+            }
             let offset = wanted
                 .offset
                 .or_else(|| self.free_backing(i, area(wanted.body)))?;
@@ -457,10 +700,48 @@ impl Scene {
     }
     /// Init did not ask the app: the window keeps its size.
     pub fn refuse_size(&mut self, index: usize) {
-        if let Some(wanted) = self.sizes.wanted.get_mut(index) {
-            if wanted.is_some_and(|w| w.sent && !w.bound) {
-                *wanted = None;
-                self.sizes.refused = Some(self.last_activity);
+        let Some(refused) = self
+            .sizes
+            .wanted
+            .get_mut(index)
+            .and_then(|w| w.take_if(|r| r.sent && !r.bound))
+        else {
+            return;
+        };
+        if let Some(growth) = refused.growth {
+            self.sizes.refused_growth[index] = Some((self.last_activity, growth.percent));
+        }
+        self.sizes.refused = Some(self.last_activity);
+        if let Some((peer, body, epoch)) = refused.swap {
+            if self.windows[peer].geometry.epoch == epoch
+                && self.windows[peer].body == body
+                && self.sizes.place[peer] == refused.place
+                && self.sizes.wanted[peer].is_none()
+                && !self.retired[peer]
+                && refused
+                    .place
+                    .is_some_and(|p| self.place_body(p) == refused.body)
+            {
+                self.want_body(peer, refused.body, refused.place);
+            }
+        }
+        if let Some((peer, split)) = refused.after {
+            // The peer has already shrunk. Undo only this move, never a later layout.
+            if let Some(place) = self.sizes.place[peer].filter(|&p| {
+                self.sizes.wanted[peer].is_none()
+                    && self.windows[peer].body == self.fit_body(self.place_body(p))
+                    && refused
+                        .place
+                        .is_some_and(|q| self.fit_body(self.place_body(q)) == refused.body)
+            }) {
+                self.sizes.split = split;
+                self.want_body(peer, self.place_body(place), Some(place));
+            }
+        }
+        for pending in &mut self.sizes.wanted {
+            if let Some((_, split)) = pending.and_then(|w| w.after).filter(|a| a.0 == index) {
+                *pending = None;
+                self.sizes.split = split;
             }
         }
     }
@@ -492,6 +773,131 @@ impl Scene {
             completed
         }
     }
+    /// A window takes the size of the text along, as far as the desktop and the backing
+    /// store have room; with less room it takes a smaller step. One in a half or a
+    /// quarter stays there.
+    pub(super) fn grow_with_text(&mut self, damage: &mut Damage) {
+        let percent = self.shell.text_percent();
+        // Plan from the original sizes so intermediate steps cannot consume the
+        // space needed by an earlier window. Actual resizes still wait for free pixels.
+        let mut origins = [None; WINDOWS];
+        let mut reclaimed = 0;
+        // Files (slot zero) reflows documents within the existing file browser.
+        for index in 1..self.active_count {
+            // A refusal lasts until new input or a different text setting.
+            if self.sizes.refused_growth[index] != Some((self.last_activity, percent)) {
+                self.sizes.refused_growth[index] = None;
+            }
+            let grown = self.sizes.grown[index];
+            let now = self.windows[index].body;
+            // One that got less room asks again, unless the person changed its size.
+            if grown.map_or(percent == 100, |g| {
+                g.percent == percent
+                    && (g.reached == percent
+                        || g.to.width != now.width
+                        || g.to.height != now.height)
+            }) || self.shell.closed[index]
+                || !self.holds_pixels(index)
+                || !resizable(index)
+                || self.retired[index]
+                || self.sizes.lifted[index].is_some()
+                || self.sizes.wanted[index].is_some()
+            {
+                continue;
+            }
+            let from = match grown {
+                Some(grown) if grown.to == now => grown.from,
+                // Moving a window keeps its original size, even if growth hit a screen edge.
+                Some(g) if g.to.width == now.width && g.to.height == now.height => {
+                    let (percent, body) = g.from;
+                    (percent, Rect::new(now.x, now.y, body.width, body.height))
+                }
+                grown => (grown.map_or(100, |g| g.percent), now),
+            };
+            if self.current_place(index).is_some() {
+                continue;
+            }
+            reclaimed += area(now).saturating_sub(area(from.1));
+            origins[index] = Some(from);
+        }
+        if origins.iter().all(Option::is_none) {
+            return;
+        }
+        let (pixels, mut exchange) = self.backing_needed(&[], false);
+        let mut needed = pixels - reclaimed;
+        // Automatic growth must not take the room needed to reopen an app.
+        // Explicit resizes can still use the pixels of a closed window.
+        for index in 0..self.active_count {
+            let Some((body, _)) = self.sizes.last[index] else {
+                continue;
+            };
+            if crate::apps::opens_again(index, self.active_count) {
+                // Starting already counts the default body, but the first frame
+                // still has to give way to the remembered one.
+                let held = if self.holds_pixels(index) {
+                    area(self.windows[index].body)
+                } else {
+                    0
+                };
+                let start = area(self.default_body(index));
+                needed += area(body).max(start).saturating_sub(held);
+                // Reopening may raise the shared exchange buffer above the
+                // largest one needed by windows that are still open.
+                if resizable(index) {
+                    exchange = exchange.max(start);
+                }
+            }
+        }
+        needed += exchange;
+        for (index, origin) in origins.into_iter().enumerate() {
+            let Some(from) = origin else { continue };
+            let now = self.windows[index].body;
+            needed -= area(now).min(area(from.1));
+            let to = |percent: u16| {
+                let size = |length: u32| length * u32::from(percent) / u32::from(from.0);
+                self.fit_body(Rect {
+                    width: size(from.1.width),
+                    height: size(from.1.height),
+                    ..from.1
+                })
+            };
+            // Compaction can close gaps, but the live picture stays until the new one is ready.
+            let occupied: usize = self.regions().map(|(_, _, len)| len).sum();
+            let steps = TEXT_STEPS.map(to).into_iter().zip(TEXT_STEPS).rev();
+            let (to, reached) = steps
+                .filter(|step| step.1 <= percent)
+                .find(|(body, _)| {
+                    needed + area(*body) <= MAX_PIXELS
+                        && ((body.width, body.height) == (now.width, now.height)
+                            || occupied + area(*body) <= MAX_PIXELS)
+                })
+                .unwrap_or((now, 0));
+            // Reserve the planned step even if it must wait for later windows to shrink.
+            // Otherwise those windows keep the space and the first one can never grow.
+            needed += area(to);
+            if self.sizes.refused_growth[index].is_some() {
+                continue;
+            }
+            if to != now && !self.want_body(index, to, None) {
+                continue;
+            }
+            let grown = self.sizes.grown[index];
+            let growth = Some(Grown {
+                percent,
+                reached,
+                from,
+                to,
+            });
+            if let Some(wanted) = &mut self.sizes.wanted[index] {
+                wanted.growth = growth;
+            } else {
+                self.sizes.grown[index] = growth;
+            }
+            if to != now || grown.is_none_or(|g| g.percent != percent) {
+                damage.mark(Rect::new(0, 0, self.width, self.height));
+            }
+        }
+    }
     /// Where the pixels of the app go: its size and its part of the backing store.
     pub(super) fn target(&self, index: usize) -> (Rect, usize) {
         self.sizes.wanted[index]
@@ -506,6 +912,10 @@ impl Scene {
         };
         damage.mark(self.paint_bounds(index));
         let old = self.windows[index].body;
+        if wanted.growth.is_some() {
+            self.sizes.grown[index] = wanted.growth;
+        }
+        let previous_place = self.sizes.place[index];
         self.sizes.place[index] = wanted.place;
         self.windows[index].offset = wanted.offset.unwrap_or(self.windows[index].offset);
         self.windows[index].body = wanted.body;
@@ -529,6 +939,9 @@ impl Scene {
             };
             self.windows[index].body = self.fit_body(body);
         }
+        if self.windows[index].body == wanted.body && (old.x, old.y) == wanted.from {
+            self.finish_swap(index, old, previous_place, wanted, damage);
+        }
         if let Some((body, place)) = self.sizes.next[index].take() {
             self.want_body(index, body, place);
         }
@@ -544,6 +957,10 @@ impl Scene {
             let now = (self.coming_body(index), self.current_place(index));
             let lifted = self.sizes.lifted[index].take();
             let last = lifted.map_or(now, |l| (self.lifted_back(index, l), l.place));
+            // The remembered target can include a resize that has not finished drawing.
+            if let Some(growth) = self.sizes.wanted[index].and_then(|w| w.growth) {
+                self.sizes.grown[index] = Some(growth);
+            }
             self.sizes.last[index] = Some(last);
         }
     }
@@ -601,13 +1018,21 @@ impl Scene {
     pub(super) fn restore_size(&mut self, index: usize) {
         let normal = self.sizes.normal[index];
         if let Some((body, place)) = self.sizes.last[index].take() {
-            if place.is_some() {
+            // Reopening at full size must not remember the temporary startup bounds.
+            if place.is_some() && place != Some(Place(0, 0)) {
                 // The line that it shares with another window can have moved meanwhile.
                 self.place_window(index, place);
             } else {
                 self.want_body(index, body, place);
             }
             self.sizes.normal[index] = normal;
+            // The new process starts at its default size. Only a completed restore
+            // can make the remembered growth apply to it.
+            if let Some(wanted) = &mut self.sizes.wanted[index] {
+                wanted.growth = self.sizes.grown[index].take();
+            } else if self.windows[index].body != body {
+                self.sizes.grown[index] = None;
+            }
         }
     }
     pub(super) fn forget_size(&mut self, index: usize) {
@@ -616,6 +1041,10 @@ impl Scene {
         if self.sizes.sizing.is_some_and(|s| s.index == index) {
             self.sizes.sizing = None;
         }
+    }
+
+    pub(super) fn show_resize_grip(&self, index: usize) -> bool {
+        resizable(index) && !self.retired[index]
     }
 
     /// The edges of the topmost window under this point.
@@ -694,7 +1123,13 @@ impl Scene {
     pub fn keyboard_size_is_active(&self) -> bool {
         self.sizes.sizing.is_some_and(|s| s.keyboard)
     }
-    pub(super) fn begin_sizing(&mut self, index: usize, edge: (i32, i32), keyboard: bool) {
+    pub(super) fn begin_sizing(
+        &mut self,
+        index: usize,
+        edge: (i32, i32),
+        keyboard: bool,
+        previous: Option<FramePress>,
+    ) {
         if self.visible(index) && !self.retired[index] && resizable(index) {
             let line = self.shared_edges(index);
             let shared = line != (0, 0)
@@ -714,6 +1149,7 @@ impl Scene {
                 body,
                 keyboard,
                 shared,
+                reset_divider: shared && !keyboard && self.double_press(previous, index, edge),
             });
         }
     }
@@ -746,30 +1182,78 @@ impl Scene {
         self.sizes.sizing = Some(sizing);
     }
     pub(super) fn size_with_pointer(&mut self, x: u32, y: u32, held: bool) {
-        if let Some(sizing) = self.sizes.sizing {
-            self.stretch(x as i32 - sizing.from.0, y as i32 - sizing.from.1);
+        if let Some(sizing) = &mut self.sizes.sizing {
+            let (dx, dy) = (x as i32 - sizing.from.0, y as i32 - sizing.from.1);
+            if dx != 0 || dy != 0 {
+                self.frame_press = None;
+                sizing.reset_divider = false;
+            }
+            self.stretch(dx, dy);
             if !held {
                 self.finish_sizing(false);
             }
         }
     }
-    pub(super) fn size_key(&mut self, key: PhysicalKey, step: i32) {
+    pub(super) fn sizing_divider(&self) -> bool {
+        self.sizes.sizing.is_some_and(|s| s.shared)
+    }
+
+    pub(super) fn size_key(&mut self, key: PhysicalKey, fine: bool) {
+        use PhysicalKey::{Down, End, Home, Left, Right, Up};
         let Some(sizing) = self.sizes.sizing else {
             return;
         };
+        let direction = match key {
+            Home | End if sizing.shared => {
+                // Stretch clamps the preview to the same limits as dragging.
+                let sign = if key == Home { -1 } else { 1 };
+                return self.stretch(sign * self.width as i32, sign * self.height as i32);
+            }
+            Left | Up => -1,
+            Right | Down => 1,
+            _ => return,
+        };
+        let horizontal = if sizing.shared && (sizing.edge.0 == 0 || sizing.edge.1 == 0) {
+            // Either pair of arrows operates a single separator.
+            sizing.edge.0 != 0
+        } else {
+            matches!(key, Left | Right)
+        };
+        let step = if fine {
+            self.scale
+        } else if sizing.shared {
+            let span = if horizontal {
+                self.width
+            } else {
+                self.work_body().height + (TITLE_HEIGHT + FRAME_BOTTOM) * self.scale
+            };
+            (span + 10) / 20
+        } else {
+            16 * self.scale
+        };
+        let by = direction * step as i32;
         let (dx, dy) = sizing.moved();
-        match key {
-            PhysicalKey::Left => self.stretch(dx - step, dy),
-            PhysicalKey::Right => self.stretch(dx + step, dy),
-            PhysicalKey::Up => self.stretch(dx, dy - step),
-            PhysicalKey::Down => self.stretch(dx, dy + step),
-            _ => {}
+        if horizontal {
+            self.stretch(dx + by, dy);
+        } else {
+            self.stretch(dx, dy + by);
         }
     }
     pub(super) fn finish_sizing(&mut self, cancel: bool) {
+        if cancel {
+            self.frame_press = None;
+        }
         if let Some(sizing) = self.sizes.sizing.take().filter(|_| !cancel) {
             if sizing.shared {
-                self.move_split(sizing.moved());
+                let mut by = sizing.moved();
+                if sizing.reset_divider {
+                    let (x, y) = self.sizes.split;
+                    by = (
+                        if sizing.edge.0 != 0 { -x } else { 0 },
+                        if sizing.edge.1 != 0 { -y } else { 0 },
+                    );
+                }
+                self.move_split(by, sizing.keyboard);
             } else if sizing.body != sizing.origin {
                 self.want_body(sizing.index, sizing.body, None);
             }

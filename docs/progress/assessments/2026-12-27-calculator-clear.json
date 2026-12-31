@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "dc8f6937072ba170ddcd9dedb5157f047d225ab8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-calc-clear",
+  "task": "Warn before clearing Calculator history and support undo for memory actions",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native product VM the warning opened with Close selected. Accepting that default retained the original calculation. Selecting Clear history explicitly returned the list to its initial empty state. Undo and redo restored memory values with the panel open and closed while preserving the formula. This check covers the current session on virtual hardware."
+}

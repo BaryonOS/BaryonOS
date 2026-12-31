@@ -79,6 +79,8 @@ SOURCE_FILES = (
     "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml",
 )
 MAX_INPUT = 64 * 1024 * 1024
+# Host QEMU builds with debug information can exceed the guest payload limit.
+MAX_QEMU = 512 * 1024 * 1024
 
 
 def digest(data):
@@ -111,7 +113,7 @@ class FrozenInputs:
         self.payloads = {}
 
     @staticmethod
-    def guard(path, *, cargo=False, external=False):
+    def guard(path, *, cargo=False, external=False, limit=MAX_INPUT):
         path = Path(path).absolute()
         if not external:
             private_path(path, regular=True, cargo_output=cargo)
@@ -119,9 +121,30 @@ class FrozenInputs:
         # link. Its resolved target is recorded and must remain identical.
         resolved = path.resolve(strict=True)
         details = resolved.stat()
-        require(stat.S_ISREG(details.st_mode) and details.st_size <= MAX_INPUT,
+        require(stat.S_ISREG(details.st_mode) and details.st_size <= limit,
                 "Input must be a bounded regular file")
         return path, resolved
+
+    @staticmethod
+    def emulator_digest(path, size):
+        require(0 < size <= MAX_QEMU, "Invalid QEMU size")
+        result = hashlib.sha256()
+        with path.open("rb") as stream:
+            while size:
+                chunk = stream.read(min(size, 1024 * 1024))
+                require(chunk, "QEMU truncated while reading")
+                result.update(chunk)
+                size -= len(chunk)
+            require(not stream.read(1), "QEMU grew while reading")
+        return result.hexdigest()
+
+    def emulator(self, path):
+        # The host executable is measured, never copied into the guest archive.
+        path, resolved = self.guard(path, external=True, limit=MAX_QEMU)
+        size = path.stat().st_size
+        self._locations["qemu"] = path, resolved
+        self.sources["qemu"] = {"path": None, "bytes": size, "sha256": self.emulator_digest(path, size),
+                                "cargo_output": False, "external": True}
 
     def source(self, label, path, *, cargo=False, external=False):
         path, resolved = self.guard(path, cargo=cargo, external=external)
@@ -145,9 +168,12 @@ class FrozenInputs:
     def attest_sources(self):
         for label, entry in self.sources.items():
             path, original = self._locations[label]
-            path, resolved = self.guard(path, cargo=entry["cargo_output"], external=entry["external"])
-            require(resolved == original and path.stat().st_size == entry["bytes"]
-                    and sha256(path) == entry["sha256"], "Frozen source input changed: " + label)
+            path, resolved = self.guard(path, cargo=entry["cargo_output"], external=entry["external"],
+                                        limit=MAX_QEMU if label == "qemu" else MAX_INPUT)
+            error = "Frozen source input changed: " + label
+            require(resolved == original and path.stat().st_size == entry["bytes"], error)
+            actual = self.emulator_digest(path, entry["bytes"]) if label == "qemu" else sha256(path)
+            require(actual == entry["sha256"], error)
 
     def publish(self, directory):
         for name, data in self.payloads.items():
@@ -211,7 +237,7 @@ def _run(timeout, index):
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     require(qemu is not None, "Missing QEMU")
-    bindings.source("qemu", Path(qemu), external=True)
+    bindings.emulator(Path(qemu))
     qemu_hash = bindings.sources["qemu"]["sha256"]
     qemu_version = subprocess.check_output([qemu, "--version"], env=env, text=True).strip()
     code, variables = firmware()

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "880ce8e0ea5587f26b137c1f055cd5bb948c8375",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-xhci-hso",
+  "task": "Enforce high-speed-only USB 2 root links",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic direct low and full speeds refused on a restricted root. Slower hub children and an unrelated root remain usable. No physical acceptance."
+}

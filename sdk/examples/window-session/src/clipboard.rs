@@ -19,11 +19,11 @@ impl Notice {
     pub fn label(self) -> &'static str {
         match self {
             Self::None => "",
-            Self::Copied => UI.clipboard_copy,
-            Self::Offered => UI.paste_offered,
-            Self::Cleared => UI.clipboard_cleared,
-            Self::Empty => UI.no_copy,
-            Self::Denied => UI.clipboard_cancelled,
+            Self::Copied => UI.clipboard_copy(),
+            Self::Offered => UI.paste_offered(),
+            Self::Cleared => UI.clipboard_cleared(),
+            Self::Empty => UI.no_copy(),
+            Self::Denied => UI.clipboard_cancelled(),
         }
     }
 }
@@ -139,6 +139,16 @@ impl Broker {
         self.text = Text::empty();
         self.notice = Notice::Cleared;
         self.revoke(queues)
+    }
+    /// First use hands an untouched clipboard to sign-in. Revoke gestures
+    /// just as on lock, without reporting a copy that never existed.
+    pub(crate) fn enter_sign_in(&mut self, queues: &[Queue]) -> Result<(), Exhausted> {
+        let unused = self.text.is_empty() && self.notice == Notice::None;
+        self.clear(queues)?;
+        if unused {
+            self.notice = Notice::None;
+        }
+        Ok(())
     }
     pub fn accept(
         &mut self,

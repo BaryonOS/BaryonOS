@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "c82ef6712ac18aa5d0833b8b8dbbe68a58f3031f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installer-nvme-d2-1755",
+  "task": "Explain unsupported NVMe sectors and matching installation drives (#1755, #1824, #1854)",
+  "previous_score": 49,
+  "summary": "The native installer reports D2 on 4Kn NVMe after verified revocation, and D3 when the only other disk matches the installation drive. QEMU confirmed both messages and empty write logs. A supported 512/4096 target still installed and persisted two edits on the D2 build. No 4Kn write support, hardware acceptance or score change."
+}

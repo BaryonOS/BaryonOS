@@ -41,16 +41,39 @@ fn all_keyboard_usages_and_slots_are_classified_without_a_legacy_cutoff() {
         for usage in 0..=u8::MAX {
             let mut keys = [0; 6];
             keys[slot] = usage;
-            let parsed = KeyboardReport::parse(&report(0xa5, keys)).unwrap();
+            let parsed = KeyboardReport::parse(&report(0xa5, keys));
+            if (0xe0..=0xe7).contains(&usage) {
+                assert_eq!(parsed, Err(Error::DuplicateKey(usage)));
+                continue;
+            }
             let expected = match usage {
                 1 => Err(KeyboardStatus::Rollover),
                 2 => Err(KeyboardStatus::PostFail),
                 3 => Err(KeyboardStatus::Undefined),
                 _ => Ok(keys),
             };
-            assert_eq!(parsed.keys(), expected);
+            assert_eq!(parsed.unwrap().keys(), expected);
         }
     }
+}
+
+#[test]
+fn array_modifiers_cannot_change_held_shift_or_keys() {
+    let mut state = KeyboardState::new();
+    let held = report(2, [4, 0, 0, 0, 0, 0]);
+    state.update(&held).unwrap();
+    let before = state;
+    for modifiers in [2, 0] {
+        for key in [0, 1, 2, 3] {
+            let malformed = report(modifiers, [key, 0, 0, 0, 0, 0xe1]);
+            assert_eq!(state.update(&malformed), Err(Error::DuplicateKey(0xe1)));
+            assert_eq!(state, before);
+        }
+    }
+    assert_eq!(state.update(&held).unwrap(), KeyboardChanges::default());
+    let released = state.update(&[0; 8]).unwrap();
+    assert_eq!(released.modifiers_released, 2);
+    assert_eq!(released.released(), &[4]);
 }
 
 #[test]
@@ -72,6 +95,52 @@ fn duplicate_nonzero_usages_fail_without_changing_prior_state() {
             }
         }
     }
+}
+
+#[test]
+fn keyboard_status_cannot_hide_a_duplicate_usage() {
+    let mut state = KeyboardState::new();
+    state.update(&report(2, [4, 0, 0, 0, 0, 0])).unwrap();
+    let held = state;
+    for status in 1..=3 {
+        for usage in 4..=u8::MAX {
+            let mut keys = [status, usage, usage, 0, 0, 0];
+            for _ in 0..6 {
+                assert_eq!(
+                    state.update(&report(0, keys)),
+                    Err(Error::DuplicateKey(usage))
+                );
+                assert_eq!(state, held);
+                keys.rotate_right(1);
+            }
+        }
+    }
+}
+
+#[test]
+fn partial_rollover_preserves_every_held_key_and_modifier() {
+    let mut state = KeyboardState::new();
+    state.update(&report(2, [4, 0, 0, 0, 0, 0])).unwrap();
+    let held = state;
+    // Every nonempty proper subset of the six slots, with empty or ordinary neighbours.
+    for mask in 1..63 {
+        for mut keys in [[0; 6], [5, 6, 7, 8, 9, 10]] {
+            for (slot, key) in keys.iter_mut().enumerate() {
+                if mask & (1 << slot) != 0 {
+                    *key = 1;
+                }
+            }
+            let changes = state.update(&report(1, keys)).unwrap();
+            assert_eq!(changes.status, Some(KeyboardStatus::Rollover));
+            no_keys(&changes);
+            assert_eq!(changes.modifiers_pressed, 0);
+            assert_eq!(changes.modifiers_released, 0);
+            assert_eq!(state, held);
+        }
+    }
+    let released = state.clear();
+    assert_eq!(released.released(), &[4]);
+    assert_eq!(released.modifiers_released, 2);
 }
 
 #[test]

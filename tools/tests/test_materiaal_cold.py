@@ -63,7 +63,7 @@ def contrast_scene(*, dark=None, ink=True, editor=True, search=None):
         for x in range(52, 884):
             at = (y * width + x) * 3
             pixels[at:at + 3] = bytes((x % 64,) * 3)
-    for x, y, color in ((60, 615, app["pane"]), (884, 615, app["pane"])):
+    for x, y, color in ((48 if editor else 60, 615, app["pane"]), (884, 615, app["pane"])):
         fill(x, y, 1, 1, color)
     if editor:
         for x, y, color in ((780, 148, app["bar"]), (870, 148, app["bar"]), (300, 350, app["surface"])):
@@ -820,7 +820,7 @@ class ProductBundleTests(unittest.TestCase):
         width, height = 1280, 720
         row = b"".join(bytes((x % 256, 90, 50)) for x in range(width))
         pixels = bytearray(row * height)
-        for x, y, color in ((60, 615, b"\x0d\x10\x20"), (884, 615, b"\x0d\x10\x20"),
+        for x, y, color in ((48, 615, b"\x0d\x10\x20"), (884, 615, b"\x0d\x10\x20"),
                             (780, 148, b"\xee\xf1\xf8"), (870, 148, b"\xee\xf1\xf8"),
                             (300, 350, b"\x12\x16\x2a")):
             at = (y * width + x) * 3
@@ -923,6 +923,7 @@ class ProductBundleTests(unittest.TestCase):
 
         def control_for(process, deadline):
             number = len(controls) + 1
+            ready_at = tick[0] + (settings.get("paint_delay", 0) if number == 3 else 0)
             control = Mock()
             control.trace = [{"request": {"execute": "qmp_capabilities", "id": 1},
                               "response": {"return": {}, "id": 1}}]
@@ -937,6 +938,9 @@ class ProductBundleTests(unittest.TestCase):
                     self.assertFalse(path.exists(), "raw screenshot must not be overwritten")
                     system = settings is not None and (number == 3 or path.name.startswith("desktop-contrast-"))
                     dark = settings["dark"][1] if system and settings["dark"] and settings["dark"][0] == number else None
+                    if path.name.startswith("ready-") and tick[0] < ready_at:
+                        path.write_bytes(frame)  # previous theme, before the contrast repaint
+                        return {}
                     if system and not path.name.startswith("settings-"):
                         search = (path.name.startswith("search-match-") if path.name.startswith("search-")
                                   else None)
@@ -1070,6 +1074,23 @@ class ProductBundleTests(unittest.TestCase):
                        if item["request"].get("execute") == "send-key"
                        and [k["data"] for k in item["request"]["arguments"]["keys"]] == ["ret"])
         self.assertLess(observed[2]["qmp_index"], open_at + 1)
+
+    def test_first_paint_delay_still_requires_the_complete_contrast_desktop(self):
+        report, failure, _, _, _ = self.product_lifecycle(settings={"paint_delay": 65})
+        self.assertIsNone(failure)
+        self.assertTrue(report["passed"])
+        frames = [f for f in report["boots"][2]["stages"] if f["stage"] == "ready"]
+        self.assertIn("unready", frames[0])
+        self.assertNotIn("unready", frames[-1])
+        self.assertLessEqual(len(frames), 80)
+
+    def test_persistent_paint_delay_never_allows_input(self):
+        report, failure, _, controls, _ = self.product_lifecycle(settings={"paint_delay": 300})
+        self.assertFalse(report["passed"])
+        self.assertIsNotNone(failure)
+        requests = [item["request"]["execute"] for item in controls[2].trace]
+        self.assertNotIn("send-key", requests)
+        self.assertEqual(requests.count("screendump"), 80)
 
     def test_settings_profile_restores_motion_light_and_contrast_through_the_ui_across_cold_boots(self):
         report, failure, oracle, controls, processes = self.product_lifecycle(settings={})
@@ -1413,6 +1434,24 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Settings panel"):
             runner.product_settings_frame(bytes(frame), theme="contrast")
 
+    def test_light_settings_need_the_pane_and_not_only_white_or_a_part(self):
+        left, top, right, bottom = runner.SETTINGS_PANEL
+        whole = settings_panel_frame(False, light=True)
+        offset = len(whole) - 1280 * 720 * 3
+        # Beside the one column that is checked in full: a panel without its pane colour,
+        # one with a white block over its lower rows, and one whose lowest fifth was not painted.
+        for start, colour in ((top, b"\xff\xff\xff"), (510, b"\xff\xff\xff"),
+                              (bottom - (bottom - top) // 5, b"\x40\x5a\x32")):
+            frame = bytearray(whole)
+            for y in range(start, bottom):
+                for x in range(left, right):
+                    at = offset + (y * 1280 + x) * 3
+                    if x != runner.SETTINGS_PANE_COLUMN and frame[at:at + 3] == b"\xff\xfd\xf9":
+                        frame[at:at + 3] = colour
+            with self.subTest(start=start, colour=colour), \
+                    self.assertRaisesRegex(ValueError, "not painted in the light theme"):
+                runner.product_settings_frame(bytes(frame), theme="light")
+
     def test_light_settings_must_show_motion_off_and_its_label(self):
         frame = settings_panel_frame(False, light=True)
         light = runner.product_settings_frame(frame, theme="light")
@@ -1566,7 +1605,8 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
 class ProductSaveEvidenceTests(unittest.TestCase):
     ready = b"BOOT:EBS_OK\nKERNEL:ENTRY\nBOOTINFO:OK\nWINDOW:MANIFEST:PASS\n" \
             b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000031\n" \
-            b"WINDOW:INIT:SNAPSHOT:END\n"
+            b"WINDOW:INIT_STARTED:00000000000000000001\n" \
+            b"WINDOW:STORAGE_STATE:00000000000000000002\nWINDOW:INIT:SNAPSHOT:END\n"
     ack = b"SAVE:ACK:COUNT:00000000000000000001\nSAVE:ACK:OBJECT:00000000000000000000\n" \
           b"SAVE:ACK:LENGTH:00000000000000000011\n"
 
@@ -1622,7 +1662,8 @@ class ProductSaveEvidenceTests(unittest.TestCase):
     def snapshot(mask):
         return (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
                 + f"WINDOW:INITMASK:{mask:020d}\n".encode()
-                + b"WINDOW:INIT:SNAPSHOT:END\n")
+                + b"WINDOW:INIT_STARTED:00000000000000000001\n"
+                + b"WINDOW:STORAGE_STATE:00000000000000000002\nWINDOW:INIT:SNAPSHOT:END\n")
 
     def test_product_ready_requires_latest_closed_snapshot_with_one_matching_mask(self):
         prefix = self.ready.split(b"WINDOW:INIT:SNAPSHOT:BEGIN")[0]
@@ -1633,15 +1674,14 @@ class ProductSaveEvidenceTests(unittest.TestCase):
         self.assertTrue(runner.product_ready(prefix + snap(31) + snap(255), viewer=True))
         for name, raw, viewer in (
             ("snapshot before manifest", snap(31) + prefix, False),
-            ("missing begin",
-             prefix + b"WINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n",
-             False),
+            ("missing begin", prefix + snap(31).split(b"\n", 1)[1], False),
             ("truncated end without newline", prefix + snap(255)[:-1], True),
             ("duplicate masks",
              prefix + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
              b"WINDOW:INITMASK:00000000000000000031\n"
              b"WINDOW:INITMASK:00000000000000000031\n"
-             b"WINDOW:INIT:SNAPSHOT:END\n", False),
+             b"WINDOW:INIT_STARTED:00000000000000000001\n"
+             b"WINDOW:STORAGE_STATE:00000000000000000002\nWINDOW:INIT:SNAPSHOT:END\n", False),
             ("stale full then lower mask in a later snapshot",
              prefix + snap(255) + snap(31), True),
             ("new unclosed snapshot",
@@ -1651,6 +1691,34 @@ class ProductSaveEvidenceTests(unittest.TestCase):
         ):
             with self.subTest(case=name):
                 self.assertFalse(runner.product_ready(raw, viewer=viewer))
+
+    def test_product_ready_requires_one_terminal_storage_state_in_the_latest_snapshot(self):
+        online = b"WINDOW:STORAGE_STATE:00000000000000000002\n"
+        offline = online.replace(b"02\n", b"00\n")
+        pending = online.replace(b"02\n", b"01\n")
+        for viewer, mask in ((False, 31), (True, 255)):
+            snap = self.snapshot(mask)
+            for value in (b"", pending, online * 2, online + offline, online + pending,
+                          b"WINDOW:STORAGE_STATE:2\n", online.replace(b"02\n", b"03\n"),
+                          online.rstrip(), online.replace(b"02\n", b"0x\n"),
+                          online + b"WINDOW:STORAGE_STATE:\n", online.replace(b"02\n", b"002\n")):
+                with self.subTest(viewer=viewer, value=value):
+                    latest = snap.replace(online, value)
+                    self.assertFalse(runner.product_ready(self.ready + snap + latest + online, viewer=viewer))
+            waiting = self.ready + snap.replace(online, pending)
+            for terminal in (offline, online):
+                with self.subTest(viewer=viewer, terminal=terminal):
+                    self.assertTrue(runner.product_ready(waiting + snap.replace(online, terminal), viewer=viewer))
+
+    def test_full_mask_does_not_authorise_input_before_start(self):
+        started = b"WINDOW:INIT_STARTED:00000000000000000001\n"
+        for viewer, mask in ((False, 31), (True, 255)):
+            for value in (b"", started * 2, started.replace(b"01\n", b"00\n"),
+                          started.replace(b"01\n", b"02\n"), started.replace(b"0001\n", b"1\n")):
+                with self.subTest(viewer=viewer, value=value):
+                    latest = self.snapshot(mask).replace(started, value)
+                    # A marker in the previous snapshot or after END cannot fill the gap.
+                    self.assertFalse(runner.product_ready(self.ready + latest + started, viewer=viewer))
 
     def test_ready_mask_cannot_hide_a_later_process_loss(self):
         full = self.ready.replace(b"031\n", b"255\n")
@@ -1746,7 +1814,7 @@ class ProductSaveEvidenceTests(unittest.TestCase):
             pixels[at:at + 3] = b"\x11\x14\x1d"
         result = runner.product_frame(header + pixels)
         self.assertGreaterEqual(result["material_control_varied_pixels"], 4000)
-        for x in (60, 884):
+        for x in (48, 884):
             at = (615 * width + x) * 3
             pixels[at:at + 3] = b"\x0d\x10\x20"
         with self.assertRaisesRegex(ValueError, "controls/body"):
@@ -1758,6 +1826,16 @@ class ProductSaveEvidenceTests(unittest.TestCase):
         for y in range(344, 376):
             at = (y * width + 72) * 3
             pixels[at:at + 160 * 3] = b"\x12\x16\x2a" * 160
+        # The position line can put ink on the old list probe.
+        at = (615 * width + 60) * 3
+        pixels[at:at + 3] = b"\xa9\xb2\xcb"
+        runner.product_frame(header + pixels, editor=True)
+        for x in (48, 884):
+            stale = pixels.copy()
+            at = (615 * width + x) * 3
+            stale[at:at + 3] = b"\x11\x14\x1d"
+            with self.assertRaisesRegex(ValueError, "partially painted"):
+                runner.product_frame(header + stale, editor=True)
         with self.assertRaisesRegex(ValueError, "text has not painted"):
             runner.product_frame(header + pixels, editor=True, content=True)
 

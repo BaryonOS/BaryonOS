@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "192c589fd18067482e6559611814994c98add2eb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-guests-27",
+  "task": "Overlap installer checks with isolated window tests on the same runner",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. CI scheduling only. The local guest checks and 190 workflow tests passed including failure propagation on both paths. No new product acceptance."
+}

@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Το αρχείο δημιουργήθηκε με νεότερη έκδοση του Baryon OS. Δεν ανοίχτηκε.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Αυτό το όνομα είναι πολύ μεγάλο.",
    "source": "8a4da0ea",
@@ -326,6 +331,11 @@
   "fs_foreign_device": {
    "text": "Αυτός ο δίσκος περιέχει ήδη άλλα δεδομένα. Δεν άλλαξε τίποτα.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer": {
+   "text": "Μια νεότερη έκδοση του Baryon OS έγραψε σε αυτόν τον δίσκο. Δεν άλλαξε τίποτα.",
+   "source": "c1dc77c8",
    "status": "ai-verified"
   },
   "fs_no_disk": {
@@ -385,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Δεν μπήκε. Ξανανοίξτε, οργανώστε.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -397,6 +407,11 @@
    "text": "Η έκδοση δεν διατηρείται πλέον.",
    "source": "d4a64218",
    "status": "ai-verified"
+  },
+  "fs_no_versions": {
+   "text": "Καμία παλαιότερη έκδοση.",
+   "source": "864fd57c",
+   "status": "machine-translated"
   },
   "fs_preview_unavailable_compact": {
    "text": "Χωρίς προβολή. Χωρίς επαναφορά.",
@@ -451,6 +466,11 @@
   "fs_protected_damaged_compact": {
    "text": "Βλάβη. Το αρχείο δεν ανοίχτηκε.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Νεότερη έκδοση. Δεν ανοίχτηκε.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -508,6 +528,11 @@
    "source": "949a4e3d",
    "status": "ai-verified"
   },
+  "fs_volume_newer_compact": {
+   "text": "Νεότερη έκδοση. Καμία αλλαγή.",
+   "source": "cc3ea89f",
+   "status": "ai-verified"
+  },
   "fs_no_disk_compact": {
    "text": "Δεν βρέθηκε δίσκος.",
    "source": "fed6b870",
@@ -526,6 +551,16 @@
   "fs_failed_compact": {
    "text": "Απέτυχε. Το κείμενο μένει ανοιχτό.",
    "source": "40b732c9",
+   "status": "ai-verified"
+  },
+  "show_desktop": {
+   "text": "Επιφάνεια εργασίας",
+   "source": "9ecd6894",
+   "status": "ai-verified"
+  },
+  "restore_windows": {
+   "text": "Πίσω στα παράθυρα",
+   "source": "774434d4",
    "status": "ai-verified"
   },
   "desktop": {
@@ -578,6 +613,16 @@
    "source": "1b268440",
    "status": "ai-verified"
   },
+  "editor_column": {
+   "text": "Στήλη",
+   "source": "3fdc9a58",
+   "status": "ai-verified"
+  },
+  "editor_characters": {
+   "text": "Χαρακτήρες",
+   "source": "6fac39e2",
+   "status": "ai-verified"
+  },
   "editor_back": {
    "text": "Πίσω",
    "source": "76900f1b",
@@ -625,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Οργάνωση",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -698,6 +743,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "byte",
+   "source": "1c31626f",
+   "status": "ai-verified"
+  },
+  "fs_bytes": {
+   "text": "byte",
+   "source": "277089d9",
+   "status": "ai-verified"
+  },
   "editor_discard": {
    "text": "Απόρριψη αλλαγών",
    "source": "f9bfa3dc",
@@ -726,6 +781,31 @@
   "editor_save_or_return": {
    "text": "Αποθηκεύστε τις αλλαγές σας ή επιστρέψτε.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Βρέθηκε μη αποθηκευμένο κείμενο",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Δεν πρόλαβε να αποθηκευτεί. Η απόρριψη δεν αναιρείται.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Το αποθηκευμένο αρχείο άλλαξε μετά. Η απόρριψη δεν αναιρείται.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Δεν υπάρχει αποθηκευμένο αρχείο. Η απόρριψη δεν αναιρείται.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Απόρριψη κειμένου",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -798,6 +878,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Άδειασμα",
+   "source": "97811183",
+   "status": "ai-verified"
+  },
+  "fs_purge_count": {
+   "text": "Αρχεία προς διαγραφή:",
+   "source": "849f4b13",
+   "status": "ai-verified"
+  },
+  "fs_purge_all_warning": {
+   "text": "Δεν αναιρείται. Μπορεί να μείνουν ίχνη στον δίσκο.",
+   "source": "fbc6f2b2",
+   "status": "ai-verified"
+  },
   "fs_erase": {
    "text": "Απαλοιφή",
    "source": "511a2da0",
@@ -806,6 +901,11 @@
   "fs_delete": {
    "text": "Διαγραφή",
    "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Αντίγραφο",
+   "source": "02cdaabf",
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
@@ -1168,6 +1268,21 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_answer_unknown": {
+   "text": "Δεν είναι γνωστό αν αποθηκεύτηκε η τελευταία αλλαγή.",
+   "source": "3130dc90",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped": {
+   "text": "Το αντίγραφο αποθηκεύτηκε, αλλά ίσως όχι στο ίδιο έργο.",
+   "source": "97b301ad",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Αντίγραφο έτοιμο. Δείτε το έργο.",
+   "source": "8652a8b4",
+   "status": "ai-verified"
+  },
   "assignment_failed": {
    "text": "Το έργο αποθηκεύτηκε. Το έγγραφο δεν άλλαξε. Ανοίξτε το ξανά πριν δοκιμάσετε πάλι.",
    "source": "639756a9",
@@ -1180,7 +1295,7 @@
   },
   "organize": {
    "text": "Οργάνωση αρχείων",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1285,7 +1400,7 @@
   },
   "minimized": {
    "text": "Ελαχιστοποιημένο",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1296,11 +1411,6 @@
   "not_responding": {
    "text": "Το παράθυρο δεν αποκρίνεται",
    "source": "3278cbc5",
-   "status": "ai-verified"
-  },
-  "window_unavailable": {
-   "text": "Μη διαθέσιμο παράθυρο",
-   "source": "83fc6616",
    "status": "ai-verified"
   },
   "switch_unavailable": {
@@ -1350,12 +1460,47 @@
   },
   "minimize_window": {
    "text": "Ελαχιστοποίηση",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
    "text": "Τακτοποίηση παραθύρων",
    "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "windows_beside": {
+   "text": "Δίπλα δίπλα",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Πάνω και κάτω",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_swap": {
+   "text": "Αλλαγή θέσεων",
+   "source": "ea996f3a",
+   "status": "ai-verified"
+  },
+  "windows_choose": {
+   "text": "Επιλογή παραθύρου…",
+   "source": "3b2ee498",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Χωρίς άλλο παράθυρο",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Σταθερό μέγεθος",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Δεν χωρούν και τα δύο",
+   "source": "f7b7d79f",
    "status": "ai-verified"
   },
   "show_windows": {
@@ -1423,16 +1568,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Δεν είναι δυνατή η ανάκτηση των αδειών αυτή τη στιγμή.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Οι ρυθμίσεις αποκατάστασης δεν είναι διαθέσιμες αυτή τη στιγμή.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Καλώς ορίσατε",
    "source": "0e2226b5",
@@ -1461,6 +1596,16 @@
   "long_months": {
    "text": "Ιανουαρίου Φεβρουαρίου Μαρτίου Απριλίου Μαΐου Ιουνίου Ιουλίου Αυγούστου Σεπτεμβρίου Οκτωβρίου Νοεμβρίου Δεκεμβρίου",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday} {day} {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday}, {day} {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1618,6 +1763,36 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Εκκίνηση μετά από ενημέρωση",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Μετά την ενημέρωση",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Το Baryon OS ενημερώθηκε.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Αν συνδεθείτε, η ενημέρωση διατηρείται.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
+  "system_damaged": {
+   "text": "Το Baryon OS έχει υποστεί βλάβη",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Αυτό είναι το αντίγραφο ανάκτησης. Δεν μπορείτε να συνδεθείτε εδώ. Η εκκίνηση δεν άλλαξε τα αρχεία σας. Επανεκκινήστε για νέα προσπάθεια. Αυτή η έκδοση δεν επιδιορθώνεται ακόμη μόνη της.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Αποσυνδεθήκατε",
    "source": "80c6e7ca",
@@ -1639,8 +1814,43 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας δεν αποκρίνεται.",
-   "source": "9f7ae3dd",
+   "text": "Το τσιπ ασφαλείας δεν απαντά. Δοκιμάστε ξανά ή επανεκκινήστε.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Τσιπ ασφαλείας κλειδωμένο. Δοκιμάστε σε 10 λεπτά. Μην επανεκκινήσετε.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Αυτός ο υπολογιστής ξεκίνησε με τρόπο που δεν έχει εγκριθεί.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Στοιχεία σύνδεσης κατεστραμμένα ή από άλλον υπολογιστή.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "sign_in_newer": {
+   "text": "Στοιχεία σύνδεσης από νεότερη έκδοση του Baryon OS. Καμία αλλαγή.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Δοκιμάζεται ενημέρωση. Επανεκκινήστε και μετά δημιουργήστε προφίλ.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Ο δίσκος δεν αποκρίνεται.",
+   "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Δεν υπάρχουν ασφαλείς τυχαίοι αριθμοί. Δοκιμάστε ξανά ή επανεκκινήστε.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -1748,19 +1958,44 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "setup_slow": {
+   "text": "Η αποθήκευση αργεί. Αφήστε τον υπολογιστή ανοιχτό.",
+   "source": "4606c961",
+   "status": "ai-verified"
+  },
+  "setup_unknown": {
+   "text": "Δεν είναι γνωστό αν αποθηκεύτηκε το προφίλ.",
+   "source": "dad6792d",
+   "status": "ai-verified"
+  },
   "recovery_key": {
    "text": "Το κλειδί αποκατάστασής σας",
    "source": "d419d274",
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Ανοίγει τα αρχεία σας αν ξεχάσετε τον κωδικό. Γράψτε το σε χαρτί.",
-   "source": "cb375501",
+   "text": "Γράψτε το σε χαρτί.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
    "text": "Κανείς δεν μπορεί να σας δείξει ξανά αυτό το κλειδί.",
    "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_extend": {
+   "text": "Ο χρόνος τελειώνει. F3: +10 λεπτά",
+   "source": "2b3f36e0",
+   "status": "ai-verified"
+  },
+  "recovery_extended": {
+   "text": "Προστέθηκαν 10 λεπτά.",
+   "source": "f5b20265",
+   "status": "ai-verified"
+  },
+  "recovery_retry": {
+   "text": "Δεν δόθηκε χρόνος. Δοκιμάστε ξανά.",
+   "source": "826d6ff9",
    "status": "ai-verified"
   },
   "recovery_making": {
@@ -1853,6 +2088,11 @@
    "source": "c4961cf5",
    "status": "ai-verified"
   },
+  "undo_change": {
+   "text": "Αναίρεση τελευταίας αλλαγής",
+   "source": "1095dd19",
+   "status": "ai-verified"
+  },
   "settings_already_default": {
    "text": "Οι προεπιλογές ισχύουν ήδη.",
    "source": "066830b2",
@@ -1943,9 +2183,54 @@
    "source": "c3c5db6b",
    "status": "ai-verified"
   },
+  "divider_hint": {
+   "text": "Διαχωριστικό · Βέλη 5% · Shift: μικρά βήματα · Home/End: όρια · Enter: διατήρηση · Esc: ακύρωση",
+   "source": "32404a2e",
+   "status": "ai-verified"
+  },
+  "divider_hint_short": {
+   "text": "Διαχωριστικό · Home/End · Enter · Esc",
+   "source": "b432b89a",
+   "status": "ai-verified"
+  },
   "size_hint_short": {
    "text": "Μέγεθος · Enter: διατήρηση · Esc: ακύρωση",
    "source": "d3024bfe",
+   "status": "ai-verified"
+  },
+  "app_stopped": {
+   "text": "Αυτή η εφαρμογή σταμάτησε.",
+   "source": "b18e1419",
+   "status": "ai-verified"
+  },
+  "app_loss": {
+   "text": "Οι μη αποθηκευμένες αλλαγές μπορεί να χάθηκαν.",
+   "source": "23b152c8",
+   "status": "ai-verified"
+  },
+  "app_open_again": {
+   "text": "Άνοιγμα ξανά",
+   "source": "ecae00bf",
+   "status": "ai-verified"
+  },
+  "app_starting": {
+   "text": "Εκκίνηση…",
+   "source": "bbe5fc3b",
+   "status": "ai-verified"
+  },
+  "app_not_started": {
+   "text": "Αυτή η εφαρμογή δεν ξεκίνησε.",
+   "source": "82bd2841",
+   "status": "ai-verified"
+  },
+  "app_too_often": {
+   "text": "Πάρα πολλές εκκινήσεις. Περιμένετε ένα λεπτό.",
+   "source": "800c59f3",
+   "status": "ai-verified"
+  },
+  "app_no_room": {
+   "text": "Μικρύνετε πρώτα ένα άλλο παράθυρο.",
+   "source": "b0c7d5ca",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2098,6 +2383,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Δεν λειτουργεί πληκτρολόγιο ή ποντίκι",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Το Baryon OS δεν βρήκε πληκτρολόγιο ή ποντίκι που να μπορεί να χρησιμοποιήσει.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Συνδέστε ένα πληκτρολόγιο ή ποντίκι απευθείας σε αυτόν τον υπολογιστή. Τότε αυτή η οθόνη κλείνει μόνη της.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Για να σβήσετε τον υπολογιστή, κρατήστε πατημένο το κουμπί λειτουργίας μέχρι να σκοτεινιάσει η οθόνη.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "Το USB είναι ανενεργό. Το Baryon OS ενεργοποιεί το USB μόνο όταν ο υπολογιστής μπορεί να κρατά τις συσκευές USB έξω από τη μνήμη του.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Δεν μπορείτε να αλλάξετε κάτι τώρα. Μια νεότερη έκδοση του Baryon OS ίσως υποστηρίζει αυτόν τον υπολογιστή.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB ανενεργό. Αιτία στις Ρυθμίσεις.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "Το USB είναι ανενεργό. Η αιτία δεν είναι γνωστή.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Αυτός ο υπολογιστής δεν προσφέρει αυτή την προστασία. Μπορεί να είναι απενεργοποιημένη ή να λείπει.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Στις ρυθμίσεις του υπολογιστή (υλικολογισμικό) ενεργοποιήστε το VT-d (Intel) ή το IOMMU (AMD). Αν δεν το βρίσκετε, ρωτήστε τον κατασκευαστή.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Το Baryon OS δεν γνωρίζει ακόμη την προστασία αυτού του υπολογιστή.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "Σε αυτόν τον υπολογιστή το USB ίσως μοιράζεται αυτή την προστασία με την οθόνη. Το Baryon OS δεν μπορεί ακόμη να τα διαχωρίσει.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Το υλικολογισμικό κρατά μέρος της μνήμης για άλλη συσκευή ή για τον εαυτό του. Το Baryon OS δεν μπορεί να το διαχωρίσει με ασφάλεια.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Η προστασία αυτού του υπολογιστή δεν κάνει όλα όσα χρειάζεται το Baryon OS.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Αυτή η προστασία χρησιμοποιείται ήδη και το Baryon OS δεν την αναλαμβάνει.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "Το USB είναι ανενεργό, επειδή το υλικολογισμικό δεν παρέδωσε τις θύρες USB.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "Το USB είναι ανενεργό. Οι θύρες USB αυτού του υπολογιστή είναι συνδεδεμένες με τρόπο που το Baryon OS δεν υποστηρίζει ακόμη.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Το Baryon OS δεν βρήκε θύρες USB κάποιου είδους που υποστηρίζει.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Η ίδια προστασία θα σταματούσε τον δίσκο από τον οποίο εκτελείται το Baryon OS.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "Το USB είναι ανενεργό. Οι θύρες USB χρησιμοποιούν διευθύνσεις μνήμης στις οποίες το Baryon OS δεν μπορεί να φτάσει με ασφάλεια.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Ειδοποιήσεις · Alt+N",
    "source": "048f0339",
@@ -2213,6 +2598,51 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Γρήγορες ρυθμίσεις",
+   "source": "4b79a9d9",
+   "status": "ai-verified"
+  },
+  "edit_pins": {
+   "text": "Επιλογή κουμπιών",
+   "source": "1f6956ed",
+   "status": "ai-verified"
+  },
+  "finish_pins": {
+   "text": "Τέλος",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "pins_scope": {
+   "text": "Καρφιτσωμένα μέχρι το κλείδωμα ή την αποσύνδεση.",
+   "source": "6835cd69",
+   "status": "ai-verified"
+  },
+  "pins_loading": {
+   "text": "Φόρτωση κουμπιών…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Τα καρφιτσωμένα αποθηκεύτηκαν στον λογαριασμό σας.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Τα καρφιτσωμένα δεν επιβεβαιώθηκαν. Φορτώστε ξανά.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Επαναφόρτωση",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
+  "choose_pins": {
+   "text": "Επιλέξτε ποιες ρυθμίσεις θα καρφιτσώσετε ή θα ξεκαρφιτσώσετε. Οι τιμές δεν αλλάζουν.",
+   "source": "c5782d40",
+   "status": "ai-verified"
+  },
   "about": {
    "text": "Σχετικά με το Baryon OS",
    "source": "4195dcee",
@@ -2236,6 +2666,21 @@
   "contrast": {
    "text": "Θέμα · Υψηλή αντίθεση",
    "source": "b017ac11",
+   "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Κανονική κίνηση",
+   "source": "067a6c95",
+   "status": "ai-verified"
+  },
+  "motion_stop": {
+   "text": "Διακοπή κινούμενων εφέ",
+   "source": "1c509382",
+   "status": "ai-verified"
+  },
+  "motion_stopped": {
+   "text": "Κινούμενα εφέ ανενεργά",
+   "source": "37a8b9e7",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2303,6 +2748,61 @@
    "source": "64a7e51d",
    "status": "ai-verified"
   },
+  "review_blank": {
+   "text": "Έλεγχος σβήσης οθόνης",
+   "source": "9ae436d8",
+   "status": "ai-verified"
+  },
+  "blank_proposal": {
+   "text": "Σβηστή οθόνη",
+   "source": "d658cfab",
+   "status": "ai-verified"
+  },
+  "keep_blank_never": {
+   "text": "Διατήρηση · Ποτέ",
+   "source": "6630225d",
+   "status": "ai-verified"
+  },
+  "keep_blank_1": {
+   "text": "Διατήρηση · 1 λεπτό",
+   "source": "6abe9446",
+   "status": "ai-verified"
+  },
+  "keep_blank_5": {
+   "text": "Διατήρηση · 5 λεπτά",
+   "source": "e15ddc65",
+   "status": "ai-verified"
+  },
+  "keep_blank_15": {
+   "text": "Διατήρηση · 15 λεπτά",
+   "source": "bd9a5453",
+   "status": "ai-verified"
+  },
+  "keep_blank_60": {
+   "text": "Διατήρηση · 60 λεπτά",
+   "source": "0176714a",
+   "status": "ai-verified"
+  },
+  "apply_blank_1": {
+   "text": "Εφαρμογή · 1 λεπτό",
+   "source": "3afdaa05",
+   "status": "ai-verified"
+  },
+  "apply_blank_5": {
+   "text": "Εφαρμογή · 5 λεπτά",
+   "source": "3c894fe8",
+   "status": "ai-verified"
+  },
+  "apply_blank_15": {
+   "text": "Εφαρμογή · 15 λεπτά",
+   "source": "683d463a",
+   "status": "ai-verified"
+  },
+  "apply_blank_60": {
+   "text": "Εφαρμογή · 60 λεπτά",
+   "source": "4f8ddef8",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Σβήσιμο οθόνης · Ποτέ",
    "source": "c32ef2fe",
@@ -2353,16 +2853,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Προβολή αδειών",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Ρυθμίσεις αποκατάστασης",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Κλείδωμα οθόνης",
    "source": "f59d9abe",
@@ -2386,11 +2876,6 @@
   "restart": {
    "text": "Επανεκκίνηση",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Ο χώρος αποθήκευσης δεν είναι έτοιμος. Esc: πίσω.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2463,6 +2948,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "none_saved": {
+   "text": "Δεν έχουν αποθηκευτεί ακόμη επιλογές.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
+  },
   "no_access": {
    "text": "Δεν υπάρχουν διαθέσιμα στοιχεία πρόσβασης.",
    "source": "70028601",
@@ -2488,6 +2978,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Ζώνη ώρας · Παγκόσμια ώρα (UTC)",
+   "source": "122d69d9",
+   "status": "ai-verified"
+  },
+  "zone_azores": {
+   "text": "Ζώνη ώρας · Αζόρες",
+   "source": "b98229b4",
+   "status": "ai-verified"
+  },
+  "zone_western": {
+   "text": "Ζώνη ώρας · Λισαβόνα, Λονδίνο",
+   "source": "2568147f",
+   "status": "ai-verified"
+  },
+  "zone_central": {
+   "text": "Ζώνη ώρας · Βερολίνο, Παρίσι",
+   "source": "fb12fdf3",
+   "status": "ai-verified"
+  },
+  "zone_eastern": {
+   "text": "Ζώνη ώρας · Αθήνα, Ελσίνκι",
+   "source": "91a08fdb",
+   "status": "ai-verified"
+  },
   "input": {
    "text": "Πληκτρολόγιο και ποντίκι",
    "source": "91f8fd1b",
@@ -2496,6 +3011,31 @@
   "guest_warning": {
    "text": "Προεπισκόπηση VM · Τα στοιχεία ελέγχου οθόνης δεν προστατεύουν λογαριασμό",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Μετά τον τερματισμό δεν διατηρείται τίποτα",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Διατηρείται ως τον τερματισμό.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Ως τον τερματισμό",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Δεν διατηρείται",
+   "source": "8204768d",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Η σύνδεση δεν κρυπτογραφεί ακόμη τα αρχεία σας",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
@@ -2526,6 +3066,26 @@
   "hide_keyboard": {
    "text": "Απόκρυψη πληκτρολογίου",
    "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_up": {
+   "text": "Επάνω",
+   "source": "c66feb5e",
+   "status": "ai-verified"
+  },
+  "move_down": {
+   "text": "Κάτω",
+   "source": "40bb50da",
+   "status": "ai-verified"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "ai-verified"
+  },
+  "escape_key": {
+   "text": "Escape",
+   "source": "037c9684",
    "status": "ai-verified"
   },
   "move_left": {
@@ -2608,6 +3168,16 @@
    "source": "668139c9",
    "status": "ai-verified"
   },
+  "fs_change_lost": {
+   "text": "Η τελευταία αποθηκευμένη αλλαγή μπορεί να λείπει. Ελέγξτε τα πιο πρόσφατα αρχεία σας.",
+   "source": "c1e2fe35",
+   "status": "ai-verified"
+  },
+  "fs_change_lost_compact": {
+   "text": "Ίσως λείπει η τελευταία αλλαγή.",
+   "source": "0ba3b147",
+   "status": "ai-verified"
+  },
   "ask_restore": {
    "text": "Επαναφορά παλαιότερης έκδοσης;",
    "source": "aba86fcc",
@@ -2683,6 +3253,31 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Τίποτα για αναίρεση",
+   "source": "83290078",
+   "status": "ai-verified"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Τίποτα για επανάληψη",
+   "source": "4aaf2710",
+   "status": "ai-verified"
+  },
+  "sheets_pin": {
+   "text": "Καρφίτσωμα",
+   "source": "ff1cee74",
+   "status": "ai-verified"
+  },
+  "sheets_unpin": {
+   "text": "Ξεκαρφίτσωμα",
+   "source": "ee3c7161",
+   "status": "ai-verified"
+  },
+  "sheets_pins_full": {
+   "text": "3 επάνω",
+   "source": "ac95d81a",
+   "status": "ai-verified"
+  },
   "sheets_keep": {
    "text": "Να μείνει το κείμενό μου",
    "source": "12ffdc75",
@@ -2726,6 +3321,31 @@
   "sheets_cell_too_long": {
    "text": "πολύ κείμενο στο κελί",
    "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheet_target": {
+   "text": "Ορισμός στόχου",
+   "source": "8e331a71",
+   "status": "ai-verified"
+  },
+  "sheet_target_hint": {
+   "text": "Γράψτε το αποτέλεσμα που θέλετε.",
+   "source": "a0793d1c",
+   "status": "ai-verified"
+  },
+  "sheet_no_target": {
+   "text": "Δεν βρέθηκε πιο κοντινή τιμή.",
+   "source": "d4f0b979",
+   "status": "ai-verified"
+  },
+  "sheet_use": {
+   "text": "Χρήση",
+   "source": "c36d819e",
+   "status": "ai-verified"
+  },
+  "sheet_leave": {
+   "text": "Ως έχει",
+   "source": "77096d02",
    "status": "ai-verified"
   },
   "sheets_text_limit": {
@@ -2994,8 +3614,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Το Baryon OS εκτελείται τώρα από αυτόν τον δίσκο.",
-   "source": "5ee25197",
+   "text": "Αυτός είναι δίσκος εγκατάστασης του Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3016,6 +3636,146 @@
   "ins_why_twice": {
    "text": "Αυτός ο δίσκος δεν μπορεί να διακριθεί από κάποιον άλλον.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_cannot": {
+   "text": "Το Baryon OS δεν μπορεί να εγκατασταθεί τώρα",
+   "source": "41923bbd",
+   "status": "ai-verified"
+  },
+  "ins_do": {
+   "text": "Τι μπορείτε να κάνετε",
+   "source": "f42148c5",
+   "status": "ai-verified"
+  },
+  "ins_keep_code": {
+   "text": "Φύλαξη κωδικού",
+   "source": "ece16815",
+   "status": "ai-verified"
+  },
+  "ins_code": {
+   "text": "Κωδικός για βοήθεια:",
+   "source": "0961fa85",
+   "status": "ai-verified"
+  },
+  "ins_photo": {
+   "text": "Φωτογραφίστε τη σελίδα, σημειώστε τον κωδικό ή διαβάστε τον δυνατά. Αυτή η σελίδα δεν περιέχει αναγνωριστικά της συσκευής.",
+   "source": "f3831a5e",
+   "status": "ai-verified"
+  },
+  "ins_off_and_on": {
+   "text": "Κλείστε τελείως τον υπολογιστή, περιμένετε λίγο και ανοίξτε τον ξανά.",
+   "source": "d73ca7aa",
+   "status": "ai-verified"
+  },
+  "ins_ask_help": {
+   "text": "Φυλάξτε τον κωδικό και ζητήστε βοήθεια αν ακόμη δεν μπορείτε να εγκαταστήσετε το Baryon OS.",
+   "source": "5324a313",
+   "status": "ai-verified"
+  },
+  "ins_keep_chip": {
+   "text": "Μην εκκαθαρίσετε το τσιπ ασφαλείας. Μπορεί να περιέχει το μοναδικό κλειδί για αρχεία αυτού του υπολογιστή.",
+   "source": "7c9bbd4e",
+   "status": "ai-verified"
+  },
+  "ins_chip_why": {
+   "text": "Το Baryon OS φυλάσσει το κλειδί των αρχείων σας στο τσιπ ασφαλείας.",
+   "source": "5f3d89a5",
+   "status": "ai-verified"
+  },
+  "ins_c0_why": {
+   "text": "Η εγκατάσταση δεν μπορεί να ξεκινήσει. Ο λόγος δεν είναι γνωστός.",
+   "source": "e3f29f56",
+   "status": "ai-verified"
+  },
+  "ins_c1_do": {
+   "text": "Ενεργοποιήστε το τσιπ ασφαλείας στις ρυθμίσεις του υπολογιστή (υλικολογισμικό). Μπορεί να ονομάζεται TPM 2.0, PTT ή fTPM. Αν δεν υπάρχει εκεί, ρωτήστε τον κατασκευαστή του υπολογιστή.",
+   "source": "f974acb1",
+   "status": "ai-verified"
+  },
+  "ins_c1_why": {
+   "text": "Το υλικολογισμικό δεν προσφέρει τσιπ ασφαλείας (TPM 2.0). Μπορεί να είναι απενεργοποιημένο ή να λείπει.",
+   "source": "c45976fb",
+   "status": "ai-verified"
+  },
+  "ins_c2_do": {
+   "text": "Για να χρησιμοποιήσετε το Baryon OS που υπάρχει σε αυτόν τον υπολογιστή, αφαιρέστε τον δίσκο εγκατάστασης και ξεκινήστε ξανά.",
+   "source": "a62c780a",
+   "status": "ai-verified"
+  },
+  "ins_c2_why": {
+   "text": "Το Baryon OS έχει εγκατασταθεί παλαιότερα σε αυτόν τον υπολογιστή. Δεν είναι γνωστό αν εκείνος ο δίσκος είναι ακόμη εδώ.",
+   "source": "c08153cc",
+   "status": "ai-verified"
+  },
+  "ins_c3_do": {
+   "text": "Αν έχετε ακόμη έναν δίσκο με το Baryon OS, ξεκινήστε τον υπολογιστή από αυτόν.",
+   "source": "c9fc4ca8",
+   "status": "ai-verified"
+  },
+  "ins_c3_why": {
+   "text": "Το τσιπ ασφαλείας περιέχει ακόμη στοιχεία προηγούμενης εγκατάστασης. Δεν είναι γνωστό σε ποιον δίσκο ανήκουν.",
+   "source": "b843ef6b",
+   "status": "ai-verified"
+  },
+  "ins_c4_why": {
+   "text": "Το τσιπ ασφαλείας δεν κάνει αυτό που χρειάζεται η εγκατάσταση. Μπορεί να φταίει ένας κωδικός πρόσβασης, μια ρύθμιση ή ο λίγος χώρος. Δεν είναι γνωστό ποιο από αυτά.",
+   "source": "eeb24e9e",
+   "status": "ai-verified"
+  },
+  "ins_c5_why": {
+   "text": "Το υλικολογισμικό δεν εκτέλεσε ένα βήμα που χρειάζεται η εγκατάσταση. Δεν είναι γνωστό γιατί.",
+   "source": "00bd9e15",
+   "status": "ai-verified"
+  },
+  "ins_c6_do": {
+   "text": "Δημιουργήστε ξανά τον δίσκο εγκατάστασης με τη νεότερη έκδοση. Χρησιμοποιήστε άλλον υπολογιστή για αυτό.",
+   "source": "6333bce8",
+   "status": "ai-verified"
+  },
+  "ins_c6_why": {
+   "text": "Αυτός ο δίσκος εγκατάστασης δεν έχει έκδοση που μπορεί να εγκατασταθεί εδώ. Μπορεί να είναι πολύ παλιός, κατεστραμμένος ή αλλαγμένος.",
+   "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_c7_do": {
+   "text": "Αναζητήστε στις ρυθμίσεις του υπολογιστή (υλικολογισμικό) άλλο τσιπ ασφαλείας, όπως PTT ή fTPM. Αν δεν υπάρχει, το Baryon OS δεν μπορεί να λειτουργήσει σε αυτόν τον υπολογιστή.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Το τσιπ ασφαλείας είναι υπερβολικά παλιό. Δεν μπορεί να δημιουργήσει το είδος κλειδιού που χρειάζεται το Baryon OS (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_d1_do": {
+   "text": "Ελέγξτε αν ο δίσκος είναι συνδεδεμένος. Τερματίστε τον υπολογιστή πριν τον ανοίξετε. Ίσως το Baryon OS δεν υποστηρίζει ακόμη αυτόν τον δίσκο.",
+   "source": "1e93da05",
+   "status": "ai-verified"
+  },
+  "ins_d1_why": {
+   "text": "Το Baryon OS δεν βρήκε σε αυτόν τον υπολογιστή δίσκο που μπορεί να χρησιμοποιήσει.",
+   "source": "f97b38d0",
+   "status": "ai-verified"
+  },
+  "ins_d2_do": {
+   "text": "Χρησιμοποιήστε άλλον δίσκο με λογικούς τομείς των 512 byte. Μη διαμορφώσετε αυτόν τον δίσκο.",
+   "source": "d7bc9c1c",
+   "status": "ai-verified"
+  },
+  "ins_d2_why": {
+   "text": "Αυτός ο δίσκος χρησιμοποιεί λογικούς τομείς των 4096 byte. Το Baryon OS δεν μπορεί ακόμη να εγκατασταθεί σε αυτόν.",
+   "source": "acd31334",
+   "status": "ai-verified"
+  },
+  "ins_d3_do": {
+   "text": "Τερματίστε τον υπολογιστή και συνδέστε έναν άλλο, κενό δίσκο. Μη διαγράψετε κανέναν από τους δύο δίσκους.",
+   "source": "af775336",
+   "status": "ai-verified"
+  },
+  "ins_d3_why": {
+   "text": "Ένας άλλος δίσκος έχει το ίδιο αναγνωριστικό με τον δίσκο εγκατάστασης. Τα αντίγραφα έχουν το ίδιο αναγνωριστικό.",
+   "source": "4d4e6a3b",
    "status": "ai-verified"
   },
   "ins_part_scan": {
@@ -3158,9 +3918,14 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "Τα Υπολογιστικά φύλλα έκλεισαν. Επανεκκινήστε για να τα χρησιμοποιήσετε.",
-   "source": "5c17b5d6",
+  "sheets_saving": {
+   "text": "Τα Υπολογιστικά φύλλα δεν μπορούν να ανοίξουν άλλο αρχείο τώρα. Δείτε πρώτα εκεί.",
+   "source": "6b8bd9cc",
+   "status": "ai-verified"
+  },
+  "sheets_saving_compact": {
+   "text": "Υπολογιστικά φύλλα: σε χρήση.",
+   "source": "d57bb59b",
    "status": "ai-verified"
   },
   "sheets_closed_compact": {
@@ -3186,6 +3951,26 @@
   "calculator_history_clear": {
    "text": "Εκκαθάριση ιστορικού",
    "source": "49612149",
+   "status": "ai-verified"
+  },
+  "calculator_memory": {
+   "text": "Μνήμη",
+   "source": "c3963aed",
+   "status": "ai-verified"
+  },
+  "calculator_memory_empty": {
+   "text": "Η μνήμη είναι κενή",
+   "source": "6060092d",
+   "status": "ai-verified"
+  },
+  "calculator_memory_store": {
+   "text": "Φύλαξη",
+   "source": "ee7da936",
+   "status": "ai-verified"
+  },
+  "calculator_memory_full": {
+   "text": "Η μνήμη είναι πλήρης. Αδειάστε την πρώτα.",
+   "source": "dfbce41e",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -3258,6 +4043,26 @@
    "source": "4bce9507",
    "status": "ai-verified"
   },
+  "photos_zoom_in": {
+   "text": "Μεγέθυνση",
+   "source": "0e47f09a",
+   "status": "ai-verified"
+  },
+  "photos_zoom_out": {
+   "text": "Σμίκρυνση",
+   "source": "bc7b631a",
+   "status": "ai-verified"
+  },
+  "photos_rotate": {
+   "text": "Περιστροφή",
+   "source": "c3613b17",
+   "status": "ai-verified"
+  },
+  "photos_fit": {
+   "text": "Προσαρμογή",
+   "source": "9f872ed4",
+   "status": "ai-verified"
+  },
   "downloads_title": {
    "text": "Πύλη λήψεων",
    "source": "e03d6033",
@@ -3291,11 +4096,6 @@
   "downloads_fetch": {
    "text": "Λήψη",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Ακύρωση",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {
@@ -3871,6 +4671,41 @@
   "settings_updates": {
    "text": "Ενημερώσεις",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Μέγεθος κειμένου · 100%",
+   "source": "93bc5daa",
+   "status": "ai-verified"
+  },
+  "text_size_125": {
+   "text": "Μέγεθος κειμένου · 125%",
+   "source": "47ff7fe6",
+   "status": "ai-verified"
+  },
+  "text_size_150": {
+   "text": "Μέγεθος κειμένου · 150%",
+   "source": "c41a41cd",
+   "status": "ai-verified"
+  },
+  "text_size_200": {
+   "text": "Μέγεθος κειμένου · 200%",
+   "source": "1343b88a",
+   "status": "ai-verified"
+  },
+  "space_used": {
+   "text": "Σε χρήση",
+   "source": "ae7d8dfa",
+   "status": "ai-verified"
+  },
+  "space_free": {
+   "text": "Ελεύθερα",
+   "source": "f411a1fb",
+   "status": "ai-verified"
+  },
+  "quota_left": {
+   "text": "Απομένει όριο",
+   "source": "2c338e96",
    "status": "ai-verified"
   }
  }

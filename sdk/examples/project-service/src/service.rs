@@ -18,7 +18,7 @@ use nieuw_os_document_session::{
     volume::{Buffers, DocumentSession, VolumeSession},
     EditMode,
 };
-use nieuw_os_keyring_client::{KeyIndex, Operation, Reply, Session, State};
+use nieuw_os_keyring_client::{HealthFailure, KeyIndex, Operation, Reply, Session, State};
 use nieuw_os_keyring_random_client as random;
 use nieuw_os_project_service::{
     command, peer_gone, refuse, report, shell, Command, Config, CONTROL, KEYS_READY, SHELL_LINK,
@@ -35,10 +35,13 @@ use process::{fail, receive, send, support, wait};
 const ARENA_BYTES: usize = 3 << 19;
 /// One turn of a wait for the volume, the keys or random data, in ticks.
 const TURN: u64 = 10;
-/// The sessions count their turns, so this is the time of one wait: 20 s. It is shorter
-/// than `STORAGE_REPLY_TICKS`, so that Files still hears why its request failed.
-const TURNS: usize = (STORAGE_REPLY_TICKS / TURN * 2 / 3) as usize;
+/// The sessions count their turns, so this is the time of one wait: 70 s, longer than the
+/// two flushes of a save. It is shorter than `STORAGE_REPLY_TICKS`, so that Files still
+/// hears why its request failed.
+const TURNS: usize = ((STORAGE_REPLY_TICKS - 500) / TURN) as usize;
 const KEYS: u16 = 3;
+/// Between two looks at a Key Service whose source was late.
+const LATE_TICKS: u64 = 200;
 /// After this time the shell hears a question again. When it has not confirmed
 /// the last message by then, the question ends and nothing is allowed.
 const SHELL_SECONDS: u64 = 10;
@@ -66,11 +69,50 @@ fn count(word: u64) {
     support::put(word, support::word(word).wrapping_add(1));
 }
 
+/// `Some(true)`: a source of the keys was too slow so far, and the Key Service tries again.
+/// `None`: it has no keys and gets none.
+fn late(keys: &mut Session<Patient>) -> Option<bool> {
+    match keys.exchange(Operation::Status) {
+        Ok(Reply::Status(status)) if status.state == State::Ready => Some(false),
+        Ok(Reply::Status(status)) if status.reason == HealthFailure::Late => Some(true),
+        _ => None,
+    }
+}
+
 /// Wait for init. `false` when the projects are unavailable.
 fn unlock(config: &Config, keys: &mut Session<Patient>) -> bool {
     let mut generated = false;
+    let Some(mut waits) = late(keys) else {
+        return false;
+    };
+    // From a late start on, Files hears at once that there are no projects yet.
+    let refusing = waits;
+    let conditions = [config.init.receive, config.files.receive].map(WaitCondition::receive);
     loop {
-        wait(&[WaitCondition::receive(config.init.receive)], 1000);
+        if waits {
+            wait(&conditions[1..], LATE_TICKS);
+        } else {
+            wait(&conditions[..1 + usize::from(refusing)], 1000);
+        }
+        if refusing {
+            while let Some(message) = receive(config.files.receive) {
+                if refuse(&message, config.files.peer)
+                    .is_some_and(|reply| send(config.files.send, &reply))
+                {
+                    count(report::ANSWERED);
+                } else {
+                    count(report::DROPPED);
+                }
+            }
+        }
+        // What init says stays in its queue until the keys can be made.
+        if waits {
+            match late(keys) {
+                Some(true) => continue,
+                Some(false) => waits = false,
+                None => return false,
+            }
+        }
         while let Some(message) = receive(config.init.receive) {
             match command(&message, config.init.peer, generated) {
                 Some(Command::Generate) => {

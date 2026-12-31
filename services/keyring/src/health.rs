@@ -5,6 +5,8 @@
 //! P[Bin(512, 2⁻⁴) ≥ c] ≤ 2⁻²⁰). The tests detect a stuck or heavily biased
 //! source; they do not measure the true min-entropy of real hardware.
 
+use crate::Status;
+
 pub const RCT_CUTOFF: u32 = 6;
 pub const APT_WINDOW: u32 = 512;
 pub const APT_CUTOFF: u32 = 62;
@@ -19,6 +21,34 @@ pub enum HealthFailure {
     Repetition = 2,
     /// One value appeared `APT_CUTOFF` times within a window.
     Proportion = 3,
+    /// The second source (the TPM of a computer) gave nothing.
+    SecondSource = 4,
+    /// The second source repeats itself.
+    SecondRepetition = 5,
+    /// A source of a computer was too slow or in use. No fault: a new start may succeed.
+    Late = 6,
+}
+
+impl HealthFailure {
+    pub const fn from_code(code: u8) -> Option<Self> {
+        Some(match code {
+            0 => Self::None,
+            1 => Self::Source,
+            2 => Self::Repetition,
+            3 => Self::Proportion,
+            4 => Self::SecondSource,
+            5 => Self::SecondRepetition,
+            6 => Self::Late,
+            _ => return None,
+        })
+    }
+    /// What a request that failed with `error` says about its source.
+    pub(crate) const fn of(error: Status, source: Self) -> Self {
+        match error {
+            Status::NotReady => Self::Late,
+            _ => source,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

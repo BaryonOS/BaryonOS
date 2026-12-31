@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "d30831ac86f9fd4ab503bb8215f5d90108c94e73",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/offer-queue-1257",
+  "task": "Check delivery of a queued first-use extension (#1257)",
+  "previous_score": 49,
+  "summary": "The service test covers a blocked reply immediately before and at the extended deadline. A separate disposable software TPM trial also passed after correcting the shutdown of its test process. No native UI or hardware acceptance."
+}

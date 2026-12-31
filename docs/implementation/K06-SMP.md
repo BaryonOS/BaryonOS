@@ -234,7 +234,9 @@ ADR-024 itself requires revision "bij SMP" (source quotation, Dutch; **English t
    Access only under `ASPACE[pid]` (+ `KERNEL`).
 2. **Per-CPU scratch slot instead of one global slot.** CPU *i* uses only VA
    `SCRATCH_BASE + i·PAGE` (supervisor, NX, outside every user range, in the shared
-   kernel half). Invalidation before use and after clearing remains local (`invlpg`).
+   kernel half). Invalidation after clearing remains local (`invlpg`). *Changed 30 December
+   2026:* none before use. This CPU cleared and invalidated the slot after its last use, and a
+   processor does not cache an entry that is not present.
    **Precondition:** no CPU ever dereferences another CPU's slot. Any
    speculatively cached entry for another CPU's slot is then never used architecturally.
    This precondition is enforced by making the address available only through `this_cpu().scratch_va()`.

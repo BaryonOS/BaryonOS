@@ -1,5 +1,5 @@
 //! B03 native update profile (ADR-044). The kernel part is the same generic
-//! scoped block broker as the volume profile, here over the `NOSSLOT1` store
+//! scoped block broker as the volume profile, here over the `BOSSLOT1` store
 //! without its recovery slots, plus one labelled crash fixture. It knows sectors, rights and
 //! tickets; never manifests, signatures, versions or slots. Verification and
 //! the two-phase install run in the ring-3 update service; the loader verifies
@@ -17,7 +17,7 @@ const RESET_TIMEOUT: u64 = 10;
 /// Granted scope: the slot store up to the recovery slots, which only the
 /// loader writes (update-core `SERVICE_SECTORS`; the host harness pins this
 /// constant against the format crate).
-const SECTORS: u64 = 131_101;
+const SECTORS: u64 = 131_112;
 /// Whole-run budget in 100 Hz timer ticks; the host also bounds wall time.
 const RUN_TICKS: u64 = 60_000;
 /// Crash fixture: a real host kill after this many completed writes outside
@@ -375,7 +375,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         m4::write_plan(&output, &bytes);
         assert_eq!(m4::read_plan(&output), bytes);
         r.policy.consume(binding, a[1]).map_err(err)?;
-        return Ok(u64::from(message.len));
+        return request.receipt(message.len).ok_or(-14);
     }
     let op = if n == 0x43 {
         Operation::Flush

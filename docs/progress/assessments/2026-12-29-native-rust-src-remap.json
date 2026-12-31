@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "dddf9b0c8465069f81d705dd23b7354e8b357a41",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-native-rust-src-remap",
+  "task": "Preserve Rust library source paths across native builds with and without rust-src",
+  "previous_score": 49,
+  "summary": "R03 remains open. On the native-window-session-net profile, the local build with rust-src matched all 24 payload hashes in the package manifest from parent run 52599118121. The source commit and fingerprint in the new manifest differ as expected. Host checks extracted the loader and kernel from boot.img and compared both with their ESP entries. The enforced ESP and package scans passed. This checks package construction and does not establish guest execution on the revised source, Windows acceptance or distribution readiness."
+}

@@ -5,16 +5,76 @@
 //! No caller supplies a bus/device/function number. No user address enters here.
 //! Caller retains five exclusive, identity-mapped kernel DMA pages until reboot.
 //! Protocol-conforming QEMU is trusted; this is not a malicious-device IOMMU.
+//! The x86 transport owns port and DMA access. Saved identity, BAR and
+//! negotiated-state checks can also run without an active device.
+//! The opt-in bare AArch64 guest uses only 00:05.0 in a private QEMU machine.
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+mod guest;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+use core::arch::asm;
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 use core::{
-    arch::asm,
     ptr,
     sync::atomic::{fence, Ordering},
 };
-use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors, QUEUE_SIZE};
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+use guest::{cfg_read, cfg_write, command};
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+pub use guest::{discover, rediscover};
+use virtio_core::QUEUE_SIZE;
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors};
 pub use virtio_core::{Bar, Completion, DmaPool, Error, Regions};
 /// VIRTIO_BLK_F_BLK_SIZE
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 const BLOCK_SIZE: u64 = 1 << 6;
+// VIRTIO 1.3 §2.5.1. A truncated optional field is not an absent feature.
+// Read both fields again if the device changes either during the snapshot.
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+fn geometry(
+    offered: u64,
+    length: u32,
+    mut generation: impl FnMut() -> u8,
+    mut capacity: impl FnMut() -> u64,
+    mut block_size: impl FnMut() -> u32,
+) -> Result<(u64, u32), Error> {
+    let explicit = offered & BLOCK_SIZE != 0;
+    if length < 8 || (explicit && length < 24) {
+        return Err(Error::Range);
+    }
+    for _ in 0..4 {
+        let before = generation();
+        let sectors = capacity();
+        let bytes = if explicit { block_size() } else { 512 };
+        if generation() == before {
+            return Ok((sectors, bytes));
+        }
+    }
+    Err(Error::Protocol)
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 const RAM_END: u64 = 256 * 1024 * 1024;
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+const RAM_END: u64 = 0x4800_0000;
 /// Closed set of fixed PCI functions this driver may touch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Function {
@@ -22,25 +82,17 @@ pub enum Function {
     Primary,
     /// QEMU 00:06.0, the test-only second (archive) disk of the volume fixture.
     Archive,
-    /// The disk that the system started from, by the slot in the loader's record.
-    Boot(u8),
 }
 impl Function {
     const fn bdf(self) -> u32 {
         match self {
             Function::Primary => 5 << 11,
             Function::Archive => 6 << 11,
-            Function::Boot(slot) => (slot as u32) << 8,
         }
     }
     /// PCI device << 3 | function on bus 0, as the loader records a disk.
     pub const fn slot(self) -> u8 {
         (self.bdf() >> 8) as u8
-    }
-    /// Whether this function may ever get `operation`, whatever the device offers:
-    /// the medium of an installer is only read.
-    pub const fn admits(self, operation: virtio_core::Operation) -> bool {
-        !matches!(self, Function::Boot(_)) || !operation.is_mutating()
     }
 }
 #[derive(Clone, Copy)]
@@ -50,6 +102,7 @@ pub struct Discovery {
     pub bars: [Bar; 6],
     pub regions: Regions,
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn cfg_read(function: Function, offset: u16) -> u32 {
     let value: u32;
     let bdf = function.bdf();
@@ -62,6 +115,7 @@ fn cfg_read(function: Function, offset: u16) -> u32 {
     }
     value
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn cfg_write(function: Function, offset: u16, value: u32) {
     let bdf = function.bdf();
     // SAFETY: Same closed fixed-function exclusive config-I/O contract as cfg_read.
@@ -70,6 +124,7 @@ fn cfg_write(function: Function, offset: u16, value: u32) {
         asm!("out dx,eax",in("dx") 0xcfcu16,in("eax") value,options(nomem,nostack));
     }
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn command(function: Function, value: u16) {
     let bdf = function.bdf();
     // Use 16-bit config access: writing the status upper half could clear W1C.
@@ -81,12 +136,22 @@ fn command(function: Function, value: u16) {
     }
 }
 /// Discover the primary function 00:05.0; unchanged for every existing caller.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn discover() -> Result<Discovery, Error> {
     discover_function(Function::Primary)
 }
 /// Discover one function of the closed set. An absent or non-virtio-blk
 /// function fails closed with `Offline` before any BAR is probed.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn discover_function(function: Function) -> Result<Discovery, Error> {
+    probe_function(function)
+}
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+fn probe_function(function: Function) -> Result<Discovery, Error> {
     let cfg_read = |offset| cfg_read(function, offset);
     let cfg_write = |offset, value| cfg_write(function, offset, value);
     let command = |value| command(function, value);
@@ -151,6 +216,11 @@ pub fn discover_function(function: Function) -> Result<Discovery, Error> {
 
 /// Disable MSI/MSI-X as well as INTx; the driver polls without IRQ routing.
 /// Walks the bounded capability list of the snapshot `config`.
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 fn quiesce_interrupts(function: Function, config: &[u8; 256]) -> Result<(), Error> {
     let mut at = config[0x34] as usize;
     let mut count = 0;
@@ -252,7 +322,16 @@ pub fn identity_matches(saved: &[u8; 256], now: [u32; 4]) -> Result<(), Error> {
 /// memory decode with INTx disabled and no bus mastering, the capability
 /// regions (equal to `saved`) and the MSI/MSI-X quiesce of discovery. No MMIO;
 /// DMA stays impossible until `Device::initialize_profile`.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn rediscover(saved: &Discovery) -> Result<BarState, Error> {
+    revalidate(saved)
+}
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+fn revalidate(saved: &Discovery) -> Result<BarState, Error> {
     let function = saved.function;
     if function != Function::Primary {
         return Err(Error::Unsupported);
@@ -330,12 +409,55 @@ pub fn negotiated_matches(saved: Negotiated, now: Negotiated) -> Result<(), Erro
     }
     Ok(())
 }
+/// Non-copy ownership evidence for an identity-mapped two-page READ bounce buffer.
+/// No Drop releases memory; retain both pages on every initialization result.
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+pub struct ReadPairPages {
+    layout: virtio_core::ReadPairLayout,
+}
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+impl ReadPairPages {
+    /// # Safety
+    /// Both physical pages and CPU mappings must be exclusive normal RAM, pinned
+    /// and DMA-authorized for this endpoint for its full lifetime. Retain them
+    /// after every error or unacknowledged reset; bounds do not grant ownership.
+    pub unsafe fn from_owned_pages(
+        pool: DmaPool,
+        first_cpu: u64,
+        second_physical: u64,
+        second_cpu: u64,
+    ) -> Result<Self, Error> {
+        let layout = virtio_core::ReadPairLayout::new(pool, second_physical, RAM_END)?;
+        if first_cpu != pool.bounce
+            || second_cpu != second_physical
+            || first_cpu.checked_add(4096) != Some(second_cpu)
+        {
+            return Err(Error::Range);
+        }
+        Ok(Self { layout })
+    }
+}
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 pub struct Device {
     function: Function,
     common: u64,
     notify: u64,
     config: u64,
-    pub pool: DmaPool,
+    pool: DmaPool,
+    read_pair: Option<ReadPairPages>,
+    pair_active: bool,
     pub capacity: u64,
     available: u16,
     used: u16,
@@ -345,6 +467,11 @@ pub struct Device {
     prepared: bool,
     negotiated: Negotiated,
 }
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 impl Device {
     /// Kernel passes only supervisor UC mappings corresponding to the validated
     /// BARs, and exclusive normal-RAM DMA pages. These lifetimes last to reboot.
@@ -353,6 +480,8 @@ impl Device {
     /// `mapped` must contain the permanent supervisor-only UC mappings for the
     /// BAR regions validated in `info`. Every page in `pool` must be an exclusive,
     /// pinned normal-RAM DMA page owned by this device for the full device lifetime.
+    /// On the opt-in AArch64 fixture, the caller must also retain exclusive,
+    /// identity-mapped access to the ECAM page of 00:05.0 for that lifetime.
     pub unsafe fn initialize(
         info: Discovery,
         mapped: [u64; 6],
@@ -366,7 +495,8 @@ impl Device {
     ///
     /// # Safety
     /// The caller must uphold the same permanent MMIO mapping and exclusive
-    /// pinned-DMA ownership requirements as [`Self::initialize`]. `writable` and
+    /// pinned-DMA ownership requirements as [`Self::initialize`], including
+    /// exclusive fixture ECAM access on AArch64. `writable` and
     /// `no_flush` may select protocol behavior but do not relax those memory rules.
     pub unsafe fn initialize_profile(
         info: Discovery,
@@ -375,7 +505,55 @@ impl Device {
         writable: bool,
         no_flush: bool,
     ) -> Result<Self, Error> {
+        // SAFETY: Same caller-owned permanent mappings and pinned default pool.
+        unsafe { Self::initialize_inner(info, mapped, pool, writable, no_flush, None) }
+    }
+    /// Initialize an opt-in exact 8192-byte READ path. Ordinary operations are unchanged.
+    /// # Safety
+    /// The contracts of initialize_profile and ReadPairPages::from_owned_pages must hold together
+    /// for this endpoint, including retention of all six pages on any failure.
+    pub unsafe fn initialize_profile_read_pair(
+        info: Discovery,
+        mapped: [u64; 6],
+        pool: DmaPool,
+        pages: ReadPairPages,
+        writable: bool,
+        no_flush: bool,
+    ) -> Result<Self, Error> {
+        if pages.layout.pool() != pool {
+            return Err(Error::Range);
+        }
+        virtio_core::ReadPairLayout::new(pool, pages.layout.second(), RAM_END)?;
+        // SAFETY: Caller owns both contiguous mapped pages and the unchanged transport.
+        unsafe { Self::initialize_inner(info, mapped, pool, writable, no_flush, Some(pages)) }
+    }
+    unsafe fn initialize_inner(
+        info: Discovery,
+        mapped: [u64; 6],
+        pool: DmaPool,
+        writable: bool,
+        no_flush: bool,
+        read_pair: Option<ReadPairPages>,
+    ) -> Result<Self, Error> {
         pool.validate(RAM_END)?;
+        #[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+        if info.function != Function::Primary
+            || [
+                pool.descriptors,
+                pool.available,
+                pool.used,
+                pool.request,
+                pool.bounce,
+            ] != [
+                0x4200_0000,
+                0x4200_1000,
+                0x4200_2000,
+                0x4200_3000,
+                0x4200_4000,
+            ]
+        {
+            return Err(Error::Range);
+        }
         let address = |region: virtio_core::Region| -> Result<u64, Error> {
             let base = mapped[region.bar as usize];
             if base == 0 {
@@ -395,6 +573,8 @@ impl Device {
             notify: 0,
             config: device,
             pool,
+            read_pair,
+            pair_active: false,
             capacity: 0,
             available: 0,
             used: 0,
@@ -429,16 +609,10 @@ impl Device {
             let high = read32(common + 4);
             let mut offered = u64::from(low) | (u64::from(high) << 32);
             result.negotiated.offered = offered;
-            // A driver may read this field before it accepts the features.
-            if offered & BLOCK_SIZE != 0 && info.regions.device.length >= 24 {
-                result.negotiated.block_size = read32(device + 20);
-            }
             if no_flush {
                 offered &= !(1 << 9);
             }
-            let features = if let Function::Boot(_) = info.function {
-                virtio_core::negotiate_medium_features(offered)?
-            } else if writable {
+            let features = if writable {
                 virtio_core::negotiate_writable_features(offered)?
             } else {
                 virtio_core::negotiate_features(offered)?
@@ -490,16 +664,13 @@ impl Device {
             if read16(common + 28) != 1 {
                 return Err(Error::Protocol);
             }
-            let mut capacity = None;
-            for _ in 0..4 {
-                let generation = read8(common + 21);
-                let value = read64(device);
-                if generation == read8(common + 21) {
-                    capacity = Some(value);
-                    break;
-                }
-            }
-            result.capacity = capacity.ok_or(Error::Protocol)?;
+            (result.capacity, result.negotiated.block_size) = geometry(
+                offered,
+                info.regions.device.length,
+                || read8(common + 21),
+                || read64(device),
+                || read32(device + 20),
+            )?;
             result.negotiated.capacity = result.capacity;
             if result.capacity < 8 {
                 return Err(Error::Range);
@@ -529,9 +700,10 @@ impl Device {
         if !self.ready {
             return Err(Error::Offline);
         }
-        if self.pending {
+        if self.pending || self.prepared {
             return Err(Error::Busy);
         }
+        self.pair_active = false;
         if sector >= self.capacity {
             return Err(Error::Range);
         }
@@ -588,7 +760,11 @@ impl Device {
         if self.pending || self.prepared {
             return Err(Error::Busy);
         }
-        if !self.function.admits(operation) {
+        if (matches!(operation, virtio_core::Operation::Write { .. })
+            && self.negotiated.features & virtio_core::READ_ONLY != 0)
+            || (matches!(operation, virtio_core::Operation::Flush)
+                && self.negotiated.features & virtio_core::FLUSH == 0)
+        {
             return Err(Error::Unsupported);
         }
         if operation
@@ -599,7 +775,9 @@ impl Device {
             return Err(Error::Range);
         }
         let expected = match operation {
-            virtio_core::Operation::Write { count, .. } => Some(count * 512),
+            virtio_core::Operation::Write { count, .. } => {
+                Some(count.checked_mul(512).ok_or(Error::Range)?)
+            }
             _ => None,
         };
         if input.map(|bytes| bytes.len() as u64) != expected {
@@ -610,12 +788,41 @@ impl Device {
             chain.entries[1].address = 0x02000000;
         }
         virtio_core::validate_descriptors_for(&chain, operation, self.pool, RAM_END)?;
-        let header = virtio_core::header_for(operation);
+        self.prepare_chain(virtio_core::header_for(operation), chain, input, 4096);
+        self.operation = operation;
+        self.pair_active = false;
+        Ok(())
+    }
+    /// Prepare exactly 16 sectors for READ using the separately authorized pair.
+    pub fn prepare_read_pair(&mut self, sector: u64) -> Result<(), Error> {
+        if !self.ready {
+            return Err(Error::Offline);
+        }
+        if self.pending || self.prepared {
+            return Err(Error::Busy);
+        }
+        let pages = self.read_pair.as_ref().ok_or(Error::Unsupported)?;
+        if sector.checked_add(16).is_none_or(|end| end > self.capacity) {
+            return Err(Error::Range);
+        }
+        let chain = virtio_core::read_pair_plan(pages.layout, RAM_END)?;
+        virtio_core::validate_read_pair_descriptors(&chain, pages.layout, RAM_END)?;
+        self.prepare_chain(virtio_core::read_header(sector), chain, None, 8192);
+        self.pair_active = true;
+        Ok(())
+    }
+    fn prepare_chain(
+        &mut self,
+        header: [u8; 16],
+        chain: virtio_core::DescriptorChain,
+        input: Option<&[u8]>,
+        bounce_bytes: usize,
+    ) {
         // SAFETY: No outstanding/exposed chain. Distinct exclusive pinned pages
         // are supervisor-only RAM. All writes finish before any avail publication.
         unsafe {
             ptr::write_bytes(self.pool.request as *mut u8, 0, 4096);
-            ptr::write_bytes(self.pool.bounce as *mut u8, 0, 4096);
+            ptr::write_bytes(self.pool.bounce as *mut u8, 0, bounce_bytes);
             for (i, b) in header.into_iter().enumerate() {
                 write8(self.pool.request + i as u64, b);
             }
@@ -635,9 +842,7 @@ impl Device {
                 0,
             );
         }
-        self.operation = operation;
         self.prepared = true;
-        Ok(())
     }
     /// Kernel must first mark its matching policy ticket Published. Even a
     /// suppressed notify can be observed by a polling device after avail.idx.
@@ -673,6 +878,31 @@ impl Device {
         injection: u8,
         data: &mut [u8],
     ) -> Result<Option<Completion>, Error> {
+        self.poll_data(injection, data, false)
+    }
+    /// Copy exactly 8192 bytes only after a validated pair completion.
+    pub fn poll_read_pair_into(
+        &mut self,
+        injection: u8,
+        data: &mut [u8],
+    ) -> Result<Option<Completion>, Error> {
+        self.poll_data(injection, data, true)
+    }
+    fn poll_data(
+        &mut self,
+        injection: u8,
+        data: &mut [u8],
+        pair: bool,
+    ) -> Result<Option<Completion>, Error> {
+        if (self.pending || self.prepared) && self.pair_active != pair {
+            return Err(Error::Invalid);
+        }
+        if pair && !self.ready {
+            return Err(Error::Offline);
+        }
+        if pair && data.len() < 8192 {
+            return Err(Error::Range);
+        }
         if !self.pending {
             return Ok(None);
         }
@@ -701,21 +931,28 @@ impl Device {
                 }
                 _ => {}
             }
-            let outcome = virtio_core::validate_used_for(
-                self.operation,
-                0,
-                self.used,
-                next,
-                id,
-                length,
-                status,
-            )?;
-            if outcome == Completion::Success && !self.operation.is_mutating() {
-                let length = self.operation.transfer() as usize;
+            let outcome = if pair {
+                virtio_core::validate_read_pair_used(0, self.used, next, id, length, status)?
+            } else {
+                virtio_core::validate_used_for(
+                    self.operation,
+                    0,
+                    self.used,
+                    next,
+                    id,
+                    length,
+                    status,
+                )?
+            };
+            if outcome == Completion::Success && (pair || !self.operation.is_mutating()) {
+                let length = if pair {
+                    8192
+                } else {
+                    self.operation.transfer() as usize
+                };
                 let data = data.get_mut(..length).ok_or(Error::Range)?;
-                for (i, byte) in data.iter_mut().enumerate() {
-                    *byte = read8(self.pool.bounce + i as u64);
-                }
+                // Default transfers fit one page; the opt-in pair proves two contiguous pages.
+                read_bounce(self.pool.bounce, data);
             }
             self.used = next;
             self.pending = false;
@@ -739,6 +976,10 @@ impl Device {
     }
     pub fn pending(&self) -> bool {
         self.pending
+    }
+    /// Return a snapshot for the resume check. Only initialization may bind DMA pages.
+    pub fn pool(&self) -> DmaPool {
+        self.pool
     }
     /// The transport state recorded by `initialize_profile`; no device access.
     pub fn negotiated(&self) -> Negotiated {
@@ -772,35 +1013,101 @@ impl Device {
         unsafe { read8(self.common + 20) }
     }
 }
+/// The caller supplies aligned, pinned DMA memory disjoint from the output
+/// and an output length bounded by the validated transfer.
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+unsafe fn read_bounce(mut address: u64, data: &mut [u8]) {
+    let (words, tail) = data.as_chunks_mut::<8>();
+    // SAFETY: Each volatile load stays within the validated transfer. Only the source
+    // requires alignment. The 20-byte identity has a partial final word.
+    unsafe {
+        for word in words {
+            *word = read64(address).to_ne_bytes();
+            address += 8;
+        }
+        for byte in tail {
+            *byte = read8(address);
+            address += 1;
+        }
+    }
+}
+
 // Callers establish mappings, ownership, field bounds and alignment. These raw
 // scalar accesses never construct a reference to concurrently DMA-updated RAM.
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read8(a: u64) -> u8 {
     unsafe { (a as *const u8).read_volatile() }
 }
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read16(a: u64) -> u16 {
     unsafe { (a as *const u16).read_volatile() }
 }
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read32(a: u64) -> u32 {
     unsafe { (a as *const u32).read_volatile() }
 }
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read64(a: u64) -> u64 {
     unsafe { (a as *const u64).read_volatile() }
 }
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn write8(a: u64, v: u8) {
     unsafe {
         (a as *mut u8).write_volatile(v);
     }
 }
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn write16(a: u64, v: u16) {
     unsafe {
         (a as *mut u16).write_volatile(v);
     }
 }
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn write32(a: u64, v: u32) {
     unsafe {
         (a as *mut u32).write_volatile(v);
     }
 }
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn write64(a: u64, v: u64) {
     unsafe {
         (a as *mut u64).write_volatile(v);
@@ -809,6 +1116,139 @@ unsafe fn write64(a: u64, v: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    #[test]
+    fn preparation_enforces_negotiated_mode_before_accessing_dma() {
+        let mut device = Device {
+            function: Function::Primary,
+            common: 0,
+            notify: 0,
+            config: 0,
+            pool: DmaPool {
+                descriptors: RAM_END,
+                available: RAM_END + 4096,
+                used: RAM_END + 8192,
+                request: RAM_END + 12288,
+                bounce: RAM_END + 16384,
+            },
+            read_pair: None,
+            pair_active: false,
+            capacity: 16384,
+            available: 0,
+            used: 0,
+            pending: false,
+            ready: true,
+            operation: Operation::Flush,
+            prepared: false,
+            negotiated: Negotiated {
+                offered: virtio_core::VERSION_1 | virtio_core::READ_ONLY,
+                features: virtio_core::VERSION_1 | virtio_core::READ_ONLY,
+                queue_max: QUEUE_SIZE,
+                notify_offset: 0,
+                block_size: 512,
+                capacity: 16384,
+            },
+        };
+        let operations = [
+            (
+                Operation::Write {
+                    sector: 8,
+                    count: 1,
+                },
+                Some(&[0xa6; 512][..]),
+            ),
+            (Operation::Flush, None),
+        ];
+        for (operation, input) in operations {
+            assert_eq!(
+                device.prepare_operation(operation, input, false),
+                Err(Error::Unsupported)
+            );
+            assert_eq!((device.available, device.used), (0, 0));
+            assert!(!device.prepared && !device.pending);
+        }
+        // The out-of-range pool is rejected before access after an allowed operation.
+        let read = Operation::Read {
+            sector: 7,
+            offset: 0,
+            length: 512,
+        };
+        assert_eq!(
+            device.prepare_operation(read, None, false),
+            Err(Error::Range)
+        );
+        device.negotiated.features = virtio_core::VERSION_1 | virtio_core::FLUSH;
+        for (operation, input) in operations {
+            assert_eq!(
+                device.prepare_operation(operation, input, false),
+                Err(Error::Range)
+            );
+        }
+        device.capacity = u64::MAX;
+        for count in [u64::MAX / 512 + 1, u64::MAX] {
+            let operation = Operation::Write { sector: 0, count };
+            assert_eq!(
+                device.prepare_operation(operation, None, false),
+                Err(Error::Range)
+            );
+            assert!(!device.prepared && !device.pending);
+        }
+    }
+
+    #[test]
+    fn bounce_copies_exactly_the_transfer_to_unaligned_output() {
+        #[repr(align(4096))]
+        struct Page([u8; 4096]);
+        let source = Page(core::array::from_fn(|i| (i % 251) as u8));
+        for len in [virtio_core::IDENTITY_BYTES, 512, 4096] {
+            let mut out = [0xff; 4098];
+            // SAFETY: Separate, live page aligned for all loads, len <= 4096.
+            unsafe { read_bounce(source.0.as_ptr() as u64, &mut out[1..=len]) };
+            assert_eq!(out[1..=len], source.0[..len]);
+            assert_eq!((out[0], out[len + 1]), (0xff, 0xff));
+        }
+    }
+
+    #[test]
+    fn geometry_reads_only_complete_offered_fields_in_one_generation() {
+        for length in [8, 23] {
+            assert_eq!(
+                geometry(BLOCK_SIZE, length, || 0, || 32, || panic!()),
+                Err(Error::Range)
+            );
+        }
+        assert_eq!(geometry(0, 8, || 0, || 32, || panic!()), Ok((32, 512)));
+        let mut versions = [1, 2, 2, 2].into_iter();
+        let mut sizes = [512, 4096].into_iter();
+        let mut sectors = [32, 64].into_iter();
+        assert_eq!(
+            geometry(
+                BLOCK_SIZE,
+                24,
+                || versions.next().unwrap(),
+                || sectors.next().unwrap(),
+                || sizes.next().unwrap()
+            ),
+            Ok((64, 4096))
+        );
+        let mut count = 0;
+        assert_eq!(
+            geometry(
+                BLOCK_SIZE,
+                32,
+                || {
+                    count += 1;
+                    count
+                },
+                || 32,
+                || 512
+            ),
+            Err(Error::Protocol)
+        );
+        assert_eq!(count, 8);
+    }
+
     use virtio_core::{Binding, Operation, Policy};
 
     /// QEMU q35, 00:05.0 BAR4 64-bit prefetchable, before and after a wake
@@ -999,33 +1439,16 @@ mod tests {
     #[test]
     fn only_two_fixed_functions_are_reachable() {
         // Exhaustive match: adding a variant fails to compile here.
-        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
+        for f in [Function::Primary, Function::Archive] {
             match f {
                 Function::Primary => assert_eq!(f.bdf(), 5 << 11),
                 Function::Archive => assert_eq!(f.bdf(), 6 << 11),
-                Function::Boot(slot) => assert_eq!(f.bdf(), u32::from(slot) << 8),
             }
             assert_eq!(f.bdf() & !(0x1f << 11), 0, "bus 0, function 0 only");
             assert_eq!(u32::from(f.slot()) << 8, f.bdf());
         }
     }
-    #[test]
-    fn the_medium_is_only_read() {
-        use virtio_core::Operation;
-        let read = Operation::Read {
-            sector: 0,
-            offset: 0,
-            length: 512,
-        };
-        let write = Operation::Write {
-            sector: 0,
-            count: 1,
-        };
-        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
-            let medium = matches!(f, Function::Boot(_));
-            assert!(f.admits(read) && f.admits(Operation::Identity));
-            assert_eq!(f.admits(write), !medium);
-            assert_eq!(f.admits(Operation::Flush), !medium);
-        }
-    }
 }
+
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+mod read_pair_tests;

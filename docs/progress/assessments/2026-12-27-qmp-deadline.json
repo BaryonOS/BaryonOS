@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "033707d49a93b6bbc2c5eadc0d8e2d8a5c162f46",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-qmp-deadline",
+  "task": "Use the existing run deadline for QMP pipe reads and writes across native graphics tests.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Correcting premature harness timeouts provides no additional product acceptance evidence."
+}

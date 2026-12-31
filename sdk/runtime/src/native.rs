@@ -4,14 +4,53 @@ use core::arch::asm;
 use zeroize::Zeroizing;
 
 use crate::{
-    block::{self, BlockDevice, DRIVE_SIZE, READ_MAX, RUN_MAX, SECTOR_SIZE},
+    block::{self, BlockDevice, DRIVE_SIZE, READ_MAX, READ_RUN_MAX, SECTOR_SIZE},
     decode_return,
-    entropy::{EntropySource, ENTROPY_MAX},
+    entropy::{EntropyOrigin, EntropySource, EntropySources, ENTROPY_MAX, ENTROPY_TPM_MAX},
     network::{NetworkSource, NET_FRAME_MAX},
     process::{spawn_cap_words, ChildProcess, LaunchImage, ProcessStatus},
     validate_abi, zero_return, Capability, Error, Handle, Outgoing, ReceiveEndpoint, Received,
     Rights, SendEndpoint, MESSAGE_SIZE,
 };
+
+/// The lowest address of the stack of a process (`STACK` in `kernel/src/m2/m3.rs`). Of the
+/// larger stack that some TEST profiles have, only the upper part of this size is erased.
+const STACK: u64 = 0x7ffe_f000;
+
+/// Overwrites the unused part of the stack, where earlier calls can have left secrets: a
+/// value that moves leaves its bytes behind, and what is dropped later is only the new copy.
+///
+/// Call it from the outer loop, after a turn that can have handled a secret. The frame of
+/// the caller stays as it is, so the functions that do handle one must not be inlined there.
+#[inline(always)]
+pub fn erase_stack() {
+    // SAFETY: from the lowest address of this process's only stack to the stack pointer, where
+    // nothing is in use: the code has no red zone, and the kernel saves no context there. The
+    // instructions themselves use registers only.
+    unsafe {
+        asm!(
+            "cmp rdi, rsp",
+            "jae 2f",
+            // Words that are still zero were never used. They stay, so that the kernel can
+            // see how deep the stack went; the others become ones.
+            "mov rcx, rsp",
+            "sub rcx, rdi",
+            "shr rcx, 3",
+            "xor eax, eax",
+            "repe scasq",
+            "sub rdi, 8",
+            "mov rcx, rsp",
+            "sub rcx, rdi",
+            "shr rcx, 3",
+            "dec rax",
+            "rep stosq",
+            "2:",
+            inout("rdi") STACK => _,
+            out("rax") _,
+            out("rcx") _,
+        );
+    }
+}
 
 fn raw_call(number: u64, args: [u64; 6]) -> (i64, u64) {
     let mut primary = number;
@@ -39,7 +78,7 @@ fn call(number: u64, args: [u64; 6]) -> Result<u64, Error> {
 pub fn auth_lock_epoch() -> Result<u64, Error> {
     match raw_call(0x93, [0; 6]) {
         (epoch, 0) if epoch > 0 => Ok(epoch as u64),
-        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        (code, 0) if code < 0 => Err(Error::kernel(code)),
         _ => Err(Error::InvalidReturn),
     }
 }
@@ -55,7 +94,7 @@ pub fn auth_tpm_submit(op: u64, request: &[u8]) -> Result<(), Error> {
     let args = [op, request.as_ptr() as u64, request.len() as u64, 0, 0, 0];
     match raw_call(0x94, args) {
         (0, 0) => Ok(()),
-        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        (code, 0) if code < 0 => Err(Error::kernel(code)),
         _ => Err(Error::InvalidReturn),
     }
 }
@@ -66,7 +105,7 @@ pub fn auth_tpm_collect(op: u64, reply: &mut [u8]) -> Result<Result<(), u32>, Er
     let args = [op, reply.as_mut_ptr() as u64, reply.len() as u64, 0, 1, 0];
     match raw_call(0x94, args) {
         (0, 0) => Ok(Ok(())),
-        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        (code, 0) if code < 0 => Err(Error::kernel(code)),
         (code, 0) => u32::try_from(code)
             .map(Err)
             .map_err(|_| Error::InvalidReturn),
@@ -233,8 +272,9 @@ pub fn close_received_caps(message: &Received) -> Result<(), Error> {
 }
 
 /// Submit a READ of `length` (1..=128) bytes at `offset` within the scoped
-/// `sector`, or of 1 to 8 whole sectors from offset 0 (native-volume broker
-/// only). Returns the broker ticket; data arrives through `block_wait`.
+/// `sector`, or of 1 to 8 whole sectors from offset 0 (native-volume broker).
+/// NVMe also accepts exactly 16 sectors at a namespace-aligned absolute start.
+/// Returns the broker ticket; data arrives through `block_wait`.
 pub fn block_read(
     device: BlockDevice,
     sector: u64,
@@ -263,6 +303,13 @@ pub fn block_write(device: BlockDevice, sector: u64, data: &[u8]) -> Result<u64,
 
 pub fn block_flush(device: BlockDevice) -> Result<u64, Error> {
     call(0x43, [device.handle().raw(), 0, 0, 0, 0, 0])
+}
+
+/// Exchange the window volume service's initial read handle for its selected
+/// scope. On success the probe handle is closed. Read-only policy still applies.
+pub fn select_volume(probe: BlockDevice, sectors: u64) -> Result<BlockDevice, Error> {
+    let raw = call(0x55, [probe.handle().raw(), sectors, 0, 0, 0, 0])?;
+    Handle::from_raw(raw).map(BlockDevice::from_handle)
 }
 
 /// S09 O13 syscall 0x44 (native-volume broker only; other profiles answer
@@ -331,14 +378,15 @@ pub fn grant_install(installer: ChildProcess, identity: &[u8]) -> Result<(), Err
 /// EAGAIN, for at most `limit` polls. Copies READ data into `out`; whole
 /// sectors go there directly, so its length is that of the request. A kernel
 /// error is returned unchanged; the caller decides whether it is uncertain.
+/// The answer is how often the disk was reset before this request: `block::Unflushed`.
 pub fn block_wait(
     device: BlockDevice,
     ticket: u64,
     out: &mut [u8],
     limit: usize,
-) -> Result<(), Error> {
+) -> Result<u32, Error> {
     let whole = !out.is_empty() && out.len().is_multiple_of(SECTOR_SIZE);
-    if out.len() > if whole { RUN_MAX } else { READ_MAX } {
+    if out.len() > if whole { READ_RUN_MAX } else { READ_MAX } {
         return Err(Error::MessageSize);
     }
     for _ in 0..limit {
@@ -355,17 +403,19 @@ pub fn block_wait(
                 0,
             ],
         ) {
-            Ok(returned) if whole => {
+            Ok(value) if whole => {
+                let (returned, resets) = block::receipt(value);
                 return if returned == out.len() as u64 {
-                    Ok(())
+                    Ok(resets)
                 } else {
                     Err(Error::InvalidMessage)
                 };
             }
-            Ok(returned) => {
+            Ok(value) => {
+                let (returned, resets) = block::receipt(value);
                 let data = block::completion(&bytes, returned, ticket, out.len())?;
                 out.copy_from_slice(data);
-                return Ok(());
+                return Ok(resets);
             }
             Err(error) if error.is_again() => yield_now()?,
             Err(error) => return Err(error),
@@ -458,15 +508,45 @@ pub fn retire_service_group_presentation(
     ))
 }
 
+/// Which sources a seed must have. It does not say that they work: a request does.
+pub fn entropy_sources(source: EntropySource) -> Result<EntropySources, Error> {
+    EntropySources::from_raw(call(0x62, [source.handle().raw(), 0, 0, 0, 0, 0])?)
+        .ok_or(Error::InvalidReturn)
+}
+
+/// [`entropy_request`] for one named source, for a holder that tests and combines the
+/// sources itself.
+pub fn entropy_request_from(
+    source: EntropySource,
+    origin: EntropyOrigin,
+    length: usize,
+) -> Result<u64, Error> {
+    let most = match origin {
+        EntropyOrigin::Tpm => ENTROPY_TPM_MAX,
+        _ => ENTROPY_MAX,
+    };
+    if length == 0 || length > most {
+        return Err(Error::MessageSize);
+    }
+    call(
+        0x60,
+        [source.handle().raw(), length as u64, origin as u64, 0, 0, 0],
+    )
+}
+
+/// Bytes for a number that only has to differ, such as the name of a disk. On a computer
+/// they come from the processor alone, so they never go into a key, a nonce or a token, nor
+/// into a number that protects something, such as the port of a network request.
+pub fn identifier_request(source: EntropySource, length: usize) -> Result<u64, Error> {
+    entropy_request_from(source, entropy_sources(source)?.first(), length)
+}
+
 /// B01 (ABI 1.4): ask the kernel entropy broker for `length` (1..=256) raw
-/// device bytes. Returns the broker ticket; the bytes arrive through
+/// bytes of the random device of a virtual machine; a computer has none and refuses. Returns the broker ticket; the bytes arrive through
 /// `entropy_wait`. The kernel serializes requests: a second outstanding
 /// request fails with EAGAIN.
 pub fn entropy_request(source: EntropySource, length: usize) -> Result<u64, Error> {
-    if length == 0 || length > ENTROPY_MAX {
-        return Err(Error::MessageSize);
-    }
-    call(0x60, [source.handle().raw(), length as u64, 0, 0, 0, 0])
+    entropy_request_from(source, EntropyOrigin::Platform, length)
 }
 
 /// B01: poll one entropy ticket until the device answered, yielding on
@@ -502,6 +582,58 @@ pub fn entropy_wait(
         }
     }
     Err(Error::Kernel(-13))
+}
+
+/// One whole request to one source. The broker serves one request at a time, so another
+/// holder may keep it busy: that is waited for. On a computer an answer that came too late
+/// is asked for again. No request begins after `busy_ticks`, and the kernel bounds each.
+pub fn entropy_read(
+    source: EntropySource,
+    origin: EntropyOrigin,
+    out: &mut [u8],
+    busy_ticks: u64,
+) -> Result<(), Error> {
+    let until = monotonic_ticks()?.saturating_add(busy_ticks);
+    loop {
+        let result = entropy_request_from(source, origin, out.len())
+            .and_then(|ticket| entropy_wait(source, ticket, out, usize::MAX));
+        match result {
+            Err(error)
+                if (error.is_again()
+                    || (error.is_timeout() && !matches!(origin, EntropyOrigin::Platform)))
+                    && monotonic_ticks()? < until =>
+            {
+                yield_now()?
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Whether a request for a seed failed only because a source of a computer was too slow or in
+/// use. The device of a virtual machine gets no new attempt.
+pub fn seed_late(source: EntropySource, error: Error) -> bool {
+    (error.is_again() || error.is_timeout())
+        && entropy_sources(source) == Ok(EntropySources::ProcessorAndTpm)
+}
+
+/// The share of the first source in a seed.
+pub fn seed_first(source: EntropySource, out: &mut [u8], busy_ticks: u64) -> Result<(), Error> {
+    entropy_read(source, entropy_sources(source)?.first(), out, busy_ticks)
+}
+
+/// The share of the TPM in a seed. `false`: a seed in this machine needs none.
+pub fn seed_second(
+    source: EntropySource,
+    out: &mut [u8; ENTROPY_TPM_MAX],
+    busy_ticks: u64,
+) -> Result<bool, Error> {
+    match entropy_sources(source)? {
+        EntropySources::Platform => Ok(false),
+        EntropySources::ProcessorAndTpm => {
+            entropy_read(source, EntropyOrigin::Tpm, out, busy_ticks).map(|()| true)
+        }
+    }
 }
 
 /// Publish one raw Ethernet frame. Success is a ticket, not device completion
@@ -571,14 +703,14 @@ pub fn net_receive(source: NetworkSource, out: &mut [u8]) -> Result<usize, Error
 /// Link-watch refusal (kernel feature `native-net-link`, H04-T3): the NIC
 /// link is down or not yet observed. Distinct from Offline (-14), which
 /// means the device itself is unusable, and from Again (-8).
-pub const NET_LINK_DOWN: i64 = -23;
+pub const NET_LINK_DOWN: i16 = -23;
 
 /// Link-watch TX result (kernel feature `native-net-link`, H04-TXDOWN):
 /// returned only by `net_poll_tx` (0x71) when the kernel observed a link edge
 /// between publication and collection. The device completed the descriptor,
 /// but the frame may or may not have left it. It is a completion, not a
 /// refusal, and carries no length: never read it as a length-0 success.
-pub const NET_TX_EDGE: i64 = -27;
+pub const NET_TX_EDGE: i16 = -27;
 
 /// Syscall 0x74 (kernel feature `native-net-link`, product and H04-T3 test
 /// profiles): the kernel-owned `(epoch, up)` of the NIC link for the
@@ -625,6 +757,59 @@ pub fn display_blit(source: Handle, descriptor: &[u8; 32], pixels: &[u8]) -> Res
     } else {
         Err(Error::InvalidReturn)
     }
+}
+
+/// Start an opt-in dirty batch in the current display epoch, without new rights.
+pub fn display_begin_frame(source: Handle, epoch: u64) -> Result<u64, Error> {
+    if epoch == 0 {
+        return Err(Error::InvalidMessage);
+    }
+    match call(0x86, [source.raw(), epoch, 0, 0, 0, 0])? {
+        0 => Err(Error::InvalidReturn),
+        token => Ok(token),
+    }
+}
+/// Stage one bounded tile; successful return is its exact pixel count.
+pub fn display_stage_tile(
+    source: Handle,
+    descriptor: &[u8; 32],
+    pixels: &[u8],
+) -> Result<u64, Error> {
+    if pixels.is_empty() || pixels.len() > 1024 || !pixels.len().is_multiple_of(4) {
+        return Err(Error::MessageSize);
+    }
+    let count = call(
+        0x87,
+        [
+            source.raw(),
+            descriptor.as_ptr() as u64,
+            pixels.as_ptr() as u64,
+            pixels.len() as u64,
+            0,
+            0,
+        ],
+    )?;
+    if count == pixels.len() as u64 / 4 {
+        Ok(count)
+    } else {
+        Err(Error::InvalidReturn)
+    }
+}
+/// Commit staged tiles; no physical scanout or vblank guarantee.
+pub fn display_present_frame(source: Handle, epoch: u64, token: u64) -> Result<u64, Error> {
+    if epoch == 0 || token == 0 {
+        return Err(Error::InvalidMessage);
+    }
+    zero_return(call(0x88, [source.raw(), epoch, token, 0, 0, 0]))?;
+    Ok(0)
+}
+/// Idempotent same-owner/epoch cleanup, including after a revoked batch.
+pub fn display_abort_frame(source: Handle, epoch: u64) -> Result<u64, Error> {
+    if epoch == 0 {
+        return Err(Error::InvalidMessage);
+    }
+    zero_return(call(0x89, [source.raw(), epoch, 0, 0, 0, 0]))?;
+    Ok(0)
 }
 
 /// Start the fixed polled PS/2 initialization. A ticket is not Ready.
@@ -740,6 +925,20 @@ pub fn session_open(issue: u64, user: u64) -> Result<u64, Error> {
 /// Move `key` to `state` (1 Active, 2 Locked); returns the unlock epoch.
 pub fn session_set_state(issue: u64, key: u64, state: u64) -> Result<u64, Error> {
     call(0xD3, [issue, key, state, 0, 0, 0])
+}
+
+/// [`session_open`] of the sign-in profile: the kernel opens only while `epoch`, in which
+/// the sign-in began, is still the lock epoch.
+pub fn session_open_in(issue: u64, user: u64, epoch: u64) -> Result<u64, Error> {
+    match call(0xD2, [issue, user, epoch, 0, 0, 0])? {
+        0 => Err(Error::InvalidReturn),
+        key => Ok(key),
+    }
+}
+
+/// The same for a locked session: makes `key` active.
+pub fn session_unlock_in(issue: u64, key: u64, epoch: u64) -> Result<u64, Error> {
+    call(0xD3, [issue, key, 1, epoch, 0, 0])
 }
 
 /// Retire `key`; returns the number of bound processes the kernel ended.

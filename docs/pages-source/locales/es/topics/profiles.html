@@ -1,33 +1,30 @@
-<!-- source: 202c1c49 status: ai-verified -->
-<h2>¿Cómo debería ser el primer inicio?</h2>
+<!-- source: b3f049ee status: ai-verified -->
+<h2>Pulsar las teclas de una en una</h2>
+<p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> En la versión de prueba, abre Ajustes → Accesibilidad y activa <strong>Teclas de una en una</strong>. La opción está desactivada de forma predeterminada.</p>
+<p>Si te cuesta pulsar dos teclas a la vez, puedes pulsar Ctrl, soltarla y después pulsar S. En la prueba con una máquina virtual, esta secuencia guardó el documento. Las personas con dificultades motrices aún no la han probado.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/progress/assessments/2026-12-24-sticky-keys.json">Resultado de la prueba de teclado <span aria-hidden="true">↗</span></a></p>
+
+<h2>Idioma y teclado en pantalla</h2>
+<ul>
+  <li id="interface-language"><strong>Idioma de la interfaz.</strong> Todas las versiones incluyen inglés y neerlandés. Las que incorporan el servicio de ajustes incluyen los 24 idiomas oficiales de la Unión Europea. Puedes cambiar de idioma sin conexión. Los controles de la hoja de cálculo se muestran en el idioma elegido. En Ajustes → Hora e idioma puedes cambiar de idioma sin reiniciar. Las ventanas compatibles conservan el texto y la posición del cursor. El texto de las páginas PDF que se muestran en pantalla y los ejemplos de línea de comandos siguen el idioma de la versión. Modelos de IA tradujeron y comprobaron los textos de la interfaz. Falta la revisión humana. Los textos nuevos pueden aparecer en inglés hasta que se traduzcan. <a href="https://github.com/BaryonOS/BaryonOS/blob/9772bb191238d210080a6e0257e65c2d23a6a0b6/ui/locales/README.md#L3-L16">¿Qué idiomas se incluyen? <span aria-hidden="true">↗</span></a></li>
+  <li><strong>Teclado en pantalla.</strong> Con un teclado en la pantalla, que se maneja con el puntero, se puede escribir en las páginas del sistema y en las aplicaciones. El usuario lo abre; no se abre por sí solo en un campo de texto.</li>
+</ul>
+
+<h2>Inicio de sesión en el sistema de prueba instalado</h2>
+<p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> En una máquina virtual se creó una cuenta local y se inició sesión con una contraseña. Tras dos arranques en frío sin el medio de instalación, se conservaron los cambios guardados.</p>
+<p>Iniciar sesión no cifra tus archivos. Quien pueda leer el disco también podrá leerlos. La prueba utilizó un chip de seguridad virtual (TPM). Si el inicio de sesión falla por el chip de seguridad, por datos de inicio de sesión dañados o por un arranque no aprobado, la pantalla lo indica. Esta versión con cuentas todavía no admite equipos físicos.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/progress/assessments/2026-12-28-installed-sign-in.json">Resultado de la prueba de instalación <span aria-hidden="true">↗</span></a><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/implementation/NATIVE-WINDOW-SESSION.md#L92-L109">Condiciones de la prueba <span aria-hidden="true">↗</span></a><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/progress/assessments/2026-12-30-sign-in-refusals.json">Motivos del rechazo del inicio de sesión <span aria-hidden="true">↗</span></a></p>
+
+<h2>Qué queda por comprobar</h2>
+<p>Una prueba de teclado no permite saber si alguien puede completar la configuración inicial sin ayuda con un lector de pantalla. Falta comprobarlo con personas que lo utilicen. Los apartados siguientes describen el diseño del primer arranque y los roles de usuario.</p>
+
+<h2>Primer arranque previsto</h2>
 <p>El diseño pide una configuración local reconocible: idioma, teclado, red opcional, una cuenta local, material de recuperación, PIN opcional, elección de almacenamiento y un breve recorrido. No es obligatoria una cuenta de un proveedor. Una configuración interrumpida no debe dejar una identidad o unas claves a medio crear.</p>
 
-<h2>¿Cómo se separan los usuarios locales?</h2>
+<h2>Separación de las cuentas locales</h2>
 <p>El modelo previsto distingue los roles de administrador, usuario estándar e invitado temporal. Cada usuario necesita un espacio de nombres y unas claves separados. Un administrador puede gestionar cuentas y liberar espacio local, pero no debe obtener una función que descifre el contenido de otro usuario. Las contraseñas y los secretos de administrador solo tienen cabida en superficies de confianza del sistema.</p>
-
-<h2>¿Cómo encaja la accesibilidad en el diseño?</h2>
-<p>La accesibilidad forma parte de la identidad del producto y no es un tema aparte. El uso con teclado, un escalado legible, el contraste, el movimiento reducido, la tecnología de apoyo y las formas alternativas de entrada son requisitos básicos. Las preferencias adicionales sobre aspecto visual, movimiento, tipografía y estímulos deberían poder combinarse sin desactivar la seguridad o la información esenciales.</p>
-
-<h2>¿Qué está implementado?</h2>
-<p>Existen componentes nativos de sesión y de interfaz de usuario, pero siguen pendientes el primer inicio completo, la autenticación, la separación de claves entre varios usuarios y la aceptación de la accesibilidad nativa. Los prototipos en el navegador pueden poner a prueba ideas de interacción; no demuestran la aplicación de restricciones por parte del kernel ni el comportamiento de la tecnología de apoyo en el sistema operativo nativo.</p>
-
-<h2>¿Qué funciones de idioma y entrada se están probando?</h2>
-<p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> La compilación de desarrollo contiene estas funciones. Se han probado en parte en una máquina virtual y en parte en un ordenador de desarrollo.</p>
-<ul>
-  <li><strong>Idioma de la interfaz.</strong> Ajustes ofrece los 24 idiomas oficiales de la Unión Europea. El escritorio y las aplicaciones abiertas cambian de idioma sin reiniciar. Las traducciones las han hecho y comprobado modelos de IA; ninguna persona las ha revisado.</li>
-  <li><strong>Teclado en pantalla.</strong> Con un teclado en la pantalla, que se maneja con el puntero, se puede escribir en las páginas del sistema y en las aplicaciones. El usuario lo abre; no se abre por sí solo en un campo de texto.</li>
-  <li><strong>Teclas de una en una.</strong> Con este ajuste, una tecla como Mayús o Ctrl permanece activa para la tecla siguiente, de modo que no hace falta mantener pulsada una combinación. El ajuste está desactivado de forma predeterminada. Todavía no lo han probado personas con una discapacidad motriz.</li>
-</ul>
-
-<h2>¿En qué punto está el inicio de sesión?</h2>
-<p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> Baryon OS todavía no puede iniciar la sesión de un usuario. Algunas partes de la base existen y se han probado por separado:</p>
-<ul>
-  <li><strong>Chip de seguridad.</strong> Este código crea una clave de cuenta y la desbloquea mediante un chip de seguridad (TPM). Una clave de recuperación aparte abre la misma clave de cuenta sin el chip. La creación y el desbloqueo de la clave se han probado en una versión de prueba en una máquina virtual. La clave de recuperación solo se ha probado en un ordenador de desarrollo. Todas las pruebas utilizaron una versión de software del chip, no un chip físico.</li>
-  <li><strong>Almacenamiento de los registros de datos de inicio de sesión.</strong> Este código reemplaza un conjunto de registros en un solo paso. Los registros contienen claves cifradas, no un secreto legible. El código solo se ha probado en un ordenador de desarrollo.</li>
-  <li><strong>Servicio de inicio de sesión.</strong> Este servicio crea la primera cuenta con una contraseña y una clave de recuperación, y las comprueba al iniciar sesión. Solo se ha probado en un ordenador de desarrollo.</li>
-  <li><strong>Pantallas.</strong> El código del escritorio contiene pantallas para la primera cuenta, la lista de cuentas y la contraseña. Las pantallas de la primera cuenta y de la lista de cuentas todavía no se han ejecutado en una máquina virtual, porque allí ningún servicio les responde.</li>
-</ul>
-<p>El sistema normal todavía no utiliza el servicio de inicio de sesión. La conexión entre las partes y las pruebas con chips físicos siguen pendientes.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Diseño de perfiles y usuarios <span aria-hidden="true">↗</span></a>

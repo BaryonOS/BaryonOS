@@ -6,11 +6,12 @@
 //! check representation; only the kernel checks authority and object lifetime.
 //! Message policy and automatic retries are deliberately left to the caller.
 
+pub mod app_control;
 pub mod block;
 mod message;
 pub mod process;
 pub use block::BlockDevice;
-pub use entropy::{EntropySource, ENTROPY_MAX};
+pub use entropy::{EntropyOrigin, EntropySource, EntropySources, ENTROPY_MAX, ENTROPY_TPM_MAX};
 pub use message::{Outgoing, Received, MAX_CAPS, MAX_PAYLOAD, MESSAGE_SIZE};
 pub use process::{ChildProcess, LaunchImage, ProcessStatus};
 pub mod clock;
@@ -18,6 +19,9 @@ pub mod entropy;
 pub mod memory;
 pub mod network;
 pub mod peer;
+// Host codecs stay available; bare consumers explicitly select the PPR API.
+#[cfg(any(not(target_os = "none"), feature = "personal-preferences"))]
+pub mod preferences;
 pub mod tls_time;
 pub use network::{NetworkSource, NET_FRAME_MAX};
 
@@ -51,9 +55,13 @@ pub trait Transport {
     }
 }
 
-/// 30 s for one answer of a storage service. The kernel ends one command to a disk after
-/// 5 s and a flush after 7 s, and a request may need several.
-pub const STORAGE_REPLY_TICKS: u64 = 3000;
+/// 75 s for one answer of a storage service. The kernel ends one command to a disk after
+/// 5 s and a flush after 30 s, and a save needs two flushes. A read waits as long, because
+/// it can stand behind the save of another app.
+pub const STORAGE_REPLY_TICKS: u64 = 7_500;
+/// The same for a record of the system: the volume wipes the version that a save replaces
+/// before it answers, which takes a third flush.
+pub const SYSTEM_REPLY_TICKS: u64 = 10_500;
 
 /// One turn of a wait for a storage service. `false`: the time is over. Without a clock
 /// (`deadline` is `None`) the caller counts its turns.
@@ -228,13 +236,24 @@ pub enum Error {
     InvalidMessage,
     InvalidReturn,
     UnsupportedAbi,
-    Kernel(i64),
+    /// The negative code of a refusal. In 16 bits, because every error of a client
+    /// holds up to three of these and each `?` copies them.
+    Kernel(i16),
 }
 
 impl Error {
+    /// The error for the negative first result `code` of a system call. A code that
+    /// does not fit is no known refusal of the kernel.
+    pub(crate) fn kernel(code: i64) -> Self {
+        i16::try_from(code).map_or(Self::InvalidReturn, Self::Kernel)
+    }
     /// The current kernel guarantees that EAGAIN publishes/receives nothing.
     pub const fn is_again(self) -> bool {
         matches!(self, Self::Kernel(-8))
+    }
+    /// The kernel ended the request because its time was over.
+    pub const fn is_timeout(self) -> bool {
+        matches!(self, Self::Kernel(-13))
     }
 }
 
@@ -361,11 +380,11 @@ pub struct Capability {
 }
 
 /// Validate the register result before exposing a kernel result to safe code.
-/// Unknown negative error codes are preserved for future service extensions.
+/// Unknown negative error codes of 16 bits are preserved for future service extensions.
 pub fn decode_return(primary: i64, secondary: u64) -> Result<u64, Error> {
     match (primary, secondary) {
         (0, value) => Ok(value),
-        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        (code, 0) if code < 0 => Err(Error::kernel(code)),
         _ => Err(Error::InvalidReturn),
     }
 }
@@ -391,7 +410,7 @@ mod wait_tests {
             now = part;
             parts += 1;
         }
-        assert_eq!(parts, 3);
+        assert_eq!(parts, 8);
         assert_eq!(wait_part(80, 70), 70);
     }
 

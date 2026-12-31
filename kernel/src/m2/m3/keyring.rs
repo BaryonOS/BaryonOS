@@ -1,12 +1,15 @@
 //! B01 native keyring profile (ADR-043). The kernel owns the virtio-rng
 //! device and brokers raw entropy bytes to holders of an `Entropy`
-//! capability; it performs no cryptography, no mixing and no caching. Two
+//! capability; it performs no cryptography, no mixing and no caching. Without
+//! a hypervisor and its device it hands on two other sources, each by itself:
+//! the processor and the TPM (ADR-ENTROPY-SOURCES-20261230). Two
 //! Key Service instances (slots 0 and 1), one app (slot 2), and a normal-case
 //! management instance of the app ELF (slot 3) run in ring 3;
 //! the app reports its observations through evidence words and the kernel
 //! verifies them together with its own counters. Single CPU, IF=0.
 use super::*;
 use capability_core::{RECV, SEND};
+use kernel_core::entropy::{self, Source};
 use virtio_rng_driver::{Device, Discovery, RngPool, MAX_REQUEST};
 
 /// Broker deadline for one device answer, in 100 Hz ticks.
@@ -14,6 +17,8 @@ const TIMEOUT: u64 = 64;
 /// A caller must consume a completed answer within the same bounded interval.
 const COMPLETED_LEASE: u64 = TIMEOUT;
 const RESET_TIMEOUT: u64 = 10;
+/// A seed takes two commands, and the TPM may need 2 s for each (`orderly::COMMAND`).
+const TPM_TIMEOUT: u64 = 7 * TIMEOUT;
 /// Whole-run budget in ticks; the host also bounds wall time.
 const RUN_TICKS: u64 = 6000;
 const SERVICE_SLOTS: [usize; 2] = [0, 1];
@@ -53,6 +58,7 @@ struct EntropyBinding {
 struct Pending {
     binding: EntropyBinding,
     ticket: u64,
+    source: Source,
     requested: u32,
     deadline: u64,
 }
@@ -71,6 +77,10 @@ struct Runtime {
     device: Option<Device>,
     pool: RngPool,
     offline: i64,
+    /// The sources that a seed must have (`kernel_core::entropy`).
+    required: u64,
+    /// The processor has no RDSEED, or it was found stuck.
+    processor_offline: i64,
     /// One outstanding device request, bound to its exact capability and object.
     pending: Option<Pending>,
     /// One completed result with a bounded owner-consumption lease.
@@ -121,6 +131,8 @@ static mut RUNTIME: Runtime = Runtime {
         bounce: 0,
     },
     offline: 0,
+    required: 0,
+    processor_offline: 0,
     pending: None,
     completed: None,
     bytes: [0; 256],
@@ -363,12 +375,19 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     };
     pool.validate(PAGE * FRAME_COUNT as u64).unwrap();
     runtime().pool = pool;
-    let info = match virtio_rng_driver::discover() {
-        Ok(info) => info,
-        Err(_) => {
-            runtime().offline = -14;
-            return;
-        }
+    let info = virtio_rng_driver::discover().ok();
+    let r = runtime();
+    r.required = entropy::required(arch::hypervisor_bit(), info.is_some());
+    if !arch::has_rdseed() {
+        r.processor_offline = -14;
+    }
+    // Any other device that says it is virtio-rng is left alone: no mapping and no DMA.
+    let Some(info) = info.filter(|_| r.required == entropy::PLATFORM) else {
+        r.offline = -14;
+        // The other profiles have no TPM broker, so no second source to name.
+        #[cfg(feature = "native-window-session-net")]
+        serial::write(b"ENTROPY:SOURCES:PROCESSOR,TPM\n");
+        return;
     };
     let mut mapped = [0u64; 6];
     for region in [
@@ -574,9 +593,10 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
     let pid = s.processes[slot].pid;
     match n {
         0x60 => {
-            if a[2..].iter().any(|x| *x != 0) {
+            if a[3..].iter().any(|x| *x != 0) {
                 return Err(-1);
             }
+            let source = Source::from_raw(a[2]).ok_or(-1)?;
             // After the wake the length keeps its -11 without an authority
             // check; before the wake it runs after authority, unchanged.
             if !valid_length(a[1]) && device_lost() {
@@ -608,13 +628,28 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             reclaim_completed(s.ticks);
             let r = runtime();
             r.requests += 1;
-            if r.offline != 0 {
+            // Under a hypervisor with its device the other two are no source.
+            if !entropy::allowed(r.required, source) {
                 r.offline_errors += 1;
-                return Err(r.offline);
+                return Err(-14);
+            }
+            let offline = match source {
+                Source::Platform => r.offline,
+                Source::Processor => r.processor_offline,
+                Source::Tpm => 0,
+            };
+            if offline != 0 {
+                r.offline_errors += 1;
+                return Err(offline);
             }
             if r.pending.is_some() || r.completed.is_some() {
                 r.busy += 1;
                 return Err(-8);
+            }
+            match source {
+                Source::Platform => {}
+                Source::Processor => return from_processor(s.ticks, binding, a[1] as u32),
+                Source::Tpm => return from_tpm(s.ticks, binding, a[1] as u32),
             }
             let device = r.device.as_mut().ok_or(-14)?;
             // Counted whether the request is accepted, fails or stays pending.
@@ -625,6 +660,7 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             r.pending = Some(Pending {
                 binding,
                 ticket,
+                source,
                 requested: a[1] as u32,
                 deadline: s.ticks + TIMEOUT,
             });
@@ -647,11 +683,115 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
                 let mut out = [0u8; 320];
                 out[..bytes.len()].copy_from_slice(bytes);
                 m4::write_plan(&plan, &out);
+                out.fill(0);
+                core::hint::black_box(&out);
                 Ok(())
             })
         }
+        // Which sources a seed must have. It says nothing of their state: each request does.
+        0x62 => {
+            if a[1..].iter().any(|x| *x != 0) {
+                return Err(-1);
+            }
+            entropy_binding(pid, a[0]).inspect_err(|_| runtime().denied += 1)?;
+            Ok(runtime().required)
+        }
         _ => Err(-2),
     }
+}
+
+fn next_ticket() -> u64 {
+    let r = runtime();
+    let ticket = r.next_ticket;
+    r.next_ticket += 1;
+    ticket
+}
+
+/// The processor answers at once, but the bytes go the same way as those of a device.
+fn from_processor(now: u64, binding: EntropyBinding, length: u32) -> Result<u64, i64> {
+    let r = runtime();
+    // SAFETY: Without the instruction `processor_offline` refused the request.
+    let read = || unsafe { arch::rdseed() };
+    match entropy::processor(read, &mut r.bytes[..length as usize]) {
+        Ok(()) => {}
+        Err(entropy::Fault::Exhausted) => {
+            serial::write(b"ENTROPY:PROCESSOR:EXHAUSTED\n");
+            return Err(-13);
+        }
+        Err(entropy::Fault::Stuck) => {
+            r.processor_offline = -12;
+            serial::write(b"ENTROPY:PROCESSOR:STUCK\n");
+            return Err(-12);
+        }
+    }
+    let ticket = next_ticket();
+    r.completed = Some(Completed {
+        binding,
+        ticket,
+        result: Ok(length),
+        deadline: now + COMPLETED_LEASE,
+    });
+    Ok(ticket)
+}
+
+#[cfg(feature = "native-window-session-net")]
+fn from_tpm(now: u64, binding: EntropyBinding, length: u32) -> Result<u64, i64> {
+    let gather = entropy::Gather::new(length as usize).ok_or(-11)?;
+    if tpm_fixture::random::stuck() {
+        return Err(-12);
+    }
+    if !tpm_fixture::random::accept(gather) {
+        return Err(-8);
+    }
+    let ticket = next_ticket();
+    runtime().pending = Some(Pending {
+        binding,
+        ticket,
+        source: Source::Tpm,
+        requested: length,
+        deadline: now + TPM_TIMEOUT,
+    });
+    Ok(ticket)
+}
+#[cfg(not(feature = "native-window-session-net"))]
+fn from_tpm(_: u64, _: EntropyBinding, _: u32) -> Result<u64, i64> {
+    serial::write(b"ENTROPY:TPM:ABSENT\n");
+    runtime().offline_errors += 1;
+    Err(-14)
+}
+
+/// The TPM request: the answer goes to its holder, or away when that is gone.
+#[cfg(feature = "native-window-session-net")]
+fn advance_tpm(now: u64, pending: Pending) {
+    use tpm_fixture::random;
+    let r = runtime();
+    if !binding_is_live(pending.binding) {
+        random::abandon();
+        r.pending = None;
+        r.orphans += 1;
+        return;
+    }
+    let result = match random::take(&mut r.bytes[..pending.requested as usize]) {
+        Some(result) => result.map(|()| pending.requested),
+        None if now >= pending.deadline => {
+            random::abandon();
+            Err(-13)
+        }
+        None => return,
+    };
+    match result {
+        Ok(_) => {}
+        Err(-14) => serial::write(b"ENTROPY:TPM:ABSENT\n"),
+        Err(-13) => serial::write(b"ENTROPY:TPM:TIMEOUT\n"),
+        Err(_) => serial::write(b"ENTROPY:TPM:REFUSED\n"),
+    }
+    r.pending = None;
+    r.completed = Some(Completed {
+        binding: pending.binding,
+        ticket: pending.ticket,
+        result,
+        deadline: now + COMPLETED_LEASE,
+    });
 }
 
 /// 0x61 after the caller's authority check: the completed answer for exactly
@@ -720,6 +860,7 @@ pub(super) fn kernel_request(s: &State) -> Result<u64, i64> {
     r.pending = Some(Pending {
         binding: kernel_binding(s),
         ticket,
+        source: Source::Platform,
         requested: 32,
         deadline: s.ticks + TIMEOUT,
     });
@@ -778,6 +919,10 @@ fn advance(s: &State) {
     let Some(pending) = runtime().pending else {
         return;
     };
+    #[cfg(feature = "native-window-session-net")]
+    if pending.source == Source::Tpm {
+        return advance_tpm(s.ticks, pending);
+    }
     let orphan = !binding_is_live(pending.binding);
     let r = runtime();
     let Some(device) = r.device.as_mut() else {
@@ -1620,7 +1765,14 @@ pub(super) fn broker_summary() -> (u64, u64, bool) {
     (
         r.delivered_bytes,
         r.denied,
-        r.offline == 0 && r.pending.is_none() && r.completed.is_none() && !r.resetting,
+        (if r.required == entropy::PLATFORM {
+            r.offline
+        } else {
+            r.processor_offline
+        }) == 0
+            && r.pending.is_none()
+            && r.completed.is_none()
+            && !r.resetting,
     )
 }
 

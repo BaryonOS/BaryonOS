@@ -591,7 +591,7 @@ impl Transport for Port {
                 to.handle().raw(),
                 &Message::decode(m.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         h.pump(self.1);
         Ok(())
     }
@@ -600,7 +600,7 @@ impl Transport for Port {
         let m = h
             .engine
             .receive(APP, from.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         if self.1 == 1
             && m.tag == iw::TAG
             && u16::from_le_bytes(m.data[6..8].try_into().unwrap())
@@ -639,7 +639,7 @@ impl Transport for Port {
         h.closed.push(handle.raw());
         h.engine
             .close(APP, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
         Ok(())
@@ -1353,7 +1353,7 @@ scenario!(
 );
 
 fn assert_retained_material_pixels(a: &App<'_, Port, Port, Port>, h: &Host) {
-    let frame = Frame::new(a.controller().view());
+    let frame = Frame::for_files(a.controller().view());
     let geometry = geometry();
     let mut pixels = [0; 256];
     for tile in 0..geometry.tiles() {
@@ -1491,6 +1491,46 @@ fn lost_retained_reply_never_presents_or_drops_material_draft() {
     assert!(h.borrow().engine.check_invariants());
 }
 
+fn clean_focus_loss_retains_presented_pixels() {
+    let h = Host::new_window();
+    h.borrow_mut().surface = surface::Receiver::new_retained(APP, geometry(), 100).unwrap();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut cache = [0; nieuw_os_materiaal_app::DAMAGE_TILES];
+    let mut a = configured_app_with(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Scale::Percent100,
+        EditMode::ReadWrite,
+        Some(&mut cache),
+    );
+    a.enable_retained().unwrap();
+    finish_paint(&mut a);
+    assert_eq!(a.surface_counts().committed_tiles, geometry().tiles());
+    let before = a.surface_counts();
+    let generation = a.controller().view().generation;
+    h.borrow_mut().cancel_input();
+    a.step().unwrap();
+    finish_paint(&mut a);
+    let after = a.surface_counts();
+    assert_eq!(after.committed_tiles, before.committed_tiles);
+    assert_eq!(
+        after.retained_tiles - before.retained_tiles,
+        geometry().tiles()
+    );
+    assert_eq!(a.controller().presented_generation(), Some(generation + 1));
+    assert_eq!(h.borrow().surface.completed_frame(), Some(generation + 1));
+    assert_retained_material_pixels(&a, &h.borrow());
+    assert!(h.borrow().engine.check_invariants());
+}
+scenario!(
+    clean_focus_loss_keeps_complete_retained_coverage,
+    clean_focus_loss_retains_presented_pixels
+);
+
 fn retained_with_digest_cache_accounts_for_every_tile() {
     let h = Host::new();
     h.borrow_mut().surface = surface::Receiver::new_retained(APP, geometry(), 100).unwrap();
@@ -1599,6 +1639,52 @@ fn negative_blit() {
     assert_eq!(a.evidence().tiles, 0);
     assert!(!a.evidence().ready);
     assert!(a.controller().view().dirty);
+}
+/// The commit can wait a minute for a slow disk, and nothing is drawn meanwhile.
+fn commit_waits_for_the_picture() {
+    let h = Host::new();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    new_text(&h, &mut a);
+    a.controller_mut().save().unwrap();
+    let mut shown = None;
+    for _ in 0..geometry().tiles() {
+        a.step_interactive().unwrap();
+        if a.evidence().save_acks != 0 {
+            break;
+        }
+        assert!(matches!(
+            a.controller().view().status,
+            nieuw_os_materiaal::controller::Status::Saving { .. }
+        ));
+        shown = (!a.controller().view().dirty).then(|| h.borrow().surface.completed_frame());
+    }
+    assert_eq!(a.evidence().save_acks, 1);
+    assert!(
+        shown.flatten().is_some(),
+        "a whole picture before the commit"
+    );
+
+    // A picture that changes all the time does not hold the save up.
+    a.controller_mut().insert("a").unwrap();
+    a.controller_mut().save().unwrap();
+    for turn in 0..2 * geometry().tiles() + 4 {
+        if a.evidence().save_acks == 2 {
+            break;
+        }
+        a.controller_mut()
+            .system_theme(turn % 2 == 0, false)
+            .unwrap();
+        a.step_interactive().unwrap();
+    }
+    assert_eq!(a.evidence().save_acks, 2);
 }
 fn change_midframe() {
     let h = Host::new();
@@ -2016,6 +2102,10 @@ fn stop_after_no_work() {
     assert_eq!(a.evidence().save_acks, 0);
 }
 scenario!(negative_display_completion_never_presents, negative_blit);
+scenario!(
+    a_save_is_on_the_screen_before_it_waits_for_the_disk,
+    commit_waits_for_the_picture
+);
 scenario!(generation_change_abandons_partial_frame, change_midframe);
 scenario!(
     damage_cache_repaints_identical_pixels_with_fewer_tiles,
@@ -2183,7 +2273,10 @@ fn independent_ready_requires_current_complete_frame() {
             staging: &mut s,
         },
     );
+    assert!(a.controller().view().list_loaded);
+    assert!(!a.ready_with_list());
     finish_paint(&mut a);
+    assert!(a.ready_with_list());
     assert!(a.evidence().ready);
     let old = a.controller().view().generation;
     assert_eq!(a.evidence().presented_generation, old);
@@ -2192,6 +2285,7 @@ fn independent_ready_requires_current_complete_frame() {
     assert!(a.controller().view().dirty);
     assert!(a.controller().view().generation > old);
     assert_eq!(a.evidence().frames, 1);
+    assert!(!a.ready_with_list());
     assert!(
         !a.evidence().ready,
         "Ready remained true while current generation has only its first tile ACK"
@@ -2199,6 +2293,8 @@ fn independent_ready_requires_current_complete_frame() {
     assert_eq!(a.evidence().presented_generation, old);
     finish_paint(&mut a);
     assert!(a.evidence().ready);
+    assert_eq!(a.observation().screen, 2);
+    assert!(a.ready_with_list());
     assert_eq!(
         a.evidence().presented_generation,
         a.controller().view().generation
@@ -2902,6 +2998,8 @@ fn idle_requires_current_frame_and_empty_input_without_saving_the_draft() {
     assert!(!a.can_idle());
     finish_paint(&mut a);
     assert!(a.can_idle());
+    // Only a window compositor can wake the app.
+    assert_eq!(a.wake_me(), None);
 
     // A bounded batch does not prove Empty, even if every offered event was
     // acknowledged. The next regular step must inspect input again.
@@ -2937,7 +3035,7 @@ fn idle_requires_current_frame_and_empty_input_without_saving_the_draft() {
         host.engine.close(APP, root).unwrap();
         (recv(endpoint), sender)
     };
-    let poll = nieuw_os_materiaal_app::idle::Poll::new(40, endpoint).unwrap();
+    let poll = nieuw_os_materiaal_app::idle::Poll::new(40, endpoint, None).unwrap();
     // Control arriving after the adapter's empty receive is level-ready on
     // the same authorized grant. Planning/parking must not consume it.
     {
@@ -3228,7 +3326,7 @@ fn damage_cache_rebind_requires_dense_frame() {
     assert_eq!(a.controller().view().contents, Some("hi"));
     // Recovery can change status text; compare every pixel to the complete
     // renderer of the current model, not a stale screenshot from before fault.
-    let frame = Frame::new(a.controller().view());
+    let frame = Frame::for_files(a.controller().view());
     let after = &h.borrow().framebuffer;
     for tile in 0..g.tiles() {
         let r = g.rectangle(tile).unwrap();
@@ -3951,4 +4049,66 @@ fn text_typed_after_the_handover_waits_until_the_notice_went_out() {
     a.step().unwrap();
     assert_eq!(a.evidence().input_acks - before, 2);
     assert_eq!(a.controller().view().status, Status::OpenedInSheets);
+}
+
+fn document_menu_keeps_paste_out_of_the_clipboard_impl() {
+    use ui_core::PhysicalKey::*;
+    let h = Host::new_window();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    a.enable_clipboard();
+    for key in [Enter, H, I] {
+        window_key(&h, &mut a, key, false);
+    }
+    window_key(&h, &mut a, A, true);
+    window_key(&h, &mut a, C, true);
+    window_key(&h, &mut a, End, false);
+    window_key(&h, &mut a, Menu, false);
+    assert!(a.controller().view().document_menu.is_some());
+    let before = h.borrow().clipboard_trace.len();
+    window_key(&h, &mut a, V, true);
+    assert_eq!(h.borrow().clipboard_trace.len(), before);
+    assert!(a.controller().view().document_menu.is_some());
+    assert_eq!(a.controller().view().contents, Some("hi"));
+    window_key(&h, &mut a, Escape, false);
+    window_key(&h, &mut a, V, true);
+    assert_eq!(a.controller().view().contents, Some("hihi"));
+
+    // Read mode keeps copy available but never requests paste contents.
+    for key in [Menu, Tab, Enter] {
+        window_key(&h, &mut a, key, false);
+    }
+    assert!(!a.controller().view().editable);
+    window_key(&h, &mut a, A, true);
+    window_key(&h, &mut a, C, true);
+    assert_eq!(a.controller().view().status, Status::ClipboardCopied);
+    let copied = h.borrow().clipboard_trace.len();
+    window_key(&h, &mut a, V, true);
+    assert_eq!(h.borrow().clipboard_trace.len(), copied);
+    assert_eq!(a.controller().view().contents, Some("hihi"));
+    assert!(h.borrow().engine.check_invariants());
+}
+scenario!(
+    document_menu_keeps_paste_out_of_the_clipboard,
+    document_menu_keeps_paste_out_of_the_clipboard_impl
+);
+
+#[test]
+fn observation_keeps_the_original_six_field_literal() {
+    // External consumers need not supply an internal readiness diagnostic.
+    let _observation = nieuw_os_materiaal_app::Observation {
+        screen: 1,
+        dirty: false,
+        draft_length: 0,
+        draft_checksum: 0,
+        object: u64::MAX,
+        scale: 1,
+    };
 }

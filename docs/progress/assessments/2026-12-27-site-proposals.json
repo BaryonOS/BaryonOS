@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "626ab32342674db1d42eb78ec371767bdc56a8a8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-assist-lang",
+  "task": "Show local scheduling, optional activity resumption and related files in five languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Offline browser examples do not demonstrate native assistant behavior or human acceptance."
+}

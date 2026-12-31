@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "aa2b7ea9e477d490512b131ba8fce71fb7872de2",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Rebuild the public website in the approved design, with the future vision, organisations, storage, mobile use and .byuf, in five languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The website describes the product and its plans; no roadmap criterion is accepted by this change."
+}

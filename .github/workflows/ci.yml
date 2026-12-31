@@ -43,6 +43,9 @@ jobs:
       - name: Checkout
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -100,6 +103,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           # Include the parent for the added-line, licence and advisory scans.
           fetch-depth: 2
@@ -139,15 +145,15 @@ jobs:
         with:
           node-version: 26.15.1
           package-manager-cache: false
-      - name: Rust 1.100.0 and targets
+      - name: Rust 1.101.0 and targets
         shell: bash
         run: |
-          # Some hosted VMs carry a partial 1.100.0 whose stray bin/cargo-clippy makes
+          # Some hosted VMs carry a partial 1.101.0 whose stray bin/cargo-clippy makes
           # rustup's recovery fail (runs 50051351337, 50053720480); start from a clean slate.
-          rustup toolchain uninstall 1.100.0 || true
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy llvm-tools
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain uninstall 1.101.0 || true
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy llvm-tools
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Coverage tooling (cargo-llvm-cov, coverage.py, c8)
         shell: bash
         # The checksum-pinned upstream release replaces a from-source build on every
@@ -167,12 +173,29 @@ jobs:
           tar --extract --gzip --file "${llvm_cov_archive}" \
             --directory "${HOME}/.cargo/bin" cargo-llvm-cov
           chmod 0755 "${HOME}/.cargo/bin/cargo-llvm-cov"
-          cargo +1.100.0 llvm-cov --version | grep -F "${CARGO_LLVM_COV_VERSION}"
+          cargo +1.101.0 llvm-cov --version | grep -F "${CARGO_LLVM_COV_VERSION}"
           python3 -m pip install --disable-pip-version-check --no-deps --only-binary=:all: \
             --require-hashes --requirement .github/actions/setup-python/coverage/requirements.txt
           mkdir "${RUNNER_TEMP}/ci-coverage"
           cp .github/tools/coverage/package{,-lock}.json "${RUNNER_TEMP}/ci-coverage/"
           npm ci --prefix "${RUNNER_TEMP}/ci-coverage" --ignore-scripts --no-audit --no-fund
+      - name: Install pinned cargo-nextest
+        shell: bash
+        env:
+          CARGO_NEXTEST_VERSION: '0.9.154'
+          CARGO_NEXTEST_SHA256: 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31
+        run: |
+          set -euo pipefail
+          tag="cargo-nextest-${CARGO_NEXTEST_VERSION}"
+          archive="${RUNNER_TEMP}/${tag}.tar.gz"
+          curl -q --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            --connect-timeout 15 --max-time 90 --retry 3 --retry-max-time 120 \
+            --output "$archive" "https://github.com/nextest-rs/nextest/releases/download/${tag}/${tag}-x86_64-unknown-linux-gnu.tar.gz"
+          printf '%s  %s\n' "$CARGO_NEXTEST_SHA256" "$archive" | sha256sum --check --strict
+          mkdir --parents "$HOME/.cargo/bin"
+          tar --extract --gzip --file "$archive" --directory "$HOME/.cargo/bin" cargo-nextest
+          chmod 0755 "$HOME/.cargo/bin/cargo-nextest"
+          cargo +1.101.0 nextest --version | grep -Fx "release: $CARGO_NEXTEST_VERSION"
       - name: Cache Cargo downloads
         id: cargo-downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -181,6 +204,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          # Only downloaded registry entries. Cargo resolves against the current lockfile.
+          restore-keys: |
+            cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore host Rust build intermediates
         id: host-build-cache
         # Restore on every event; only a push to main saves (#494 B2): PR and merge-queue
@@ -201,17 +227,58 @@ jobs:
         # The snapshot-wipe harness builds capability-core offline. Cargo still
         # resolves the workspace closure, including update-core's dependencies.
         run: |
-          cargo +1.100.0 fetch --locked --manifest-path Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
-      - name: Python syntax and DocumentSession host tests
-        # A hung lane fails this step well inside the 30-minute job (244-363 s measured),
-        # so the next step can still print the unprinted lane logs.
-        timeout-minutes: 15
+          cargo +1.101.0 fetch --locked --manifest-path Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml
+      - name: Root Rust host tests
+        # Run independent suites on one VM. Keep Python in front for signal tests.
+        # Its 15 minute deadline still leaves time to print interrupted lane logs.
         env:
           PYTHONDONTWRITEBYTECODE: '1'
-          # Use CPython sys.monitoring for the line coverage in .coveragerc.
           COVERAGE_CORE: sysmon
         run: |
+          mkdir -p build/coverage-raw
+          (
+            set -eo pipefail
+            export CARGO_BUILD_JOBS=2
+            # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
+            # Separate processes keep LLVM counters private. Do not inherit test filters or retries.
+            config=$(mktemp --suffix=.toml)
+            # Start the two packages with long crash tests early, leaving short tests to fill idle slots.
+            cat >"$config" <<'PRIORITY'
+            [[profile.default.overrides]]
+            filter = 'package(=update-core) | package(=volume-core)'
+            priority = 1
+          PRIORITY
+            CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.101.0 llvm-cov nextest --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml \
+                --config-file "$config" --user-config-file none --ignore-default-filter \
+                --test-threads=4 --retries 0 --no-fail-fast --status-level skip --no-tests=fail
+            # The report had grown to its size limit below (#1837). Indentation goes, and so does each
+            # method: its lines are also in its class, only the count per function is lost. The empty
+            # list stays, as in the Python report.
+            sed -i -e 's/^ *//' -e '/^<method .*[^/]>$/,/^<\/method>$/d' build/coverage-raw/rust-cobertura.xml
+            # Thread contention for coverage counters made these crash tests take most of this step (#494).
+            CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.101.0 test --locked -p volume-core --test crash
+            cargo +1.101.0 clippy --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --all-targets -- -D warnings
+            # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
+            cargo +1.101.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
+            # S09 R5 (#823): the ring-3 destination service, with and without the test-only destination ID.
+            cargo +1.101.0 test --locked -p destination-native --features test-dest-id
+            # The older handoff between loader and kernel has its own layout tests.
+            cargo +1.101.0 test --locked -p boot-protocol --lib --features smp-legacy-wire
+            cargo +1.101.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none -- -D warnings
+            cargo +1.101.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none --features test-dest-id -- -D warnings
+            # The loader (#494): the parts of it that no other check compiles broke unseen.
+            for features in "" desktop-mode desktop-phase-test signed-desktop-test product-cut-test product-tpm-fault-test \
+              policy-ingress-test signed-policy-probe-test tpm-loader-probe-test tpm-hauth-provision-test graphics-g0,test-ebs-retry; do
+              cargo +1.101.0 clippy --locked -p os-loader --target x86_64-unknown-uefi --features "$features" -- -D warnings
+            done
+            cargo +1.101.0 fmt --all -- --check
+          ) &
+          rust_pid=$!
+          python_status=0
+          timeout --kill-after=30s 15m bash -eo pipefail <<'PYTHON_LANES' || python_status=$?
           mkdir -p build/coverage-raw/python
           python3 -m compileall -q tools tests userspace/tests experiments/quantum/native experiments/quantum/native/job experiments/ai/native-job .agents/skills/os-dev
           # #494: independent lanes run concurrently. tools/tests n-z stays in the foreground:
@@ -255,6 +322,11 @@ jobs:
             echo "::endgroup::"
           done
           exit "$rc"
+          PYTHON_LANES
+          rust_status=0
+          wait "$rust_pid" || rust_status=$?
+          echo "Python exit $python_status, Rust exit $rust_status"
+          test "$python_status" -eq 0 && test "$rust_status" -eq 0
       # #494: a lane log still present was never printed (step timeout or cancellation).
       - name: Python lane logs left by an interrupted run
         if: ${{ always() }}
@@ -272,31 +344,22 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          for pattern in test_common.py test_preflight.py test_build_paths.py test_guest_harness.py test_m1_artifact_binding.py 'test_m6b_*.py' 'test_m6c_*.py'; do
+          # Every file in tests/ runs in one of the workflows; test_every_host_test_file_runs proves it (#2293).
+          for pattern in test_common.py test_preflight.py test_build_paths.py test_guest_harness.py test_m1_artifact_binding.py 'test_m6b_*.py' 'test_m6c_*.py' \
+              'test_capture_*.py' test_disk_record_gate.py test_ed25519_dependency_contract.py test_evidence_files.py test_gitignore_privacy.py \
+              'test_graphics_*.py' 'test_installer_*.py' 'test_keyring_*.py' test_m5_disk.py 'test_m6_*.py' test_m6d_m6b_audit.py test_net_peer.py \
+              test_privacy_artifact_scan.py test_product_boot.py 'test_public*.py' test_qsim_harness.py test_quality_runners.py test_quantum_verify.py \
+              'test_run_*.py' test_serial_product.py test_settings_service_readiness.py 'test_sign*.py' test_storage_backend_replay.py \
+              'test_supervisor_*.py' test_task_grant_fixture_profile.py 'test_tcp_*.py' test_tool_versions.py 'test_update_*.py' \
+              test_virtio_read_pair_admission.py test_window_session_build_flags.py; do
             coverage run --parallel-mode -m unittest discover -s tests -p "$pattern"
           done
       - name: Combine Python coverage and emit cobertura
         run: |
           coverage combine
           coverage xml
-      - name: Root Rust host tests
-        run: |
-          # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
-          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
-          # Over a third of the report is indentation, and it had grown to its size limit below.
-          sed -i 's/^ *//' build/coverage-raw/rust-cobertura.xml
-          # Thread contention for coverage counters made these crash tests take most of this step (#494).
-          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 test --locked -p volume-core --test crash
-          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --all-targets -- -D warnings
-          # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
-          cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
-          # S09 R5 (#823): the ring-3 destination service, with and without the test-only destination ID.
-          cargo +1.100.0 test --locked -p destination-native --features test-dest-id
-          cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none -- -D warnings
-          cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none --features test-dest-id -- -D warnings
-          cargo +1.100.0 fmt --all -- --check
+          # Indentation is a sixth of the report; every line and count stays, as in the Rust report.
+          sed -i 's/^[[:space:]]*//' build/coverage-raw/python/cobertura.xml
       - name: S09 R3 destination oracle cross-check (fail closed)
         # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
         # Without these variables the cross-check tests are skipped, so every direction asserts a corpus floor and no skip.
@@ -306,7 +369,7 @@ jobs:
           DEST_REVERSE_IN: ${{ github.workspace }}/build/dest-reverse
         run: |
           rm -rf "$DEST_ORACLE_OUT" "$DEST_REVERSE_OUT"
-          cargo +1.100.0 test --locked -p destination-core --test oracle_images
+          cargo +1.101.0 test --locked -p destination-core --test oracle_images
           forward=$(find "$DEST_ORACLE_OUT" -maxdepth 1 -name '*.img' | wc -l)
           echo "forward corpus: $forward Rust-written images"
           # Floors are the corpus sizes on 2 December 2026; a smaller corpus or a skipped test fails the step.
@@ -320,12 +383,12 @@ jobs:
           reverse=$(find "$DEST_REVERSE_OUT" -maxdepth 1 -name '*.img' | wc -l)
           echo "reverse corpus: $reverse oracle-written images"
           test "$reverse" -ge 185
-          cargo +1.100.0 test --locked -p destination-core --test reverse_differential
+          cargo +1.101.0 test --locked -p destination-core --test reverse_differential
           # Catalog v2 (S09-CATALOG-V2 8): oracle images in the v2 subdirectory, floor = corpus size on 9 December 2026.
           reverse_v2=$(find "$DEST_REVERSE_OUT/v2" -maxdepth 1 -name '*.img' | wc -l)
           echo "reverse v2 corpus: $reverse_v2 oracle-written images"
           test "$reverse_v2" -ge 190
-          cargo +1.100.0 test --locked -p destination-core --test reverse_differential_v2
+          cargo +1.101.0 test --locked -p destination-core --test reverse_differential_v2
       - name: Product prototype tests
         env:
           NODE_V8_COVERAGE: build/coverage-raw/node/raw
@@ -377,7 +440,7 @@ jobs:
           SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
           CARGO_DENY_VERSION: 0.22.3
           CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
-          RUSTUP_TOOLCHAIN: 1.100.0
+          RUSTUP_TOOLCHAIN: 1.101.0
         run: |
           set -euo pipefail
           deny_archive="${RUNNER_TEMP}/cargo-deny-${CARGO_DENY_VERSION}.tar.gz"
@@ -398,7 +461,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
         env:
           SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
-          RUSTUP_TOOLCHAIN: 1.100.0
+          RUSTUP_TOOLCHAIN: 1.101.0
         run: python3 -B -I tools/deny_licences.py --base "$SCAN_BASE" --head HEAD --check advisories
       - name: Commit identities use the noreply or a bot form
         # Owner decision of 2 December 2026 (#667): no personal e-mail address in any author or committer field.
@@ -447,7 +510,7 @@ jobs:
           if-no-files-found: error
           path: build/coverage-raw/rust-cobertura.xml
           required-paths: build/coverage-raw/rust-cobertura.xml
-          # main reached 6,197,910 bytes on 24 Dec 2026, about 4.0 million without indentation. Ceiling: 7 MiB
+          # main reached 5,751,769 bytes on 30 Dec 2026, about 2.0 million without methods. Ceiling: 7 MiB
           # (MAX_TOTAL_BYTES 8 MiB - MAX_FILE_BYTES 1 MiB in tools/ci_evidence.py).
           max-file-bytes: '6291456'
       - name: Preserve Python coverage artifact
@@ -459,8 +522,8 @@ jobs:
           if-no-files-found: error
           path: build/coverage-raw/python/cobertura.xml
           required-paths: build/coverage-raw/python/cobertura.xml
-          # Keep the complete XML as the suite grows beyond the default 1 MiB.
-          max-file-bytes: '2097152'
+          # Keep the complete XML; main reached 2,096,778 bytes on 31 Dec 2026, about 36 kB more each day.
+          max-file-bytes: '4194304'
       - name: Preserve JavaScript coverage artifact
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -502,19 +565,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           persist-credentials: false
       - name: Pinned Python
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
+      - name: Rust 1.101.0 and targets
         shell: bash
         run: |
-          # Some hosted VMs carry a partial 1.100.0 whose stray bin/cargo-clippy makes
+          # Some hosted VMs carry a partial 1.101.0 whose stray bin/cargo-clippy makes
           # rustup's recovery fail (runs 50051351337, 50053720480); start from a clean slate.
-          rustup toolchain uninstall 1.100.0 || true
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain uninstall 1.101.0 || true
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Cache Cargo downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -522,6 +588,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          # Only downloaded registry entries. Cargo resolves against the current lockfile.
+          restore-keys: |
+            cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore host Rust build intermediates
         id: host-build-cache
         # Restore on every event; only a push to main saves (#494 B2): PR and merge-queue
@@ -540,63 +609,75 @@ jobs:
             host-components-v1-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '**/.cargo/config.toml', '**/build.rs') }}-
       - name: SDK tests and lint
         run: |
-          cargo +1.100.0 test --manifest-path sdk/Cargo.toml --locked
+          cargo +1.101.0 test --manifest-path sdk/Cargo.toml --locked
           for manifest in sdk/examples/calculator/Cargo.toml sdk/examples/materiaal/Cargo.toml sdk/examples/compositor/Cargo.toml sdk/examples/desktop-init/Cargo.toml sdk/input-client/Cargo.toml; do
-            cargo +1.100.0 test --manifest-path "$manifest" --locked --target-dir "$PWD/target"
+            cargo +1.101.0 test --manifest-path "$manifest" --locked --target-dir "$PWD/target"
           done
-          cargo +1.100.0 clippy --manifest-path sdk/Cargo.toml --locked --all-targets -- -D warnings
-          cargo +1.100.0 fmt --manifest-path sdk/Cargo.toml --all -- --check
-          cargo +1.100.0 test --locked --manifest-path sdk/examples/session-probe/Cargo.toml --target-dir "$PWD/target"
-          cargo +1.100.0 clippy --locked --manifest-path sdk/examples/session-probe/Cargo.toml --all-targets --target-dir "$PWD/target" -- -D warnings
-          cargo +1.100.0 fmt --manifest-path sdk/examples/session-probe/Cargo.toml -- --check
-          cargo +1.100.0 test --locked --manifest-path sdk/examples/installer-service/Cargo.toml --target-dir "$PWD/target"
-          cargo +1.100.0 clippy --locked --manifest-path sdk/examples/installer-service/Cargo.toml --all-targets --target-dir "$PWD/target" -- -D warnings
-          cargo +1.100.0 fmt --manifest-path sdk/examples/installer-service/Cargo.toml -- --check
+          cargo +1.101.0 clippy --manifest-path sdk/Cargo.toml --locked --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path sdk/Cargo.toml --all -- --check
+          cargo +1.101.0 test --locked --manifest-path sdk/examples/session-probe/Cargo.toml --target-dir "$PWD/target"
+          cargo +1.101.0 clippy --locked --manifest-path sdk/examples/session-probe/Cargo.toml --all-targets --target-dir "$PWD/target" -- -D warnings
+          cargo +1.101.0 fmt --manifest-path sdk/examples/session-probe/Cargo.toml -- --check
+          cargo +1.101.0 test --locked --manifest-path sdk/examples/installer-service/Cargo.toml --target-dir "$PWD/target"
+          cargo +1.101.0 clippy --locked --manifest-path sdk/examples/installer-service/Cargo.toml --all-targets --target-dir "$PWD/target" -- -D warnings
+          cargo +1.101.0 fmt --manifest-path sdk/examples/installer-service/Cargo.toml -- --check
           python3 -B sdk/examples/catalog-read/build.py
           python3 -B sdk/examples/volume-docs/build.py
       - name: User allocator and RTC core
         run: |
-          cargo +1.100.0 test --locked --manifest-path sdk/heap-allocator/Cargo.toml
-          cargo +1.100.0 clippy --locked --manifest-path sdk/heap-allocator/Cargo.toml --all-targets -- -D warnings
-          cargo +1.100.0 fmt --manifest-path sdk/heap-allocator/Cargo.toml --all -- --check
-          cargo +1.100.0 build --locked --release --target x86_64-unknown-none --manifest-path sdk/heap-allocator/Cargo.toml
-          cargo +1.100.0 test --locked --manifest-path drivers/rtc/Cargo.toml
-          cargo +1.100.0 clippy --locked --manifest-path drivers/rtc/Cargo.toml --all-targets -- -D warnings
-          cargo +1.100.0 fmt --manifest-path drivers/rtc/Cargo.toml --all -- --check
-          cargo +1.100.0 build --locked --release --target x86_64-unknown-none --manifest-path drivers/rtc/Cargo.toml
+          cargo +1.101.0 test --locked --manifest-path sdk/heap-allocator/Cargo.toml
+          cargo +1.101.0 clippy --locked --manifest-path sdk/heap-allocator/Cargo.toml --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path sdk/heap-allocator/Cargo.toml --all -- --check
+          cargo +1.101.0 build --locked --release --target x86_64-unknown-none --manifest-path sdk/heap-allocator/Cargo.toml
+          cargo +1.101.0 test --locked --manifest-path drivers/rtc/Cargo.toml
+          cargo +1.101.0 clippy --locked --manifest-path drivers/rtc/Cargo.toml --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path drivers/rtc/Cargo.toml --all -- --check
+          cargo +1.101.0 build --locked --release --target x86_64-unknown-none --manifest-path drivers/rtc/Cargo.toml
+      - name: Intel interrupt entry staging core
+        run: |
+          cargo +1.101.0 test --locked --manifest-path drivers/interrupt-remap/Cargo.toml
+          cargo +1.101.0 clippy --locked --manifest-path drivers/interrupt-remap/Cargo.toml --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path drivers/interrupt-remap/Cargo.toml --all -- --check
+          cargo +1.101.0 build --locked --release --target x86_64-unknown-none --manifest-path drivers/interrupt-remap/Cargo.toml
+      - name: Cold HDA codec discovery core
+        run: |
+          cargo +1.101.0 test --locked --manifest-path drivers/hda/Cargo.toml
+          cargo +1.101.0 clippy --locked --manifest-path drivers/hda/Cargo.toml --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path drivers/hda/Cargo.toml --all -- --check
+          cargo +1.101.0 build --locked --release --target x86_64-unknown-none --manifest-path drivers/hda/Cargo.toml
       - name: Keyring SDK and isolated input service core
         run: |
-          cargo +1.100.0 test --locked --manifest-path sdk/keyring-client/Cargo.toml
-          cargo +1.100.0 clippy --locked --manifest-path sdk/keyring-client/Cargo.toml --all-targets -- -D warnings
-          cargo +1.100.0 fmt --manifest-path sdk/keyring-client/Cargo.toml --all -- --check
-          cargo +1.100.0 test --locked --manifest-path services/input-core/Cargo.toml
-          cargo +1.100.0 clippy --locked --manifest-path services/input-core/Cargo.toml --all-targets -- -D warnings
-          cargo +1.100.0 fmt --manifest-path services/input-core/Cargo.toml --all -- --check
-          cargo +1.100.0 build --locked --release --target x86_64-unknown-none --manifest-path services/input-core/Cargo.toml
+          cargo +1.101.0 test --locked --manifest-path sdk/keyring-client/Cargo.toml
+          cargo +1.101.0 clippy --locked --manifest-path sdk/keyring-client/Cargo.toml --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path sdk/keyring-client/Cargo.toml --all -- --check
+          cargo +1.101.0 test --locked --manifest-path services/input-core/Cargo.toml
+          cargo +1.101.0 clippy --locked --manifest-path services/input-core/Cargo.toml --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path services/input-core/Cargo.toml --all -- --check
+          cargo +1.101.0 build --locked --release --target x86_64-unknown-none --manifest-path services/input-core/Cargo.toml
       - name: Network parser tests and native cross-build
         run: |
-          cargo +1.100.0 test --manifest-path services/net-protocol/Cargo.toml --locked
-          cargo +1.100.0 clippy --manifest-path services/net-protocol/Cargo.toml --locked --all-targets -- -D warnings
-          cargo +1.100.0 fmt --manifest-path services/net-protocol/Cargo.toml --all -- --check
-          cargo +1.100.0 build --manifest-path services/net-protocol/Cargo.toml --locked --release --target x86_64-unknown-none
+          cargo +1.101.0 test --manifest-path services/net-protocol/Cargo.toml --locked
+          cargo +1.101.0 clippy --manifest-path services/net-protocol/Cargo.toml --locked --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path services/net-protocol/Cargo.toml --all -- --check
+          cargo +1.101.0 build --manifest-path services/net-protocol/Cargo.toml --locked --release --target x86_64-unknown-none
       - name: Quantum host verification
         run: |
-          cargo +1.100.0 test --manifest-path experiments/quantum/Cargo.toml --locked
-          cargo +1.100.0 clippy --manifest-path experiments/quantum/Cargo.toml --locked --all-targets -- -D warnings
-          cargo +1.100.0 fmt --manifest-path experiments/quantum/Cargo.toml --all -- --check
+          cargo +1.101.0 test --manifest-path experiments/quantum/Cargo.toml --locked
+          cargo +1.101.0 clippy --manifest-path experiments/quantum/Cargo.toml --locked --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path experiments/quantum/Cargo.toml --all -- --check
           python3 experiments/quantum/verify.py
-          cargo +1.100.0 test --manifest-path experiments/quantum/job-protocol/Cargo.toml --locked
-          cargo +1.100.0 clippy --manifest-path experiments/quantum/job-protocol/Cargo.toml --locked --all-targets -- -D warnings
-          cargo +1.100.0 fmt --manifest-path experiments/quantum/job-protocol/Cargo.toml --all -- --check
+          cargo +1.101.0 test --manifest-path experiments/quantum/job-protocol/Cargo.toml --locked
+          cargo +1.101.0 clippy --manifest-path experiments/quantum/job-protocol/Cargo.toml --locked --all-targets -- -D warnings
+          cargo +1.101.0 fmt --manifest-path experiments/quantum/job-protocol/Cargo.toml --all -- --check
           python3 experiments/quantum/native/job/build.py --output-dir /tmp/nieuw-os-qsim-job-build --target-dir /tmp/nieuw-os-qsim-job-target
       - name: Native AI job host verification
         # The ignored root target keeps the clean-tree check below valid.
         run: |
-          cargo +1.100.0 test --manifest-path experiments/ai/native-job/Cargo.toml --locked --target-dir "$PWD/target"
-          cargo +1.100.0 clippy --manifest-path experiments/ai/native-job/Cargo.toml --locked --target-dir "$PWD/target" --all-targets -- -D warnings
+          cargo +1.101.0 test --manifest-path experiments/ai/native-job/Cargo.toml --locked --target-dir "$PWD/target"
+          cargo +1.101.0 clippy --manifest-path experiments/ai/native-job/Cargo.toml --locked --target-dir "$PWD/target" --all-targets -- -D warnings
           # The ring-3 bin needs the native feature, so --all-targets skips it.
-          cargo +1.100.0 clippy --manifest-path experiments/ai/native-job/Cargo.toml --locked --target-dir "$PWD/target" --features native --bin ai-job-native -- -D warnings
-          cargo +1.100.0 fmt --manifest-path experiments/ai/native-job/Cargo.toml --all -- --check
+          cargo +1.101.0 clippy --manifest-path experiments/ai/native-job/Cargo.toml --locked --target-dir "$PWD/target" --features native --bin ai-job-native -- -D warnings
+          cargo +1.101.0 fmt --manifest-path experiments/ai/native-job/Cargo.toml --all -- --check
       - name: Clean tree
         run: |
           git diff --exit-code
@@ -625,20 +706,69 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '1' }}
+      - name: Verify the tested merge changes only documentation before deferring QEMU to the queue
+        id: scope
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TIP: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 -I - <<'PY'
+          import os, re, subprocess
+
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+
+          def isolated():
+              base, tip = os.environ['BASE'], os.environ['TIP']
+              if git('rev-list', '--parents', '-1', 'HEAD').decode().split() != [os.environ['GITHUB_SHA'], base, tip]:
+                  return False
+              # No rename detection: a move from a native path still includes its deletion.
+              raw = git('diff-tree', '--no-commit-id', '--no-renames', '--no-ext-diff', '-r', '-z', base, 'HEAD')
+              records = raw.split(b'\0')
+              if not raw or records.pop() or len(records) % 2:
+                  return False
+              for header, path in zip(records[::2], records[1::2]):
+                  old, new, _, _, status = header.split()
+                  if (old, new, status) not in {(b':100644', b'100644', b'M'), (b':000000', b'100644', b'A'),
+                                                (b':100644', b'000000', b'D')}:
+                      return False
+                  if not re.fullmatch(rb'docs/(?:.+[.]md|progress/assessments/[^/]+[.]json|'
+                                      rb'pages(?:-source)?/.+[.](?:html|css|js|json|webp|png|jpg|svg|woff2|xml|txt))', path):
+                      return False
+              return True
+
+          try:
+              docs = isolated()
+          except (OSError, ValueError, subprocess.SubprocessError):
+              docs = False
+          if docs:
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+                  print('Documentation-only PR verified. No native evidence here. Full QEMU runs on the merge group.', file=summary)
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                  print('docs=true', file=output)
+          PY
       - name: Pinned Python
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
+      - name: Rust 1.101.0 and targets
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
-          # Some hosted VMs carry a partial 1.100.0 whose stray bin/cargo-clippy makes
+          # Some hosted VMs carry a partial 1.101.0 whose stray bin/cargo-clippy makes
           # rustup's recovery fail (runs 50051351337, 50053720480); start from a clean slate.
-          rustup toolchain uninstall 1.100.0 || true
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain uninstall 1.101.0 || true
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Cache Cargo downloads
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         id: cargo-downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -646,26 +776,33 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          # Only downloaded registry entries. Cargo resolves against the current lockfile.
+          restore-keys: |
+            cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Pinned QEMU and OVMF
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         uses: ./.github/actions/setup-qemu
       - name: Record CI toolchain diagnostics
-        if: ${{ runner.os == 'Linux' }}
+        if: ${{ runner.os == 'Linux' && steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           mkdir -p build/ci-toolchain
           cp "$RUNNER_TEMP/nieuw-os-qemu-environment.txt" build/ci-toolchain/emulator.txt
           {
             python3 --version
-            rustc +1.100.0 --version
-            cargo +1.100.0 --version
+            rustc +1.101.0 --version
+            cargo +1.101.0 --version
           } | tee build/ci-toolchain/languages.txt
       - name: Preflight
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         run: python3 -B tools/preflight.py --strict
       - name: Baseline M6c smoke
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         run: |
           python3 -B tools/build.py --kernel-feature milestone-m6c
           python3 -B tools/run_m6c.py --case normal --smoke
       - name: DocumentSession normal and cold-recovery gate
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           rm -rf build/ci-document target/ci-document
@@ -677,6 +814,7 @@ jobs:
           python3 -B tools/test_document_session.py
 
       - name: Native quantum job interface
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           rm -rf build/ci-qsim-job target/ci-qsim-job
@@ -690,6 +828,7 @@ jobs:
           python3 -B tools/run_qsim_job.py
 
       - name: Ordinary SDK app - normal authority
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           rm -rf build/ci-sdk-normal target/ci-sdk-normal
@@ -702,6 +841,7 @@ jobs:
           CARGO_TARGET_DIR="$PWD/target/ci-sdk-normal" \
           python3 -B tools/run_sdk_app.py --case normal
       - name: Ordinary SDK app - denied authority
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           rm -rf build/ci-sdk-denied target/ci-sdk-denied
@@ -714,6 +854,7 @@ jobs:
           CARGO_TARGET_DIR="$PWD/target/ci-sdk-denied" \
           python3 -B tools/run_sdk_app.py --case denied
       - name: A03 task-grant broker - fixture grant
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           rm -rf build/ci-task-grant-normal target/ci-task-grant-normal
@@ -726,6 +867,7 @@ jobs:
           CARGO_TARGET_DIR="$PWD/target/ci-task-grant-normal" \
           python3 -B tools/run_task_grant.py --case normal
       - name: A03 task-grant broker - no grant
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           rm -rf build/ci-task-grant-denied target/ci-task-grant-denied
@@ -738,6 +880,7 @@ jobs:
           CARGO_TARGET_DIR="$PWD/target/ci-task-grant-denied" \
           python3 -B tools/run_task_grant.py --case denied
       - name: A03 task-grant broker - client fault
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           rm -rf build/ci-task-grant-fault target/ci-task-grant-fault
@@ -750,6 +893,7 @@ jobs:
           CARGO_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
           python3 -B tools/run_task_grant.py --case fault
       - name: A03 session principal - native fixture
+        if: ${{ steps.scope.outputs.docs != 'true' }}
         shell: bash
         run: |
           rm -rf build/ci-session-principal-normal target/ci-session-principal-normal
@@ -932,6 +1076,10 @@ jobs:
           persist-credentials: false
           # Full history: the merge base never depends on a shallow clone.
           fetch-depth: 0
+        # Let checkout retry a stalled HTTP fetch before the selector times out.
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - uses: ./.github/actions/setup-python
         with:
           # PyYAML for the report-only catalogue coverage step.

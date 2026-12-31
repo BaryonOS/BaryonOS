@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "5504368afd40de94c150937c9ffdf3b72d1849e0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-hub-bitmap",
+  "task": "Limit managed USB hub ports to the status bits the driver can receive",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The controller model exercises one-byte and two-byte status endpoints. QEMU exercises input and removal through downstream port eight. Physical hub compatibility remains open."
+}

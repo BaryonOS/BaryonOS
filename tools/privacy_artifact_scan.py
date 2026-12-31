@@ -78,6 +78,19 @@ def _texts(data: bytes) -> list[str]:
     return [data.replace(b"\x00", b"\n").decode("utf-8", errors="replace"), utf16]
 
 
+def _matching_rules(label: str, text: str, entries: list[dict], names: tuple[str, ...]) -> set[str]:
+    # The diff scan's own rule tables and reviewed allowlist, with the evidence ignore list above.
+    found = set()
+    for rule in names:
+        patterns = diff_scan.RULES[rule]
+        for match in (m for pattern in patterns for m in pattern.finditer(text)):
+            value = match.group(1) if match.groups() else match.group(0)
+            if not _ignored(rule, value) and not diff_scan._allowed(entries, rule, label, value):
+                found.add(rule)
+                break
+    return found
+
+
 class Scanner:
     def __init__(self, entries, denylist, runner_home, max_bytes):
         self.entries, self.denylist, self.max_bytes = entries, denylist, max_bytes
@@ -89,17 +102,25 @@ class Scanner:
     def _text_rules(self, label: str, text: str) -> set[str]:
         if self.runner_home:
             text = text.replace(self.runner_home, "/home/runner")
-        # The diff scan's own rule tables and reviewed allowlist, with the evidence ignore list above.
-        found = set()
-        for rule, patterns in diff_scan.RULES.items():
-            for match in (m for pattern in patterns for m in pattern.finditer(text)):
-                value = match.group(1) if match.groups() else match.group(0)
-                if not _ignored(rule, value) and not diff_scan._allowed(self.entries, rule, label, value):
-                    found.add(rule)
-                    break
-        lowered = text.lower()
-        if any(literal in lowered for literal in self.denylist):
-            found.add("local-denylist")
+        names = tuple(diff_scan.RULES)
+        # Bound the number of characters copied to workers. The CI boot image is 64 MiB.
+        if (sys.platform == "linux" and 2 * 1024 * 1024 <= len(text) <= 64 * 1024 * 1024
+                and (getattr(os, "process_cpu_count", os.cpu_count)() or 1) >= 4):
+            from concurrent.futures import ProcessPoolExecutor
+
+            # Divide rules, never the text. A match can span arbitrary whitespace or binary padding.
+            with ProcessPoolExecutor(max_workers=3) as pool:
+                tasks = [pool.submit(_matching_rules, label, text, self.entries, names[i::4])
+                         for i in range(3)]
+                found = _matching_rules(label, text, self.entries, names[3::4])
+                for task in tasks:
+                    found.update(task.result())
+        else:
+            found = _matching_rules(label, text, self.entries, names)
+        if self.denylist:
+            lowered = text.lower()
+            if any(literal in lowered for literal in self.denylist):
+                found.add("local-denylist")
         return found
 
     def blob(self, label: str, data: bytes) -> None:

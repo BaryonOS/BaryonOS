@@ -215,21 +215,21 @@ mod tests {
                     e.handle().raw(),
                     &Message::decode(m.as_bytes()).unwrap(),
                 )
-                .map_err(|e| IpcError::Kernel(e.code()))
+                .map_err(|e| IpcError::Kernel(e.code() as i16))
         }
         fn receive(&mut self, e: ReceiveEndpoint) -> Result<Received, IpcError> {
             let m = self
                 .engine
                 .borrow_mut()
                 .receive(self.pid, e.handle().raw())
-                .map_err(|e| IpcError::Kernel(e.code()))?;
+                .map_err(|e| IpcError::Kernel(e.code() as i16))?;
             Received::from_bytes(m.encode(), u64::from(m.len))
         }
         fn close(&mut self, h: Handle) -> Result<(), IpcError> {
             self.engine
                 .borrow_mut()
                 .close(self.pid, h.raw())
-                .map_err(|e| IpcError::Kernel(e.code()))
+                .map_err(|e| IpcError::Kernel(e.code() as i16))
         }
     }
     struct Model {
@@ -369,7 +369,7 @@ mod tests {
                     Interest::Receive(e) => (e.handle(), RECV),
                 };
                 if e.endpoint_queue_ready(POLICY, h.raw(), r)
-                    .map_err(|e| IpcError::Kernel(e.code()))?
+                    .map_err(|e| IpcError::Kernel(e.code() as i16))?
                 {
                     mask |= 1 << i;
                 }
@@ -432,16 +432,25 @@ mod tests {
         let mut s = source(&m);
         let mut raw = Raw::default();
         assert_eq!(s.wait_plan(0).unwrap(), Action::Run);
-        s.step(0, &mut raw, &mut m.peers[0]).unwrap();
         raw.pending = true;
+        let sync = |s: &mut Source, raw: &mut Raw, m: &mut Model, now| {
+            s.step(now, raw, &mut m.peers[0]).unwrap();
+            assert_eq!(s.wait_plan(now).unwrap(), Action::Run);
+            s.step(now, raw, &mut m.peers[0]).unwrap();
+        };
+        sync(&mut s, &mut raw, &mut m, 0);
+        // During a reset it wakes for the next question to the controller.
+        assert_eq!(parked(&s, 0).deadline(), 1);
+        m.step();
         s.step(1, &mut raw, &mut m.peers[0]).unwrap();
-        assert_eq!(s.wait_plan(1).unwrap(), Action::Run);
-        raw.pending = false;
+        // The reset still has to be asked for.
         s.step(2, &mut raw, &mut m.peers[0]).unwrap();
-        assert_eq!(s.wait_plan(2).unwrap(), Action::Run);
-        s.step(3, &mut raw, &mut m.peers[0]).unwrap();
+        assert_eq!(parked(&s, 2).deadline(), 3);
+        assert_eq!(s.wait_plan(3).unwrap(), Action::Run);
+        raw.pending = false;
+        sync(&mut s, &mut raw, &mut m, 3);
         let p = parked(&s, 3);
-        assert_eq!(p.deadline(), 203);
+        assert_eq!(p.deadline(), 204);
         assert_eq!(
             p.interests().collect::<Vec<_>>(),
             [Interest::Receive(recv(m.responses[0]))]
@@ -480,7 +489,7 @@ mod tests {
                 .send(send(m.requests[0]), &Outgoing::new(0, &[]).unwrap())
                 .unwrap();
         }
-        for tick in 0..=2 {
+        for tick in [1, 1] {
             s.step(tick, &mut raw, &mut m.peers[0]).unwrap();
         }
         let p = parked(&s, 2);
@@ -527,6 +536,63 @@ mod tests {
         m.step();
         assert_eq!(m.plan(21).len(), 4);
         assert_eq!(m.policy.counts().handled, before.handled + 1);
+    }
+    #[test]
+    fn a_client_that_sleeps_hears_once_when_there_is_input_for_it() {
+        let mut m = Model::new(2);
+        m.step();
+        let wait = |m: &mut Model, peer, id| m.request(peer, Operation::Wait, id, wire::ANY_FOCUS);
+        let heard = |m: &mut Model, peer: usize| {
+            let from = recv(m.responses[peer]);
+            m.peers[peer]
+                .receive(from)
+                .ok()
+                .map(|r| (r.tag(), r.payload().len()))
+        };
+        let wake = Some((wire::WAKE_TAG, 0));
+        m.request(0, Operation::Sync, 1, 1);
+        m.step();
+        m.request(1, Operation::Focus, 1, 101);
+        m.step();
+        // Nothing waits: no answer, and the service sleeps too.
+        wait(&mut m, 3, 1);
+        wait(&mut m, 4, 1);
+        m.step();
+        m.step();
+        assert_eq!((heard(&mut m, 3), heard(&mut m, 4)), (None, None));
+        let plan = m.plan(1);
+        assert_eq!((plan.len(), m.readiness(plan)), (4, Ok(0)));
+        // Input for the client with the focus wakes only that one, and only once.
+        m.fill(3);
+        m.request(2, Operation::SourceDead, 1, 0);
+        m.step();
+        let plan = m.plan(2);
+        assert!(plan
+            .interests()
+            .any(|i| i == Interest::Send(send(m.replies[3]))));
+        assert_eq!(m.readiness(plan), Ok(0));
+        (0..16).for_each(|_| assert_ne!(heard(&mut m, 3), None));
+        m.step();
+        m.step();
+        assert_eq!((heard(&mut m, 3), heard(&mut m, 3)), (wake, None));
+        assert_eq!(heard(&mut m, 4), None);
+        assert_eq!(m.plan(3).len(), 4);
+        // Input that is there already wakes at once.
+        wait(&mut m, 3, 2);
+        m.step();
+        assert_eq!(heard(&mut m, 3), wake);
+        // A question ends the sleep, so its answer is the only message.
+        wait(&mut m, 3, 3);
+        m.request(3, Operation::Peek, 4, 0);
+        m.step();
+        m.step();
+        m.step();
+        let (first, second) = (heard(&mut m, 3), heard(&mut m, 3));
+        assert!(first.is_some_and(|(tag, _)| tag == wire::TAG) && second.is_none());
+        // An old number puts nobody to sleep.
+        wait(&mut m, 3, 4);
+        m.step();
+        assert_eq!(heard(&mut m, 3), None);
     }
     #[test]
     fn only_retained_full_reply_send_is_waited_and_ready_hint_does_not_consume() {

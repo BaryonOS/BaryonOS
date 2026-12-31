@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "2ce0c86f5f4172dc5ba0038c92a1742fb66c6cb4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ahci-write",
+  "task": "Explicit opt-in controller-local AHCI writes and flush",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The separate Writer requires an identified DMA/LBA48 target advertising FLUSH CACHE EXT and a trusted adapter assertion for the exact target, grant and lifetime. Reader and the existing Error API remain read-only and unchanged. WRITE DMA EXT remains limited to 4096 bytes; FLUSH has no PRDT data transfer and never silently becomes a no-op. Execution failures latch uncertainty; repeated operations refuse, and DMA ownership is retained until verified quiescence and BME-off. Host checks passed 48 tests, including malformed requests, revoked or unsupported writes, completion/control-loss faults and the read-only compile-fail check. Four stopped-CPU QEMU controller tests passed, including synthetic WRITE/FLUSH/readback, full-disk preservation and quiesce/reattach. Clippy, bare x86_64 build, formatting and progress checks passed. Independent AI source review found no blocker; this is not human review. These are host and controller-emulation results, not native-kernel, product, IOMMU or physical acceptance. Slow FLUSH may exceed the unchanged poll bound and remains uncertain. No platform permission, kernel integration or physical release is implied. Local evidence remains under build/e286; hosted checks remain required."
+}

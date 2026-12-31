@@ -27,10 +27,10 @@ A hold added after that final read, until GitHub merges the group, is not seen
 plan: the plan, the group's own checks and gate runs and the whole chain ahead
 (each position adding up to one poll) share it, less a 3-minute reserve kept for
 the decision after the wait (see merge_group_hold).
-A group whose commit has left the queue (ejected or rebuilt) can never merge;
-once its own checks have completed, every poll reads the queue first, also
-while gate runs are open, and two consecutive well-formed reads, one poll
-apart, that both lack it end the wait with a failure. Under an enforcing plan
+A group whose commit has left the queue (ejected or rebuilt) can never merge.
+Two consecutive well-formed reads, one poll apart, that lack it end the
+wait with a failure. While a core check is pending, each such read must
+also show a retired ref and a built replacement for the same pull request. Under an enforcing plan
 a gate of the queue commit that has already failed ends the wait too: a newest
 gate run that completed without success, or a completed check run with a
 blocking conclusion (any conclusion but success for an expected gate), makes
@@ -127,6 +127,8 @@ RELEASE_PREFIX = "acceptance-released: "
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 SHA = re.compile(r"[0-9a-f]{40}")
 MAX_PAGES = 50
+MAX_UNLISTED_RUNS = 32
+MAX_DISCOVERY_READS = 64
 # Check runs of one commit (#494). Only Actions runs count (app_id filter): a queue commit gets
 # the jobs of every merge_group workflow, 77 on a comparable main push (25 Nov 2026) and at
 # most 158 with every matrix expanded. A commit that becomes main's head adds its push runs
@@ -146,6 +148,10 @@ POLL_SECONDS = 60
 # Near the end of a merge_group wait: with at most TAIL_RUNS gate workflows open, a poll (about
 # three REST requests) every 15 s shortens each merge and stays far below 1,000 requests/hour.
 TAIL_RUNS, TAIL_POLL_SECONDS = 2, 15
+# A predecessor may finish just after this group. Spend at most one minute
+# polling its final hold more often (three extra polls at current intervals).
+# This budget is shared by all predecessors and never replenished on retries.
+AHEAD_FAST_POLLS = POLL_SECONDS // TAIL_POLL_SECONDS
 GATE_OPEN = "gate run still open or not started: "
 # Seconds before the 2nd and 3rd attempt of one API request (#936: one dropped
 # connection after a 24-minute wait cost a queue slot). Worst case per request:
@@ -158,8 +164,12 @@ DECISION_RESERVE_SECONDS = 3 * POLL_SECONDS
 # shortcut: the pr-<N>-<sha> suffix is observed GitHub practice, not documented;
 # an unexpected ref fails closed and stalls the queue instead of merging.
 QUEUE_REF = re.compile(r"refs/heads/gh-readonly-queue/main/pr-([1-9][0-9]*)-[0-9a-f]{40}")
-QUEUE_QUERY = """query($owner: String!, $name: String!) {
+QUEUE_QUERY = """query($owner: String!, $name: String!, $number: Int!, $review: Boolean!) {
   repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) @include(if: $review) {
+      number headRefOid
+      reviewThreads(last: 100) { nodes { isResolved } }
+    }
     mergeQueue(branch: "main") {
       entries(first: 100) {
         pageInfo { hasNextPage }
@@ -168,7 +178,6 @@ QUEUE_QUERY = """query($owner: String!, $name: String!) {
           headCommit { oid }
           pullRequest {
             number state baseRefName headRefOid
-            reviewThreads(last: 100) { nodes { isResolved } }
           }
         }
       }
@@ -194,7 +203,7 @@ FILTER_FILE_LIMIT = 300
 NEVER_STARTS = "so GitHub may never start it"
 PLAN_ID = re.compile(r"sha256:[0-9a-f]{64}")
 EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
-# The Rust scan of a queue commit (job `Analyze (rust)`): the name under which codeql.yml asks merge_group_skip.
+# The Rust scan of a queue commit (job `CodeQL Advanced (rust)`): the name under which codeql.yml asks merge_group_skip.
 RUST_SCAN = ".github/workflows/codeql.yml#rust"
 # The scan may be left out only when every changed path is one of these: text and evidence of a named type,
 # host tests and the runners that start a finished image. Everything else runs it, wherever it is stored.
@@ -305,21 +314,30 @@ def commit_oid(node):
     return (node.get("headCommit") or {}).get("oid")
 
 
-def queue_nodes(token, repo):
+def queue_nodes(token, repo, number, *, review=False):
     """Read every entry of the main merge queue live; raise on any doubt."""
     owner, name = repo.split("/")
-    answer = call(token, API + "/graphql",
-                  {"query": QUEUE_QUERY, "variables": {"owner": owner, "name": name}})
+    variables = {"owner": owner, "name": name, "number": number, "review": review}
+    answer = call(token, API + "/graphql", {"query": QUEUE_QUERY, "variables": variables})
     if answer.get("errors"):
         raise ValueError(f"GraphQL errors: {answer['errors']}")
-    entries = answer["data"]["repository"]["mergeQueue"]["entries"]
+    repository = answer["data"]["repository"]
+    entries = repository["mergeQueue"]["entries"]
     if entries["pageInfo"]["hasNextPage"]:
         raise ValueError("merge queue has more entries than one page")
-    return entries["nodes"]
+    return entries["nodes"], repository["pullRequest"] if review else None
 
 
 class LeftQueue(ValueError):
     """This group's commit is no longer in the merge queue, so the group can never merge."""
+
+    def __init__(self, message, *, replacement=""):
+        super().__init__(message)
+        self.replacement = replacement  # Empty for absence from the full queue listing.
+
+
+class OpenConversations(ValueError):
+    """A review conversation opened on this group's own pull request while its checks ran."""
 
 
 class GateFailed(Exception):
@@ -349,6 +367,13 @@ def left_queue(nodes, head_sha, number):
                for node, pull in zip(nodes, pulls) if pull["number"] == number)
 
 
+def validate_positions(entries):
+    positions = [m["position"] for m in entries]
+    if (any(type(pos) is not int or pos < 1 for pos in positions)
+            or len(set(positions)) != len(positions)):
+        raise ValueError("ambiguous queue positions")
+
+
 def own_position(nodes, head_sha, number):
     """Position of the single entry whose commit is head_sha (other entries may be unbuilt)."""
     if left_queue(nodes, head_sha, number):
@@ -357,13 +382,11 @@ def own_position(nodes, head_sha, number):
     own = [node for node in nodes if commit_oid(node) == head_sha]
     if len(own) != 1:
         raise ValueError(f"no single queue entry has commit {head_sha}")
-    position = own[0]["position"]
-    if not isinstance(position, int):
-        raise TypeError("queue position is not an integer")
-    return own[0], position
+    validate_positions(nodes)
+    return own[0], own[0]["position"]
 
 
-def group_members(token, repo, head_ref, head_sha):
+def group_members(token, repo, head_ref, head_sha, *, review=False):
     """Return the open queue entries whose changes the group commit contains.
 
     An entry ahead whose pull request has already MERGED into main is skipped:
@@ -374,10 +397,13 @@ def group_members(token, repo, head_ref, head_sha):
     match = QUEUE_REF.fullmatch(head_ref)
     if not match or not SHA.fullmatch(head_sha):
         raise ValueError(f"unexpected merge group ref {head_ref!r} or SHA {head_sha!r}")
-    nodes = queue_nodes(token, repo)
-    own, position = own_position(nodes, head_sha, int(match.group(1)))
-    if (own.get("pullRequest") or {}).get("number") != int(match.group(1)):
+    number = int(match.group(1))
+    nodes, reviewed = queue_nodes(token, repo, number, review=review)
+    own, position = own_position(nodes, head_sha, number)
+    if (own.get("pullRequest") or {}).get("number") != number:
         raise ValueError(f"no single queue entry matches {head_ref} at {head_sha}")
+    if review and (reviewed["number"] != number or reviewed["headRefOid"] != own["pullRequest"]["headRefOid"]):
+        raise ValueError("review does not match the queue entry")
     members = []
     for node in nodes:
         if node["position"] > position:
@@ -394,7 +420,7 @@ def group_members(token, repo, head_ref, head_sha):
         if not SHA.fullmatch(commit_oid(node) or ""):
             raise ValueError(f"queue entry for #{pull['number']} has no commit")
         members.append(node)
-    return members
+    return members, reviewed
 
 
 def tree(token, repo, sha):
@@ -450,12 +476,65 @@ def end_on_failed_gate(token, repo, sha, plan, queue_branch, checks, newest, jud
         raise GateFailed(report)
 
 
+REPLACEMENT_QUERY = """query($owner: String!, $name: String!, $number: Int!, $ref: String!) {
+  repository(owner: $owner, name: $name) {
+    ref(qualifiedName: $ref) { id }
+    pullRequest(number: $number) {
+      number state baseRefName
+      reviewThreads(last: 100) { nodes { isResolved } }
+      mergeQueueEntry { headCommit { oid } }
+    }
+  }
+}"""
+
+
+def check_replacement(token, repo, sha, number, queue_branch):
+    """During core checks, end a group that cannot merge: it was replaced, or its own pull request
+    has an open review conversation. The decision after the wait applies the same conversation rule,
+    so ending here only frees the runners and the groups behind sooner. It never authorizes a merge.
+    """
+    owner, name = repo.split("/")
+    variables = {"owner": owner, "name": name, "number": number, "ref": "refs/heads/" + queue_branch}
+    answer = call(token, API + "/graphql", {"query": REPLACEMENT_QUERY, "variables": variables})
+    if answer.get("errors"):
+        return
+    repository = answer["data"]["repository"]
+    pull = repository["pullRequest"]
+    if (repository["ref"] is None and pull and pull["number"] == number
+            and pull["state"] == "OPEN" and pull["baseRefName"] == "main"):
+        replacement = commit_oid(pull["mergeQueueEntry"] or {})
+        if SHA.fullmatch(replacement or "") and replacement != sha:
+            raise LeftQueue(f"merge group commit {sha} is no longer in the merge queue (rebuilt)",
+                            replacement=replacement)
+    # Only while this commit is the queue entry: a replaced group says nothing about its successor.
+    if pull and commit_oid(pull["mergeQueueEntry"] or {}) == sha:
+        check_conversations(pull, number)
+
+
+def check_conversations(pull, number):
+    """Raise while the group's own pull request has an open review conversation.
+
+    Anything unreadable is left to the decision after the wait, which fails closed on it.
+    """
+    try:
+        waiting = pull["number"] == number and sum(
+            thread["isResolved"] is False for thread in pull["reviewThreads"]["nodes"])
+    except (KeyError, TypeError):
+        return
+    if waiting:
+        raise OpenConversations(f"#{number}: {waiting} review conversation(s) not resolved. Answer and "
+                                "resolve them, then queue this pull request again.")
+
+
 def still_running(token, repo, sha, number, plan, queue_branch, judged):
     """What this group still waits for: its own checks and gate runs, then the entries ahead.
 
+    While core checks are pending a compact query detects retired refs whose
+    pull request already has a replacement. It cannot authorize a merge.
     Once host-quality and qemu-smoke have completed, every poll reads the queue
     first, so a group that has left it raises LeftQueue also while its gate runs
-    are open. Under an enforcing plan every gated workflow run of this group's own
+    are open. Both queries also show an open review conversation of this
+    group's own pull request (OpenConversations). Under an enforcing plan every gated workflow run of this group's own
     commit must then be closed and every expected gate must have a run (the
     merge_group binding of run_matches) before the walk, and a gate that has
     already failed raises GateFailed (end_on_failed_gate); under `shadow` the gates
@@ -476,14 +555,23 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
     done = completed_runs(token, repo, sha)
     pending = [f"{name} on {sha}" for name in WAIT_CHECKS if name not in done]
     if pending:
+        # Only a full report can reject early. Never advance on its success.
+        if plan.get("policy_mode") != "shadow":
+            blocking = {name: check for name, check in done.items()
+                        if check.get("conclusion") in BLOCKING_CONCLUSIONS}
+            if blocking:
+                end_on_failed_gate(token, repo, sha, plan, queue_branch, blocking, {}, judged)
+        check_replacement(token, repo, sha, number, queue_branch)
         return pending
-    nodes = queue_nodes(token, repo)
+    nodes, reviewed = queue_nodes(token, repo, number, review=True)
     _, position = own_position(nodes, sha, number)
-    if plan.get("policy_mode") != "shadow":
+    enforce = plan.get("policy_mode") != "shadow"
+    if enforce:
         newest = newest_gate_runs(token, repo, None, sha, plan, queue_branch)
         end_on_failed_gate(token, repo, sha, plan, queue_branch, done, newest, judged)
-        if waiting := open_gates(newest, plan):
-            return [f"{GATE_OPEN}{workflow} on {sha}" for workflow in sorted(waiting)]
+    check_conversations(reviewed, number)  # After the gates: a failed one is reported first.
+    if enforce and (waiting := open_gates(newest, plan)):
+        return [f"{GATE_OPEN}{workflow} on {sha}" for workflow in sorted(waiting)]
     ahead = [node for node in nodes if node["position"] < position]
     for node in sorted(ahead, key=lambda node: node["position"], reverse=True):
         oid = commit_oid(node)
@@ -492,6 +580,10 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
         done = completed_runs(token, repo, oid)
         pending = [f"{name} on {oid}" for name in AHEAD_CHECKS if name not in done]
         if pending:
+            # Only a lone "merge-hold on ..." at the front spends the short
+            # poll budget. A later predecessor can itself be waiting in line.
+            if node["position"] > 1:
+                return [f"position {node['position']}: {check}" for check in pending]
             return pending
         if done["merge-hold"].get("conclusion") == "success":
             return []
@@ -510,31 +602,42 @@ def wait_for_checks(token, repo, sha, number, plan, queue_branch, budget=WAIT_SE
     that leaves the queue (merged or removed) no longer counts. Two consecutive
     polls whose well-formed reads both show that this group itself has left the
     queue fail at once; any other poll in between resets that count, because a
-    single read may lag behind the queue. The deadline is checked after each poll,
+    single read may lag behind the queue. So do two consecutive polls that see an
+    open review conversation on this group's own pull request. The deadline is checked after each poll,
     so a budget of 0 or less still makes one poll: anything still open then fails
     closed without a sleep.
     """
     deadline = time.monotonic() + budget
-    absent, judged = 0, set()
+    previous_absence, previous_open, judged = None, False, set()
+    ahead_left = AHEAD_FAST_POLLS
     while True:
         try:
             pending = still_running(token, repo, sha, number, plan, queue_branch, judged)
-            absent = 0
+            previous_absence, previous_open = None, False
         except GateFailed as failed:
             return failed.report
-        except LeftQueue:
-            absent += 1
-            if absent >= 2:
+        except LeftQueue as left:
+            # A core job can restart. Never combine unlike observations.
+            if previous_absence == left.replacement:
                 raise
+            previous_absence, previous_open = left.replacement, False
             pending = ["merge group commit not listed in the queue once; reading again"]
+        except OpenConversations as talk:
+            if previous_open:
+                raise
+            previous_absence, previous_open = None, True
+            pending = [f"{talk} Reading again."]
         except (KeyError, IndexError, ValueError, TypeError, AttributeError, OSError) as exc:
-            absent = 0
+            previous_absence, previous_open = None, False
             pending = [f"queue or check-run read failed: {exc}"]
         if not pending:
             return None
         if time.monotonic() >= deadline:
             raise ValueError(f"required checks did not complete in time: {pending}")
         tail = len(pending) <= TAIL_RUNS and pending[0].startswith(GATE_OPEN)
+        if ahead_left and len(pending) == 1 and pending[0].startswith("merge-hold on "):
+            ahead_left -= 1
+            tail = True
         time.sleep(TAIL_POLL_SECONDS if tail else POLL_SECONDS)
 
 
@@ -798,7 +901,7 @@ def discover_unlisted_runs(token, repo, head_sha, listed):
         if suites.setdefault(run_id, suite) != suite:
             raise ValueError("inconsistent Actions check suites for one run")
     indexed = {run["id"]: run for run in listed}
-    if len(suites.keys() - indexed.keys()) > 32:
+    if len(suites.keys() - indexed.keys()) > MAX_UNLISTED_RUNS:
         raise ValueError("too many unlisted Actions runs to verify")
     for run_id, suite in sorted(suites.items()):
         run = indexed.get(run_id)
@@ -904,7 +1007,8 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
     listed = fetch_listing(token, url, "workflow_runs", discovery=queue_branch is None)
     if queue_branch is None:
         # Even a complete set of workflow paths can omit a newer failed run (#1080).
-        listed.extend(discover_unlisted_runs(token, repo, head_sha, listed))
+        additional = list(discover_unlisted_runs(token, repo, head_sha, listed))
+        listed.extend(additional)
     candidates = {}
     passed, pending = [], []
     for run in listed:
@@ -919,8 +1023,11 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
         if run_matches(run, repo, pull, head_sha, queue_branch):
             candidates.setdefault(path, []).append(run)
     newest = {}
-    if queue_branch is None and sum(len(runs) for runs in candidates.values() if len(runs) > 1) > 32:
-        raise ValueError("too many competing Actions runs to order")
+    if queue_branch is None:
+        # A double dispatch can need almost all direct reads for ordering alone.
+        refreshes = sum(len(runs) for runs in candidates.values() if len(runs) > 1)
+        if len(additional) + refreshes > MAX_DISCOVERY_READS:
+            raise ValueError("too many competing Actions runs to order")
     for path, runs in candidates.items():
         if queue_branch is None and len(runs) > 1:
             runs = [refresh_competitor(token, repo, pull, head_sha, run) for run in runs]
@@ -1229,16 +1336,12 @@ def predecessor_landed(token, repo, head_ref, head_sha, members, node):
             and merged["base"]["ref"] == "main" and merged["base"]["repo"]["full_name"] == repo
             and merged["head"]["sha"] == pull["headRefOid"] and merged["merge_commit_sha"] == commit_oid(node)):
         return False
-    current = group_members(token, repo, head_ref, head_sha)
+    current, _ = group_members(token, repo, head_ref, head_sha)
 
     def identities(entries):
         # Positions can shift after a merge. Their order, not the API list order, decides.
-        positions = [m["position"] for m in entries]
-        if (any(type(pos) is not int or pos < 1 for pos in positions)
-                or len(set(positions)) != len(positions)):
-            raise ValueError("ambiguous queue positions during landing")
-        # A review remark made between the two reads does not change which entry it is.
-        return [({key: value for key, value in m["pullRequest"].items() if key != "reviewThreads"}, commit_oid(m))
+        validate_positions(entries)
+        return [(m["pullRequest"], commit_oid(m))
                 for m in sorted(entries, key=lambda m: m["position"])]
 
     return identities(current) == identities(members)[1:]
@@ -1444,7 +1547,7 @@ def merge_group_hold(token, repo):
     plan = merge_group_plan(base_sha, head_sha)
     budget = base_wait_seconds(trusted)
     branch = head_ref.removeprefix("refs/heads/")
-    # Decide last: the gates, labels and comments are read only after this group's
+    # Decide last: a pass reads the gates, labels, comments and conversations only after this group's
     # checks and gate runs and every entry ahead (which merge first) have finished.
     while True:
         early = wait_for_checks(token, repo, head_sha, int(match.group(1)), plan, branch,
@@ -1461,9 +1564,9 @@ def merge_group_hold(token, repo):
     _, report, tail = gate_lines(plan, passed_gates, pending, failed)
     enforce, clean = plan.get("policy_mode") != "shadow", not failed and not pending
     ok = clean or not enforce
-    members = group_members(token, repo, head_ref, head_sha)
+    members, reviewed = group_members(token, repo, head_ref, head_sha, review=True)
     # The rule's answer for this base; the scan job may have used a newer base and prints its own reason.
-    lines = [f"Rule at base {trusted[:9]}, the job Analyze (rust) shows what it did: "
+    lines = [f"Rule at base {trusted[:9]}, the job CodeQL Advanced (rust) shows what it did: "
              f"{rust_scan(plan, trusted, head_sha)[1]}"]
     for node in members:
         pull, entry_commit = node["pullRequest"], node["headCommit"]["oid"]
@@ -1472,10 +1575,14 @@ def merge_group_hold(token, repo):
         # GitHub's own rule on conversations is applied when a pull request enters the queue, not later.
         # Only this group's own pull request: one ahead was judged by its own merge-hold and lands anyway.
         # shortcut: the newest 100 conversations; read more pages when a pull request ever has more.
-        waiting = sum(not thread["isResolved"] for thread in pull["reviewThreads"]["nodes"])
-        if passed and waiting and entry_commit == head_sha:
-            passed, message = False, (f"{waiting} review conversation(s) not resolved. Answer and resolve them, "
-                                      "then queue this pull request again.")
+        if entry_commit == head_sha:
+            threads = reviewed["reviewThreads"]["nodes"]
+            if not isinstance(threads, list):
+                raise ValueError("invalid review thread listing")
+            waiting = sum(thread["isResolved"] is not True for thread in threads)
+            if passed and waiting:
+                passed, message = False, (f"{waiting} review conversation(s) not resolved. Answer and resolve them, "
+                                          "then queue this pull request again.")
         # A released hold covers only the tree it ran on, so this PR's own queue
         # entry (the commit main becomes when it merges) must land that tree. An
         # unheld member may land another tree only when the enforced queue-commit
@@ -1541,6 +1648,9 @@ def main():
             passed, lines = merge_group_hold(token, repo)
         else:
             raise ValueError(f"unsupported event {event!r}")
+    except OpenConversations as exc:
+        print(f"::error::{exc}")
+        return 1
     except (KeyError, IndexError, ValueError, TypeError, AttributeError, OSError,
             subprocess.SubprocessError, json.JSONDecodeError) as exc:
         print(f"::error::merge-hold could not decide ({exc}); failing closed.")

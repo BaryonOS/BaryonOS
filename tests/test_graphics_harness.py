@@ -6,7 +6,7 @@ import os
 import sys
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 from run_graphics import Qmp, QmpPipe, ppm, changed_bounds, frame_checks, valid_sequence, run_graphics
 from common import with_acpi_markers
@@ -151,6 +151,38 @@ class QmpEvidenceBoundary(unittest.TestCase):
         finally:
             control.close()
             os.close(command_read)
+
+    def test_pipe_can_be_idle_for_five_seconds_without_losing_the_run_budget(self):
+        control = QmpPipe.__new__(QmpPipe)
+        control.reader, control.writer = Mock(), Mock()
+        control.pending = bytearray()
+        control.deadline = 13
+        now = 0
+
+        def wait(readers, writers, errors, timeout):
+            nonlocal now
+            delay = min(timeout, 6 - now % 6)
+            now += delay
+            return ([], [], []) if now % 6 else (readers, writers, [])
+
+        with patch("run_graphics.time.monotonic", lambda: now), patch("run_graphics.select.select", wait), \
+                patch("run_graphics.os.fpathconf", return_value=4096), \
+                patch("run_graphics.os.read", return_value=b'{"id":1}\n') as read, \
+                patch("run_graphics.os.write", return_value=1) as write:
+            control.send(b"x")
+            self.assertEqual(control.read(), {"id": 1})
+            with self.assertRaises(TimeoutError):
+                control.send(b"y")
+            with self.assertRaises(TimeoutError):
+                control.read()
+            self.assertEqual(now, control.deadline)
+            # Readiness at the exact deadline must not issue another write.
+            now = 13
+            control.deadline = 18
+            with self.assertRaises(TimeoutError):
+                control.send(b"z")
+            write.assert_called_once_with(control.writer.fileno(), b"x")
+            read.assert_called_once()
 
     def test_pipe_rejects_bad_partial_oversize_and_expired_buffered_data(self):
         for raw, exception in ((b'[]\n', ValueError), (b'{', RuntimeError),

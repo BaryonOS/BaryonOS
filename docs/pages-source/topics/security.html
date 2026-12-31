@@ -1,3 +1,8 @@
+<section class="visitor-example">
+<h2 id="example-1">The request must be denied</h2>
+<p>The design calls for an access check when the app reads the document. Also test that the app is denied access when it tries again after permission is revoked. This tells you nothing about data it has already read.</p>
+</section>
+
 <h2>What is a capability?</h2>
 <p>A capability is bounded authority over a resource and operation. The design uses kernel-validated handles rather than trusting an arbitrary name or pointer. IPC carries bounded requests between isolated processes; the receiving service must still validate inputs and delegated rights.</p>
 

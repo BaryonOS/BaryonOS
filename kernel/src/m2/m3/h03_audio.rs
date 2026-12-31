@@ -298,6 +298,12 @@ mod ipc {
         transfer_row: usize,
         exit_row: usize,
         broker_exited: bool,
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        exit_wait_rows: [usize; 2],
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        broker_wait_row: usize,
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        done_checked: bool,
         #[cfg(feature = "test-h03-audio-pcm")]
         drained: bool,
         #[cfg(feature = "test-h03-audio-pcm")]
@@ -323,6 +329,12 @@ mod ipc {
         transfer_row: 0,
         exit_row: 0,
         broker_exited: false,
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        exit_wait_rows: [usize::MAX; 2],
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        broker_wait_row: usize::MAX,
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        done_checked: false,
         #[cfg(feature = "test-h03-audio-pcm")]
         drained: false,
         #[cfg(feature = "test-h03-audio-pcm")]
@@ -542,7 +554,8 @@ mod ipc {
                 // The broker exits only after this, so nothing is revoked yet.
                 s.send(state, ingress[0], DONE, 0);
             }
-            s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
+            let exit_wait = s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
+            plan().exit_wait_rows[i] = exit_wait;
             #[cfg(feature = "test-h03-audio-pcm")]
             if i == 0 {
                 plan().drain_rows[client] = s.count - 1;
@@ -607,9 +620,26 @@ mod ipc {
         {
             plan().drain_rows[BROKER] = s.count;
         }
-        s.receive(state, b.ingress_recv[1][0], clients[1], TAG_DONE);
+        s.call(
+            state,
+            0x21,
+            b.ingress_recv[1][0],
+            OUT,
+            320,
+            0,
+            4,
+            RETRY_AGAIN,
+        );
+        s.check(state, OUT, clients[1]);
+        // Keep the 32-row limit: only the final tag assertion moves from CPL3
+        // to the trusted TEST verdict, which checks the whole received DONE.
+        // The receive result/length and sender assertions remain in CPL3.
+        let broker_wait = s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
+        plan().broker_wait_row = broker_wait;
         plan().exit_row = s.call(state, 2, 0, 0, 0, 0, 0, 0);
         s.finish(state);
+        check_exit_wait_guard(plan().exit_wait_rows);
+        check_done_guard();
         // Row 2's 14, two token roots, two token SENDs and the broker token
         // (row 5: plus the broker's AUDIO handle).
         // Two more endpoints: the client token roots.
@@ -618,6 +648,61 @@ mod ipc {
             8,
             14 + 2 + 2 + 1 + usize::from(cfg!(feature = "test-h03-audio-right")),
         );
+    }
+    #[cfg(not(feature = "test-h03-audio-full"))]
+    fn both_at_exit_wait(wanted: [usize; 2], observed: [u64; 2]) -> bool {
+        wanted
+            .into_iter()
+            .zip(observed)
+            .all(|(row, position)| row < MAX_ROWS && position == row as u64)
+    }
+    #[cfg(not(feature = "test-h03-audio-full"))]
+    fn check_exit_wait_guard(wanted: [usize; 2]) {
+        let ready = wanted.map(|row| row as u64);
+        if !both_at_exit_wait(wanted, ready)
+            || both_at_exit_wait(wanted, [0, 0])
+            || both_at_exit_wait(wanted, [ready[0], 0])
+            || both_at_exit_wait(wanted, [0, ready[1]])
+            || both_at_exit_wait(wanted, [ready[0] + 1, ready[1]])
+            || both_at_exit_wait(wanted, [ready[0], ready[1] + 1])
+            || both_at_exit_wait([MAX_ROWS; 2], [MAX_ROWS as u64; 2])
+        {
+            fail(b"EXIT_WAIT_GUARD");
+        }
+    }
+    #[cfg(not(feature = "test-h03-audio-full"))]
+    fn done_message(sender: u64) -> [u8; capability_core::MESSAGE_SIZE] {
+        let mut message = Message::new();
+        message.sender_pid = sender;
+        message.tag = TAG_DONE;
+        message.len = 4;
+        message.data[..4].copy_from_slice(b"DONE");
+        message.encode()
+    }
+    #[cfg(not(feature = "test-h03-audio-full"))]
+    fn done_matches(sender: u64, mut read: impl FnMut(usize) -> u64) -> bool {
+        done_message(sender)
+            .chunks_exact(8)
+            .enumerate()
+            .all(|(i, bytes)| read(i) == u64::from_le_bytes(bytes.try_into().unwrap()))
+    }
+    #[cfg(not(feature = "test-h03-audio-full"))]
+    fn check_done_guard() {
+        let valid = done_message(7);
+        let read = |bytes: &[u8], i: usize| {
+            u64::from_le_bytes(bytes[i * 8..i * 8 + 8].try_into().unwrap())
+        };
+        if !done_matches(7, |i| read(&valid, i)) {
+            fail(b"DONE_GUARD");
+        }
+        // Sender, tag, length, cap count, reserved/cap fields and payload/tail.
+        for offset in [0, 8, 16, 20, 24, 32, 40, 64, 319] {
+            let mut changed = valid;
+            changed[offset] ^= 1;
+            if done_matches(7, |i| read(&changed, i)) {
+                fail(b"DONE_GUARD");
+            }
+        }
     }
 
     /// Engine census and frame baseline after scripting, then the manifest marker.
@@ -678,6 +763,10 @@ mod ipc {
             print_number(b"H03:IPC:DIAG_RAX:", word(state, slot, DATA + 80));
             fail(b"UNEXPECTED_EXIT");
         }
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        if !p.done_checked {
+            fail(b"DONE_UNCHECKED");
+        }
         if word(state, slot, DATA + 40) != p.exit_row as u64 || word(state, slot, DATA + 48) != 0 {
             fail(b"BROKER_ROWS");
         }
@@ -712,6 +801,23 @@ mod ipc {
         }
         let p = plan();
         if !p.broker_exited {
+            #[cfg(not(feature = "test-h03-audio-full"))]
+            if !p.done_checked
+                && p.broker_wait_row < MAX_ROWS
+                && word(state, BROKER, DATA + 40) == p.broker_wait_row as u64
+                && both_at_exit_wait(
+                    p.exit_wait_rows,
+                    CLIENTS.map(|client| word(state, client, DATA + 40)),
+                )
+            {
+                if !done_matches(state.processes[CLIENTS[1]].pid, |i| {
+                    word(state, BROKER, OUT + i as u64 * 8)
+                }) {
+                    fail(b"DONE_MESSAGE");
+                }
+                p.done_checked = true;
+                put(state, BROKER, DATA + 96, 1);
+            }
             #[cfg(feature = "test-h03-audio-pcm")]
             if snd::take_drain() {
                 p.drained = true;
@@ -719,6 +825,10 @@ mod ipc {
             }
             // The m3 event/select loop alone schedules; idle observers must not recurse.
             return None;
+        }
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        if !p.done_checked {
+            fail(b"DONE_UNCHECKED");
         }
         if exit_reclaim(state.processes[BROKER].status) != Status::Dead {
             fail(b"LIFECYCLE");

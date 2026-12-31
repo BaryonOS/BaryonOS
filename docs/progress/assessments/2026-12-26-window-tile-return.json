@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "74c5c8d666b3f8d3ede808b8a3e46f8c828def9f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-004-native",
+  "task": "Return to a tiled window after filling the desktop with Super+F11 (004, FR-U01)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In the native workspace probe at 100 percent, Files and Calculator retained focus and returned to their exact tiled images. The shell header remained visible. A live recording indicator and human accessibility review remain unverified."
+}

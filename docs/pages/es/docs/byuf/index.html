@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Qué aplicaciones está previsto que incluya la primera versión y cómo funciona el formato de archivo propio del proyecto.">
+  <meta name="description" content="Un formato de archivo diseñado para que texto, tablas, gráficos y notas se puedan seguir editando juntos.">
   <link rel="canonical" href="https://baryonos.org/es/docs/byuf/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/byuf/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/byuf/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="es_ES">
-  <meta property="og:title" content="Aplicaciones y .byuf · Documentación de Baryon OS">
-  <meta property="og:description" content="Qué aplicaciones está previsto que incluya la primera versión y cómo funciona el formato de archivo propio del proyecto.">
+  <meta property="og:title" content="Archivos y .byuf · Baryon OS">
+  <meta property="og:description" content="Un formato de archivo diseñado para que texto, tablas, gráficos y notas se puedan seguir editando juntos.">
   <meta property="og:url" content="https://baryonos.org/es/docs/byuf/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,147 +25,186 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Aplicaciones y .byuf · Documentación de Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Archivos y .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentación","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Aplicaciones y .byuf","item":"https://baryonos.org/es/docs/byuf/"}],"inLanguage":"es"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=29">
+  <link rel="stylesheet" href="/assets/project.css?v=5237c7af">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Archivos y .byuf","item":"https://baryonos.org/es/docs/byuf/"}],"inLanguage":"es"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Saltar al contenido</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/es/" aria-label="Página de inicio de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navegación principal">
-        <ul class="nav-list">
-          <li><a href="/es/">Visión general</a></li>
-          <li><a href="/es/docs/" aria-current="true">Documentación</a></li>
-          <li><a href="/es/status/">Estado</a></li>
-          <li><a href="/es/contribute/">Contribuir</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Buscar en el sitio de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Buscar">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Idioma: </span>Español</summary>
-              <ul>
-                <li><a href="/docs/byuf/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/byuf/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/byuf/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/byuf/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/byuf/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/es/docs/">Documentación</a><span aria-hidden="true">/</span>Aplicaciones y .byuf</p>
-        <h1 id="guide-title">Aplicaciones y .byuf</h1>
-        <p class="lead">Qué aplicaciones está previsto que incluya la primera versión y cómo funciona el formato de archivo propio del proyecto.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>¿Qué aplicaciones están previstas?</h2>
-        <p>Está previsto que la primera versión incluya el conjunto de aplicaciones propias del proyecto, mediante una distribución firmada que gestiona el proyecto. La instalación general de aplicaciones de otros desarrolladores es un paso posterior.</p>
-        <p>Los requisitos para publicar la versión incluyen un editor de texto, un visor de imágenes, un lector de PDF, un navegador, reproductores de audio y vídeo, una calculadora, una herramienta de capturas de pantalla, una herramienta de tablas y una herramienta de presentaciones. El alcance de la versión también exige correo, calendario y contactos, y una aplicación creativa con una línea de tiempo de vídeo y audio.</p>
-        <p><strong class="status-mark" data-status="planned">Estado: previsto como conjunto completo.</strong> La edición de un documento y el uso de una calculadora se han demostrado en una máquina virtual. Los requisitos para publicar la versión relativos al conjunto completo siguen pendientes.</p>
-        <p>La calculadora vuelve a calcular ahora un resultado redondeado con fracciones exactas cuando los números son lo bastante pequeños, de modo que 1 ÷ 3 × 3 da 1. Cuando una respuesta tiene más de nueve decimales, también muestra la fracción exacta si cabe. Todavía no proporciona texto a un lector de pantalla.</p>
+<body data-page="docs-byuf">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="sky" aria-hidden="true"></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/es/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navegación principal">
+<a href="/es/docs/functions/">Aplicaciones</a>
+<a href="/es/status/">Qué funciona</a>
+<a href="/es/docs/future/">Futuro</a>
+<a href="/es/docs/architecture/">Tecnología</a>
+<a href="/es/docs/project/">Proyecto</a>
+<a href="/es/search/">Búsqueda</a>
+</nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button>
+<button type="button" popovertarget="langs" aria-label="ES · Idioma: Español"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>ES</button>
+</div>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-byuf">
+<header class="byuf-intro wrap">
+<h1 id="h1">El formato de archivo .byuf</h1>
+<p class="lead">Un archivo .byuf mantiene juntas las partes de un documento, las cifra y comprueba cada parte que abres. El formato está en desarrollo.</p>
+</header>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">Cómo se detectan los daños</h2>
+<p>Cada parte se compara con la información registrada al guardar. Así se ve qué parte está dañada. Para repararla hace falta una copia legible o suficientes datos de recuperación.</p>
+<p>En una prueba de recuperación, se comparó el contenido recuperado con el original byte a byte.</p>
+<div class="row"><a href="/es/docs/recovery/">Recuperación tras un fallo <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a href="/es/docs/testing/">Resultados de una prueba <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+</div></div></section>
+<section id="project" class="chap" aria-labelledby="project-title">
+<div class="wrap">
+<header class="say mid">
+<h2 id="project-title">Un informe, un proyecto</h2>
+</header>
+<div class="project-panel">
+<p>En otra imagen de Baryon OS destinada a pruebas, la aplicación Archivos puede guardar texto protegido y restaurar una versión anterior con permiso. El editor combinado que aparece a continuación es una demostración en esta web. Integrarlas en el escritorio de uso diario sigue siendo un objetivo.</p>
+<details class="fold project-measures">
+<summary>Tras un guardado interrumpido<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p><time datetime="2026-12-27">2026-12-27</time> · La prueba utilizó un proyecto sintético de unos 60 MB en un prototipo en el sistema anfitrión, fuera de Baryon OS. Los resultados incluyen 15 mediciones tras el calentamiento. Las aplicaciones todavía no usan esta recuperación más rápida.</p>
+<p>El archivo ya estaba abierto, el registro de confianza del último guardado estaba intacto y no se había vaciado la caché. La segunda prueba también elimina los datos escritos parcialmente. Los dos tiempos son independientes y no se acumulan.</p>
+<p><strong>Mediana y tiempo más largo en milisegundos. En 15 ejecuciones, el tiempo más largo es también el percentil 95 según el método del rango más próximo.</strong></p>
+<h3>Lectura estándar</h3>
+<dl>
+<dt>Abre el proyecto para leerlo. Aún hay que comprobar su contenido.</dt><dd>0,183 / 0,232</dd>
+<dt>Comprueba todo el contenido guardado antes de volver a guardar. Esta prueba no guarda nada.</dt><dd>46,237 / 51,576</dd>
+</dl>
+<h3>Lectura en bloques grandes</h3>
+<dl>
+<dt>Abre el proyecto para leerlo. Aún hay que comprobar su contenido.</dt><dd>0,176 / 0,197</dd>
+<dt>Comprueba todo el contenido guardado antes de volver a guardar. Esta prueba no guarda nada.</dt><dd>24,853 / 28,606</dd>
+</dl>
+<h3>Leer todas las partes</h3>
+<p>La comparación por separado lee todas las partes mediante operaciones de lectura estándar. Se descomprimió el archivo sin escribir archivos.</p>
+<dl>
+<dt>Archivo normal</dt><dd>2,863 / 3,316</dd>
+<dt>Carpeta</dt><dd>2,141 / 5,781</dd>
+<dt>Archivo comprimido</dt><dd>14,546 / 15,811</dd>
+<dt>.byuf</dt><dd>91,809 / 93,212</dd>
+</dl>
+<p>Esto no es una clasificación. Los archivos normales y las carpetas no comprueban el contenido como lo hace BYUF. Leer el archivo comprimido implica descomprimirlo. Un tiempo menor puede indicar que se ha hecho menos trabajo.</p>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/928a07a0af702d4a117de648b8aada2ee2b787eb/experiments/byuf/FASTER.md" rel="noreferrer">Método de medición y limitaciones</a>
+</div>
+</details>
 
-        <h2>¿Qué es el formato .byuf?</h2>
-        <p>Baryon Universal Format, con la extensión de archivo <code>.byuf</code>, es el formato de archivo propio del proyecto para documentos y proyectos. Un proyecto es un único archivo que contiene varias partes, como texto, una imagen y un índice de búsqueda. El contenido de las partes está cifrado. La cabecera que identifica el formato se puede leer sin una clave.</p>
-        <p>El lector trata un archivo únicamente como datos. No ejecuta macros, código incrustado ni ningún descodificador suministrado por el archivo, y autentica una parte antes de devolverla.</p>
-        <p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> Todavía no forma parte de una imagen de versión. Las afirmaciones que se hacen aquí se basan en pruebas en el anfitrión, que se ejecutan en un ordenador de desarrollo.</p>
-
-        <h2>¿Qué ocurre con los archivos existentes?</h2>
-        <p><strong class="status-mark" data-status="planned">Estado: previsto.</strong> Los requisitos para publicar la versión fijan estas reglas:</p>
-        <ul>
-          <li>Los documentos y proyectos nuevos usan <code>.byuf</code> de forma predeterminada desde la primera vez que se guardan.</li>
-          <li>Los archivos existentes conservan su propio formato. Abrir un archivo nunca lo convierte.</li>
-          <li>La conversión escribe una copia aparte y conserva el original.</li>
-          <li>La exportación a un formato corriente, como Markdown o PNG, es una acción aparte y explícita.</li>
-          <li>Si falla un guardado protegido, el borrador sigue disponible y nunca se guarda sin cifrar en su lugar.</li>
-        </ul>
-
-        <h2>¿Cuál es la dirección a más largo plazo?</h2>
-        <p>El diseño tiene como objetivo un único archivo de proyecto que también pueda combinar tablas, diapositivas, imágenes con capas, dibujos vectoriales, líneas de tiempo, audio, vídeo y partes 3D. Son objetivos, no funciones. Cada uno necesita un perfil documentado, una vía de migración y un beneficio medido antes de utilizarse.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-RELEASE-SCOPE-20261203.md">Decisión sobre el alcance de la versión <span aria-hidden="true">↗</span></a>
-          <a href="/es/docs/apps/">Aplicaciones y permisos <span aria-hidden="true">→</span></a>
-          <a href="/es/docs/capabilities/">Funciones previstas <span aria-hidden="true">→</span></a>
-          <a href="/es/docs/storage/">Almacenamiento, sincronización y NAS <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/es/docs/#topics"><span aria-hidden="true">←</span> Todos los temas de la documentación</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Temas de la documentación">
-        <p class="guide-topics-title">Temas de la documentación</p>
-        <ul>
-          <li class="guide-topic-heading">Experiencia y datos personales</li>
-          <li><a href="/es/docs/design/">Escritorio y archivos</a></li>
-          <li><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li>
-          <li><a href="/es/docs/apps/">Aplicaciones y permisos</a></li>
-          <li><a href="/es/docs/byuf/" aria-current="page">Aplicaciones y .byuf</a></li>
-          <li><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li>
-          <li><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li>
-          <li><a href="/es/docs/privacy/">Privacidad y control de los datos</a></li>
-          <li><a href="/es/docs/local-ai/">IA local</a></li>
-          <li class="guide-topic-heading">Explorar</li>
-          <li><a href="/es/docs/#topics">Todos los temas de la documentación</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Investigación independiente sobre sistemas operativos</p>
-      <div>
-        <a href="/es/docs/">Documentación</a>
-        <a href="/es/status/">Estado</a>
-        <a href="/es/contribute/">Contribuir</a>
-        <a href="/search/">Búsqueda</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a>
-      </div>
-      <div id="languages">
-        <h2>Idioma</h2>
-        <a href="/docs/byuf/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/byuf/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/byuf/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/byuf/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/byuf/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a>
-        <p>Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+</div>
+</div>
+</section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
+<h2 id="h-who">Lo que pueden ver los demás</h2>
+<p>El diseño separa los permisos de acceso a los términos de búsqueda, los datos del archivo y el contenido. Así, una búsqueda podría encontrar tu informe sin abrir el texto.</p>
+<p>Otra persona solo ve el tipo de archivo, su tamaño y cuándo cambió. Eso siempre queda visible.</p>
+<p>La prueba actual todavía no busca de esta manera.</p>
+<p>Lo que pides se comprueba antes de mostrarse. Si alguien lo ha manipulado, sigue cerrado.</p>
+<p>El texto que copias fuera del archivo ya no está bajo llave. Después de eliminar un archivo, quedan restos cifrados en el disco hasta que ese espacio se vuelve a usar.</p>
+<p>Un archivo .byuf nunca es un programa: ni macros ni código.</p>
+<p class="label plan">Nadie ajeno al proyecto ha comprobado todavía la seguridad</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-why">Por qué Baryon OS tiene su propio formato de archivo</h2>
+<p>Un solo archivo para cada cosa. Sus partes viajan con él, y sus cerraduras también. El sistema conserva al lado las versiones anteriores.</p>
+<p>Un formato puede reunir los distintos elementos. El programa determina qué puedes modificar. Si exportas el gráfico como imagen, quien lo recibe ve el resultado, pero no puede editar los datos a partir de esa imagen. Conserva el proyecto original para futuros cambios.</p>
+<p>Otros sistemas no conocen un formato de archivo nuevo, así que exportar a un formato corriente está incluido. Un archivo corriente es mejor para un texto que todo el mundo tiene que poder abrir o una foto para otro programa.</p></header></div></section>
+<section id="old" class="chap wide" aria-labelledby="h-old">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-old">Tus archivos antiguos se quedan como están</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="28" y="16" width="42" height="56" rx="5"/><path class="k" d="M36 32h26M36 42h26M36 52h16"/><path class="g" d="M76 44h10"/><rect class="w" x="92" y="16" width="42" height="56" rx="5"/><path class="k" d="M100 32h26M100 42h26M100 52h16"/></svg><b>Abrir un archivo antiguo</b><span>Conserva su propio formato</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="46" y="8" width="68" height="74" rx="9"/><rect class="w" x="56" y="18" width="30" height="34" rx="3"/><rect class="w" x="74" y="38" width="30" height="34" rx="3"/></svg><b>Crear algo nuevo</b><span>Eso será un archivo .byuf</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="12" y="14" width="52" height="60" rx="8"/><rect class="w" x="22" y="26" width="32" height="36" rx="3"/><path class="g d" d="M70 44h26"/><rect class="w" x="104" y="22" width="40" height="46" rx="4"/><path class="k" d="M112 36h24M112 46h16"/></svg><b>Para otro programa</b><span>Como texto corriente o una foto. Ves de antemano qué se perderá</span></li></ul>
+<div class="under">
+<p class="label plan">Previsto. Sin estas tres cosas, la primera versión no está terminada</p>
+<details class="fold">
+<summary>Lo que funciona ahora<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Archivos pequeños de hasta unos 65 KB, con las cerraduras incluidas: texto y como máximo una imagen PNG. Se pueden crear, leer, comprobar y restaurar, sobre todo en un ordenador de desarrollo y, en Archivos, también en un ordenador de pruebas.</p>
+<p>Después, .byuf debería convertirse en el formato de archivo estándar en todas las aplicaciones de Baryon OS. Las tablas, las diapositivas, los dibujos, el sonido y el vídeo se añaden solo cuando cada uno haya demostrado ser útil.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p><a class="go1" href="/es/docs/mobile/">
+<h2 id="h-next">Lo mismo, hecho para una mano</h2><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+</main>
+<footer class="wrap">
+<div class="footer-map">
+<div><h2>Producto</h2>
+<a href="/es/docs/functions/">Aplicaciones</a>
+<a href="/es/status/">En qué punto está</a>
+<a href="/es/docs/hardware/">Hardware y preparación para publicar una versión</a>
+<a href="/es/autoference/">Autoference</a></div>
+<div><h2>Proyecto</h2>
+<a href="/es/docs/mission/">Misión y visión</a>
+<a href="/es/docs/research/">Investigación</a>
+<a href="/es/docs/organisations/">Para organizaciones</a>
+<a href="/es/contribute/">Participar</a></div>
+<div><h2>Ayuda y confianza</h2>
+<a href="/es/docs/faq/">Preguntas frecuentes</a>
+<a href="/es/docs/privacy/">Privacidad</a>
+<a href="/es/docs/">Todos los temas</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a></div>
+</div>
+<div class="links">
+<button type="button" popovertarget="langs" aria-label="ES · Idioma: Español"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>ES</button>
+<a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button></div>
+<div class="footer-notes" id="website">
+<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">Puedes consultar este sitio sin cuenta. Este sitio no usa cookies de seguimiento. GitHub Pages aloja el sitio y registra las direcciones IP por motivos de seguridad.</p></div>
+<div class="stack">
+<h3>Idioma</h3>
+<p class="small quiet">Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
+</div>
+</div>
+</footer>
+<nav id="pages" popover aria-label="Todas las páginas">
+<div class="panel-top"><strong>Todas las páginas</strong><button type="button" popovertarget="pages" popovertargetaction="hide">Cerrar</button></div>
+<div class="panel-body">
+<a href="/es/search/" class="search-site">Búsqueda</a>
+<div class="filter" hidden>
+<label for="find-page">Buscar una página</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No coincide ninguna página. Esta es la lista completa."></p>
+</div>
+<div class="pagelist">
+<div><h3>Producto</h3><ul><li data-k="Qué hace cada aplicación, por qué se diseñó así y en qué punto está."><a href="/es/docs/functions/">Aplicaciones</a></li><li data-k="Qué funciona en un ordenador de pruebas, qué no y qué falta todavía."><a href="/es/status/">En qué punto está</a></li><li data-k="Investigación sobre interrupciones y malos consejos de la IA, y lo que significa para el PC del futuro."><a href="/es/docs/future/">El futuro del PC</a></li><li data-k="Piensa también en esa tarea que solo haces una vez al año. Cuando llegue el momento, querrás poder contar con tus herramientas."><a href="/es/docs/fit/">Para quién es Baryon OS</a></li><li data-k="En la versión de prueba, el gestor de archivos puede pasar una sola tabla a la aplicación de hojas de cálculo. Esta solo tiene acceso a esa tabla."><a href="/es/docs/apps/">Aplicaciones y permisos</a></li></ul></div>
+<div><h3>Tecnología</h3><ul><li data-k="Sigue una solicitud de la aplicación para ver en qué momento el núcleo de Baryon OS debe comprobar los permisos de acceso."><a href="/es/docs/architecture/">Arquitectura del sistema</a></li><li data-k="¿Qué se midió, en qué versión y qué queda por demostrar?"><a href="/es/docs/testing/">Pruebas y evidencia</a></li><li data-k="Incluso dos portátiles de la misma serie pueden tener tarjetas de red distintas. Comprueba qué componente se utilizó exactamente y qué se probó con él."><a href="/es/docs/hardware/">Hardware y preparación para publicar una versión</a></li><li data-k="Dónde está el código fuente y cómo encontrar la versión que se probó."><a href="/es/docs/repository/">Guía del repositorio</a></li><li data-k="Un formato de archivo diseñado para que texto, tablas, gráficos y notas se puedan seguir editando juntos."><a href="/es/docs/byuf/" aria-current="page">Archivos y .byuf</a></li></ul></div>
+<div><h3>Proyecto</h3><ul><li data-k="Cuando cambias de proveedor de almacenamiento, quieres llevarte tu trabajo contigo. El diseño de Baryon OS en Europa tiene en cuenta esa elección desde el principio."><a href="/es/docs/project/">Acerca de Baryon OS</a></li><li data-k="Para qué sirve Baryon OS y cómo puedes comprobarlo."><a href="/es/docs/mission/">Misión y visión</a></li><li data-k="Una propuesta para administrar ordenadores en el trabajo sin mirar archivos privados."><a href="/es/docs/organisations/">Organizaciones</a></li><li data-k="Qué se estudió para Baryon OS, qué resultó de ello y qué cambió."><a href="/es/docs/research/">Investigación</a></li><li data-k="Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto."><a href="/es/contribute/">Participar</a></li></ul></div>
+<div><h3>Ayuda y confianza</h3><ul><li data-k="Baryon OS funciona con su propio núcleo en una máquina virtual. Descubre el escritorio y los resultados de las pruebas. Aún no se puede instalar."><a href="/es/">Inicio</a></li><li data-k="Quién llega a ver qué en Baryon OS y qué recuerda este sitio."><a href="/es/docs/privacy/">Privacidad</a></li><li data-k="Respuestas breves sobre lo que puedes usar ahora y lo que aún está pendiente."><a href="/es/docs/faq/">Preguntas frecuentes</a></li><li data-k="Qué está previsto para teléfono y tableta, y por qué el PC va primero."><a href="/es/docs/mobile/">Teléfono y tableta</a></li><li data-k="Conoce Baryon OS o explora cómo funciona el sistema."><a href="/es/docs/">Todos los temas</a></li></ul></div>
+<div data-more hidden><h3>Más temas</h3><ul><li data-k="Qué significa la independencia para Baryon OS, capa por capa, y dónde sigue dependiendo de otros."><a href="/es/docs/independence/">Independencia europea</a></li><li data-k="Qué funciones están previstas y qué tiene que funcionar antes."><a href="/es/docs/capabilities/">Funciones previstas</a></li><li data-k="Las principales decisiones de diseño de Baryon OS, con el motivo de cada una."><a href="/es/docs/choices/">Las decisiones de diseño y sus motivos</a></li><li data-k="En un PC virtual, el documento conservó el cambio guardado tras reiniciar. En otra prueba, el equipo arrancó desde una copia de recuperación al dañarse la imagen principal del sistema."><a href="/es/docs/progress/">Hoja de ruta y evidencia</a></li><li data-k="El diseño del escritorio: barra de tareas, menú, búsqueda, ventanas y reapertura de los documentos que eliges."><a href="/es/docs/design/">Escritorio y archivos</a></li><li data-k="Baryon OS está diseñado para ajustes que se combinan, como más contraste, texto más grande y menos movimiento. Este sitio sigue los ajustes de contraste y movimiento de tu dispositivo."><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li><li data-k="La tienda de aplicaciones prevista de Baryon OS. Instalar una aplicación no le da acceso a tus archivos."><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li><li data-k="Tus archivos deben quedarse contigo, y una copia en otro lugar debe ser ilegible para quien la guarda."><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li><li data-k="Baryon OS está diseñado para ejecutar la IA en tu propio dispositivo, de modo que tu texto no salga de él."><a href="/es/docs/local-ai/">IA local</a></li><li data-k="Una aplicación que pide un documento que no has elegido debe ser rechazada. Esta página explica cómo."><a href="/es/docs/security/">Modelo de seguridad</a></li><li data-k="Qué puede recuperar Baryon OS tras un fallo, qué no y qué se ha probado."><a href="/es/docs/recovery/">Recuperación y fiabilidad</a></li><li data-k="Cómo se firman y comprueban las actualizaciones, y cómo vuelve el ordenador a la versión anterior si una falla."><a href="/es/docs/packages/">Paquetes y actualizaciones</a></li><li data-k="Autoference busca ajustes adecuados para un modelo de IA. Existe como aplicación independiente; la parte integrada en Baryon OS está prevista."><a href="/es/autoference/">Autoference en Baryon OS</a></li><li data-k="Lo que necesitas para ejecutar Baryon OS en una máquina virtual: una licencia por escrito, QEMU y las herramientas de desarrollo."><a href="/es/docs/try/">Ejecutar una versión de prueba</a></li><li data-k="Cómo informar de un error para que otra persona pueda reproducirlo, y cómo se comprueba un cambio."><a href="/es/docs/workflow/">Flujo de trabajo de desarrollo</a></li><li data-k="Comprueba siempre qué versión se probó. El código puede haber cambiado desde entonces."><a href="/es/docs/sources/">Fuentes y documentación</a></li><li data-k="Consulta los términos que se usan al hablar de pruebas y permisos de acceso."><a href="/es/docs/glossary/">Glosario</a></li></ul></div>
+</div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Idioma"><div class="panel-top"><strong>Idioma</strong><button type="button" popovertarget="langs" popovertargetaction="hide">Cerrar</button></div><div class="panel-body pagelist"><ul>
+<li><a href="/docs/byuf/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/byuf/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/byuf/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/byuf/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/byuf/" lang="es" hreflang="es" aria-current="true">Español</a></li>
+</ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Cerrar</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
+<script type="application/json" id="words">{"count":"Páginas mostradas: #"}</script>
+<script src="/assets/site-4.js?v=15" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

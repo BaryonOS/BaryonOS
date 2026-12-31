@@ -10,7 +10,15 @@ use super::*;
 use capability_core::{
     BlockScope, Engine, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, RECV, SEND,
 };
-use virtio_blk_driver::{Device, Discovery, DmaPool};
+use virtio_blk_driver::{Device, Discovery, DmaPool, ReadPairPages};
+#[cfg(feature = "native-window-session-net")]
+#[path = "volume_nvme.rs"]
+mod nvme;
+#[cfg(feature = "native-window-session-net")]
+pub(in crate::m2) use nvme::open_nvme;
+#[cfg(feature = "native-window-session-try")]
+#[path = "volume_memory.rs"]
+mod memory;
 
 // The system harnesses put virtio-rng on 00:06.0, and power_gate and
 // broker_summary describe device 0 only.
@@ -127,8 +135,9 @@ const NO_APP: AppEvidence = AppEvidence {
 /// Bytes of the longest request.
 const RUN: usize = virtio_core::MAX_SECTORS as usize * 512;
 
-/// One virtio-blk device of the broker: lane 0 is 00:05.0 (every profile),
-/// lane 1 the test-only archive disk on 00:06.0.
+/// One disk of the broker. Lane 0 normally uses virtio at 00:05.0. The
+/// NVMe trial uses that slot for its controller or its root port. Lane 1
+/// holds the read-only copy of the installation medium or the test archive.
 ///
 /// K5 (S09 destination specification 2.7 and 4.3; owner decision O4 (a) of
 /// 24 November 2026): every piece of request state is per device. Each lane
@@ -137,16 +146,22 @@ const RUN: usize = virtio_core::MAX_SECTORS as usize * 512;
 /// timeout or reset on one device never delays or refuses a request on the
 /// other.
 struct Lane {
+    #[cfg(feature = "native-window-session-net")]
+    nvme: Option<nvme::Controller>,
     info: Option<Discovery>,
     mapped: [u64; 6],
     device: Option<Device>,
     pool: DmaPool,
+    // The allocator-returned second page stays pinned even after a failed reset.
+    read_tail: Option<u64>,
     offline: i64,
     quarantined: bool,
     policy: Policy,
-    data: [u8; RUN],
+    data: [u8; 8192],
     error: Option<(virtio_core::Request, i64)>,
     resetting: bool,
+    #[cfg(feature = "native-window-session")]
+    checking_header: bool,
     reset_deadline: u64,
     published_at: u64,
     /// Property 3 (2.7): a read whose -13/-12 result was delivered while its
@@ -156,11 +171,68 @@ struct Lane {
     ended_read: Option<u64>,
 }
 impl Lane {
+    fn nvme_read(&self) -> bool {
+        #[cfg(feature = "native-window-session-net")]
+        if self.nvme.is_some() {
+            return true;
+        }
+        false
+    }
+    fn virtio_read_pair(&self) -> bool {
+        self.read_tail.is_some() && self.device.is_some()
+    }
+    fn read_pair(&self) -> bool {
+        // Shape survives reset/failure; submit still checks operational state.
+        // Do not turn a configured client's real offline error into a size error.
+        self.nvme_read() || self.read_tail.is_some()
+    }
+    fn capacity(&self) -> Option<u64> {
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &self.nvme {
+            return Some(port.capacity);
+        }
+        #[cfg(feature = "native-window-session-try")]
+        return Some(memory::capacity());
+        #[cfg(not(feature = "native-window-session-try"))]
+        self.device.as_ref().map(|d| d.capacity)
+    }
+
+    #[cfg(feature = "native-window-session")]
+    fn matches_drive(&self, drive: &boot_protocol::boot_disk::Drive) -> bool {
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &self.nvme {
+            return self.offline == 0
+                && !self.quarantined
+                && !self.resetting
+                && port.drive == Some(*drive);
+        }
+        let (Some(info), Some(device)) = (&self.info, &self.device) else {
+            return false;
+        };
+        self.offline == 0
+            && !self.quarantined
+            && !self.resetting
+            && drive.virtio_slot() == Some(info.function.slot())
+            && drive.identity.size() == Some(device.capacity)
+    }
+
+    fn finish_reset(&mut self, valid: bool) {
+        self.resetting = false;
+        if self.policy.reset_completed(valid).is_ok() {
+            self.ended_read = None;
+        } else {
+            self.offline = -14;
+            self.quarantined = true;
+        }
+    }
+
     fn idle(&self) -> bool {
         !self.resetting && self.error.is_none() && self.policy.phase() != Phase::Published
     }
 }
 const NO_LANE: Lane = Lane {
+    #[cfg(feature = "native-window-session-net")]
+    nvme: None,
     info: None,
     mapped: [0; 6],
     device: None,
@@ -171,12 +243,15 @@ const NO_LANE: Lane = Lane {
         request: 0,
         bounce: 0,
     },
+    read_tail: None,
     offline: 0,
     quarantined: false,
     policy: Policy::new(),
-    data: [0; RUN],
+    data: [0; 8192],
     error: None,
     resetting: false,
+    #[cfg(feature = "native-window-session")]
+    checking_header: false,
     reset_deadline: 0,
     published_at: 0,
     ended_read: None,
@@ -184,6 +259,11 @@ const NO_LANE: Lane = Lane {
 
 struct Runtime {
     lanes: [Lane; 2],
+    #[cfg(feature = "native-window-session-installer")]
+    target_sector_mismatch: bool,
+    // Only token::erase can confirm an installed disk for the initial grants.
+    #[cfg(feature = "native-window-session")]
+    confirmed: Option<boot_protocol::boot_disk::Drive>,
     /// Installer start: the disk on lane 0 is the one the write right was given
     /// for. The first reset of that lane ends this for good.
     target_writes: bool,
@@ -195,6 +275,10 @@ struct Runtime {
     client_reply: [u64; 2],
     publications: [u64; 3],
     completions: [u64; 3],
+    /// Requests that ran when their process ended; see `settle`.
+    abandoned: [u64; 3],
+    /// Abandoned writes that are in `completions`.
+    settled_writes: u64,
     max_completion_ticks: u64,
     timeouts: u64,
     table_writes: u64,
@@ -224,6 +308,10 @@ struct Runtime {
 }
 static mut RUNTIME: Runtime = Runtime {
     lanes: [NO_LANE, NO_LANE],
+    #[cfg(feature = "native-window-session-installer")]
+    target_sector_mismatch: false,
+    #[cfg(feature = "native-window-session")]
+    confirmed: None,
     target_writes: false,
     now: 0,
     roots: [0; 2],
@@ -232,6 +320,8 @@ static mut RUNTIME: Runtime = Runtime {
     client_reply: [0; 2],
     publications: [0; 3],
     completions: [0; 3],
+    abandoned: [0; 3],
+    settled_writes: 0,
     max_completion_ticks: 0,
     timeouts: 0,
     table_writes: 0,
@@ -355,7 +445,7 @@ pub(super) fn sleep_quiescent() -> bool {
                 || (lane.device.is_none() && lane.policy.phase() == Phase::Offline))
     })
 }
-/// H05 evidence (review R3): one count per broker access to a virtio-blk
+/// H05 evidence (review R3): one count per broker access to a block
 /// device (descriptor preparation, publication, used-ring poll, reset, reset
 /// acknowledgement read, re-initialisation), counted at the call itself and
 /// independently of the post-wake latch in front of those calls.
@@ -2611,7 +2701,7 @@ compile_error!("test-volume-k5 is a separate boot");
 fn case() -> u64 {
     if cfg!(feature = "test-volume-recover") {
         1
-    } else if cfg!(feature = "test-volume-cut-data") {
+    } else if cfg!(feature = "test-volume-cut-data") || cfg!(feature = "test-volume-reset-data") {
         2
     } else if cfg!(feature = "test-volume-cut-table") {
         3
@@ -2752,7 +2842,7 @@ fn archive_case() -> bool {
 /// export cases. Destination boots also require FLUSH at mount. The archive
 /// restore, wrong-device, verify and L2 26..=30 cases attach it read-only.
 fn device1_writable() -> bool {
-    medium().is_none() && matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=45)
+    !installing() && matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=45)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -2838,32 +2928,95 @@ fn word(s: &State, slot: usize, offset: u64) -> u64 {
     read_word(s.processes[slot].physical(DATA + offset))
 }
 
-fn dma_pool(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) -> DmaPool {
-    let mut pages = [0; 5];
+fn dma_pool(
+    frames: &mut Frames<FRAME_COUNT>,
+    kernel: &mut Paging,
+    paired: bool,
+) -> (DmaPool, Option<u64>) {
+    let mut pages = [0; 4];
     for page in &mut pages {
         *page = frames
             .allocate(Owner::Kernel, paging::zero_dynamic)
             .unwrap();
         kernel.map(frames, *page, *page, true, false);
     }
+    let (bounce, tail) = if paired {
+        let [first, second] = frames
+            .allocate_kernel_pair(paging::zero_dynamic)
+            .expect("virtio read pages");
+        (first, Some(second))
+    } else {
+        (
+            frames
+                .allocate(Owner::Kernel, paging::zero_dynamic)
+                .unwrap(),
+            None,
+        )
+    };
+    for page in [Some(bounce), tail].into_iter().flatten() {
+        kernel.map(frames, page, page, true, false);
+    }
     let pool = DmaPool {
         descriptors: pages[0],
         available: pages[1],
         used: pages[2],
         request: pages[3],
-        bounce: pages[4],
+        bounce,
     };
     pool.validate(PAGE * FRAME_COUNT as u64).unwrap();
-    pool
+    (pool, tail)
 }
-fn pool_pages(pool: DmaPool) -> [u64; 5] {
+fn pool_pages(pool: DmaPool, tail: Option<u64>) -> impl Iterator<Item = u64> {
     [
-        pool.descriptors,
-        pool.available,
-        pool.used,
-        pool.request,
-        pool.bounce,
+        Some(pool.descriptors),
+        Some(pool.available),
+        Some(pool.used),
+        Some(pool.request),
+        Some(pool.bounce),
+        tail,
     ]
+    .into_iter()
+    .flatten()
+}
+/// Called only after reset0 and BME-off. Keep the legacy five-page Device
+/// available for its existing failure/quarantine stop path.
+fn drop_pair_witness(lane: &mut Lane) {
+    if lane.read_tail.is_some() {
+        lane.device = None;
+    }
+}
+/// # Safety
+/// The validated endpoint mappings and every pool page are exclusively kernel-owned
+/// and pinned to reboot. The optional tail is the allocator-returned adjacent frame,
+/// identity-mapped supervisor writable/NX. Any previous paired Device has been dropped
+/// only after status0 and BME-off, so no old pair witness remains live.
+unsafe fn initialize_device(
+    info: Discovery,
+    mapped: [u64; 6],
+    pool: DmaPool,
+    tail: Option<u64>,
+    writable: bool,
+) -> Result<Device, virtio_core::Error> {
+    if let Some(second) = tail {
+        // SAFETY: The caller retains both real frame allocations and mappings;
+        // the witness checks layout, never substitutes pointer arithmetic for ownership.
+        let pages = unsafe { ReadPairPages::from_owned_pages(pool, pool.bounce, second, second) }?;
+        // SAFETY: Same endpoint, permanent mappings and retained six-page reservation.
+        unsafe { Device::initialize_profile_read_pair(info, mapped, pool, pages, writable, false) }
+    } else {
+        // SAFETY: Same existing five-page initialization contract.
+        unsafe { Device::initialize_profile(info, mapped, pool, writable, false) }
+    }
+}
+fn paired_read(op: Operation) -> bool {
+    matches!(
+        op,
+        Operation::Read {
+            offset: 0,
+            length: 8192,
+            ..
+        }
+    )
 }
 /// Map the validated BAR subregions one page at a time, supervisor NX/UC.
 fn map_regions(
@@ -2894,10 +3047,27 @@ fn map_regions(
 }
 
 pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
-    let pool = dma_pool(frames, kernel);
+    #[cfg(feature = "native-window-session-try")]
+    if cfg!(feature = "native-window-session-try") {
+        return memory::prepare(&mut runtime().lanes[0]);
+    }
+    #[cfg(feature = "native-window-session-installer")]
+    if installing() {
+        install::prepare_copy(&mut runtime().lanes[1]);
+        // Never substitute a different disk for the refused NVMe target.
+        if runtime().target_sector_mismatch {
+            return;
+        }
+    }
+    #[cfg(feature = "native-window-session-net")]
+    if runtime().lanes[0].nvme.is_some() {
+        return;
+    }
+    let (pool, tail) = dma_pool(frames, kernel, cfg!(feature = "native-window-session-net"));
     runtime().lanes[0].pool = pool;
-    if let Some(function) = second_function() {
-        prepare_second_device(frames, kernel, function);
+    runtime().lanes[0].read_tail = tail;
+    if cfg!(feature = "test-volume-archive-device") && !installing() {
+        prepare_second_device(frames, kernel, virtio_blk_driver::Function::Archive);
     }
     let info = match virtio_blk_driver::discover() {
         Ok(i) => i,
@@ -2920,8 +3090,9 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     }
     map_regions(frames, kernel, &info, &mapped);
     // SAFETY: All validated BAR subregions have permanent supervisor UC/NX
-    // mappings; five distinct owned kernel RAM pages remain pinned to reboot.
-    let device = unsafe { Device::initialize_profile(info, mapped, pool, !read_only(), false) };
+    // mappings; distinct owned kernel RAM pages, including the allocated tail,
+    // remain pinned to reboot.
+    let device = unsafe { initialize_device(info, mapped, pool, tail, !read_only()) };
     let r = runtime();
     r.lanes[0].info = Some(info);
     r.lanes[0].mapped = mapped;
@@ -2936,25 +3107,23 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
         }
     }
     #[cfg(feature = "native-window-session")]
-    token::erase();
+    {
+        let confirmed = token::erase();
+        runtime().confirmed = confirmed;
+    }
 }
 
-/// Where lane 1 is: the medium of an installer start, or the test archive disk.
-fn second_function() -> Option<virtio_blk_driver::Function> {
-    use virtio_blk_driver::Function;
-    if cfg!(feature = "test-volume-archive-device") {
-        Some(Function::Archive)
-    } else {
-        medium().map(Function::Boot)
-    }
+/// Lane 1 exists: the copy of the medium of an installer start, or the test archive disk.
+fn second_lane() -> bool {
+    cfg!(feature = "test-volume-archive-device") || installing()
 }
-/// The disk that an installer start came from. Nothing ever writes it.
-fn medium() -> Option<u8> {
+/// The system started from an installation medium.
+fn installing() -> bool {
     #[cfg(feature = "native-window-session-installer")]
-    if let boot_protocol::disk::Disk::Installer { slot, .. } = crate::m2::disk() {
-        return Some(slot);
+    if crate::m2::from_medium() {
+        return true;
     }
-    None
+    false
 }
 
 /// Second disk. Absence or any failure sets lane 1
@@ -2965,16 +3134,17 @@ fn prepare_second_device(
     kernel: &mut Paging,
     function: virtio_blk_driver::Function,
 ) {
-    let pool = dma_pool(frames, kernel);
-    let zero = runtime().lanes[0].pool;
-    for page in pool_pages(pool) {
+    let (pool, tail) = dma_pool(frames, kernel, false);
+    let zero = &runtime().lanes[0];
+    for page in pool_pages(pool, tail) {
         assert!(
-            !pool_pages(zero).contains(&page),
+            !pool_pages(zero.pool, zero.read_tail).any(|other| other == page),
             "device DMA pools overlap"
         );
     }
     let lane = &mut runtime().lanes[1];
     lane.pool = pool;
+    lane.read_tail = tail;
     lane.offline = -14;
     let Ok(info) = virtio_blk_driver::discover_function(function) else {
         return;
@@ -3011,8 +3181,7 @@ fn prepare_second_device(
     // SAFETY: The single validated BAR's subregions have permanent supervisor
     // UC/NX mappings in a window no other device uses; five distinct owned
     // kernel RAM pages, disjoint from lane 0's pool, remain pinned to reboot.
-    let device =
-        unsafe { Device::initialize_profile(info, mapped, pool, device1_writable(), false) };
+    let device = unsafe { initialize_device(info, mapped, pool, tail, device1_writable()) };
     let lane = &mut runtime().lanes[1];
     lane.info = Some(info);
     lane.mapped = mapped;
@@ -3349,6 +3518,19 @@ fn block_plan(
     })
     .map_err(|_| -3)
 }
+fn block_read_plan(
+    s: &State,
+    slot: usize,
+    pointer: u64,
+    length: u64,
+) -> Result<user::ChunkPlan<3>, i64> {
+    let p = &s.processes[slot];
+    p.paging
+        .as_ref()
+        .ok_or(-3)?
+        .block_read_plan(&s.frames, pointer, length, p.pid)
+        .map_err(|_| -3)
+}
 fn input_bytes(s: &State, slot: usize, pointer: u64, length: u64) -> Result<&'static [u8], i64> {
     // Static: a page is too much for the kernel stack.
     static mut INPUT: [u8; RUN] = [0; RUN];
@@ -3395,10 +3577,29 @@ fn on_archive(s: &State, slot: usize, handle: u64) -> bool {
     })
 }
 
-/// 0x40 scalar checks: length 1..=128 or 1 to 8 whole sectors (-11), offset +
-/// length within the sector and whole sectors from offset 0 (-1).
-fn read_range(a: [u64; 6]) -> Result<(), i64> {
-    if whole_sectors(a[3]) {
+/// Transfer hint only; the broker still validates the lane and request shape.
+pub(super) fn read_limit() -> u64 {
+    // shortcut: 4096-byte namespaces keep 4KiB batches until scope alignment is advertised.
+    #[cfg(feature = "native-window-session-net")]
+    if runtime().lanes[0]
+        .nvme
+        .as_mut()
+        .and_then(|port| port.disk.device())
+        .and_then(|device| device.disk())
+        .is_some_and(|disk| disk.sector_bytes == 512)
+    {
+        return 8192;
+    }
+    if runtime().lanes[0].virtio_read_pair() {
+        return 8192;
+    }
+    RUN as u64
+}
+
+/// 0x40 scalar checks: length 1..=128, 1..=8 whole sectors, or exactly
+/// 8192 bytes on an admitted paired-read lane (-11 otherwise); whole sectors require offset 0 (-1).
+fn read_range(a: [u64; 6], read_pair: bool) -> Result<(), i64> {
+    if whole_sectors(a[3]) || read_pair && a[3] == 8192 {
         return if a[2] == 0 { Ok(()) } else { Err(-1) };
     }
     if a[3] == 0 || a[3] > 128 {
@@ -3424,7 +3625,7 @@ fn latch(s: &State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
     let scope = auth.scope();
     let dev = match scope.device {
         0 => 0,
-        1 if second_function().is_some() => 1,
+        1 if second_lane() => 1,
         _ => return Err(-5),
     };
     // Range (no whole entry inside the scope) is -5 here, not err()'s -1.
@@ -3440,7 +3641,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     if n == 0x44 {
         return latch(s, slot, a);
     }
-    if !(matches!(n, 0x40..=0x43) || n == 0x45 && medium().is_some()) {
+    if !(matches!(n, 0x40..=0x43) || n == 0x45 && installing()) {
         return Err(-2);
     }
     if n == 0x45 && (a[2] != install::DRIVE as u64 || a[3] != 0)
@@ -3454,7 +3655,8 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     // sectors, which gets the bytes without an envelope.
     if matches!(n, 0x41 | 0x42)
         && !whole_sectors(a[3])
-        && !(n == 0x41 && (a[3] == 320 || a[3] == install::DRIVE as u64 && medium().is_some()))
+        && !(n == 0x41 && a[3] == 8192)
+        && !(n == 0x41 && (a[3] == 320 || a[3] == install::DRIVE as u64 && installing()))
     {
         return Err(-11);
     }
@@ -3465,7 +3667,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     // authority check; before the wake they run after authority, unchanged.
     #[cfg(feature = "test-system-s3")]
     if n == 0x40 && device_lost() {
-        read_range(a)?;
+        read_range(a, false)?;
     }
     #[cfg(feature = "test-system-s3")]
     if device_lost() {
@@ -3488,12 +3690,16 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     })?;
     let dev = match auth.scope().device {
         0 => 0,
-        1 if second_function().is_some() => 1,
+        1 if second_lane() => 1,
         _ => return Err(-5),
     };
+    // The medium is memory, and says nothing about itself.
+    if n == 0x45 && dev == 1 {
+        return Err(-5);
+    }
     // Whatever the rights say: the medium takes no write, and the target only
     // while it is the disk that was checked.
-    if matches!(n, 0x42 | 0x43) && medium().is_some() && (dev == 1 || !runtime().target_writes) {
+    if matches!(n, 0x42 | 0x43) && installing() && (dev == 1 || !runtime().target_writes) {
         return Err(-5);
     }
     let binding = Binding {
@@ -3503,6 +3709,11 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     if n == 0x41 {
         #[cfg(feature = "test-volume-o13-latch")]
         latch_test::polled(dev);
+        // Otherwise the next request would get -8 and end the upload before its flush.
+        #[cfg(feature = "test-volume-reset-data")]
+        if runtime().lanes[dev].resetting {
+            return Err(-8);
+        }
         let lane = &runtime().lanes[dev];
         let pending = lane.policy.request();
         let pending = pending.filter(|q| lane.ended_read != Some(q.ticket));
@@ -3514,13 +3725,17 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             return Err(-1);
         }
         // A wrong length or pointer leaves the request for the right poll.
-        let whole =
-            matches!(request.operation, Operation::Read { length, .. } if whole_sectors(length));
-        let output = if whole {
+        let whole = matches!(request.operation, Operation::Read { length, .. } if whole_sectors(length) || length == 8192);
+        let block_output = if whole {
             if a[3] != u64::from(request.length) {
                 return Err(-11);
             }
-            block_plan(s, slot, a[2], a[3], true)?
+            Some(block_read_plan(s, slot, a[2], a[3])?)
+        } else {
+            None
+        };
+        let output = if whole {
+            None
         } else {
             let length = match request.operation {
                 Operation::Identity => install::DRIVE as u64,
@@ -3529,7 +3744,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             if a[3] != length {
                 return Err(-11);
             }
-            m4::plan(s, slot, a[2], length, true).map_err(|e| e.code())?
+            Some(m4::plan(s, slot, a[2], length, true).map_err(|e| e.code())?)
         };
         let lane = &mut runtime().lanes[dev];
         if let Some((_, code)) = lane.error.take() {
@@ -3557,17 +3772,31 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             return Err(-8);
         }
         if whole {
-            m4::write_plan(&output, &lane.data[..usize::from(request.length)]);
+            m4::write_plan(
+                &block_output.unwrap(),
+                &lane.data[..usize::from(request.length)],
+            );
             lane.policy.consume(binding, a[1]).map_err(err)?;
-            return Ok(a[3]);
+            // Once the reader has its bytes, because a reset drops a read that waits.
+            #[cfg(feature = "test-volume-reset-data")]
+            if runtime().apps[0].phase == 2 {
+                use core::sync::atomic::{AtomicBool, Ordering};
+                static DONE: AtomicBool = AtomicBool::new(false);
+                if !DONE.swap(true, Ordering::Relaxed) {
+                    serial::write(b"VOLUME:RESET:READ\n");
+                    reset(runtime(), dev, s.ticks);
+                }
+            }
+            return request.receipt(request.length.into()).ok_or(-14);
         }
+        let output = output.unwrap();
         if request.operation == Operation::Identity {
             let drive = install::Drive::of(lane).ok_or(-14)?;
             m4::write_plan(&output, &drive.encode());
             lane.policy.consume(binding, a[1]).map_err(err)?;
             #[cfg(feature = "native-window-session-installer")]
             super::window_session::installer::looked(dev, drive.capacity);
-            return Ok(a[3]);
+            return request.receipt(install::DRIVE as u32).ok_or(-14);
         }
         let mut message = Message::new();
         message.tag = a[1];
@@ -3585,10 +3814,10 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         // exactly as if the owner had never consumed it (review R1 state).
         #[cfg(feature = "test-system-s3-held-completion")]
         if hold_shutdown_flush(request.operation) {
-            return Ok(u64::from(message.len));
+            return request.receipt(message.len).ok_or(-14);
         }
         lane.policy.consume(binding, a[1]).map_err(err)?;
-        return Ok(u64::from(message.len));
+        return request.receipt(message.len).ok_or(-14);
     }
     let op = if n == 0x43 {
         Operation::Flush
@@ -3597,7 +3826,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         Operation::Identity
     } else {
         if n == 0x40 {
-            read_range(a)?;
+            read_range(a, runtime().lanes[dev].read_pair())?;
         }
         // READ: a slice counts as its sector. WRITE: checked whole above.
         let count = a[3].div_ceil(512);
@@ -3686,7 +3915,15 @@ fn submit(
         k5_test::refused(dev, lane, s.ticks);
         return Err(-8);
     }
-    let Some(capacity) = lane.device.as_ref().map(|d| d.capacity) else {
+    #[cfg(feature = "native-window-session-installer")]
+    if dev == 1 && installing() {
+        return install::read_medium(lane, binding, op, s.ticks);
+    }
+    #[cfg(feature = "native-window-session-try")]
+    if dev == 0 {
+        return memory::copy_request(r, binding, op, input, s.ticks);
+    }
+    let Some(capacity) = lane.capacity() else {
         lane.policy.latch_operation(op);
         return Err(-14);
     };
@@ -3694,7 +3931,13 @@ fn submit(
         Operation::Flush => FLUSH_TICKS,
         Operation::Read { .. } | Operation::Write { .. } | Operation::Identity => TIMEOUT,
     };
-    let request = match lane.policy.prepare(binding, op, capacity, s.ticks, timeout) {
+    let prepared = if lane.read_pair() {
+        lane.policy
+            .prepare_nvme_read(binding, op, capacity, s.ticks, timeout)
+    } else {
+        lane.policy.prepare(binding, op, capacity, s.ticks, timeout)
+    };
+    let request = match prepared {
         Ok(request) => request,
         // Range is a caller-shape error; every other arm fails closed.
         Err(e @ virtio_core::Error::Range) => return Err(err(e)),
@@ -3707,14 +3950,38 @@ fn submit(
     let bad_descriptor = kill_test::prepare_fault(r, dev, op);
     #[cfg(not(feature = "test-volume-o13-kill"))]
     let bad_descriptor = false;
-    device_access();
-    if let Err(error) =
-        r.lanes[dev]
+    let prepared = match &mut r.lanes[dev] {
+        #[cfg(feature = "native-window-session-net")]
+        Lane {
+            nvme: Some(port), ..
+        } => {
+            device_access();
+            port.device().and_then(|d| d.prepare_operation(op, input))
+        }
+        lane => lane
             .device
             .as_mut()
-            .unwrap()
-            .prepare_operation(op, input, bad_descriptor)
-    {
+            .ok_or(virtio_core::Error::Offline)
+            .and_then(|device| {
+                if paired_read(op) {
+                    if input.is_some() {
+                        return Err(virtio_core::Error::Invalid);
+                    }
+                    if bad_descriptor {
+                        return Err(virtio_core::Error::Protocol);
+                    }
+                    let Operation::Read { sector, .. } = op else {
+                        unreachable!()
+                    };
+                    device_access();
+                    device.prepare_read_pair(sector)
+                } else {
+                    device_access();
+                    device.prepare_operation(op, input, bad_descriptor)
+                }
+            }),
+    };
+    if let Err(error) = prepared {
         r.lanes[dev]
             .policy
             .reject_prepared(binding, request.ticket)
@@ -3732,13 +3999,10 @@ fn submit(
     let suppress = power_published(op);
     #[cfg(not(feature = "native-system-power"))]
     let suppress = false;
-    device_access();
-    r.lanes[dev]
-        .device
-        .as_mut()
-        .unwrap()
-        .publish_prepared(suppress)
-        .unwrap();
+    if let Some(device) = r.lanes[dev].device.as_mut() {
+        device_access();
+        device.publish_prepared(suppress).unwrap();
+    }
     r.publications[operation_index(op)] += 1;
     r.device_ops[dev][operation_index(op)] += 1;
     #[cfg(feature = "test-volume-o13-kill")]
@@ -3755,6 +4019,18 @@ fn submit(
     #[cfg(feature = "test-volume-dest-format")]
     dest_test::published(binding.object_key, op);
     r.lanes[dev].published_at = s.ticks;
+    // The policy must already count the request as published before the
+    // doorbell write. Deliver even an immediate failure on its own ticket.
+    #[cfg(feature = "native-window-session-net")]
+    if let Some(port) = &mut r.lanes[dev].nvme {
+        let now = port.clock.now();
+        device_access();
+        if let Err(error) = port.device().and_then(|d| d.publish_prepared(now)) {
+            let code = if op.is_mutating() { -16 } else { err(error) };
+            r.lanes[dev].error = Some((request, code));
+            reset(r, dev, s.ticks);
+        }
+    }
     Ok(request.ticket)
 }
 
@@ -3782,7 +4058,26 @@ fn reset(r: &mut Runtime, index: usize, now: u64) {
     }
     lane.policy.start_reset().unwrap();
     lane.resetting = true;
+    #[cfg(feature = "native-window-session")]
+    {
+        lane.checking_header = false;
+    }
     lane.reset_deadline = now + RESET_TIMEOUT;
+    // The disk in memory has no device that could acknowledge a reset.
+    #[cfg(feature = "native-window-session-try")]
+    if index == 0 {
+        return lane.finish_reset(true);
+    }
+    #[cfg(feature = "native-window-session-net")]
+    if let Some(port) = &mut lane.nvme {
+        if port.drive.is_none() {
+            device_access();
+            port.disk.close(port.clock.now());
+            return lane.finish_reset(false);
+        }
+        device_access();
+        port.disk.restart(port.clock.now());
+    }
     if let Some(device) = lane.device.as_mut() {
         device_access();
         device.begin_reset();
@@ -3796,7 +4091,12 @@ pub fn detach(pid: u64) {
         if lane.error.is_some_and(|(q, _)| q.binding.pid == pid) {
             lane.error = None;
         }
+        // Not one that failed: that stays a failure of the disk.
+        let running = lane.policy.phase() == Phase::Published;
         let exited = lane.policy.exit(pid);
+        if let Some(request) = exited.as_ref().filter(|_| running) {
+            r.abandoned[operation_index(request.operation)] += 1;
+        }
         if exited.is_some_and(|q| lane.ended_read == Some(q.ticket)) {
             lane.ended_read = None;
         }
@@ -3838,6 +4138,26 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         return;
     }
     if r.lanes[index].resetting {
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &mut r.lanes[index].nvme {
+            let time = port.clock.now();
+            if now < r.lanes[index].reset_deadline {
+                device_access();
+                match port.disk.poll(time) {
+                    Ok(false) => return,
+                    Ok(true) => return r.lanes[index].finish_reset(true),
+                    Err(_) => {}
+                }
+            }
+            device_access();
+            port.disk.close(time);
+            return r.lanes[index].finish_reset(false);
+        }
+        #[cfg(feature = "native-window-session")]
+        if r.lanes[index].checking_header {
+            token::check_after_reset(&mut r.lanes[index], now);
+            return;
+        }
         // N38(k/f): allow the portal's WRITE or 0x44 before observing the ACK.
         // The broker's actual reset deadline remains in force.
         #[cfg(feature = "test-volume-o13-latch")]
@@ -3878,15 +4198,17 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         {
             device_access();
             let before = lane.device.as_ref().unwrap().negotiated();
+            // Drop the stopped pair witness before constructing its successor.
+            drop_pair_witness(lane);
             // SAFETY: Real reset acknowledgement permits reuse of the same
             // pinned owned RAM pages and permanent validated supervisor MMIO.
             let initialized = unsafe {
-                Device::initialize_profile(
+                initialize_device(
                     lane.info.unwrap(),
                     lane.mapped,
                     lane.pool,
+                    lane.read_tail,
                     writable,
-                    false,
                 )
             }
             .and_then(|mut device| {
@@ -3901,9 +4223,17 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
             match initialized {
                 Ok(device) => {
                     lane.device = Some(device);
-                    lane.policy.reset_completed(true).unwrap();
-                    lane.resetting = false;
-                    lane.ended_read = None;
+                    #[cfg(feature = "native-window-session")]
+                    if index == 0
+                        && matches!(
+                            crate::m2::disk(),
+                            boot_protocol::boot_disk::BootDisk::Captured { .. }
+                        )
+                    {
+                        token::check_after_reset(lane, now);
+                        return;
+                    }
+                    lane.finish_reset(true);
                     #[cfg(feature = "test-volume-o13-latch")]
                     if index == 1 && timed_out_read(lane) {
                         serial::write(b"VOLUME:LATCH:RESET_ACK\n");
@@ -3913,12 +4243,7 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                         serial::write(b"VOLUME:LATCH_RESET:ACK\n");
                     }
                 }
-                Err(_) => {
-                    let _ = lane.policy.reset_completed(false);
-                    lane.offline = -14;
-                    lane.resetting = false;
-                    lane.quarantined = true;
-                }
+                Err(_) => lane.finish_reset(false),
             }
         } else if now >= lane.reset_deadline {
             let _ = lane.policy.reset_completed(false);
@@ -3933,6 +4258,11 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         return;
     }
     if r.lanes[index].offline != 0 || r.lanes[index].policy.phase() != Phase::Published {
+        // Closes a disk that reached for other memory while nobody asked it anything.
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &mut r.lanes[index].nvme {
+            let _ = port.disk.device();
+        }
         return;
     }
     #[cfg(feature = "test-volume-o13-kill")]
@@ -3996,18 +4326,43 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     let completion = if held {
         Ok(None)
     } else {
-        device_access();
-        let lane = &mut r.lanes[index];
-        let device = lane.device.as_mut().unwrap();
-        device.poll_into(injection, &mut lane.data)
+        match &mut r.lanes[index] {
+            #[cfg(feature = "native-window-session-net")]
+            Lane {
+                nvme: Some(port),
+                data,
+                ..
+            } => {
+                device_access();
+                port.poll(data)
+            }
+            lane => {
+                let op = request.operation;
+                let data = &mut lane.data;
+                lane.device
+                    .as_mut()
+                    .ok_or(virtio_core::Error::Offline)
+                    .and_then(|device| {
+                        if paired_read(op) {
+                            device_access();
+                            device.poll_read_pair_into(injection, data)
+                        } else {
+                            device_access();
+                            device.poll_into(injection, data)
+                        }
+                    })
+            }
+        }
     };
     if matches!(&completion, Ok(None)) && r.lanes[index].policy.timeout(now) {
         r.timeouts += 1;
-        block_timeout_diagnostic(
-            &request,
-            now.saturating_sub(r.lanes[index].published_at),
-            r.lanes[index].device.as_ref().unwrap(),
-        );
+        if let Some(device) = r.lanes[index].device.as_ref() {
+            block_timeout_diagnostic(
+                &request,
+                now.saturating_sub(r.lanes[index].published_at),
+                device,
+            );
+        }
         let code = if request.operation.is_mutating() {
             -16
         } else {
@@ -4075,7 +4430,7 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 .complete(request.epoch, request.ticket, Completion::Success)
                 .unwrap();
             // The counters below are about a volume.
-            if medium().is_some() {
+            if installing() {
                 return;
             }
             if let Operation::Write { sector, .. } = request.operation {
@@ -4108,6 +4463,15 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 // after completed content writes or inside the table write.
                 if matches!(case(), 2 | 3 | 6 | 22) && r.apps[0].phase >= 1 {
                     let base = *r.cut_base.get_or_insert((r.data_writes, r.table_writes));
+                    #[cfg(feature = "test-volume-reset-data")]
+                    if r.data_writes == base.0 + 40 {
+                        // The writer still gets the success of this write, as when another
+                        // program made its own request fail.
+                        serial::write(b"VOLUME:RESET:DATA\n");
+                        reset(r, index, now);
+                        return;
+                    }
+                    #[cfg(not(feature = "test-volume-reset-data"))]
                     if case() == 2 && r.data_writes >= base.0 + 40 {
                         cut(b"VOLUME:CUT:DATA\n");
                     }
@@ -4687,7 +5051,10 @@ fn finish(s: &mut State) -> ! {
             }
         }
     }
-    let pools = [r.lanes[0].pool, r.lanes[1].pool];
+    let pools = [
+        (r.lanes[0].pool, r.lanes[0].read_tail),
+        (r.lanes[1].pool, r.lanes[1].read_tail),
+    ];
     s.processes[0].status = Status::Dying;
     s.cleanup(0);
     let stats = m4::engine().stats();
@@ -4706,8 +5073,8 @@ fn finish(s: &mut State) -> ! {
     // Lane 1 has a pool only under the archive-device feature.
     for page in pools
         .into_iter()
-        .filter(|pool| pool.descriptors != 0)
-        .flat_map(pool_pages)
+        .filter(|(pool, _)| pool.descriptors != 0)
+        .flat_map(|(pool, tail)| pool_pages(pool, tail))
     {
         if s.frames.owner(page) != Ok(Owner::Kernel) || s.kernel.leaf(page) & (4 | NX | 2) != NX | 2
         {
@@ -4733,11 +5100,11 @@ pub(super) fn broker_tick(s: &State) {
 #[cfg(feature = "native-system")]
 const _: () =
     assert!(virtio_blk_driver::Function::Primary.slot() == boot_protocol::disk::KERNEL_SLOT);
-/// PCI slot and sectors of the volume device, when there is one that works.
-#[cfg(feature = "native-system")]
-pub(super) fn device() -> Option<(u8, u64)> {
-    let lane = &runtime().lanes[0];
-    Some((lane.info?.function.slot(), lane.device.as_ref()?.capacity))
+/// Only an installed disk that completed the boot check may supply a partition.
+#[cfg(feature = "native-window-session")]
+pub(super) fn confirmed_drive() -> Option<boot_protocol::boot_disk::Drive> {
+    let r = runtime();
+    r.confirmed.filter(|drive| r.lanes[0].matches_drive(drive))
 }
 /// 0: a disk request runs. 1: the disk confirmed every write and flush, or there was no
 /// disk. 2: it did not, or the disk failed, and nothing in this boot will change that.
@@ -4754,6 +5121,42 @@ pub(super) fn storage_state() -> u64 {
         (false, true) => 2,
     }
 }
+/// TEST: the disk has a write and did not answer yet.
+#[cfg(feature = "test-window-session-net-recovery")]
+pub(super) fn write_runs() -> bool {
+    {
+        let r = runtime();
+        r.publications[1] > r.completions[1] + r.abandoned[1]
+    }
+}
+/// Whether the disk can serve a new storage service: -8 while its reset still runs.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn reusable() -> Result<(), i64> {
+    let lane = &runtime().lanes[0];
+    if lane.quarantined || lane.capacity().is_none() {
+        return Err(-14);
+    }
+    if lane.resetting || lane.policy.phase() != Phase::Ready {
+        return Err(-8);
+    }
+    Ok(())
+}
+/// A new storage service read the tables after the reset of the disk, and a flush
+/// succeeded. So the requests that ran when the old one ended are over: what they
+/// wrote is on the disk or counts for nothing.
+#[cfg(feature = "native-system")]
+pub(super) fn settle() {
+    let r = runtime();
+    r.settled_writes += r.abandoned[1];
+    for (completions, abandoned) in r.completions.iter_mut().zip(&mut r.abandoned) {
+        *completions += core::mem::take(abandoned);
+    }
+}
+/// The disk completed a write.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn wrote() -> bool {
+    runtime().completions[1] > runtime().settled_writes
+}
 #[cfg(feature = "native-system")]
 pub(super) fn broker_summary() -> ([u64; 3], [u64; 3], bool) {
     let r = runtime();
@@ -4761,7 +5164,7 @@ pub(super) fn broker_summary() -> ([u64; 3], [u64; 3], bool) {
         r.publications,
         r.completions,
         // An installer start may have no second disk.
-        (r.lanes[0].offline == 0 || medium().is_some()) && r.lanes.iter().all(Lane::idle),
+        (r.lanes[0].offline == 0 || installing()) && r.lanes.iter().all(Lane::idle),
     )
 }
 
@@ -5081,25 +5484,26 @@ pub(super) fn blk_reinit_poll(s: &State) {
                 }
                 return blk_reinit_quarantine(b"RESET_ACK");
             }
-            if pool_pages(lane.pool)
-                .into_iter()
+            if pool_pages(lane.pool, lane.read_tail)
                 .any(|page| s.frames.owner(page) != Ok(Owner::Kernel))
             {
                 return blk_reinit_quarantine(b"POOL_OWNER");
             }
             blk_reinit_access();
+            // The acknowledged reset ended the old pair witness; frames remain pinned.
+            drop_pair_witness(lane);
             // SAFETY: The mappings from `prepare` are permanent supervisor UC/NX
             // and `rediscover` proved the identity, BARs and regions they cover
-            // unchanged; the five pool pages are still exclusively kernel-owned
+            // unchanged; every reserved pool page is still exclusively kernel-owned
             // and the reset was acknowledged (status 0, bus mastering off).
-            // `initialize_profile` zeroes all five pages (I8).
+            // The driver clears its base pool; paired preparation clears both data pages.
             let initialized = unsafe {
-                Device::initialize_profile(
+                initialize_device(
                     lane.info.unwrap(),
                     lane.mapped,
                     lane.pool,
+                    lane.read_tail,
                     !read_only(),
-                    false,
                 )
             };
             let Ok(device) = initialized else {
@@ -5120,7 +5524,7 @@ pub(super) fn blk_reinit_poll(s: &State) {
             }
             let device = lane.device.as_mut().unwrap();
             blk_reinit_access();
-            if device.status() != 15 || device.pending() || device.pool != lane.pool {
+            if device.status() != 15 || device.pending() || device.pool() != lane.pool {
                 return blk_reinit_quarantine(b"DEVICE_STATE");
             }
             // I9: the same Policy object, epoch + 1, the ticket sequence kept.

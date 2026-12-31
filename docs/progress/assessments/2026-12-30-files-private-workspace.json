@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "7c08dcec7cd9c8347af56ccb85dd69005bb89afc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-private-workspace",
+  "task": "Keep Files state and tile digests in disjoint parts of the existing private heap",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a combined product build the label table pushed the page-aligned document buffers one page into code. Moving the app through a dynamically addressed pointer failed the existing executable limit. Giving its static symbol a fixed address in the zeroed private heap retained the original code budget. Files verification passed. The ELF regression rejected the old state address and accepted the combined executable with five LOAD segments, 269 pages, 196536 code bytes and three unchanged 64 KiB document buffers. No new mapping, grant or allocator. Build evidence alone does not establish a successful boot."
+}

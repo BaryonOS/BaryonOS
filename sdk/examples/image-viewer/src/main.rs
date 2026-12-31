@@ -8,6 +8,7 @@
 //! portal object; an object-only READ portal remains a separate open step.
 extern crate alloc;
 
+use nieuw_os_sdk_runtime::app_control;
 #[path = "../../system/src/support.rs"]
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
@@ -17,7 +18,7 @@ mod input;
 mod lifecycle;
 
 use bootstrap::{
-    presentation::{end_turn, open, Channels},
+    presentation::{end_turn_until_input, open, Channels},
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
@@ -28,7 +29,7 @@ use nieuw_os_image_codec::{Cancellation, Limits};
 use nieuw_os_image_viewer::Selection;
 use nieuw_os_image_viewer::{State, Viewer};
 use nieuw_os_input_client::{AckOutcome, Peek};
-use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
@@ -98,24 +99,15 @@ fn send(to: SendEndpoint, op: u8) {
     fail(92)
 }
 /// Only init may steer this app; any cap, other sender or shape is refused.
-fn control(config: &Bootstrap) -> Option<Received> {
-    match native::receive(config.control) {
-        Ok(message) => {
-            if message.cap_count() != 0 {
-                let _ = native::close_received_caps(&message);
-                fail(93)
-            }
-            if message.sender() != config.init_pid
-                || message.tag() != TAG
-                || message.payload().len() != 1
-            {
-                fail(94)
-            }
-            Some(message)
-        }
-        Err(error) if error.is_again() => None,
-        Err(_) => fail(95),
-    }
+fn control(config: &Bootstrap) -> Option<app_control::Command> {
+    app_control::receive(
+        config.control,
+        config.init_pid,
+        TAG,
+        support::word(656) == 1,
+        None,
+    )
+    .unwrap_or_else(|fault| fail(fault as u64))
 }
 fn done(config: &Bootstrap, requested: bool) -> ! {
     if requested {
@@ -167,6 +159,9 @@ pub extern "C" fn viewer_main() -> ! {
         mut surface,
         geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
+    if window_session {
+        input = input.with_window_look_focus();
+    }
     let mut viewer = Viewer::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
     #[cfg(feature = "test-picture")]
     {
@@ -221,7 +216,7 @@ pub extern "C" fn viewer_main() -> ! {
                         let _ = replacement_surface.close();
                         fail(66)
                     }
-                    input = replacement_input;
+                    input = replacement_input.with_window_look_focus();
                     surface = replacement_surface;
                     config = next;
                     wait = bootstrap::RecoveryWait::default();
@@ -238,16 +233,21 @@ pub extern "C" fn viewer_main() -> ! {
         }
         // At most four input offers per turn, like the calculator slot.
         let mut input_empty = false;
+        let mut shown = None;
         for _ in 0..4 {
             if paused || lost {
                 break;
             }
-            let offer = match input.peek() {
-                Ok(Peek::Empty) => {
+            let offer = match input.peek_with_focus() {
+                Ok((Peek::Empty, focus)) => {
+                    shown = focus;
+                    if let Some(focused) = focus {
+                        viewer.visual_focus(focused).unwrap_or_else(|_| fail(31));
+                    }
                     input_empty = true;
                     break;
                 }
-                Ok(Peek::Offer(offer)) => offer,
+                Ok((Peek::Offer(offer), _)) => offer,
                 Err(
                     nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
                     | nieuw_os_input_client::Error::Closed,
@@ -348,7 +348,8 @@ pub extern "C" fn viewer_main() -> ! {
             support::put(at, value);
         }
         support::put(400, u64::from(ready));
-        end_turn(ready && input_empty, config.control).unwrap_or_else(|_| fail(97));
+        end_turn_until_input(ready && input_empty, config.control, &mut input, shown)
+            .unwrap_or_else(|_| fail(97));
     }
 }
 

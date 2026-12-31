@@ -16,6 +16,10 @@ mod keylock;
 pub(super) use keylock::lock;
 #[cfg(feature = "test-window-session-key-gates")]
 pub(super) use keylock::longest_scrub_wait;
+#[cfg(feature = "native-window-session-auth")]
+pub(super) use keylock::wipe_stack;
+#[cfg(feature = "native-window-session-auth")]
+pub(super) use keylock::wipe_waits;
 #[cfg(feature = "keyring-lock-core")]
 pub(super) use keylock::{
     asked as lock_asked, reserved as lock_reserved, started as process_started,
@@ -23,7 +27,9 @@ pub(super) use keylock::{
 #[cfg(feature = "native-window-session-keylock")]
 pub(super) use keylock::{erased, latch};
 #[cfg(feature = "native-key-gates")]
-pub(super) use keylock::{lock_at_boot, revoke, settle, wipe_stack};
+pub(super) use keylock::{lock_at_boot, revoke, settle};
+#[cfg(feature = "test-window-session-sign-in")]
+pub(super) use keylock::{mark_left, mark_stack};
 
 // KL2 (ADR-KEYRING-LOCK-20261126): SUSPEND requires LOCKED; kernel/Cargo.toml
 // makes every S3 profile carry LOCK, this pins it.
@@ -1872,10 +1878,10 @@ fn relay_check_and_print(s: &State) {
     // wire::COMMIT_TICKS: completed commits stay below it, a timeout reaches it.
     let max_ticks = key(520);
     let latency = if RELAY == 3 {
-        (1500..3000).contains(&max_ticks)
+        (7500..15_000).contains(&max_ticks)
     } else {
         // 0 is legal: on a fast (KVM) host every commit can finish within one tick.
-        (0..1500).contains(&max_ticks)
+        (0..7500).contains(&max_ticks)
     };
     require(
         init_case == RELAY

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "c4a466f337e1ca706283f68aba568f8253463024",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/stop-deadline",
+  "task": "Ignore expired shutdown requests in graphical applications",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a diagnostic VM a delayed stop closed Files after refusal. With the send tick checked, the window stayed open and a fresh stop reached S5. Three product VM stop cases passed. The injected delay does not establish frequency on an ordinary device."
+}

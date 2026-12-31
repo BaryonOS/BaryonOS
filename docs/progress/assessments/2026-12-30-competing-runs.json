@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "03ae61a4d3b6351068f14416940d901e57dcb067",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-hold-budget-30",
+  "task": "Share the pull request discovery read budget across missing and competing Actions runs.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic duplicate dispatches exercise newest-run ordering and refusal on exhaustion. They establish no native result or hosted admission."
+}

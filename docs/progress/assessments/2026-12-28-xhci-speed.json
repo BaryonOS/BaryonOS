@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "e8d5933819057eacfb551b79123beac52192723d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-xhci-speed",
+  "task": "Decode USB 2 speed identifiers per xHCI protocol",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic protocol tables exercise explicit speed identifiers. QEMU verifies the default path on x86 and an AArch64 guest. No physical acceptance."
+}

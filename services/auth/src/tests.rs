@@ -139,7 +139,8 @@ fn strict_parse_rejects_noncanonical_messages() {
     bad.push(wire::request(LOCK, 1, &[4, 0, 0, 0, 0, 0, 0, 0]).unwrap());
     bad.push(wire::request(LIST, 1, &[0, 0, 0, 0, 0, 0, 0, 1]).unwrap());
     bad.push(wire::request(VERIFY, 1, &[0; 16]).unwrap()); // empty secret
-    bad.push(wire::request(9, 1, &[]).unwrap());
+    bad.push(wire::request(10, 1, &[]).unwrap());
+    bad.push(wire::request(EXTEND, 1, &[0]).unwrap());
     let enrol = wire::enrol(1, b"Ada", GOOD).unwrap();
     assert!(matches!(
         parse(&enrol),
@@ -342,7 +343,7 @@ fn the_secret_lives_with_its_ticket_and_no_longer() {
         |s| assert_eq!(reply_of(send(s, 0, cancel_msg())).0, GRANTED),
         |s| assert_eq!(reply_of(activate(s, 0, [8; TICKET])).0, DENIED),
         |s| s.surface_exited(),
-        |s| s.rebind(SURFACE + 1),
+        |s| assert!(matches!(s.rebind(SURFACE + 1), Step::Drop)),
     ];
     for end in ends {
         let mut s = svc();
@@ -789,7 +790,7 @@ fn confirm_msg(copy: &[u8]) -> [u8; SIZE] {
 fn offer(s: &mut Service, now: u64) -> Vec<u8> {
     assert!(matches!(send(s, now, enrol_msg()), Step::Draw));
     let (status, _, text) = decode(
-        s.offered(now, Some(RecoveryKey::from_bytes([0xA7; 16])))
+        s.offered(now, Ok(RecoveryKey::from_bytes([0xA7; 16])))
             .unwrap(),
     );
     assert_eq!((status, text.len()), (GRANTED, 39));
@@ -804,10 +805,13 @@ fn copied(s: &mut Service) {
 #[test]
 fn a_trial_start_ends_first_use_at_once() {
     let mut s = empty();
-    assert!(s.trial_start(0).is_none(), "nobody asked");
+    assert!(
+        s.offered(0, Err(Some(Cause::TrialStart))).is_none(),
+        "nobody asked"
+    );
     assert!(matches!(send(&mut s, 0, enrol_msg()), Step::Draw));
     assert!(s.draft.is_some());
-    let mut waiting = s.trial_start(0).unwrap();
+    let mut waiting = s.offered(0, Err(Some(Cause::TrialStart))).unwrap();
     assert!(s.draft.is_none(), "the password is gone");
     assert!(s.pending.is_none());
     // The reply waits for a full queue while a lock comes.
@@ -815,7 +819,70 @@ fn a_trial_start_ends_first_use_at_once() {
     s.recheck(0, &mut waiting);
     let (status, snap, extra) = decode(waiting);
     assert_eq!((status, snap.failures), (UNAVAILABLE, 0));
-    assert_eq!(extra, [wire::TRIAL_START]);
+    assert_eq!(extra, [1]);
+}
+
+#[test]
+fn first_use_time_only_extends_on_a_current_explicit_request() {
+    let mut s = empty();
+    let text = offer(&mut s, 0);
+    let add = |id, enrol: u64| wire::request(EXTEND, id, &enrol.to_le_bytes()).unwrap();
+    let mut end = OFFER_SECS * HZ;
+    let warning = end - 60 * HZ;
+    assert_eq!(reply_of(send(&mut s, warning - 1, add(10, 5))).0, INVALID);
+    assert_eq!(reply_of(send(&mut s, warning, add(11, 6))).0, LOCKED);
+    assert_eq!(reply_of(send(&mut s, warning, confirm_msg(b""))).0, INVALID);
+    assert_eq!(s.draft.as_ref().unwrap().until, end);
+    for count in 1u8..=10 {
+        let now = end - 60 * HZ;
+        let msg = add(11 + u64::from(count), 5);
+        let (status, snap, extra) = reply_of(send(&mut s, now, msg));
+        assert_eq!((status, snap.failures), (GRANTED, 0));
+        assert_eq!(extra[0], count);
+        let until = u64::from_le_bytes(extra[1..].try_into().unwrap());
+        assert_eq!(until, end + OFFER_SECS * HZ);
+        assert_eq!(reply_of(send(&mut s, now, msg)).0, INVALID);
+        s.expire(end);
+        assert!(s.offers());
+        end += OFFER_SECS * HZ;
+        assert_eq!(s.draft.as_ref().unwrap().until, end);
+    }
+    assert_eq!(reply_of(send(&mut s, end - 1, add(22, 5))).0, INVALID);
+    assert_eq!(reply_of(send(&mut s, end, add(23, 5))).0, LOCKED);
+    assert!(!s.offers());
+    assert_eq!(reply_of(send(&mut s, end, confirm_msg(&text))).0, LOCKED);
+}
+
+#[test]
+fn a_late_extension_cannot_survive_a_lock_or_reach_another_offer() {
+    let now = OFFER_SECS * HZ - 1;
+    let msg = wire::request(EXTEND, 9, &5u64.to_le_bytes()).unwrap();
+    for len in [0, 7, 9] {
+        assert!(parse(&wire::request(EXTEND, 9, &[0; 9][..len]).unwrap()).is_none());
+    }
+    let mut s = empty();
+    offer(&mut s, 0);
+    let mut copy = msg;
+    assert!(matches!(
+        s.request(SURFACE + 1, now, EPOCH, &mut copy),
+        Step::Drop
+    ));
+    let mut copy = msg;
+    assert_eq!(
+        reply_of(s.request(SURFACE, now, LATER, &mut copy)).0,
+        LOCKED
+    );
+    let Step::Reply(mut waiting) = send(&mut s, now, msg) else {
+        panic!()
+    };
+    assert_eq!(decode(waiting).0, GRANTED);
+    let later = now + OFFER_SECS * HZ;
+    assert_eq!(reply_of(send(&mut s, later, msg)).0, INVALID);
+    assert_eq!(reply_of(send(&mut s, later, lock_msg())).0, GRANTED);
+    s.recheck(later, &mut waiting);
+    assert_eq!(decode(waiting).0, LOCKED);
+    assert!(decode(waiting).2.is_empty());
+    assert_eq!(reply_of(send(&mut s, later, msg)).0, LOCKED);
 }
 
 #[test]
@@ -823,7 +890,7 @@ fn first_use_has_two_exchanges_and_nothing_partial() {
     let mut s = empty();
     // No random device: nothing waits.
     assert!(matches!(send(&mut s, 0, enrol_msg()), Step::Draw));
-    assert_eq!(decode(s.offered(0, None).unwrap()).0, UNAVAILABLE);
+    assert_eq!(decode(s.offered(0, Err(None)).unwrap()).0, UNAVAILABLE);
     assert!(!s.offers());
     assert_eq!(reply_of(send(&mut s, 0, confirm_msg(b""))).0, LOCKED);
 
@@ -851,13 +918,13 @@ fn first_use_has_two_exchanges_and_nothing_partial() {
     for message in [enrol_msg(), confirm_msg(&text), verify_msg(1, GOOD)] {
         assert_eq!(reply_of(send(&mut s, 0, message)).0, BUSY);
     }
-    assert_eq!(decode(s.enrolled(0, None).unwrap()).0, UNAVAILABLE);
+    assert_eq!(decode(s.enrolled(0, Err(None)).unwrap()).0, UNAVAILABLE);
     assert!(list(&mut s, 0).is_empty());
 
     copied(&mut s);
-    let (status, _, extra) = decode(s.enrolled(0, Some(11)).unwrap());
+    let (status, _, extra) = decode(s.enrolled(0, Ok(11)).unwrap());
     assert_eq!((status, &extra[..]), (GRANTED, &11u64.to_le_bytes()[..]));
-    assert!(s.enrolled(0, Some(12)).is_none(), "one outcome per request");
+    assert!(s.enrolled(0, Ok(12)).is_none(), "one outcome per request");
     assert_eq!(list(&mut s, 0), [(11, b"Ada".to_vec())]);
 
     // The store has room for one account, also in an open session.
@@ -899,10 +966,20 @@ fn everything_that_ends_first_use_erases_it() {
 }
 
 #[test]
+fn a_lock_of_the_screen_never_replaces_a_lock_of_init_that_runs() {
+    let mut s = empty();
+    assert!(matches!(send(&mut s, 0, enrol_msg()), Step::Draw));
+    s.lock_started(LATER);
+    assert_eq!(reply_of(send(&mut s, 0, lock_msg())).0, BUSY);
+    s.lock_done(0, false);
+    assert_eq!(s.state(), State::Unavailable, "the keys may still be there");
+}
+
+#[test]
 fn a_lock_during_an_enrolment_is_answered_when_that_has_ended() {
     // By the screen: the answer is for the lock.
     for message in [lock_msg(), cancel_msg()] {
-        for account in [None, Some(11)] {
+        for account in [Err(None), Ok(11)] {
             let mut s = empty();
             copied(&mut s);
             assert!(matches!(send(&mut s, 0, message), Step::Drop));
@@ -916,7 +993,7 @@ fn a_lock_during_an_enrolment_is_answered_when_that_has_ended() {
         }
     }
     // By init: the enrolment gets its own answer.
-    for (account, status) in [(None, LOCKED), (Some(11), GRANTED)] {
+    for (account, status) in [(Err(Some(Cause::TpmSilent)), LOCKED), (Ok(11), GRANTED)] {
         let mut s = empty();
         copied(&mut s);
         s.lock_started(LATER);
@@ -928,7 +1005,7 @@ fn a_lock_during_an_enrolment_is_answered_when_that_has_ended() {
     let mut s = empty();
     copied(&mut s);
     s.rebind(SURFACE);
-    assert!(s.stopped() && s.enrolled(0, None).is_none());
+    assert!(s.stopped() && s.enrolled(0, Err(None)).is_none());
     assert_eq!(s.state(), State::Locked);
     copied(&mut s);
 }
@@ -938,12 +1015,15 @@ fn an_unread_store_is_never_an_empty_one() {
     let list = || wire::request(LIST, 6, &[0; 8]).unwrap();
     for (store, enrol, listed) in [
         (Store::Reading, BUSY, BUSY),
-        (Store::Unreadable, UNAVAILABLE, UNAVAILABLE),
+        (Store::Unreadable(Cause::Disk), UNAVAILABLE, UNAVAILABLE),
     ] {
         let mut s = empty();
         s.set_store(store);
-        assert_eq!(reply_of(send(&mut s, 0, enrol_msg())).0, enrol);
-        assert_eq!(reply_of(send(&mut s, 0, list())).0, listed);
+        for (message, expected) in [(enrol_msg(), enrol), (list(), listed)] {
+            let (status, _, extra) = reply_of(send(&mut s, 0, message));
+            assert_eq!(status, expected);
+            assert_eq!(!extra.is_empty(), store == Store::Unreadable(Cause::Disk));
+        }
         assert_eq!(s.snapshot(0).failures, 0);
     }
     let mut s = empty();
@@ -1017,4 +1097,334 @@ fn c3_list_is_paged_bounded_and_readable_while_locked() {
     unlock(&mut s, 0);
     let (status, _, _) = reply_of(send(&mut s, 0, wire::enrol(5, b"x", GOOD).unwrap()));
     assert_eq!(status, INVALID, "registry full");
+}
+
+#[test]
+fn the_screen_hears_of_an_update_until_somebody_signed_in() {
+    let mut s = svc().in_update_trial(true);
+    let told = |s: &Service| s.snapshot(0).flags & UPDATE_TRIAL != 0;
+    assert!(told(&s));
+    assert_eq!(attempt(&mut s, 0, b"wrong").0, DENIED);
+    assert!(told(&s));
+    s.retry_at = 0;
+    unlock(&mut s, 42);
+    assert!(!told(&s));
+}
+
+#[test]
+fn every_reply_of_the_recovery_copy_says_so_and_none_says_it_otherwise() {
+    for recovery_copy in [false, true] {
+        let mut s = svc().in_recovery_copy(recovery_copy);
+        let told = |s: &Service| s.snapshot(0).flags & RECOVERY_COPY != 0;
+        assert_eq!(told(&s), recovery_copy);
+        assert_eq!(attempt(&mut s, 0, b"wrong").0, DENIED);
+        assert_eq!(told(&s), recovery_copy);
+    }
+}
+
+const KEY: &[u8] = &[b'A'; RECOVERY_SECRET];
+const NEW: &[u8] = b"battery staple";
+
+/// A recovery start of a computer with account 42.
+fn recovery() -> Service {
+    let mut s = Service::new(HZ, SURFACE, false).for_recovery();
+    assert!(s.add_account(42, Name::new(b"primary").unwrap()));
+    s.set_store(Store::Read);
+    s
+}
+/// VERIFY with a recovery key; `opens` is what the records say.
+fn with_key(s: &mut Service, now: u64, account: u64, opens: bool) -> (i32, Snapshot, Vec<u8>) {
+    let msg = wire::verify(1, account, Method::Recovery, KEY).unwrap();
+    match send(s, now, msg) {
+        Step::Verify {
+            verification,
+            method: Method::Recovery,
+            ..
+        } => {
+            let u = opens.then(unsealed);
+            decode(
+                s.verified(verification, now, u.as_ref(), [9; TICKET])
+                    .unwrap(),
+            )
+        }
+        other => reply_of(other),
+    }
+}
+fn renew(s: &mut Service, now: u64, ticket: u8) -> Step {
+    send(s, now, wire::renew(10, &[ticket; TICKET], NEW).unwrap())
+}
+/// A renewal that runs.
+fn renewing(s: &mut Service) {
+    assert_eq!(with_key(s, 0, 42, true).0, GRANTED);
+    let Step::Renew { account, secret } = renew(s, 1, 9) else {
+        panic!("expected a renewal");
+    };
+    assert_eq!((account, secret.as_bytes()), (42, NEW));
+    assert_eq!(s.renewal_secret().unwrap()[..], unsealed()[..]);
+}
+
+#[test]
+fn renew_has_one_canonical_form() {
+    for length in [MIN_ENROL_SECRET, MAX_SECRET] {
+        let mut msg = wire::renew(1, &[9; TICKET], &vec![b'x'; length]).unwrap();
+        assert!(
+            matches!(parse(&msg), Some(Request::Renew { secret, .. }) if secret.len() == length)
+        );
+        msg[HEADER + TICKET] ^= 1;
+        assert!(parse(&msg).is_none());
+    }
+    for length in [0, MIN_ENROL_SECRET - 1, MAX_SECRET + 1] {
+        assert!(wire::renew(1, &[9; TICKET], &vec![b'x'; length]).is_none());
+        let mut body = vec![9; TICKET];
+        body.extend((length as u16).to_le_bytes());
+        body.resize(body.len() + length, b'x');
+        assert!(parse(&wire::request(RENEW, 1, &body).unwrap()).is_none());
+    }
+}
+
+#[test]
+fn each_kind_of_start_accepts_its_own_secret_only() {
+    let mut s = svc();
+    assert_eq!(with_key(&mut s, 0, 42, true).0, INVALID);
+    assert_eq!(attempt(&mut s, 0, GOOD).0, GRANTED);
+    // Not even with a live ticket, and that ticket stays good for its own use.
+    assert_eq!(reply_of(renew(&mut s, 0, 9)).0, INVALID);
+    assert!(matches!(activate(&mut s, 0, [9; TICKET]), Step::Unlock(_)));
+
+    let mut s = recovery();
+    assert_eq!(attempt(&mut s, 0, GOOD).0, INVALID);
+    assert_eq!(with_key(&mut s, 0, 42, true).0, GRANTED);
+    assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, INVALID);
+    for msg in [
+        enrol_msg(),
+        confirm_msg(KEY),
+        wire::request(EXTEND, 9, &[0; 8]).unwrap(),
+    ] {
+        assert_eq!(reply_of(send(&mut s, 0, msg)).0, INVALID);
+    }
+    assert_eq!(s.unlocked_account(), None);
+    assert_eq!(s.snapshot(0).failures, 0);
+    assert!(matches!(renew(&mut s, 0, 9), Step::Renew { .. }));
+}
+
+#[test]
+fn a_new_password_opens_no_session_and_forgets_no_failure() {
+    let mut s = recovery();
+    assert_eq!(with_key(&mut s, 0, 42, false).0, DENIED);
+    assert_eq!(with_key(&mut s, 2 * HZ, 42, true).0, GRANTED);
+    assert!(matches!(renew(&mut s, 2 * HZ, 9), Step::Renew { .. }));
+    // Until the outcome is known nobody hears that either password counts.
+    assert_eq!(reply_of(renew(&mut s, 2 * HZ, 9)).0, BUSY);
+    let (status, snap, extra) = decode(s.renewed(2 * HZ, Ok(())).unwrap());
+    assert_eq!((status, snap.failures, extra.len()), (GRANTED, 1, 0));
+    assert_eq!((s.state(), s.unlocked_account()), (State::Locked, None));
+    assert_eq!(snap.flags & KEYS_LIVE, 0);
+    assert_wiped(&mut s);
+    // One ticket sets one password.
+    assert_eq!(reply_of(renew(&mut s, 2 * HZ, 9)).0, DENIED);
+    assert!(s.renewed(2 * HZ, Ok(())).is_none());
+}
+
+#[test]
+fn a_wrong_recovery_key_waits_and_tells_nothing() {
+    for (account, opens) in [(42, false), (43, false), (43, true)] {
+        let mut s = recovery();
+        let mut empty = Service::new(HZ, SURFACE, false).for_recovery();
+        empty.set_store(Store::Read);
+        for s in [&mut s, &mut empty] {
+            let (status, snap, extra) = with_key(s, 0, account, opens && account == 43);
+            assert_eq!(
+                (status, snap.retry_after_ms, extra.len()),
+                (DENIED, 2000, 0)
+            );
+            // The right key does not shorten the wait either.
+            assert_eq!(with_key(s, 2 * HZ - 1, 42, true).0, THROTTLED);
+        }
+        assert_eq!(with_key(&mut s, 2 * HZ, 42, true).0, GRANTED);
+    }
+    // Later failures wait as long as those of a password.
+    let mut s = recovery();
+    let mut now = 0;
+    for failure in 1..MAX_FAILURES {
+        let (status, snap, _) = with_key(&mut s, now, 42, false);
+        assert_eq!(status, DENIED);
+        assert_eq!(snap.retry_after_ms, delay_secs(failure).max(2) * 1000);
+        now += snap.retry_after_ms * HZ / 1000;
+    }
+    with_key(&mut s, now, 42, false);
+    assert_eq!(s.state(), State::Unavailable);
+}
+
+#[test]
+fn a_withdrawn_recovery_key_waits_as_a_wrong_one() {
+    for opens in [false, true] {
+        let mut s = recovery();
+        let msg = wire::verify(1, 42, Method::Recovery, KEY).unwrap();
+        let Step::Verify { verification, .. } = send(&mut s, 0, msg) else {
+            panic!("expected a check");
+        };
+        assert_eq!(reply_of(send(&mut s, 0, cancel_msg())).0, GRANTED);
+        let u = opens.then(unsealed);
+        assert!(s
+            .verified(verification, 0, u.as_ref(), [9; TICKET])
+            .is_none());
+        let snap = s.snapshot(0);
+        assert_eq!((snap.retry_after_ms, snap.failures), (2000, !opens as u32));
+    }
+}
+
+#[test]
+fn a_renewal_never_starts_after_a_lock_whose_notice_is_late() {
+    let mut s = recovery();
+    with_key(&mut s, 0, 42, true);
+    let mut msg = wire::renew(10, &[9; TICKET], NEW).unwrap();
+    let step = s.request(SURFACE, 1, LATER, &mut msg);
+    assert_eq!(reply_of(step).0, LOCKED);
+    assert_eq!((s.state(), s.snapshot(1).failures), (State::Locked, 0));
+    assert_wiped(&mut s);
+}
+
+#[test]
+fn a_used_up_budget_waits_for_the_outcome_of_a_renewal() {
+    for replaced in [false, true] {
+        let mut s = recovery();
+        renewing(&mut s);
+        for _ in 0..MAX_FAILURES {
+            assert_eq!(reply_of(send(&mut s, 2, [0xFF; SIZE])).0, INVALID);
+        }
+        assert!(!s.stopped() && s.renewal_secret().is_some());
+        if replaced {
+            s.rebind(SURFACE);
+        } else {
+            assert!(matches!(send(&mut s, 2, lock_msg()), Step::Drop));
+        }
+        assert_eq!(s.unsealed[..], [0; 32]);
+        assert_eq!(s.renewed(3, Ok(())).is_none(), replaced);
+        assert_eq!(s.state(), State::Unavailable);
+    }
+    // Without a lock the outcome is told, and then nothing more is accepted.
+    let mut s = recovery();
+    renewing(&mut s);
+    for _ in 0..MAX_FAILURES {
+        send(&mut s, 2, [0xFF; SIZE]);
+    }
+    assert_eq!(decode(s.renewed(3, Ok(())).unwrap()).0, GRANTED);
+    assert_eq!(s.state(), State::Unavailable);
+    assert_wiped(&mut s);
+}
+
+#[test]
+fn a_used_up_budget_waits_for_the_outcome_of_a_first_use() {
+    for locked in [false, true] {
+        let mut s = empty();
+        copied(&mut s);
+        for _ in 0..MAX_FAILURES {
+            assert_eq!(reply_of(send(&mut s, 2, [0xFF; SIZE])).0, INVALID);
+        }
+        assert!(!s.stopped());
+        if locked {
+            assert!(matches!(send(&mut s, 2, lock_msg()), Step::Drop));
+        }
+        assert_eq!(decode(s.enrolled(3, Ok(43)).unwrap()).0, GRANTED);
+        assert_eq!(s.state(), State::Unavailable);
+    }
+}
+
+#[test]
+fn what_ends_an_accepted_recovery_key_erases_it() {
+    let ends: [fn(&mut Service); 5] = [
+        |s| assert_eq!(reply_of(send(s, 1, cancel_msg())).0, GRANTED),
+        |s| assert_eq!(reply_of(send(s, 1, lock_msg())).0, GRANTED),
+        |s| s.surface_exited(),
+        |s| assert!(matches!(s.rebind(SURFACE), Step::Drop)),
+        |s| s.lock_started(LATER),
+    ];
+    for end in ends {
+        let mut s = recovery();
+        with_key(&mut s, 0, 42, true);
+        end(&mut s);
+        assert_wiped(&mut s);
+        s.lock_done(1, true);
+        assert_eq!(reply_of(renew(&mut s, 1, 9)).0, DENIED);
+    }
+}
+
+#[test]
+fn an_accepted_recovery_key_ends_by_itself_and_with_a_wrong_ticket() {
+    let mut s = recovery();
+    with_key(&mut s, 0, 42, true);
+    s.expire(RENEW_SECS * HZ - 1);
+    assert_eq!(s.state(), State::Authenticated);
+    s.expire(RENEW_SECS * HZ);
+    assert_wiped(&mut s);
+    assert_eq!(reply_of(renew(&mut s, RENEW_SECS * HZ, 9)).0, DENIED);
+
+    let mut s = recovery();
+    with_key(&mut s, 0, 42, true);
+    assert_eq!(reply_of(renew(&mut s, 0, 8)).0, DENIED);
+    assert_wiped(&mut s);
+    assert_eq!(reply_of(renew(&mut s, 0, 9)).0, DENIED);
+}
+
+#[test]
+fn what_ends_a_renewal_erases_at_once_and_waits_for_its_outcome() {
+    for outcome in [Ok(()), Err(Some(Cause::Disk))] {
+        for msg in [lock_msg(), cancel_msg()] {
+            let mut s = recovery();
+            renewing(&mut s);
+            // The typing deadline does not end a renewal that runs.
+            s.expire(RENEW_SECS * HZ * 2);
+            assert!(!s.stopped() && s.renewal_secret().is_some());
+            assert!(matches!(send(&mut s, 2, msg), Step::Drop));
+            assert!(s.stopped() && s.withdrawn() && s.renewal_secret().is_none());
+            assert_eq!(s.unsealed[..], [0; 32]);
+            assert_eq!(with_key_busy(&mut s), BUSY);
+            assert_eq!(decode(s.renewed(3, outcome).unwrap()).0, GRANTED);
+            assert_eq!(s.state(), State::Locked);
+        }
+        // A lock of init: the screen still waits for its own answer.
+        let mut s = recovery();
+        renewing(&mut s);
+        s.lock_started(LATER);
+        assert!(s.stopped() && s.renewal_secret().is_none());
+        assert_eq!(s.unsealed[..], [0; 32]);
+        assert!(s.lock_done(2, true).is_none());
+        let expected = if outcome.is_ok() { GRANTED } else { LOCKED };
+        assert_eq!(decode(s.renewed(3, outcome).unwrap()).0, expected);
+        assert_eq!(s.state(), State::Locked);
+        // Another screen: nobody hears the outcome.
+        let mut s = recovery();
+        renewing(&mut s);
+        assert!(matches!(s.rebind(SURFACE), Step::Drop));
+        assert!(s.stopped() && s.renewal_secret().is_none());
+        assert!(s.renewed(3, outcome).is_none());
+        assert_eq!(s.state(), State::Locked);
+    }
+}
+fn with_key_busy(s: &mut Service) -> i32 {
+    with_key(s, 2, 42, true).0
+}
+
+#[test]
+fn a_failed_renewal_says_why_and_can_be_tried_again() {
+    let mut s = recovery();
+    renewing(&mut s);
+    let failed = s.renewed(3, Err(Some(Cause::Disk))).unwrap();
+    assert_eq!(decode(failed).2, [Cause::Disk as u8]);
+    assert_eq!(decode(failed).0, UNAVAILABLE);
+    assert_wiped(&mut s);
+    assert_eq!(s.snapshot(3).failures, 0);
+    assert_eq!(with_key(&mut s, 3, 42, true).0, GRANTED);
+}
+
+#[test]
+fn an_outcome_of_the_other_kind_changes_nothing() {
+    let mut s = recovery();
+    renewing(&mut s);
+    assert!(s.enrolled(2, Ok(43)).is_none());
+    assert!(s.renewal_secret().is_some());
+    let mut s = empty();
+    copied(&mut s);
+    assert!(s.renewed(2, Ok(())).is_none());
+    assert_eq!(decode(s.enrolled(2, Ok(43)).unwrap()).0, GRANTED);
 }

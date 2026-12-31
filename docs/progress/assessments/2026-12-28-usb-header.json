@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "0f38cf7694554c2e1aaa0adee7a3f761f8f28753",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-usb-header",
+  "task": "Check USB configuration consistency across both descriptor transfers",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The controller model rejects a changed configuration value and a shorter second reply. Virtual devices exercise normal input and DMA containment. No physical acceptance."
+}

@@ -1,54 +1,43 @@
-<!-- source: ec4c2a8e status: ai-verified -->
-<div class="wrap standalone-layout">
-  <article class="guide-topic section-divider" aria-labelledby="guide-title">
-    <h2>Is Baryon OS klaar voor installatie?</h2>
-    <p><strong>Nee.</strong> Baryon OS is software waaraan actief onderzoek en ontwikkeling plaatsvinden. Er is geen ondersteunde productierelease, geen ondersteund installatieprogramma voor pc's en geen geaccepteerd hardwareprofiel voor dagelijks gebruik. De gedocumenteerde route om het uit te voeren is een geïsoleerde virtuele QEMU-machine.</p>
-
-    <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
-      <span class="roadmap-heading"><strong>Geaccepteerde voortgang op de roadmap</strong><span>De brongebonden status openen <span aria-hidden="true">↗</span></span></span>
-      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Gewogen acceptatiepunten op de roadmap van Baryon OS" width="960" height="256" referrerpolicy="no-referrer">
-    </a>
-    <p>De vaste roadmap kent alleen punten toe wanneer er voor een volledig criterium het vereiste bewijs is. De roadmap is geen planning, geen beveiligingspercentage en geen voorspelling van het releasemoment.</p>
-
-    <h2>Wat is aangetoond?</h2>
-    <ul class="status-facts">
-      <li><strong>Onafhankelijk fundament</strong><span>Een eigen loader en Rust-kernel van het project, met native werk aan processen, capabilities en diensten.</span></li>
-      <li><strong>Native QEMU-paden</strong><span>Voor geselecteerd gedrag van opslag, netwerk, gebruikersinterface, SDK en herstel bestaat brongebonden bewijs uit het gastsysteem.</span></li>
-      <li><strong>Quantumsimulator</strong><span>Een native softwaresimulator van quantumcircuits in QEMU met begrensde acceptatie; geen fysieke QPU en geen claim van versnelling.</span></li>
-    </ul>
-    <p>Deze uitspraken beschrijven afzonderlijk geaccepteerde paden, allemaal gemeten in de virtuele QEMU-machine. Ze betekenen niet dat alle componenten samen één volledig, ondersteund systeemimage vormen.</p>
-
-    <h2>Wat wordt er getest?</h2>
-    <ul class="status-facts">
-      <li><strong>Herstel na een storing</strong><span>Vervanging van een uitgevallen netwerkdienst, automatisch opnieuw opstarten met een limiet, en een storingslogboek dat na een herstart bewaard blijft. Getest met opzettelijk veroorzaakte storingen in een virtuele machine.</span></li>
-      <li><strong>Installatieprogramma</strong><span>Een programma dat het systeem naar een lege schijf kopieert. Een eerdere versie is getest in een virtuele machine, waar het systeem daarna vanaf alleen die schijf startte. Met de huidige versie start het installatiemedium ook op een virtuele computer die nieuw is voor het systeem, maar het geïnstalleerde systeem start nog niet. Er is nog niets op een fysieke computer geïnstalleerd.</span></li>
-      <li><strong>Aanmelden</strong><span>Er zijn aanmeldschermen, een aanmelddienst en code voor een beveiligingschip. De code voor de chip heeft gedraaid in een testversie in een virtuele machine, met een softwareversie van de chip. De dienst is alleen getest op een ontwikkelcomputer. De onderdelen zijn in het normale systeem niet met elkaar verbonden, en Baryon OS kan een gebruiker nog niet aanmelden.</span></li>
-      <li><strong>Taal en invoer</strong><span>Een keuze uit 24 talen voor de interface, een schermtoetsenbord en een instelling om toetsencombinaties toets voor toets in te drukken. Deels getest in een virtuele machine en deels op een ontwikkelcomputer.</span></li>
-    </ul>
-    <p>Deze onderdelen zijn experimenteel en tellen niet mee als geaccepteerde resultaten op de roadmap. <a href="/docs/recovery/">Herstel en betrouwbaarheid</a> en <a href="/docs/profiles/">Profielen en toegankelijkheid</a> beschrijven hun beperkingen.</p>
-
-    <h2>Wat is ontworpen maar nog niet aangetoond?</h2>
-    <ul class="status-facts">
-      <li><strong>Productrichting</strong><span>Een vertrouwd bureaublad, documenten die niet van één app afhangen, expliciete bevoegdheden voor apps en een verbonden ervaring volgens ‘lokaal eerst’; nog niet van begin tot eind aangetoond.</span></li>
-      <li><strong>Onderzoekslijnen</strong><span>Voor lokale AI en postquantumtransport bestaat werk aan de hostkant of gedeeltelijk werk; de native acceptatie ervan staat nog open.</span></li>
-    </ul>
-
-    <h2>Wat staat nog open vóór dagelijks gebruik?</h2>
-    <p>Openstaand werk omvat ondersteuning voor fysieke hardware, toegankelijke bureaubladtaken van begin tot eind, alledaagse apps, aanmelden, veilige installatie van het systeem, native installatie van apps, versleutelde opslag op meerdere apparaten, acceptatie van lokale AI, volledig herstel zoals vereist voor een release, langdurige belasting, evaluatie door gebruikers en een onderhoudbare distributieroute. De bindende releasematrix bevat voor elke producttaak zowel normale scenario's als foutscenario's.</p>
-
-    <h2>Hoe hoort een statusclaim te worden gecontroleerd?</h2>
-    <p>Gebruik de vaste criteria voor formele acceptatie, het projectstatusdocument voor de huidige integratie en de verificatieverslagen voor brongebonden bewijs. Een groene build, een schermafbeelding van een prototype of een test aan de hostkant beantwoordt een beperktere vraag dan een native QEMU-run, een proef op fysieke hardware of een evaluatie door mensen.</p>
-    <div class="guide-links">
-      <a href="/docs/progress/">Hoe de roadmap werkt <span aria-hidden="true">→</span></a>
-      <a href="/docs/testing/">Testen en bewijs <span aria-hidden="true">→</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Huidige projectstatus <span aria-hidden="true">↗</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Matrix voor releaseacceptatie <span aria-hidden="true">↗</span></a>
-    </div>
-  </article>
-  <aside class="standalone-aside" aria-label="Volgende stappen na de status">
-    <h2>Kies je volgende stap</h2>
-    <p>Lees de gids over geschiktheid voordat je beslist of je het project wilt volgen of feedback wilt geven. Voor het bouwen of uitvoeren van Baryon OS is een schriftelijke licentie van de projecteigenaar nodig.</p>
-    <a class="button button-primary" href="/docs/fit/">Is het iets voor mij? <span aria-hidden="true">→</span></a>
-    <a class="button button-secondary" href="/docs/try/">De ontwikkelbuild <span aria-hidden="true">→</span></a>
-  </aside>
-</div>
+<!-- source: aa46f20c status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Wat werkt en wat niet</h1>
+<p class="lead">Baryon OS draait voor tests in virtuele computers. Er is nog geen versie voor dagelijks gebruik op je pc.</p>
+<p>Houd je huidige systeem. Een test in een virtuele computer laat niet zien of het op je eigen apparatuur werkt.</p>
+<p><a href="/docs/hardware/">Eisen aan de hardware [[i-fwd]]</a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap">
+<h2 id="h-parts">De stand per onderdeel</h2>
+<p>Alle resultaten hieronder komen uit virtuele computers. <a href="/docs/testing/#example-2">Bekijk de schermafbeelding van de test [[i-fwd]]</a></p>
+<dl class="home-facts"><div><dt>Installatie</dt><dd>Een USB-medium installeert het systeem op een lege virtuele schijf. Daarna start het vanaf die schijf, zonder het medium. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/1956">#1956</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1957">#1957</a></span></dd></div><div><dt>Account en aanmelden</dt><dd>Bij de eerste start maak je een account met een wachtwoord. Na afsluiten meld je je opnieuw aan en vind je je opgeslagen document terug. Hiervoor is een beveiligingschip nodig; in de tests was dat een virtuele. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">#2044</a></span></dd></div><div><dt>Bestanden</dt><dd>Tekstdocumenten schrijven, ordenen en doorzoeken, eerdere versies vergelijken en verwijderde documenten terugzetten. Je slaat zelf op. Na stroomuitval of een crash kan Bestanden niet-opgeslagen tekst uit een tekstdocument herstellen. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/1876">#1876</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2127">#2127</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2290">#2290</a></span></dd></div><div><dt>Spreadsheets</dt><dd>Eén tabel (CSV) openen vanuit Bestanden, rekenen met formules en opslaan. De app heeft alleen toegang tot die tabel. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/1794">#1794</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1991">#1991</a></span></dd></div><div><dt>Bureaublad</dt><dd>Taakbalk, menu, verplaatsbare vensters, licht en donker, grotere tekst en een schermtoetsenbord. Het nieuwe ontwerp zit er nog niet in.</dd></div><div><dt>Talen</dt><dd>Elke versie bevat Engels en Nederlands. Versies met de instellingendienst bevatten alle 24 officiële EU-talen. <a href="/docs/profiles/#interface-language">Hoe wissel je van taal?</a></dd></div><div><dt>Herstel</dt><dd>Met een beschadigd systeembeeld startte de computer vanaf de herstelkopie, zonder naar de schijf te schrijven. Het terughalen van verloren documenten is niet getest. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">#2079</a></span></dd></div><div><dt>Uitgevallen diensten</dt><dd>De diensten voor netwerk, opslag en beeld worden vervangen als ze uitvallen, een beperkt aantal keren. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/1898">#1898</a></span></dd></div><div><dt>Netwerk</dt><dd>De testversie krijgt een netwerkadres in de virtuele computer. Toestemming per app bestaat alleen in proeven.</dd></div><div><dt>AI op je eigen apparaat</dt><dd>Een kleine berekening draaide in een testversie. Er draait nog geen echt AI-model in het systeem.</dd></div></dl>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Herstelproef · 103fecbbef · 2026-12-28</a></p>
+</div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-left">Nog nodig voor dagelijks gebruik</h2>
+<p>Er is geen datum. Een onderdeel telt pas als bewezen is dat het werkt.</p></header>
+<ul class="plates six small">
+<li class="plan">[[i-device]]<b>Echte computers</b></li>
+<li class="plan">[[i-apps]]<b>Apps voor elke dag</b></li>
+<li class="plan">[[i-user]]<b>Meerdere gebruikers op één computer</b></li>
+<li class="plan">[[i-download]]<b>Installeren op een echte pc</b></li>
+<li class="plan">[[i-lock]]<b>Versleutelde opslag, op meer apparaten</b></li>
+<li class="plan">[[try-undo]]<b>Volledig herstel</b></li>
+<li class="plan">[[v-mb-help]]<b>Bruikbaar voor iedereen</b></li>
+<li class="plan">[[i-klok]]<b>Dagenlang blijven draaien</b></li>
+<li class="plan">[[i-assistent]]<b>AI op je eigen apparaat</b></li>
+<li class="plan">[[i-plus]]<b>Apps installeren</b></li>
+<li class="plan">[[v-swap]]<b>Updates</b></li>
+<li class="plan">[[i-coll]]<b>Uitproberen met mensen</b></li></ul></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Hierna</p><a class="go1" href="/docs/privacy/">
+<h2 id="h-next">Wie welke gegevens over je kan zien</h2><span>Een app, de Assistent, gedeelde opslag en deze site.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>Meer hierover</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Huidige stand van het project</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Alles wat een release moet doorstaan</a></li>
+<li><a href="/docs/progress/">Roadmap en bewijs</a></li>
+<li><a href="/docs/testing/">Testmethoden</a></li></ul></div></div></section>

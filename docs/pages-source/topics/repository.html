@@ -1,3 +1,10 @@
+<section class="visitor-example">
+<h2 id="example-1">Start with the right version</h2>
+<p>Use <code>main</code> for the current code and the recorded source revision for an earlier test. Differences between them may explain why you see something else.</p>
+<h3>How was Search tested?</h3>
+<p>On version <code>d9351e6323</code>, <a href="https://github.com/BaryonOS/BaryonOS/blob/d9351e63237906462ad1f0e4aae37147db192851/sdk/examples/window-session/src/shell.rs#L4123-L4126">the desktop</a> opened Search with F3. The <a href="https://github.com/BaryonOS/BaryonOS/blob/d9351e63237906462ad1f0e4aae37147db192851/tools/run_window_flashes.py#L199-L205">test script</a> repeated F3 and Esc three times. The <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">recorded results</a> give the highest flash count in any one second. They do not measure how quickly search results appeared.</p>
+</section>
+
 <h2>Where is the native system?</h2>
 <ol class="guide-flow">
   <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/boot">boot/</a></strong><span>UEFI loader and the handoff into the project kernel.</span></li>

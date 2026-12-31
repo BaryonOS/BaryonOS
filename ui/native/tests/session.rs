@@ -15,6 +15,7 @@ struct ServiceFixture {
     waits: bool,
 }
 impl AuthBroker for ServiceFixture {
+    fn lock(&mut self) {}
     fn method_available(&self, _: AccountId, _: AuthMethod) -> bool {
         true
     }
@@ -602,6 +603,10 @@ fn service_failure_or_removed_hardware_during_begin_or_activation_is_closed() {
         AuthFailure::ServiceFailure,
         AuthFailure::HardwareRemoved,
         AuthFailure::HardwareUnavailable,
+        AuthFailure::ChipLocked,
+        AuthFailure::StartChanged,
+        AuthFailure::RecordsDamaged,
+        AuthFailure::DriveUnavailable,
         AuthFailure::Cancelled,
         AuthFailure::TimedOut,
     ] {
@@ -622,7 +627,7 @@ fn service_failure_or_removed_hardware_during_begin_or_activation_is_closed() {
             }
             let ends = matches!(
                 failure,
-                AuthFailure::HardwareRemoved | AuthFailure::HardwareUnavailable
+                AuthFailure::HardwareRemoved | AuthFailure::StartChanged
             );
             assert_eq!(
                 flow.phase(),
@@ -798,8 +803,8 @@ fn leaving_or_a_clock_that_runs_back_ends_a_waiting_activation() {
 fn a_stopped_service_ends_sign_in_and_keeps_its_reason() {
     for failure in [
         AuthFailure::Unavailable,
-        AuthFailure::HardwareUnavailable,
         AuthFailure::HardwareRemoved,
+        AuthFailure::StartChanged,
     ] {
         for at in 0..3 {
             let (mut flow, mut broker, req) = opening();

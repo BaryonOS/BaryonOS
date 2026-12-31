@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Ce que peuvent établir les preuves issues de l’hôte, de la compilation, de QEMU, du matériel physique et des évaluations humaines.">
+  <meta name="description" content="Que mesurent les tests, sur quelle version et que reste-t-il à démontrer ?">
   <link rel="canonical" href="https://baryonos.org/fr/docs/testing/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/testing/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/testing/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:title" content="Tests et preuves · Documentation de Baryon OS">
-  <meta property="og:description" content="Ce que peuvent établir les preuves issues de l’hôte, de la compilation, de QEMU, du matériel physique et des évaluations humaines.">
+  <meta property="og:title" content="Tests et preuves · Baryon OS">
+  <meta property="og:description" content="Que mesurent les tests, sur quelle version et que reste-t-il à démontrer ?">
   <meta property="og:url" content="https://baryonos.org/fr/docs/testing/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,135 +25,184 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Tests et preuves · Documentation de Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Tests et preuves · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Tests et preuves","item":"https://baryonos.org/fr/docs/testing/"}],"inLanguage":"fr"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=29">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Tests et preuves","item":"https://baryonos.org/fr/docs/testing/"}],"inLanguage":"fr"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Aller au contenu</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/fr/" aria-label="Accueil de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navigation principale">
-        <ul class="nav-list">
-          <li><a href="/fr/">Vue d’ensemble</a></li>
-          <li><a href="/fr/docs/" aria-current="true">Documentation</a></li>
-          <li><a href="/fr/status/">État</a></li>
-          <li><a href="/fr/contribute/">Contribuer</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Rechercher sur le site de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Rechercher">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Langue: </span>Français</summary>
-              <ul>
-                <li><a href="/docs/testing/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/testing/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/testing/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/testing/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a></li>
-                <li><a href="/es/docs/testing/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/fr/docs/">Documentation</a><span aria-hidden="true">/</span>Tests et preuves</p>
-        <h1 id="guide-title">Tests et preuves</h1>
-        <p class="lead">Ce que peuvent établir les preuves issues de l’hôte, de la compilation, de QEMU, du matériel physique et des évaluations humaines.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Pourquoi les niveaux de preuve sont-ils séparés ?</h2>
-        <p>Chaque résultat répond à une question délimitée pour une version des sources, une configuration et un environnement donnés. Réunir des résultats dissemblables sous une seule étiquette vague, « testé », surestimerait ce que l’on sait.</p>
-        <ul class="status-facts">
-          <li><strong>Test sur l’hôte</strong><span>Vérifie du code sélectionné ou un prototype sur le système d’exploitation de développement ; il n’établit pas l’exécution sous le noyau de Baryon OS.</span></li>
-          <li><strong>Contrôle de compilation</strong><span>Montre que les sources sélectionnées se compilent ; il n’établit pas le comportement à l’exécution.</span></li>
-          <li><strong>Exécution native dans QEMU</strong><span>Vérifie le comportement du système invité dans un profil virtuel consigné ; il n’établit pas la prise en charge d’appareils physiques.</span></li>
-          <li><strong>Physique ou humain</strong><span>S’applique au matériel désigné ou au périmètre de l’examen ou de la tâche et ne peut pas être généralisé silencieusement.</span></li>
-        </ul>
-
-        <h2>Qu’est-ce qui rend une preuve traçable ?</h2>
-        <p>Un compte rendu utile indique le commit des sources, les commandes, le code de sortie, le profil, les marqueurs attendus, les journaux et les limites. L’acceptation d’un smoke test natif exige les marqueurs du système invité et le comportement de sortie documentés, et pas simplement un processus qui s’est terminé sans erreur visible.</p>
-
-        <h2>Comment les preuves influencent-elles la feuille de route ?</h2>
-        <p>Un critère fixé ne rapporte des points qu’une fois chaque clause et chaque niveau de preuve requis acceptés. Une mise en œuvre partielle, davantage de cas de test ou un second examen par une IA ne rapportent pas de points partiels. Une régression peut rouvrir un critère.</p>
-
-        <h2>Que ne prouve pas un examen ?</h2>
-        <p>Un examen automatisé peut repérer des défauts ; il ne constitue pas un audit humain indépendant de la sécurité ou de l’accessibilité. Une simulation peut éclairer la conception des interactions, mais ne peut pas prouver l’application native des règles. Une preuve manquante reste un point ouvert et n’est pas déduite d’un composant similaire.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Stratégie de test <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/tree/main/docs/verification">Comptes rendus de vérification <span aria-hidden="true">↗</span></a>
-          <a href="/fr/docs/progress/">Feuille de route et preuves <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/fr/docs/#topics"><span aria-hidden="true">←</span> Tous les sujets de la documentation</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Sujets de la documentation">
-        <p class="guide-topics-title">Sujets de la documentation</p>
-        <ul>
-          <li class="guide-topic-heading">Essayer et vérifier</li>
-          <li><a href="/fr/docs/try/">La version de développement</a></li>
-          <li><a href="/fr/docs/hardware/">Matériel et état de préparation à la publication</a></li>
-          <li><a href="/fr/docs/testing/" aria-current="page">Tests et preuves</a></li>
-          <li class="guide-topic-heading">Explorer</li>
-          <li><a href="/fr/docs/#topics">Tous les sujets de la documentation</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Recherche indépendante sur les systèmes d’exploitation</p>
-      <div>
-        <a href="/fr/docs/">Documentation</a>
-        <a href="/fr/status/">État</a>
-        <a href="/fr/contribute/">Contribuer</a>
-        <a href="/search/">Recherche</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
-      </div>
-      <div id="languages">
-        <h2>Langue</h2>
-        <a href="/docs/testing/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/testing/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/testing/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/testing/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a>
-        <a href="/es/docs/testing/" lang="es" hreflang="es">Español</a>
-        <p>Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="docs-testing">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="sky" aria-hidden="true"></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/fr/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navigation principale">
+<a href="/fr/docs/functions/">Applications</a>
+<a href="/fr/status/">Ce qui marche</a>
+<a href="/fr/docs/future/">Avenir</a>
+<a href="/fr/docs/architecture/">Technologie</a>
+<a href="/fr/docs/project/">Projet</a>
+<a href="/fr/search/">Rechercher sur le site</a>
+</nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button>
+<button type="button" popovertarget="langs" aria-label="FR · Langue: Français"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>FR</button>
+</div>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-testing">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Comment Baryon OS est testé</h1>
+<p class="lead">Que mesurent les tests, sur quelle version et que reste-t-il à démontrer ?</p>
+<p class="why"><b>Pourquoi c’est important.</b> « Testé » paraît rassurant. Cela n’a de sens que si l’on sait où et comment.</p>
+<details class="fold inpage">
+<summary>Sur cette page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#example-2">Que prouve une capture d’écran ?</a></li>
+<li><a href="#example-1">Qu’a montré le test suivant ?</a></li>
+<li><a href="#part-1">Pourquoi les niveaux de preuve sont-ils séparés ?</a></li>
+<li><a href="#part-2">Qu’est-ce qui rend une preuve traçable ?</a></li>
+<li><a href="#part-3">Comment les preuves influencent-elles la feuille de route ?</a></li>
+<li><a href="#part-4">Que ne prouve pas un examen ?</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="Sur cette page">
+<ol>
+<li><a href="#example-2">Que prouve une capture d’écran ?</a></li>
+<li><a href="#example-1">Qu’a montré le test suivant ?</a></li>
+<li><a href="#part-1">Pourquoi les niveaux de preuve sont-ils séparés ?</a></li>
+<li><a href="#part-2">Qu’est-ce qui rend une preuve traçable ?</a></li>
+<li><a href="#part-3">Comment les preuves influencent-elles la feuille de route ?</a></li>
+<li><a href="#part-4">Que ne prouve pas un examen ?</a></li>
+</ol>
+</nav>
+<article class="text">
+<section class="visitor-example">
+<h2 id="example-2">Que prouve une capture d’écran ?</h2>
+<p>La version de test affichait Fichiers et Calculatrice côte à côte. La capture précède la première interaction. Elle ne renseigne ni sur le temps de réponse des applications ni sur le sort de votre travail en cas de coupure de courant.</p>
+<div class="proof-view" role="group" aria-label="Test QEMU · Bureau et deux détails">
+<div class="proof-frames">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" loading="lazy">
+<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Fichiers</strong> · Le dossier Documents est vide. En haut, vous pouvez créer ou rechercher un document.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculatrice</strong> · L’écran affiche 0. Aucun calcul n’a encore été saisi.</figcaption></figure>
+</div></div><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Version du code source de la capture du bureau</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test associé à la capture et limites</a></p>
+<h3>Que s’est-il passé à l’ouverture du menu ?</h3>
+<p>Pour la version <code>74c5c8d66</code>, le test <code>native-window-session-net</code> a été exécuté dans QEMU 11.2.0 avec le thème clair. À l’ouverture du menu, le nombre de flashs a dépassé la limite. Le test s’est terminé avec le code de sortie <code>1</code>.</p>
+</section>
+<section class="visitor-example">
+<h2 id="example-1">Qu’a montré le test suivant ?</h2>
+<p>Lors d’un essai distinct de la version <a href="https://github.com/BaryonOS/BaryonOS/commit/d9351e63237906462ad1f0e4aae37147db192851">d9351e6323</a>, les 24 scènes ont réussi le test dans QEMU avec KVM. Le passage au thème clair a atteint exactement la limite de trois flashs en une seconde. Les <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">résultats des mesures</a> indiquent le nombre de flashs par scène et par thème. Les résultats peuvent varier selon l’ordinateur.</p>
+<h3>Répéter l’opération</h3>
+<p>Notez la version, l’environnement, les données saisies et le résultat attendu. Testez aussi un cas où l’opération doit s’arrêter. Répétez le test sur le matériel visé avant de tirer des conclusions à son sujet.</p>
+</section>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">Pourquoi les niveaux de preuve sont-ils séparés ?</h2>
+<p>Chaque résultat répond à une question délimitée pour une version des sources, une configuration et un environnement donnés. Réunir des résultats dissemblables sous une seule étiquette vague, « testé », surestimerait ce que l’on sait.</p>
+<ul class="status-facts">
+  <li><strong>Test sur l’hôte</strong><span>Vérifie du code sélectionné ou un prototype sur le système d’exploitation de développement ; il n’établit pas l’exécution sous le noyau de Baryon OS.</span></li>
+  <li><strong>Contrôle de compilation</strong><span>Montre que les sources sélectionnées se compilent ; il n’établit pas le comportement à l’exécution.</span></li>
+  <li><strong>Exécution native dans QEMU</strong><span>Vérifie le comportement du système invité dans un profil virtuel consigné ; il n’établit pas la prise en charge d’appareils physiques.</span></li>
+  <li><strong>Physique ou humain</strong><span>S’applique au matériel désigné ou au périmètre de l’examen ou de la tâche et ne peut pas être généralisé silencieusement.</span></li>
+</ul>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">Qu’est-ce qui rend une preuve traçable ?</h2>
+<p>Un compte rendu utile indique le commit des sources, les commandes, le code de sortie, le profil, les marqueurs attendus, les journaux et les limites. L’acceptation d’un smoke test natif exige les marqueurs du système invité et le comportement de sortie documentés, et pas simplement un processus qui s’est terminé sans erreur visible.</p>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">Comment les preuves influencent-elles la feuille de route ?</h2>
+<p>Un critère fixé ne rapporte des points qu’une fois chaque clause et chaque niveau de preuve requis acceptés. Une mise en œuvre partielle, davantage de cas de test ou un second examen par une IA ne rapportent pas de points partiels. Une régression peut rouvrir un critère.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">Que ne prouve pas un examen ?</h2>
+<p>Un examen automatisé peut repérer des défauts ; il ne constitue pas un audit humain indépendant de la sécurité ou de l’accessibilité. Une simulation peut éclairer la conception des interactions, mais ne peut pas prouver l’application native des règles. Une preuve manquante reste un point ouvert et n’est pas déduite d’un composant similaire.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p>
+<a class="go1" href="/fr/docs/sources/">
+<h2 id="h-next">Sources et documentation</h2>
+<span>Vérifiez toujours quelle version a été testée. Le code a pu changer depuis.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>En savoir plus</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Stratégie de test</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/tree/main/docs/verification">Comptes rendus de vérification</a></li>
+<li><a href="/fr/docs/progress/">Feuille de route et preuves</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="footer-map">
+<div><h2>Produit</h2>
+<a href="/fr/docs/functions/">Applications</a>
+<a href="/fr/status/">Où en est le projet</a>
+<a href="/fr/docs/hardware/">Matériel et état de préparation à la publication</a>
+<a href="/fr/autoference/">Autoference</a></div>
+<div><h2>Projet</h2>
+<a href="/fr/docs/mission/">Mission et vision</a>
+<a href="/fr/docs/research/">Recherche</a>
+<a href="/fr/docs/organisations/">Pour les organisations</a>
+<a href="/fr/contribute/">Participer</a></div>
+<div><h2>Aide et confiance</h2>
+<a href="/fr/docs/faq/">Questions fréquentes</a>
+<a href="/fr/docs/privacy/">Confidentialité</a>
+<a href="/fr/docs/">Tous les sujets</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a></div>
+</div>
+<div class="links">
+<button type="button" popovertarget="langs" aria-label="FR · Langue: Français"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>FR</button>
+<a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button></div>
+<div class="footer-notes" id="website">
+<div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Vous pouvez consulter ce site sans compte. Ce site n’utilise pas de cookies de suivi. GitHub Pages héberge le site et enregistre les adresses IP pour des raisons de sécurité.</p></div>
+<div class="stack">
+<h3>Langue</h3>
+<p class="small quiet">Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
+</div>
+</div>
+</footer>
+<nav id="pages" popover aria-label="Toutes les pages">
+<div class="panel-top"><strong>Toutes les pages</strong><button type="button" popovertarget="pages" popovertargetaction="hide">Fermer</button></div>
+<div class="panel-body">
+<a href="/fr/search/" class="search-site">Rechercher sur le site</a>
+<div class="filter" hidden>
+<label for="find-page">Trouver une page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="Aucune page ne correspond. Voici la liste complète."></p>
+</div>
+<div class="pagelist">
+<div><h3>Produit</h3><ul><li data-k="Ce que fait chaque application, pourquoi elle a été conçue ainsi et où elle en est."><a href="/fr/docs/functions/">Applications</a></li><li data-k="Ce qui fonctionne dans un ordinateur de test, ce qui ne fonctionne pas et ce qui manque encore."><a href="/fr/status/">Où en est le projet</a></li><li data-k="Des recherches sur les interruptions et les mauvais conseils de l’IA, et ce qu’elles impliquent pour le PC de demain."><a href="/fr/docs/future/">L’avenir du PC</a></li><li data-k="Pensez aussi à cette tâche qui ne revient qu’une fois par an. Le jour venu, vous devez pouvoir compter sur vos outils."><a href="/fr/docs/fit/">À qui s’adresse Baryon OS</a></li><li data-k="Dans la version de test, le gestionnaire de fichiers peut transmettre un seul tableau au tableur. Le tableur n’a alors accès qu’à ce tableau."><a href="/fr/docs/apps/">Applications et autorisations</a></li></ul></div>
+<div><h3>Technologie</h3><ul><li data-k="Suivez une demande de l’application pour voir à quel moment le noyau, au cœur de Baryon OS, doit contrôler l’accès."><a href="/fr/docs/architecture/">Architecture du système</a></li><li data-k="Que mesurent les tests, sur quelle version et que reste-t-il à démontrer ?"><a href="/fr/docs/testing/" aria-current="page">Tests et preuves</a></li><li data-k="Même deux ordinateurs portables de la même série peuvent avoir des cartes réseau différentes. Vérifiez la référence exacte du composant et les essais réalisés avec celui-ci."><a href="/fr/docs/hardware/">Matériel et état de préparation à la publication</a></li><li data-k="Où se trouve le code source, et comment retrouver la version testée."><a href="/fr/docs/repository/">Guide du dépôt</a></li><li data-k="Un format de fichier conçu pour que texte, tableaux, graphiques et notes restent modifiables ensemble."><a href="/fr/docs/byuf/">Fichiers et .byuf</a></li></ul></div>
+<div><h3>Projet</h3><ul><li data-k="Quand vous changez de fournisseur de stockage, vous voulez emporter votre travail. En Europe, la conception de Baryon OS tient compte de ce choix dès le départ."><a href="/fr/docs/project/">À propos de Baryon OS</a></li><li data-k="À quoi sert Baryon OS, et comment vous pouvez le vérifier."><a href="/fr/docs/mission/">Mission et vision</a></li><li data-k="Une proposition pour gérer les ordinateurs au travail sans regarder dans les fichiers privés."><a href="/fr/docs/organisations/">Organisations</a></li><li data-k="Ce qui a été étudié pour Baryon OS, ce qui en est ressorti et ce que cela a changé."><a href="/fr/docs/research/">Recherche</a></li><li data-k="Apportez votre aide par des questions, des retours sur le produit et des signalements reproductibles. Les modifications du dépôt provenant de l’extérieur du projet ne sont pas encore acceptées."><a href="/fr/contribute/">Participer</a></li></ul></div>
+<div><h3>Aide et confiance</h3><ul><li data-k="Baryon OS fonctionne avec son propre noyau dans une machine virtuelle. Découvrez le bureau et les résultats des tests. Pas encore disponible à l’installation."><a href="/fr/">Accueil</a></li><li data-k="Qui peut voir quoi dans Baryon OS, et ce que ce site retient."><a href="/fr/docs/privacy/">Confidentialité</a></li><li data-k="Des réponses courtes sur ce que vous pouvez utiliser aujourd’hui et ce qui reste à faire."><a href="/fr/docs/faq/">Questions fréquentes</a></li><li data-k="Ce qui est prévu pour téléphone et tablette, et pourquoi le PC passe en premier."><a href="/fr/docs/mobile/">Téléphone et tablette</a></li><li data-k="Découvrez Baryon OS ou explorez son fonctionnement en détail."><a href="/fr/docs/">Tous les sujets</a></li></ul></div>
+<div data-more hidden><h3>Autres sujets</h3><ul><li data-k="Ce que l’indépendance signifie pour Baryon OS, couche par couche, et les points sur lesquels il dépend encore de tiers."><a href="/fr/docs/independence/">Indépendance européenne</a></li><li data-k="Les fonctions prévues et ce qui doit d’abord fonctionner."><a href="/fr/docs/capabilities/">Fonctionnalités prévues</a></li><li data-k="Les principaux choix de conception de Baryon OS, avec la raison de chacun."><a href="/fr/docs/choices/">Les choix de conception et leurs raisons</a></li><li data-k="Sur un PC virtuel, une modification enregistrée a été conservée après le redémarrage. Lors d’un autre essai, le PC a démarré à partir d’une copie de secours après la dégradation de l’image principale du système."><a href="/fr/docs/progress/">Feuille de route et preuves</a></li><li data-k="Le design du bureau : barre des tâches, menu, recherche, fenêtres et réouverture des documents que vous choisissez."><a href="/fr/docs/design/">Bureau et fichiers</a></li><li data-k="Baryon OS est conçu pour des réglages que l’on combine : plus de contraste, texte plus grand, moins de mouvement. Ce site suit les réglages de contraste et de mouvement de votre appareil."><a href="/fr/docs/profiles/">Profils et accessibilité</a></li><li data-k="La boutique d’applications prévue de Baryon OS. Installer une application ne lui donne aucun accès à vos fichiers."><a href="/fr/docs/haven/">Boutique d’applications Haven</a></li><li data-k="Vos fichiers doivent rester chez vous, et une copie placée ailleurs doit être illisible pour la personne qui la conserve."><a href="/fr/docs/storage/">Stockage, synchronisation et NAS</a></li><li data-k="Baryon OS est conçu pour faire fonctionner l’IA sur votre propre appareil, afin que votre texte y reste."><a href="/fr/docs/local-ai/">IA locale</a></li><li data-k="Une application qui demande un document que vous n’avez pas choisi doit être refusée. Cette page explique comment."><a href="/fr/docs/security/">Modèle de sécurité</a></li><li data-k="Ce que Baryon OS peut rétablir après une panne, ce qu’il ne peut pas rétablir et ce qui a été testé."><a href="/fr/docs/recovery/">Récupération et fiabilité</a></li><li data-k="Comment les mises à jour sont signées et vérifiées, et comment l’ordinateur revient à la version précédente en cas d’échec."><a href="/fr/docs/packages/">Paquets et mises à jour</a></li><li data-k="Autoference cherche des réglages adaptés à un modèle d’IA. Il existe comme application séparée ; la partie intégrée à Baryon OS est prévue."><a href="/fr/autoference/">Autoference dans Baryon OS</a></li><li data-k="Ce qu’il faut pour exécuter Baryon OS dans une machine virtuelle : une licence écrite, QEMU et les outils de développement."><a href="/fr/docs/try/">Exécuter une version de test</a></li><li data-k="Comment signaler un bug pour que quelqu’un d’autre puisse le reproduire, et comment une modification est vérifiée."><a href="/fr/docs/workflow/">Méthode de développement</a></li><li data-k="Vérifiez toujours quelle version a été testée. Le code a pu changer depuis."><a href="/fr/docs/sources/">Sources et documentation</a></li><li data-k="Retrouvez les définitions des termes employés à propos des tests et des droits d’accès."><a href="/fr/docs/glossary/">Glossaire</a></li></ul></div>
+</div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Langue"><div class="panel-top"><strong>Langue</strong><button type="button" popovertarget="langs" popovertargetaction="hide">Fermer</button></div><div class="panel-body pagelist"><ul>
+<li><a href="/docs/testing/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/testing/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/testing/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/testing/" lang="fr" hreflang="fr" aria-current="true">Français</a></li>
+<li><a href="/es/docs/testing/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Fermer</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
+<script type="application/json" id="words">{"count":"Pages affichées : #"}</script>
+<script src="/assets/site-4.js?v=15" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

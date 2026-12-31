@@ -1,31 +1,50 @@
-<!-- source: 0dc481d9 status: ai-verified -->
-<h2>Welche Anwendungen sind geplant?</h2>
-<p>Das erste Release soll nach der Planung den projekteigenen Satz von Anwendungen über einen signierten, vom Projekt verwalteten Vertrieb ausliefern. Die allgemeine Installation von Apps anderer Entwickler ist ein späterer Schritt.</p>
-<p>Zu den Release-Anforderungen gehören ein Texteditor, ein Bildbetrachter, ein PDF-Reader, ein Browser, Audio- und Videoplayer, ein Taschenrechner, ein Screenshot-Werkzeug, ein Tabellenwerkzeug und ein Präsentationswerkzeug. Der Release-Umfang verlangt außerdem E-Mail, Kalender und Kontakte sowie eine Kreativanwendung mit einer Zeitleiste für Video und Audio.</p>
-<p><strong class="status-mark" data-status="planned">Status: als vollständiger Satz geplant.</strong> Das Bearbeiten eines Dokuments und die Nutzung eines Taschenrechners wurden in einer virtuellen Maschine nachgewiesen. Die Release-Anforderungen für den vollständigen Satz sind weiterhin offen.</p>
-<p>Der Taschenrechner berechnet ein gerundetes Ergebnis jetzt mit exakten Brüchen neu, wenn die Zahlen klein genug sind, sodass 1 ÷ 3 × 3 den Wert 1 ergibt. Hat ein Ergebnis mehr als neun Dezimalstellen, zeigt er auch den exakten Bruch an, wenn dieser hineinpasst. Er stellt noch keinen Text für einen Screenreader bereit.</p>
-
-<h2>Was ist das Format .byuf?</h2>
-<p>Baryon Universal Format, mit der Dateiendung <code>.byuf</code>, ist das eigene Dateiformat des Projekts für Dokumente und Projekte. Ein Projekt ist eine einzige Datei, die mehrere Teile enthält, etwa Text, ein Bild und einen Suchindex. Der Inhalt der Teile ist verschlüsselt. Der Header, der das Format kennzeichnet, lässt sich ohne Schlüssel lesen.</p>
-<p>Die Lesekomponente behandelt eine Datei ausschließlich als Daten. Sie führt keine Makros, keinen eingebetteten Code und keinen von der Datei mitgelieferten Decoder aus, und sie authentifiziert einen Teil, bevor sie ihn zurückgibt.</p>
-<p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Das Format ist noch nicht Teil eines Release-Images. Die Aussagen hier beruhen auf Host-Tests, die auf einem Entwicklungsrechner laufen.</p>
-
-<h2>Was geschieht mit vorhandenen Dateien?</h2>
-<p><strong class="status-mark" data-status="planned">Status: geplant.</strong> Die Release-Anforderungen legen diese Regeln fest:</p>
-<ul>
-  <li>Neue Dokumente und Projekte verwenden ab dem ersten Speichern standardmäßig <code>.byuf</code>.</li>
-  <li>Vorhandene Dateien behalten ihr eigenes Format. Das Öffnen einer Datei konvertiert sie niemals.</li>
-  <li>Eine Konvertierung schreibt eine separate Kopie und behält das Original.</li>
-  <li>Der Export in ein gewöhnliches Format, etwa Markdown oder PNG, ist eine separate und ausdrückliche Aktion.</li>
-  <li>Schlägt ein geschützter Speichervorgang fehl, bleibt die Arbeitsfassung verfügbar und wird niemals ersatzweise unverschlüsselt gespeichert.</li>
-</ul>
-
-<h2>Was ist die längerfristige Richtung?</h2>
-<p>Der Entwurf strebt eine einzige Projektdatei an, die auch Tabellen, Folien, Bilder mit Ebenen, Vektorzeichnungen, Zeitleisten, Audio, Video und 3D-Teile kombinieren kann. Das sind Ziele, keine Funktionen. Jedes davon braucht ein dokumentiertes Profil, einen Migrationsweg und einen gemessenen Nutzen, bevor es verwendet wird.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-RELEASE-SCOPE-20261203.md">Entscheidung zum Release-Umfang <span aria-hidden="true">↗</span></a>
-  <a href="/docs/apps/">Apps und Berechtigungen <span aria-hidden="true">→</span></a>
-  <a href="/docs/capabilities/">Geplante Funktionen <span aria-hidden="true">→</span></a>
-  <a href="/docs/storage/">Speicher, Synchronisierung und NAS <span aria-hidden="true">→</span></a>
-</div>
+<!-- source: ee9e9c6a status: ai-verified -->
+<header class="byuf-intro wrap">
+<h1 id="h1">Das Dateiformat .byuf</h1>
+<p class="lead">Eine .byuf-Datei hält die Teile eines Dokuments zusammen, verschlüsselt sie und prüft jeden Teil, den du öffnest. Das Format ist in Entwicklung.</p>
+</header>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">Wie Schäden gefunden werden</h2>
+<p>Jeder Teil wird mit den Angaben verglichen, die beim Speichern festgehalten wurden. So ist zu sehen, welcher Teil beschädigt ist. Für die Reparatur braucht es eine lesbare Kopie oder genügend Wiederherstellungsdaten.</p>
+<p>Ein Wiederherstellungstest vergleicht den wiederhergestellten Inhalt Byte für Byte mit dem Original.</p>
+<div class="row"><a href="/docs/recovery/">Wiederherstellung nach einer Störung [[i-fwd]]</a>
+<a href="/docs/testing/">Testnachweise [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
+<h2 id="h-who">Was andere sehen können</h2>
+<p>Der Entwurf trennt den Zugriff auf Suchbegriffe, Dateiangaben und Inhalte. So könnte die Suche deinen Bericht finden, ohne den Text zu öffnen.</p>
+<p>Jemand anderes sieht nur, was für eine Datei es ist, wie groß sie ist und wann sie geändert wurde. Das bleibt immer sichtbar.</p>
+<p>Der aktuelle Test sucht noch nicht auf diese Weise.</p>
+<p>Was du anforderst, wird geprüft, bevor es angezeigt wird. Wurde es manipuliert, bleibt es zu.</p>
+<p>Text, den du aus der Datei kopierst, ist nicht mehr verschlossen. Nach dem Löschen einer Datei bleiben verschlüsselte Reste auf dem Datenträger, bis der Platz wieder verwendet wird.</p>
+<p>Eine .byuf-Datei ist nie ein Programm: keine Makros und kein Code.</p>
+<p class="label plan">Außerhalb des Projekts hat noch niemand die Sicherheit geprüft</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-why">Warum Baryon OS ein eigenes Dateiformat hat</h2>
+<p>Eine Datei für eine Sache. Ihre Teile reisen mit, ihre Schlösser auch. Das System bewahrt frühere Versionen daneben auf.</p>
+<p>Ein Dateiformat kann die Bestandteile zusammenhalten. Was du bearbeiten kannst, hängt vom Programm ab. Exportierst du das Diagramm als Bild, sieht der Empfänger das Ergebnis, kann aber die Zahlen im Bild nicht bearbeiten. Bewahre deshalb auch das ursprüngliche Projekt auf.</p>
+<p>Andere Systeme kennen ein neues Dateiformat nicht. Darum gehört der Export in ein gewöhnliches Format dazu. Eine gewöhnliche Datei ist besser für einen Text, den alle öffnen können müssen, oder ein Foto für ein anderes Programm.</p></header></div></section>
+<section id="old" class="chap wide" aria-labelledby="h-old">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-old">Deine alten Dateien bleiben, wie sie sind</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="28" y="16" width="42" height="56" rx="5"/><path class="k" d="M36 32h26M36 42h26M36 52h16"/><path class="g" d="M76 44h10"/><rect class="w" x="92" y="16" width="42" height="56" rx="5"/><path class="k" d="M100 32h26M100 42h26M100 52h16"/></svg><b>Eine alte Datei öffnen</b><span>Sie behält ihr eigenes Format</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="46" y="8" width="68" height="74" rx="9"/><rect class="w" x="56" y="18" width="30" height="34" rx="3"/><rect class="w" x="74" y="38" width="30" height="34" rx="3"/></svg><b>Etwas Neues erstellen</b><span>Das wird .byuf</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="12" y="14" width="52" height="60" rx="8"/><rect class="w" x="22" y="26" width="32" height="36" rx="3"/><path class="g d" d="M70 44h26"/><rect class="w" x="104" y="22" width="40" height="46" rx="4"/><path class="k" d="M112 36h24M112 46h16"/></svg><b>An ein anderes Programm</b><span>Als gewöhnlicher Text oder Foto. Du siehst vorher, was verloren geht</span></li></ul>
+<div class="under">
+<p class="label plan">Geplant. Ohne diese drei ist die erste Version nicht fertig</p>
+<details class="fold">
+<summary>Was jetzt funktioniert[[i-plus]]</summary>
+<div>
+<p>Kleine Dateien bis etwa 65 KB, einschließlich der Schlösser: Text und höchstens ein PNG-Bild. Sie lassen sich erstellen, lesen, prüfen und wiederherstellen, meist auf einem Entwicklungsrechner und in der App Dateien auch in einem Testcomputer.</p>
+<p>Danach soll .byuf das Standard-Dateiformat in jeder App von Baryon OS werden. Tabellen, Folien, Zeichnungen, Ton und Video kommen erst dazu, wenn sich bei jedem der Nutzen gezeigt hat.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Weiter</p><a class="go1" href="/docs/mobile/">
+<h2 id="h-next">Dasselbe, für eine Hand gemacht</h2>[[i-fwd]]</a></div></section>

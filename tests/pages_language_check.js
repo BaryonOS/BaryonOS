@@ -13,18 +13,17 @@ const element = (extra = {}) => ({
   ...extra,
 });
 
-function open({ languages, page = "en", missing = [], store = {}, broken = "" }) {
+function open({ languages, page = "en", missing = [], store = {}, broken = "", low = false }) {
   const links = ["en", "nl", "de", "fr", "es"].map((code) => element({
     hreflang: code, href: `/${code}`,
     dataset: code !== page && !missing.includes(code) ? { offer: `offer ${code}`, close: "close", label: "label" } : {},
   }));
-  const summary = element();
-  const menu = element({ open: false, querySelector: () => summary, querySelectorAll: () => links });
-  const state = { links, summary, store, offer: null, visited: false };
+  const button = element();
+  const menu = element({ querySelectorAll: () => links });
+  const state = { links, button, store, offer: null, visited: false, turned: element({ matches: low }) };
   const document = element({
     documentElement: { lang: page }, createElement: () => element({ click() { state.visited = true; } }),
-    querySelector: (selector) => selector.includes("details") ? menu : { after(offer) { state.offer = offer; } },
-    querySelectorAll: () => links,
+    querySelector: (selector) => ({ "#langs": menu, ".top": { after(offer) { state.offer = offer; } } })[selector] ?? button,
   });
   const localStorage = {
     getItem(key) { if (broken === "get") throw new Error(broken); return store[key] ?? null; },
@@ -33,8 +32,9 @@ function open({ languages, page = "en", missing = [], store = {}, broken = "" })
   };
   const location = new Proxy({}, { get() { state.visited = true; }, set() { state.visited = true; return true; } });
   const window = element({ open() { state.visited = true; }, location });
-  new Function("document", "localStorage", "navigator", "window", "location", "open", source)(
-    document, localStorage, { languages }, window, location, window.open);
+  Object.assign(state, { document, window });
+  new Function("document", "localStorage", "navigator", "window", "location", "open", "matchMedia", "setTimeout", source)(
+    document, localStorage, { languages }, window, location, window.open, () => state.turned, (run) => run());
   return state;
 }
 
@@ -52,9 +52,17 @@ expect("page missing in the first choice", offered({ languages: ["fr", "nl"], mi
 expect("page missing", offered({ languages: ["fr"], missing: ["fr"] }), null);
 expect("already answered", offered({ languages: ["nl"], store: { "language-suggestion": "answered" } }), null);
 expect("storage not readable", offered({ languages: ["nl"], broken: "get" }), null);
+expect("phone on its side", offered({ languages: ["nl"], low: true }), null);
 expect("storage not writable", offered({ languages: ["nl"], broken: "set" }), null);
 
+const focus = (page, inside) => { page.offer.contains = () => inside; };
 const actions = {
+  "scroll": [(page) => page.window.fire("scroll"), {}, true],
+  "turn the phone": [(page) => page.turned.fire("change"), {}, true],
+  "scroll with the focus inside": [(page) => { focus(page, true); page.window.fire("scroll"); }, {}, undefined],
+  "move within the suggestion after scrolling": [(page) => { focus(page, true); page.window.fire("scroll"); page.offer.fire("focusout"); }, {}, undefined],
+  "move on after scrolling": [(page) => { focus(page, true); page.window.fire("scroll"); focus(page, false); page.offer.fire("focusout"); }, {}, true],
+  "move on without scrolling": [(page) => page.offer.fire("focusout"), {}, undefined],
   "nothing": [() => {}, {}, undefined],
   "close": [(page) => page.offer.children[1].fire("click"), { "language-suggestion": "answered" }, true],
   "follow the suggestion": [(page) => page.offer.children[0].fire("click"), { "language-suggestion": "answered" }, true],

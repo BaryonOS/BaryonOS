@@ -47,6 +47,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -70,11 +81,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Pinned Rust toolchain
         run: >-
-          python3 -B tools/tokenguard.py run -- rustup toolchain install 1.100.0
+          python3 -B tools/tokenguard.py run -- rustup toolchain install 1.101.0
           --profile minimal --component rustfmt,clippy
           --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
@@ -83,29 +97,41 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B tools/tokenguard.py run -- python3 -B tools/preflight.py --strict
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 fetch --locked
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 fetch --locked
           for manifest in sdk/Cargo.toml sdk/examples/{materiaal,input-service,window-session,calculator}/Cargo.toml ui/{graphics,native,surface-protocol}/Cargo.toml; do
-            python3 -B tools/tokenguard.py run -- cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+            python3 -B tools/tokenguard.py run -- cargo +1.101.0 fetch --locked --manifest-path "$manifest"
           done
       - name: HID decoder, input policy and input service tests
         run: |
           set -euo pipefail
           for manifest in drivers/usb/Cargo.toml services/input-core/Cargo.toml sdk/examples/input-service/Cargo.toml; do
-            python3 -B tools/tokenguard.py run -- cargo +1.100.0 fmt --manifest-path "$manifest" -- --check
-            python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked --offline --manifest-path "$manifest"
-            python3 -B tools/tokenguard.py run -- cargo +1.100.0 clippy --locked --offline --manifest-path "$manifest" --all-targets -- -D warnings
+            python3 -B tools/tokenguard.py run -- cargo +1.101.0 fmt --manifest-path "$manifest" -- --check
+            python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked --offline --manifest-path "$manifest"
+            python3 -B tools/tokenguard.py run -- cargo +1.101.0 clippy --locked --offline --manifest-path "$manifest" --all-targets -- -D warnings
           done
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
       - name: USB input in the window session of one image
         run: |
           set -euo pipefail
           python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature session-xhci-hid
           # Each line is the report name and the options of one run of the same image.
+          report="$NOS_BUILD_DIR/window-session-report.json"
           while read -r name options; do
+            if [[ -e "$report" || -L "$report" ]]; then
+              echo "::error::Unexpected report before $name"
+              exit 1
+            fi
+            status=0
             python3 -B tools/tokenguard.py run -- python3 -B tools/run_window_session.py --smoke-only --xhci-session $options --timeout 180 \
-              --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin < /dev/null
-            # Every run writes the same file name.
-            mv "$NOS_BUILD_DIR/window-session-report.json" "$NOS_BUILD_DIR/session-$name-report.json"
+              --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin < /dev/null || status=$?
+            # Keep the failing run's report for the evidence step before stopping.
+            if [[ -f "$report" && ! -L "$report" ]]; then
+              mv -- "$report" "$NOS_BUILD_DIR/session-$name-report.json"
+            elif (( status == 0 )); then
+              echo "::error::Missing report for $name"
+              exit 1
+            fi
+            if (( status != 0 )); then exit "$status"; fi
           done <<'RUNS'
           no-usb
           usb-only --av

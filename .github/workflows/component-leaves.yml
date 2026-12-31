@@ -46,6 +46,20 @@ jobs:
           persist-credentials: false
           # Full history: the merge base never depends on a shallow clone.
           fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
+        # Let checkout retry a stalled HTTP fetch before the selector times out.
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Trusted base of the queue commit
@@ -106,6 +120,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Install pinned Rust toolchain and target
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
@@ -152,15 +169,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.100.0 --profile minimal
+        run: rustup toolchain install 1.101.0 --profile minimal
       - name: Pinned QEMU
         uses: ./.github/actions/setup-qemu
       - name: Driver tests on emulated disks (no kernel)
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
-        run: cargo +1.100.0 test --locked -p nvme-driver --test qemu -- --ignored
+        run: cargo +1.101.0 test --locked -p nvme-driver --test qemu -- --ignored
       - name: Disks behind emulated PCI bridges (no kernel)
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
-        run: cargo +1.100.0 test --locked -p pci-core --test bridge_qemu -- --ignored
+        run: cargo +1.101.0 test --locked -p pci-core --test bridge_qemu -- --ignored

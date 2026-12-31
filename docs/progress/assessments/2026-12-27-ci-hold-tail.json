@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "d6651c441b605f5f6f647776d35c0fefe0d26948",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-hold-tail-27",
+  "task": "Shorten the first minute of a predecessor-only merge hold wait with a fixed poll budget.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Scheduling and fake-clock gate tests do not provide additional product acceptance evidence."
+}

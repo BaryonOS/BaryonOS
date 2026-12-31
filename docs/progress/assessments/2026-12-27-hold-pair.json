@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "4a232873bbdc6a7dba8e9d20199b45789400f31e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-hold-pair",
+  "task": "Retry a simultaneous cancelled merge-hold on its existing pull request head",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host checks simulate required status recovery and preserve stale evidence invalidation. Live queue recovery remains unverified."
+}

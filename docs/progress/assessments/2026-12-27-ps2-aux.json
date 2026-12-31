@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "e07966b3efebb83458a7526c3d041ee7aee7846e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ps2-aux",
+  "task": "Keep the keyboard after a damaged mouse byte before the enable acknowledgement",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A damaged AUX byte no longer prevents a healthy keyboard from completing reset. Synthetic fault cases and four QEMU boot scenarios passed. Physical input remains unverified."
+}

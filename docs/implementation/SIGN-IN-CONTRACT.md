@@ -72,14 +72,52 @@ request, not as a commit.
    trial: PCR 13 then holds one of three values (`Branch::pcr13`). First use signs an
    approval of each, because the first start after an update is a trial. Any other
    start, also one for recovery or the installer, needs a value of its own there. The
-   loader does not give one yet: it hands a recovery image the value of an ordinary
-   start (`crates/update-core/src/trial.rs`). Until it does, no recovery image may have
-   the TPM call of this service.
+   loader gives a recovery image such a value (`P_RECOVERY`), and first use never
+   signs an approval of it: no password opens an account in a recovery start.
+   Before the first command of the service the kernel reads PCR 13 from the TPM itself.
+   In a recovery start only the recovery environment (kernel feature
+   `native-window-session-recovery`) keeps the TPM call, and in every other start only
+   the other kernels do. The refused one gets `Access` from then on. Without an answer
+   of the TPM nothing is sent for the service, and the next request reads again.
+   The recovery environment has the screen, the input, the volume, the record store and
+   this service. Of the TPM operations it has four: reading the PCRs and an epoch counter,
+   sealing, and `Renew` ([TPM2-CRB](../contracts/TPM2-CRB.md), O2 operations). It starts no network service and leaves the network card alone, it has
+   no Key Service, and its kernel opens no session. It makes no key and no epoch index
+   and removes none, so it makes no account. The screen and init are made for at least
+   two apps: the kernel gives them two that never run an instruction, and ends those
+   when both know them. The word of the start is 4 there.
    Whoever later signs an approval for a state signs all three branches of that state
    and stores them in the same write. Approvals of another state stay beside them until
    the counter revokes them (ADR-O2-RECOVERY-20261210, item 4). The records of an
    account are one object, so no power cut leaves a part of them.
-   The kernel can confirm a trial during a sign-in: it ends the running operation of
+   In a trial start the kernel keeps the update only after a sign-in that reached the
+   desktop (ADR-B03-KERNEL-TRIAL-CONFIRM-20261222, amendment of 30 December 2026).
+   The service tells it in one word whether people can sign in: 0 no, 1 yes, 2 yes
+   and there is no account.
+   Until somebody signed in, every reply of the service in a trial start has the flag
+   `UPDATE_TRIAL` (4). It only tells the screen to say that the computer started after an
+   update and that signing in keeps it; it permits nothing. The card beside the form is
+   left out when there is no room for it or when it would cover a reason or a warning,
+   for example with large letters. The line above the name then says it, unless a low
+   screen has no room for that either; a screen reader still gets that line.
+   Limits: the kernel keeps the update 10 seconds after the desktop came. Who locks or
+   shuts down sooner sees no card at the lock page, and the next start tries again. If the
+   service itself starts again within those seconds, the card can come back; it is still
+   true then. The
+   card does not promise that the previous version comes back, because the loader does
+   not tell whether that one can still start.
+   When neither copy of the installed system can start (`NO_VALID_SLOT`), the recovery
+   copy starts (issue 1845). For that reason only, the kernel then gives the service the value 3 in place of the two values of an
+   ordinary and a trial start, and every reply has the flag `RECOVERY_COPY` (8). At the
+   first reply, which comes after the lock page, the screen puts one page in the place of all others: what happened, that
+   nobody can sign in here, that this start did not change files, and Restart and Shut
+   down. The value is for that page only. With another value, or none, the ordinary
+   pages stay and the TPM refuses the password all the same: PCR 13 holds `P_RECOVERY`.
+   A recovery start for another reason, such as a cleared TPM, does not mean damage and
+   keeps the ordinary pages.
+   The kernel does not give the value 3 yet, because the loader does not tell it this
+   start. Until then such a start shows the accounts and refuses the password.
+   The kernel can confirm a trial during a later sign-in: it ends the running operation of
    the TPM, or the approval no longer fits. The service then reads PCR 13 again, and
    tries once more only when that went from the value of a trial start to the third one
    and nothing withdrew the sign-in. Once the TPM gave its verdict on the password, the kernel lets
@@ -145,7 +183,10 @@ flow is back in `CredentialEntry` with an empty field.
 | `TimedOut` | no reply within 30 seconds of `submit` | say that it took too long; the person may try again |
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
-| `HardwareUnavailable`, `HardwareRemoved` | the TPM cannot be used | as the line above, with the reason in plain words |
+| `HardwareRemoved`, `StartChanged` | this computer has no TPM, or this start is not approved | as the line above, with the reason in plain words |
+| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable`, `RandomUnavailable` | the TPM or the disk did not answer, or the TPM is locked out, or a source of random bytes is missing or fails | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. The 20 seconds are for the disk alone, not for a TPM that is slow as well. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
+| `RecordsDamaged` | the records are damaged or belong to another TPM | say both, and claim nothing about the files |
+| `RecordsNewer` | a newer version of the system wrote the records or the volume, for example after a return to an older version | say that, with the wording of Files; offer no repair, reset or new account, and write nothing |
 | `ServiceFailure`, `InvalidReply` | the service failed, refused the request as malformed, or sent a wrong reply | stay locked, say that sign-in failed, allow a new attempt by the person; never retry by itself |
 | `Cancelled` | the adapter withdrew the request | show entry without a message |
 
@@ -162,8 +203,8 @@ can copy it):
 | `GRANTED` to `ACTIVATE` | a reply to the same request that says that the session is open, after init has bound it (section 5); `BrokerReply` has no such outcome today, the UI workstream adds it |
 | `DENIED` | `Denied` |
 | `THROTTLED` | `TemporarilyLocked`; the wire carries the wait as a duration, the adapter adds the screen's clock at receipt |
-| `LOCKED` to `VERIFY` or `ACTIVATE` | `ServiceFailure`: a lock or a failed step ended the attempt, or the disk, the random device, a record or the TPM did not work, the TPM is locked out, or this start has no approval (section 2, item 7). The service counts no attempt for these causes, except a wrong guess that a lock withdrew; the TPM may have counted. The next attempt waits at least a second. The session stayed locked. The recovery key can still work, except with a damaged record |
-| `UNAVAILABLE` | `Unavailable`; AUTH1 has no reason field yet, so the two hardware values wait for one (Builder) |
+| `LOCKED` to `VERIFY` or `ACTIVATE` | the reason of the byte below, or else `ServiceFailure`: a lock or a failed step ended the attempt, or the disk, the random device, a record or the TPM did not work, the TPM is locked out, or this start has no approval (section 2, item 7). The service counts no attempt for these causes, except a wrong guess that a lock withdrew; the TPM may have counted. The next attempt waits at least a second. The session stayed locked. The recovery key can still work, except with a damaged record or one of a newer version |
+| `UNAVAILABLE` | the reason of the byte below, or else `Unavailable` |
 | `BUSY` to `VERIFY` | nothing yet: a withdrawn check still runs, and the adapter asks again within its 30 seconds |
 | `INVALID`, other `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
 | a reply with another request number, size or sender | dropped; the 30 seconds then end in `TimedOut` |
@@ -174,11 +215,10 @@ For first use and the list (section 4):
 |---|---|
 | `GRANTED` to `ENROL`, to `CONFIRM`, to `LIST` | the text of the key; the account; the accounts, or none |
 | `INVALID` to `CONFIRM`, with one byte | the number of the group |
-| `LOCKED` or `UNAVAILABLE` to `CONFIRM` | `Rejected`: read the list again. The key is of no use any more |
+| `LOCKED` or `UNAVAILABLE` to `CONFIRM` | the reason of the byte below, or else `Rejected`: read the list again. The key is of no use any more |
 | `LOCKED` to `ENROL` | `Rejected`: a lock came before the key |
-| `UNAVAILABLE` to `ENROL` | `Unavailable` |
-| `UNAVAILABLE` to `ENROL`, with the byte 1 (`TRIAL_START`) | an update is being tried: an account can be made after a restart. Until the screen has a value for it, `Unavailable` |
-| `UNAVAILABLE` to `LIST` | not read; the service reads the disk again after this answer, so another request can succeed |
+| `UNAVAILABLE` to `ENROL` | the reason of the byte below, or else `Unavailable` |
+| `UNAVAILABLE` to `LIST` | not read, with the reason of the byte below when that is 6 or 7; the service reads the disk again after this answer, so another request can succeed |
 | `BUSY` to `LIST` | nothing yet: the disk is being read, and the adapter asks again |
 
 `UNAVAILABLE` to `CONFIRM`, `ENROL` and `LIST` is final only when the state in the same
@@ -207,9 +247,29 @@ pending or an unlock runs: the adapter sends `LOCK`, never only `CANCEL`,
 because `CANCEL` does not close a session that has opened.
 
 A sign-in for an account that disappeared after the list was read is answered as
-`Denied`. A lockout of the TPM will be `TemporarilyLocked`, or `Unavailable` when the
-TPM gives no time; until AUTH1 has a reason field it is `LOCKED`. Damaged records need the recovery key; their own value waits
-for the reason field of AUTH1 (Builder).
+`Denied`.
+
+**Why something cannot be done now.** An `UNAVAILABLE` or `LOCKED` reply can carry
+one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
+
+| Byte | Meaning | At sign-in | At first use |
+| --- | --- | --- | --- |
+| 1 | trial start of an update | not sent; `ServiceFailure` | `TrialStart` |
+| 2 | this release finds no TPM that it can use: none, one that is off, or one with another interface than CRB | `HardwareRemoved` | `NoChip` |
+| 3 | the TPM does not answer | `HardwareUnavailable` | `ChipSilent` |
+| 4 | this start is not approved | `StartChanged` | `StartChanged` |
+| 5 | the TPM is locked out | `ChipLocked` | `ChipLocked` |
+| 6 | the records are damaged, or belong to another TPM | `RecordsDamaged` | `Rejected`, or `Unavailable` before the key is shown |
+| 7 | the disk does not answer | `DriveUnavailable` | `DriveUnavailable` |
+| 8 | the computer does not give the random bytes that a key needs | `RandomUnavailable` | `RandomUnavailable` |
+| 9 | a newer version wrote the records or the volume | `RecordsNewer` | `Newer` |
+
+`DENIED` never has the byte. No byte may tell whether the password was right:
+after the TPM has accepted a password, any later failure of that `VERIFY` is a `LOCKED`
+with byte 3, as from a TPM that gives no verdict. `GRANTED` itself says that the password
+was right; an activation that fails after it is a `LOCKED` without the byte. Limit: when a
+record or the TPM always fails after the unseal, a wrong password gives `DENIED` and the
+right one gives `LOCKED`, so the two still differ. Each guess counts in the TPM.
 
 **Attempts (to build).** The TPM counts, not the service, and a power cut during an
 unlock costs an attempt too. To show how many attempts are left and how long a
@@ -227,7 +287,11 @@ Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
 account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin. No account has
 a PIN yet: the service refuses that method. The wire also has the method Recovery, with
-the 32 symbols of the key without spaces and hyphens; no page offers it yet.
+the 32 symbols of the key without spaces and hyphens; an ordinary start refuses it too.
+
+**A replaced screen** gets a new endpoint. The service answers only when the process that
+the kernel names as the screen is the one that asked, so no answer to an earlier screen
+reaches a later one.
 
 **One account for now.** The wire has room for 8 accounts, listed 5 at a time.
 Each account has its own epoch index in the TPM, so a second enrolment leaves the
@@ -242,7 +306,7 @@ outcome with reduced motion.
 
 ## 4. First use
 
-The service creates the first account in two exchanges, because the person must
+The service creates the first account in two required exchanges. The person must
 copy the recovery key before the account exists
 (ADR-O2-RECOVERY-20261210, item 5).
 
@@ -256,7 +320,11 @@ read would look free, and an enrolment would replace it.
    records. Otherwise the service keeps both in memory,
    makes the recovery key and answers with it as text: 32 symbols in 8 groups
    of 4, 39 bytes with the 7 hyphens. The symbols are the digits and the capital
-   letters without I, L, O and U. The TPM and the disk are not touched yet.
+   letters without I, L, O and U. Before it makes the key, it reads the PCRs once: a TPM
+   that is absent or silent, or a start that cannot make an account, is refused here with
+   its reason, and nobody copies a key for nothing. A TPM that is locked out shows that
+   only after the copy. A lock or a cancel during this reading ends first use. The disk is
+   not touched yet.
 2. The screen shows the key and asks the person to type it. Case, spaces and
    hyphens do not count.
 3. The screen sends the typed copy. The service compares it. A difference is
@@ -271,8 +339,9 @@ read would look free, and an enrolment would replace it.
    disk proves nothing, so the list stays `UNAVAILABLE` and first use stays closed: a
    second enrolment would replace the counter that the first record needs.
 4. Until the records are stored the account does not exist. Leaving the page, a
-   lock, a restart of the screen or of the service, or 10 minutes without a
-   match erases the name, the password and the recovery key.
+   lock, a restart of the screen or of the service, or reaching the copy
+   deadline erases the name, the password and the recovery key. The initial
+   deadline is ten minutes from receipt of `ENROL`.
    After the match a lock, a cancel or another screen ends the work before the next
    operation of the TPM. The lock is answered then, and the typed copy gets no answer.
    Once the write was sent, it completes, and the account exists.
@@ -285,20 +354,44 @@ In the shell, `ProfileEnrolment` has `begin` with the name and the password,
 `confirm` with the typed copy and `abandon`. All three only send, because the
 screen keeps drawing while the service works. The answer goes to
 `Shell::enrolment_reply` as `EnrolReply`: the key text, the account, or an
-`EnrolFailure`, which is `Unavailable`, `Rejected` or the number of a group.
+`EnrolFailure`, which is `Unavailable`, `Rejected`, a reason of section 3 or the
+number of a group.
 The adapter gives each `begin` and `confirm` a number and drops an answer with an
 older number; `abandon` ends everything before it. The screen waits 60 seconds
-for an answer and 10 minutes for a matching copy; a wrong copy does not lengthen
-those 10 minutes, and a copy sent just before their end still gets its 60
-seconds. A clock that steps back ends first use. The two AUTH1 messages are
+for the key, 10 minutes for a matching copy and 345 seconds for the save after it.
+The initial check for empty records, the save and the read-back each have up to
+105 seconds. This leaves 30 seconds for other enrolment work. A wrong copy
+does not change the deadline, and a copy sent just before their end still gets
+its 345 seconds. When the save has no answer or ends with `Rejected`, the screen says
+that the outcome is not known until the list is read; only an empty list means that
+no account was made. A clock that steps back ends first use. The two required AUTH1 messages are
 `ENROL` (6), with the name and the password, and `CONFIRM` (8), with the length
 and at most 64 bytes of the typed copy. What the screen must do: `Unavailable`,
 say that an account cannot be made on this machine now, restart and shut down
-only; `Rejected`, say that the account was not made and read the list again.
+only; `Rejected`, read the list again and say that the account was not made only when
+the list is empty. After `CONFIRM`, `DriveUnavailable` means the same as `Rejected`: the
+save may still land. The other reasons come only before the save, so nothing was made.
+
+For #1257 the service also accepts an optional `EXTEND` (9) while the key
+awaits a copy. The screen must offer this only on explicit user action in
+the last minute. The body is the original `ENROL` request ID (u64, little
+endian). Each extension uses a request ID higher than the original and
+every previously granted extension. For the same screen, offer and lock
+epoch, the service adds 600 seconds to the existing deadline at most ten
+times. The `GRANTED` reply adds nine bytes after the snapshot, the new count
+(u8) followed by the absolute monotonic deadline in ticks (u64, little
+endian). The key reply is unchanged. The screen must keep its old deadline
+until a matching grant arrives. An early request, replay or exhausted
+allowance gets `INVALID`. A missing or expired offer gets `LOCKED`.
+A queued grant is checked again before delivery. No extension stores
+records, opens a session or changes the save timeout. The prompt and
+screen reader announcement require separate interaction evidence.
 
 `AuthBroker::list_accounts` asks for the accounts and only sends too. The answer
 goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or
-not read, which includes a service that is not ready or silent for 30 seconds.
+not read, which includes a service that is not ready or silent for 30 seconds. When
+the reply has the byte 6 or 7, `Shell::accounts_unknown` gets that reason and the screen
+says it.
 With the accounts comes a wait that is still running, so that a replaced screen
 shows it without an attempt. The screen shows at most three accounts.
 The adapter drops an answer to a list from before a lock or from before a newer
@@ -354,6 +447,10 @@ guess that was withdrawn, or one withdrawn before the comparison, changes no cou
 after a wrong one; after a check without a verdict it waits at least a second. The count of failures in every reply still differs, as after a
 guess that was not withdrawn. `BUSY` remains otherwise only during an enrolment or
 while another lock runs.
+The adapter of the service reports an outcome for every check, also after an error
+of the TPM or its deadline; without one, `VERIFY` stays at `BUSY`. It runs an
+enrolment and a withdrawn check one after the other. A new instance starts its first
+check only when the TPM is free, because it does not know of a check of the old one.
 A lock that init starts itself ends the attempt in the service as well, and a
 `VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. The notice of
 such a lock can be late. The service reads the lock epoch from the kernel then: when
@@ -407,12 +504,41 @@ password is refused, because the recovery key must also open the epoch secret of
 Until files are encrypted with keys that depend on the sign-in, a sign-in protects a
 running computer and not its disk.
 
-**Sign-in with the recovery key.** The service opens the recovery record with the key,
-without the TPM. One attempt at a time, the count of failures and the growing delay are
-those of a password; the key has 128 random bits, so that count is not what protects it.
-It only signs in: it sets no new password and changes no record. The state of the boot
-is not checked on this way, which is why it also works after the TPM or the firmware
-changed.
+**Sign-in with the recovery key.** There is none in an ordinary start. Only the
+recovery environment accepts the key (`ADR-O2-RECOVERY`, item 5). `VERIFY` with that
+method is answered `INVALID` before any work on the key and without counting a failure.
+The service opens a recovery record in one case: at first use it checks the record that
+it just made.
+
+**A new password in a recovery start.** The state machine of the service has this part
+(`Service::for_recovery`), and the recovery environment starts it. Nothing checks the
+recovery key there yet, so every key gets `DENIED`, and nothing carries out its `Renew`
+step yet (issue #1832). The part for the TPM exists: `protector::renew` makes the records
+in which the new password opens the same account, and stores nothing. Its first sign-in
+moves the epoch counter, and from then on the TPM refuses the old password, also with a
+restored copy of the old records. Until that sign-in the old records still work. In that start:
+
+1. `VERIFY` takes the recovery key only. A password, `ACTIVATE`, first use, `CONFIRM` and
+   `EXTEND` are answered `INVALID`, so no session opens.
+2. Every failure makes the next try wait at least 2 seconds, and later ones as long as a
+   wrong password does. The right key does not shorten a wait: during it `VERIFY` is
+   answered `THROTTLED` and the key is not examined. A right key does not reset the count.
+   A check that the screen withdrew waits as long as a wrong key; it counts as a failure
+   only when the key was wrong.
+3. A wrong key, an account that does not exist and a computer without an account get the
+   same answer: `DENIED` without a reason. The part that will check the key must keep this
+   true: it does the same work in each case, also without records, and reports each as a
+   wrong secret and not as a fault of the records.
+4. The right key gives a ticket for 600 seconds, the time to choose a password. `RENEW`
+   uses it once: `ticket[32] | secret_len u16 | secret (8..=128)`. A wrong ticket ends the
+   attempt and counts as a failure.
+5. `GRANTED` to `RENEW` means that the new password counts. Until that is known every
+   request except the first lock or cancel gets `BUSY`. `UNAVAILABLE`, with a reason where there
+   is one, means that the old password still counts. So does `LOCKED`: a lock came first.
+6. A lock, a cancel, another screen or 600 seconds without a `RENEW` erases the opened
+   secret at once. A renewal that runs has no deadline here: the part that stores the
+   password must end it within a time of its own. A write that was already sent completes; the lock is answered after it,
+   and that answer does not tell which password counts.
 
 **Rules for later changes of the records.** They keep room for several users,
 administrators and companies without a change of the format now.
@@ -433,7 +559,5 @@ administrators and companies without a change of the format now.
 
 ## 7. Not decided here
 
-Sign-in without a TPM. Fingerprint as a way to sign in. A new password after a sign-in
-with the recovery key.
-Several people signed in at once. Lockout that survives a restart is the TPM's;
+Sign-in without a TPM. Fingerprint as a way to sign in. Several people signed in at once. Lockout that survives a restart is the TPM's;
 the count of the service starts at 0 each time the service starts.

@@ -31,7 +31,7 @@ def test_m2():
 
     try:
         build(kernel_feature="milestone-m2", label="m2")
-        run_logged(["cargo", "+1.100.0", "test", "--locked", "-p", "kernel-core",
+        run_logged(["cargo", "+1.101.0", "test", "--locked", "-p", "kernel-core",
                     "-p", "boot-protocol", "-p", "elf-loader-core"], "m2-host-tests")
         record("frame-map-protocol-host-tests", True, str(BUILD / "logs/m2-host-tests.stdout.txt"),
                ["KS-01", "KS-02", "KS-03"])
@@ -86,7 +86,7 @@ def test_m3():
             raise RuntimeError(f"M3 gate failed: {name}")
 
     try:
-        run_logged(["cargo", "+1.100.0", "test", "--locked", "-p", "kernel-core"], "m3-host-tests")
+        run_logged(["cargo", "+1.101.0", "test", "--locked", "-p", "kernel-core"], "m3-host-tests")
         suite["results"].append({"name": "user-elf-frame-abi-host-tests", "passed": True,
                                  "requirements": ["KS-04", "USER_ELF", "RETURN_FLAGS"],
                                  "evidence": build_reference(BUILD / "logs/m3-host-tests.stdout.txt", ROOT)})
@@ -117,6 +117,10 @@ def test_m3():
         guest = run_gate_case("m3", "syscall-spin-continues-within-quantum",
                               label="test-m3-syscall-spin")
         record("syscall-spin-continues-within-quantum", guest, ["KS-04", "KS-07", "KS-08"])
+        build(kernel_feature="test-m3-stray-interrupt", label="test-m3-stray-interrupt")
+        guest = run_gate_case("m3", "interrupt-without-a-gate-does-not-end-the-system",
+                              label="test-m3-stray-interrupt")
+        record("interrupt-without-a-gate-does-not-end-the-system", guest, ["KS-04", "KS-08"])
         build(kernel_feature="test-m3-large-image", label="test-m3-large-image")
         run_logged([sys.executable, "-B", "-X", "utf8", "userspace/tests/test_large_probe.py",
                     "--elf", str(BUILD / "users/probe_large.elf")], "m3-large-artifact-tests")
@@ -166,7 +170,7 @@ def test_m4():
             raise RuntimeError(f"M4 gate failed: {name}")
 
     try:
-        run_logged(["cargo", "+1.100.0", "test", "--locked", "-p", "capability-core",
+        run_logged(["cargo", "+1.101.0", "test", "--locked", "-p", "capability-core",
                     "-p", "kernel-core"], "m4-host-tests")
         record("capability-transaction-wire-generation-host-tests", True,
                str(BUILD / "logs/m4-host-tests.stdout.txt"), [r for _, r in M4_CASES])

@@ -1,23 +1,25 @@
-<!-- source: d7911a1d status: ai-verified -->
-<h2>Quel environnement sert de référence au développement ?</h2>
-<p>La première cible est x86_64 avec un micrologiciel UEFI dans QEMU. Une configuration virtuelle fixe rend le comportement natif reproductible pendant l’intégration du noyau, des services et du produit. Elle n’établit pas la prise en charge d’un ordinateur portable, d’un ordinateur de bureau, d’un GPU, d’un adaptateur Wi-Fi ou d’un contrôleur d’alimentation quelconques.</p>
+<!-- source: ee6e4f1c status: ai-verified -->
+<h2>L’ordinateur pour lequel Baryon OS est conçu</h2>
+<p>Baryon OS est conçu pour les PC dotés d’un processeur Intel ou AMD 64 bits (x86_64) et d’un micrologiciel UEFI. L’installation nécessite une puce de sécurité TPM 2.0. Pour le moment, il n’est testé que dans QEMU, un programme qui imite un ordinateur. Cela ne montre pas qu’un portable, un PC, une carte graphique ou un adaptateur Wi-Fi donné fonctionne.</p>
 
-<h2>Pourquoi l’installation physique n’est-elle pas prise en charge ?</h2>
+<h2>Ce qui doit encore fonctionner sur de vrais ordinateurs</h2>
 <p>Les exigences de publication comprennent encore une matrice du matériel pris en charge, une installation et une récupération sûres, un affichage graphique et un son utilisables, le matériel réseau, la mise en veille et la reprise, le comportement thermique et celui de la batterie, les frontières DMA/IOMMU et des charges de travail combinées répétées. Ces fonctions peuvent échouer d’une manière qu’une machine virtuelle ne modélise pas.</p>
 
-<h2>Où en est le programme d’installation ?</h2>
+<h2>Le programme d’installation</h2>
 <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> La version de développement contient un programme qui installe le système à partir de son support d’installation. Il demande une confirmation et ne reçoit un accès en écriture qu’à un seul disque. Tous les tests ont utilisé des disques virtuels dans une machine virtuelle. Une version antérieure du programme a donné ces résultats :</p>
 <ul>
   <li><strong>Installation.</strong> Le programme a installé le système sur un disque vide, et le système a ensuite démarré à partir de ce seul disque.</li>
   <li><strong>Interruption.</strong> Des coupures de courant pendant la copie ont été simulées dans 34 cas. Ensuite, chaque disque a pu être démarré ; dans 33 des cas, une nouvelle installation a été nécessaire.</li>
   <li><strong>Refus.</strong> Un disque qui contenait déjà des données ou qui était trop petit a été refusé et est resté inchangé.</li>
 </ul>
-<p>Ces résultats ne démontrent pas que l’installation fonctionne sur un ordinateur physique. Avec la version actuelle, le support d’installation démarre aussi sur un ordinateur virtuel que le système ne connaît pas encore. L’installation nécessite une puce de sécurité (TPM), et le système installé ne démarre pas encore. Le système ne peut utiliser ni les disques NVMe, présents dans de nombreux ordinateurs actuels, ni le stockage USB : un pilote pour NVMe n’a été testé que sur des disques émulés et ne fait pas encore partie du système, et il n’existe pas de pilote pour le stockage USB. Aucun outil ne permet aux utilisateurs de créer un support d’installation, et il n’est pas possible d’ouvrir une session après une installation.</p>
+<p>Lors de tests ultérieurs, le support était une clé USB virtuelle et la cible un disque vide, y compris un disque NVMe émulé. Le système installé a démarré sans le support. Un compte a pu être créé et, après un arrêt, l’utilisateur a pu se connecter et rouvrir le document enregistré.</p>
+<p>Ces résultats ne démontrent pas que l’installation fonctionne sur un ordinateur physique. NVMe n’a été testé qu’avec des disques émulés. Pendant l’installation, c’est le micrologiciel qui lit le support USB ; le système lui-même n’a pas de pilote général pour le stockage USB. Aucun outil ne permet aux utilisateurs de créer un support d’installation.</p>
+<p>Les claviers et souris USB fonctionnent dans une machine virtuelle. Aucun contrôleur USB physique n’a encore été essayé et, sur de nombreux ordinateurs réels, l’USB reste désactivé, car le système ne peut pas encore l’isoler sur ces machines. Si aucun clavier ni aucune souris ne fonctionne, l’écran explique pourquoi et ce que vous pouvez faire.</p>
 
-<h2>Que faudrait-il pour qu’un appareil soit pris en charge ?</h2>
+<h2>Ce qu’il faut pour qu’un appareil soit pris en charge</h2>
 <p>Pour une configuration de référence désignée, il faut consigner le micrologiciel et les composants exacts, tester les parcours normaux et les parcours d’échec, et publier les limites. Les preuves relatives à un appareil n’impliquent pas la prise en charge de tous les PC. L’installation sur un disque réel ou les opérations sur le micrologiciel nécessitent une autorisation explicite distincte et des procédures permettant la récupération.</p>
 
-<h2>Qu’est-ce qui délimite une version publiée ?</h2>
+<h2>Ce qu’il faut pour une version publiée</h2>
 <p>Une version publiée est plus qu’une image amorçable. Elle exige des artefacts reproductibles, des licences et une provenance, une récupération accessible, des dispositions pour les correctifs et la maintenance, un signalement responsable, des preuves sous charge de travail prolongée et l’accomplissement des tâches du produit sur les sources intégrées finales.</p>
 
 <div class="guide-links">

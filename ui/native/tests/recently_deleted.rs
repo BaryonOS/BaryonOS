@@ -162,6 +162,8 @@ fn four_tabs_reach_the_first_row_and_recently_deleted_follows_the_rows() {
         input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::FileOpen(1));
         input.press(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::FileRead(1));
+        input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
         input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::New);
@@ -194,7 +196,7 @@ fn delete_key_restore_with_enter_keeps_identical_bytes() {
         assert_eq!(names(&ui), ["Boodschappen"]);
         assert_eq!(
             node(&ui, SemanticId::Status).unwrap().0,
-            UI.fs_moved_to_deleted
+            UI.fs_moved_to_deleted()
         );
 
         input.alt_r(&mut ui);
@@ -216,7 +218,7 @@ fn delete_key_restore_with_enter_keeps_identical_bytes() {
         input.press(&mut ui, PhysicalKey::Enter);
         assert_eq!(ui.view().screen, Screen::Material);
         assert_eq!(ui.view().status, Status::Undeleted);
-        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_undeleted);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_undeleted());
         assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
         assert_eq!(host.borrow_mut().bytes(0), original);
         // Escape from an empty Recent verwijderd returns to Material.
@@ -252,7 +254,7 @@ fn a_deleted_project_stays_in_recently_deleted() {
         assert_eq!(ui.view().screen, Screen::Deleted);
         assert_eq!(
             node(&ui, SemanticId::Status).unwrap().0,
-            UI.fs_protected_project
+            UI.fs_protected_project()
         );
         assert_eq!(deleted_names(&ui), ["Plan.byuf"]);
     });
@@ -293,7 +295,7 @@ fn alt_r_on_an_empty_list_focuses_back_and_escape_returns() {
         assert_eq!(ui.view().focus, Focus::FormCancel);
         assert_eq!(
             node(&ui, SemanticId::HistoryPreview).unwrap().0,
-            UI.fs_deleted_empty
+            UI.fs_deleted_empty()
         );
         assert!(!node(&ui, SemanticId::FormConfirm).unwrap().2);
         input.press(&mut ui, PhysicalKey::Escape);
@@ -344,11 +346,11 @@ fn shift_delete_cancel_keeps_and_confirm_purges() {
             .iter()
             .find(|n| n.id == SemanticId::Heading)
             .unwrap();
-        assert_eq!(warning.label, UI.fs_purge_title);
-        assert_eq!(warning.value, Some(UI.fs_purge_warning));
+        assert_eq!(warning.label, UI.fs_purge_title());
+        assert_eq!(warning.value, Some(UI.fs_purge_warning()));
         assert_eq!(
             node(&ui, SemanticId::FormCancel).unwrap().0,
-            UI.editor_cancel
+            UI.editor_cancel()
         );
         input.press(&mut ui, PhysicalKey::Enter);
         assert_eq!(ui.view().screen, Screen::Deleted);
@@ -364,11 +366,16 @@ fn shift_delete_cancel_keeps_and_confirm_purges() {
         input.shift(&mut ui, PhysicalKey::Delete);
         input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::FormConfirm);
-        assert_eq!(node(&ui, SemanticId::FormConfirm).unwrap().0, UI.fs_purge);
+        assert_eq!(node(&ui, SemanticId::FormConfirm).unwrap().0, UI.fs_purge());
+        ui.defer_library_changes(true);
         input.press(&mut ui, PhysicalKey::Enter);
+        ui.defer_library_changes(false);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_saving());
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+        ui.finish_library_change().unwrap();
         assert_eq!(ui.view().screen, Screen::Deleted);
         assert_eq!(ui.view().status, Status::Purged);
-        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_purged);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_purged());
         assert!(deleted_names(&ui).is_empty());
         assert_eq!(ui.view().focus, Focus::FormCancel);
         input.press(&mut ui, PhysicalKey::Escape);
@@ -386,10 +393,13 @@ fn editor_menu_delete_refuses_a_dirty_draft_then_deletes_a_saved_one() {
         ui.open(1).unwrap();
         ui.insert("Nog ").unwrap();
         input.press(&mut ui, PhysicalKey::Menu);
+        ui.defer_library_changes(true);
         ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation)
             .unwrap();
         assert_eq!(ui.view().screen, Screen::Editor);
         assert_eq!(ui.view().status, Status::NeedsSave);
+        assert!(!ui.library_change_pending());
+        ui.defer_library_changes(false);
         assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
 
         ui.save().unwrap();
@@ -435,6 +445,8 @@ fn pointer_clicks_open_restore_and_purge() {
         assert_eq!(host.borrow_mut().bytes(1), original);
 
         assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
+        input.shift(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::FileRead(0));
         input.shift(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::FileOpen(0));
         input.shift(&mut ui, PhysicalKey::Tab);
@@ -626,7 +638,7 @@ fn a_storage_failure_during_delete_is_shown_not_hidden() {
         assert!(matches!(ui.view().status, Status::Failed(_)));
         assert_ne!(
             node(&ui, SemanticId::Status).unwrap().0,
-            UI.fs_moved_to_deleted
+            UI.fs_moved_to_deleted()
         );
     });
 }
@@ -673,6 +685,25 @@ fn a_compact_resize_keeps_the_selected_deleted_row_visible() {
         assert_eq!(l.deleted_rows(), 1);
         assert!(l.deleted_slot(0).y + 44 <= l.form_restore.y);
         assert!(l.form_restore.y + 44 <= l.form_cancel.y);
+    });
+}
+
+#[test]
+fn larger_text_keeps_the_selected_deleted_row_visible() {
+    run(|| {
+        use nieuw_os_materiaal::{Scale, Viewport};
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        ui.resize(Viewport::new(640, 480, Scale::Percent100, 1).unwrap())
+            .unwrap();
+        select_second_deleted_row_by_click(&mut ui, &mut input);
+        assert_eq!(ui.view().workspace.deleted_scroll(), 0);
+        // The row is the target of the button, also when the button has the focus.
+        input.press(&mut ui, PhysicalKey::Tab);
+        assert_ne!(ui.view().focus, Focus::DeletedItem(1));
+        ui.system_look(false, false, 200).unwrap();
+        assert_eq!(ui.view().workspace.deleted_scroll(), 1);
     });
 }
 
@@ -1161,7 +1192,9 @@ fn resize_preserves_enabled_page_focus_until_both_rows_fit() {
                         input.press(&mut ui, PhysicalKey::Tab);
                     }
                 } else {
-                    // Reverse traversal keeps the first row selected.
+                    // Reverse traversal keeps the first row selected, past the
+                    // button beside the title and Back.
+                    input.shift(&mut ui, PhysicalKey::Tab);
                     input.shift(&mut ui, PhysicalKey::Tab);
                     input.shift(&mut ui, PhysicalKey::Tab);
                 }
@@ -1181,5 +1214,306 @@ fn resize_preserves_enabled_page_focus_until_both_rows_fit() {
             assert_eq!(ui.view().focus, Focus::DeletedItem(1));
             assert_eq!(host.borrow().requests.len(), requests);
         }
+    });
+}
+
+/// Three rows in Recently deleted, and the question about all of them.
+fn asked(host: &std::rc::Rc<std::cell::RefCell<Host>>, ui: &mut Controller<'_, Port>) -> Input {
+    for object in 0..3 {
+        host.borrow_mut().delete(object);
+    }
+    let mut input = Input(0);
+    input.alt_r(ui);
+    assert_eq!(deleted_names(ui).len(), 3);
+    // One step before the first row, where the focus starts.
+    input.shift(ui, PhysicalKey::Tab);
+    assert_eq!(ui.view().focus, Focus::PurgeAll);
+    input.press(ui, PhysicalKey::Enter);
+    assert_eq!(ui.view().screen, Screen::ConfirmPurge);
+    assert_eq!(ui.view().focus, Focus::FormCancel);
+    input
+}
+fn three() -> std::rc::Rc<std::cell::RefCell<Host>> {
+    let host = Host::new();
+    for (object, name) in [(0, "Een"), (1, "Twee"), (2, "Drie"), (3, "Vier")] {
+        host.borrow_mut()
+            .seed_named(object, name.as_bytes(), b"tekst");
+    }
+    host
+}
+fn purges(host: &std::rc::Rc<std::cell::RefCell<Host>>) -> usize {
+    let host = host.borrow();
+    host.requests
+        .iter()
+        .filter(|h| h.operation == volume_core::wire::PURGE)
+        .count()
+}
+
+#[test]
+fn everything_goes_after_one_question_that_names_the_number() {
+    run(|| {
+        let host = three();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = asked(&host, &mut ui);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let value = |id| nodes[..count].iter().find(|n| n.id == id).unwrap().value;
+        assert_eq!(value(SemanticId::Heading), Some(UI.fs_purge_all_warning()));
+        let files = format!("{} 3", UI.fs_purge_count());
+        assert_eq!(value(SemanticId::FormConfirm), Some(files.as_str()));
+
+        // Cancel keeps all of them, and a question about one row names that row.
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!((deleted_names(&ui).len(), purges(&host)), (3, 0));
+        input.shift(&mut ui, PhysicalKey::Delete);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let one = nodes[..count]
+            .iter()
+            .find(|n| n.id == SemanticId::FormConfirm);
+        assert_eq!(one.unwrap().value, Some("#0 · Een"));
+        input.press(&mut ui, PhysicalKey::Escape);
+
+        // The pointer reaches the same question and the same answer.
+        let layout = Frame::new(ui.view()).layout();
+        input.click(&mut ui, layout.purge_all);
+        assert_eq!(ui.view().screen, Screen::ConfirmPurge);
+        let layout = Frame::new(ui.view()).layout();
+        input.click(&mut ui, layout.form_confirm);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(ui.view().status, Status::Purged);
+        assert_eq!((deleted_names(&ui).len(), purges(&host)), (0, 3));
+        // The button has nothing left to do, and the other file is there.
+        let (_, _, enabled) = node(&ui, SemanticId::PurgeAll).unwrap();
+        assert!(!enabled);
+        assert_eq!(host.borrow_mut().bytes(3), b"tekst");
+    });
+}
+
+#[test]
+fn a_failure_halfway_stops_and_lists_what_is_left() {
+    run(|| {
+        use volume_core::{wire, Status as V};
+        for unreadable in [false, true] {
+            let host = three();
+            ui!(host, EditMode::ReadWrite, ui);
+            let mut input = asked(&host, &mut ui);
+            host.borrow_mut().refuse.push((wire::PURGE, 1, V::Io));
+            if unreadable {
+                // Reading the list again fails as well.
+                host.borrow_mut().refuse.push((wire::DOMAIN_STAT, 0, V::Io));
+            }
+            input.press(&mut ui, PhysicalKey::Tab);
+            assert!(input
+                .key_with(
+                    &mut ui,
+                    PhysicalKey::Enter,
+                    KeyAction::Press,
+                    KeyboardModifiers::default()
+                )
+                .is_err());
+            assert_eq!(ui.view().screen, Screen::Deleted);
+            assert!(matches!(ui.view().status, Status::Failed(_)));
+            assert_eq!(purges(&host), 2, "nothing after the failure is tried");
+            assert_eq!(deleted_names(&ui), ["Twee", "Drie"]);
+            assert_eq!(ui.view().focus, Focus::DeletedItem(0));
+        }
+    });
+}
+
+#[test]
+fn only_what_the_person_saw_goes() {
+    run(|| {
+        // Another file is deleted while the question is open: it stays.
+        let host = three();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = asked(&host, &mut ui);
+        host.borrow_mut().delete(3);
+        input.press(&mut ui, PhysicalKey::Tab);
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(deleted_names(&ui), ["Vier"]);
+
+        // A listed file is in use again: it stays, and so does the rest.
+        let host = three();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = asked(&host, &mut ui);
+        host.borrow_mut().seed_named(1, b"Twee", b"nieuwe tekst");
+        input.press(&mut ui, PhysicalKey::Tab);
+        assert!(input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Enter,
+                KeyAction::Press,
+                KeyboardModifiers::default()
+            )
+            .is_err());
+        assert_eq!(
+            ui.view().status,
+            Status::Failed(Error::Storage(StorageError::Conflict))
+        );
+        assert_eq!(deleted_names(&ui), ["Drie"]);
+        assert_eq!(host.borrow_mut().bytes(1), b"nieuwe tekst");
+    });
+}
+
+/// Every text of the question and of the button is whole in the smallest window.
+#[test]
+fn the_question_about_all_files_fits_the_smallest_window() {
+    use nieuw_os_graphics::probe;
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let host = three();
+            ui!(host, EditMode::ReadWrite, ui);
+            let s = scale.factor();
+            ui.resize(Viewport::new(320 * s, 240 * s, scale, 1).unwrap())
+                .unwrap();
+            let texts = |ui: &Controller<'_, Port>| {
+                let mut tile = [0; nieuw_os_materiaal::TILE_PIXELS];
+                let frame = Frame::new(ui.view());
+                let drawn = probe::record(|| {
+                    for rect in frame.tiles() {
+                        frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
+                    }
+                });
+                assert!(drawn.iter().all(|t| t.lost == 0), "{scale:?}");
+                let mut all: Vec<_> = drawn.into_iter().map(|t| t.text).collect();
+                all.dedup();
+                all.join(" ")
+            };
+            let mut input = asked(&host, &mut ui);
+            let question = texts(&ui);
+            assert!(question.contains(&format!("{} 3", UI.fs_purge_count())));
+            for word in UI.fs_purge_all_warning().split(' ') {
+                assert!(question.contains(word), "{word} in {question}");
+            }
+            // The warning ends above the buttons.
+            let layout = Frame::new(ui.view()).layout();
+            let font = nieuw_os_graphics::Font::new(
+                nieuw_os_graphics::Size::Body,
+                nieuw_os_graphics::Weight::Regular,
+                scale == Scale::Percent200,
+            );
+            let width = font.measure(UI.fs_purge_all_warning()) / s;
+            assert!(width < 2 * layout.form_input.width - 60, "{width}");
+            input.press(&mut ui, PhysicalKey::Escape);
+            let list = texts(&ui);
+            assert!(list.contains(UI.fs_purge_all()), "{list}");
+            assert!(list.contains(UI.fs_recent()) || list.contains(UI.fs_recent_short()));
+        }
+    });
+}
+
+#[test]
+fn a_reader_cannot_empty_the_list() {
+    run(|| {
+        let host = three();
+        host.borrow_mut().delete(0);
+        ui!(host, EditMode::ReadOnly, ui);
+        Input(0).alt_r(&mut ui);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        let button = node(&ui, SemanticId::PurgeAll);
+        assert!(button.is_none_or(|(_, _, enabled)| !enabled));
+        let generation = ui.view().generation;
+        assert!(ui
+            .activate_semantic(SemanticId::PurgeAll, generation)
+            .is_err());
+        let button = Frame::new(ui.view()).layout().purge_all;
+        Input(100).click(&mut ui, button);
+        assert_eq!((ui.view().screen, purges(&host)), (Screen::Deleted, 0));
+    });
+}
+
+#[test]
+fn the_number_counts_the_rows_of_every_page() {
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        let host = Host::new();
+        for object in 0..7 {
+            host.borrow_mut().seed(object, b"tekst");
+        }
+        ui!(host, EditMode::ReadWrite, ui);
+        ui.resize(Viewport::new(320, 240, Scale::Percent100, 1).unwrap())
+            .unwrap();
+        for object in 0..5 {
+            host.borrow_mut().delete(object);
+        }
+        let mut input = Input(0);
+        input.alt_r(&mut ui);
+        // One row fits; the others are on later pages.
+        assert!(node(&ui, SemanticId::DeletedItem(0)).is_some());
+        assert!(node(&ui, SemanticId::DeletedItem(1)).is_none());
+        let button = Frame::new(ui.view()).layout().purge_all;
+        input.click(&mut ui, button);
+        // The question keeps its number, and this file is not part of it.
+        host.borrow_mut().delete(5);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let asked = nodes[..count]
+            .iter()
+            .find(|n| n.id == SemanticId::FormConfirm);
+        let files = format!("{} 5", UI.fs_purge_count());
+        assert_eq!(asked.unwrap().value, Some(files.as_str()));
+        input.press(&mut ui, PhysicalKey::Tab);
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(purges(&host), 5);
+        let left = ui.view().workspace.deleted();
+        assert_eq!(left.iter().map(|e| e.object).collect::<Vec<_>>(), [5]);
+        assert_eq!(host.borrow_mut().bytes(6), b"tekst");
+    });
+}
+
+#[test]
+fn interactive_library_changes_show_saving_before_touching_storage() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        let wait = |ui: &mut Controller<'_, Port>, input: &mut Input, key| {
+            ui.defer_library_changes(true);
+            input.press(ui, key);
+            ui.defer_library_changes(false);
+            assert!(ui.library_change_pending());
+            assert_eq!(node(ui, SemanticId::Status).unwrap().0, UI.fs_saving());
+            let view = ui.view();
+            assert!(ui.presented(view.generation, view.viewport.epoch()));
+        };
+        wait(&mut ui, &mut input, PhysicalKey::Delete);
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
+        ui.finish_library_change().unwrap();
+        assert_eq!(names(&ui), ["Boodschappen"]);
+        input.alt_r(&mut ui);
+        let l = Layout::for_screen(ui.view().viewport, Screen::Deleted);
+        ui.defer_library_changes(true);
+        input.click(&mut ui, l.form_restore);
+        ui.defer_library_changes(false);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_saving());
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+        ui.finish_library_change().unwrap();
+        assert_eq!(names(&ui).len(), 2);
+        assert!(!ui.library_change_pending());
+    });
+}
+
+#[test]
+fn queued_delete_never_follows_a_refreshed_row() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        ui.defer_library_changes(true);
+        input.press(&mut ui, PhysicalKey::Delete);
+        ui.defer_library_changes(false);
+        ui.refresh().unwrap();
+        assert_eq!(ui.finish_library_change(), Err(Error::StaleInput));
+        assert_eq!(ui.finish_library_change(), Err(Error::InvalidInput));
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
     });
 }

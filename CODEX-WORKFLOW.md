@@ -39,6 +39,30 @@ merged source and reconcile the whole requirement. Record the next gap or
 the evidence for closure. Keep probe, product, hardware and human evidence
 distinct from weighted acceptance and release readiness.
 
+### Example: an installable desktop
+
+For a new cross-domain dependency, agree once in the existing task record on
+the user action, first missing link, interface owner, disjoint edits and the
+smallest check that can disprove success. Start independent work immediately.
+Revisit the plan only if evidence changes a dependency, risk or acceptance
+condition. Do not restart planning after each merge or context reset.
+
+Trace one candidate from removable media to installation on a disposable
+target, then remove the medium, start from that target, create an account,
+sign in, save a document, power off, sign in again and reopen it. Compare the
+content. Record the first failing step and the exact image, source and profile.
+Keep the last verified bootable image and its recovery instructions available
+privately until a replacement passes the same checks. A VM result cannot
+qualify a physical target. Physical writes require a confirmed target, the
+applicable authorisation and a recovery path.
+
+Use focused checks during implementation, including relevant failure cases.
+Keep mandatory checks and release criteria intact. Schedule optional broad
+repetitions against a stable candidate and record any outstanding checks.
+After integration, remove only identified, unused, regenerable outputs.
+Preserve local changes and unique evidence. Keep device identifiers and raw
+lab logs out of public records.
+
 ## 2. Targeted feedback first, integration afterwards
 
 Token Guard preserves command exit codes and complete local logs while bounding
@@ -55,11 +79,11 @@ shared crate, the relevant consumers must also be tested.
 
 ```sh
 # Example: a change in volume-core.
-cargo +1.100.0 test --locked -p volume-core
-cargo +1.100.0 clippy --locked -p volume-core --all-targets -- -D warnings
+cargo +1.101.0 test --locked -p volume-core
+cargo +1.101.0 clippy --locked -p volume-core --all-targets -- -D warnings
 
 # SDK: separate workspace.
-cargo +1.100.0 test --manifest-path sdk/Cargo.toml --locked
+cargo +1.101.0 test --manifest-path sdk/Cargo.toml --locked
 
 # Host harness for DocumentSession.
 python3 -m unittest discover -s tests -p 'test_document_session_*.py'
@@ -138,7 +162,7 @@ A local Linux measurement can, for example, be taken like this, without a
 pipeline that hides a failure:
 
 ```sh
-/usr/bin/time -p cargo +1.100.0 test --locked -p volume-core
+/usr/bin/time -p cargo +1.101.0 test --locked -p volume-core
 ```
 
 Use the same session and valid environment for related follow-up work.

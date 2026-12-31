@@ -884,11 +884,27 @@ fn cut(app: &mut App, case: u64) {
         fail(36);
     }
     app.phase(1);
-    // The kernel kills the VM in the middle of this second commit.
     let object = app.object(0);
-    let _ = app
-        .client
-        .write(object, 1, b"Tijdens de crash", MAX_LENGTH, fill(object, 2));
+    let mut save = || {
+        app.client
+            .write(object, 1, b"Tijdens de crash", MAX_LENGTH, fill(object, 2))
+    };
+    // The kernel kills the VM in the middle of this second commit, or resets the disk
+    // without a word: then it is not saved, and a second attempt is.
+    match save() {
+        Err(Status::Io) => {}
+        Ok(_) => fail(31),
+        Err(_) => fail(32),
+    }
+    check(matches!(save(), Ok((2, _))), 33);
+    // The next reset follows a read. A new name has no content to flush, so it is refused
+    // before its first write, and the service goes on.
+    app.phase(2);
+    let read = app.client.read(object, 2, MAX_LENGTH, |_, _| {});
+    check(read == Ok(MAX_LENGTH), 37);
+    let mut rename = || app.client.rename(object, 2, b"Na de herstart");
+    check(rename() == Err(Status::Io), 38);
+    check(rename() == Ok(3), 39);
     fail(30);
 }
 
@@ -1285,7 +1301,7 @@ fn portal(app: &mut App, case: u64) {
     // process before entry and nothing else here uses it; this is the only
     // reference, held for the rest of the portal run on one thread.
     let scratch = unsafe { &mut *(HEAP as *mut [u8; MAX_LENGTH]) };
-    let mut disk = NativeDisk { device };
+    let mut disk = NativeDisk::new(device);
     // Since K5 the broker serves one block request at a time per disk. These
     // flows keep their earlier order (slot 2 waits for phase 2, and a READY
     // service precedes the first archive read); the K5 case overlaps disks.
@@ -1449,7 +1465,7 @@ fn portal(app: &mut App, case: u64) {
                 ustar::check(&mut DiskSource::new(&mut disk, USTAR_FIRST), scratch)
                     .unwrap_or_else(|_| fail(832));
             check(checked == summary && !names.refused(), 833);
-            let mut target = Shifted(NativeDisk { device });
+            let mut target = Shifted(NativeDisk::new(device));
             let mut out = DiskSink::new(&mut target, ARCHIVE_SECTORS - USTAR_FIRST);
             // Reasons are judged again, so a caller cannot clear a refusal: a
             // reserved name gives Invalid before the first byte reaches `out`.
@@ -1886,7 +1902,7 @@ fn l2_portal(app: &mut App, case: u64) {
 #[inline(never)]
 fn l2_export(app: &mut App, device: BlockDevice, scratch: &mut [u8; MAX_LENGTH]) {
     l2_source_step(app);
-    let mut disk = NativeDisk { device };
+    let mut disk = NativeDisk::new(device);
     let mut sink = DiskSink::new(&mut disk, ARCHIVE_SECTORS);
     let export = archive::export_v2(&mut app.client, 0, &mut sink).unwrap_or_else(|_| fail(710));
     let length = sink.finish().unwrap_or_else(|_| fail(711));
@@ -1905,7 +1921,7 @@ fn l2_restore(app: &mut App, device: BlockDevice, scratch: &mut [u8; MAX_LENGTH]
     check(app.list(0, 720).1 == 0, 721);
     let mut plan = ArchiveV2::default();
     let result = archive::restore_native_l2(
-        || DiskSource::new(NativeDisk { device }, ARCHIVE_SECTORS),
+        || DiskSource::new(NativeDisk::new(device), ARCHIVE_SECTORS),
         scratch,
         &mut app.client,
         0,
@@ -1938,7 +1954,7 @@ fn l2_used(app: &mut App, device: BlockDevice, scratch: &mut [u8; MAX_LENGTH], p
     let listed = app.list(0, 728).1;
     check(partial || listed == 5, 729);
     let plan = archive::verify_v2(
-        &mut DiskSource::new(NativeDisk { device }, ARCHIVE_SECTORS),
+        &mut DiskSource::new(NativeDisk::new(device), ARCHIVE_SECTORS),
         scratch,
     )
     .unwrap_or_else(|_| fail(730));
@@ -1951,7 +1967,7 @@ fn l2_used(app: &mut App, device: BlockDevice, scratch: &mut [u8; MAX_LENGTH], p
         731,
     );
     let (status, report) = archive::restore_native_l2(
-        || DiskSource::new(NativeDisk { device }, ARCHIVE_SECTORS),
+        || DiskSource::new(NativeDisk::new(device), ARCHIVE_SECTORS),
         scratch,
         &mut app.client,
         0,

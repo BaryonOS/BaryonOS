@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "a3834474e7564fd438fb99dbdb3743cd242908d0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-editor-status",
+  "task": "Show the caret position and selection size in the Files text editor",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native VM the Files editor showed the logical line, column, selection length and character count as edits changed. Counts use Unicode scalars. The existing message takes priority in small windows. No hardware evidence."
+}

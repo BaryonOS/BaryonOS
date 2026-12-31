@@ -18,7 +18,7 @@ LABEL = re.compile(r"^\s*([A-Za-z_.$][\w.$]*):")
 # IDT entry points that use GS (prologue first) and the one that does not.
 GS_STUBS = {"nos_smp_ipi_entry", "nos_smp_shootdown_entry", "nos_smp_timer_entry",
             "nos_smp_resched_entry"}
-NO_GS_STUBS = {"nos_smp_spurious_entry"}
+NO_GS_STUBS = {"nos_smp_spurious_entry", "m3_spurious"}
 # Step 5c-2: the PIT IRQ0 clock stub (BSP, CPL0 only) touches no GS and returns
 # through the spurious stub's reviewed `iretq`.
 JOIN_STUBS = {"nos_smp_clock_entry"}
@@ -119,7 +119,7 @@ class GsDiscipline(unittest.TestCase):
         raw = [i for i, line in enumerate(self.lines) if line == "iretq"]
         self.assertEqual([label_of(self.lines[i - 1]) for i in raw], sorted(NO_GS_STUBS))
         entries = {label for line in self.lines if (label := label_of(line))
-                   and re.fullmatch(r"nos_smp_\w+_entry|m3_timer|m3_syscall|m3_ap_timer", label)}
+                   and re.fullmatch(r"nos_smp_\w+_entry|m3_timer|m3_spurious|m3_syscall|m3_ap_timer", label)}
         self.assertEqual(entries, GS_STUBS | NO_GS_STUBS | JOIN_STUBS | COMMON_STUBS)
         for stub in sorted(JOIN_STUBS):
             with self.subTest(stub=stub):

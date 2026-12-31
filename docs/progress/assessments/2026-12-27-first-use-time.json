@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "3e00ca0e365534b02a1c1365da28830d72698fd2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/first-use-time-1257",
+  "task": "Bound first-use copy extensions in the authentication service (#1257).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The service grants up to ten explicit ten-minute extensions in the final minute of the current offer and returns an absolute deadline. An expired offer cannot be revived. The prompt, screen reader and combined interaction still require acceptance."
+}

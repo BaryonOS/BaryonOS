@@ -111,6 +111,8 @@ impl Disk for Memory {
 #[derive(Clone, Copy, PartialEq)]
 enum Lose {
     Nothing,
+    ReadIo,
+    ReadDenied,
     ReadReply,
     CommitRequest,
     CommitReply,
@@ -219,7 +221,13 @@ impl Host {
             self.held = Some(body);
             return;
         }
-        if let (Lose::Refuse(status), wire::BEGIN) = (self.lose, wire::header(&body).operation) {
+        let refusal = match (self.lose, wire::header(&body).operation) {
+            (Lose::Refuse(status), wire::BEGIN) => Some(status),
+            (Lose::ReadIo, wire::READ) => Some(Status::Io),
+            (Lose::ReadDenied, wire::READ) => Some(Status::Access),
+            _ => None,
+        };
+        if let Some(status) = refusal {
             let reply = wire::error_reply(&wire::header(&body), EPOCH, status, 0);
             self.replies
                 .push_back(upload::wrap(reply, upload::token(&body)));
@@ -250,7 +258,9 @@ impl Transport for Port {
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let Some(reply) = self.0.borrow_mut().replies.pop_front() else {
-            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Again.code() as i16
+            ));
         };
         let mut message = Message::new();
         message.sender_pid = SERVICE;
@@ -852,6 +862,68 @@ fn a_save_that_files_interrupts_can_be_repeated() {
 }
 
 #[test]
+fn renewed_table_retries_a_failed_read_without_another_commit() {
+    for (lost, revision, outcome) in [
+        (Lose::CommitReply, 2, Notice::Saved),
+        (Lose::CommitRequest, 1, Notice::Unsaved),
+    ] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().lose = lost;
+        start_save(&mut sheets);
+        finish_save(&mut sheets);
+        let commits = host.borrow().sent(wire::COMMIT);
+        sheets.connect(channel(&host)).unwrap();
+        host.borrow_mut().grant(FILE, revision, true);
+        host.borrow_mut().lose = Lose::ReadIo;
+        sheets.open_again(FILE, revision);
+        assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+        assert!(!sheets.can_save());
+        let reads = host.borrow().sent(wire::READ);
+        sheets.step();
+        assert_eq!(host.borrow().sent(wire::READ), reads);
+        host.borrow_mut().lose = Lose::Nothing;
+        // The app counts ticks until the read, and may sleep after it.
+        for _ in 0..256 {
+            assert_eq!(
+                sheets.reads_again(),
+                host.borrow().sent(wire::READ) == reads
+            );
+            sheets.step();
+        }
+        assert!(!sheets.reads_again());
+        assert_eq!(sheets.notice(), Some(outcome));
+        assert_eq!(sheets.can_save(), outcome == Notice::Unsaved);
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        assert_eq!(host.borrow().sent(wire::COMMIT), commits);
+        assert_eq!(host.borrow().sent(wire::READ), reads + 1);
+    }
+}
+
+#[test]
+fn renewed_table_stops_retrying_when_the_grant_ends() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().lose = Lose::CommitReply;
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    sheets.connect(channel(&host)).unwrap();
+    host.borrow_mut().grant(FILE, 2, true);
+    host.borrow_mut().lose = Lose::ReadIo;
+    sheets.open_again(FILE, 2);
+    assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+    assert!(sheets.reads_again());
+    sheets.right_ended();
+    assert!(!sheets.reads_again());
+    let sent = host.borrow().sent.len();
+    for _ in 0..256 {
+        sheets.step();
+    }
+    assert_eq!(host.borrow().sent.len(), sent);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+}
+
+#[test]
 fn an_unknown_save_result_is_read_before_anything_is_said() {
     for (lose, files, notice) in [
         (Lose::CommitReply, None, Notice::Saved),
@@ -1053,17 +1125,42 @@ fn another_file_opens_after_the_unsaved_cells_are_stored() {
         host.borrow_mut().files_ended();
         sheets.open(2, 1, true);
         assert!(sheets.is_saving());
+        assert_eq!(sheets.held_object(), Some(FILE));
         if typed_on {
             keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
         }
         while sheets.is_saving() {
             sheets.step();
         }
+        assert_eq!(sheets.held_object(), Some(2));
         assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
         assert_eq!((sheets.is_open(), sheets.notice()), (true, None));
         assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
         assert!(host.borrow().on_disk(EDITED));
         assert_eq!(host.borrow().on_disk(b"Item,Qty\nPaper,8\n"), typed_on);
+    }
+}
+
+#[test]
+fn declining_a_renewal_cancels_only_the_matching_queued_grant() {
+    for matching in [true, false] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(2, TABLE);
+        let revision = host.borrow_mut().save(2, FROM_FILES);
+        host.borrow_mut().grant(2, revision, true);
+        sheets.open(2, revision, true);
+        assert!(sheets.is_saving());
+        sheets.open_again(2, if matching { revision } else { revision - 1 });
+        while sheets.is_saving() {
+            sheets.step();
+        }
+        assert!(host.borrow().on_disk(EDITED));
+        assert_eq!(sheets.held_object(), Some(if matching { FILE } else { 2 }));
+        assert_eq!(
+            sheets.cells().table().cell(1, 0),
+            Some(if matching { "Paper" } else { "Pens" })
+        );
     }
 }
 
@@ -1187,6 +1284,22 @@ fn the_next_file_can_be_changed_and_saved_after_the_automatic_save() {
 }
 
 #[test]
+fn a_right_that_comes_again_counts_only_for_the_open_file() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    let revision = host.borrow_mut().save(2, FROM_FILES);
+    host.borrow_mut().grant(2, revision, true);
+    sheets.open_again(2, revision);
+    // The other file does not open and its right is over; the cells stay.
+    assert!(sheets.is_unsaved() && host.borrow_mut().app_may_read());
+    sheets.open_again(FILE, 1);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+}
+
+#[test]
 fn a_new_right_on_the_open_file_is_the_one_that_closing_ends() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);
@@ -1301,6 +1414,8 @@ fn a_read_only_file_opens_a_cell_only_to_read_it() {
     use PhysicalKey::*;
     let (_host, mut sheets) = granted(TABLE, false);
     sheets.open(FILE, 1, false);
+    sheets.open_again(FILE, 1);
+    assert_eq!(sheets.notice(), Some(Notice::ReadOnly));
     let text = sheets.cells().table().cell(0, 0).unwrap().to_owned();
     for close in [Enter, KeypadEnter, Escape] {
         keys(
@@ -1491,7 +1606,7 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
             let text = words(notice, labels);
             assert!(small.measure(text) <= SIZE.0 - 48 - 8, "{text}");
         }
-        assert!(small.measure(labels.sheets_empty) <= SIZE.0 - 48 - 8);
+        assert!(small.measure(labels.sheets_empty()) <= SIZE.0 - 48 - 8);
         for ask in [Ask::Close, Ask::Conflict] {
             for action in [Action::Save, Action::Keep, Action::Discard, Action::ReadNew] {
                 let (symbol, text) = choice(action, Some(ask), labels);
@@ -1660,13 +1775,28 @@ fn every_text_is_whole_and_readable_in_every_language() {
                 sheets.system_theme(*contrast, *light);
                 // The size of its window on every screen, and that of the test profile.
                 for (width, height) in [(320, 260), SIZE] {
-                    for scale in [1, 2] {
-                        let (width, height) = (width * scale, height * scale);
+                    // Three combinations for every language, two more for English and German.
+                    let steps = [(1, 100), (2, 100), (1, 150), (1, 125), (2, 150)];
+                    let two = ["en", "de"].contains(&tag);
+                    for (scale, percent) in &steps[..if two { 5 } else { 3 }] {
+                        let (scale, percent) = (*scale, *percent);
+                        sheets.system_text(percent);
+                        let grown =
+                            |length: u32| (length * scale * u32::from(percent)).div_ceil(100);
+                        let (width, height) = (grown(width), grown(height));
                         let mut out = vec![0; (width * height) as usize];
                         let texts = probe::record(|| {
                             View::new(sheets, width, height, scale)
                                 .tile(0, 0, width, height, &mut out);
                         });
+                        // A question and the menu lie over the cells.
+                        let covered = match sheets.ask() {
+                            None => probe::overlaps(&texts),
+                            Some(_) => vec![],
+                        };
+                        for text in covered {
+                            wrong.insert(format!("{tag} {name} {width}x{height}: {text}"));
+                        }
                         for text in texts {
                             // The mark behind a text that was cut off.
                             if text.lost > 0 || text.contrast < 450 || text.text == "…" {
@@ -2240,4 +2370,581 @@ fn a_click_at_the_edge_of_a_cell_is_in_that_cell_at_both_scales() {
             assert_eq!(at(x, y), None, "{x},{y} {scale}x");
         }
     }
+}
+
+#[test]
+fn page_keys_keep_the_column_and_skip_the_pinned_header() {
+    use PhysicalKey::*;
+    let data = "id,cost\n".to_owned() + &"account,7\n".repeat(90);
+    for write in [false, true] {
+        let (_host, mut sheets) = granted(data.as_bytes(), write);
+        sheets.open(FILE, 1, write);
+        keys(&mut sheets, &[Right, Down]);
+        for (height, scale, percent, width) in [
+            (300, 1, 100, 720),
+            (960, 2, 100, 1440),
+            (600, 1, 200, 720),
+            (600, 1, 200, 400),
+            (960, 2, 125, 1440),
+        ] {
+            sheets.system_text(percent);
+            let shown = |sheet: &Sheets| {
+                let view = View::new(sheet, width, height, scale);
+                let mut rows = std::collections::BTreeSet::new();
+                for y in 0..height {
+                    if let Some(Target::Cell((row, _), _)) = view.hit(96 * scale, y) {
+                        rows.insert(row);
+                    }
+                }
+                rows
+            };
+            sheets.set_window_size(width, height, scale);
+            let send = |s: &mut Sheets, key, action, modifiers| {
+                s.key(KeyboardEvent {
+                    key,
+                    action,
+                    modifiers,
+                });
+            };
+            let plain = KeyboardModifiers::default();
+            send(&mut sheets, PageDown, KeyAction::Press, plain);
+            send(&mut sheets, PageDown, KeyAction::Release, plain);
+            let after = shown(&sheets);
+            assert!(after.contains(&0) && after.len() > 2);
+            let page = after.len() - 1;
+            assert_eq!(sheets.cells().cursor(), (1 + page, 1));
+            assert_eq!(
+                after,
+                std::iter::once(0).chain(page + 1..=2 * page).collect()
+            );
+            send(&mut sheets, PageDown, KeyAction::Repeat, plain);
+            assert_eq!(sheets.cells().cursor(), (1 + 2 * page, 1));
+            send(
+                &mut sheets,
+                PageDown,
+                KeyAction::Press,
+                KeyboardModifiers {
+                    left_control: true,
+                    ..plain
+                },
+            );
+            for _ in 0..2 {
+                send(&mut sheets, PageUp, KeyAction::Press, plain);
+            }
+            assert_eq!(sheets.cells().cursor(), (1, 1));
+            keys(&mut sheets, &[F2]);
+            send(&mut sheets, PageDown, KeyAction::Press, plain);
+            assert_eq!(sheets.cells().cursor(), (1, 1));
+            assert_eq!(sheets.cells().draft(), Some("7"));
+            keys(&mut sheets, &[Escape]);
+            send(&mut sheets, PageDown, KeyAction::Press, plain);
+            press(
+                &mut sheets,
+                Home,
+                KeyboardModifiers {
+                    left_control: true,
+                    ..plain
+                },
+            );
+            assert_eq!(sheets.cells().cursor(), (0, 0));
+            assert_eq!(shown(&sheets), (0..=page).collect());
+            keys(&mut sheets, &[Right, Down]);
+            assert_eq!(sheets.cells().edits(), 0);
+        }
+    }
+}
+
+#[test]
+fn formula_gap_requires_a_writable_document_and_an_explicit_current_choice() {
+    let csv = b"N,M,Total\n1,2,=A2+B2\n3,4,8\n5,6,=A4+B4\n7,8,=A5+B5\n";
+    let at = Some(Target::Cell((2, 2), (0, 0)));
+    let (host, mut sheets) = opened(csv);
+    sheets.click(at, false);
+    let shown = sheets.formula_gap().unwrap();
+    for (width, height) in [(320, 262), (960, 600)] {
+        let view = View::new(&sheets, width, height, 1);
+        assert!(view.gap_visible(), "{width}");
+        for target in [Target::UseGap, Target::LeaveGap] {
+            assert!((0..height).step_by(5).any(|y| (0..width)
+                .step_by(5)
+                .any(|x| view.hit(x, y) == Some(target))));
+        }
+    }
+    let (reader, mut readonly) = granted(csv, false);
+    readonly.open(FILE, 1, false);
+    readonly.click(at, false);
+    assert!(readonly.formula_gap().is_none());
+    readonly.answer_gap(&shown, Target::UseGap);
+    assert!(!readonly.is_unsaved());
+    assert_eq!(reader.borrow().sent(wire::BEGIN), 0);
+    sheets.click(Some(Target::Cell((1, 2), (0, 0))), false);
+    sheets.answer_gap(&shown, Target::UseGap);
+    assert!(!sheets.is_unsaved());
+    sheets.click(at, false);
+    let current = sheets.formula_gap().unwrap();
+    let mut event = KeyboardEvent {
+        key: PhysicalKey::Enter,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    };
+    assert!(!sheets.gap_key(&current, event));
+    event.modifiers.left_control = true;
+    assert!(sheets.gap_key(&current, event));
+    assert!(sheets.is_unsaved());
+    assert_eq!(sheets.cells().table().cell(2, 2), Some("=A3+B3"));
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    press(&mut sheets, PhysicalKey::Z, event.modifiers);
+    assert_eq!(sheets.cells().table().cell(2, 2), Some("8"));
+}
+
+#[test]
+fn target_requires_a_presented_change_and_keeps_the_formula() {
+    use PhysicalKey::*;
+    let csv = b"Units,Rate,Total\n2,3,=A2*B2";
+    let (host, mut sheets) = opened(csv);
+    sheets.click(Some(Target::Cell((1, 2), (0, 0))), false);
+    sheets.choose(Action::Menu);
+    assert!(sheets.actions().contains(&Action::Target));
+    sheets.choose(Action::Target);
+    assert!(!View::new(&sheets, 320, 183, 1).target_visible());
+    keys(&mut sheets, &[Period, Period]);
+    assert_eq!(sheets.target_refusal(), Some(Refusal::NotANumber));
+    assert!(!sheets.actions().contains(&Action::UseTarget));
+    keys(&mut sheets, &[Backspace, Backspace, Digit1, Digit2]);
+    assert_eq!(sheets.target_refusal(), None);
+    assert!(View::new(&sheets, 320, 183, 1).target_visible());
+    let first = *sheets.target_proposal().unwrap();
+    let tab = KeyboardEvent {
+        key: Tab,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    };
+    sheets.window_key(tab, false);
+    assert_eq!(sheets.focus(), Action::NextTarget);
+    sheets.window_key(tab, false);
+    assert_eq!(sheets.focus(), Action::Keep);
+    sheets.choose(Action::NextTarget);
+    assert_ne!(first.cell, sheets.target_proposal().unwrap().cell);
+    assert_eq!(sheets.focus(), Action::Keep);
+    keys(&mut sheets, &[Escape]);
+    assert!(!sheets.is_unsaved());
+    sheets.choose(Action::Menu);
+    sheets.choose(Action::Target);
+    keys(&mut sheets, &[Digit1, Digit2, Tab]);
+    assert_eq!(sheets.focus(), Action::UseTarget);
+    let enter = KeyboardEvent {
+        key: Enter,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    };
+    sheets.window_key(enter, false);
+    assert!(!sheets.is_unsaved());
+    sheets.window_key(enter, true);
+    assert!(sheets.is_unsaved());
+    assert_eq!(sheets.cells().table().cell(1, 2), Some("=A2*B2"));
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    press(
+        &mut sheets,
+        Z,
+        KeyboardModifiers {
+            left_control: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("2"));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("3"));
+    let (_, mut reader) = granted(csv, false);
+    reader.open(FILE, 1, false);
+    reader.click(Some(Target::Cell((1, 2), (0, 0))), false);
+    reader.choose(Action::Menu);
+    reader.choose(Action::Target);
+    assert_eq!(reader.ask(), None);
+}
+
+#[test]
+fn finding_a_row_command_opens_the_menu_without_running_it() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[Down]);
+    let row = if UI.sheets_insert_row() == DUTCH.sheets_insert_row() {
+        [R, I, J]
+    } else {
+        [R, O, W]
+    };
+    keys(&mut sheets, &[Menu]);
+    keys(&mut sheets, &row);
+    assert_eq!(sheets.menu_result(), Some(Action::InsertRow));
+    keys(&mut sheets, &[Down, Up, Down]);
+    assert_eq!(sheets.menu_result(), Some(Action::DeleteRow));
+    sheets.choose(Action::DeleteRow);
+    assert_eq!(sheets.ask(), Some(Ask::Find));
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    assert_eq!(sheets.focus(), Action::DeleteRow);
+    assert_eq!(sheets.cells().edits(), 0);
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.cells().table().rows(), 1);
+}
+
+#[test]
+fn compact_search_hits_reveal_only_and_never_enable_undo() {
+    use PhysicalKey::*;
+    for scale in [1, 2] {
+        let (_, mut sheets) = opened(b"a,b\nc,d\n");
+        keys(&mut sheets, &[Menu]);
+        press(
+            &mut sheets,
+            F,
+            KeyboardModifiers {
+                left_control: true,
+                ..Default::default()
+            },
+        );
+        let size = (320 * scale, 183 * scale);
+        let hit = |s: &Sheets, action| {
+            let at = place(s, size, scale, Target::Action(action)).unwrap();
+            View::new(s, size.0, size.1, scale).hit(at.0, at.1)
+        };
+        sheets.click(hit(&sheets, Action::NextMatch), false);
+        assert_eq!(sheets.menu_result(), Some(Action::InsertColumn));
+        sheets.click(hit(&sheets, Action::Menu), false);
+        assert_eq!(sheets.focus(), Action::InsertColumn);
+        assert_eq!(sheets.cells().edits(), 0);
+        keys(&mut sheets, &[Down, Down]);
+        press(
+            &mut sheets,
+            F,
+            KeyboardModifiers {
+                left_control: true,
+                ..Default::default()
+            },
+        );
+        keys(&mut sheets, &[Up, Up]);
+        assert_eq!(sheets.menu_result(), Some(Action::Undo));
+        sheets.click(hit(&sheets, Action::Menu), false);
+        assert_eq!(sheets.focus(), Action::Undo);
+        keys(&mut sheets, &[Enter]);
+        assert_eq!(sheets.ask(), Some(Ask::Menu));
+        assert_eq!(sheets.cells().edits(), 0);
+    }
+}
+
+#[test]
+fn menu_search_keeps_no_query_after_cancellation_or_a_new_grant() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[Menu, Q, Q, Backspace]);
+    assert_eq!(sheets.menu_query(), "q");
+    assert_eq!(sheets.actions(), &[Action::Keep]);
+    keys(&mut sheets, &[Enter, Menu, R]);
+    assert_eq!(sheets.menu_query(), "r");
+    sheets.cancel_input();
+    assert!(sheets.menu_query().is_empty());
+    assert_eq!(sheets.ask(), None);
+    keys(&mut sheets, &[Menu, R]);
+    sheets.open(FILE, 1, false);
+    assert!(sheets.menu_query().is_empty());
+    keys(&mut sheets, &[Menu]);
+    assert_eq!(sheets.ask(), None);
+    assert!(!sheets.is_unsaved());
+}
+
+#[test]
+fn title_search_respects_space_drafts_and_write_access() {
+    use PhysicalKey::*;
+    for scale in [1, 2] {
+        let (_, mut sheets) = opened(TABLE);
+        let size = (320 * scale, 183 * scale);
+        let button = place(&sheets, size, scale, Target::Find).unwrap();
+        let hit = |s: &Sheets| View::new(s, size.0, size.1, scale).hit(button.0, button.1);
+        let menu = place(&sheets, size, scale, Target::Action(Action::Menu)).unwrap();
+        assert!(menu.0 > button.0 + 36 * scale);
+        sheets.click(hit(&sheets), false);
+        assert_eq!(sheets.ask(), Some(Ask::Find));
+        assert_eq!(sheets.menu_result(), Some(Action::InsertRow));
+        assert_ne!(hit(&sheets), Some(Target::Find));
+        keys(&mut sheets, &[Escape]);
+        assert_eq!(sheets.ask(), None);
+        assert_eq!(hit(&sheets), Some(Target::Find));
+        assert!(!sheets.is_unsaved());
+
+        keys(&mut sheets, &[X]);
+        assert_ne!(hit(&sheets), Some(Target::Find));
+        sheets.click(Some(Target::Find), false);
+        assert_eq!(sheets.ask(), None);
+        assert_eq!(sheets.cells().draft(), Some("x"));
+        keys(&mut sheets, &[Enter]);
+        assert_eq!(place(&sheets, size, scale, Target::Find), None);
+        assert_eq!(
+            place(&sheets, size, scale, Target::Action(Action::Menu)),
+            Some(menu)
+        );
+        assert!(place(&sheets, size, scale, Target::Action(Action::Save)).is_some());
+        assert!(place(&sheets, (640 * scale, 240 * scale), scale, Target::Find).is_some());
+
+        let (_, mut read) = granted(TABLE, false);
+        read.open(FILE, 1, false);
+        assert_eq!(place(&read, size, scale, Target::Find), None);
+        read.click(Some(Target::Find), false);
+        assert_eq!(read.ask(), None);
+    }
+}
+
+#[test]
+fn command_words_can_be_reversed_without_applying_the_match() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[Down, Menu]);
+    let query = if UI.sheets_insert_row() == DUTCH.sheets_insert_row() {
+        [I, N, V, Space, Space, R, I, J, Space]
+    } else {
+        [R, O, W, Space, Space, I, N, S, Space]
+    };
+    keys(&mut sheets, &query);
+    assert_eq!(sheets.menu_result(), Some(Action::InsertRow));
+    assert_eq!(sheets.actions(), &[Action::Menu, Action::Pin, Action::Keep]);
+    keys(&mut sheets, &[Down, Up]);
+    assert_eq!(sheets.menu_result(), Some(Action::InsertRow));
+    keys(&mut sheets, &[X]);
+    assert_eq!(sheets.menu_result(), None);
+    keys(&mut sheets, &[Backspace, Enter]);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    assert_eq!(sheets.focus(), Action::InsertRow);
+    assert_eq!(sheets.cells().edits(), 0);
+    keys(&mut sheets, &[Escape]);
+    assert_eq!(sheets.cells().table().rows(), 2);
+    assert!(sheets.menu_query().is_empty());
+}
+
+#[test]
+fn command_words_rank_prefixes_and_keep_short_queries_safe() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[Down, Menu, R, Space, Space]);
+    let first = if UI.sheets_insert_row() == DUTCH.sheets_insert_row() {
+        Action::InsertRow
+    } else {
+        Action::Redo
+    };
+    assert_eq!(sheets.menu_result(), Some(first));
+    assert_eq!(sheets.focus(), Action::Keep);
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.ask(), None);
+    assert_eq!(sheets.cells().edits(), 0);
+    assert!(sheets.menu_query().is_empty());
+}
+
+fn find_command(sheets: &mut Sheets, wanted: Action) {
+    use PhysicalKey::*;
+    keys(sheets, &[Menu]);
+    press(
+        sheets,
+        F,
+        KeyboardModifiers {
+            left_control: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(sheets.ask(), Some(Ask::Find));
+    assert!(sheets.menu_query().is_empty());
+    let first = sheets.menu_result().unwrap();
+    if let Some(&pinned) = sheets.pinned().first() {
+        assert_eq!(first, pinned);
+    }
+    while sheets.menu_result() != Some(wanted) {
+        sheets.choose(Action::NextMatch);
+        assert_ne!(sheets.menu_result(), Some(first), "missing {wanted:?}");
+    }
+}
+
+fn toggle_pin(sheets: &mut Sheets, wanted: Action, toggle: Action) {
+    find_command(sheets, wanted);
+    assert_eq!(
+        sheets.actions(),
+        &[Action::Menu, Action::NextMatch, toggle, Action::Keep]
+    );
+    sheets.choose(toggle);
+    if sheets.ask().is_some() {
+        keys(sheets, &[PhysicalKey::Escape]);
+    }
+    assert_eq!(sheets.ask(), None);
+}
+
+#[test]
+fn pinning_and_unpinning_change_no_cells_and_stop_at_three() {
+    use Action::{
+        DeleteColumn, DeleteRow, InsertColumn, InsertRow, Keep, Menu, NextMatch, Pin, PinsFull,
+        Unpin,
+    };
+    let csv = b"a,b\nc,d\n";
+    let (_, mut sheets) = opened(csv);
+    keys(&mut sheets, &[PhysicalKey::Down]);
+    assert!(sheets.pinned().is_empty());
+    for command in [InsertColumn, InsertRow, DeleteRow] {
+        toggle_pin(&mut sheets, command, Pin);
+        assert!(sheets.pinned().contains(&command));
+    }
+    let full = sheets.pinned().to_vec();
+    assert_eq!(full.len(), 3);
+    find_command(&mut sheets, DeleteColumn);
+    assert_eq!(sheets.actions(), &[Menu, NextMatch, PinsFull, Keep]);
+    assert!(!sheets.is_available(PinsFull));
+    for action in [PinsFull, Pin] {
+        sheets.choose(action);
+        assert_eq!(sheets.pinned(), full.as_slice());
+    }
+    sheets.choose(Keep);
+    toggle_pin(&mut sheets, InsertColumn, Unpin);
+    assert_eq!(sheets.pinned().len(), 2);
+    assert!(!sheets.pinned().contains(&InsertColumn));
+    sheets.click(Some(Target::Pinned(InsertColumn)), false);
+    assert_eq!(sheets.ask(), None);
+    assert_eq!(sheets.cells().edits(), 0);
+    assert!(!sheets.is_unsaved());
+    assert_eq!(sheets.cells().table().export_kept().unwrap(), csv);
+}
+
+#[test]
+fn a_title_pin_uses_the_menu_action_but_never_commits_a_draft() {
+    let csv = b"a,b\nc,d\n";
+    let (_, mut sheets) = opened(csv);
+    let (_, mut menu) = opened(csv);
+    toggle_pin(&mut sheets, Action::InsertColumn, Action::Pin);
+    let size = (1280, 720);
+    let target = Target::Pinned(Action::InsertColumn);
+    let (x, y) = place(&sheets, size, 1, target).unwrap();
+    let hit = View::new(&sheets, size.0, size.1, 1).hit(x, y);
+    assert_eq!(hit, Some(target));
+    keys(&mut sheets, &[PhysicalKey::X]);
+    sheets.click(hit, false);
+    assert_eq!(sheets.cells().draft(), Some("x"));
+    assert_eq!(sheets.cells().edits(), 0);
+    keys(&mut sheets, &[PhysicalKey::Escape]);
+    sheets.click(hit, false);
+    keys(&mut menu, &[PhysicalKey::Menu]);
+    menu.choose(Action::InsertColumn);
+    assert_eq!(sheets.cells().table().columns(), 3);
+    assert_eq!(sheets.cells().cursor(), menu.cells().cursor());
+    assert_eq!(
+        sheets.cells().table().export_kept().unwrap(),
+        menu.cells().table().export_kept().unwrap()
+    );
+}
+
+#[test]
+fn a_pin_stays_in_place_after_an_edit_and_ends_with_the_grant() {
+    for scale in [1, 2] {
+        let (_, mut sheets) = opened(b"a,b\nc,d\n");
+        toggle_pin(&mut sheets, Action::InsertColumn, Action::Pin);
+        let target = Target::Pinned(Action::InsertColumn);
+        let size = (920 * scale, 320 * scale);
+        let before = place(&sheets, size, scale, target).unwrap();
+        sheets.click(Some(target), false);
+        assert!(sheets.is_unsaved());
+        assert_eq!(place(&sheets, size, scale, target), Some(before));
+        sheets.open(FILE, 2, false);
+        assert!(sheets.pinned().is_empty());
+    }
+}
+
+#[test]
+fn only_an_uninterrupted_writable_reopen_of_the_same_revision_keeps_the_cell() {
+    enum Case {
+        Same,
+        Revised,
+        Denied,
+        Reconnected,
+        Ended,
+        ReadOnly,
+    }
+    use Case::*;
+    for case in [Same, Revised, Denied, Reconnected, Ended, ReadOnly] {
+        let (host, mut sheets) = opened(TABLE);
+        keys(&mut sheets, &[PhysicalKey::Down, PhysicalKey::Right]);
+        assert_eq!(sheets.cells().cursor(), (1, 1));
+        assert!(!sheets.is_unsaved());
+        let revision = match case {
+            Revised => host.borrow_mut().save(FILE, TABLE),
+            Denied => {
+                host.borrow_mut().lose = Lose::ReadDenied;
+                1
+            }
+            Reconnected => {
+                sheets.connect(channel(&host)).unwrap();
+                1
+            }
+            Ended => {
+                toggle_pin(&mut sheets, Action::InsertColumn, Action::Pin);
+                assert_eq!(sheets.pinned(), &[Action::InsertColumn]);
+                host.borrow_mut().end();
+                sheets.right_ended();
+                assert!(sheets.pinned().is_empty());
+                1
+            }
+            Same | ReadOnly => 1,
+        };
+        assert_eq!(revision != 1, matches!(case, Revised));
+        let write = !matches!(case, ReadOnly);
+        host.borrow_mut().grant(FILE, revision, write);
+        let reads = host.borrow().sent(wire::READ);
+        sheets.open(FILE, revision, write);
+        assert_eq!(host.borrow().sent(wire::READ), reads + 1);
+        if matches!(case, Denied) {
+            assert!(!sheets.is_open());
+            assert_eq!(sheets.notice(), Some(Notice::Reopen));
+            assert!(!host.borrow_mut().app_may_read());
+            host.borrow_mut().lose = Lose::Nothing;
+            host.borrow_mut().grant(FILE, revision, true);
+            sheets.open(FILE, revision, true);
+        }
+        assert!(sheets.is_open());
+        let expected = if matches!(case, Same) { (1, 1) } else { (0, 0) };
+        assert_eq!(sheets.cells().cursor(), expected);
+        assert_eq!(sheets.cells().table().export_kept().unwrap(), TABLE);
+        assert_eq!(sheets.cells().edits(), 0);
+    }
+}
+
+#[test]
+fn command_search_never_treats_an_unreleased_shortcut_as_confirmation() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\ne,f\n");
+    keys(&mut sheets, &[Down]);
+    toggle_pin(&mut sheets, Action::DeleteRow, Action::Pin);
+    keys(&mut sheets, &[Menu]);
+    let ctrl = KeyboardModifiers {
+        left_control: true,
+        ..Default::default()
+    };
+    press(&mut sheets, F, ctrl);
+    assert_eq!(sheets.menu_result(), Some(Action::DeleteRow));
+    for key in [Enter, KeypadEnter, Space] {
+        press(&mut sheets, key, ctrl);
+        assert_eq!(sheets.ask(), Some(Ask::Find));
+    }
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.focus(), Action::DeleteRow);
+    for modifier in [
+        ctrl,
+        KeyboardModifiers {
+            left_alt: true,
+            ..Default::default()
+        },
+        KeyboardModifiers {
+            left_shift: true,
+            ..Default::default()
+        },
+        KeyboardModifiers {
+            left_super: true,
+            ..Default::default()
+        },
+    ] {
+        for key in [Enter, KeypadEnter, Space] {
+            press(&mut sheets, key, modifier);
+            assert_eq!(sheets.ask(), Some(Ask::Menu));
+            assert_eq!(sheets.cells().edits(), 0);
+        }
+    }
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.cells().table().rows(), 2);
 }

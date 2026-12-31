@@ -4,8 +4,8 @@
 use capability_core::{Cap, Engine, Message, RECV, SEND};
 use keyring_core::{wire, EntropySource, Service, Status as KeyStatus, MAX_PLAINTEXT, MAX_SEALED};
 use nieuw_os_keyring_client::{
-    Cancelled, Delivery, Error, KeyIndex, Operation, Outcome, Poll, RecordContext, RecordKind,
-    Reply, Session, Transport,
+    Cancelled, Delivery, Error, HealthFailure, KeyIndex, Operation, Outcome, Poll, RecordContext,
+    RecordKind, Reply, Session, State, Transport,
 };
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
@@ -204,7 +204,7 @@ impl Transport for Port {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.0.borrow_mut();
@@ -212,7 +212,7 @@ impl Transport for Port {
         let message = host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let mut bytes = message.encode();
         if matches!(host.fault, Fault::WrongSender) {
             bytes[..8].copy_from_slice(&3u64.to_le_bytes());
@@ -227,7 +227,7 @@ impl Transport for Port {
         host.closed.push(handle.raw());
         host.engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 fn connect(host: &Rc<RefCell<Host>>, expected_domain: usize) -> Session<Port> {
@@ -709,6 +709,34 @@ fn kernel_revocation_is_not_overridden_by_client_configuration() {
 }
 
 #[test]
+fn a_late_start_is_told_and_then_the_keys_work() {
+    struct Slow;
+    impl keyring_core::EntropySource for Slow {
+        fn read(&mut self, _: &mut [u8]) -> Result<(), KeyStatus> {
+            Err(KeyStatus::NotReady)
+        }
+    }
+    run(|| {
+        let host = Host::new(0);
+        host.borrow_mut().service = Service::new();
+        let _ = host.borrow_mut().service.start(&mut Slow);
+        let mut client = connect(&host, 0);
+        for (state, reason) in [
+            (State::Blocked, HealthFailure::Late),
+            (State::Ready, HealthFailure::None),
+        ] {
+            assert!(matches!(client.exchange(Operation::Status),
+                Ok(Reply::Status(status)) if (status.state, status.reason) == (state, reason)));
+            if state == State::Blocked {
+                let host = &mut *host.borrow_mut();
+                host.service.start(&mut host.entropy).unwrap();
+            }
+        }
+        let _ = generated(&mut client);
+    });
+}
+
+#[test]
 fn status_validates_state_reason_counter_bounds_and_monotonicity() {
     run(|| {
         for fault in [
@@ -735,6 +763,12 @@ fn status_validates_state_reason_counter_bounds_and_monotonicity() {
         let host = Host::new(0);
         let mut client = connect(&host, 0);
         host.borrow_mut().service.counters.entropy_bytes = 2048;
+        assert!(matches!(
+            client.exchange(Operation::Status),
+            Ok(Reply::Status(_))
+        ));
+        // A computer adds the bytes of its second source.
+        host.borrow_mut().service.counters.entropy_bytes += keyring_core::SECOND_ENTROPY as u64;
         assert!(matches!(
             client.exchange(Operation::Status),
             Ok(Reply::Status(_))

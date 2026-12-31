@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Where data may go, which choices remain explicit and what local-first actually means.">
+  <meta name="description" content="Who gets to see what in Baryon OS, and what this site remembers.">
   <link rel="canonical" href="https://baryonos.org/docs/privacy/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/privacy/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/privacy/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:title" content="Privacy and data control · Baryon OS Docs">
-  <meta property="og:description" content="Where data may go, which choices remain explicit and what local-first actually means.">
+  <meta property="og:title" content="Privacy · Baryon OS">
+  <meta property="og:description" content="Who gets to see what in Baryon OS, and what this site remembers.">
   <meta property="og:url" content="https://baryonos.org/docs/privacy/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,138 +25,271 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Privacy and data control · Baryon OS Docs</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Privacy · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Privacy and data control","item":"https://baryonos.org/docs/privacy/"}]}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=29">
+  <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Privacy","item":"https://baryonos.org/docs/privacy/"}]}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Baryon OS home">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Primary navigation">
-        <ul class="nav-list">
-          <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="true">Docs</a></li>
-          <li><a href="/status/">Status</a></li>
-          <li><a href="/contribute/">Contribute</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Search the Baryon OS site</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Language: </span>English</summary>
-              <ul>
-                <li><a href="/docs/privacy/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a></li>
-                <li><a href="/nl/docs/privacy/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/privacy/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/privacy/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/privacy/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/docs/">Docs</a><span aria-hidden="true">/</span>Privacy and data control</p>
-        <h1 id="guide-title">Privacy and data control</h1>
-        <p class="lead">Where data may go, which choices remain explicit and what local-first actually means.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Does local-first mean offline?</h2>
-        <p>No. Core tasks are intended to work locally, while internet access remains a product requirement. Under the binding privacy contract, network permission is separate from permission to read a document or reach a NAS, and a remote service must not become a silent fallback for personal storage. These are requirements; their acceptance in the native system is still open.</p>
-
-        <h2>Who controls shared storage?</h2>
-        <p>The design allows explicitly paired personal or family NAS storage and an explicitly chosen external provider for client-side encrypted objects. The NAS administrator may manage space and remove hosted copies, but receives no content key or right to erase local copies. Encryption does not guarantee availability or hide all size, timing and connection metadata. Native pairing, synchronisation and provider integration remain open work.</p>
-
-        <h2>What can an app or assistant access?</h2>
-        <p>Installing an app must not grant general file, device or network access. Rights should be limited to the resource, operation and duration needed for the task. System AI inference is required to stay on the user's device without network permission or cloud fallback; a useful native AI assistant has not yet met acceptance. See <a href="/docs/research/">research tracks</a> for the evidence boundary.</p>
-
-        <h2>Can a privacy preference turn off core protection?</h2>
-        <p>No. The Security Floor requires process isolation, capability enforcement, key isolation, memory protection and authentic packages and updates regardless of privacy preferences. This is a binding design requirement, not a claim that the whole OS has been proven secure. The <a href="/docs/progress/">roadmap and evidence</a> page links to accepted evidence and remaining work.</p>
-
-        <h2>What does this website store?</h2>
-        <p>The website sets no cookies and loads no advertising or analytics scripts. When you choose a language or close the language suggestion, your browser notes on your device that the suggestion has been answered, so that it does not return. The note contains no identifier and is not sent to the project. The website is hosted on GitHub Pages; <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub states</a> that it logs the IP address of visitors for security purposes.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Binding privacy contract <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS and internet design <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Acceptance and evidence <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Privacy-and-Local-first.md">Local-first reading guide <span aria-hidden="true">↗</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/docs/#topics"><span aria-hidden="true">←</span> All Docs topics</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Documentation topics">
-        <p class="guide-topics-title">Docs topics</p>
-        <ul>
-          <li class="guide-topic-heading">Experience and personal data</li>
-          <li><a href="/docs/design/">Desktop and files</a></li>
-          <li><a href="/docs/profiles/">Profiles and accessibility</a></li>
-          <li><a href="/docs/apps/">Apps and permissions</a></li>
-          <li><a href="/docs/byuf/">Applications and .byuf</a></li>
-          <li><a href="/docs/haven/">Haven app store</a></li>
-          <li><a href="/docs/storage/">Storage, sync and NAS</a></li>
-          <li><a href="/docs/privacy/" aria-current="page">Privacy and data control</a></li>
-          <li><a href="/docs/local-ai/">Local AI</a></li>
-          <li class="guide-topic-heading">Explore</li>
-          <li><a href="/docs/#topics">All Docs topics</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Independent operating system research</p>
-      <div>
-        <a href="/docs/">Docs</a>
-        <a href="/status/">Status</a>
-        <a href="/contribute/">Contribute</a>
-        <a href="/search/">Search</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
-      </div>
-      <div id="languages">
-        <h2>Language</h2>
-        <a href="/docs/privacy/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a>
-        <a href="/nl/docs/privacy/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/privacy/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/privacy/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/privacy/" lang="es" hreflang="es">Español</a>
-        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="docs-privacy">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="sky" aria-hidden="true"></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Primary navigation">
+<a href="/docs/functions/">Apps</a>
+<a href="/status/">What works</a>
+<a href="/docs/future/">Future</a>
+<a href="/docs/architecture/">Technology</a>
+<a href="/docs/project/">Project</a>
+<a href="/search/">Search</a>
+</nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button>
+<button type="button" popovertarget="langs" aria-label="EN · Language: English"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+</div>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-privacy">
+<section class="head" aria-labelledby="h1">
+<div class="wrap study-opening"><div>
+<h1 id="h1">Who can see your work</h1>
+<p class="lead">You open your budget in Spreadsheets from Files, change an amount and save it. In the virtual test, the change was still there after a restart.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Table editing test results <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Access test code <span aria-hidden="true">↗</span></a></p>
+<div class="row"><a href="/docs/apps/">Apps and permissions</a></div>
+</div><div class="budget-card">
+<h2>The current limits</h2>
+<p>A separate test used test apps in place of Files and Spreadsheets. An app could read the document it was given. When it tried to read two other documents, the system refused both requests.</p>
+<p><strong>Goal</strong><br>Decide which files and connections each app can use.</p>
+<p><strong>Limit</strong><br>A program may already have read the information by the time you revoke access.</p>
+<p><strong>Basis for the design</strong><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Read the data handling rules</a></p>
+</div></div>
+</section>
+<div class="wrap row">
+<a href="/docs/storage/">Where files are stored</a>
+<a href="/docs/architecture/">How the access check works</a></div>
+<section id="look" class="chap wide" data-p aria-labelledby="h-look">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-look">What each party can see</h2>
+<p>The first three examples describe how access is designed to work. The fourth explains what happens when you visit this website today.</p></header>
+<ul class="viewers" role="list">
+<li><h3>A photo editor</h3><p>You share one photo. The editor can work on that photo and has no access to your other files.</p></li>
+<li><h3>The Assistant</h3><p>You choose what to include with your question. Other documents stay out of reach.</p></li>
+<li><h3>Whoever manages your storage</h3><p>The storage provider sees file sizes, transfer times and your IP address. The contents remain encrypted.</p></li>
+<li><h3>This website</h3><p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> logs your IP address for security. Visiting this site gives it no access to the documents on your computer.</p></li>
+</ul>
+<div class="under">
+<p class="res">You can read this site without an account. This site uses no tracking cookies.</p>
+<details class="fold">
+<summary>What stays visible<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Your answer to the language suggestion stays until you clear the data in your browser.</p>
+<p>Encryption does not hide everything: with shared storage, size and time remain visible. Whoever manages the space can remove the copy stored there.</p></div></details>
+<details id="assistant-control" class="fold">
+<summary>Control over the Assistant’s memory in the design<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>The design requires separate permission for each use. The Assistant may analyse only the information you authorise and only what it needs. A message or document can never grant permission to act.</p>
+<p>Work and personal contexts stay separate. You must be able to inspect, correct or erase what the Assistant learns and turn it off completely.</p></div></details></div></div></section>
+<section id="xray" class="chap" aria-labelledby="xray-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Privacy X-Ray · Design proposal</p>
+<h2 id="xray-title">Who can open this file</h2>
+</header>
+<div class="xray-panel">
+<details class="fold" id="xray-family" data-file="family" open>
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Holiday photo</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Photos on your phone</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Home server</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Family · Tablets</li>
+</ol>
+<dl>
+<dt>Original permission</dt>
+<dd>You invited your family to view one beach photo until Sunday.</dd>
+<dt>Original file route</dt>
+<dd>The Photos app on your phone sends the picture to your home server. Family members view it on their tablets.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-colleague" data-file="colleague" open>
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Meeting agenda</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Calendar on your laptop</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Office server</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Colleague · Phone</li>
+</ol>
+<dl>
+<dt>Original permission</dt>
+<dd>You let a colleague read the agenda until the meeting ends. Your private notes stay on your laptop.</dd>
+<dt>Original file route</dt>
+<dd>The calendar app sends the agenda to the office server. Your colleague reads it on a phone.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-friends" data-file="friends">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Birthday album</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Laptop</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Photo service</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Anyone with the link</li>
+</ol>
+<dl>
+<dt>Original permission</dt>
+<dd>You sent friends a link to the album. Anyone with the link can see all twelve photos for a week.</dd>
+<dt>Original file route</dt>
+<dd>Your laptop sends the album to a photo service. The service processes the pictures on its servers.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-agency" data-file="agency">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Permit application</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Your computer</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Secure mailbox</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Permit office</li>
+</ol>
+<dl>
+<dt>Original permission</dt>
+<dd>You gave the permit office access to one signed form for thirty days so it can review your application.</dd>
+<dt>Original file route</dt>
+<dd>Your computer sends the form to a secure mailbox. The office can save a copy in its own records.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-student" data-file="student">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Course project</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Laptop · Sync service</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>University server</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Fellow student · Laptop</li>
+</ol>
+<dl>
+<dt>Original permission</dt>
+<dd>You invited a fellow student to edit the project report until the course ends.</dd>
+<dt>Original file route</dt>
+<dd>A local sync service on your laptop sends edits to the university server. Your classmate edits a copy on another laptop.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-guest" data-file="guest">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Temporary guest pass</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Local service</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Building server</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Link holder · Browser</li>
+</ol>
+<dl>
+<dt>Original permission</dt>
+<dd>You gave a visitor a link to the floor plan for two hours. Anyone with that link can view it until it expires.</dd>
+<dt>Original file route</dt>
+<dd>A local service on your computer sends the plan to the building server. The visitor opens the link in a browser.</dd>
+</dl>
+</div>
+</details>
+<p>Ending access leaves updates to the server unchanged. Stopping updates leaves access unchanged. Neither action deletes copies already saved elsewhere.</p>
+<p class="quiet">This view shows known permissions. It cannot tell who has forwarded a link or saved a separate copy.</p>
+</div>
+</div>
+</section>
+<section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-ask">Three rules in the design</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>It must work without the internet</b><span>This applies to the most important tasks. Not proven yet</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>The basic protection must stay on</b><span>It must not be possible to switch it off by accident. This is a requirement for every release</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>You must be able to keep your own copies</b><span>Also when a storage service stops. Shared storage still has to be built</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>What the basic protection covers<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Apps stay separate, permissions are checked and updates have to be genuine. A privacy choice does not change that. It is a requirement, not proof that everything is safe.</p>
+<p>Permission to use the internet is separate from permission to read a document.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/docs/architecture/">
+<h2 id="h-next">System architecture</h2><span>Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">The binding privacy rules</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Design for shared storage and internet</a></li>
+<li><a href="/docs/organisations/">Privacy at work</a></li></ul></div></div></section>
+</main>
+<footer class="wrap">
+<div class="footer-map">
+<div><h2>Product</h2>
+<a href="/docs/functions/">Apps</a>
+<a href="/status/">How far along it is</a>
+<a href="/docs/hardware/">Hardware and release readiness</a>
+<a href="/autoference/">Autoference</a></div>
+<div><h2>Project</h2>
+<a href="/docs/mission/">Mission and vision</a>
+<a href="/docs/research/">Research</a>
+<a href="/docs/organisations/">For organisations</a>
+<a href="/contribute/">Get involved</a></div>
+<div><h2>Help and trust</h2>
+<a href="/docs/faq/">Frequently asked questions</a>
+<a href="/docs/privacy/" aria-current="page">Privacy</a>
+<a href="/docs/">All subjects</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a></div>
+</div>
+<div class="links">
+<button type="button" popovertarget="langs" aria-label="EN · Language: English"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+<a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></div>
+<div class="footer-notes" id="website">
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">You can read this site without an account. This site uses no tracking cookies. GitHub Pages hosts the site and logs IP addresses for security.</p></div>
+<div class="stack">
+<h3>Language</h3>
+<p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+</div>
+</div>
+</footer>
+<nav id="pages" popover aria-label="All pages">
+<div class="panel-top"><strong>All pages</strong><button type="button" popovertarget="pages" popovertargetaction="hide">Close</button></div>
+<div class="panel-body">
+<a href="/search/" class="search-site">Search</a>
+<div class="filter" hidden>
+<label for="find-page">Find a page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No page matches. This is the whole list."></p>
+</div>
+<div class="pagelist">
+<div><h3>Product</h3><ul><li data-k="What each app does, why it was designed that way and how far along it is."><a href="/docs/functions/">Apps</a></li><li data-k="What works in a test computer, what does not and what is still needed."><a href="/status/">How far along it is</a></li><li data-k="Research on interruptions and incorrect AI advice, and what it means for the future PC."><a href="/docs/future/">The future of the PC</a></li><li data-k="Think of that one task you only do once a year. You need to know you can count on it when the time comes."><a href="/docs/fit/">Who Baryon OS is for</a></li><li data-k="In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table."><a href="/docs/apps/">Apps and permissions</a></li></ul></div>
+<div><h3>Technology</h3><ul><li data-k="Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access."><a href="/docs/architecture/">System architecture</a></li><li data-k="What did the tests measure, on which version, and what remains unproven?"><a href="/docs/testing/">Testing and evidence</a></li><li data-k="Even two laptops from the same series can have different network cards. Check exactly which component was used and what was tested with it."><a href="/docs/hardware/">Hardware and release readiness</a></li><li data-k="Where the source code is, and how to find the version that was tested."><a href="/docs/repository/">Repository guide</a></li><li data-k="A file format designed to keep text, tables, charts and notes editable together."><a href="/docs/byuf/">Files and .byuf</a></li></ul></div>
+<div><h3>Project</h3><ul><li data-k="When you switch storage providers, you want to take your work with you. Baryon OS is being developed in Europe with that choice in mind from the start."><a href="/docs/project/">About Baryon OS</a></li><li data-k="What Baryon OS is for, and how you can check it."><a href="/docs/mission/">Mission and vision</a></li><li data-k="A proposal for managing computers at work without looking into private files."><a href="/docs/organisations/">Organisations</a></li><li data-k="What was studied for Baryon OS, what came out of it and what it changed."><a href="/docs/research/">Research</a></li><li data-k="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet."><a href="/contribute/">Get involved</a></li></ul></div>
+<div><h3>Help and trust</h3><ul><li data-k="Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install."><a href="/">Start</a></li><li data-k="Who gets to see what in Baryon OS, and what this site remembers."><a href="/docs/privacy/" aria-current="page">Privacy</a></li><li data-k="Short answers about what you can use now and what still needs work."><a href="/docs/faq/">Frequently asked questions</a></li><li data-k="What is planned for phone and tablet, and why the PC comes first."><a href="/docs/mobile/">Phone and tablet</a></li><li data-k="Get to know Baryon OS or explore how the system works."><a href="/docs/">All subjects</a></li></ul></div>
+<div data-more hidden><h3>More subjects</h3><ul><li data-k="What independence means for Baryon OS, layer by layer, and where it still depends on others."><a href="/docs/independence/">European independence</a></li><li data-k="Which functions are planned and what has to work first."><a href="/docs/capabilities/">Planned capabilities</a></li><li data-k="The main choices in the design of Baryon OS, with the reason for each one."><a href="/docs/choices/">The design choices and their reasons</a></li><li data-k="In tests on a virtual PC, a saved edit survived a restart. In a separate test, the PC started from a recovery copy after the main system image was damaged."><a href="/docs/progress/">Roadmap and evidence</a></li><li data-k="The desktop design: taskbar, menu, search, windows and reopening the documents you choose."><a href="/docs/design/">Desktop and files</a></li><li data-k="Baryon OS is designed for combined settings such as more contrast, larger text and less motion. This site follows the contrast and motion settings of your device."><a href="/docs/profiles/">Profiles and accessibility</a></li><li data-k="The planned app store of Baryon OS. Installing an app gives it no access to your files."><a href="/docs/haven/">Haven app store</a></li><li data-k="Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it."><a href="/docs/storage/">Storage, sync and NAS</a></li><li data-k="Baryon OS is designed to run AI on your own device, so your text does not leave it."><a href="/docs/local-ai/">Local AI</a></li><li data-k="An app that asks for a document you did not select must be refused. This page explains how."><a href="/docs/security/">Security model</a></li><li data-k="What Baryon OS can restore after a failure, what it cannot restore, and what has been tested."><a href="/docs/recovery/">Recovery and reliability</a></li><li data-k="How updates are signed and checked, and how the computer returns to the previous version if one fails."><a href="/docs/packages/">Packages and updates</a></li><li data-k="Autoference looks for suitable settings for an AI model. It exists as a separate app; the part inside Baryon OS is planned."><a href="/autoference/">Autoference in Baryon OS</a></li><li data-k="What you need to run Baryon OS in a virtual machine: a written licence, QEMU and the development tools."><a href="/docs/try/">Running a test build</a></li><li data-k="How to report a bug so that someone else can repeat it, and how a change is checked."><a href="/docs/workflow/">Development workflow</a></li><li data-k="Always check which version was tested. The code may have changed since then."><a href="/docs/sources/">Sources and documentation</a></li><li data-k="Look up terms used to describe testing and access permissions."><a href="/docs/glossary/">Glossary</a></li></ul></div>
+</div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Language"><div class="panel-top"><strong>Language</strong><button type="button" popovertarget="langs" popovertargetaction="hide">Close</button></div><div class="panel-body pagelist"><ul>
+<li><a href="/docs/privacy/" lang="en" hreflang="en" aria-current="true">English</a></li>
+<li><a href="/nl/docs/privacy/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/privacy/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/privacy/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/privacy/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Close</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
+<script type="application/json" id="words">{"count":"Pages shown: #"}</script>
+<script src="/assets/site-4.js?v=15" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

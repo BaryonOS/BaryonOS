@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "d8145d82f06a80e0fa0c23a31f63300cebadd8d3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr32",
+  "task": "Require full frame restoration after inspecting installer drives.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Disposable QEMU signed desktop, empty and USB-to-NVMe installation, VM-FR cancellation and both display sizes passed locally. No 32 GiB installation or physical acceptance."
+}

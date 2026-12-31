@@ -436,6 +436,102 @@ fn invalid_dma_pages_and_forged_discovery_fail_before_any_io() {
 }
 
 #[test]
+fn arm_fixture_preflight_requires_exact_owned_aperture_and_unchanged_device() {
+    let mut discovery = info();
+    discovery.config[4] = 2;
+    let mapped = [COMMON, 0, 0, 0, 0, 0];
+    let pool = NetPool {
+        rx_ring: 0x4200_0000,
+        tx_ring: 0x4200_1000,
+        rx_bounce: 0x4200_2000,
+        tx_bounce: 0x4200_3000,
+    };
+    let check = |info: &Discovery, map, pages, config: &[u8; 256], status| {
+        guest::validate_snapshot(info, map, pages, config, status)
+    };
+    assert_eq!(
+        check(&discovery, mapped, pool, &discovery.config, 0),
+        Ok(())
+    );
+    for bad in [
+        POOL,
+        NetPool { rx_ring: 0, ..pool },
+        NetPool {
+            rx_ring: 0x41ff_f000,
+            ..pool
+        },
+        NetPool {
+            rx_ring: 0x4200_0001,
+            ..pool
+        },
+        NetPool {
+            tx_ring: pool.rx_ring,
+            ..pool
+        },
+        NetPool {
+            tx_bounce: 0x4200_4000,
+            ..pool
+        },
+        NetPool {
+            tx_bounce: u64::MAX - 4095,
+            ..pool
+        },
+    ] {
+        assert_eq!(
+            check(&discovery, mapped, bad, &discovery.config, 0),
+            Err(Error::Range)
+        );
+    }
+    for map in [
+        [0; 6],
+        [COMMON + 4096, 0, 0, 0, 0, 0],
+        [COMMON, 4096, 0, 0, 0, 0],
+    ] {
+        assert_eq!(
+            check(&discovery, map, pool, &discovery.config, 0),
+            Err(Error::Range)
+        );
+    }
+    for offset in [0, 4, 0x10, 0x34, 0x44] {
+        let mut current = discovery.config;
+        current[offset] ^= 4;
+        assert_eq!(
+            check(&discovery, mapped, pool, &current, 0),
+            Err(Error::Protocol)
+        );
+    }
+    for status in [1, 3, 11, 15, 64, 128, 255] {
+        assert_eq!(
+            check(&discovery, mapped, pool, &discovery.config, status),
+            Err(Error::Protocol)
+        );
+    }
+    let mut busy = discovery;
+    busy.config[4] |= 4;
+    assert_eq!(
+        check(&busy, mapped, pool, &busy.config, 0),
+        Err(Error::Protocol)
+    );
+    let mut forged = discovery;
+    forged.regions.common.offset += 8;
+    assert_eq!(
+        check(&forged, mapped, pool, &forged.config, 0),
+        Err(Error::Protocol)
+    );
+    for size in [0, 4097, 131072, u64::MAX] {
+        let mut forged = discovery;
+        forged.bars[0].size = size;
+        assert!(check(&forged, mapped, pool, &forged.config, 0).is_err());
+    }
+    for base in [0x0fff_f000u64, 0x3eff_0000, u64::MAX - 4095] {
+        let mut forged = discovery;
+        forged.bars[0].base = base;
+        forged.config[0x10..0x14].copy_from_slice(&(base as u32).to_le_bytes());
+        assert!(check(&forged, [base, 0, 0, 0, 0, 0], pool, &forged.config, 0).is_err());
+    }
+}
+
+#[test]
 fn model_initialization_refusals_are_bounded_and_never_report_ready() {
     for case in 0..8 {
         let model = Model::new();

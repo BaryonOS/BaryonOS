@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "f762ea803bf2f4951063adb824899fbd89a9ff4b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-short-fetch-28",
+  "task": "Detect sustained slow Git transfers in short shallow component checks.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The transfer guard changes no native or product acceptance evidence."
+}

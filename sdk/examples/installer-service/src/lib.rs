@@ -4,8 +4,8 @@
 //! and, after the kernel gave the right to write, installs on the confirmed disk. It
 //! decides nothing about consent or rights. `install_plan` decides what may be written.
 use install_plan::{
-    install, plan, revalidate_target, scan, wire, wire::Message, DiskEntry, DiskIdentity, Failure,
-    Ids, Left, Medium, Progress, Stage, Stopped, WritableTarget,
+    install, plan, revalidate_target, scan, table_guid, wire, wire::Message, DiskEntry,
+    DiskIdentity, Failure, Ids, Left, Medium, Progress, Stage, Stopped, WritableTarget, SECTOR,
 };
 
 /// The messages between the screen, the installer and init carry this tag.
@@ -36,8 +36,10 @@ pub struct Installer<T, M> {
     medium: M,
     /// How the medium is shown: a disk that cannot be chosen.
     medium_drive: wire::Drive,
-    /// `None` when the loader gave no token: then no disk can be chosen.
-    ids: Option<Ids>,
+    /// In the partition table of the medium. Two drives with the same image share it.
+    medium_guid: [u8; 16],
+    /// Or why the loader gave no token: then no disk is looked at.
+    ids: Result<Ids, u8>,
     list: u32,
     /// The target as the last list showed it. The person agreed to this.
     shown: Option<DiskEntry>,
@@ -53,7 +55,8 @@ impl<T: Target, M: Medium> Installer<T, M> {
         medium: M,
         name: wire::Name,
         sectors: u64,
-        ids: Option<Ids>,
+        guid: [u8; 16],
+        ids: Result<Ids, u8>,
     ) -> Self {
         Self {
             target,
@@ -64,6 +67,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
                 medium: true,
                 entry: None,
             },
+            medium_guid: guid,
             ids,
             list: 0,
             shown: None,
@@ -86,9 +90,10 @@ impl<T: Target, M: Medium> Installer<T, M> {
             }
         }
         if look {
-            self.outbox = match self.end {
-                Some(end) => [Some(end), None],
-                None => self.disks(),
+            self.outbox = match (self.end, self.ids) {
+                (Some(end), _) => [Some(end), None],
+                (None, Err(reason)) => [Some(Message::Cannot(reason)), None],
+                (None, Ok(_)) => self.disks(),
             };
         }
         for message in &mut self.outbox {
@@ -104,17 +109,29 @@ impl<T: Target, M: Medium> Installer<T, M> {
         self.list = self.list.wrapping_add(1);
         let target = self.target.as_mut().and_then(|target| {
             let (name, capacity) = target.name()?;
-            let entry = scan(target, &mut self.medium);
-            // The size of a disk that was replaced meanwhile says nothing.
-            if entry.is_some_and(|entry| entry.capacity_sectors != capacity) {
-                return None;
+            let mut entry = scan(target, &mut self.medium);
+            // No binding can mean the disk rejects 512-byte reads. Show it as
+            // unavailable without probing either partition table.
+            let mut medium = false;
+            if let Some(found) = entry {
+                if found.capacity_sectors != capacity {
+                    return None;
+                }
+                for at in [1, capacity.checked_sub(1)?] {
+                    let mut header = [0; SECTOR];
+                    if target.read(at, &mut header) != Some(SECTOR) {
+                        entry = None;
+                        break;
+                    }
+                    medium |= table_guid(&header) == Some(self.medium_guid);
+                }
             }
-            let entry = entry.filter(|_| self.ids.is_some());
+            let entry = entry.filter(|_| !medium);
             self.shown = entry;
             Some(wire::Drive {
                 name,
                 capacity_sectors: capacity,
-                medium: false,
+                medium,
                 entry,
             })
         });
@@ -159,7 +176,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
         let consent = plan(&[shown], confirmed)
             .and_then(|plan| plan.confirm())
             .ok_or(unchanged(Failure::Changed))?;
-        let ids = self.ids.ok_or(unchanged(Failure::Changed))?;
+        let ids = self.ids.map_err(|_| unchanged(Failure::Changed))?;
         let medium = &mut self.medium;
         let approved = revalidate_target(&[shown], consent, target, medium, |at| work.go_on(at))
             .map_err(unchanged)?;

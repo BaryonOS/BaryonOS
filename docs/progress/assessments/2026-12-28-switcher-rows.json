@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "584af76d76e7e8c24802e5d4b029cffebb9eb1ff",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/switcher-rows",
+  "task": "Navigate the open window grid by row",
+  "previous_score": 49,
+  "summary": "Up and Down follow the visible window cards, stopping at the first and last row and selecting the last available card on a short row. The host regression failed before implementation. The updated switcher, focus, lock, window state and fixture tests passed (58 tests). In QEMU KVM with 200 percent text and five windows, the selection moved from Files to Spreadsheets and back, Escape restored the previous view, and Enter on the shorter row activated Diagnostics. Opening the grid again confirmed the selected window. No hardware, human or installed-image acceptance. No score change."
+}

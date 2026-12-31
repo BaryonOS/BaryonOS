@@ -2,7 +2,7 @@
 use install_plan::{
     execute_allowed, plan, revalidate_target, scan, Action, Classification, DiskEntry,
     DiskIdentity, Medium, Part, ReadOnlyTarget, Refusal, FIRMWARE_SECTORS, MAX_IDENTITY,
-    MIN_DATA_SECTORS, MIN_TARGET_SECTORS, STORE_SECTORS,
+    MIN_DATA_SECTORS, MIN_TARGET_SECTORS, SECTOR, STORE_SECTORS,
 };
 
 /// A disk that is large enough.
@@ -146,7 +146,7 @@ fn identity_is_compared_exactly() {
 #[test]
 fn the_layout_has_the_sizes_of_the_medium_and_room_for_the_volume() {
     assert_eq!(FIRMWARE_SECTORS, 64 * 2048);
-    assert_eq!(STORE_SECTORS, 196_652);
+    assert_eq!(STORE_SECTORS, 196_680);
     assert_eq!(MIN_DATA_SECTORS, 64 * 2048);
     // Four reserved sectors before the volume.
     const { assert!(4 + volume_core::VOLUME_SECTORS_V5 <= MIN_DATA_SECTORS) };
@@ -247,4 +247,139 @@ fn a_disk_without_sectors_is_not_blank() {
     };
     let entry = scan(&mut reader, &mut NoMedium).unwrap();
     assert_eq!(entry.classification, Classification::Unknown);
+}
+
+struct Bulk {
+    maximum: usize,
+    capacity: u64,
+    calls: std::rc::Rc<std::cell::RefCell<Vec<(u64, usize)>>>,
+    fault: Option<(u64, usize, Option<usize>)>,
+    nonzero: Option<u64>,
+}
+impl ReadOnlyTarget for Bulk {
+    fn binding(&self) -> Option<(DiskIdentity, u64)> {
+        Some((id("bulk"), self.capacity))
+    }
+    fn read_limit(&self) -> usize {
+        self.maximum
+    }
+    fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
+        if out.len() >= 4096 {
+            assert!(out.as_ptr().addr().is_multiple_of(4096));
+        }
+        assert!(out.len() <= 4096 || out.len() == 8192);
+        assert!(out.len() <= self.maximum.max(4096));
+        self.calls.borrow_mut().push((first, out.len()));
+        if let Some((at, filled, reported)) = self.fault {
+            if first <= at && at < first + (out.len() / SECTOR) as u64 {
+                let filled = filled.min(out.len());
+                out[..filled].fill(0);
+                return reported;
+            }
+        }
+        out.fill(0);
+        if let Some(at) = self.nonzero {
+            let start = first * SECTOR as u64;
+            if start <= at && at < start + out.len() as u64 {
+                out[(at - start) as usize] = 1;
+            }
+        }
+        Some(out.len())
+    }
+}
+fn bulk(maximum: usize, capacity: u64) -> Bulk {
+    Bulk {
+        maximum,
+        capacity,
+        calls: Default::default(),
+        fault: None,
+        nonzero: None,
+    }
+}
+#[test]
+fn bulk_scans_use_only_complete_advertised_eight_kib_batches_and_exact_tails() {
+    for capacity in 16..=47 {
+        for maximum in [4096, 5000, 8192, usize::MAX] {
+            let mut reader = bulk(maximum, capacity);
+            let found = scan(&mut reader, &mut NoMedium).unwrap();
+            assert_eq!(found.classification, Classification::Blank);
+            let mut first = 0;
+            for &(sector, length) in reader.calls.borrow().iter() {
+                let expected = if maximum >= 8192 && capacity - first >= 16 {
+                    8192
+                } else {
+                    ((capacity - first).min(8) as usize) * SECTOR
+                };
+                assert_eq!((sector, length), (first, expected));
+                first += (length / SECTOR) as u64;
+            }
+            assert_eq!(first, capacity);
+        }
+    }
+}
+
+#[test]
+fn a_bulk_failure_short_read_or_unfilled_second_page_never_approves() {
+    let capacity = MIN_TARGET_SECTORS + 1;
+    for (filled, reported) in [
+        (0, None),
+        (8192, Some(8191)),
+        (8192, Some(8193)),
+        (4096, Some(8192)),
+    ] {
+        let mut reader = bulk(8192, capacity);
+        reader.fault = Some((0, filled, reported));
+        let calls = reader.calls.clone();
+        let entry = disk("bulk", capacity, Classification::Blank);
+        let confirmation = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+        assert!(
+            revalidate_target(&[entry], confirmation, reader, &mut NoMedium, |_| true).is_err()
+        );
+        if reported != Some(8192) {
+            assert_eq!(&*calls.borrow(), &[(0, 8192)]);
+        }
+    }
+}
+#[test]
+fn every_byte_in_the_second_half_and_final_tail_can_refuse_a_bulk_target() {
+    let capacity = MIN_TARGET_SECTORS + 1;
+    for at in [4096, 8191, capacity * SECTOR as u64 - 1] {
+        let mut reader = bulk(8192, capacity);
+        reader.nonzero = Some(at);
+        let entry = disk("bulk", capacity, Classification::Blank);
+        let confirmation = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+        assert!(
+            revalidate_target(&[entry], confirmation, reader, &mut NoMedium, |_| true).is_err()
+        );
+    }
+}
+#[test]
+fn bulk_revalidation_covers_every_sector_and_cancellation_stays_terminal() {
+    let capacity = MIN_TARGET_SECTORS + 1;
+    for cancel in [false, true] {
+        let reader = bulk(8192, capacity);
+        let calls = reader.calls.clone();
+        let entry = disk("bulk", capacity, Classification::Blank);
+        let confirmation = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+        let mut done = 0;
+        let result = revalidate_target(&[entry], confirmation, reader, &mut NoMedium, |p| {
+            done = p.done;
+            !cancel
+        });
+        if cancel {
+            assert!(matches!(result, Err(install_plan::Failure::Cancelled)));
+            assert_eq!(done, 16);
+            assert_eq!(&*calls.borrow(), &[(0, 8192)]);
+        } else {
+            assert!(result.is_ok());
+            assert_eq!(done, capacity);
+            let calls = calls.borrow();
+            let mut next = 0;
+            for &(first, len) in calls.iter() {
+                assert_eq!(first, next);
+                next += (len / SECTOR) as u64;
+            }
+            assert_eq!(next, capacity);
+        }
+    }
 }

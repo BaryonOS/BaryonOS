@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "bbb3895f4eed4756d95b0471bd30c687f1bc10f3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/quiet-polls",
+  "task": "Read the reports of the network, settings, language and volume services only after their writer ran",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Issue 2195. An idle desktop with KVM on one machine uses 10.4 % of a processor instead of 19.0 %, both on top of PR 2193. 28 native cases pass. No criterion gained formal acceptance."
+}

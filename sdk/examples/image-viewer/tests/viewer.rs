@@ -218,9 +218,22 @@ fn viewer() -> Viewer<'static> {
 }
 
 #[test]
+fn language_change_redraws_empty_text_without_invalidating_a_load() {
+    let mut v = viewer();
+    let empty = v.generation();
+    v.language_changed().unwrap();
+    assert_ne!(v.generation(), empty);
+    let load = v.begin(selection()).unwrap();
+    let pending = v.generation();
+    v.language_changed().unwrap();
+    assert_eq!(v.generation(), pending);
+    v.fail(load, Failure::Denied).unwrap();
+}
+
+#[test]
 fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
     if cfg!(feature = "locale-nl") {
-        assert_eq!(nieuw_os_graphics::text::labels::UI.language_tag, "nl");
+        assert_eq!(nieuw_os_graphics::text::labels::UI.language_tag(), "nl");
     }
     let mut v = viewer();
     let empty = v.semantics().status;
@@ -238,15 +251,15 @@ fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
     ];
     let ui = &nieuw_os_graphics::text::labels::UI;
     let expected = [
-        ui.photos_empty,
-        ui.photos_opening,
+        ui.photos_empty(),
+        ui.photos_opening(),
         if cfg!(feature = "locale-nl") {
             "Toegang tot deze afbeelding is geweigerd."
         } else {
             "Access to this image was denied."
         },
-        ui.photos_closed,
-        ui.photos_opened,
+        ui.photos_closed(),
+        ui.photos_opened(),
     ];
     assert_eq!(statuses, expected);
 }
@@ -1260,7 +1273,13 @@ fn an_empty_window_says_so_and_counts_as_a_whole_frame() {
             let tile = v.render_tile(index, 0x10203, &mut out).unwrap();
             let count = tile.rectangle().bytes() / 4;
             assert!(out[count..].iter().all(|p| *p == 0xdeadbeef));
-            drawn += out[..count].iter().filter(|p| **p != 0x10203).count();
+            if index == 0 {
+                assert_eq!(out[0], v.window_matte());
+            }
+            drawn += out[..count]
+                .iter()
+                .filter(|p| **p != v.window_matte())
+                .count();
             v.acknowledge(tile).unwrap();
         }
         assert!(drawn > 200, "{drawn}");
@@ -1278,4 +1297,393 @@ fn an_empty_window_says_so_and_counts_as_a_whole_frame() {
             .unwrap();
         assert!(!v.semantics().presented && v.drawable());
     }
+}
+
+/// Whether a click at this place in the window does something.
+fn pressed(viewer: &mut Viewer, x: u32, y: u32) -> bool {
+    let before = viewer.generation();
+    viewer.input(mouse(100 + x, 80 + y, true, true)).unwrap();
+    viewer.input(mouse(100 + x, 80 + y, false, true)).unwrap();
+    viewer.generation() != before
+}
+
+fn row_top(viewer: &Viewer, width: u16, height: u16) -> u32 {
+    // At 100 % a picture larger than the window fills everything above the row.
+    let picture = |row: &Vec<u32>| row.iter().all(|p| p & 0xff == 1);
+    let rows = frame(viewer, width, height);
+    rows.iter().take_while(|row| picture(row)).count() as u32
+}
+
+#[test]
+fn the_buttons_do_what_the_keys_do_and_leave_the_picture_whole() {
+    for (width, height, scale, percent) in [
+        (320, 234, 1, 100),
+        (900, 600, 1, 100),
+        (640, 468, 2, 100),
+        (1800, 900, 2, 100),
+        (320, 260, 1, 200),
+        (640, 520, 2, 200),
+    ] {
+        let start = || {
+            let mut viewer = Viewer::new(geometry(width, height), scale).unwrap();
+            viewer.set_text_percent(percent).unwrap();
+            let load = viewer.begin(selection()).unwrap();
+            let image = numbered(250, 200, None);
+            viewer.decoded(load, selection(), image).unwrap();
+            viewer
+        };
+        let mut viewer = start();
+        let whole = without_matte(frame(&viewer, width, height));
+        assert!(whole.len() > 100);
+        viewer.command(Command::ZoomIn).unwrap();
+        while viewer.pan().0 == 0 || viewer.pan().1 == 0 {
+            viewer.command(Command::ZoomIn).unwrap();
+        }
+        let top = row_top(&viewer, width, height);
+        let high = u32::from(height) - top;
+        assert!((52 * scale..=140 * scale).contains(&high), "{high}");
+
+        // Every place in the row either does nothing or what one of four keys does.
+        let shown = |viewer: &Viewer| (viewer.semantics().zoom, viewer.semantics().image_size);
+        let keys = [
+            PhysicalKey::Equal,
+            PhysicalKey::Minus,
+            PhysicalKey::R,
+            PhysicalKey::Digit0,
+        ];
+        let by_key = keys.map(|code| {
+            let mut viewer = start();
+            viewer.command(Command::Actual).unwrap();
+            viewer.input(key(code, KeyAction::Press)).unwrap();
+            shown(&viewer)
+        });
+        let mut found = [false; 4];
+        let mut viewer = start();
+        for y in (top..u32::from(height)).step_by(9) {
+            for x in (0..u32::from(width)).step_by(9) {
+                viewer.command(Command::Actual).unwrap();
+                let before = viewer.semantics().image_size;
+                if !pressed(&mut viewer, x, y) {
+                    continue;
+                }
+                let same = by_key.iter().position(|key| *key == shown(&viewer));
+                found[same.expect("a button without a key")] = true;
+                if viewer.semantics().image_size != before {
+                    viewer.command(Command::TurnLeft).unwrap();
+                }
+            }
+        }
+        assert_eq!(found, [true; 4], "{width}x{height}@{scale}");
+    }
+}
+
+#[test]
+fn a_drag_starts_only_on_the_picture_and_continues_over_the_buttons() {
+    let mut viewer = showing(numbered(250, 200, None), 320, 234);
+    for _ in 0..3 {
+        viewer.command(Command::ZoomIn).unwrap();
+    }
+    let top = row_top(&viewer, 320, 234);
+    let pan = viewer.pan();
+    // Between the buttons and the edge: no button and no drag.
+    viewer.input(mouse(101, 80 + top + 1, true, true)).unwrap();
+    viewer
+        .input(mouse(101, 80 + top - 30, true, false))
+        .unwrap();
+    assert_eq!(viewer.pan(), pan);
+    viewer
+        .input(mouse(101, 80 + top - 30, false, true))
+        .unwrap();
+    viewer.input(mouse(130, 80 + top - 10, true, true)).unwrap();
+    viewer
+        .input(mouse(130, 80 + top + 20, true, false))
+        .unwrap();
+    assert_eq!(viewer.pan(), (pan.0, pan.1 - 30));
+}
+
+#[test]
+fn tab_walks_the_available_buttons_and_enter_presses_once() {
+    let mut viewer = showing(numbered(250, 200, None), 320, 234);
+    let plain = frame(&viewer, 320, 234);
+    let tab = |viewer: &mut Viewer, shift| press(viewer, (PhysicalKey::Tab, shift, |m| m.clone()));
+    // Enter without a chosen button does nothing.
+    viewer
+        .input(key(PhysicalKey::Enter, KeyAction::Press))
+        .unwrap();
+    assert_eq!(frame(&viewer, 320, 234), plain);
+    // Backwards: not Fit, because it fits already, but Rotate.
+    tab(&mut viewer, true);
+    assert_ne!(frame(&viewer, 320, 234), plain);
+    viewer
+        .input(key(PhysicalKey::Space, KeyAction::Press))
+        .unwrap();
+    viewer
+        .input(key(PhysicalKey::Space, KeyAction::Repeat))
+        .unwrap();
+    assert_eq!(viewer.semantics().image_size, Some((200, 250)));
+    tab(&mut viewer, false);
+    viewer
+        .input(key(PhysicalKey::Enter, KeyAction::Press))
+        .unwrap();
+    let Zoom::Percent(first) = viewer.semantics().zoom else {
+        panic!("Tab went on from Rotate to Zoom in")
+    };
+    // Until the largest size: the button stays chosen, and does nothing any more.
+    for _ in 0..8 {
+        viewer
+            .input(key(PhysicalKey::Enter, KeyAction::Press))
+            .unwrap();
+    }
+    assert!(first < 800);
+    assert_eq!(viewer.semantics().zoom, Zoom::Percent(800));
+    // A disabled button has no focus ring. Tab continues to Zoom out.
+    let mut unmarked = showing(numbered(250, 200, None), 320, 234);
+    unmarked.command(Command::TurnRight).unwrap();
+    for _ in 0..8 {
+        unmarked.command(Command::ZoomIn).unwrap();
+    }
+    assert!(frame(&viewer, 320, 234) == frame(&unmarked, 320, 234));
+    tab(&mut viewer, false);
+    viewer
+        .input(key(PhysicalKey::Enter, KeyAction::Press))
+        .unwrap();
+    assert_eq!(viewer.semantics().zoom, Zoom::Percent(400));
+    // Another window gets the keys: the mark goes away.
+    let marked = frame(&viewer, 320, 234);
+    viewer
+        .input(Event::Cancel(CancelReason::FocusLost))
+        .unwrap();
+    assert_ne!(frame(&viewer, 320, 234), marked);
+}
+
+/// `PICTURE_BODY` in tools/run_image_viewer.py: the picture above one row of buttons.
+#[test]
+fn the_native_probe_expects_the_picture_above_one_row() {
+    let mut viewer = showing(numbered(250, 200, None), 320, 484);
+    for _ in 0..3 {
+        viewer.command(Command::ZoomIn).unwrap();
+    }
+    assert_eq!(row_top(&viewer, 320, 484), 432);
+}
+
+#[test]
+fn confirmed_light_repaints_the_empty_window_and_survives_a_load() {
+    use nieuw_os_graphics::theme::{ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
+    let mut v = Viewer::new(geometry(4, 4), 1).unwrap();
+    let normal = Event::Appearance {
+        high_contrast: false,
+    };
+    v.input(normal).unwrap();
+    let mut pixels = [0; 16];
+    let dark = v.render_tile(0, v.window_matte(), &mut pixels).unwrap();
+    v.input_with_theme(normal, true).unwrap();
+    assert_eq!(v.window_matte(), ORBITAAL_LIGHT.background);
+    assert_eq!(v.acknowledge(dark), Err(Error::ObsoleteFrame));
+    // The matte for transparent image samples must not recolour the status.
+    v.render_tile(0, ORBITAAL_DARK.background, &mut pixels)
+        .unwrap();
+    assert_eq!(pixels[0], ORBITAAL_LIGHT.background);
+    let load = v.begin(selection()).unwrap();
+    v.input(normal).unwrap();
+    assert_eq!(v.window_matte(), ORBITAAL_DARK.background);
+    v.input_with_theme(normal, true).unwrap();
+    v.decoded(
+        load,
+        selection(),
+        image(1, 1, Pixels::Rgba8(vec![255, 0, 0, 0])),
+    )
+    .unwrap();
+    let light = v.render_tile(0, v.window_matte(), &mut pixels).unwrap();
+    assert_eq!(pixels[0], ORBITAAL_LIGHT.background);
+    v.input_with_theme(normal, true).unwrap();
+    v.acknowledge(light).unwrap();
+    v.input_with_theme(
+        Event::Appearance {
+            high_contrast: true,
+        },
+        true,
+    )
+    .unwrap();
+    assert_eq!(v.window_matte(), ORBITAAL_CONTRAST.background);
+    v.input_with_theme(normal, true).unwrap();
+    v.detach_presentation().unwrap();
+    assert_eq!(v.window_matte(), ORBITAAL_CONTRAST.background);
+}
+
+#[test]
+fn text_size_reflows_the_controls_without_replacing_the_picture_or_load() {
+    let mut v = Viewer::new(geometry(320, 260), 1).unwrap();
+    let empty = frame(&v, 320, 260);
+    v.set_text_percent(200).unwrap();
+    assert_ne!(frame(&v, 320, 260), empty);
+    let load = v.begin(selection()).unwrap();
+    let pending = v.generation();
+    v.set_text_percent(100).unwrap();
+    assert_eq!(v.generation(), pending);
+    v.decoded(load, selection(), numbered(250, 200, None))
+        .unwrap();
+    v.command(Command::TurnRight).unwrap();
+    let before = frame(&v, 320, 260);
+    let zoom = v.semantics().zoom;
+    let size = v.semantics().image_size;
+    v.set_text_percent(200).unwrap();
+    assert_ne!(frame(&v, 320, 260), before);
+    let generation = v.generation();
+    v.set_text_percent(200).unwrap();
+    assert_eq!(v.generation(), generation);
+    assert_eq!(v.semantics().zoom, zoom);
+    assert_eq!(v.semantics().image_size, size);
+    v.set_text_percent(100).unwrap();
+    assert_eq!(frame(&v, 320, 260), before);
+}
+
+#[test]
+fn one_tab_press_selects_one_action_even_when_held() {
+    for shift in [false, true] {
+        let mut viewer = showing(numbered(250, 200, None), 320, 234);
+        press(&mut viewer, (PhysicalKey::Tab, shift, |m| m.clone()));
+        let selected = frame(&viewer, 320, 234);
+        viewer
+            .input(Event::Key(KeyboardEvent {
+                key: PhysicalKey::Tab,
+                action: KeyAction::Repeat,
+                modifiers: KeyboardModifiers {
+                    right_shift: shift,
+                    ..Default::default()
+                },
+            }))
+            .unwrap();
+        assert!(
+            frame(&viewer, 320, 234) == selected,
+            "repeat moved focus, shift={shift}"
+        );
+    }
+}
+
+#[test]
+fn reverse_tab_does_not_turn_the_picture_until_shift_is_released() {
+    for button in [
+        PhysicalKey::Enter,
+        PhysicalKey::KeypadEnter,
+        PhysicalKey::Space,
+    ] {
+        let mut viewer = showing(numbered(250, 200, None), 320, 234);
+        press(&mut viewer, (PhysicalKey::Tab, true, |m| m.clone()));
+        press(&mut viewer, (button, true, |m| m.clone()));
+        assert_eq!(viewer.semantics().image_size, Some((250, 200)));
+        viewer.input(key(button, KeyAction::Release)).unwrap();
+        viewer.input(key(button, KeyAction::Press)).unwrap();
+        assert_eq!(viewer.semantics().image_size, Some((200, 250)));
+    }
+}
+
+#[test]
+fn empty_focus_poll_restores_only_the_previous_toolbar_mark_without_acting() {
+    let mut viewer = showing(numbered(250, 200, None), 320, 234);
+    let enter = key(PhysicalKey::Enter, KeyAction::Press);
+    let plain = frame(&viewer, 320, 234);
+    viewer.visual_focus(true).unwrap();
+    viewer.input(enter).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), plain);
+
+    // Mark Rotate, then open a shell overlay. Neither a cancellation nor
+    // pending input may use the old choice as an activation target.
+    press(&mut viewer, (PhysicalKey::Tab, true, |m| m.clone()));
+    let marked = frame(&viewer, 320, 234);
+    assert_ne!(plain, marked);
+    for reason in [CancelReason::Resync, CancelReason::FocusLost] {
+        viewer.input(Event::Cancel(reason)).unwrap();
+        viewer.visual_focus(false).unwrap();
+    }
+    viewer.input(enter).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), plain);
+    viewer.visual_focus(true).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), marked);
+    viewer.visual_focus(false).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), plain);
+    viewer.visual_focus(true).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), marked);
+    let generation = viewer.generation();
+    viewer.visual_focus(true).unwrap();
+    assert_eq!(viewer.generation(), generation);
+    viewer.input(enter).unwrap();
+    assert_eq!(viewer.semantics().image_size, Some((200, 250)));
+}
+
+#[test]
+fn tab_after_focus_loss_does_not_depend_on_an_intervening_empty_poll() {
+    for reverse in [false, true] {
+        let traverse = |poll| {
+            let mut viewer = showing(numbered(250, 200, None), 320, 234);
+            press(&mut viewer, (PhysicalKey::Tab, reverse, |m| m.clone()));
+            viewer
+                .input(Event::Cancel(CancelReason::FocusLost))
+                .unwrap();
+            if poll {
+                viewer.visual_focus(true).unwrap();
+            }
+            press(&mut viewer, (PhysicalKey::Tab, reverse, |m| m.clone()));
+            viewer.visual_focus(true).unwrap();
+            frame(&viewer, 320, 234)
+        };
+        assert!(traverse(false) == traverse(true), "reverse={reverse}");
+    }
+}
+
+#[test]
+fn suspended_action_expires_on_loading_resizing_or_becoming_unavailable() {
+    for case in ["load", "resize", "disabled"] {
+        let mut viewer = showing(numbered(250, 200, None), 320, 234);
+        viewer
+            .input(key(PhysicalKey::Tab, KeyAction::Press))
+            .unwrap();
+        viewer.input(Event::Cancel(CancelReason::Resync)).unwrap();
+        match case {
+            "load" => {
+                let ticket = viewer.begin(selection()).unwrap();
+                viewer.visual_focus(true).unwrap();
+                viewer
+                    .decoded(ticket, selection(), numbered(250, 200, None))
+                    .unwrap();
+            }
+            "resize" => {
+                viewer.detach_presentation().unwrap();
+                assert_eq!(viewer.visual_focus(true), Err(Error::Detached));
+                viewer
+                    .rebind_presentation(Geometry {
+                        epoch: 8,
+                        ..geometry(340, 250)
+                    })
+                    .unwrap();
+            }
+            _ => {
+                for _ in 0..8 {
+                    viewer.command(Command::ZoomIn).unwrap();
+                }
+                assert_eq!(viewer.semantics().zoom, Zoom::Percent(800));
+                viewer.visual_focus(true).unwrap();
+                viewer.command(Command::Fit).unwrap();
+            }
+        }
+        let generation = viewer.generation();
+        viewer.visual_focus(true).unwrap();
+        viewer
+            .input(key(PhysicalKey::Enter, KeyAction::Press))
+            .unwrap();
+        assert_eq!(viewer.generation(), generation, "{case}");
+        assert_eq!(viewer.semantics().zoom, Zoom::Fit);
+    }
+}
+
+#[test]
+fn returning_visual_focus_after_cancel_never_resumes_a_drag() {
+    let mut viewer = loaded();
+    viewer.command(Command::ZoomIn).unwrap();
+    viewer.input(mouse(150, 100, true, true)).unwrap();
+    let pan = viewer.pan();
+    viewer.input(Event::Cancel(CancelReason::Resync)).unwrap();
+    viewer.visual_focus(true).unwrap();
+    assert!(!viewer.semantics().focused);
+    viewer.input(mouse(140, 90, true, false)).unwrap();
+    assert_eq!(viewer.pan(), pan);
 }

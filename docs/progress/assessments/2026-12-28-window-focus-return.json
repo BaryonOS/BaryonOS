@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "451401244e3ad394ea90b9a2484347e2664e42f5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-visual-focus",
+  "task": "Expose visual keyboard focus to an opted-in window after dismissal of an overlay",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The compositor samples visual focus only on empty window polls. Host tests exercised legacy bindings, cancellation, delayed replies, switching and covered windows. A combined KVM candidate restored the Help selection outline in three themes. The Help adapter is separate and integrated acceptance remains open."
+}

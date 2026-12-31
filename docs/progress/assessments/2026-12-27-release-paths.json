@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "0cd3f138f36e546a1de2fcd27efdebec718edb07",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-release-paths",
+  "task": "Detect build paths in shipped names and suppress those names in release diagnostics.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 29 host tests passed including three worktree directory records. Host release checks do not establish native or legal acceptance."
+}

@@ -4,6 +4,7 @@ import contextlib
 import io
 import sys
 import tempfile
+import re
 import unittest
 from unittest.mock import patch
 
@@ -109,6 +110,10 @@ class NasRunnerTests(unittest.TestCase):
             "NAS:FAIL:ROLE_RESULT",
             "NAS:ERROR:SLOT:00000000000000000003",
             "NAS:ERROR:STEP:00000000000000000017",
+            "NAS:ERROR:DETAIL:00000000000000000011",
+            "BLOCK:TIMEOUT:OP:FLUSH",
+            "BLOCK:TIMEOUT:USED_INDEX_DEVICE:00000000000000000144",
+            "BLOCK:TIMEOUT:OP:" + PAYLOAD.hex().upper(),
             "NAS:TIMEOUT:SLOT:00000000000000000002",
             "NAS:TIMEOUT:STEP:00000000000000000123",
             "NAS:FAIL:" + PAYLOAD.hex().upper(),
@@ -121,11 +126,23 @@ class NasRunnerTests(unittest.TestCase):
         self.assertIn("NAS:FAIL:ROLE_RESULT\n", archived)
         self.assertIn("NAS:ERROR:SLOT:00000000000000000003\n", archived)
         self.assertIn("NAS:ERROR:STEP:00000000000000000017\n", archived)
+        self.assertIn("NAS:ERROR:DETAIL:00000000000000000011\n", archived)
+        self.assertIn("BLOCK:TIMEOUT:OP:FLUSH\n", archived)
+        self.assertIn("BLOCK:TIMEOUT:USED_INDEX_DEVICE:00000000000000000144\n", archived)
+        self.assertNotIn("BLOCK:TIMEOUT:OP:" + PAYLOAD.hex().upper(), archived)
         self.assertIn("NAS:TIMEOUT:SLOT:00000000000000000002\n", archived)
         self.assertIn("NAS:TIMEOUT:STEP:00000000000000000123\n", archived)
         self.assertNotIn(PAYLOAD.hex().upper(), archived)
         self.assertNotIn("UNEXPECTED SECRET", archived)
         self.assertIn("NAS:OUTPUT:REDACTED\n", archived)
+
+    def test_safe_serial_keeps_every_block_timeout_line_of_the_kernel(self):
+        kernel = (runner.ROOT / "kernel/src/m2/m3.rs").read_text()
+        operations = re.findall(r'b"(BLOCK:TIMEOUT:OP:[A-Z]+)\\n"', kernel)
+        numbers = re.findall(r'print_number\(b"(BLOCK:TIMEOUT:[A-Z_]+:)"', kernel)
+        self.assertEqual((len(operations), len(numbers)), (4, 6))
+        serial = "\n".join([*operations, *(f"{label}{7:020d}" for label in numbers)]) + "\n"
+        self.assertEqual(runner.safe_serial_evidence(serial), serial)
 
     def test_exact_normal_and_cold_evidence(self):
         for case in runner.FEATURES:

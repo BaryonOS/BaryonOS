@@ -23,7 +23,10 @@ struct Service {
 const SERVICES: &[Service] = &[
     #[cfg(all(
         feature = "native-window-session-net",
-        not(feature = "test-window-session-net-resolve")
+        not(any(
+            feature = "test-window-session-net-resolve",
+            feature = "native-window-session-recovery"
+        ))
     ))]
     Service {
         slot: net::NET,
@@ -38,14 +41,46 @@ const SERVICES: &[Service] = &[
         ready: keys::ready,
         start: keys::start,
     },
+    #[cfg(feature = "native-sign-in")]
+    Service {
+        slot: AUTH_SLOT,
+        identity: ServiceIdentity::Authentication,
+        ready: sign_in::ready,
+        start: sign_in::start,
+    },
+    // Protected projects still hold links that nothing renews.
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(any(
+            feature = "test-window-session-net-resolve",
+            feature = "test-window-session-projects",
+            feature = "native-window-session-keystate"
+        ))
+    ))]
+    Service {
+        slot: VOLUME,
+        identity: ServiceIdentity::ObjectStore,
+        ready: volume::ready,
+        start: volume::start,
+    },
 ];
 // Nothing in these profiles takes frames after the start except a replacement,
 // so the frames of the ended process are still there for the next one.
 const _: () = assert!(SERVICES.is_empty() || !cfg!(feature = "process-memory"));
 
-/// Process handles for init, one word per table entry; zero without an entry.
-/// Words 592 to 664 belong to the protected projects (window_projects.rs).
-const INIT_SERVICE: u64 = 672;
+// Every enabled service must have its own word, regardless of table order.
+const _: () = {
+    let mut used = 0u64;
+    let mut i = 0;
+    while i < SERVICES.len() {
+        let at = SERVICES[i].identity.init_process_word().unwrap();
+        assert!(at >= 672 && at < 704 && at % 8 == 0);
+        let bit = 1 << (at - 672);
+        assert!(used & bit == 0);
+        used |= bit;
+        i += 1;
+    }
+};
 
 #[derive(Clone, Copy)]
 struct Life {
@@ -88,6 +123,16 @@ pub(super) fn forget() {
     }
 }
 
+/// TEST only: start the independent sign-in exit case after testing the terminal stop.
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) fn reset_key_fixture() {
+    let index = SERVICES
+        .iter()
+        .position(|service| service.slot == KEY)
+        .unwrap();
+    record().lives[index].off = false;
+}
+
 /// A service that only an unlock starts and opens (window_keys.rs).
 fn gated(slot: usize) -> bool {
     cfg!(feature = "native-key-gates") && slot == KEY
@@ -119,7 +164,12 @@ pub(super) fn manifest(s: &mut State) {
             .unwrap();
         let life = &mut record().lives[index];
         (life.process, life.pid) = (process, pid);
-        put(s, INIT, INIT_SERVICE + index as u64 * 8, process);
+        put(
+            s,
+            INIT,
+            service.identity.init_process_word().unwrap(),
+            process,
+        );
     }
 }
 
@@ -171,6 +221,18 @@ pub(super) fn report(
     settings::report(_s, &_incident);
 }
 
+/// Nothing starts it again before the next boot.
+fn turn_off(_s: &State, index: usize) {
+    record().lives[index].off = true;
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if SERVICES[index].slot == VOLUME {
+        volume::stay_off(_s, record().lives[index].epoch);
+    }
+}
+
 /// Caller checked: a live init that has not finished the session.
 pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     // Both gates too: an installer start has none of these services.
@@ -205,6 +267,10 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     if _phase == retirement::Phase::Open {
         return keys::open(s, a[3]);
     }
+    // A quiet interval clears the retry counter, never a terminal stop.
+    if life.off {
+        return Err(-7);
+    }
     if s.processes[slot].status != Status::Dead {
         return Err(-9);
     }
@@ -228,7 +294,7 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
                 RestartOutcome::SuppressedByPolicy,
             );
             print_number(b"SERVICE:LIMIT:", slot as u64);
-            record().lives[index].off = true;
+            turn_off(s, index);
         }
         return Err(code);
     }
@@ -248,7 +314,7 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
             // Init asks again after -8. After any other code the service stays off.
             if code != -8 && counted {
                 report(s, service.identity, fault, RestartOutcome::Failed);
-                record().lives[index].off = true;
+                turn_off(s, index);
             }
             return Err(code);
         }
@@ -278,7 +344,9 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         s.cleanup(slot);
         report(s, service.identity, fault, RestartOutcome::Failed);
         print_number(b"SERVICE:START_FAILED:", slot as u64);
-        record().lives[index].off = code != -8;
+        if code != -8 {
+            turn_off(s, index);
+        }
         return Err(code);
     }
     close_recorded(e, init, life.process);

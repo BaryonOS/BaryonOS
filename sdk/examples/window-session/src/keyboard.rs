@@ -4,15 +4,22 @@ use crate::settings::Theme;
 use nieuw_os_graphics::{
     text::labels::UI, theme::rgb, tokens, Canvas, Font, Icon, Rect, Size, Weight,
 };
-use ui_core::{us_character, PhysicalKey};
+use ui_core::{us_character, KeyboardModifiers, PhysicalKey};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Key {
     Text(char),
     Shift,
+    Control,
+    Alt,
+    Super,
     Backspace,
     Left,
     Right,
+    Up,
+    Down,
+    Tab,
+    Escape,
     Hide,
     Device,
     Search,
@@ -54,8 +61,17 @@ impl Key {
             .find_map(|row| row.find(ch).map(|pos| &row[pos..pos + ch.len_utf8()]))
     }
 
-    /// The key of a physical US keyboard that does the same in an app, and whether
-    /// Shift is down. No system key and no other modifier is among them.
+    pub fn modifier_label(self) -> Option<&'static str> {
+        match self {
+            Self::Control => Some("Ctrl"),
+            Self::Alt => Some("Alt"),
+            Self::Super => Some("Super"),
+            _ => None,
+        }
+    }
+
+    /// The physical US key and Shift state needed for the displayed character.
+    /// The shell adds any modifiers selected for this tap.
     pub fn physical(self) -> Option<(PhysicalKey, bool)> {
         use PhysicalKey::*;
         const TYPES: [PhysicalKey; 48] = [
@@ -112,6 +128,10 @@ impl Key {
             Self::Backspace => return Some((Backspace, false)),
             Self::Left => return Some((Left, false)),
             Self::Right => return Some((Right, false)),
+            Self::Up => return Some((Up, false)),
+            Self::Down => return Some((Down, false)),
+            Self::Tab => return Some((Tab, false)),
+            Self::Escape => return Some((Escape, false)),
             Self::Search => return Some((Enter, false)),
             Self::Text(ch) => u8::try_from(ch).ok(),
             _ => None,
@@ -132,7 +152,10 @@ pub struct Keyboard {
     scale: u32,
     layout: Layout,
     upper: bool,
+    modifiers: KeyboardModifiers,
     private: bool,
+    /// The last key goes to the next step instead of signing in.
+    step: bool,
     app: bool,
     types: bool,
     sends: bool,
@@ -171,7 +194,9 @@ impl Keyboard {
             scale,
             layout,
             upper,
+            modifiers: KeyboardModifiers::default(),
             private: false,
+            step: false,
             app: false,
             types: true,
             sends: true,
@@ -187,9 +212,35 @@ impl Keyboard {
         Self { private, ..self }
     }
 
+    /// The private board for a page of several steps.
+    pub fn private_step(self) -> Self {
+        Self {
+            private: true,
+            step: true,
+            ..self
+        }
+    }
+    pub fn is_step(&self) -> bool {
+        self.step
+    }
+
     /// The board for the app in front: the characters of a physical US keyboard.
     pub fn for_app(self, app: bool) -> Self {
         Self { app, ..self }
+    }
+
+    pub fn with_modifiers(self, modifiers: KeyboardModifiers) -> Self {
+        Self { modifiers, ..self }
+    }
+
+    pub fn active(&self, key: Key) -> bool {
+        match key {
+            Key::Shift => self.upper,
+            Key::Control => self.modifiers.control(),
+            Key::Alt => self.modifiers.alt(),
+            Key::Super => self.modifiers.super_key(),
+            _ => false,
+        }
     }
 
     /// Whether nothing may tell which character was pressed: no log, and no app.
@@ -244,7 +295,7 @@ impl Keyboard {
         // 13.6px label gets a share of the free space in addition to the
         // intrinsic text width. Reserve the complete 10 x 44px digit strip.
         // The layout is logical. The 2x atlas uses its own optical metrics.
-        let label = Font::new(Size::Small, Weight::Regular, false).measure(UI.system_keyboard);
+        let label = Font::new(Size::Small, Weight::Regular, false).measure(UI.system_keyboard());
         let natural = ((label * 136 + 65) / 130 + 10) * scale;
         let available = width - 26 * scale; // 5px padding at each end and four 4px gaps.
         let share = if numbers {
@@ -265,9 +316,20 @@ impl Keyboard {
         };
         // The insertion point of a secret is always at its end.
         let first_arrow = if self.private { tools - 2 } else { count };
-        (0..count)
+        // Hide already closes the app board. Split its duplicate Device target
+        // into three one-shot modifiers, keeping the digit strip and arrows.
+        let shortcuts = self.app && !self.private && count > 0;
+        let extra = if shortcuts { 2 } else { 0 };
+        let navigation = if shortcuts { 4 } else { 0 };
+        (0..count + extra + navigation)
             .filter(move |index| !(first_arrow..tools).contains(index))
             .map(move |index| {
+                if shortcuts && (1..=3).contains(&index) {
+                    let keys = [Key::Control, Key::Alt, Key::Super];
+                    let area = Rect::new(x + device_start as i32, y, device, bar.height);
+                    return (keys[index as usize - 1], cell(area, index - 1, index, 3));
+                }
+                let index = index.saturating_sub(extra);
                 if index < tools {
                     let (key, start, w) = match index {
                         0 => (Key::Hide, 5 * scale, arrow),
@@ -316,6 +378,23 @@ impl Keyboard {
                 Abc
             };
             let i = col as usize;
+            if self.app && !self.private {
+                // Divide just the old space key. Each navigation key gets at
+                // least 46 logical pixels and the surrounding keys stay put.
+                let keys = [
+                    mode,
+                    Text(','),
+                    Escape,
+                    Tab,
+                    Text(' '),
+                    Up,
+                    Down,
+                    Text('.'),
+                    Search,
+                ];
+                let edges = [0, 165, 265, 335, 405, 565, 635, 705, 805, 1000];
+                return (keys[i], cell(area, edges[i], edges[i + 1], 1000));
+            }
             let key = match i {
                 0 => mode,
                 4 => Search,
@@ -425,7 +504,7 @@ impl Keyboard {
             let shown = !(self.private && matches!(key, Key::Text(_) | Key::Device));
             let active = shown && Some(key) == pressed
                 || (key == Key::Search && self.sends && !self.app)
-                || (key == Key::Shift && self.upper);
+                || self.active(key);
             let label = if active { p.on_focus } else { p.label };
             let (dx, top, bottom) = if digit {
                 (2, 1, 3)
@@ -456,23 +535,29 @@ impl Keyboard {
                 c.stroke_rounded_rect(cap, 8 * s, s, label);
             }
             let (text, size, weight) = match key {
-                Key::Device if self.private => (UI.private_typing, Size::Small, Weight::Regular),
-                Key::Search if self.private => (UI.unlock, Size::Body, Weight::Semibold),
-                Key::Search if self.app => (UI.enter_key, Size::Body, Weight::Semibold),
-                Key::Device => (UI.system_keyboard, Size::Small, Weight::Regular),
-                Key::Text(' ') => (UI.space, Size::Body, Weight::Semibold),
+                Key::Device if self.private => (UI.private_typing(), Size::Small, Weight::Regular),
+                Key::Search if self.step => (UI.setup_next(), Size::Body, Weight::Semibold),
+                Key::Search if self.private => (UI.unlock(), Size::Body, Weight::Semibold),
+                Key::Search if self.app => (UI.enter_key(), Size::Body, Weight::Semibold),
+                Key::Device => (UI.system_keyboard(), Size::Small, Weight::Regular),
+                Key::Text(' ') => (UI.space(), Size::Body, Weight::Semibold),
                 Key::Text(_) => (
                     key.character().expect("visible keyboard character"),
                     if digit { Size::Body } else { Size::Title },
                     Weight::Regular,
                 ),
+                Key::Tab => ("Tab", Size::Small, Weight::Semibold),
+                Key::Escape => ("Esc", Size::Small, Weight::Semibold),
                 Key::Abc => ("ABC", Size::Body, Weight::Semibold),
                 Key::Numbers => ("123", Size::Body, Weight::Semibold),
                 Key::Symbols => ("#+=", Size::Body, Weight::Semibold),
-                _ => {
-                    draw_icon(c, key, rect, s, label);
-                    continue;
-                }
+                _ => match key.modifier_label() {
+                    Some(name) => (name, Size::Small, Weight::Semibold),
+                    None => {
+                        draw_icon(c, key, rect, s, label);
+                        continue;
+                    }
+                },
             };
             let font = Font::new(size, weight, s == 2);
             let left = rect.x + (rect.width.saturating_sub(font.measure(text)) / 2) as i32;
@@ -520,6 +605,8 @@ fn draw_icon(c: &mut Canvas<'_>, key: Key, rect: Rect, scale: u32, ink: u32) {
             &[(18, 9), (12, 15)],
         ],
         Key::Hide => &[&[(5, 8), (12, 15), (19, 8)]],
+        Key::Up => &[&[(12, 20), (12, 4), (6, 10)], &[(12, 4), (18, 10)]],
+        Key::Down => &[&[(12, 4), (12, 20), (6, 14)], &[(12, 20), (18, 14)]],
         Key::Left => &[&[(20, 12), (4, 12), (10, 6)], &[(4, 12), (10, 18)]],
         Key::Right => &[&[(4, 12), (20, 12), (14, 6)], &[(20, 12), (14, 18)]],
         _ => return,
@@ -567,6 +654,31 @@ mod tests {
     }
 
     #[test]
+    fn only_app_boards_offer_modifiers_and_the_labels_fit() {
+        for (w, h, s) in [
+            (800, 500, 1),
+            (1280, 720, 1),
+            (1600, 1000, 2),
+            (1920, 1080, 2),
+        ] {
+            let board = Keyboard::new(w, h, s, Layout::Abc, false);
+            for field in [board, board.private(true)] {
+                assert!(field.keys().all(|(key, _)| key.modifier_label().is_none()));
+            }
+            let app = board.for_app(true);
+            let font = Font::new(Size::Small, Weight::Semibold, s == 2);
+            for key in [Key::Control, Key::Alt, Key::Super] {
+                let (_, r) = app.keys().find(|&(k, _)| k == key).unwrap();
+                assert!(
+                    r.width >= 44 * s
+                        && r.width >= font.measure(key.modifier_label().unwrap()) + 6 * s
+                );
+                assert!(r.height >= font.height() + 6 * s);
+            }
+        }
+    }
+
+    #[test]
     fn tools_share_spare_width_without_squeezing_the_digit_strip() {
         for (w, h, s, layout, device, digit) in [
             (800, 500, 1, Layout::Abc, (131, 300), None),
@@ -579,10 +691,11 @@ mod tests {
             let r = target(Key::Device);
             assert!(
                 r.width
-                    >= Font::new(Size::Small, Weight::Regular, s == 2).measure(UI.system_keyboard)
+                    >= Font::new(Size::Small, Weight::Regular, s == 2)
+                        .measure(UI.system_keyboard())
                         + 10 * s
             );
-            if UI.language_tag == "en" {
+            if UI.language_tag() == "en" {
                 assert!(
                     r.x.abs_diff(device.0) <= 1 && r.width.abs_diff(device.1) <= 2,
                     "{r:?}"
@@ -590,7 +703,7 @@ mod tests {
             }
             if let Some(first) = digit {
                 let one = target(Key::Text('1'));
-                if UI.language_tag == "en" {
+                if UI.language_tag() == "en" {
                     assert!(one.x.abs_diff(first) <= 1);
                 }
                 assert_eq!(one.width, 44 * s);

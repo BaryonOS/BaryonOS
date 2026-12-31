@@ -50,6 +50,43 @@ pub trait Transport {
         -> Result<u64, RuntimeError>;
 }
 
+/// Opt-in frame operations; existing transports need not implement this trait.
+/// The kernel owns token freshness and holder/epoch validation independently.
+pub trait FrameTransport: Transport {
+    fn display_begin_frame(
+        &mut self,
+        source: DisplaySource,
+        epoch: u64,
+    ) -> Result<u64, RuntimeError>;
+    fn display_stage_tile(
+        &mut self,
+        source: DisplaySource,
+        descriptor: &[u8; SIZE],
+        pixels: &[u8],
+    ) -> Result<u64, RuntimeError>;
+    fn display_present_frame(
+        &mut self,
+        source: DisplaySource,
+        epoch: u64,
+        token: u64,
+    ) -> Result<u64, RuntimeError>;
+    fn display_abort_frame(
+        &mut self,
+        source: DisplaySource,
+        epoch: u64,
+    ) -> Result<u64, RuntimeError>;
+}
+/// A consuming receipt, not a capability. It cannot be copied or manufactured.
+/// ```compile_fail
+/// use nieuw_os_display_client::FrameToken;
+/// fn replay(token: FrameToken) { let _first = token; let _second = token; }
+/// ```
+#[derive(Debug)]
+pub struct FrameToken {
+    epoch: u64,
+    token: u64,
+}
+
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub struct NativeTransport;
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
@@ -85,6 +122,31 @@ impl Transport for NativeTransport {
     }
     fn input_change(&mut self, s: InputSource, out: &mut [u8; 4]) -> Result<u64, RuntimeError> {
         nieuw_os_sdk_runtime::native::input_change(s.handle(), out)
+    }
+}
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
+impl FrameTransport for NativeTransport {
+    fn display_begin_frame(&mut self, s: DisplaySource, epoch: u64) -> Result<u64, RuntimeError> {
+        nieuw_os_sdk_runtime::native::display_begin_frame(s.handle(), epoch)
+    }
+    fn display_stage_tile(
+        &mut self,
+        s: DisplaySource,
+        d: &[u8; SIZE],
+        p: &[u8],
+    ) -> Result<u64, RuntimeError> {
+        nieuw_os_sdk_runtime::native::display_stage_tile(s.handle(), d, p)
+    }
+    fn display_present_frame(
+        &mut self,
+        s: DisplaySource,
+        epoch: u64,
+        token: u64,
+    ) -> Result<u64, RuntimeError> {
+        nieuw_os_sdk_runtime::native::display_present_frame(s.handle(), epoch, token)
+    }
+    fn display_abort_frame(&mut self, s: DisplaySource, epoch: u64) -> Result<u64, RuntimeError> {
+        nieuw_os_sdk_runtime::native::display_abort_frame(s.handle(), epoch)
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,5 +370,87 @@ impl<T: Transport> InputClient<T> {
             self.ready = false;
         }
         Ok(Some(sample))
+    }
+}
+
+impl<T: FrameTransport> DisplayClient<T> {
+    fn frame_result(&mut self, result: Result<u64, RuntimeError>) -> Result<u64, Error> {
+        result.map_err(|error| {
+            if error == RuntimeError::InvalidReturn {
+                self.poisoned = true;
+                Error::Protocol
+            } else {
+                Error::Runtime(error)
+            }
+        })
+    }
+    fn frame_count(
+        &mut self,
+        result: Result<u64, RuntimeError>,
+        expected: u64,
+    ) -> Result<(), Error> {
+        if self.frame_result(result)? != expected {
+            self.poisoned = true;
+            return Err(Error::Protocol);
+        }
+        Ok(())
+    }
+    pub fn begin_frame(&mut self) -> Result<FrameToken, Error> {
+        if self.poisoned {
+            return Err(Error::Poisoned);
+        }
+        let epoch = self.geometry.ok_or(Error::NotReady)?.epoch;
+        let result = self.transport.display_begin_frame(self.source, epoch);
+        let token = self.frame_result(result)?;
+        if token == 0 {
+            self.poisoned = true;
+            return Err(Error::Protocol);
+        }
+        Ok(FrameToken { epoch, token })
+    }
+    pub fn stage_tile(
+        &mut self,
+        frame: &FrameToken,
+        rectangle: Rectangle,
+        pixels: &[u8],
+    ) -> Result<(), Error> {
+        if self.poisoned {
+            return Err(Error::Poisoned);
+        }
+        let g = self.geometry.ok_or(Error::NotReady)?;
+        let tile = wire::FrameTile {
+            epoch: frame.epoch,
+            token: frame.token,
+            rectangle,
+        };
+        tile.validate(g, pixels.len())
+            .map_err(|_| Error::InvalidInput)?;
+        wire::validate_pixels(pixels).map_err(|_| Error::InvalidInput)?;
+        let descriptor = tile.encode().map_err(|_| Error::InvalidInput)?;
+        let result = self
+            .transport
+            .display_stage_tile(self.source, &descriptor, pixels);
+        self.frame_count(result, (pixels.len() / 4) as u64)
+    }
+    /// Every attempt consumes the receipt; on failure abort and rebuild, never retry it.
+    /// A successful commit does not promise physical scanout/vblank.
+    pub fn present_frame(&mut self, frame: FrameToken) -> Result<(), Error> {
+        if self.poisoned {
+            return Err(Error::Poisoned);
+        }
+        let g = self.geometry.ok_or(Error::NotReady)?;
+        if frame.epoch != g.epoch {
+            return Err(Error::InvalidInput);
+        }
+        let result = self
+            .transport
+            .display_present_frame(self.source, frame.epoch, frame.token);
+        self.frame_count(result, 0)
+    }
+    /// Cleanup is allowed after protocol poisoning and never restores client access.
+    pub fn abort_frame(&mut self) -> Result<(), Error> {
+        let epoch = self.geometry.ok_or(Error::NotReady)?.epoch;
+        let result = self.transport.display_abort_frame(self.source, epoch);
+        self.frame_count(result, 0)
     }
 }

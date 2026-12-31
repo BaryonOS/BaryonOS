@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "1167a36d4787556638fffc58e41c1a8776ba6eea",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-byuf-site24",
+  "task": "Publish dated and reproducible host measurements for six BYUF and ordinary read operations in five languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 55 site tests and 30 offline browser cases. Synthetic warm-cache measurements only, with different guarantees. No native timing, physical-device, deployment or human acceptance."
+}

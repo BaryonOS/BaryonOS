@@ -779,7 +779,12 @@ impl Service {
             .catalog
             .find(h.entry)
             .ok_or(Status::NotFound)?;
-        let (summary, ..) = check_extent(env.broker, env.verifier, record.first, record.length)?;
+        let (summary, trailer, _) =
+            check_extent(env.broker, env.verifier, record.first, record.length)?;
+        // A valid archive other than the sealed one is damage too.
+        if trailer != record.trailer {
+            return Err(Status::Corrupt);
+        }
         reply.header.aux = summary.generation;
         reply.header.count = summary.objects as u32;
         Ok(())

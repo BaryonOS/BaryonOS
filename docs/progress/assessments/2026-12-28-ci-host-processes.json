@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "a6dad834a118c94ee395508ea713c05b3255fec4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-host-processes-28",
+  "task": "Run instrumented host tests in parallel processes with the same checked Rust profile.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Changing the host test harness provides no new native evidence."
+}

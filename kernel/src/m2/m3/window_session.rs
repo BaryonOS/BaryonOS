@@ -3,7 +3,7 @@
 //! construction and teardown; it never renders, authenticates or restarts from
 //! an observer. All callbacks run on one CPU with IF=0.
 use super::*;
-use boot_protocol::disk::Disk;
+use boot_protocol::boot_disk::BootDisk;
 use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
@@ -18,9 +18,18 @@ mod assist;
 ))]
 #[path = "window_documents.rs"]
 mod documents;
+#[cfg(any(
+    feature = "test-window-session-sign-in",
+    feature = "test-window-session-key-gates"
+))]
+#[path = "window_erased_stacks.rs"]
+mod erased_stacks;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
+#[cfg(feature = "usb-input")]
+#[path = "window_input.rs"]
+mod input;
 #[path = "window_installer.rs"]
 pub(super) mod installer;
 #[cfg(feature = "test-window-session-key-gates")]
@@ -35,6 +44,9 @@ pub(super) mod language;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_net.rs"]
 mod net;
+#[cfg(feature = "native-sign-in")]
+#[path = "window_preferences.rs"]
+pub(super) mod preferences;
 #[cfg(feature = "test-window-session-projects")]
 #[path = "window_projects.rs"]
 mod projects;
@@ -50,17 +62,29 @@ mod services;
 #[cfg(feature = "native-window-session-settings")]
 #[path = "window_settings.rs"]
 mod settings;
+#[cfg(feature = "native-sign-in")]
+#[path = "window_sign_in.rs"]
+pub(super) mod sign_in;
 /// The project service, which a LOCK ends too, and what follows every LOCK.
 #[cfg(feature = "test-window-session-projects")]
 pub(super) const PROJECTS: usize = projects::SLOT;
 #[cfg(feature = "native-key-gates")]
 pub(super) fn keys_ended(s: &State) {
+    #[cfg(feature = "native-sign-in")]
+    preferences::locked(s);
     keys::ended(s);
 }
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_silence.rs"]
 pub(super) mod silence;
+#[path = "window_volume.rs"]
+mod volume;
+pub(super) use volume::select_volume;
+#[cfg(feature = "native-window-session-try")]
+pub(super) use volume::SECTORS as VOLUME_SECTORS;
 
+/// This kernel is the recovery environment (issue #1832).
+pub(super) const RECOVERY: bool = cfg!(feature = "native-window-session-recovery");
 const INIT: usize = 0;
 const KEY: usize = 1;
 const VOLUME: usize = 2;
@@ -220,6 +244,9 @@ const SPAWN_FRAME_MARGIN: usize = 64;
 
 #[derive(Clone, Copy)]
 struct Runtime {
+    /// Captured boot-role identity; group/service/app replacement never replaces INIT.
+    #[cfg(not(feature = "native-smp-m3"))]
+    init_pid: u64,
     generation: u64,
     surface_epoch: u64,
     input_epoch: u64,
@@ -251,7 +278,16 @@ struct Runtime {
     init_done: bool,
     stop_tick: u64,
     sample_tick: u64,
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    files_state: [u64; 5],
     last_mask: u64,
+    last_started: u64,
+    last_storage: u64,
+    #[cfg(feature = "test-window-session-net-recovery")]
+    recovery_display: [u64; 2],
     last_recovery: u64,
     last_bound: u64,
     restarts: u64,
@@ -295,6 +331,8 @@ struct Runtime {
     input_progress: [[u64; 2]; 2],
 }
 static mut RUNTIME: Runtime = Runtime {
+    #[cfg(not(feature = "native-smp-m3"))]
+    init_pid: 0,
     generation: 1,
     surface_epoch: SURFACE_EPOCH,
     input_epoch: INPUT_EPOCH,
@@ -317,7 +355,16 @@ static mut RUNTIME: Runtime = Runtime {
     init_done: false,
     stop_tick: 0,
     sample_tick: u64::MAX,
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    files_state: [u64::MAX; 5],
     last_mask: u64::MAX,
+    last_started: u64::MAX,
+    last_storage: u64::MAX,
+    #[cfg(feature = "test-window-session-net-recovery")]
+    recovery_display: [u64::MAX; 2],
     last_recovery: u64::MAX,
     last_bound: u64::MAX,
     restarts: 0,
@@ -387,12 +434,16 @@ const PLACE: u64 = 1000;
 /// The receiver reads number, words and number, and takes only an equal even pair.
 #[cfg(feature = "test-window-session-projects")]
 fn place(s: &State, slot: usize, pid: u64, send: u64) {
-    let changing = word(s, slot, PLACE) | 1;
-    put(s, slot, PLACE, changing);
-    put(s, slot, PLACE + 8, pid);
-    put(s, slot, PLACE + 16, send);
+    place_at(s, slot, PLACE, pid, send);
+}
+#[cfg(any(feature = "test-window-session-projects", feature = "native-sign-in"))]
+fn place_at(s: &State, slot: usize, at: u64, pid: u64, send: u64) {
+    let changing = word(s, slot, at) | 1;
+    put(s, slot, at, changing);
+    put(s, slot, at + 8, pid);
+    put(s, slot, at + 16, send);
     // Wrapping: the process can write its own page.
-    put(s, slot, PLACE, changing.wrapping_add(1));
+    put(s, slot, at, changing.wrapping_add(1));
 }
 pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
@@ -404,7 +455,9 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         KEY => KEYRING_SERVICE_ELF,
         VOLUME if installer::installing() => installer::ELF,
         // Files needs the volume service.
-        MATERIAL if installer::installing() => include_bytes!(env!("NOS_CALCULATOR_ELF")),
+        MATERIAL if installer::installing() || RECOVERY => {
+            include_bytes!(env!("NOS_CALCULATOR_ELF"))
+        }
         VOLUME => VOLUME_SERVICE_ELF,
         #[cfg(all(
             feature = "test-window-session-projects",
@@ -424,21 +477,33 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
         POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
-        #[cfg(feature = "native-window-session-net")]
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "native-window-session-recovery")
+        ))]
         net::NET..=net::LAST => net::elf(slot),
         #[cfg(all(
             feature = "native-window-session-net",
-            not(feature = "test-window-session-net-resolve")
+            not(any(
+                feature = "test-window-session-net-resolve",
+                feature = "native-window-session-recovery"
+            ))
         ))]
         BASE => include_bytes!(env!("NOS_IMAGE_VIEWER_ELF")),
         #[cfg(all(
             feature = "native-window-session-net",
-            not(feature = "test-window-session-net-resolve")
+            not(any(
+                feature = "test-window-session-net-resolve",
+                feature = "native-window-session-recovery"
+            ))
         ))]
         n if n == BASE + 1 => include_bytes!(env!("NOS_TABLE_EDITOR_ELF")),
         #[cfg(all(
             feature = "native-window-session-net",
-            not(feature = "test-window-session-net-resolve")
+            not(any(
+                feature = "test-window-session-net-resolve",
+                feature = "native-window-session-recovery"
+            ))
         ))]
         n if n == BASE + 2 => include_bytes!(env!("NOS_DIAGNOSTICS_HELP_ELF")),
         #[cfg(feature = "native-window-session-qsim")]
@@ -472,88 +537,33 @@ fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
     }
 }
 
+const CLIENT_READ_ONLY: bool = cfg!(any(
+    feature = "test-system-recover",
+    feature = "test-window-session-readonly-mode"
+));
+
 /// The volume service with its disk ranges, the key service, and Files as their client.
 fn storage(s: &State) {
-    let [init, key, volume, app] = [INIT, KEY, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
-    let e = m4::engine();
-    let (doc_reply, volume_reply) = channel(e, app, volume);
-    let (doc_ingress, app_document) = channel(e, volume, app);
-    let root = e.create_endpoint(volume).unwrap();
-    let other_doc = e.derive(volume, root, RECV).unwrap();
-    e.close(volume, root).unwrap();
-    // U03-T3: the read-only profile downgrades only the service and block grant;
-    // Material stays EditMode::ReadWrite so a real save reaches the service.
-    // The separate client read-only mode leaf keeps this same grant and also
-    // starts Material in EditMode::ReadOnly (word 112 below).
-    let readonly = cfg!(any(
-        feature = "test-system-recover",
-        feature = "test-window-session-readonly",
-        feature = "test-window-session-readonly-mode"
-    ));
-    // Volume table v4 adds the system-domain extension (#1198), v5 the project
-    // domain.
-    let sectors = if cfg!(feature = "test-window-session-projects") {
-        3908
-    } else if SETTINGS_LINK == 1 {
-        676
-    } else {
-        580
-    };
     // Issue 1623: on a disk that also holds the update store, both grants lie in
     // the data partition. Without a range that can be trusted there is no grant,
     // so the service reports no storage and no process can reach the disk.
     let disk = crate::m2::disk();
-    let start = disk.volume_start(m5::device(), 4 + sectors);
-    if disk != Disk::Unavailable {
-        serial::write(match (disk, start) {
+    let data = disk.volume_range(m5::confirmed_drive(), 4 + volume::SECTORS);
+    if disk != BootDisk::Unavailable {
+        serial::write(match (disk, data) {
             (_, Some(_)) => b"DISK:CAPTURED\n",
             // The loader has written its reason.
-            (Disk::Rejected, None) => b"DISK:REJECTED\n",
+            (BootDisk::Rejected, None) => b"DISK:REJECTED\n",
             // Another device than the recorded disk, or too few sectors.
             _ => b"DISK:REJECTED:MISMATCH\n",
         });
     }
-    let mut grant = |first, sector_count, rights| {
-        start.map_or(0, |start| {
-            let scope = BlockScope {
-                device: 0,
-                first_sector: start + first,
-                sector_count,
-            };
-            e.create_block_device_with_rights(volume, scope, rights)
-                .unwrap()
-        })
-    };
-    let block = grant(
-        4,
-        sectors,
-        if readonly {
-            BLOCK_READ
-        } else {
-            BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
-        },
-    );
-    // #1209: sectors 0 to 3 of the device or partition lie outside the volume
-    // scope. A separate read-only grant lets the service see a partition table
-    // or file system there and refuse to format; it can never write them.
-    let probe = grant(0, 4, BLOCK_READ);
-    #[cfg(any(
-        feature = "test-window-session-readonly",
-        feature = "test-window-session-readonly-mode"
-    ))]
-    require(
-        e.check_block(volume, block, BLOCK_READ).is_ok()
-            && e.check_block(volume, block, BLOCK_WRITE).is_err()
-            && e.check_block(volume, block, BLOCK_FLUSH).is_err(),
-        b"READONLY_GRANT",
-    );
-    require(
-        start.is_none()
-            || e.check_block(volume, probe, BLOCK_READ).is_ok()
-                && e.check_block(volume, probe, BLOCK_WRITE).is_err()
-                && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
-        b"FOREIGN_PROBE_GRANT",
-    );
+    volume::link(s, data, 1);
+    if RECOVERY {
+        return; // No Key Service, and no app that reads files.
+    }
+    let [key, volume, app] = [KEY, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
+    let e = m4::engine();
     let entropy = e.create_entropy(key).unwrap();
     // Unconnected legacy key endpoints stay wholly within the key principal.
     let unused_key_ingress = |e: &mut Engine| {
@@ -602,35 +612,7 @@ fn storage(s: &State) {
         put(s, VOLUME, 96, send);
         put(s, VOLUME, 136, receive);
     }
-    for (at, value) in [
-        (32, 1),
-        (48, block),
-        (56, doc_ingress),
-        (80, other_doc),
-        (88, volume_reply),
-        (72, volume_reply),
-        (120, u64::from(readonly)),
-        (160, app),
-        (168, init),
-        (176, volume),
-        (216, probe),
-    ] {
-        put(s, VOLUME, at, value);
-    }
-    for (at, value) in [
-        (72, doc_reply),
-        (80, app_document),
-        (
-            112,
-            u64::from(cfg!(any(
-                feature = "test-system-recover",
-                feature = "test-window-session-readonly-mode"
-            ))),
-        ),
-        (168, volume),
-    ] {
-        put(s, MATERIAL, at, value);
-    }
+    put(s, MATERIAL, 112, u64::from(CLIENT_READ_ONLY));
     // Read both mode words back from the live process images, not from the
     // manifest constants. Material refuses a word 112 above 1 at bootstrap.
     #[cfg(feature = "test-window-session-readonly-mode")]
@@ -736,7 +718,25 @@ fn display_scale() -> u64 {
     kernel_core::display::display_scale(geometry.width, geometry.height, preferred)
 }
 
+/// Scheduling only: INIT validates the group and queues GO before publishing 440.
+/// No app READY is required for GO. Never inspect a dead or replaced INIT page.
+#[cfg(not(feature = "native-smp-m3"))]
+pub(super) fn initial_apps_ready(s: &State) -> bool {
+    let pid = runtime().init_pid;
+    if pid == 0 {
+        return true; // No window-session manifest is active.
+    }
+    let init = &s.processes[INIT];
+    init.pid == pid
+        && !matches!(init.status, Status::Dead | Status::Dying)
+        && word(s, INIT, 440) == 1
+}
+#[cfg(not(feature = "native-smp-m3"))]
+pub(super) fn initial_app_admitted(slot: usize, selected: u64, go: bool) -> bool {
+    !APPS.contains(&slot) || !RECOVERY && (selected != 0 || go)
+}
 pub(super) fn manifest(s: &mut State) {
+    require(!RECOVERY || !installer::installing(), b"RECOVERY_MEDIUM");
     require(
         s.amount == MAX
             && s.processes[..SLOTS]
@@ -746,6 +746,10 @@ pub(super) fn manifest(s: &mut State) {
         b"BOOT_PROCESSES",
     );
     let [init, app, calc] = [INIT, MATERIAL, CALC].map(|i| s.processes[i].pid);
+    #[cfg(not(feature = "native-smp-m3"))]
+    {
+        runtime().init_pid = init;
+    }
     let e = m4::engine();
     // Engine identities are monotonic. Register the whole boot manifest in
     // slot/PID order before any role-specific grants, including NET before
@@ -858,16 +862,27 @@ pub(super) fn manifest(s: &mut State) {
     #[cfg(feature = "native-window-session-settings")]
     if !installer::installing() {
         settings::manifest(s);
+        settings::report_previous(s);
         #[cfg(all(
             feature = "native-window-session-net",
             not(feature = "test-window-session-net-resolve")
         ))]
-        documents::manifest(s);
+        {
+            documents::manifest(s);
+        }
     }
     #[cfg(feature = "test-window-session-projects")]
     projects::manifest(s);
     #[cfg(feature = "native-key-gates")]
     keys::manifest(s);
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if !installer::installing() {
+        // Projects and key setup may replace client reply handles before M3 starts.
+        volume::hold(s, 1);
+    }
     // The product gate asserts the loader's selected mode, so a fallback to
     // another approved mode can never pass silently. Printed once here, after
     // the boot handoff (runners refuse loader output before it) and outside
@@ -881,7 +896,11 @@ pub(super) fn manifest(s: &mut State) {
     construct_group(s);
     if !installer::installing() {
         #[cfg(feature = "native-window-session-net")]
-        net::start(s, net::EPOCH).unwrap();
+        if !RECOVERY {
+            net::start(s, net::EPOCH).unwrap();
+        }
+        #[cfg(feature = "native-sign-in")]
+        sign_in::manifest(s);
         services::manifest(s);
     }
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
@@ -1037,6 +1056,8 @@ fn construct_group(s: &State) {
         settings::link(s, comp, answers, r.generation);
         #[cfg(feature = "test-window-session-projects")]
         projects::link(s, comp, answers, r.generation);
+        #[cfg(feature = "native-sign-in")]
+        sign_in::link(s, comp, answers);
         // The links took the engine themselves.
         m4::engine().close(comp, answers).unwrap();
     }
@@ -1221,6 +1242,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     installer::unlink(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::unlink(s);
+    #[cfg(feature = "native-sign-in")]
+    sign_in::unlink(s);
     // The unlinks took the engine themselves: take it again.
     let e = m4::engine();
     close_recorded(e, init, r.compositor_control);
@@ -1401,9 +1424,30 @@ fn end_group(s: &mut State) {
         }
     }
 }
+/// The screen and init are made for at least two apps. A recovery environment gives them two
+/// that never ran an instruction, and ends those as soon as both know them.
+fn end_apps(s: &mut State) {
+    if !RECOVERY || s.processes[INIT].status == Status::Dead || word(s, INIT, 440) != 1 {
+        return;
+    }
+    for slot in [MATERIAL, CALC] {
+        if s.processes[slot].status != Status::Dead {
+            require(s.processes[slot].cpu_ticks == 0, b"RECOVERY_APP_RAN");
+            record_app_end(s, slot, 1);
+            let pid = s.processes[slot].pid;
+            require(
+                m4::engine().process_died(pid, PROCESS_EXITED, 0),
+                b"RECOVERY_APP_END",
+            );
+            s.processes[slot].status = Status::Dying;
+            s.cleanup(slot);
+            print_number(b"RECOVERY:APP_LEFT_OUT:", slot as u64);
+        }
+    }
+}
 fn survivable_fault(slot: usize) -> bool {
-    // TEST: the sign-in service ends between the gates.
-    #[cfg(feature = "test-window-session-key-gates")]
+    // The sign-in service is replaced (window_services.rs), or ends between the gates (TEST).
+    #[cfg(any(feature = "test-window-session-key-gates", feature = "native-sign-in"))]
     if slot == AUTH_SLOT {
         return true;
     }
@@ -1643,6 +1687,68 @@ fn save_ack(s: &State) {
         print_number(b"SAVE:ACK:LENGTH:", word(s, MATERIAL, 448));
     }
 }
+/// Non-content observation only. The app cannot choose its PID or the expected
+/// storage incarnation, and this result grants no permission or IPC authority.
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+fn files_state(s: &State, expected_pid: u64, epoch: u64) -> [u64; 5] {
+    let app = &s.processes[MATERIAL];
+    if matches!(app.status, Status::Dead | Status::Dying)
+        || expected_pid == 0
+        || app.pid != expected_pid
+    {
+        return [0, epoch, 0, 0, 0];
+    }
+    if epoch == 0
+        || word(s, MATERIAL, 712) != epoch
+        || word(s, MATERIAL, 704) != 1
+        || word(s, MATERIAL, 400) != 1
+    {
+        return [app.pid, epoch, 0, 0, 0];
+    }
+    let screen = word(s, MATERIAL, 504);
+    let generation = word(s, MATERIAL, 624);
+    if screen == 0 || generation == 0 {
+        return [app.pid, epoch, 0, 0, 0];
+    }
+    [app.pid, epoch, 1, screen, generation]
+}
+
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+fn files_snapshot(s: &State) {
+    let expected = if installer::installing() {
+        0
+    } else {
+        runtime().app_pids[0]
+    };
+    let seen = files_state(s, expected, volume::epoch());
+    if seen == runtime().files_state {
+        return;
+    }
+    runtime().files_state = seen;
+    serial::write(b"WINDOW:FILES:SNAPSHOT:BEGIN\n");
+    for (name, value) in [
+        b"PID".as_slice(),
+        b"BINDING_EPOCH",
+        b"READY",
+        b"SCREEN",
+        b"PRESENTED_GENERATION",
+    ]
+    .into_iter()
+    .zip(seen)
+    {
+        serial::write(b"WINDOW:FILES:");
+        serial::write(name);
+        print_number(b":", value);
+    }
+    serial::write(b"WINDOW:FILES:SNAPSHOT:END\n");
+}
+
 pub(super) fn poll(s: &mut State) {
     // Before the brokers, which take a finished request off the pending list.
     #[cfg(feature = "test-window-session-net-recovery")]
@@ -1653,17 +1759,25 @@ pub(super) fn poll(s: &mut State) {
     installer::poll(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    #[cfg(feature = "usb-input")]
+    input::poll(s);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
     #[cfg(feature = "native-window-session-net")]
     language::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "native-sign-in")]
+    preferences::poll(s);
+    end_apps(s);
+    #[cfg(feature = "test-window-session-sign-in")]
+    sign_in::poll(s);
     #[cfg(all(
         feature = "native-window-session-net",
         not(feature = "test-window-session-net-resolve")
     ))]
     if !installer::installing() {
+        volume::publish_ready(s);
         documents::poll(s);
     }
     #[cfg(feature = "test-window-session-projects")]
@@ -1679,6 +1793,11 @@ pub(super) fn poll(s: &mut State) {
     system::latch();
     #[cfg(feature = "test-window-session-key-gates")]
     key_gates::poll(s);
+    #[cfg(any(
+        feature = "test-window-session-sign-in",
+        feature = "test-window-session-key-gates"
+    ))]
+    erased_stacks::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
@@ -1700,7 +1819,7 @@ pub(super) fn poll(s: &mut State) {
         // REL-05 section 9.1, HEALTH-LIST-2: every service has reported ready and
         // none is being recovered, the first frame is drawn, the volume serves.
         #[cfg(feature = "native-window-session-net")]
-        if !installer::installing() {
+        if !installer::installing() && !RECOVERY {
             let up =
                 |slot: usize| !matches!(s.processes[slot].status, Status::Dead | Status::Dying);
             let healthy = [INIT, COMP, VOLUME, net::NET].into_iter().all(up)
@@ -1711,31 +1830,68 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, VOLUME, 192) == 1
                 // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
-            super::tpm_fixture::trial::observe(s.ticks, healthy);
+            // Otherwise an update that turns the input of this computer off is kept, and nobody
+            // can choose the old one (#1854). A keyboard that is not connected is no fault of it.
+            let healthy = healthy && matches!(ps2::missing(), 0 | ps2::NOTHING_CONNECTED);
+            // The same for an update that nobody can sign in to.
+            #[cfg(feature = "native-sign-in")]
+            let [healthy, person] = {
+                let [works, person] = sign_in::trial(s);
+                [healthy && works, person]
+            };
+            #[cfg(not(feature = "native-sign-in"))]
+            let person = true;
+            super::tpm_fixture::trial::observe(s.ticks, healthy, person);
         }
         // #1209: once the volume serves, report the probe outcome once and
         // keep a refused device free of writes and flushes on every poll.
         // Serving without a probe result would mean an unprobed mount.
-        if !installer::installing() && word(s, VOLUME, 192) == 1 {
+        if !installer::installing() && volume::alive(s) && word(s, VOLUME, 192) == 1 {
             let report = word(s, VOLUME, 224);
             let foreign = report & 0xff;
             require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
-            foreign_evidence(foreign, report, m5::broker_summary().0);
+            if foreign == 2 {
+                volume::serves(report);
+            }
+            foreign_evidence(foreign, report, volume::submitted());
         }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
+        // TEST-only counts after the compositor has replaced its bootstrap words.
+        #[cfg(feature = "test-window-session-net-recovery")]
+        if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
+            && word(s, COMP, 528) == 1
+        {
+            let seen = [word(s, COMP, 424), word(s, COMP, 528)];
+            if seen != r.recovery_display {
+                runtime().recovery_display = seen;
+                print_number(b"RECOVERY:INPUT:", seen[0]);
+                print_number(b"RECOVERY:DISPLAY_READY:", seen[1]);
+            }
+        }
         if s.processes[INIT].status != Status::Dead {
             let mask = word(s, INIT, 400);
+            let started = word(s, INIT, 440);
+            let storage = volume::publication_state(s);
             let completed = word(s, INIT, 480);
             let bound = word(s, INIT, 432);
-            if mask != r.last_mask || completed != r.last_recovery || bound != r.last_bound {
+            if mask != r.last_mask
+                || started != r.last_started
+                || storage != r.last_storage
+                || completed != r.last_recovery
+                || bound != r.last_bound
+            {
                 runtime().last_mask = mask;
+                runtime().last_started = started;
+                runtime().last_storage = storage;
                 runtime().last_recovery = completed;
                 runtime().last_bound = bound;
                 serial::write(b"WINDOW:INIT:SNAPSHOT:BEGIN\n");
                 print_number(b"WINDOW:INIT_PID:", s.processes[INIT].pid);
                 for (label, value) in [
                     (b"WINDOW:INITMASK:".as_slice(), mask),
+                    (b"WINDOW:INIT_STARTED:", started),
+                    (b"WINDOW:STORAGE_STATE:", storage),
                     (b"WINDOW:GENERATION:", word(s, INIT, 40)),
                     (b"WINDOW:RECOVERIES:", completed),
                     (b"WINDOW:REBIND_ACKS:", bound),
@@ -1743,8 +1899,22 @@ pub(super) fn poll(s: &mut State) {
                     print_number(label, value);
                 }
                 serial::write(b"WINDOW:INIT:SNAPSHOT:END\n");
+                // Emit the current Files state after this new INIT observation,
+                // even if Files itself completed its first frame earlier.
+                #[cfg(all(
+                    feature = "native-window-session-net",
+                    not(feature = "test-window-session-net-resolve")
+                ))]
+                {
+                    runtime().files_state = [u64::MAX; 5];
+                }
             }
         }
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        ))]
+        files_snapshot(s);
         // FR-R02 readout for release verifier R: one sample per 1000 ticks of
         // the 100 Hz PIT (10 s). Product image only, by the S5 power-off
         // predicate below: probe gates compare exact serial transcripts.
@@ -1788,6 +1958,11 @@ pub(super) fn poll(s: &mut State) {
         }
     }
     if !r.init_done {
+        return;
+    }
+    // The end of init asked for a wipe of this stack, which runs on the way back to ring 3.
+    #[cfg(feature = "native-window-session-auth")]
+    if system::wipe_waits() && s.ticks.saturating_sub(r.stop_tick) < 300 {
         return;
     }
     #[cfg(feature = "native-window-session-keylock")]
@@ -1849,9 +2024,15 @@ pub(super) fn poll(s: &mut State) {
     // failure.
     // Bits 8..24 carry the head and bits 24..40 the unclaimed-scope
     // classification, reported as given.
-    if !installer::installing() {
+    // A service that ended and was not replaced reports nothing any more.
+    // Nor does its replacement while that still mounts: the disk was probed at the start.
+    if !installer::installing()
+        && volume::alive(s)
+        && (word(s, VOLUME, 32) == 1 || word(s, VOLUME, 192) != 0)
+    {
         let report = word(s, VOLUME, 224);
         let foreign = report & 0xff;
+        let submitted = volume::submitted();
         if word(s, VOLUME, 192) != 9 || foreign != 0 {
             require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
             foreign_evidence(foreign, report, submitted);
@@ -1901,7 +2082,7 @@ pub(super) fn poll(s: &mut State) {
         }
     }
     #[cfg(feature = "native-window-session-net")]
-    if !installer::installing() {
+    if !installer::installing() && !RECOVERY {
         net::finish(s);
     }
     #[cfg(feature = "native-window-session-qsim")]

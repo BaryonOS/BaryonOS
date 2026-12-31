@@ -378,8 +378,8 @@ without a TPM, and installing again over a finished registration.
   gets the token itself, and without a token gives no right to write any disk.
   It erases the record of the loader and its own static copy, but not the copies
   on its stack and in registers.
-- The installer reads the release from the medium again for the copy. The loader
-  checked it once; nothing checks the copy until the first start of the new disk.
+- The installer copies the release from memory; the loader checked those same bytes.
+  See the amendment of 24 December 2026.
 - An installer image has no account functions. The signer must keep to that: the
   loader sees only the signed role.
 - In the TPM it extends PCR 13, and never writes the floor. Before a token it
@@ -442,6 +442,15 @@ disk that the loader recorded, never on the medium or another disk. A start afte
 a power cut in between does it again. When a step fails, no process starts, the
 screen says so, and the next start tries again.
 
+After a refused flush the next start can read the zeros from the write cache of
+the disk. It then goes on without a new flush (30 December 2026, #2275). This is
+accepted: without `PENDING`, which is gone before the kernel starts, the token
+counts for nothing. A start that finds it back after a power failure erases it
+again. Personal data that reached the disk lies outside the copy, so such a disk is
+not offered as one that never ran, also when the token is back. A flush at every
+start would stop a computer whose disk refuses it, for a token that has no use any
+more.
+
 **A disk that never ran is offered again** (`crates/install-plan`). A complete
 installation counts as unfinished while it has the token in its place, its own
 partition table, and nothing outside the copy, so also no personal data. The
@@ -501,3 +510,73 @@ from a changed firmware store, and stop the start.
 
 **State.** Both halves are built and run in QEMU with a software TPM and the TEST
 keys. No physical TPM and no firmware of a physical computer was used.
+
+## Amendment, 24 December 2026: the loader reads the installation medium
+
+**Decision.** The loader reads the parts of the medium that the installation needs,
+through the firmware, into memory. The kernel and the installer read them only there.
+The kernel needs no driver for that medium. The installer receives a read-only
+capability for the copy. The firmware must support the medium, its GPT layout and
+512-byte logical sectors. This replaces direct access to the source device.
+
+**Rules** (`boot/loader/src/installer.rs`, `crates/boot-protocol/src/medium.rs`,
+`kernel/src/m2/m3/volume_install.rs`):
+- The loader checks the signature and the version of the release that will be installed
+  against the bytes in memory. A read error or insufficient memory stops the loader
+  with a message before handover. An invalid release can start the signed installer
+  only without a token to explain the refusal. No target can be written.
+- The copy is 163,849 sectors, about 80 MiB, in one piece of the memory type of the
+  loader. A record of its own in the boot information names it. The record itself
+  reserves the pages. The kernel checks loader ownership and excludes overlapping
+  reservations before admitting any free frames. The copy stays reserved until restart.
+- Only the installer reads the copy, one page at a time through the kernel. A write, a
+  flush or any other request is refused.
+- **The medium is never a target.** The loader passes the GUID of the partition table of
+  the disk it started from. Before the kernel gives the right to write, it reads the
+  first and the last partition table of the target. A table with a correct checksum and
+  that GUID refuses the disk; a read error refuses it too. The installer does the same
+  check to say why the disk cannot be chosen.
+
+**Limits.**
+- A second medium made from the same image has the same GUID, so it is refused as a target
+  too.
+- The trust chain to the loader still depends on the firmware. A check by a running
+  loader cannot authenticate the loader that the firmware already started.
+- The computer needs room for the copy beside the system; the trials use 512 MiB of memory.
+- A trial in QEMU does not show that a real USB stick, a real NVMe disk or the firmware
+  of a physical computer works.
+
+## Amendment of 26 December 2026 — verify the installation copy (#1874)
+
+Before issuing an installation token the loader also checks a signed `BOSMAN01`
+manifest in the unused slot A manifest area of the installation medium. Target 4
+identifies the installation copy. Its payload is exactly 32 bytes, the SHA-256
+digest of every byte in `install_plan::PIECES` in order. This includes the full
+firmware partition with padding, the first store header, the complete release
+inbox with padding and the backup header. Neither slot A nor the temporary
+alignment space in memory enters the copy.
+
+The existing signature policy verifies this role separately from executable
+roles. The loader computes the payload from the reserved copy, checks it with
+the existing image verifier and requires the same version as the independently
+verified inbox release. The installer and release checks and version floors
+remain in force. Missing or invalid proof, including an older medium without
+this record, leaves the installer without a token (C6). Rebuild the installation
+medium. Installed disks and updates keep their formats. The virtual tests use
+only TEST signers. This adds no trust anchor to physical firmware.
+
+## Amendment of 27 December 2026 — installation preview
+
+On the installation path the loader reads the medium and displays the
+preparation prompt on the firmware text console before switching graphics
+mode. It drains buffered input and waits without a timeout. Esc, a console
+error or an unusable input event stops setup. Only F8 continues to graphics
+validation and the existing TPM and registration checks. Choosing a target
+and confirming a disk write remain separate installer actions.
+
+Before F8 the loader must issue no TPM probes, PCR extensions or variable
+writes and must grant no installer access. Even a capacity probe can create
+and remove TPM indices. Verification therefore includes the command trace
+as well as the final variables, indices and disk contents for both an idle
+prompt and cancellation. Firmware measurements made independently of the
+loader remain possible. This preview provides no physical EFI trust anchor.

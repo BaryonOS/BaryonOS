@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "a6dad834a118c94ee395508ea713c05b3255fec4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-pinned-python-28",
+  "task": "Use the verified Python archive's own pip wheel during the cold runner bootstrap.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Offline bootstrap provides no new product acceptance evidence."
+}

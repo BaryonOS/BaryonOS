@@ -148,25 +148,30 @@ impl Iterator for Glyphs<'_> {
     }
 }
 
+// CRLF occupies two bytes but has no insertion point between them.
+fn caret_stop(text: &str, at: usize) -> bool {
+    text.is_char_boundary(at) && (at == 0 || text.as_bytes().get(at - 1..=at) != Some(b"\r\n"))
+}
+
 pub fn boundary(text: &str, position: usize) -> usize {
     let mut position = position.min(text.len());
-    while !text.is_char_boundary(position) {
+    while !caret_stop(text, position) {
         position -= 1;
     }
     position
 }
 pub fn previous(text: &str, position: usize) -> usize {
-    text[..boundary(text, position)]
-        .char_indices()
-        .next_back()
-        .map_or(0, |(at, _)| at)
+    boundary(text, boundary(text, position).saturating_sub(1))
 }
 pub fn next(text: &str, position: usize) -> usize {
-    let position = boundary(text, position);
-    text[position..]
-        .chars()
-        .next()
-        .map_or(position, |ch| position + ch.len_utf8())
+    let mut at = position.min(text.len());
+    while at < text.len() {
+        at += 1;
+        if caret_stop(text, at) {
+            break;
+        }
+    }
+    at
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -257,7 +262,7 @@ pub fn byte_at(text: &str, target: Position, columns: usize) -> usize {
         {
             return cell.start;
         }
-        if cell.character == '\n' && cell.position.row >= target.row {
+        if matches!(cell.character, '\r' | '\n') && cell.position.row >= target.row {
             return cell.start;
         }
     }

@@ -12,7 +12,7 @@ No new registry dependency, kernel ABI, runtime or rights layer.
 ## Usage and format
 
 ```sh
-cargo +1.100.0 run --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --bin table-csv -- --set 2 3 '€ 42,50' < input.csv > output.csv
+cargo +1.101.0 run --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --bin table-csv -- --set 2 3 '€ 42,50' < input.csv > output.csv
 ```
 
 The host CLI reports errors in English by default. Use
@@ -71,10 +71,10 @@ Content is not logged in error messages.
 ## Checks
 
 ```sh
-cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli
-cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path sdk/examples/table-editor/Cargo.toml -- --check
-cargo +1.100.0 build --offline --locked --release --lib --manifest-path sdk/examples/table-editor/Cargo.toml --target x86_64-unknown-none
+cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli
+cargo +1.101.0 clippy --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path sdk/examples/table-editor/Cargo.toml -- --check
+cargo +1.101.0 build --offline --locked --release --lib --manifest-path sdk/examples/table-editor/Cargo.toml --target x86_64-unknown-none
 ```
 
 Host tests cover real CLI processes, import/edit/export/reopen,
@@ -106,7 +106,8 @@ bounds the table inside the app's private 1 MiB arena. A file holds at most
 64 KiB with its separators, so a table that is full of text can be too large
 to save; the title then says so and the cells stay.
 
-Arrow keys move one cell. Home and End select the first and last column
+Arrow keys move one cell. Page Up and Page Down move by the number of
+scrollable rows in the window and keep the selected column. Home and End select the first and last column
 of the current row. Ctrl+arrows move to a table edge. Ctrl+Home and
 Ctrl+End select the first and last cell. Typing or Enter/F2 opens a draft.
 In a draft, Left, Right, Home and End move the caret. Backspace and Delete

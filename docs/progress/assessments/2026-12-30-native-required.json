@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "56fb8271e6e23c4249e3c1db1fbf175026262971",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-native-required-30",
+  "task": "Record the four required CI jobs on main in both impact catalogues.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The workflow contract checks that both catalogues mark all four automatic core jobs as required. The existing merge hold and acceptance checks remain in force. No product criterion changes."
+}

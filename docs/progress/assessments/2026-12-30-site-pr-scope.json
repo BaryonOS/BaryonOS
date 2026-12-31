@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "a4ac7af99cf79cf08927e1172942da1ac9f042ea",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-site-pr-30",
+  "task": "Scope two native pull request workflows to exclude the visitor site regression test.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local replay of the 289 paths from #2194 left all 65 expected merge group gates intact. The website check stays in host-quality. Hosted scheduling and elapsed time remain unmeasured on this change."
+}

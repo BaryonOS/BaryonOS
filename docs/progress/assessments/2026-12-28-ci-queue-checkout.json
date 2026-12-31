@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "0e854c9f3bcdc98d8ba65dbcb4fb9df7bec4bf94",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-queue-checkout-28",
+  "task": "Limit the artifact contract checkout to its fixtures action and bound stalled gate fetches.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Transfer changes provide no native product evidence."
+}

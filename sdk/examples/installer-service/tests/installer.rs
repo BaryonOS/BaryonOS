@@ -12,6 +12,7 @@ use std::{
 };
 
 const CAPACITY: u64 = MIN_TARGET_SECTORS;
+const MEDIUM: [u8; 16] = [7; 16];
 
 struct Disk {
     sectors: HashMap<u64, [u8; SECTOR]>,
@@ -36,6 +37,7 @@ impl ReadOnlyTarget for Handle {
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         let disk = self.0.borrow();
+        assert!(!disk.identity.is_empty(), "sector read without a binding");
         for (at, out) in (first..).zip(out.as_chunks_mut::<SECTOR>().0) {
             if disk.gone || disk.broken_read == Some(at) {
                 return None;
@@ -135,10 +137,10 @@ impl Host for Screen {
 
 fn setup() -> (Handle, Installer<Handle, Stick>, Screen) {
     let random = std::array::from_fn(|i| i as u8);
-    setup_with(Some(Ids::from_random(random, [9; 32]).unwrap()))
+    setup_with(Ok(Ids::from_random(random, [9; 32]).unwrap()))
 }
 
-fn setup_with(ids: Option<Ids>) -> (Handle, Installer<Handle, Stick>, Screen) {
+fn setup_with(ids: Result<Ids, u8>) -> (Handle, Installer<Handle, Stick>, Screen) {
     let disk = Handle(Rc::new(RefCell::new(Disk {
         sectors: HashMap::new(),
         identity: b"disk-1",
@@ -152,6 +154,7 @@ fn setup_with(ids: Option<Ids>) -> (Handle, Installer<Handle, Stick>, Screen) {
         Stick,
         Name::new("Stick").unwrap(),
         400_000,
+        MEDIUM,
         ids,
     );
     (disk, installer, Screen::default())
@@ -171,13 +174,11 @@ fn stopped(why: Failure, left: Left) -> Option<Message> {
 }
 
 #[test]
-fn without_a_token_the_disk_is_shown_and_cannot_be_installed() {
-    let (disk, mut installer, mut screen) = setup_with(None);
+fn without_a_token_the_screen_gets_the_reason_and_nothing_is_installed() {
+    let (disk, mut installer, mut screen) = setup_with(Err(5));
     look(&mut installer, &mut screen);
-    let [Message::Drive(..), Message::Drive(_, target)] = screen.seen[..] else {
-        panic!("{:?}", screen.seen);
-    };
-    assert!(!target.medium && target.entry.is_none());
+    // Not a drive that does not answer: nobody asked it anything.
+    assert_eq!(screen.seen, [Message::Cannot(5)]);
     installer.install(&confirmed(), &mut screen);
     installer.poll(&mut screen);
     assert_eq!(
@@ -185,6 +186,57 @@ fn without_a_token_the_disk_is_shown_and_cannot_be_installed() {
         stopped(Failure::Changed, Left::Unchanged)
     );
     assert_eq!(disk.0.borrow().written, 0);
+}
+
+#[test]
+fn the_medium_and_a_copy_of_it_are_no_target() {
+    // The checksum is that of this header, by another implementation (zlib).
+    let mut header = [0; SECTOR];
+    header[..8].copy_from_slice(b"EFI PART");
+    header[12] = 92;
+    header[56..72].copy_from_slice(&MEDIUM);
+    header[16..20].copy_from_slice(&0x833eb109u32.to_le_bytes());
+    for place in [1, CAPACITY - 1] {
+        let (disk, mut installer, mut screen) = setup();
+        disk.0.borrow_mut().sectors.insert(place, header);
+        look(&mut installer, &mut screen);
+        let Some(Message::Drive(_, target)) = screen.seen.last() else {
+            panic!("{:?}", screen.seen);
+        };
+        assert!(target.medium && target.entry.is_none(), "{place}");
+        installer.install(&confirmed(), &mut screen);
+        assert_eq!(
+            screen.last_report,
+            stopped(Failure::Changed, Left::Unchanged)
+        );
+        assert_eq!(disk.0.borrow().written, 0);
+    }
+}
+
+#[test]
+fn either_unreadable_table_keeps_the_disk_visible_but_revokes_the_previous_choice() {
+    for at in [1, CAPACITY - 1] {
+        let (disk, mut installer, mut screen) = setup();
+        look(&mut installer, &mut screen);
+        screen.seen.clear();
+        disk.0.borrow_mut().broken_read = Some(at);
+        look(&mut installer, &mut screen);
+        let [Message::Drive(_, _), Message::Drive(place, target)] = screen.seen[..] else {
+            panic!("missing drive after a read failure at {at}");
+        };
+        assert_eq!(
+            (place.index, place.total, target.capacity_sectors),
+            (1, 2, CAPACITY)
+        );
+        assert!(!target.medium && target.entry.is_none());
+        disk.0.borrow_mut().broken_read = None;
+        installer.install(&confirmed(), &mut screen);
+        assert_eq!(
+            screen.last_report,
+            stopped(Failure::Changed, Left::Unchanged)
+        );
+        assert_eq!(disk.0.borrow().written, 0);
+    }
 }
 
 #[test]

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "0c8cd1216ae272c92ce956559332f6186ac5642a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/stopped-notice",
+  "task": "Distinguish a confirmed app exit from an unresponsive window in system messages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The host test distinguished the two states. In the native recovery VM the header and Calculator window agreed after a crash. U04 stays open pending integrated acceptance."
+}

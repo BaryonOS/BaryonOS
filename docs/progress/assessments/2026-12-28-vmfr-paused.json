@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "d6965b3035f26067800e2925c4ccd6809eb0a51f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr32",
+  "task": "Check the paused guest state before collecting final VM-FR disk counters.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Disposable QEMU installation on empty and USB-to-NVMe targets passed. VM-FR cancellation and target discovery at both display sizes passed. Both routes passed two cold saves and shutdowns. No physical or 32 GiB installation acceptance."
+}

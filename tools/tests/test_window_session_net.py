@@ -1143,9 +1143,40 @@ class Relink(unittest.TestCase):
         self.assertEqual(runner.evaluate_product("default", BEFORE), (True, None))
 
 
+
+
+class DrawingGuest:
+    """A QMP peer whose screen needs `draws` pictures to show each key."""
+    trace = []
+
+    def __init__(self, directory, sent, draws=1, answers=10_000):
+        self.directory, self.sent, self.draws, self.answers = directory, sent, draws, answers
+        self.waiting = self.drawn = 0
+
+    def command(self, name, arguments):
+        self.answers -= 1
+        if self.answers < 0:  # as run_graphics does for every command after the deadline
+            raise TimeoutError("G0 QMP exceeded the shared deadline before send")
+        if name == "send-key":
+            if self.waiting:
+                raise AssertionError("a key before the last one was drawn")
+            self.sent.append(arguments)
+            self.waiting += self.draws
+        else:
+            step = min(self.waiting, 1)
+            self.waiting -= step
+            self.drawn += step
+            (self.directory / arguments["filename"]).write_bytes(b"%d" % self.drawn)
+        return {}
+
+    def close(self):
+        pass
+
+
 MOTION = [{"type": "qcode", "data": key} for key in runner.run_settings.MOTION_KEYS]
 MOTION_CONTROL = {"actions": [{"keys": list(runner.run_settings.MOTION_KEYS)}], "trace": [
     {"request": {"execute": "qmp_capabilities", "id": 1}, "response": {"return": {}, "id": 1}},
+    {"request": {"execute": "screendump", "arguments": {"filename": "key.ppm"}}, "response": {"return": {}}},
     *({"request": {"execute": "send-key", "arguments": {"keys": [key], "hold-time": 30}, "id": index},
        "response": {"return": {}, "id": index}} for index, key in enumerate(MOTION, 2))]}
 NOT_SAVED = SHOWN | runner.NOT_SAVED
@@ -1208,25 +1239,33 @@ class SettingsRecovery(unittest.TestCase):
     def test_the_hook_sends_the_motion_path_once_after_the_defaults(self):
         sent = []
 
-        class Fake:
-            trace = []
-
-            def command(self, name, arguments):
-                sent.append((name, arguments))
-                return {}
-
-            def close(self):
-                pass
-
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
-            hook = runner.SettingsInput(Path(temporary), 0, connect=lambda *_: (Fake(), None))
+            hook = runner.SettingsInput(Path(temporary), float("inf"),
+                                        connect=lambda directory, *_: (DrawingGuest(directory, sent, 40), None))
             hook(MANIFESTS + window("SETTINGS:SHOWN", 0), None)
             self.assertEqual(sent, [])
             hook(BEFORE, None)
             hook(REFUSED, None)
             hook.close()
-        self.assertEqual([arguments["keys"] for _, arguments in sent], [[key] for key in MOTION])
+        self.assertEqual([arguments["keys"] for arguments in sent], [[key] for key in MOTION])
         self.assertEqual(len(hook.evidence()["actions"]), 1)
+
+    def test_the_next_key_waits_until_a_slow_guest_has_drawn_the_last_one(self):
+        for draws in (1, 40):  # 40 pictures: far longer than the 16 events that the input service holds
+            with self.subTest(draws=draws), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(runner.time, "sleep"):
+                guest = DrawingGuest(Path(temporary), [], draws)
+                for key in runner.run_settings.MOTION_KEYS:
+                    runner.press_drawn(guest, Path(temporary), key)
+                self.assertEqual([arguments["keys"] for arguments in guest.sent], [[key] for key in MOTION])
+
+    def test_the_deadline_names_the_key_and_the_failure_of_the_guest(self):
+        for answers in (0, 1, 2, 50):  # at the first picture, at the key, and during the wait
+            with self.subTest(answers=answers), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(runner.time, "sleep"), \
+                    self.assertRaisesRegex(TimeoutError, "after the key f3.*KERNEL:FAIL:PAGE.*shared deadline"):
+                (Path(temporary) / "serial.txt").write_bytes(b"KERNEL:FAIL:PAGE\n")
+                runner.press_drawn(DrawingGuest(Path(temporary), [], 0, answers), Path(temporary), "f3")
 
 
 def served(serving: int, count: int) -> bytes:
@@ -1368,18 +1407,9 @@ class SettingsFailurePaths(unittest.TestCase):
     def test_the_write_fail_hook_waits_for_the_seeded_record(self):
         sent = []
 
-        class Fake:
-            trace = []
-
-            def command(self, name, arguments):
-                sent.append(arguments)
-                return {}
-
-            def close(self):
-                pass
-
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
-            hook = runner.SettingsInput(Path(temporary), 0, connect=lambda *_: (Fake(), None),
+            hook = runner.SettingsInput(Path(temporary), float("inf"),
+                                        connect=lambda directory, *_: (DrawingGuest(directory, sent, 40), None),
                                         case="settings-write-fail")
             hook(BEFORE, None)
             self.assertEqual(sent, [])
@@ -1633,6 +1663,171 @@ class MachineShape(unittest.TestCase):
             inside = shaped.index("--inside")
             self.assertEqual(shaped[inside - 4:inside], ["--machine-shape", "vm-fr", "--tpm", "swtpm-crb"])
             self.assertEqual(shaped[:inside - 4], default[:default.index("--inside")])
+
+
+
+
+class StorageStartupHang(unittest.TestCase):
+    """#2085: local startup is independent of the still-unpublished storage service."""
+    def test_display_memory_cli_admits_only_product_and_the_startup_hang_case(self):
+        roms = ['--bios-rom', 'bios.bin', '--vga-rom', 'vga.bin', '--inside', 'private']
+        for case in runner.CASES:
+            for memory in (2, 16):
+                with self.subTest(case=case, memory=memory), mock.patch.object(runner, 'run', return_value={'passed': True}) as run:
+                    args = ['--case', case, '--display-memory', str(memory), *roms]
+                    if case in (*runner.PRODUCT, 'storage-start-hang'):
+                        self.assertEqual(runner.main(args), 0)
+                        self.assertEqual(run.call_args.args[-1], memory)
+                        if case == 'storage-start-hang':
+                            self.assertEqual(run.call_args.args[0], 240)
+                    else:
+                        with mock.patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit) as stopped:
+                            runner.main(args)
+                        self.assertEqual(stopped.exception.code, 2)
+                        run.assert_not_called()
+
+    @staticmethod
+    def snapshot(started=1, state=1, mask=255):
+        fields = dict(INIT_PID=1, INITMASK=mask, INIT_STARTED=started, STORAGE_STATE=state,
+                      GENERATION=1, RECOVERIES=0, REBIND_ACKS=0)
+        return (b'WINDOW:INIT:SNAPSHOT:BEGIN\n' + b''.join(
+            b'WINDOW:%s:%020d\n' % (key.encode(), value) for key, value in fields.items())
+            + b'WINDOW:INIT:SNAPSHOT:END\n')
+
+    def fixture(self):
+        raw = (STARTED + b'RECOVERY:PLAN:%020d\nRECOVERY:T0:%020d\n' % (2, 2)
+               + self.snapshot() + b'SERVICE:SILENT:%020d\n' % 2 + record() + SERVED
+               + b'RECOVERY:INPUT:%020d\nRECOVERY:DISPLAY_READY:%020d\nRECOVERY:INPUT:%020d\n' % (0, 1, 1))
+        control = dict(responsive=True, input_before=0, input_after=1, dimensions=(1280, 720),
+                       before_sha256='before', after_sha256='after', trace=[
+            {'request': {'execute': 'send-key', 'arguments': runner.StartHangInput.KEY}, 'response': {'return': {}}}])
+        return raw, control
+
+    def verdict(self, raw, control):
+        return runner.evaluate_product('storage-start-hang', raw, control,
+                                       feature='test-window-session-net-recovery')
+
+    def test_group_can_start_before_all_apps_acknowledge(self):
+        raw, control = self.fixture()
+        # Exact INIT sequence retained by the failed merge-group native case.
+        progress = b''.join(self.snapshot(started=started, mask=mask) for started, mask in
+                            ((0, 0), (0, 128), (0, 192), (1, 224), (1, 239), (1, 255)))
+        self.assertEqual(self.verdict(raw.replace(self.snapshot(), progress), control), (True, None))
+
+    def test_latest_frame_and_all_historical_frames_must_remain_consistent(self):
+        raw, control = self.fixture()
+        complete = self.snapshot()
+        invalid = [self.snapshot(mask=224), self.snapshot(mask=239),
+                   self.snapshot(started=0), self.snapshot(state=2),
+                   complete[:-1], b'WINDOW:INIT:SNAPSHOT:BEGIN',
+                   complete.replace(b'INIT_PID:00000000000000000001', b'INIT_PID:00000000000000000002'),
+                   complete.replace(b'GENERATION:00000000000000000001', b'GENERATION:00000000000000000002'),
+                   complete.replace(b'STORAGE_STATE:00000000000000000001', b'STORAGE_STATE:not-a-number'),
+                   complete.replace(b'STORAGE_STATE:00000000000000000001', b'STORAGE_STATE:18446744073709551616'),
+                   complete.replace(b'WINDOW:STORAGE_STATE:', b'WINDOW:STORAGE_STATE:00000000000000000001\nWINDOW:STORAGE_STATE:'),
+                   complete.replace(b'WINDOW:INITMASK:', b'\x00WINDOW:INITMASK:')]
+        for last in invalid:
+            with self.subTest(last=last):
+                self.assertFalse(self.verdict(raw + last, control)[0])
+        for prior in (self.snapshot(mask=256), self.snapshot(mask=223),
+                      self.snapshot(mask=239) + self.snapshot(mask=224),
+                      complete.replace(b'WINDOW:STORAGE_STATE:', b'WINDOW:STORAGE_STATE:bad\nWINDOW:STORAGE_STATE:')):
+            with self.subTest(prior=prior):
+                self.assertFalse(self.verdict(raw.replace(complete, prior + complete), control)[0])
+
+    def test_exact_pending_started_snapshot_and_local_input_are_required(self):
+        raw, control = self.fixture()
+        self.assertEqual(self.verdict(raw, control), (True, None))
+        invalid = [raw.replace(b'WINDOW:STORAGE_STATE:00000000000000000001\n', b''),
+                   raw.replace(b'WINDOW:STORAGE_STATE:00000000000000000001\n',
+                               b'WINDOW:STORAGE_STATE:00000000000000000001\n' * 2),
+                   raw.replace(self.snapshot(), self.snapshot(state=2)),
+                   raw.replace(self.snapshot(), self.snapshot(state=0)),
+                   raw.replace(self.snapshot(), self.snapshot(started=0)),
+                   raw + self.snapshot(started=0), raw + self.snapshot(state=2),
+                   raw + b'WINDOW:STORAGE_STATE:00000000000000000001\n',
+                   raw + b'WINDOW:INIT:SNAPSHOT:BEGIN\n',
+                   raw.replace(b'RECOVERY:T0:%020d\n' % 2, b'') + b'RECOVERY:T0:%020d\n' % 2]
+        for marker in (b'SERVICE:RESTART_SLOT:', b'SERVICE:LIMIT:', b'WINDOW:FAULT_SLOT:',
+                       b'WINDOW:FAIL:', b'KERNEL:PANIC:', b'WINDOW:VOLUME:HEAD:'):
+            invalid.append(raw + marker + b'00000000000000000002\n')
+        invalid += [raw.replace(b'SERVICE:SILENT:%020d\n' % 2, b''), raw + b'RECOVERY:T0:%020d\n' % 2]
+        invalid += [raw.replace(b'RECOVERY:DISPLAY_READY:%020d\n' % 1, b''),
+                    raw + b'RECOVERY:DISPLAY_READY:%020d\n' % 0,
+                    raw + b'RECOVERY:DISPLAY_READY:%020d\n' % 2,
+                    raw + b'RECOVERY:INPUT:%020d\n' % 0,
+                    raw + b'RECOVERY:INPUT:not-a-number\n']
+        for text in invalid:
+            with self.subTest(text=text): self.assertFalse(self.verdict(text, control)[0])
+        for change in (dict(responsive=False), dict(input_after=0), dict(after_sha256='before'),
+                       dict(trace=[]), dict(dimensions=(1, 1))):
+            with self.subTest(change=change): self.assertFalse(self.verdict(raw, dict(control, **change))[0])
+        self.assertFalse(self.verdict(raw, None)[0])
+
+    def test_complete_volume_and_canaries_must_remain_exactly_empty(self):
+        feature = 'test-window-session-net-recovery'
+        image = runner.volume_disk.empty_image_bytes(runner.volume_disk.scope_for(feature))
+        runner.storage_start_image(image, feature)
+        for at in (0, len(image) // 2, len(image) - 1):
+            changed = bytearray(image); changed[at] ^= 1
+            with self.subTest(at=at), self.assertRaises(ValueError):
+                runner.storage_start_image(bytes(changed), feature)
+
+    def test_hook_waits_for_closed_startup_and_stable_changed_nonempty_frame(self):
+        raw, _ = self.fixture()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            before = b'P6\n2 1\n255\n' + b'\x00\x00\x00\xff\xff\xff'
+            after = b'P6\n2 1\n255\n' + b'\xff\xff\xff\x00\x00\x00'
+            class Qmp:
+                trace = []
+                def command(self, name, arguments):
+                    self.trace.append({'request': {'execute': name, 'arguments': arguments}, 'response': {'return': {}}})
+                    if name == 'screendump':
+                        (path / arguments['filename']).write_bytes(before if 'before' in arguments['filename'] else after)
+                    return {}
+            qmp = Qmp()
+            hook = runner.StartHangInput(path, 100, connect=lambda *_: (qmp, None))
+            initial = raw.removesuffix(b'RECOVERY:INPUT:%020d\n' % 1)
+            hook(initial.replace(self.snapshot(), self.snapshot(started=0)), None)
+            hook(initial.replace(b'RECOVERY:DISPLAY_READY:%020d\n' % 1, b''), None)
+            self.assertEqual(qmp.trace, [])
+            hook(initial, None); hook(raw, None)
+            self.assertFalse(hook.evidence()['responsive'])
+            hook(raw, None)
+            self.assertTrue(hook.evidence()['responsive'])
+            self.assertEqual([x['request']['execute'] for x in qmp.trace].count('send-key'), 1)
+
+    def test_hook_waits_for_all_apps_after_group_go_then_sends_only_one_key(self):
+        raw, _ = self.fixture()
+        progress = self.snapshot(mask=224) + self.snapshot(mask=239)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            qmp = mock.Mock()
+            def command(name, arguments):
+                if name == 'screendump':
+                    (path / arguments['filename']).write_bytes(b'P6\n2 1\n255\n' + b'\x00\x00\x00\xff\xff\xff')
+                return {}
+            qmp.command.side_effect = command
+            hook = runner.StartHangInput(path, 100, connect=lambda *_: (qmp, None))
+            partial = raw.replace(self.snapshot(), progress)
+            hook(partial, None)
+            qmp.command.assert_not_called()
+            hook(partial + self.snapshot(), None)
+            hook(partial + self.snapshot(), None)
+            keys = [c for c in qmp.command.call_args_list if c.args[0] == 'send-key']
+            self.assertEqual(len(keys), 1)
+            self.assertEqual(keys[0].args[1], runner.StartHangInput.KEY)
+
+    def test_numeric_ui_observations_require_complete_lines_and_both_fields(self):
+        first = b'RECOVERY:INPUT:%020d\n' % 0
+        ready = b'RECOVERY:DISPLAY_READY:%020d\n' % 1
+        self.assertIsNone(runner.recovery_ui(first))
+        self.assertIsNone(runner.recovery_ui(first + ready[:-1]))
+        self.assertEqual(runner.recovery_ui(first + ready), (0, 1))
+        self.assertEqual(runner.recovery_ui(first + ready + b'RECOVERY:INPUT:%020d\n' % 3), (3, 1))
+        with self.assertRaises(ValueError):
+            runner.recovery_ui(first + ready + b'RECOVERY:INPUT:18446744073709551616\n')
 
 
 if __name__ == "__main__":

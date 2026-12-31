@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "4193918935bd2d6bff2d3fcf81fbb4fd46a32b1f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-road",
+  "task": "Keep the selected explanation visible on short desktop screens",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Offline migration checks at two desktop widths and one mobile width. No live deployment or native acceptance."
+}

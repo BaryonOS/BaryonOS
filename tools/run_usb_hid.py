@@ -18,7 +18,7 @@ from run_graphics import QmpPipe
 
 FEATURE = "native-xhci-probe"
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS")
-START = ("XHCI:BEGIN", "USB:PAGES:0000000000000025", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS",
+START = ("XHCI:BEGIN", "XHCI:REGISTERS:REFUSED", "USB:PAGES:0000000000000025", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS",
          "XHCI:BUS_MASTER:CONTAINED")
 END = ("USB:OFF", "XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED", "XHCI:PASS")
 MAX_OUTPUT = 4 * 1024 * 1024
@@ -84,6 +84,7 @@ REFUSED = ((None, None, (READY, NO_INPUT)), button(True), button(False),
 CASES = {
     "reports": ((KEYBOARD, MOUSE), REPORTS),
     "amd-reports": ((KEYBOARD, MOUSE), REPORTS),
+    "amd-port-reports": ((KEYBOARD, MOUSE), REPORTS),
     "fast-keyboard": ((FAST_KEYBOARD, MOUSE), REPORTS),
     "replug": ((KEYBOARD, MOUSE), REPLUG),
     "hub": ((HUB, FAR_KEYBOARD, MOUSE), (
@@ -96,10 +97,12 @@ CASES = {
     "refuse-storage": ((STORAGE, MOUSE), REFUSED),
 }
 
+CASES["amd-neighbour"] = CASES["neighbour"]
+
 
 def start_of(case: str) -> tuple[str, ...]:
     # First without translation: there the write of the other device arrives.
-    return (START[0], "XHCI:NEIGHBOUR:WRITES", *START[1:]) if case == "neighbour" else START
+    return (START[0], "XHCI:NEIGHBOUR:WRITES", *START[1:]) if case.endswith("neighbour") else START
 
 
 def lines_of(case: str) -> tuple[str, ...]:
@@ -226,6 +229,8 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
         raise ValueError("Wrong case, duplicate, unknown or reordered USB evidence")
     if case.startswith("amd-") != ("ACPI:UNAVAILABLE:NO_DMAR" in lines):
         raise ValueError("The case ran with the table of the other IOMMU")
+    if lines.count("IOMMU:INTERRUPTS:CLOSED") != (not case.startswith("amd-")):
+        raise ValueError("The Intel IOMMU does not refuse interrupts")
     return {"markers": list(expected)}
 
 

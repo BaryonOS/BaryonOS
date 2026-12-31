@@ -25,28 +25,47 @@ fn notice_texts_fit_their_line_in_every_language() {
     let mut seen = 0;
     for tag in languages() {
         set_language(Some(tag));
-        assert_eq!(UI.language_tag, tag);
+        assert_eq!(UI.language_tag(), tag);
         seen += 1;
         for text in [
-            UI.sign_in_paused,
-            UI.sign_in_ready,
-            UI.sign_in_failed,
-            UI.sign_in_no_chip,
-            UI.sign_in_chip_removed,
-            UI.password_length,
-            UI.storage_unconfirmed,
-            UI.recovery_making,
-            UI.recovery_no_u,
-            UI.accounts_unread,
-            &format!("{}8{}", UI.recovery_wrong_prefix, UI.recovery_wrong_suffix),
+            UI.sign_in_paused(),
+            UI.sign_in_ready(),
+            UI.sign_in_failed(),
+            UI.sign_in_no_chip(),
+            UI.sign_in_chip_removed(),
+            UI.sign_in_chip_locked(),
+            UI.sign_in_start_changed(),
+            UI.sign_in_damaged(),
+            UI.sign_in_newer(),
+            UI.drive_silent(),
+            UI.no_random(),
+            UI.setup_after_restart(),
+            UI.password_length(),
+            UI.storage_unconfirmed(),
+            UI.recovery_making(),
+            UI.recovery_no_u(),
+            UI.accounts_unread(),
+            &format!(
+                "{}8{}",
+                UI.recovery_wrong_prefix(),
+                UI.recovery_wrong_suffix()
+            ),
         ] {
             let width = small.measure(text);
             assert!(text.len() <= NOTICE && width <= 544 - 56, "{tag}");
         }
+        // The desktop to try: the bar at double text size, where the network state starts at
+        // 254, and the line below the sign-in page.
+        let bar = Font::new(Size::Body, Weight::Semibold, true);
+        assert!(
+            bar.measure(UI.try_nothing_kept_short()) <= 254 - 24 - 6,
+            "{tag}"
+        );
+        assert!(small.measure(UI.try_nothing_kept()) <= 348, "{tag}");
         for text in [
-            UI.recovery_key_why,
-            UI.recovery_key_once,
-            UI.recovery_copy_why,
+            UI.recovery_key_why(),
+            UI.recovery_key_once(),
+            UI.recovery_copy_why(),
         ] {
             assert!(body.measure(text) <= 568 - 56, "{tag}");
         }

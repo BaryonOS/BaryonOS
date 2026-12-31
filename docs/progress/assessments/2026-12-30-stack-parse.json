@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8cb056a8c2aedaedd70a07fdb61e4df37205fbff",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-stack-parse-30",
+  "task": "Reduce the CPU cost of stack analysis across native window profiles.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Literal checks avoid irrelevant pattern searches in disassembly. All ELFs and instructions still pass through the same stack analysis, including unknown stack writes. No change to product capabilities or acceptance."
+}

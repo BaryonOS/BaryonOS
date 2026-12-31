@@ -49,8 +49,8 @@ fn a_stored_zone_moves_the_clock_and_the_date() {
     let mut shell = desktop(plain);
     assert_eq!((shell.clock(), shell.date()), ("23:30", "2026-06-30"));
     shell.open(Page::Settings);
-    click(&mut shell, UI.time_language);
-    click(&mut shell, UI.zone_utc);
+    click(&mut shell, UI.time_language());
+    click(&mut shell, UI.zone_utc());
     // Nothing moves before the choice is stored.
     assert_eq!(answer(&mut shell, FAILED, Some(plain)).zone(), Zone::Azores);
     answer(&mut shell, COMMITTED, Some(plain));
@@ -58,10 +58,10 @@ fn a_stored_zone_moves_the_clock_and_the_date() {
 
     let mut wanted = plain;
     for (label, clock, date) in [
-        (UI.zone_utc, "23:30", "2026-06-30"),
-        (UI.zone_azores, "00:30", "2026-07-01"),
-        (UI.zone_western, "01:30", "2026-07-01"),
-        (UI.zone_central, "02:30", "2026-07-01"),
+        (UI.zone_utc(), "23:30", "2026-06-30"),
+        (UI.zone_azores(), "00:30", "2026-07-01"),
+        (UI.zone_western(), "01:30", "2026-07-01"),
+        (UI.zone_central(), "02:30", "2026-07-01"),
     ] {
         click(&mut shell, label);
         wanted = answer(&mut shell, COMMITTED, None);
@@ -74,7 +74,7 @@ fn a_stored_zone_moves_the_clock_and_the_date() {
     assert_eq!(wanted, plain.with_zone(Zone::Eastern));
     shell.set_clock(Some(WINTER));
     assert_eq!((shell.clock(), shell.date()), ("01:30", "2027-01-01"));
-    click(&mut shell, UI.zone_eastern);
+    click(&mut shell, UI.zone_eastern());
     assert_eq!(answer(&mut shell, COMMITTED, None).zone(), Zone::Utc);
     assert_eq!((shell.clock(), shell.date()), ("23:30", "2026-12-31"));
 }
@@ -86,8 +86,8 @@ fn a_reset_and_the_ends_of_the_calendar_keep_a_true_clock() {
         .with_zone(Zone::Azores);
     let mut shell = desktop(stored);
     shell.open(Page::Settings);
-    click(&mut shell, UI.accessibility);
-    click(&mut shell, UI.reset_settings);
+    click(&mut shell, UI.accessibility());
+    click(&mut shell, UI.reset_settings());
     let reset = answer(&mut shell, COMMITTED, None);
     assert_eq!(reset, proto::defaults().with_zone(Zone::Azores));
     // An hour before the first or after the last day there is no time to show.

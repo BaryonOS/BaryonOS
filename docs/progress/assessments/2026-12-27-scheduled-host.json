@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "8534907358a7807827d4e3fb9e151b0a54992d54",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-cap-host",
+  "task": "Run host oracles in scheduled CI with an isolated event fixture and a bounded digest of the installed QEMU executable.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Test infrastructure fixes and the capability benchmark do not establish product acceptance."
+}

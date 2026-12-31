@@ -35,7 +35,7 @@ fn every_language_of_the_file_can_be_chosen_and_a_damaged_one_falls_back() {
         file[at] ^= 1;
     }
 
-    let own = UI.language_tag;
+    let own = UI.language_tag();
     let font = Font::new(Size::Body, Weight::Regular, false);
     assert!(!set_language(Some("el")));
     assert!(open_languages(file[1..].to_vec().leak()).is_err());
@@ -44,19 +44,23 @@ fn every_language_of_the_file_can_be_chosen_and_a_damaged_one_falls_back() {
     let all: Vec<_> = languages().collect();
     assert_eq!((all.len(), &all[..2]), (24, &["en", "nl"][..]));
 
-    // Twice, because the second time the words come from memory.
+    // Twice, because the second time the language is already checked.
     for tag in all.iter().chain(&all) {
         set_language(Some(tag));
         if ["da", "bg"].contains(tag) {
-            assert_eq!(UI.language_tag, own, "{tag}");
+            assert_eq!(UI.language_tag(), own, "{tag}");
         } else {
-            assert_eq!(UI.language_tag, *tag);
-            assert_eq!(UI.editor_save == ENGLISH.editor_save, *tag == "en", "{tag}");
+            assert_eq!(UI.language_tag(), *tag);
+            assert_eq!(
+                UI.editor_save() == ENGLISH.editor_save(),
+                *tag == "en",
+                "{tag}"
+            );
         }
         // Letters without an omega draw the sign for an unknown character.
         let unknown = font.measure("Ω") == font.measure("\u{e000}");
         assert_eq!(unknown, *tag != "el", "{tag}");
-        assert!(!set_language(Some(UI.language_tag)), "nothing changes");
+        assert!(!set_language(Some(UI.language_tag())), "nothing changes");
     }
     set_language(Some("en"));
     assert_eq!(next_language(), "nl");
@@ -68,5 +72,5 @@ fn every_language_of_the_file_can_be_chosen_and_a_damaged_one_falls_back() {
     set_language(all.last().copied());
     assert_eq!(next_language(), "en");
     set_language(None);
-    assert_eq!(UI.language_tag, own);
+    assert_eq!(UI.language_tag(), own);
 }

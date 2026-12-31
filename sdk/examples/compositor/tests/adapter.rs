@@ -45,7 +45,7 @@ impl Ipc for Port {
                 e.handle().raw(),
                 &Message::decode(m.as_bytes()).unwrap(),
             )
-            .map_err(|e| Error::Kernel(e.code()))
+            .map_err(|e| Error::Kernel(e.code() as i16))
     }
     fn receive(&mut self, e: ReceiveEndpoint) -> Result<Received, Error> {
         self.reads += 1;
@@ -53,7 +53,7 @@ impl Ipc for Port {
             .engine
             .borrow_mut()
             .receive(self.pid, e.handle().raw())
-            .map_err(|e| Error::Kernel(e.code()))?;
+            .map_err(|e| Error::Kernel(e.code() as i16))?;
         Received::from_bytes(m.encode(), u64::from(m.len))
     }
     fn close(&mut self, h: Handle) -> Result<(), Error> {
@@ -61,7 +61,7 @@ impl Ipc for Port {
         self.engine
             .borrow_mut()
             .close(self.pid, h.raw())
-            .map_err(|e| Error::Kernel(e.code()))
+            .map_err(|e| Error::Kernel(e.code() as i16))
     }
 }
 struct Model {

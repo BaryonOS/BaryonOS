@@ -123,19 +123,34 @@ impl Metrics {
 
 // Only the pure decoder/evaluator above is included in the host test harness.
 // The native adapter is compiled against the real m3 State and copy boundary.
+
+/// The permission state, to read. A wait never changes it: everything below gets only this
+/// shared reference, so the compiler refuses a change. `tests/test_wait_reads_authority.py`
+/// keeps this the one place of this file with a way to the state itself.
+#[cfg(not(test))]
+fn authority() -> &'static Engine {
+    super::m4::engine()
+}
+
 #[cfg(not(test))]
 pub(super) fn syscall(state: &mut super::State, slot: usize, args: [u64; 6]) -> (i64, u64) {
+    // The gate of this request still compares the complete state, for every result.
+    #[cfg(feature = "native-ipc-wait")]
     let before = super::m4::observe_authority();
     state.wait_metrics.calls = state.wait_metrics.calls.saturating_add(1);
-    let result = register(state, slot, args);
-    let unchanged = before.matches_current();
-    // All results, including a successful/pending wait, preserve authority.
-    // Erase and release before the scheduler can park or resume this process.
-    drop(before);
-    assert!(
-        unchanged,
-        "IPC wait registration changed authority/queue state"
-    );
+    let result = register(state, slot, args, authority());
+    #[cfg(feature = "test-ipc-wait-authority-change")]
+    super::m4::plant_authority_change();
+    #[cfg(feature = "native-ipc-wait")]
+    {
+        let unchanged = before.matches_current();
+        // Erase and release before the scheduler can park or resume this process.
+        drop(before);
+        assert!(
+            unchanged,
+            "IPC wait registration changed authority/queue state"
+        );
+    }
     match result {
         Ok(Some(mask)) => {
             if mask == 0 {
@@ -158,7 +173,12 @@ pub(super) fn syscall(state: &mut super::State, slot: usize, args: [u64; 6]) -> 
 }
 
 #[cfg(not(test))]
-fn register(state: &mut super::State, slot: usize, args: [u64; 6]) -> Result<Option<u64>, Error> {
+fn register(
+    state: &mut super::State,
+    slot: usize,
+    args: [u64; 6],
+    engine: &Engine,
+) -> Result<Option<u64>, Error> {
     assert!(state.processes[slot].wait.is_none());
     let count = validate_arguments(args, state.ticks)?;
     let mut wire = [0; WIRE_BYTES];
@@ -174,7 +194,7 @@ fn register(state: &mut super::State, slot: usize, args: [u64; 6]) -> Result<Opt
     }
     let pid = state.processes[slot].pid;
     let waiting = WaitSet::decode(pid, state.ticks, args[2], count, &wire)?;
-    let result = waiting.evaluate(super::m4::engine(), pid, state.ticks)?;
+    let result = waiting.evaluate(engine, pid, state.ticks)?;
     if result.is_none() {
         state.processes[slot].wait = Some(waiting);
     }
@@ -183,6 +203,7 @@ fn register(state: &mut super::State, slot: usize, args: [u64; 6]) -> Result<Opt
 
 #[cfg(not(test))]
 pub(super) fn refresh(state: &mut super::State) {
+    let engine = authority();
     for slot in 0..state.amount {
         if state.processes[slot].status != super::Status::Waiting
             || state.processes[slot].wait.is_none()
@@ -193,7 +214,7 @@ pub(super) fn refresh(state: &mut super::State) {
             .wait
             .expect("Waiting owns scalar conditions");
         let pid = state.processes[slot].pid;
-        let result = waiting.evaluate(super::m4::engine(), pid, state.ticks);
+        let result = waiting.evaluate(engine, pid, state.ticks);
         let (primary, secondary) = match result {
             Ok(None) => continue,
             Ok(Some(mask)) => {

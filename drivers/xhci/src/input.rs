@@ -19,6 +19,12 @@ pub struct Queue {
     first: usize,
     count: usize,
     lost: bool,
+    // At most 16 devices with two boot interfaces each. A session supplies
+    // transitions exactly once, including its final releases on detach.
+    keys: [u8; 256],
+    // Input maps both usages to Backslash. Keep the first usage through the last release.
+    backslash: u8,
+    buttons: [u8; 8],
 }
 impl Queue {
     /// An empty queue.
@@ -27,9 +33,13 @@ impl Queue {
         first: 0,
         count: 0,
         lost: false,
+        keys: [0; 256],
+        backslash: 0,
+        buttons: [0; 8],
     };
     /// Drops what waits: input was lost, stopped, or was meant for another reader.
     pub fn lose(&mut self) {
+        // Keep physical counts. A second device must not revive an old hold.
         self.count = 0;
         self.lost = true;
     }
@@ -53,34 +63,80 @@ impl Queue {
         self.count -= 1;
         Some(record)
     }
-    fn bits(&mut self, kind: u8, first: u8, bits: u8, down: bool) {
-        for bit in (0..8).filter(|bit| bits >> bit & 1 != 0) {
-            self.push([kind, first + bit, down.into(), 0]);
-        }
-    }
-    /// Adds what a device reported.
+    /// Deliver only the first press and last release across USB interfaces.
+    /// Relative movement always passes through.
     pub fn change(&mut self, changes: Changes) {
+        // At most six old and six new usages, plus two eight-bit modifier masks.
+        let mut batch = [[0; 4]; 6 + 6 + 8 + 8];
+        let mut count = 0;
+        let mut emit = |mut record: Record| {
+            let [kind, code, value, _] = record;
+            let changed = match kind {
+                KEY if matches!(code, 0x31 | 0x32) => {
+                    // Up to two usages per interface. Keep their combined count across loss.
+                    let held = &mut self.keys[0x31];
+                    if *held == 0 && value != 0 {
+                        self.backslash = code;
+                    }
+                    record[1] = self.backslash;
+                    transition(held, value != 0)
+                }
+                KEY => transition(&mut self.keys[code as usize], value != 0),
+                BUTTON => transition(&mut self.buttons[code as usize], value != 0),
+                _ => true,
+            };
+            if changed {
+                batch[count] = record;
+                count += 1;
+            }
+        };
         match changes {
             Changes::Keyboard(keys) => {
-                for key in keys.released() {
-                    self.push([KEY, *key, 0, 0]);
+                // An alias swap in one report has no intervening key-up state.
+                let swap = keys.released().contains(&0x31) && keys.pressed().contains(&0x32)
+                    || keys.released().contains(&0x32) && keys.pressed().contains(&0x31);
+                let changed = |key: &&u8| !swap || !matches!(**key, 0x31 | 0x32);
+                for &key in keys.released().iter().filter(changed) {
+                    emit([KEY, key, 0, 0]);
                 }
-                // Modifier keys are the usages 0xe0 to 0xe7.
-                self.bits(KEY, 0xe0, keys.modifiers_released, false);
-                self.bits(KEY, 0xe0, keys.modifiers_pressed, true);
-                for key in keys.pressed() {
-                    self.push([KEY, *key, 1, 0]);
+                bits(KEY, 0xe0, keys.modifiers_released, false, &mut emit);
+                bits(KEY, 0xe0, keys.modifiers_pressed, true, &mut emit);
+                for &key in keys.pressed().iter().filter(changed) {
+                    emit([KEY, key, 1, 0]);
                 }
             }
             Changes::Mouse(mouse) => {
                 if (mouse.dx, mouse.dy) != (0, 0) {
-                    self.push([MOVE, mouse.dx as u8, mouse.dy as u8, 0]);
+                    emit([MOVE, mouse.dx as u8, mouse.dy as u8, 0]);
                 }
-                self.bits(BUTTON, 0, mouse.buttons_released, false);
-                self.bits(BUTTON, 0, mouse.buttons_pressed, true);
+                bits(BUTTON, 0, mouse.buttons_released, false, &mut emit);
+                bits(BUTTON, 0, mouse.buttons_pressed, true, &mut emit);
             }
         }
+        // Never split a chord or a movement and click across a queue reset.
+        if count > self.records.len() - self.count {
+            self.lose();
+        }
+        for &record in &batch[..count] {
+            self.push(record);
+        }
     }
+}
+
+fn bits(kind: u8, first: u8, bits: u8, down: bool, emit: &mut impl FnMut(Record)) {
+    for bit in (0..8).filter(|bit| bits >> bit & 1 != 0) {
+        emit([kind, first + bit, down.into(), 0]);
+    }
+}
+
+fn transition(held: &mut u8, down: bool) -> bool {
+    let was_down = *held != 0;
+    *held = if down {
+        held.saturating_add(1)
+    } else {
+        held.saturating_sub(1)
+    };
+    was_down != (*held != 0)
 }
 
 #[cfg(test)]
@@ -119,6 +175,34 @@ mod tests {
             all(&mut queue),
             [[MOVE, 0x81, 1, 0], [BUTTON, 2, 1, 0], [BUTTON, 2, 0, 0]]
         );
+    }
+
+    #[test]
+    fn overflow_never_splits_a_keyboard_or_mouse_report() {
+        let mut keys = KeyboardState::new();
+        let chord = Changes::Keyboard(keys.update(&[2, 0, 4, 0, 0, 0, 0, 0]).unwrap());
+        let click = Changes::Mouse(MouseState::new().update(&[1, 3, 0]).unwrap());
+        for (report, first, last) in [
+            (chord, [KEY, 0xe1, 1, 0], [KEY, 4, 1, 0]),
+            (click, [MOVE, 3, 0, 0], [BUTTON, 0, 1, 0]),
+        ] {
+            for free in 0..=2 {
+                let mut queue = Queue::NEW;
+                let old = [MOVE, 1, 0, 0];
+                for _ in free..queue.records.len() {
+                    queue.push(old);
+                }
+                queue.change(report);
+                if free == 2 {
+                    for _ in free..queue.records.len() {
+                        assert_eq!(queue.pop(), Some(old));
+                    }
+                } else {
+                    assert_eq!(queue.pop(), Some(RELEASE_ALL));
+                }
+                assert_eq!(all(&mut queue), [first, last]);
+            }
+        }
     }
 
     #[test]

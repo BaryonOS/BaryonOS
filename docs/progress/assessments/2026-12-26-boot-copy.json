@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "bcb097f36a1d2110b188994c0d3d876ab02fe3f0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/boot-copy-1755",
+  "task": "Stop on a copied boot disk or an unreadable identity on another disk of the same size (issue 1755)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The loader explains ambiguous disk identity before starting the system. The installation and volume checks on NVMe remain separate."
+}

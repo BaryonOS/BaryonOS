@@ -1,18 +1,21 @@
 //! Bounded Orbital v2 calculator surface. The immutable proportional UI atlas is
 //! shared with the compositor; no parser, device, allocator or model mutation.
 use crate::model::{Model, Notice, HISTORY_BUTTON, LABELS, MEMORY_BUTTON};
+use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::{
     component::{button, field, horizon_calculator as calculator, row},
     dark, light,
 };
-use nieuw_os_graphics::{blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Size, Weight};
+use nieuw_os_graphics::{
+    blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Scale, Size, Weight,
+};
 
-// Field first, then the Horizon grid. Index by stable focus ID so pointer,
+// Field, Horizon grid, then History and Memory. Index by stable focus ID so pointer,
 // damage and keyboard traversal all use the same positions.
-pub(crate) const TAB_POSITION: [usize; 21] = [
-    0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3,
+pub(crate) const TAB_POSITION: [usize; MEMORY_BUTTON + 2] = [
+    0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3, 21, 22,
 ];
 
 fn mask(color: u32) -> u32 {
@@ -49,7 +52,7 @@ impl Rect {
 pub struct Viewport {
     width: u32,
     height: u32,
-    scale: u32,
+    scale: Scale,
 }
 impl Viewport {
     pub const fn width(self) -> u32 {
@@ -58,30 +61,45 @@ impl Viewport {
     pub const fn height(self) -> u32 {
         self.height
     }
+    /// Display multiplier, independent of the chosen text size.
     pub const fn scale(self) -> u32 {
+        self.scale.display()
+    }
+    pub const fn text_scale(self) -> Scale {
         self.scale
     }
-    pub fn new(width: u32, height: u32, scale: u32) -> Option<Self> {
-        if !matches!(scale, 1 | 2)
-            || width > 1920
-            || height > 1080
-            || width / scale < 320
-            || height / scale < 240
-        {
-            None
-        } else {
-            Some(Self {
-                width,
-                height,
-                scale,
-            })
-        }
+    pub fn new(width: u32, height: u32, display: u32) -> Option<Self> {
+        Self::with_text(width, height, display, 100)
+    }
+    /// With letters of `percent`, or the largest step below it that this size holds.
+    pub fn with_text(width: u32, height: u32, display: u32, percent: u16) -> Option<Self> {
+        let scale = Scale::fitting(display, percent, (width, height), (320, LOW))?;
+        (width <= 1920 && height <= 1080).then_some(Self {
+            width,
+            height,
+            scale,
+        })
     }
 }
+/// The least height: what a screen of 800x500 has free for letters of 200 percent.
+const LOW: u32 = 183;
+const BAR_HEIGHT: u32 = 24;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub expression: Rect,
+    /// Hit and repaint area for both history and memory, stacked left of the keys in a low window.
     pub history: Rect,
+    /// Action row of the overlay, or of the aside in a split layout.
+    panel: Rect,
+    side: Option<Rect>,
+    scale: Scale,
+    /// Where the keys start, and how wide they are together.
+    keys: (u32, u32),
+    /// The height that the rows of the history and the memory share.
+    rows: u32,
+    /// Below 240 the keys stand beside the message and the two bars.
+    low: bool,
     pub title_y: u32,
     pub result_y: u32,
     pub status_y: u32,
@@ -99,17 +117,41 @@ impl Layout {
         let compact = h < 360;
         let pad = if compact { 16 } else { 24 };
         let width = (w - 2 * pad).min(calculator::WIDTH);
-        let x = (w - width) / 2;
+        // Horizon switches above 50 rem, with a 22 px gutter and a 17–21 rem aside.
+        let side_width = if w > 800 {
+            (w - 2 * pad - width - 22).min(336)
+        } else {
+            0
+        };
+        let x = (w - width - if side_width > 0 { side_width + 22 } else { 0 }) / 2;
         // The narrow app stacks History below the grid. Even 320x240 keeps
         // five 24px keys, a selectable result and a separate notice line.
-        let history = Rect {
+        let low = h < 240;
+        let panel = Rect {
             x,
-            y: h - 24,
+            y: if low { 0 } else { h - BAR_HEIGHT },
             width,
-            height: 24,
+            height: if low { 22 } else { BAR_HEIGHT },
+        };
+        let keys = if low {
+            (x + width - width * 9 / 20, width * 9 / 20)
+        } else {
+            (x, width)
+        };
+        let history = if low {
+            let height = 2 * BAR_HEIGHT + 1;
+            Rect {
+                y: h - height - 4,
+                width: width - width * 9 / 20 - 8,
+                height,
+                ..panel
+            }
+        } else {
+            panel
         };
         let (y, field_height, grid_y, gap) = match h {
-            ..268 => (6, 26, 88, 2),
+            ..240 => (1, 26, 59, 1),
+            240..268 => (6, 26, 88, 2),
             268..360 => (8, field::HEIGHT, 108, 4),
             _ => (12, calculator::FIELD_HEIGHT, 158, calculator::GAP),
         };
@@ -120,17 +162,37 @@ impl Layout {
             height: field_height,
         };
         let result_y = expression.y + field_height + if compact { 4 } else { 22 };
-        let status_y = result_y + 34;
-        let button_height = ((history.y - grid_y - 4 * gap) / 5).min(calculator::KEY_HEIGHT);
+        let status_y = if low {
+            grid_y
+        } else {
+            (result_y + 34).min(
+                grid_y
+                    - view
+                        .scale
+                        .cover(view.scale.font(Size::Small, Weight::Regular).height()),
+            )
+        };
+        let end = if low { h } else { history.y };
+        let button_height = ((end - grid_y - 4 * gap) / 5).min(calculator::KEY_HEIGHT);
         Self {
             expression,
             history,
+            panel,
+            side: (side_width != 0).then_some(Rect {
+                x: x + width + 22,
+                width: side_width,
+                ..panel
+            }),
+            scale: view.scale,
+            keys,
+            rows: h - if low { panel.height } else { 2 * panel.height },
+            low,
             title_y: pad,
             result_y,
             status_y,
             grid_y,
             gap,
-            button_width: (width - 3 * gap) / 4,
+            button_width: (keys.1 - 3 * gap) / 4,
             button_height,
             x,
             width,
@@ -144,7 +206,7 @@ impl Layout {
         let slot = (TAB_POSITION[index + 1] - 1) as u32;
         let column = slot % 4;
         // Round column boundaries, keeping the final edge flush with the field.
-        let edge = |i| self.x + i * (self.width + self.gap) / 4;
+        let edge = |i| self.keys.0 + i * (self.keys.1 + self.gap) / 4;
         Rect {
             x: edge(column),
             y: self.grid_y + (slot / 4) * (self.button_height + self.gap),
@@ -155,14 +217,27 @@ impl Layout {
     pub fn hit(self, x: u32, y: u32) -> Option<usize> {
         (0..LABELS.len()).find(|i| self.button(*i).contains(x, y))
     }
-    /// The bar below the keys: the last result, and beside it the memory.
+    /// The last result, beside or below the memory button.
     pub fn history_button(self) -> Rect {
+        if self.low {
+            return Rect {
+                y: self.history.y + self.history.height - BAR_HEIGHT,
+                height: BAR_HEIGHT,
+                ..self.history
+            };
+        }
         Rect {
             width: self.width - 80,
             ..self.history
         }
     }
     pub fn memory_button(self) -> Rect {
+        if self.low {
+            return Rect {
+                height: BAR_HEIGHT,
+                ..self.history
+            };
+        }
         Rect {
             x: self.x + self.width - 76,
             width: 76,
@@ -177,9 +252,17 @@ impl Layout {
         .into_iter()
         .find_map(|(button, rect)| rect.contains(x, y).then_some(button))
     }
+    /// The room for the buttons of the panel; in a low window Close stands beside them.
+    fn actions(self) -> Rect {
+        Rect {
+            width: self.width - if self.low { 84 } else { 0 },
+            ..self.panel
+        }
+    }
     /// Store has a word and gets two of the five parts; M+, M- and MC get one each.
     fn memory_action(self, button: usize) -> Rect {
-        let edge = |part: usize| self.x + part as u32 * (self.width + 4) / 5;
+        let row = self.actions();
+        let edge = |part: usize| row.x + part as u32 * (row.width + 4) / 5;
         let (from, to) = if button == 0 {
             (0, 2)
         } else {
@@ -188,34 +271,89 @@ impl Layout {
         Rect {
             x: edge(from),
             width: edge(to) - edge(from) - 4,
-            ..self.history
+            ..row
         }
     }
+    /// Share the warning's line breaks between painting, hit testing and damage.
+    fn warning(self, text: &str, mut draw: impl FnMut(u32, &str)) -> Rect {
+        let font = self.scale.font(Size::Small, Weight::Regular);
+        let mut y = 44;
+        wrap(text, font, (self.width - 16) * self.scale, |line| {
+            draw(y, line);
+            y += 18;
+        });
+        // Stay clear of both the warning and a second click on the original button.
+        Rect {
+            y: 112.max(y + 4),
+            ..self.panel
+        }
+    }
+    pub(crate) fn split(self, model: &Model) -> bool {
+        self.side.is_some() && !model.clearing_history()
+    }
+
+    fn panel_layout(self, model: &Model) -> Self {
+        let Some(side) = self.side else { return self };
+        let panel = if model.clearing_history() {
+            Rect {
+                x: self.x + (side.width + 22) / 2,
+                ..self.panel
+            }
+        } else {
+            side
+        };
+        Self {
+            x: panel.x,
+            width: panel.width,
+            panel,
+            side: None,
+            ..self
+        }
+    }
+
+    /// Margins and the gutter belong to neither column.
+    pub(crate) fn panel_column(self, x: u32) -> Option<bool> {
+        let side = self.side?;
+        if (self.x..self.x + self.width).contains(&x) {
+            Some(false)
+        } else {
+            (side.x..side.x + side.width).contains(&x).then_some(true)
+        }
+    }
+
     pub fn history_action(self, model: &Model, index: usize) -> Rect {
+        self.panel_layout(model).panel_action(model, index)
+    }
+
+    fn panel_action(self, model: &Model, index: usize) -> Rect {
         let count = model.panel_rows();
         if index >= model.history_actions() {
             Rect::default()
-        } else if index < count {
-            let height = ((self.history.y - self.history.height) / count as u32).min(70);
+        } else if model.clearing_history() && index == 0 {
+            self.warning(UI.sheets_no_undo(), |_, _| {})
+        } else if !model.clearing_history() && index < count {
+            let height = (self.rows / count as u32).min(70);
             Rect {
-                y: self.history.height + index as u32 * height,
+                y: self.panel.height + index as u32 * height,
                 height,
-                ..self.history
+                ..self.panel
             }
         } else if model.memory_open() && index + 1 < model.history_actions() {
             self.memory_action(index - count)
-        } else if index == count && count != 0 && !model.memory_open() {
-            self.history
+        } else if index == count && count != 0 && !model.memory_open() && !model.clearing_history()
+        {
+            self.actions()
         } else {
             Rect {
                 x: self.x + self.width - 80,
                 y: 0,
                 width: 80,
-                height: self.history.height,
+                height: self.panel.height,
             }
         }
     }
-    pub fn result_bounds(self, scale: u32) -> Rect {
+    pub fn result_bounds(self, scale: impl Into<Scale>) -> Rect {
+        let scale = scale.into();
         Rect {
             x: self.x,
             y: self
@@ -223,38 +361,48 @@ impl Layout {
                 .saturating_sub(18)
                 .max(self.expression.y + self.expression.height),
             width: self.width,
-            height: Font::new(Size::Title, Weight::Semibold, scale == 2)
-                .height()
-                .div_ceil(scale.max(1))
+            height: scale.cover(scale.font(Size::Title, Weight::Semibold).height())
                 + if self.compact { 4 } else { 18 },
         }
     }
-    pub fn status_bounds(self, scale: u32) -> Rect {
+    pub fn status_bounds(self, scale: impl Into<Scale>) -> Rect {
+        let scale = scale.into();
+        if self.low {
+            return Rect {
+                y: self.status_y,
+                height: self.memory_button().y - self.status_y,
+                ..self.history
+            };
+        }
         Rect {
             x: self.x,
             y: self.status_y,
             // Long words go on to the edge of the window.
-            width: self.width + self.x - 4,
-            height: Font::new(Size::Small, Weight::Regular, scale == 2)
-                .height()
-                .div_ceil(scale.max(1)),
+            width: if self.side.is_some() {
+                self.width
+            } else {
+                self.width + self.x - 4
+            },
+            height: scale.cover(scale.font(Size::Small, Weight::Regular).height()),
         }
     }
 }
 /// Compatibility metric for legacy callers; editable formula hit testing must
 /// use expression_caret_at, whose positions follow the actual glyph advances.
-pub fn character_width(scale: u32) -> u32 {
-    formula_font(scale).measure("0").div_ceil(scale.max(1))
+pub fn character_width(scale: impl Into<Scale>) -> u32 {
+    let scale = scale.into();
+    scale.cover(formula_font(scale).measure("0"))
 }
-fn formula_font(scale: u32) -> Font {
-    Font::new(Size::Body, Weight::Regular, scale == 2)
+fn formula_font(scale: Scale) -> Font {
+    scale.font(Size::Body, Weight::Regular)
 }
-fn available_formula_width(layout: Layout, scale: u32) -> u64 {
+fn available_formula_width(layout: Layout, scale: Scale) -> u64 {
     u64::from(layout.expression.width.saturating_sub(2 * field::INSET + 1) * scale)
 }
 /// The expression is bounded ASCII. Keep the caret inside the same viewport
 /// used for rendering, selection and pointer hit testing, without mono cells.
-pub fn expression_start(model: &Model, layout: Layout, scale: u32) -> usize {
+pub fn expression_start(model: &Model, layout: Layout, scale: impl Into<Scale>) -> usize {
+    let scale = scale.into();
     let font = formula_font(scale);
     let bytes = model.expression().as_bytes();
     let mut start = model.caret();
@@ -271,7 +419,7 @@ pub fn expression_start(model: &Model, layout: Layout, scale: u32) -> usize {
 }
 /// Right-align short expressions. Scrolling keeps the first visible glyph
 /// anchored at the left inset instead of moving the whole viewport per edit.
-fn formula_span(model: &Model, layout: Layout, scale: u32) -> (usize, usize, u32) {
+fn formula_span(model: &Model, layout: Layout, scale: Scale) -> (usize, usize, u32) {
     let start = expression_start(model, layout, scale);
     let font = formula_font(scale);
     let mut advance = 0u64;
@@ -295,9 +443,16 @@ fn formula_span(model: &Model, layout: Layout, scale: u32) -> (usize, usize, u32
 /// `logical_x` is the app-local pointer coordinate after scale conversion.
 /// Choose the nearest insertion boundary using the exact same 26.6 advances
 /// and cropped viewport as the painted formula. No model state is changed.
-pub fn expression_caret_at(model: &Model, layout: Layout, scale: u32, logical_x: u32) -> usize {
+pub fn expression_caret_at(
+    model: &Model,
+    layout: Layout,
+    scale: impl Into<Scale>,
+    logical_x: u32,
+) -> usize {
+    let scale = scale.into();
     let (start, end, origin) = formula_span(model, layout, scale);
-    let pointer = (u64::from(logical_x) * u64::from(scale)).saturating_sub(u64::from(origin));
+    let view_end = layout.expression.x + layout.expression.width;
+    let pointer = (u64::from(logical_x.min(view_end) * scale)).saturating_sub(u64::from(origin));
     let font = formula_font(scale);
     let mut advance = 0u64;
     for index in start..end {
@@ -356,22 +511,24 @@ pub fn render_tile(
         high_contrast: model.high_contrast(),
     };
     let layout = Layout::new(view);
-    if model.history_focus().is_some() {
-        paint.history(model, layout);
-        return Ok(());
+    if model.history_focus().is_some() || (layout.split(model) && model.panel_visible()) {
+        paint.history(model, layout.panel_layout(model));
+        if !layout.split(model) {
+            return Ok(());
+        }
     }
-    if paint
-        .physical(layout.history)
-        .intersects(paint.canvas.bounds())
-    {
-        paint.history_summary(model, layout.history_button());
-        paint.memory_summary(model, layout.memory_button());
+    let (history, memory) = (layout.history_button(), layout.memory_button());
+    if paint.physical(history).intersects(paint.canvas.bounds()) {
+        paint.history_summary(model, history);
+    }
+    if paint.physical(memory).intersects(paint.canvas.bounds()) {
+        paint.memory_summary(model, memory);
     }
     let field = paint.physical(layout.expression);
     if field.intersects(paint.canvas.bounds()) {
         paint.formula(model, layout);
     }
-    let title = Font::new(Size::Title, Weight::Semibold, view.scale == 2);
+    let title = view.scale.font(Size::Title, Weight::Semibold);
     let result_area = paint.physical(layout.result_bounds(view.scale));
     if let Some(answer) = model
         .answer()
@@ -379,17 +536,21 @@ pub fn render_tile(
     {
         let formatted = answer.value.format();
         let result = formatted.as_str();
-        let body = Font::new(Size::Body, Weight::Semibold, view.scale == 2);
-        let small = Font::new(Size::Small, Weight::Regular, view.scale == 2);
+        let body = view.scale.font(Size::Body, Weight::Semibold);
+        let small = view.scale.font(Size::Small, Weight::Regular);
         let room = layout.width * view.scale;
         let fraction = answer.fraction.map(|(n, d)| (n.format(), d.format()));
         // `=` marks the exact value and `~`, as in History, the rounded one.
-        let exact = fraction
+        let parts = fraction
             .as_ref()
-            .map_or([""; 5], |(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+            .map(|(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+        let mut exact = parts.as_ref().map_or(&[][..], |p| p.as_slice());
         let mut exact_width = exact.iter().map(|part| small.measure(part)).sum();
-        if body.measure(result) + exact_width > room {
-            exact_width = 0; // Never cut: without room there is no fraction.
+        // Selection and notices replace the status hint. Keep the rounding
+        // sign beside the value even when the fraction is absent or too wide.
+        if answer.rounded && (exact_width == 0 || body.measure(result) + exact_width > room) {
+            exact = &["~ "];
+            exact_width = small.measure(exact[0]);
         }
         let font = if title.measure(result) + exact_width <= room {
             title
@@ -407,7 +568,7 @@ pub fn render_tile(
             paint.canvas.fill_rect(area, palette.accent_soft);
             paint
                 .canvas
-                .stroke_rounded_rect(area, 0, view.scale, palette.accent);
+                .stroke_rounded_rect(area, 0, 1 * view.scale, palette.accent);
         }
         if exact_width != 0 {
             // An ascent is about one em, so both sizes share a baseline.
@@ -438,7 +599,7 @@ pub fn render_tile(
             paint.text(
                 layout.x,
                 layout.result_y - 18,
-                UI.previous_result,
+                UI.previous_result(),
                 Size::Small,
                 Weight::Regular,
                 palette.muted,
@@ -457,7 +618,7 @@ pub fn render_tile(
     for (index, original_label) in LABELS.iter().enumerate() {
         // The model has no character for the key that deletes one.
         let original_label = &if original_label.is_empty() {
-            UI.delete
+            UI.delete()
         } else {
             original_label
         };
@@ -468,8 +629,8 @@ pub fn render_tile(
         }
         let primary = index == 17;
         let operator = matches!(index, 3 | 8 | 13 | 18);
-        let hover = model.hover() == Some(index);
-        let pressed = model.pressed() == Some(index);
+        let hover = model.history_focus().is_none() && model.hover() == Some(index);
+        let pressed = model.history_focus().is_none() && model.pressed() == Some(index);
         let contrast = model.high_contrast();
         let radius = if contrast {
             0
@@ -487,11 +648,11 @@ pub fn render_tile(
             paint.canvas.fill_rect(physical, background);
             paint
                 .canvas
-                .stroke_rounded_rect(physical, 0, view.scale, palette.border);
+                .stroke_rounded_rect(physical, 0, 1 * view.scale, palette.border);
         } else {
             paint.keycap(physical, radius, primary, hover, pressed);
         }
-        if model.focus() == index + 1 && model.active() {
+        if model.history_focus().is_none() && model.focus() == index + 1 && model.active() {
             let focus = if primary && !contrast {
                 primary_text
             } else {
@@ -519,7 +680,7 @@ pub fn render_tile(
             8 => "×",
             _ => original_label,
         };
-        let font = Font::new(Size::Body, Weight::Semibold, view.scale == 2);
+        let font = view.scale.font(Size::Body, Weight::Semibold);
         let x =
             rect.x * view.scale + (rect.width * view.scale).saturating_sub(font.measure(label)) / 2;
         let y = rect.y * view.scale + (rect.height * view.scale).saturating_sub(font.height()) / 2;
@@ -530,13 +691,38 @@ pub fn render_tile(
         } else {
             palette.text
         };
+        if font.measure(label) + 4 * view.scale > physical.width {
+            // The word that deletes is the only one that can be too long.
+            let size = 20 * view.scale;
+            let x = physical.x + (physical.width.saturating_sub(size) / 2) as i32;
+            let y = physical.y + (physical.height.saturating_sub(size) / 2) as i32;
+            let sign = GraphicRect::new(x, y, size, size);
+            paint.canvas.symbol(sign, Symbol::Back, color);
+            continue;
+        }
         paint.canvas.text(x as i32, y as i32, label, font, color);
     }
     Ok(())
 }
+/// The lines of a text this wide. `false` when one word is wider.
+fn wrap(text: &str, font: Font, width: u32, mut line: impl FnMut(&str)) -> bool {
+    let (mut rest, mut whole) = (text, true);
+    while !rest.is_empty() {
+        let ends = rest.match_indices(' ').map(|(at, _)| at);
+        let end = ends
+            .chain([rest.len()])
+            .take_while(|&end| font.measure(&rest[..end]) <= width)
+            .last();
+        whole &= end.is_some();
+        let end = end.unwrap_or(rest.len());
+        line(&rest[..end]);
+        rest = rest[end..].trim_start();
+    }
+    whole
+}
 struct Paint<'a> {
     canvas: Canvas<'a>,
-    scale: u32,
+    scale: Scale,
     palette: Palette,
     light: bool,
     high_contrast: bool,
@@ -546,8 +732,8 @@ impl Paint<'_> {
         GraphicRect::new(
             (rect.x * self.scale) as i32,
             (rect.y * self.scale) as i32,
-            rect.width * self.scale,
-            rect.height * self.scale,
+            self.scale.span(rect.x, rect.width),
+            self.scale.span(rect.y, rect.height),
         )
     }
     fn keycap(&mut self, r: GraphicRect, radius: u32, primary: bool, hover: bool, pressed: bool) {
@@ -588,7 +774,7 @@ impl Paint<'_> {
                     let distance = 7 * (x - r.x) as u32 + 15 * dy;
                     let alpha = (highlight >> 24) * fade.saturating_sub(distance) / fade;
                     let face = blend(highlight, secondary, alpha as u8);
-                    if dy < self.scale {
+                    if dy < 1 * self.scale {
                         blend(rim, face, (rim >> 24) as u8)
                     } else {
                         face
@@ -604,7 +790,7 @@ impl Paint<'_> {
             (x * self.scale) as i32,
             (y * self.scale) as i32,
             text,
-            Font::new(size, weight, self.scale == 2),
+            self.scale.font(size, weight),
             color,
         );
     }
@@ -616,8 +802,14 @@ impl Paint<'_> {
     }
     fn history_row(&mut self, rect: Rect, model: &Model, id: usize) {
         let r = self.physical(rect);
-        let focus = model.active() && model.history_focus() == Some(id);
-        let hot = model.hover() == Some(id) || model.pressed() == Some(id);
+        let owns_focus = model.history_focus().is_some() == (id < HISTORY_BUTTON);
+        let focus = owns_focus
+            && model.active()
+            && match model.history_focus() {
+                Some(row) => row == id,
+                None => model.focus() == id + 1,
+            };
+        let hot = owns_focus && (model.hover() == Some(id) || model.pressed() == Some(id));
         let radius = if self.high_contrast {
             0
         } else {
@@ -635,7 +827,7 @@ impl Paint<'_> {
         self.canvas.stroke_rounded_rect(
             r,
             radius,
-            if focus { 2 } else { 1 } * self.scale,
+            if focus { 2u32 } else { 1 } * self.scale,
             if focus || hot {
                 self.palette.accent
             } else {
@@ -646,7 +838,7 @@ impl Paint<'_> {
 
     fn history_summary(&mut self, model: &Model, r: Rect) {
         self.history_row(r, model, HISTORY_BUTTON);
-        let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let font = self.scale.font(Size::Small, Weight::Regular);
         let y = r.y + 3;
         let mut x = r.x + 8;
         let right = r.x + r.width - 8;
@@ -654,18 +846,18 @@ impl Paint<'_> {
         let value = answer.map(|a| a.value.format());
         let label = value
             .as_ref()
-            .map_or(UI.calculator_history_empty, |v| v.as_str());
+            .map_or(UI.calculator_history_empty(), |v| v.as_str());
         let prefix = if answer.is_some_and(|a| a.rounded) {
             "~"
         } else {
             ""
         };
-        let left = right.saturating_sub(font.measure(label).div_ceil(self.scale));
-        self.small(x, y, UI.editor_history, self.palette.text);
-        x += font.measure(UI.editor_history).div_ceil(self.scale) + 8;
+        let left = right.saturating_sub(self.scale.cover(font.measure(label)));
+        self.small(x, y, UI.editor_history(), self.palette.text);
+        x += self.scale.cover(font.measure(UI.editor_history())) + 8;
         self.small(x, y, "(H)", self.palette.muted);
-        x += font.measure("(H)").div_ceil(self.scale) + 4;
-        let offset = font.measure(prefix).div_ceil(self.scale);
+        x += self.scale.cover(font.measure("(H)")) + 4;
+        let offset = self.scale.cover(font.measure(prefix));
         if x + offset <= left {
             self.small(left - offset, y, prefix, self.palette.muted);
             self.small(left, y, label, self.palette.muted);
@@ -676,49 +868,66 @@ impl Paint<'_> {
         self.history_row(r, model, MEMORY_BUTTON);
         let newest = model.memory_value(0);
         let color = newest.map_or(self.palette.muted, |_| self.palette.text);
-        self.small(r.x + 8, r.y + 3, "M", color);
+        let font = self.scale.font(Size::Small, Weight::Regular);
+        let scale = self.scale;
+        let width = |text: &str| scale.cover(font.measure(text));
+        let mut room = r.width - 16;
         if let Some(answer) = newest {
-            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
             let value = answer.value.format();
             let prefix = if answer.rounded { "~" } else { "" };
-            let width = |text: &str| font.measure(text).div_ceil(self.scale);
             let (sign, number) = (width(prefix), width(value.as_str()));
+            room = room.saturating_sub(sign + number + 4);
             // A number that does not fit is left out, never cut.
-            if width("M") + sign + number + 20 <= r.width {
+            if width("M") <= room {
                 let x = r.x + r.width - 8 - number;
                 self.small(x - sign, r.y + 3, prefix, self.palette.muted);
                 self.small(x, r.y + 3, value.as_str(), self.palette.muted);
             }
         }
+        let label = if width(UI.calculator_memory()) <= room {
+            UI.calculator_memory()
+        } else {
+            "M"
+        };
+        self.small(r.x + 8, r.y + 3, label, color);
     }
 
     fn history(&mut self, model: &Model, layout: Layout) {
         let count = model.panel_rows();
         let memory = model.memory_open();
         let (title, empty) = if memory {
-            (UI.calculator_memory, UI.calculator_memory_empty)
+            (UI.calculator_memory(), UI.calculator_memory_empty())
         } else {
-            (UI.editor_history, UI.calculator_history_empty)
+            (UI.editor_history(), UI.calculator_history_empty())
         };
         let p = self.palette;
-        self.heading(layout.x, 1, title);
+        // In a low window the buttons need this row, and name what is shown.
+        if !layout.low || model.history_actions() == 1 {
+            self.heading(layout.x, 1, title);
+        }
+        if model.clearing_history() {
+            let clear = layout.warning(UI.sheets_no_undo(), |y, line| {
+                self.small(layout.x + 8, y, line, p.text);
+            });
+            let close = layout.history_action(model, 1);
+            for (id, (r, label)) in [(clear, UI.calculator_history_clear()), (close, UI.close())]
+                .into_iter()
+                .enumerate()
+            {
+                self.history_row(r, model, id);
+                self.small(r.x + 12, r.y + 3, label, p.text);
+            }
+            return;
+        }
         if count == 0 {
             self.heading(layout.x + 8, 44, empty);
             // Longer than one line in some languages.
-            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
-            let (mut rest, mut y) = (UI.calculator_history_session, 70);
-            while !rest.is_empty() {
-                let ends = rest.match_indices(' ').map(|(at, _)| at);
-                let fits =
-                    |end: &usize| font.measure(&rest[..*end]) <= (layout.width - 8) * self.scale;
-                let end = ends
-                    .chain([rest.len()])
-                    .take_while(fits)
-                    .last()
-                    .unwrap_or(rest.len());
-                self.small(layout.x + 8, y, &rest[..end], p.muted);
-                (rest, y) = (rest[end..].trim_start(), y + 18);
-            }
+            let font = self.scale.font(Size::Small, Weight::Regular);
+            let (room, mut y) = ((layout.width - 8) * self.scale, 70);
+            wrap(UI.calculator_history_session(), font, room, |line| {
+                self.small(layout.x + 8, y, line, p.muted);
+                y += 18;
+            });
         }
         for id in 0..model.history_actions() {
             let r = layout.history_action(model, id);
@@ -734,22 +943,26 @@ impl Paint<'_> {
             };
             let Some((formula, answer)) = row else {
                 let label = if memory && id + 1 < model.history_actions() {
-                    [UI.calculator_memory_store, "M+", "M-", "MC"][id - count]
+                    [UI.calculator_memory_store(), "M+", "M-", "MC"][id - count]
                 } else if !memory && count != 0 && id == count {
-                    UI.calculator_history_clear
+                    UI.calculator_history_clear()
                 } else {
-                    UI.close
+                    UI.close()
                 };
                 self.small(x, r.y + 3, label, p.text);
                 continue;
             };
             let value = answer.value.format();
             let stacked = r.height >= 48 && !memory;
-            let y = r.y + (r.height - if stacked { 44 } else { 22 }) / 2;
-            let body = Font::new(Size::Body, Weight::Semibold, self.scale == 2);
+            let y = match r.height {
+                _ if stacked => r.y + r.height / 2 - 22,
+                ..22 => r.y - 2,
+                height => r.y + height / 2 - 11,
+            };
+            let body = self.scale.font(Size::Body, Weight::Semibold);
             let offset = if answer.rounded {
                 self.heading(x, y, "~");
-                body.measure("~").div_ceil(self.scale)
+                self.scale.cover(body.measure("~"))
             } else {
                 0
             };
@@ -757,10 +970,10 @@ impl Paint<'_> {
             let left = if stacked {
                 x
             } else {
-                x + offset + body.measure(value.as_str()).div_ceil(self.scale) + 10
+                x + offset + self.scale.cover(body.measure(value.as_str())) + 10
             };
             let top = if stacked { y + 24 } else { y + 2 };
-            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+            let font = self.scale.font(Size::Small, Weight::Regular);
             let room = (r.x + r.width - 12).saturating_sub(left) * self.scale;
             let mut end = formula.len();
             if font.measure(formula) > room {
@@ -776,7 +989,7 @@ impl Paint<'_> {
                 }
                 if room >= dots {
                     self.small(
-                        left + font.measure(&formula[..end]).div_ceil(self.scale),
+                        left + self.scale.cover(font.measure(&formula[..end])),
                         top,
                         "...",
                         p.muted,
@@ -800,7 +1013,7 @@ impl Paint<'_> {
             self.canvas
                 .rounded_rect(bounds, radius, token!(self.light, COLOR_SURFACE_INSET));
         }
-        let border = if model.active() && model.focus() == 0 {
+        let border = if model.history_focus().is_none() && model.active() && model.focus() == 0 {
             self.palette.accent
         } else if self.high_contrast {
             self.palette.border
@@ -808,7 +1021,7 @@ impl Paint<'_> {
             token!(self.light, HORIZON_LINE_STRONG)
         };
         self.canvas
-            .stroke_rounded_rect(bounds, radius, self.scale, border);
+            .stroke_rounded_rect(bounds, radius, 1 * self.scale, border);
         let top = layout.expression.y * self.scale;
         let height = layout.expression.height * self.scale;
         let line_height = font.height().min(height - 8 * self.scale);
@@ -840,11 +1053,11 @@ impl Paint<'_> {
         }
         let value = &model.expression()[start..end];
         let y = top + height.saturating_sub(font.height()) / 2;
-        let label = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let label = self.scale.font(Size::Small, Weight::Regular);
         let label_x = layout.x + field::INSET;
         if !layout.compact
             || (label_x + 12) * self.scale
-                + label.measure(UI.calculator_expression)
+                + label.measure(UI.calculator_expression())
                 + font.measure("0")
                 <= origin
         {
@@ -856,7 +1069,7 @@ impl Paint<'_> {
             self.canvas.text(
                 (label_x * self.scale) as i32,
                 label_y as i32,
-                UI.calculator_expression,
+                UI.calculator_expression(),
                 label,
                 self.palette.muted,
             );
@@ -892,12 +1105,16 @@ impl Paint<'_> {
                 glyph_x += i64::from(font.advance(ch));
             }
         }
-        if model.focus() == 0 && model.active() && !model.result_selected() {
+        if model.history_focus().is_none()
+            && model.focus() == 0
+            && model.active()
+            && !model.result_selected()
+        {
             self.canvas.fill_rect(
                 GraphicRect::new(
                     (origin + caret) as i32,
                     line_y as i32,
-                    self.scale,
+                    1 * self.scale,
                     line_height,
                 ),
                 if self.high_contrast && selection.contains(&model.caret()) {
@@ -909,16 +1126,65 @@ impl Paint<'_> {
         }
     }
     fn notice(&mut self, layout: Layout, value: &str, color: u32) {
-        let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let font = self.scale.font(Size::Small, Weight::Regular);
         let area = self.physical(layout.status_bounds(self.scale));
         if value.is_empty() || !area.intersects(self.canvas.bounds()) {
             return;
         }
-        // Without room for all of it, only the whole sentences that fit.
-        let ends = value.match_indices(". ").map(|(at, _)| at + 1);
-        let fits = |end: &usize| font.measure(&value[..*end]) <= area.width;
-        let end = ends.chain([value.len()]).take_while(fits).last();
-        let text = end.map_or(value, |end| &value[..end]);
-        self.canvas.text(area.x, area.y, text, font, color);
+        let text = fitting_notice(value, font, area.width, area.height);
+        let mut y = area.y;
+        wrap(text, font, area.width, |line| {
+            self.canvas.text(area.x, y, line, font, color);
+            y += font.height() as i32;
+        });
+    }
+}
+
+/// Show only complete sentences, including when a single word is too wide.
+fn fitting_notice(value: &str, font: Font, width: u32, height: u32) -> &str {
+    let lines = height / font.height();
+    let ends = value.match_indices(". ").map(|(at, _)| at + 1);
+    let fits = |end: &usize| {
+        let mut count = 0;
+        wrap(&value[..*end], font, width, |_| count += 1) && count <= lines
+    };
+    &value[..ends
+        .chain([value.len()])
+        .take_while(fits)
+        .last()
+        .unwrap_or(0)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notices_never_extend_past_the_last_whole_sentence_that_fits() {
+        let font = Font::new(Size::Small, Weight::Regular, false);
+        let width = font.measure("Saved.");
+        let height = font.height();
+        assert_eq!(
+            fitting_notice("Saved. More information.", font, width, height),
+            "Saved."
+        );
+        assert_eq!(fitting_notice("Saved.", font, width - 1, height), "");
+        assert_eq!(fitting_notice("Saved.", font, width, height - 1), "");
+    }
+
+    #[test]
+    fn four_line_warning_moves_clear_below_the_last_line() {
+        let layout = Layout::new(Viewport::new(320, LOW, 1).unwrap());
+        let mut lines = 0;
+        let clear = layout.warning(
+            concat!(
+                "This change cannot be undone. This change cannot be undone. ",
+                "This change cannot be undone. This change cannot be undone."
+            ),
+            |_, _| lines += 1,
+        );
+        assert_eq!(lines, 4);
+        assert!(clear.y >= 44 + 4 * 18);
+        assert!(clear.y + clear.height <= LOW);
     }
 }

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "8298f089b800bca832740c945d5bb7e20604d7d2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-personal-space",
+  "task": "Return to a single unchanged search result after leaving the Files editor",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. With a nonempty query, Escape returns focus to Search only after a successful editable refresh with one matching object and revision. Tests cover a changed revision, multiple results, read-only access and a denied refresh. An installed TEST image with the same Files changes and additional integration work (source d0210ae1c069) reopened the document with Enter at the previous cursor position. The editor region matched before typing, after typing and after undo. Shutdown preserved the disk hash. Integrated main acceptance remains open."
+}

@@ -86,9 +86,9 @@ checked result is therefore gen 2 = S2.
 ## Commands
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target"
-cargo +1.100.0 clippy --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target" --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path sdk/examples/settings-volume/Cargo.toml --all -- --check
+cargo +1.101.0 test --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target"
+cargo +1.101.0 clippy --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target" --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path sdk/examples/settings-volume/Cargo.toml --all -- --check
 python3 -B sdk/examples/settings-volume/build.py            # x86_64-unknown-none ELF
 python3 -B sdk/examples/settings-volume/build.py clippy
 python3 -B sdk/examples/settings-volume/build.py --bin settings-service   # resident service ELF
@@ -130,13 +130,16 @@ on the system domain and no native group restart with the service have run yet.
 
 Messages are 96 bytes (INP1 layout), tag `0x424f535345540001`: magic `SET1`,
 version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),
-value at 32..40, remaining bytes zero. `value` is the full `Settings` report-word
-encoding (theme bits 0–7, reduced motion 8–15, text scale 16–31, contrast bit 32,
-pointer size 40–47, keep-visible bit 48, right primary button bit 49, blank
-timer 50–52, lock timer 53–55).
-Decoding refuses unknown values and any set unused bit, including bits 56–63
-reserved for shell reporting. The [slot schema](../../settings-core/README.md)
-depends on both the current and previous values.
+value at 32..40, remaining bytes zero, except byte 40 of a reply: 1 when the volume may
+miss the last saved change. `value` is the full `Settings` report-word
+encoding (theme bits 0–7, reduced motion bit 8, time zone 9–14, no motion
+bit 15, text scale 16–31, contrast bit 32, pointer size 40–47, keep-visible
+bit 48, right primary button bit 49, blank timer 50–52, lock timer 53–55,
+language 56–62 and sticky keys bit 63). None sets both motion bits.
+Bit 15 alone is invalid. SET1 and the [slot schema](../../settings-core/README.md)
+use the same eight-byte value codec. It rejects unknown values and any set
+unused bit. The stored schema version depends on both the current and
+previous values.
 
 | Op | Request | Reply |
 |---|---|---|
@@ -169,9 +172,9 @@ product feature `native-window-session-net`.
 `records` stores the O2 record sets of the sign-in service (AUTH) in the system
 domain: side A is object 19 (`sign-in-a`), side B object 20 (`sign-in-b`). A side
 is one object of at most 4096 bytes, so one COMMIT stores a whole set. The service
-does not interpret the bytes; `keyring_core::o2::side` packs them. Host-tested
-only: `settings-service` does not receive these messages yet, because the kernel
-does not give it an AUTH endpoint and PID.
+does not interpret the bytes; `keyring_core::o2::side` packs them. The native
+adapter receives the kernel-configured AUTH endpoint and PID and validates the
+sender before handling a request.
 
 Messages are 256 bytes, tag `0x5349474e494e0001`. Bytes 0..32 are laid out as in
 SET1, with magic `SIR1`; then revision, total and offset (u64 each), side and data
@@ -189,9 +192,16 @@ length (u8 each), zeros up to byte 64, and up to 192 bytes of data.
 | 1 TAKEN | part of a write received; nothing stored yet |
 | 2 STALE | not at the expected revision; this request changed nothing |
 | 3 REJECTED | does not continue the running read or write, which has ended; this message changed nothing |
-| 4 FAILED | not readable now, longer than a side of this version, or certainly not stored |
+| 4 FAILED | not readable now, or certainly not stored |
 | 5 UNCERTAIN | may or may not be stored; read the side again |
 | 6 DAMAGED | read only: stored, but the bytes are damaged; `revision` is the one with which a write replaces the side |
+| 7 PENDING | read only: initial storage is unpublished or its read timed out; neither side is known absent |
+| 8 NEWER | read only: a newer release wrote the volume, or a side longer than this version has; nothing replaces it |
+
+AUTH retries a pending initial read with a new request identity on its existing
+readiness cadence. Both sides must be read successfully before first use is
+offered. Definitive failures and malformed replies remain unavailable; mutation
+outcomes retain their existing `UNCERTAIN` handling.
 
 A repeated request can get STALE, and a repeated last part REJECTED, although the
 first one was stored. Reading the side shows which revision it has.

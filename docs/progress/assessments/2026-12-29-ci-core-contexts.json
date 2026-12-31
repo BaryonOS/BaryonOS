@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "5a4db0606836b111180010ef811c0ba9bf39dfcc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-native-gates-29",
+  "task": "Check stable pre-merge status names and independent execution for all four core CI jobs.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The workflow contract covers literal job names and pull request triggers. It cannot establish server enforcement or identify every dynamic name. No ruleset changed."
+}

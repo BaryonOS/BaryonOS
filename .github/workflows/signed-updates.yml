@@ -9,7 +9,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt', 'tests/test_pages_site.py']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -48,6 +48,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -69,26 +80,29 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
+      - name: Rust 1.101.0 and targets
         shell: bash
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict
       - name: Fetch locked dependencies before offline TEST builds
         run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
+          cargo +1.101.0 fetch --locked
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
       - name: Experimental policy codec and probe host tests
         run: |
           # Exhaustive state and envelope tests dominate this step. Keep test assertions and overflow checks.
           CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 test --offline --locked -p update-core -p update-tool --features update-core/test-policy-envelope-probe
+            cargo +1.101.0 test --offline --locked -p update-core -p update-tool --features update-core/test-policy-envelope-probe
           python3 -B -m unittest discover -s tests -p test_policy_envelopes.py
           python3 -B -m unittest discover -s tests -p test_policy_ingress.py
       - name: B03 signed update gate (18 QEMU stages)
@@ -138,13 +152,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
+      - name: Rust 1.101.0 and targets
         shell: bash
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
@@ -160,6 +177,13 @@ jobs:
           set -o pipefail
           mkdir -p build
           python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
+      - name: First start of a new disk registers the computer once (emulated TPM)
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          # Short, because the socket of the security chip has a limit on its path.
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/i"
+          { python3 -B -u tools/run_first_start.py --build && python3 -B -u tools/run_first_start.py; } 2>&1 | tee build/first-start.txt
       - name: Sign-in operations of the kernel (emulated TPM, TEST profile)
         # System call 0x94, docs/contracts/TPM2-CRB.md: 11 cases, then the compile check with the network product.
         timeout-minutes: 12
@@ -177,7 +201,7 @@ jobs:
           export NOS_LANGUAGE_FILE="$NOS_BUILD_DIR/languages.bin"
           python3 -B tools/language_resource.py "$NOS_LANGUAGE_FILE"
           truncate --size=%4096 "$NOS_LANGUAGE_FILE"  # whole pages, as tools/build.py does
-          cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
+          cargo +1.101.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
             --features native-window-session-net,native-auth-tpm
       - name: Preserve product boot reports
         if: ${{ always() }}
@@ -190,6 +214,8 @@ jobs:
             build/product-boot.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
+            build/first-start.txt
+            build/i/run/product-boot/first-start/*.json
             build/auth-tpm-build.txt
             build/auth-tpm.txt
             build/auth-tpm/window-session-report.json
@@ -211,13 +237,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
+      - name: Rust 1.101.0 and targets
         shell: bash
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
@@ -234,12 +263,17 @@ jobs:
           mkdir -p build
           python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
           df -h .
+      - name: The product writes to no other disk (#1853)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_install.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/install.txt
       - name: Signed desktop from one partitioned disk (#1623)
         shell: bash
         timeout-minutes: 12
         env:
-          # In the last three the kernel refuses the disk. The remaining cases of the test are not run here.
-          CASES: one other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data
+          # In the last seven the loader or the kernel refuses the disk. The remaining cases of the test are not run here.
+          CASES: one usb-switch other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data nvme nvme-bridge clone large-sectors
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
@@ -256,10 +290,13 @@ jobs:
           path: |
             build/signed-desktop.txt
             build/disk-layouts.txt
+            build/install.txt
+            build/run/product-boot/install-*/serial.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
             build/run/product-boot/desktop-*/serial.txt
             build/run/product-boot/layout-*/serial-*.txt
+            build/run/product-boot/layout-*/failed-screen.png
 
   b04-secure-boot-test:
     # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
@@ -278,6 +315,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned QEMU 10.2.1 and OVMF
         uses: ./.github/actions/setup-qemu
         with:
@@ -286,11 +326,11 @@ jobs:
         uses: ./.github/actions/setup-python
         with:
           system-python: 'true'
-      - name: Rust 1.100.0 and targets
+      - name: Rust 1.101.0 and targets
         shell: bash
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned sbsigntool from the signed Ubuntu archive
         # Not in the offline QEMU bundle. Exact version, Ubuntu-signed indexes, verified with dpkg.
         shell: bash
@@ -323,8 +363,8 @@ jobs:
         run: python3 -B tools/preflight.py --strict
       - name: Fetch locked dependencies before offline TEST builds
         run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
+          cargo +1.101.0 fetch --locked
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
       - name: Secure Boot runner host tests
         run: python3 -B -m unittest discover -s tools/tests -p 'test_run_secure_boot.py' -v
       - name: B04 Secure Boot TEST chain (5 cases)

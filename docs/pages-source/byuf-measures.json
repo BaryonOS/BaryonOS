@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-27",
+  "project_bytes": 59604529,
+  "trials": 15,
+  "unit": "ns",
+  "recovery": {
+    "source_commit": "8adeaed7a9d05789809e66d29416f526487c42a3",
+    "csv_sha256": "99477a1c84bb2b8ad79e199b7821612c5d651a7ecf96b11ef6b29898a3d5f8bf",
+    "read": {
+      "min": 110180,
+      "median": 175570,
+      "p95": 196720
+    },
+    "check": {
+      "min": 22743853,
+      "median": 24852808,
+      "p95": 28606250
+    },
+    "standardRead": {
+      "min": 151730,
+      "median": 183410,
+      "p95": 232359
+    },
+    "standardCheck": {
+      "min": 44510787,
+      "median": 46236693,
+      "p95": 51575651
+    }
+  },
+  "everyday": {
+    "source_commit": "13959449b7523a0397c14344246b95da73d253aa",
+    "csv_sha256": "587cd95a129ee372609cfb7dd7d9cd21ab67078d9edaa12282a66cb48dfd4dcb",
+    "plain": {
+      "min": 2626745,
+      "median": 2863423,
+      "p95": 3315833
+    },
+    "folder": {
+      "min": 1202557,
+      "median": 2140705,
+      "p95": 5781007
+    },
+    "archive": {
+      "min": 9255060,
+      "median": 14546198,
+      "p95": 15811035
+    },
+    "byuf": {
+      "min": 90489892,
+      "median": 91809269,
+      "p95": 93211505
+    }
+  }
+}

@@ -183,13 +183,13 @@ an identifier. Two, so that the app can save one document while the next waits.
   ends the right before it puts another document in the same object.
 - The service does not notice that a process has ended. Init does, and sends
   END_GRANT with the number of the app, or with `FILES` (2) for Files. The
-  service then also gives that app no right again, because a request that it
-  left in the queue would count under a new one. For Files it drops the staged
+  service then gives that app no right until STARTED names its next process (5.3),
+  because a request that it left in the queue would count under a new one. For Files it drops the staged
   upload, which would keep every app out with `Busy`, and refuses with `Access`
   what Files left in its queue. The rights that Files gave stay.
 - Grants exist only in memory. A new service instance has none.
 
-Two wire operations reach these calls. A reply repeats the request's revision
+Two wire operations reach these calls; a third, STARTED (27), is in 5.3. A reply repeats the request's revision
 and carries nothing else.
 
 | Operation | Fields | Accepted from |
@@ -439,6 +439,16 @@ open with its right, its title says why, and Sheets gives the new right back.
 When Sheets has lost its connection to the service, it cannot do that: both
 rights then stay until Sheets ends, and Files gets `Busy` until that moment.
 
+Sheets confirms the open document to init after a change of document or storage
+service. The ten control bytes are 23, the object number (0 through 7) and the
+eight-byte storage epoch in little-endian order. Init checks
+the sender against the live Sheets process and relays the latest confirmation
+to Files. Files checks the epoch after reconnecting, including after a display
+pause. If a handover is pending when storage restarts, Files waits for this
+confirmation before renewing either right. Only the two documents already
+offered by Files are eligible, with their original permissions. Deleting a
+document removes its eligibility. A confirmation alone grants no access.
+
 Sheets asks before it closes with unsaved cells, also when the session stops.
 Init asks the document apps to stop before Files, because such an app may need
 Files to open its table again. When Files then refuses, the document apps have
@@ -455,14 +465,31 @@ windows; a person who went on with something else keeps that window. When the
 shutdown was refused under the lock, the window comes to the front after the
 sign-in.
 
-### 5.3 A client that starts again *[built for the project service]*
+### 5.3 A client that starts again *[built for the project service, Sheets and Files]*
 
 The first client that can start again without a restart of the machine is the
-project service, which ends at every lock and starts again at the unlock. Of a
-document app only the end is built (3.4), not its return; it can follow the same
-form. It holds for every client, because each one is known only by its ingress and
-its process number. The kernel writes the words below (`place` in
-`window_session.rs`); the volume service, Files and the shell read them.
+project service, which ends at every lock and starts again at the unlock. Sheets
+and Files start again when a person opens them after they ended. In an image with the
+project service Files does not, because its links with that service are not made again
+yet. The service identifies each client by its ingress and the process number stamped by the kernel. The kernel
+writes the words below (`place` in `window_session.rs` for the project service); the
+volume service, Files and the shell read them.
+
+When a document app or Files starts again, the kernel records its new handles
+for storage service replacement. The other clients keep their existing handles.
+A replacement storage service gets the current processes in its initial manifest.
+Init reports ended clients to the replacement service again.
+
+| Step | Who | What |
+|---|---|---|
+| 1 | init | END_GRANT with the place, after the process has ended. The service drops the right or the upload, closes its reply endpoint to that process and sets the two startup words of the place to 0. From then on nothing with the old number counts |
+| 2 | init, kernel | Init asks the kernel for a new process. The kernel does this only while both words are 0, gives the process a send right on the ingress of its place, and writes the new reply endpoint and process number into the words: 400 and 408 for the first document app, 416 and 424 for the second, 88 and 160 for Files |
+| 3 | init | STARTED (27) on the base object of domain 1, with the place in `aux`. The service reads the words and answers `Ok`, or `Access` when the place still has a process, the words are 0 or the number belongs to another client |
+| 4 | init | lets the new process begin. When the service was silent, init sends STARTED again later, and always before the next END_GRANT of that place. Until its `Ok` the service answers nothing that the new process asks |
+
+STARTED never contains the process number. The service accepts END_GRANT and
+STARTED of init also when it has no usable volume, so that a new process gets its
+answers at once.
 
 1. **Who says so.** Only the kernel, in three words of the startup page of each
    receiver. No other process can write that page. The end of a document app comes
@@ -478,7 +505,7 @@ its process number. The kernel writes the words below (`place` in
    in its queue, and the handles that the service holds for it. A saved document
    stays saved; an unfinished save did not happen.
 4. **Then the new number is accepted**, together with a new endpoint for the
-   replies. For a document app this also clears the mark of 3.4. Between 3 and 4
+   replies. For a document app and Files this also clears the mark of 3.4. Between 3 and 4
    the service knows no client in that place and answers
    nobody there. The ingress stays: a process that receives keeps its own
    endpoint, and the new process gets a new right to send to it. So the receiver
@@ -492,6 +519,57 @@ its process number. The kernel writes the words below (`place` in
 | 1008 | the process number of the project service; 0: nobody |
 | 1016 | the handle to send to it; 0: nobody |
 
+The storage service itself gets four words in the same form, on the page of each app
+that uses it (`Storage` in `peer.rs`). Files, Sheets and init read them at 960
+to 984, the settings service at 200 to 224.
+
+| Word | Meaning |
+|---|---|
+| 960 | the number of the change, odd during publication and even afterwards. Zero denotes the initial link when the service and both handles are present. |
+| 968 | the process number of the new storage service; 0: nobody |
+| 976 | the handle to send to it |
+| 984 | the handle of a new endpoint for its replies: a client closes both of its endpoints after a failure |
+
+Before the clients run, the kernel records the handles after all manifest links
+are final and publishes a pending descriptor: process number 0 with the retained
+handles. It publishes the process number only when the storage service reaches
+its receive loop. A failed mount can reach the existing refusal-only loop without
+making volume data available. The existing display readiness and start deadline
+release the local UI independently of storage. Init defers document IPC and
+project-key restore until storage publication; Settings also defers its volume
+transport. This follows the optional-party rule in SERVICE-STATE-CONTRACT.md.
+Settings refreshes that transport before serving AUTH. An initial configured,
+unpublished descriptor yields SIR1 read status `PENDING` (7), not evidence of an
+absent account. A read transport timeout has the same retryable meaning; an
+actual failed, damaged or malformed record reply does not. AUTH retains its
+initial reading state and resumes on its existing readiness cadence, with a
+bounded deadline for each attempt. Only successful reads of both copies can
+establish absence. Mutation `Unknown` settlement and lock rules are unchanged.
+Files retains its initial binding with `VolumeSession::defer_initial`: requests
+return locally with `Busy`, without transport, handle closure or request-ID use.
+`activate_initial` requires the same epoch, process number and both handles.
+`DocumentSession::activate_volume` exposes that activation without replacing the
+document. Sheets keeps no volume client until the first publication. A real later
+replacement still uses the existing close-and-reconcile path. Explicit stop or
+exit still closes the handles and cannot be undone by activation.
+Files and Sheets can then confirm the open table in epoch 1. A reopened document
+client is refused while the service is not receiving. Publication uses the
+kernel's retained handles, not later startup-page contents supplied by a client.
+The epoch of the new service is half the number of the change plus 1, so a request
+for an older service is refused. When the last attempt failed, the kernel closes
+the old handles and publishes process number and both handles as 0. This terminal
+offline descriptor ends deferred storage work through the existing offline
+path. An empty stable descriptor does not
+require a storage wait; a partial or changing descriptor does. Descriptor-free
+test profiles retain their existing bootstrap path. Nothing stores through a
+closed link until the next start.
+The closed init snapshot reports `WINDOW:STORAGE_STATE`: 0 for an absent or
+terminally offline participant, 1 for pending publication, and 2 for a receiving
+service. State changes produce a fresh snapshot even when the init mask and
+`INIT_STARTED` do not change. State 2 includes the refusal-only receive loop: it
+does not prove usable, verified or authorized document contents. Persistence
+tests wait past state 1 and retain their separate save and disk-content oracles.
+
 A receiver reads 1000, 1008, 1016 and 1000 again
 ([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number
 counts; otherwise the place is empty until the next look. It looks after it
@@ -504,6 +582,35 @@ A failure at any step leaves the place empty. A second notice for a number that
 is already gone changes nothing. The service itself may start again only with a
 new epoch in word 32, so that no request or answer of the time before can be
 mistaken for a new one.
+
+### 5.4 First Files action and presentation
+
+Backend publication and INIT startup do not establish that Files has processed
+its initial list or completed the current paint. During deferred activation,
+Files shows Loading and disables New, including hit-testing and semantics.
+An early request is not silently replayed after activation.
+
+Files startup word 704 reports a loaded catalogue with a fully presented
+current view, with no deferred mount. Word 712 reports the storage epoch that
+the app processed. Both are advisory observations, published under the existing
+word-400 guard: zero before updating the group, existing `e.ready` last.
+They grant no authority and do not verify document contents.
+
+The producer uses the additive `App::ready_with_list()` accessor. The public
+`Observation` record retains its original six fields, including compatibility
+with existing complete struct literals.
+
+The separate `WINDOW:FILES:SNAPSHOT` contains PID, BINDING_EPOCH, READY, SCREEN
+and PRESENTED_GENERATION, in that order. The kernel checks the private current
+app identity and volume epoch; it reads no startup words of a dead, dying or
+replaced app. Each new INIT observation invalidates the Files observation cache.
+No field is added to the existing INIT frame.
+
+The usable-layout first-save check waits for the current Files list and paint,
+sends New once, then requires a newer presented editor of the same PID and
+epoch before typing. The original boot deadline, ACK, protected-region,
+content/history, refusal and shutdown checks remain unchanged. A missing,
+stale, malformed or partial observation cannot certify readiness.
 
 ## 6. Residual risks (accepted, not I3 violations)
 

@@ -46,6 +46,10 @@ pub fn map(paging: &mut Paging, frames: &mut Frames<FRAME_COUNT>, memory: &Memor
     paging
         .map_framebuffer(frames, &framebuffer(), memory)
         .unwrap_or_else(|_| serial::fail(b"G0_MAPPING"));
+}
+/// The page tables that `map` changed are in use. Until then the window is other memory, and
+/// a failure must not draw there.
+pub fn activated() {
     FRAMEBUFFER_MAPPED.store(true, Ordering::Release);
 }
 
@@ -93,7 +97,7 @@ pub fn write_pixels(x: u32, y: u32, pixels: &[u32]) -> Result<(), ()> {
     let start = pixel_span(&f, x, y, pixels)?;
     for (index, pixel) in pixels.iter().copied().enumerate() {
         let destination = start + index as u64 * 4;
-        // SAFETY: map() published readiness only after installing the audited
+        // SAFETY: activated() published readiness only after installing the audited
         // supervisor-RW/NX/UC mapping. pixel_span validated the entire slice,
         // visible row, stride and bytes before any store. The window is aligned;
         // one IF0 CPU owns synchronous access and each volatile store is 4 bytes.
@@ -145,7 +149,7 @@ pub fn fill_mode(width: u32, height: u32, color: impl Fn(u32, u32) -> u32) -> Re
             if offset + 4 > extent {
                 return Err(());
             }
-            // SAFETY: map() published readiness after installing the audited
+            // SAFETY: activated() published readiness after installing the audited
             // supervisor-RW/NX/UC GOP mapping of mapped_len bytes; mode_extent
             // bounded offset+4 by that length and by byte_len. The window is
             // 4-byte aligned; one IF0 CPU owns these synchronous MMIO stores.

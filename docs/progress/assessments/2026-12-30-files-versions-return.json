@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "511544e30da4b7b679d918ce2045161efaa0980f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-versions-return",
+  "task": "Return to the same authorised document after viewing earlier versions",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Returning to an editable list with multiple documents restores the selection only after matching the refreshed object and revision. A wide pane can show a line of the matching clean, already opened text. Returning to one search result keeps typing focus and clears the excerpt on the next query. No preview read or excerpt in list semantics. Versions identifies the current document when its name matches. The full comparison repeats the changed rows only when needed to include unchanged lines. New ordinary documents use a numbered suggestion if needed in the loaded list before search filtering. After a successful handover to Sheets, Files releases its return position along with the draft. The two-table regression failed before the fix and passed afterwards. All 399 host tests, formatting, Clippy and the native executable check passed. Text occupies 196559 of 196608 bytes. The native Sheets check passed all four TCG starts in 136 seconds with the original 240-second limit per start. Both tables opened in Sheets in the last start. All 47 retained files were rehashed. The earlier installed KVM TEST candidate 155d95d14dd1 verified the numbered title in both revisions, a single comparison and exact frame restoration after Show Desktop. It predates the single-result and handover fixes. No hardware evidence."
+}

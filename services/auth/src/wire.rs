@@ -20,15 +20,18 @@ pub const CANCEL: u8 = 5;
 /// First use, the first of two messages: name and password in, the text of the
 /// recovery key out. Nothing is stored yet.
 pub const ENROL: u8 = 6;
-/// The byte after the snapshot in an `UNAVAILABLE` reply to `ENROL`: this start is the
-/// trial of an update. An account can be made after a start that follows its confirmation.
-pub const TRIAL_START: u8 = 1;
 /// U change C3: account list, paged because 8 entries exceed one message.
 pub const LIST: u8 = 7;
 /// First use, the second message: the copy of the recovery key that the person typed.
 /// `INVALID` carries the first group that differs, 1 to 8; `LOCKED` means that no
 /// recovery key waits for a copy any more.
 pub const CONFIRM: u8 = 8;
+/// Extend the copy period of the specified ENROL request (little-endian u64).
+/// GRANTED carries the count (u8) and the new deadline in ticks (little-endian u64).
+pub const EXTEND: u8 = 9;
+/// Only in a recovery start: the ticket of a `VERIFY` with the recovery key and the new
+/// password. `GRANTED` means that the new password counts; no session opens.
+pub const RENEW: u8 = 10;
 
 pub const GRANTED: i32 = 0;
 pub const DENIED: i32 = -1;
@@ -42,6 +45,11 @@ pub const BUSY: i32 = -6;
 pub const TEST_SECRET: u8 = 1;
 /// Reply flag: keys have not been erased by a confirmed LOCK.
 pub const KEYS_LIVE: u8 = 2;
+/// Reply flag: this start tries an update and nobody signed in yet. For the text at sign-in only; it permits nothing.
+pub const UPDATE_TRIAL: u8 = 4;
+/// Reply flag: the recovery copy runs because no installed copy can start. For the page
+/// that says so; it permits nothing and refuses nothing.
+pub const RECOVERY_COPY: u8 = 8;
 
 pub const MAX_SECRET: usize = 128;
 pub const TICKET: usize = 32;
@@ -69,6 +77,46 @@ pub enum Method {
     Recovery = 3,
 }
 
+/// Why something cannot be done now: the byte after the snapshot of an `UNAVAILABLE` or
+/// `LOCKED` reply, or no byte. It never depends on whether the secret was right, so
+/// `DENIED` has none, and a failure that only the right secret can reach is `TpmSilent`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// The trial of an update. An account can be made after a start that follows its
+    /// confirmation.
+    TrialStart = 1,
+    NoTpm = 2,
+    TpmSilent = 3,
+    /// Nobody approved the way in which the computer started.
+    NotApproved = 4,
+    /// The TPM takes no secret for now.
+    TpmLockout = 5,
+    /// The records are damaged, or do not belong to this TPM.
+    Records = 6,
+    /// The disk does not answer.
+    Disk = 7,
+    /// The computer does not give the random bytes that a key needs.
+    NoRandom = 8,
+    /// A newer version wrote the records or their disk.
+    Newer = 9,
+}
+impl Cause {
+    pub fn read(extra: &[u8]) -> Option<Self> {
+        match extra {
+            [1] => Some(Self::TrialStart),
+            [2] => Some(Self::NoTpm),
+            [3] => Some(Self::TpmSilent),
+            [4] => Some(Self::NotApproved),
+            [5] => Some(Self::TpmLockout),
+            [6] => Some(Self::Records),
+            [7] => Some(Self::Disk),
+            [8] => Some(Self::NoRandom),
+            [9] => Some(Self::Newer),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     User = 1,
@@ -87,6 +135,10 @@ pub enum Request<'a> {
     Activate {
         ticket: &'a [u8; TICKET],
     },
+    Renew {
+        ticket: &'a [u8; TICKET],
+        secret: &'a [u8],
+    },
     Lock {
         reason: Reason,
     },
@@ -97,6 +149,9 @@ pub enum Request<'a> {
     },
     List {
         start: u8,
+    },
+    Extend {
+        enrol: u64,
     },
     Confirm {
         copy: &'a [u8],
@@ -136,6 +191,9 @@ pub fn parse(msg: &[u8; SIZE]) -> Option<Request<'_>> {
     match (msg[0], len) {
         (STATUS, 0) => Some(Request::Status),
         (CANCEL, 0) => Some(Request::Cancel),
+        (EXTEND, 8) => Some(Request::Extend {
+            enrol: u64::from_le_bytes(body.try_into().ok()?),
+        }),
         (ACTIVATE, TICKET) => Some(Request::Activate {
             ticket: body.try_into().ok()?,
         }),
@@ -148,6 +206,14 @@ pub fn parse(msg: &[u8; SIZE]) -> Option<Request<'_>> {
             },
         }),
         (LIST, 8) if zero(&body[1..]) => Some(Request::List { start: body[0] }),
+        // RENEW: `ticket[32] | secret_len u16 | secret (8..=128)`.
+        (RENEW, n) if n > TICKET + 2 => {
+            let (ticket, rest) = body.split_first_chunk()?;
+            let (length, secret) = rest.split_first_chunk()?;
+            let fits = usize::from(u16::from_le_bytes(*length)) == secret.len()
+                && (MIN_ENROL_SECRET..=MAX_SECRET).contains(&secret.len());
+            fits.then_some(Request::Renew { ticket, secret })
+        }
         // CONFIRM: `len u8 | copy (0..=64)`.
         (CONFIRM, n) if (1..=1 + MAX_COPY).contains(&n) && n == 1 + usize::from(body[0]) => {
             Some(Request::Confirm { copy: &body[1..] })
@@ -244,6 +310,15 @@ pub fn enrol(request_id: u64, name: &[u8], secret: &[u8]) -> Option<[u8; SIZE]> 
     head[0] = name.len() as u8;
     let len = (secret.len() as u16).to_le_bytes();
     message(ENROL, request_id, 0, &[&head, name, &len, secret])
+}
+
+/// Client RENEW request. The caller wipes its own copy of the secret.
+pub fn renew(request_id: u64, ticket: &[u8; TICKET], secret: &[u8]) -> Option<[u8; SIZE]> {
+    if !(MIN_ENROL_SECRET..=MAX_SECRET).contains(&secret.len()) {
+        return None;
+    }
+    let len = (secret.len() as u16).to_le_bytes();
+    message(RENEW, request_id, 0, &[ticket, &len, secret])
 }
 
 /// Client CONFIRM request. The caller wipes its own copy.

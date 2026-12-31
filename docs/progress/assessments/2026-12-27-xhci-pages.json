@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "b34b8d9662d54121cb31ee4debc67295f2c222c9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-xhci-pages",
+  "task": "Reject duplicate DMA page addresses during xHCI startup",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The controller refuses repeated active DMA addresses before its first write. Host models, emulated isolation and keyboard sessions passed. No hardware evidence."
+}

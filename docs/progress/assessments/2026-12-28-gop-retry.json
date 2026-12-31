@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "6abcae2d8590342bfe7769579c75c049d3d2cea2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-gop-retry",
+  "task": "Try remaining approved display modes after an unsupported GOP switch",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic firmware callbacks cover rejected mode switches. Boot and display probes passed in QEMU. Physical firmware compatibility remains unverified."
+}

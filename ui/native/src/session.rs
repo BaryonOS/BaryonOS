@@ -133,6 +133,18 @@ pub enum AuthFailure {
     Cancelled,
     HardwareUnavailable,
     HardwareRemoved,
+    /// The security chip takes no password for now.
+    ChipLocked,
+    /// The computer started from a release or in a way that nobody approved.
+    StartChanged,
+    /// The stored sign-in data does not match its account.
+    RecordsDamaged,
+    /// A newer version wrote the sign-in data or its drive.
+    RecordsNewer,
+    /// The drive with the sign-in data does not answer.
+    DriveUnavailable,
+    /// The computer gives no safe random numbers, so no key can be made.
+    RandomUnavailable,
     ServiceFailure,
 }
 
@@ -270,11 +282,21 @@ pub trait AuthBroker {
         Err(AuthFailure::Unavailable)
     }
     /// The person locked, or left a request or an activation that still runs.
-    /// Send the lock and return; the screen does not wait for it.
-    fn lock(&mut self) {}
+    /// Send the lock and return; the screen does not wait for it. There is no
+    /// default, because a broker that drops it leaves the session open.
+    fn lock(&mut self);
     /// Whether the desktop may open without a sign-in. Fixed for a broker: it
     /// never depends on an account or on whether the service answers now.
     fn guest_allowed(&self) -> bool {
+        false
+    }
+    /// Whether this start tries an update, which only a sign-in keeps.
+    fn update_trial(&self) -> bool {
+        false
+    }
+    /// Whether the recovery copy runs because no installed copy can start. Nobody can
+    /// sign in then.
+    fn recovery_copy(&self) -> bool {
         false
     }
 }
@@ -282,6 +304,8 @@ pub trait AuthBroker {
 /// Safe native default until a real authenticated service adapter exists.
 pub struct UnavailableBroker;
 impl AuthBroker for UnavailableBroker {
+    // Nobody signs in here, so there is nothing to lock.
+    fn lock(&mut self) {}
     // The disposable VM profile: there is no service, so there are no accounts.
     fn guest_allowed(&self) -> bool {
         true
@@ -715,17 +739,16 @@ impl SessionFlow {
         Ok(())
     }
 
-    /// A refusal by the service. One that stopped, or that lost its chip,
-    /// ends sign-in until a restart.
+    /// A refusal by the service. One that stopped, or that has no chip, ends
+    /// sign-in until a restart. A chip or drive that is silent or locked may
+    /// answer the next attempt.
     fn refuse(&mut self, account: AccountId, failure: AuthFailure) -> Error {
         if let Err(error) = self.record_failure(account, failure) {
             return error;
         }
         if matches!(
             failure,
-            AuthFailure::Unavailable
-                | AuthFailure::HardwareUnavailable
-                | AuthFailure::HardwareRemoved
+            AuthFailure::Unavailable | AuthFailure::HardwareRemoved | AuthFailure::StartChanged
         ) {
             self.account = None;
             self.phase = Phase::Unavailable;

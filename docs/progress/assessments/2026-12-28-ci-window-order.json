@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "b8166ead7198c991504f8dd490d390294d389538",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-window-order-28",
+  "task": "Start the two-boot time zone check earlier in the Files trial.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Scheduling independent trials does not change product acceptance."
+}

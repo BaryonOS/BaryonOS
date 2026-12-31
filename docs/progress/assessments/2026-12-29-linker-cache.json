@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "ee6bc57e53848f7e581c14500731b1bb9b892666",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-linker-cache",
+  "task": "Invalidate cached desktop and installer executables when their linker scripts change.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a disposable source copy, adding a linker symbol changed only the installer and volume services. Restoring the script restored all nine executable hashes. This checks incremental builds only."
+}

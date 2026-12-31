@@ -1,5 +1,5 @@
 //! A03 box 4: the trusted session flow that turns an authenticated sign-in
-//! into a kernel session principal (TEST profile only).
+//! into a kernel session principal.
 //!
 //! Contract: docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md revision 5, 4.6,
 //! and the kernel ABI in docs/implementation/A03-SESSION-KERNEL-FIXTURE.md.
@@ -8,19 +8,22 @@
 //! (0xD4); 0xD0/0xD1 belong to observers such as the task-grant broker.
 //!
 //! Identity source: [`PrincipalBroker`] is the only caller of the binding
-//! path, and it runs only inside `AuthBroker::activate`, which `SessionFlow`
-//! calls after a granted reply for its own `AuthRequest`. The user id is that
-//! request's account. No public function takes a user id, key or PID, so an
+//! path, for the `AuthRequest` that `SessionFlow` gave to `AuthBroker::activate`
+//! after a granted reply: at once, or in [`PrincipalBroker::opened`] for a service
+//! that answers later. [`Principal::sign_in`] is the other way in, for a request that the
+//! kernel stamped with the process of the authentication service. The user id is that request's account. No other public function takes a user id, key or PID, so an
 //! app-supplied identity has no route to `session_open`.
 //!
 //! Issuer (K, 3 December 2026): window-init (INIT, the launcher) is the single
 //! `SESSION_ISSUE` holder, never the restartable compositor; the kernel accepts
-//! 0xD2-0xD4 only from INIT's slot under `test-window-session-issue`.
+//! 0xD2-0xD4 only from INIT's slot under `session-issue`.
 //!
-//! TEST limits (B3, #536 issuecomment-7342156145): authentication is the
-//! wrapped fixture broker, not B's O8 service; a VM guest gets no kernel
-//! session, so its apps stay unbound and the broker denies them.
-use crate::session::{AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerTicket};
+//! The broker fixture uses a simulated authentication reply. Native sign-in
+//! uses the current AUTH process and the lock epoch. Opening this session
+//! does not unlock document keys.
+use crate::session::{
+    AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply, BrokerTicket,
+};
 
 pub const ACTIVE: u64 = 1;
 pub const LOCKED: u64 = 2;
@@ -51,6 +54,8 @@ pub trait SessionCalls {
     fn open(&mut self, user: u64) -> Result<u64, Refusal>;
     fn set_state(&mut self, key: u64, state: u64) -> Result<u64, Refusal>;
     fn retire(&mut self, key: u64) -> Result<u64, Refusal>;
+    /// The lock epoch of the sign-in that the next `open` or unlock belongs to.
+    fn epoch(&mut self, _epoch: u64) {}
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -136,6 +141,25 @@ impl<K: SessionCalls> Principal<K> {
             retiring: false,
         });
         Ok(key)
+    }
+
+    /// For the authentication service in its own process. `sender` is the process that
+    /// the kernel stamped on the request and `service` the one that the kernel started.
+    /// `epoch` is that of the sign-in: the kernel refuses it after a lock.
+    pub fn sign_in(
+        &mut self,
+        sender: u64,
+        service: u64,
+        user: AccountId,
+        epoch: u64,
+    ) -> Result<u64, Error> {
+        if service == 0 || sender != service {
+            return Err(Error::NoSession);
+        }
+        // So that the kernel is asked for this epoch, also for the same person.
+        self.lock()?;
+        self.kernel.epoch(epoch);
+        self.bind(user)
     }
 
     /// Lock the active session; its key and generation stay valid.
@@ -234,15 +258,41 @@ impl<K: SessionCalls> Principal<K> {
 pub struct PrincipalBroker<B: AuthBroker, K: SessionCalls> {
     auth: B,
     principal: Principal<K>,
+    /// The activation that the service has not answered yet.
+    opening: Option<AuthRequest>,
 }
 impl<B: AuthBroker, K: SessionCalls> PrincipalBroker<B, K> {
     pub const fn new(auth: B, principal: Principal<K>) -> Self {
-        Self { auth, principal }
+        Self {
+            auth,
+            principal,
+            opening: None,
+        }
     }
 
-    /// Lock the active kernel session before presenting the lock screen.
+    /// Lock the active kernel session before presenting the lock screen, and pass
+    /// the lock on. An activation that still waits opens nothing any more.
     pub fn lock(&mut self) -> Result<(), Error> {
-        self.principal.lock()
+        self.opening = None;
+        let locked = self.principal.lock();
+        self.auth.lock();
+        locked
+    }
+
+    /// The service opened the session of `request`: bind the kernel session, then
+    /// give the reply to `SessionFlow`. Only the activation that still waits counts.
+    pub fn opened(&mut self, request: AuthRequest) -> BrokerReply {
+        if self
+            .opening
+            .take_if(|waiting| *waiting == request)
+            .is_none()
+        {
+            return BrokerReply::denied(request, AuthFailure::InvalidReply);
+        }
+        match self.principal.bind(request.account()) {
+            Ok(_) => BrokerReply::opened(request),
+            Err(_) => BrokerReply::denied(request, AuthFailure::ServiceFailure),
+        }
     }
 
     /// Retire the active session after input and pending prompts are cut off.
@@ -278,6 +328,7 @@ impl<B: AuthBroker, K: SessionCalls> PrincipalBroker<B, K> {
 
     /// Retire all held sessions when replacing or resetting the trusted flow.
     pub fn retire_all(&mut self) -> Result<(), Error> {
+        self.opening = None;
         self.principal.retire_all()
     }
 }
@@ -289,41 +340,75 @@ impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
         self.auth.begin(request, password)
     }
     fn activate(&mut self, request: AuthRequest, ticket: &BrokerTicket) -> Result<(), AuthFailure> {
+        self.opening = None;
         self.auth.activate(request, ticket)?;
+        if self.auth.activate_waits() {
+            self.opening = Some(request);
+            return Ok(());
+        }
         self.principal
             .bind(request.account())
             .map(|_| ())
             .map_err(|_| AuthFailure::ServiceFailure)
     }
+    fn activate_waits(&self) -> bool {
+        self.auth.activate_waits()
+    }
+    fn list_accounts(&mut self) -> Result<(), AuthFailure> {
+        self.auth.list_accounts()
+    }
+    fn lock(&mut self) {
+        // The trait has no answer. A key that the kernel refuses is forgotten or
+        // retired in `Principal::lock`.
+        let _ = PrincipalBroker::lock(self);
+    }
+    fn guest_allowed(&self) -> bool {
+        self.auth.guest_allowed()
+    }
+    fn update_trial(&self) -> bool {
+        self.auth.update_trial()
+    }
+    fn recovery_copy(&self) -> bool {
+        self.auth.recovery_copy()
+    }
 }
 
-/// Native adapter over the runtime wrappers (TEST kernel profile only).
-#[cfg(all(
-    feature = "test-window-session-issue",
-    target_arch = "x86_64",
-    target_os = "none"
-))]
+/// Native adapter over the runtime wrappers (kernel profiles with a sign-in).
+#[cfg(all(feature = "session-issue", target_arch = "x86_64", target_os = "none"))]
 pub mod native {
     use super::{Refusal, SessionCalls};
     use nieuw_os_sdk_runtime::{native, Error};
 
     pub struct Kernel {
         pub issue: u64,
+        #[cfg(feature = "sign-in")]
+        pub epoch: u64,
     }
     impl SessionCalls for Kernel {
         fn open(&mut self, user: u64) -> Result<u64, Refusal> {
+            #[cfg(feature = "sign-in")]
+            return native::session_open_in(self.issue, user, self.epoch).map_err(refusal);
+            #[cfg(not(feature = "sign-in"))]
             native::session_open(self.issue, user).map_err(refusal)
         }
         fn set_state(&mut self, key: u64, state: u64) -> Result<u64, Refusal> {
+            #[cfg(feature = "sign-in")]
+            if state == super::ACTIVE {
+                return native::session_unlock_in(self.issue, key, self.epoch).map_err(refusal);
+            }
             native::session_set_state(self.issue, key, state).map_err(refusal)
         }
         fn retire(&mut self, key: u64) -> Result<u64, Refusal> {
             native::session_retire(self.issue, key).map_err(refusal)
         }
+        #[cfg(feature = "sign-in")]
+        fn epoch(&mut self, epoch: u64) {
+            self.epoch = epoch;
+        }
     }
     fn refusal(error: Error) -> Refusal {
         match error {
-            Error::Kernel(code) => Refusal::from_code(code),
+            Error::Kernel(code) => Refusal::from_code(code.into()),
             // A zero key or another ABI violation: fail closed, never bind.
             _ => Refusal::Other(0),
         }

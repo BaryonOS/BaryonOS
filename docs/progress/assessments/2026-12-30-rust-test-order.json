@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "a4ac7af99cf79cf08927e1172942da1ac9f042ea",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-test-order-30",
+  "task": "Start the longest Rust coverage packages early in host-quality.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Four regular pull request logs ended with the same two long volume tests. The priority override changes scheduling only. The package list, four workers, zero retries, coverage settings and assertions remain in place. Hosted time savings require subsequent regular runs."
+}

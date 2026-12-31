@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "1fa08b6eee36f4ef0a6b872ec154697c2ee1a8df",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/two-tables-trial",
+  "task": "Trial: open a second table while the first has a changed cell (#1800)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The product-image trial now also opens a second table from Files while Sheets has a changed cell of the first. Only the trial changes, so no criterion changes. No criterion gained formal acceptance."
+}

@@ -9,7 +9,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt', 'ui/**.rs', 'ui/**.json', 'ui/**.py', 'services/auth/**.rs', 'services/pdf-render/**.rs', 'sdk/baryon-format/**.rs', 'sdk/byuf-project/**.rs', 'sdk/input-client/**.rs', 'sdk/examples/audio-player/**.rs', 'sdk/examples/calculator/**.rs', 'sdk/examples/compositor/**.rs', 'sdk/examples/diagnostics-help/**.rs', 'sdk/examples/download-portal/**.rs', 'sdk/examples/image-viewer/**.rs', 'sdk/examples/materiaal/**.rs', 'sdk/examples/spreadsheet/**.rs', 'sdk/examples/table-editor/**.rs', 'sdk/examples/window-session/**.rs']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt', 'ui/**.rs', 'ui/**.json', 'ui/**.py', 'services/auth/**.rs', 'services/pdf-render/**.rs', 'sdk/baryon-format/**.rs', 'sdk/byuf-project/**.rs', 'sdk/input-client/**.rs', 'sdk/examples/audio-player/**.rs', 'sdk/examples/calculator/**.rs', 'sdk/examples/compositor/**.rs', 'sdk/examples/diagnostics-help/**.rs', 'sdk/examples/download-portal/**.rs', 'sdk/examples/image-viewer/**.rs', 'sdk/examples/materiaal/**.rs', 'sdk/examples/spreadsheet/**.rs', 'sdk/examples/table-editor/**.rs', 'sdk/examples/window-session/**.rs', 'tests/test_pages_site.py']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -52,6 +52,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -76,13 +87,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Pinned Rust, lint tools and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -105,7 +119,7 @@ jobs:
         run: python3 -B tools/preflight.py --strict | tee "$NOS_BUILD_DIR/logs/preflight.json"
       - name: Fetch every locked dependency closure before offline checks
         run: |
-          cargo +1.100.0 fetch --locked
+          cargo +1.101.0 fetch --locked
           for manifest in \
             sdk/Cargo.toml \
             sdk/keyring-client/Cargo.toml \
@@ -114,21 +128,21 @@ jobs:
             services/image-codec/Cargo.toml \
             drivers/tpm-crb/Cargo.toml
           do
-            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+            cargo +1.101.0 fetch --locked --manifest-path "$manifest"
           done
       - name: Real keyring cores, SDK sessions and capability-engine probe tests
         run: |
-          cargo +1.100.0 test --offline --locked -p keyring-core 2>&1 | tee "$NOS_BUILD_DIR/logs/keyring-core-host.txt"
-          cargo +1.100.0 test --offline --locked --manifest-path sdk/Cargo.toml -p nieuw-os-keyring-random-client 2>&1 | tee "$NOS_BUILD_DIR/logs/random-client-host.txt"
-          cargo +1.100.0 clippy --offline --locked --manifest-path sdk/Cargo.toml -p nieuw-os-keyring-random-client --all-targets -- -D warnings 2>&1 | tee "$NOS_BUILD_DIR/logs/random-client-clippy.txt"
+          cargo +1.101.0 test --offline --locked -p keyring-core 2>&1 | tee "$NOS_BUILD_DIR/logs/keyring-core-host.txt"
+          cargo +1.101.0 test --offline --locked --manifest-path sdk/Cargo.toml -p nieuw-os-keyring-random-client 2>&1 | tee "$NOS_BUILD_DIR/logs/random-client-host.txt"
+          cargo +1.101.0 clippy --offline --locked --manifest-path sdk/Cargo.toml -p nieuw-os-keyring-random-client --all-targets -- -D warnings 2>&1 | tee "$NOS_BUILD_DIR/logs/random-client-clippy.txt"
           for manifest in \
             sdk/keyring-client/Cargo.toml \
             sdk/examples/random-probe/Cargo.toml \
             services/image-codec/Cargo.toml \
             drivers/tpm-crb/Cargo.toml
           do
-            cargo +1.100.0 test --offline --locked --manifest-path "$manifest" 2>&1 | tee -a "$NOS_BUILD_DIR/logs/component-host.txt"
-            cargo +1.100.0 clippy --offline --locked --manifest-path "$manifest" --all-targets -- -D warnings 2>&1 | tee -a "$NOS_BUILD_DIR/logs/component-clippy.txt"
+            cargo +1.101.0 test --offline --locked --manifest-path "$manifest" 2>&1 | tee -a "$NOS_BUILD_DIR/logs/component-host.txt"
+            cargo +1.101.0 clippy --offline --locked --manifest-path "$manifest" --all-targets -- -D warnings 2>&1 | tee -a "$NOS_BUILD_DIR/logs/component-clippy.txt"
           done
       - name: Formatting and scalar freestanding libraries
         env:
@@ -141,8 +155,8 @@ jobs:
             --cfg chacha20_backend="soft"
             --cfg poly1305_backend="soft" --cfg sha2_backend="soft"
         run: |
-          cargo +1.100.0 build --offline --locked --release --lib --target x86_64-unknown-none -p keyring-core 2>&1 | tee "$NOS_BUILD_DIR/logs/keyring-core-scalar.txt"
-          cargo +1.100.0 build --offline --locked --release --lib --target x86_64-unknown-none --manifest-path sdk/Cargo.toml -p nieuw-os-keyring-random-client 2>&1 | tee "$NOS_BUILD_DIR/logs/random-client-scalar.txt"
+          cargo +1.101.0 build --offline --locked --release --lib --target x86_64-unknown-none -p keyring-core 2>&1 | tee "$NOS_BUILD_DIR/logs/keyring-core-scalar.txt"
+          cargo +1.101.0 build --offline --locked --release --lib --target x86_64-unknown-none --manifest-path sdk/Cargo.toml -p nieuw-os-keyring-random-client 2>&1 | tee "$NOS_BUILD_DIR/logs/random-client-scalar.txt"
           for manifest in \
             sdk/keyring-client/Cargo.toml \
             sdk/examples/random-probe/Cargo.toml \
@@ -151,16 +165,16 @@ jobs:
           do
             # Check owned workspace sources, preserving hash-pinned upstream
             # JPEG formatting. --all would also traverse path dependencies.
-            cargo +1.100.0 fmt --manifest-path "$manifest" -- --check 2>&1 | tee -a "$NOS_BUILD_DIR/logs/component-format.txt"
-            cargo +1.100.0 build --offline --locked --release --lib --target x86_64-unknown-none --manifest-path "$manifest" 2>&1 | tee -a "$NOS_BUILD_DIR/logs/component-scalar.txt"
+            cargo +1.101.0 fmt --manifest-path "$manifest" -- --check 2>&1 | tee -a "$NOS_BUILD_DIR/logs/component-format.txt"
+            cargo +1.101.0 build --offline --locked --release --lib --target x86_64-unknown-none --manifest-path "$manifest" 2>&1 | tee -a "$NOS_BUILD_DIR/logs/component-scalar.txt"
           done
-          cargo +1.100.0 fmt --manifest-path sdk/examples/image-probe/Cargo.toml -- --check 2>&1 | tee "$NOS_BUILD_DIR/logs/image-probe-format.txt"
+          cargo +1.101.0 fmt --manifest-path sdk/examples/image-probe/Cargo.toml -- --check 2>&1 | tee "$NOS_BUILD_DIR/logs/image-probe-format.txt"
       - name: Pinned native fixture lint
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/foundation-ci-probe-lint
         run: |
           python3 -B sdk/examples/random-probe/build.py clippy 2>&1 | tee "$NOS_BUILD_DIR/logs/random-probe-clippy.txt"
-          cargo +1.100.0 clippy --offline --locked --release --target x86_64-unknown-none --manifest-path sdk/examples/image-probe/Cargo.toml --features native --bin image-probe -- -D warnings 2>&1 | tee "$NOS_BUILD_DIR/logs/image-probe-clippy.txt"
+          cargo +1.101.0 clippy --offline --locked --release --target x86_64-unknown-none --manifest-path sdk/examples/image-probe/Cargo.toml --features native --bin image-probe -- -D warnings 2>&1 | tee "$NOS_BUILD_DIR/logs/image-probe-clippy.txt"
       - name: Explicit gate discovery and hostile vendor-source checks
         id: quality
         run: |
@@ -250,12 +264,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Pinned kernel compiler and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -266,7 +283,7 @@ jobs:
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Fetch locked inputs before offline native builders
-        run: cargo +1.100.0 fetch --locked
+        run: cargo +1.101.0 fetch --locked
       - name: Native artifact window build, probe ELF and QEMU run
         env:
           CARGO_NET_OFFLINE: 'true'

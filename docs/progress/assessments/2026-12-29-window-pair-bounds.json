@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "a138848e8e6a0d7a826a695f254e5efcfc73e47e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-pair-bounds",
+  "task": "Place and adjust adjacent windows across the full work area",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host regressions reproduced the gap on odd desktops and the ignored Home key. All 87 focused tests passed. The 1280 × 720 native workspace gate and a separate keyboard probe passed with raw exit 33 on source 2945186e8057. Escape restored the original split. Home, Right, End and fine adjustment placed the divider at 384, 448, 896 and 895. Adding the missing English and Dutch catalogue entries preserved the compiled labels and all 13 product app binaries. The signed TEST build passed on 63558b8d878c. Odd dimensions remain host evidence. No release criterion closed."
+}

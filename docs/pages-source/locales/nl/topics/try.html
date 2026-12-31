@@ -1,18 +1,23 @@
-<!-- source: af4a18f0 status: ai-verified -->
-<h2>Kan Baryon OS op een eigen apparaat worden geïnstalleerd?</h2>
-<p>Er is geen ondersteunde installatie op een fysieke pc of telefoon beschikbaar. De gedocumenteerde route is een geïsoleerde virtuele QEMU-machine voor ontwikkelen en testen. Dit is geen release voor dagelijks gebruik en geen installatieprogramma.</p>
+<!-- source: 2a1290a5 status: ai-verified -->
+<h2>Wat kan ik in de browser bekijken?</h2>
+<p>Je kunt de schermafbeelding hierboven vergroten zonder iets te installeren.</p>
 
-<h2>Hoe kan een ontwikkelbuild worden gestart?</h2>
-<p>Voor het bouwen of uitvoeren van Baryon OS is een schriftelijke licentie van de projecteigenaar nodig; voor het lezen van de broncode niet. Controleer eerst de <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licentievoorwaarden</a>. Volg daarna de huidige <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">ontwikkelgids</a> voor de toolchain met vastgezette versies, de firmware en de configuratie van de host. Voer vanuit een checkout van de repository de basiscontroles in deze volgorde uit:</p>
+<h2>Wat heb ik nodig voor de opstarttest?</h2>
+<p>Er is nog geen ondersteunde versie voor dagelijks gebruik op een pc of telefoon. Met de opdrachten hieronder controleer je of de kern van het systeem in een virtuele computer opstart. Je krijgt daarbij geen bureaublad te zien.</p>
+<p>Je kunt de broncode vrij lezen. Om Baryon OS te bouwen of uit te voeren heb je een schriftelijke <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licentie van de projecteigenaar</a> nodig. Volg de <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">ontwikkelgids</a> om QEMU, de firmware en de voorgeschreven versies van het ontwikkelgereedschap in te stellen.</p>
+<p>Gebruik alleen virtuele schijven die je na de test kunt weggooien. Koppel nooit een fysieke schijf. Voer de opdrachten in deze volgorde uit vanuit de hoofdmap van het project. Stop zodra een stap mislukt.</p>
 <ol class="guide-steps">
-  <li><code>python3 -B tools/preflight.py --strict</code></li>
-  <li><code>python3 -B tools/build.py</code></li>
-  <li><code>python3 -B tools/run.py --smoke</code></li>
+  <li>Controleer het gereedschap<br><code>python3 -B tools/preflight.py --strict</code></li>
+  <li>Maak de testversie<br><code>python3 -B tools/build.py</code></li>
+  <li>Start de virtuele computer<br><code>python3 -B tools/run.py --smoke</code></li>
 </ol>
-<p>Gebruik alleen virtuele wegwerpimages, nooit een echte schijf van de host. Het geselecteerde ontwikkelprofiel en de gedocumenteerde uitvoer daarvan bepalen of de smoketest is geslaagd. De preflight controleert tools; compileren controleert een build; geen van beide bewijst op zichzelf gedrag tijdens de uitvoering.</p>
 
-<h2>Wat laat de smoketest zien?</h2>
-<p>Een geslaagde smoketest toont een begrensd native pad aan in de vastgelegde QEMU-configuratie. De test toont geen volledig bureaublad, ondersteunde hardware, veilig gebruik van persoonlijke gegevens of releaseacceptatie aan. Raadpleeg <a href="/docs/progress/">roadmap en bewijs</a> voordat je een resultaat interpreteert.</p>
+<h2>Hoe weet ik of het gelukt is?</h2>
+<p>QEMU sluit vanzelf af. Zoek in de uitvoer naar <code>M1:PASS</code>. Op de laatste regel horen <code>QEMU raw=33</code> en <code>expectation_pass=True</code> te staan. Het testscript zelf geeft afsluitcode <code>0</code>.</p>
+<p>Mislukt een opdracht? Noteer de bronversie en de opdracht. Verschijnt er een regel die begint met <code>QEMU raw=</code>? Aan het einde van die regel staat de map van deze proef. Bewaar <code>result.json</code> uit die map.</p>
+<p>Een geslaagde proef bevestigt alleen dat het systeem in de virtuele machine opstartte. Je weet dan nog niet of het bureaublad geschikt is voor dagelijks gebruik, of je hardware wordt ondersteund en of je veilig met persoonsgegevens kunt werken.</p>
+<p>Een geslaagde proef is geen goedkeuring voor vrijgave. <a href="/docs/progress/">Bekijk de planning en het bewijs</a> om te zien aan welke eisen nog moet worden voldaan voordat een versie kan worden vrijgegeven.</p>
+<p><a href="/docs/testing/#example-2">Bekijk welke handelingen op het bureaublad apart zijn getest</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Ontwikkelomgeving inrichten <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Wat tests aantonen <span aria-hidden="true">↗</span></a>

@@ -12,8 +12,14 @@ The `drivers/xhci` crate drives USB keyboards and mice, also behind hubs. The
 kernel adapter `kernel/src/m2/xhci.rs` gives it one controller, in the product
 (feature `usb-input`) and in the test image `native-xhci-probe`; see
 [USB keyboards and mice](../implementation/NATIVE-USB-HID.md).
-The NVMe driver in `drivers/nvme` runs in the kernel only in the QEMU profile
-`native-nvme-probe`; no process can use such a disk yet. A shared heterogeneous
+The NVMe driver in `drivers/nvme` serves the volume and the installer of the
+desktop image and the test image `native-nvme-probe`, in QEMU only. The kernel
+accepts one emulated controller in a fixed slot, directly or behind a root port,
+with 512-byte logical sectors, fixed sizes and a test name. Installation and
+restart on that controller are reported in
+[#1950](https://github.com/BaryonOS/BaryonOS/pull/1950).
+These limits are no authentication, and no IOMMU contains the controller, so
+real computers stay out of scope (#1755, #886). A shared heterogeneous
 registry, interrupt broker and generic DMA/IOMMU resource broker are still
 absent.
 
@@ -214,7 +220,9 @@ IOMMU rules: deny by default before a device may use the bus; a separate domain 
 driver; no fallback that turns translation off; a removed mapping counts as removed
 only after the invalidation has completed; devices that cannot be separated share
 one domain and one trust level; an IOMMU fault stops the device and is recorded.
-Interrupts need remapping before a device outside the kernel's trust may send them.
+Interrupts need remapping before a device outside the kernel's trust may send them. Until then an
+Intel unit refuses them all with an empty table, where it has one and the
+firmware allows it (#1857).
 Prefer a fixed pool of DMA buffers that stays mapped for the life of the lease over
 a mapping per request. Published measurements show that waiting for each
 invalidation is expensive under load and that a pool avoids most of it

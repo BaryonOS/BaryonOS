@@ -57,24 +57,33 @@ fn native_slot_frames() {
     };
     let mut app = App::new_with_abi(geometry, 1, Some((1, 11))).unwrap();
     let help = frame(&app);
-    app.input(Event::Key(KeyboardEvent {
-        key: PhysicalKey::Tab,
-        action: KeyAction::Press,
-        modifiers: KeyboardModifiers::default(),
-    }))
-    .unwrap();
+    let press = |app: &mut App, key| {
+        app.input(Event::Key(KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        }))
+        .unwrap();
+    };
+    press(&mut app, PhysicalKey::Down);
+    let selected = frame(&app);
+    let topic = app.semantics().topic;
+    press(&mut app, PhysicalKey::Enter);
+    assert!(app.semantics().open);
+    let reading = frame(&app);
+    press(&mut app, PhysicalKey::Escape);
+    assert!(!app.semantics().open);
+    assert_eq!(app.semantics().topic, topic);
+    assert!(frame(&app) == selected);
+    assert!(help != selected && selected != reading);
+    press(&mut app, PhysicalKey::Tab);
     assert_eq!(app.semantics().tab, Tab::Diagnostics);
     let diagnostics = frame(&app);
-    app.input(Event::Key(KeyboardEvent {
-        key: PhysicalKey::Tab,
-        action: KeyAction::Press,
-        modifiers: KeyboardModifiers::default(),
-    }))
-    .unwrap();
+    press(&mut app, PhysicalKey::Tab);
     assert_eq!(app.semantics().tab, Tab::System);
     let system = frame(&app);
     let header = format!("P6\n{WIDTH} {HEIGHT}\n255\n");
-    for image in [&help, &diagnostics, &system] {
+    for image in [&help, &selected, &reading, &diagnostics, &system] {
         assert!(image.starts_with(header.as_bytes()));
         assert_eq!(
             image.len(),
@@ -87,6 +96,8 @@ fn native_slot_frames() {
     if let Some(directory) = std::env::var_os("OS_DIAGNOSTICS_FRAME_DIRECTORY") {
         let directory = std::path::PathBuf::from(directory);
         std::fs::write(directory.join("help.ppm"), help).unwrap();
+        std::fs::write(directory.join("selected.ppm"), selected).unwrap();
+        std::fs::write(directory.join("reading.ppm"), reading).unwrap();
         std::fs::write(directory.join("diagnostics.ppm"), diagnostics).unwrap();
         std::fs::write(directory.join("system.ppm"), system).unwrap();
     }

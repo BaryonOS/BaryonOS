@@ -1,0 +1,219 @@
+#org-demo {
+  overflow-wrap: anywhere;
+}
+.org-card,
+#org-demo .org-plan,
+.org-backup {
+  max-width: 52rem;
+  margin-inline: auto;
+}
+.org-plan summary span {
+  flex: 1;
+}
+.org-plan dl {
+  margin: 0;
+}
+.org-plan dt {
+  margin-top: 12px;
+  color: var(--text);
+  font-weight: 650;
+}
+.org-plan dd {
+  margin: 0;
+}
+.org-card,
+#org-controls {
+  display: grid;
+  gap: 12px;
+}
+.org-card {
+  margin-top: 20px;
+  padding: clamp(16px, 3vw, 28px);
+  border-radius: 22px;
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#org-status {
+  border-inline-start: 4px solid var(--act);
+  padding-inline-start: 14px;
+}
+#org-status:is([data-state="offline"], [data-state="edited"], [data-state="conflict"]) {
+  border-color: var(--gold);
+}
+#org-demo .btn {
+  white-space: normal;
+}
+.org-backup {
+  margin-top: 20px;
+}
+
+/* Reserve the longest explanation so a new step cannot shift the scroll threshold. */
+.org-guide {
+  display: grid;
+  grid-column: 1 / -1;
+  max-width: 62ch;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.org-guide > span {
+  grid-area: 1 / 1;
+}
+.bridge:has(+ details[open]) .org-guide {
+  display: none;
+}
+@media (max-width: 47.5em) {
+  .org-guide {
+    order: -1;
+  }
+}
+
+/* Keep the explanation within the height of the towers on short desktops. */
+@media (min-width: 64em) and (max-height: 60em) {
+  .bridge:has(.org-guide):not(:has(+ details[open])) {
+    grid-template-columns: 1fr 3fr 1fr;
+  }
+  .bridge:has(.org-guide):not(:has(+ details[open])) :is(.before, .after) {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .bridge .org-guide {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+}
+
+.org-growth,
+#org-versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+}
+.org-growth {
+  max-width: 52rem;
+  margin: 0 auto 2rem;
+}
+.org-growth > section {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+}
+.org-backup h3 {
+  margin-bottom: 12px;
+}
+#org-versions {
+  position: relative;
+  margin: 12px 0;
+}
+#org-versions > div {
+  display: grid;
+  gap: 8px;
+  align-content: space-between;
+  padding: clamp(10px, 2vw, 20px);
+  border-radius: 16px;
+  border: 1px solid var(--rim);
+  background: var(--s0);
+}
+#org-versions dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#org-versions dd {
+  margin: 0;
+  font-weight: 650;
+}
+#org-versions::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2rem;
+  transform: translate(-50%, -50%);
+  border-top: 3px solid var(--act);
+}
+#org-versions:is([data-state="offline"], [data-state="edited"])::after {
+  content: "×";
+  display: grid;
+  place-items: center;
+  border-top: none;
+  font-size: 1.5rem;
+}
+#org-versions[data-state="conflict"]::after {
+  border-top: 3px dashed var(--gold);
+}
+@media (max-width: 40em) {
+  .org-growth {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+/* Let the key label reserve its own row when enlarged text wraps. */
+@media (max-width: 47.5em) {
+  #place2 {
+    padding-top: 0;
+    row-gap: 1rem;
+  }
+  #place2 .spare {
+    position: static;
+    translate: none;
+    grid-area: 1 / 1 / 2 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-self: center;
+    align-items: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #place2 .spare .i {
+    grid-row: span 2;
+  }
+  #place2 .tower {
+    height: auto;
+    min-height: 210px;
+    align-self: stretch;
+    padding-inline: 5px;
+    grid-auto-rows: minmax(20px, auto);
+    hyphens: auto;
+  }
+  #vault .lock {
+    overflow-wrap: anywhere;
+    column-gap: 8px;
+    padding-inline: 12px;
+  }
+}
+#second .wrap {
+  container-type: inline-size;
+}
+@container (width < 15rem) {
+  #place2 {
+    grid-template-columns: 1fr;
+    row-gap: 0;
+  }
+  #place2 .spare {
+    margin-bottom: 1rem;
+  }
+  #place2 > svg {
+    width: 40px;
+    justify-self: center;
+    margin: 0;
+    transform: rotate(90deg);
+  }
+}
+
+.app-intro > p:not(.row) {
+  max-width: 68ch;
+}
+.app-intro > p + p:not(.row) {
+  margin-top: 1rem;
+}
+.app-intro .row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  max-width: 48rem;
+  gap: .25rem 1.5rem;
+  justify-items: start;
+}

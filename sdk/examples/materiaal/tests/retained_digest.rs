@@ -343,7 +343,7 @@ fn assert_exact(app: &TestApp<'_>, host: &SurfaceHost, skip: Option<usize>) {
 }
 
 fn assert_view_exact(view: View<'_>, host: &SurfaceHost, skip: Option<usize>) {
-    let frame = Frame::new(view);
+    let frame = Frame::for_files(view);
     let g = geometry();
     let mut pixels = [0; 256];
     for tile in 0..g.tiles() {

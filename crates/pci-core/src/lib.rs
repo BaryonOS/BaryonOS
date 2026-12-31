@@ -1,8 +1,9 @@
 #![no_std]
 #![deny(missing_docs)]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! Bounded PCI configuration access and conventional segment-zero enumeration.
+//! Bounded PCI configuration access, enumeration and inventory.
 
+pub mod acs;
 pub mod bridge;
 pub mod route;
 pub mod windows;
@@ -139,7 +140,7 @@ where
 /// Identity of one present PCI function, any header type, for an inventory.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InventoryFunction {
-    /// Segment-zero address of the function.
+    /// Address of the function in the scanned segment.
     pub address: PciAddress,
     /// Vendor ID (configuration offset 0x00).
     pub vendor: u16,
@@ -165,21 +166,72 @@ pub struct InventoryFunction {
 /// visited only when function 0 sets the multifunction bit, as in
 /// [`enumerate`]. A configuration error aborts the listing so a partial
 /// inventory is never reported as complete.
-pub fn inventory<A, F>(access: &mut A, mut visit: F) -> Result<u32, ConfigError>
+pub fn inventory<A, F>(access: &mut A, visit: F) -> Result<u32, ConfigError>
 where
     A: PciConfigAccess,
     F: FnMut(InventoryFunction),
 {
+    inventory_range(
+        0,
+        0..=u8::MAX,
+        |a, offset| access.read_u32(a, offset),
+        visit,
+    )
+}
+
+/// Lists the functions in one PCI Express Enhanced Configuration Access
+/// Mechanism (ECAM) window without requesting write access.
+///
+/// The caller supplies a validated, mapped window starting at the first
+/// byte of `first_bus`, not the segment base for a nonzero first bus.
+/// `read` receives an aligned byte offset relative to that mapping and
+/// returns one little-endian configuration dword as a native integer.
+/// The caller is responsible for device memory ordering and access faults.
+///
+/// Rejects a reversed bus range or truncated mapping before the first
+/// read. As with [`inventory`], discard partial results on a read error.
+pub fn inventory_ecam(
+    segment: u16,
+    first_bus: u8,
+    last_bus: u8,
+    window_bytes: u64,
+    mut read: impl FnMut(u64) -> Result<u32, ConfigError>,
+    visit: impl FnMut(InventoryFunction),
+) -> Result<u32, ConfigError> {
+    if last_bus < first_bus || window_bytes < (u64::from(last_bus - first_bus) + 1) << 20 {
+        return Err(ConfigError::InvalidOffset);
+    }
+    inventory_range(
+        segment,
+        first_bus..=last_bus,
+        |address, offset| {
+            // 4 KiB per function, eight functions per device, 32 devices per bus.
+            let at = (u64::from(address.bus - first_bus) << 20)
+                | (u64::from(address.device) << 15)
+                | (u64::from(address.function) << 12)
+                | u64::from(offset);
+            read(at)
+        },
+        visit,
+    )
+}
+
+fn inventory_range(
+    segment: u16,
+    buses: core::ops::RangeInclusive<u8>,
+    mut read: impl FnMut(PciAddress, u8) -> Result<u32, ConfigError>,
+    mut visit: impl FnMut(InventoryFunction),
+) -> Result<u32, ConfigError> {
     let mut count = 0u32;
-    for bus in 0..BUS_COUNT {
+    for bus in buses {
         for device in 0..DEVICES_PER_BUS {
             let function0 = PciAddress {
-                segment: 0,
-                bus: bus as u8,
+                segment,
+                bus,
                 device,
                 function: 0,
             };
-            let Some((first, header)) = inventory_function(access, function0)? else {
+            let Some((first, header)) = inventory_function(&mut read, function0)? else {
                 continue;
             };
             visit(first);
@@ -190,7 +242,7 @@ where
                         function,
                         ..function0
                     };
-                    if let Some((entry, _)) = inventory_function(access, address)? {
+                    if let Some((entry, _)) = inventory_function(&mut read, address)? {
                         visit(entry);
                         count += 1;
                     }
@@ -203,16 +255,16 @@ where
 
 /// Reads one function's identity; `None` when absent (vendor 0xffff). The
 /// second value is the raw header-type byte including the multifunction bit.
-fn inventory_function<A: PciConfigAccess>(
-    access: &mut A,
+fn inventory_function(
+    read: &mut impl FnMut(PciAddress, u8) -> Result<u32, ConfigError>,
     address: PciAddress,
 ) -> Result<Option<(InventoryFunction, u8)>, ConfigError> {
-    let id = access.read_u32(address, 0)?;
+    let id = read(address, 0)?;
     if id as u16 == u16::MAX {
         return Ok(None);
     }
-    let class = access.read_u32(address, 0x08)?.to_le_bytes();
-    let header = (access.read_u32(address, 0x0c)? >> 16) as u8;
+    let class = read(address, 0x08)?.to_le_bytes();
+    let header = (read(address, 0x0c)? >> 16) as u8;
     Ok(Some((
         InventoryFunction {
             address,
@@ -280,10 +332,12 @@ pub fn display_at<A: PciConfigAccess>(
 /// The object does not serialize access against other CF8/CFC users. Construct
 /// it only during single-core kernel initialization with interrupts disabled,
 /// while no other code can access PCI configuration ports.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub struct Mechanism1 {
     _private: (),
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl Mechanism1 {
     /// Creates the privileged port-I/O adapter.
     ///
@@ -316,6 +370,7 @@ impl Mechanism1 {
     }
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl PciConfigAccess for Mechanism1 {
     fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
         Self::validate(address, offset)?;

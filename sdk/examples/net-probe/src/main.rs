@@ -102,7 +102,7 @@ fn raw(number: u64, args: [u64; 6]) -> Result<u64, Error> {
     decode_return(primary as i64, secondary)
 }
 
-fn denied(result: Result<u64, Error>, code: i64, step: u64) {
+fn denied(result: Result<u64, Error>, code: i16, step: u64) {
     check(result == Err(Error::Kernel(code)), step);
     bump(DENIED);
 }
@@ -182,7 +182,7 @@ fn udp(payload: &[u8], ip: [u8; 4], port: u16, source_port: u16, output: &mut [u
 }
 
 #[cfg(feature = "link")]
-fn link_denied(result: Result<u64, Error>, code: i64, step: u64) {
+fn link_denied(result: Result<u64, Error>, code: i16, step: u64) {
     check(result == Err(Error::Kernel(code)), step);
     bump(LINK_DENIED);
 }

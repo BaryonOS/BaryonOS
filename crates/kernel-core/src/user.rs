@@ -162,6 +162,56 @@ pub fn valid_return_layout(
 ) -> bool {
     cs == 0x23 && ss == 0x1b && (0x40000000..0x60000000).contains(&rip) && stack.contains(&rsp)
 }
+/// Pages of one process that its saved frame may return to. A page is remembered only after
+/// the page tables allowed it, and everything is forgotten once any page table was written.
+///
+/// The caller passes the number of such writes as `writes`. It must grow with every write to a
+/// table of this process, also when the process gets other tables. A refusal is never kept, so
+/// it always comes from the tables themselves.
+#[derive(Clone, Copy, Debug)]
+pub struct ReturnPages {
+    writes: u64,
+    /// The page address with the use in bit 0. No page that may be returned to is page 0.
+    pages: [u64; 8],
+}
+/// What a remembered page may be used for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReturnUse {
+    Code = 0,
+    Stack = 1,
+}
+impl ReturnPages {
+    pub const EMPTY: Self = Self {
+        writes: 0,
+        pages: [0; 8],
+    };
+    /// Whether the page of `va` allows this use. `look` reads the page tables.
+    pub fn allows(
+        &mut self,
+        writes: u64,
+        va: u64,
+        purpose: ReturnUse,
+        look: impl FnOnce() -> bool,
+    ) -> bool {
+        if self.writes != writes {
+            *self = Self {
+                writes,
+                ..Self::EMPTY
+            };
+        }
+        let page = va & !(PAGE - 1);
+        let entry = page | purpose as u64;
+        let place = &mut self.pages[((page / PAGE) as usize & 3) | (purpose as usize) << 2];
+        if page != 0 && *place == entry {
+            return true;
+        }
+        let allowed = look();
+        if allowed {
+            *place = entry;
+        }
+        allowed
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageAccess {
     pub physical: u64,
@@ -273,6 +323,19 @@ pub fn block_plan(
     }
     bounded_copy_plan(pointer, length, PAGE, pid, output, lookup)
 }
+/// Whole-sector READ output, including the exact two-page NVMe transfer.
+/// An unaligned 8192-byte output spans at most three caller-owned pages.
+pub fn block_read_plan(
+    pointer: u64,
+    length: u64,
+    pid: u64,
+    lookup: impl FnMut(u64) -> Option<PageAccess>,
+) -> Result<ChunkPlan<3>, Error> {
+    if !length.is_multiple_of(512) || length > PAGE && length != 2 * PAGE {
+        return Err(Error::Range);
+    }
+    bounded_copy_plan(pointer, length, 2 * PAGE, pid, true, lookup)
+}
 fn bounded_copy_plan<const N: usize>(
     pointer: u64,
     length: u64,
@@ -313,6 +376,56 @@ fn bounded_copy_plan<const N: usize>(
 mod tests {
     use super::*;
     use crate::{Kind, Range};
+    #[test]
+    fn block_read_validates_three_pages_and_refuses_bad_third_page() {
+        let start = 0x4001_0001;
+        let good = |va: u64| PageAccess {
+            physical: va & !(PAGE - 1),
+            owner: 7,
+            user: true,
+            writable: true,
+        };
+        let plan = block_read_plan(start, 8192, 7, |va| Some(good(va))).unwrap();
+        assert_eq!(plan.count, 3);
+        assert_eq!(plan.chunks.map(|c| c.length), [4095, 4096, 1]);
+        for fault in 0..5 {
+            let mut visits = 0;
+            assert_eq!(
+                block_read_plan(start, 8192, 7, |va| {
+                    visits += 1;
+                    let mut page = good(va);
+                    if visits == 3 {
+                        match fault {
+                            0 => return None,
+                            1 => page.owner = 8,
+                            2 => page.writable = false,
+                            3 => page.user = false,
+                            _ => page.physical += 1,
+                        }
+                    }
+                    Some(page)
+                }),
+                Err(Error::Permission)
+            );
+            assert_eq!(visits, 3);
+        }
+        for (pointer, length) in [
+            (u64::MAX - 4095, 8192),
+            (0x7fff_f001, 8192),
+            (start, 4608),
+            (start, 0),
+            (start, 8193),
+        ] {
+            assert_eq!(
+                block_read_plan(pointer, length, 7, |_| panic!("invalid range lookup")),
+                Err(Error::Range)
+            );
+        }
+        assert_eq!(
+            block_plan(start, 8192, 7, false, |_| panic!("oversized input lookup")),
+            Err(Error::Range)
+        );
+    }
     #[test]
     fn artifact_pages_preflight_rejects_wrong_owner_generation_and_duplicates() {
         let mut frames = Frames::<32>::new();
@@ -593,6 +706,38 @@ mod tests {
         }
         assert_eq!(issue_pid(u64::MAX), Err(Error::Quota));
         assert_eq!(issue_pid(0), Err(Error::Range));
+    }
+    #[test]
+    fn a_return_page_is_looked_up_again_after_any_write_and_for_another_use() {
+        let mut pages = ReturnPages::EMPTY;
+        let mut look = |writes, va, purpose, answer| {
+            let mut looked = false;
+            let allowed = pages.allows(writes, va, purpose, || {
+                looked = true;
+                answer
+            });
+            (allowed, looked)
+        };
+        use ReturnUse::{Code, Stack};
+        // A refusal is never kept.
+        assert_eq!(look(7, 0x4000_0010, Code, false), (false, true));
+        assert_eq!(look(7, 0x4000_0010, Code, true), (true, true));
+        // The same page, also at another place in it, needs no second look.
+        assert_eq!(look(7, 0x4000_0fff, Code, false), (true, false));
+        // Another use, the next page and a page at the same place are looked up.
+        assert_eq!(look(7, 0x4000_0010, Stack, false), (false, true));
+        assert_eq!(look(7, 0x4000_1000, Code, false), (false, true));
+        assert_eq!(look(7, 0x4000_4000, Code, false), (false, true));
+        assert_eq!(look(7, 0x4000_4000, Code, true), (true, true));
+        assert_eq!(look(7, 0x4000_0010, Code, false), (false, true));
+        // Page 0 is never remembered, though an empty place holds a zero.
+        assert_eq!(look(7, 8, Code, true), (true, true));
+        assert_eq!(look(7, 8, Code, false), (false, true));
+        // One write to a table forgets all of them.
+        assert_eq!(look(7, 0x7fff_e000, Stack, true), (true, true));
+        assert_eq!(look(7, 0x7fff_e000, Stack, false), (true, false));
+        assert_eq!(look(8, 0x7fff_e000, Stack, false), (false, true));
+        assert_eq!(look(8, 0x4000_4000, Code, false), (false, true));
     }
     #[test]
     fn user_return_layout_rejects_untrusted_stack_and_noncanonical_alias() {

@@ -79,6 +79,11 @@ def guest_expectation(phase, group):
             m3, spin = MILESTONE_MARKERS["m3"], ("M3:SYSCALL_SPIN:PASS",)
             first, second = m3.index("KS-04:PASS"), m3.index("KS-07:PASS")
             required = m3[:first] + spin + m3[first:second] + spin + m3[second:]
+        elif group == "interrupt-without-a-gate-does-not-end-the-system":
+            # The interrupt waits before the kernel first accepts one; all of M3 follows.
+            m3 = MILESTONE_MARKERS["m3"]
+            before = m3.index("KS-03:PASS")
+            required = m3[:before] + ("M3:STRAY:WAITING",) + m3[before:]
         elif group == "m1-regression-after-m3":
             required = M1_MARKERS
         else:

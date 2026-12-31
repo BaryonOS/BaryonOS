@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "b3263e77f09250f05bf05db54966996ce657ac85",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-window-return",
+  "task": "Return to the only remaining hidden window using Alt+Tab",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native KVM session the only remaining Files window preserved its search field through Super+D and Alt+Tab and accepted more text. The volume stayed byte-identical. Host checks covered Escape, retirement and lock. Installed image and human acceptance remain open."
+}

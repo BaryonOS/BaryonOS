@@ -67,6 +67,64 @@ pub struct Place {
     pub total: u8,
 }
 
+/// Kernel refusal, outside the range of loader registration reasons.
+pub const SECTOR_SIZE: u8 = 128;
+
+/// Why nothing can be installed in this start of the computer. The codes are those of issue
+/// 1854, and a code never changes its meaning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cannot {
+    Unknown,
+    /// The firmware offers no TPM 2.0.
+    NoChip,
+    /// This computer has a finished registration.
+    Installed,
+    /// The TPM holds records of another installation.
+    Records,
+    /// The TPM takes no records, or does not prove its key.
+    Chip,
+    Firmware,
+    /// The medium has no release that may be installed here.
+    Medium,
+    NoDrive,
+    SectorSize,
+    /// The drive list contains only the installation drive and matching copies.
+    MatchingMedia,
+    /// The TPM cannot make the key that Baryon OS needs (issue 2351).
+    ChipOld,
+}
+impl Cannot {
+    /// From the loader registration reason or a kernel refusal.
+    pub fn from_reason(reason: u8) -> Self {
+        match reason {
+            1 => Self::NoChip,
+            2 | 3 => Self::Firmware,
+            4 => Self::Installed,
+            5 => Self::Records,
+            6 | 7 => Self::Medium,
+            9 | 10 => Self::Chip,
+            11 => Self::ChipOld,
+            SECTOR_SIZE => Self::SectorSize,
+            _ => Self::Unknown,
+        }
+    }
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Unknown => "C0",
+            Self::NoChip => "C1",
+            Self::Installed => "C2",
+            Self::Records => "C3",
+            Self::Chip => "C4",
+            Self::Firmware => "C5",
+            Self::Medium => "C6",
+            Self::ChipOld => "C7",
+            Self::NoDrive => "D1",
+            Self::SectorSize => "D2",
+            Self::MatchingMedia => "D3",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 // A message is made, encoded and gone.
 #[allow(clippy::large_enum_variant)]
@@ -84,6 +142,9 @@ pub enum Message {
     /// Service to screen: there are more than `MAX_DISKS`; the number of the list.
     TooMany(u32),
     Drive(Place, Drive),
+    /// Service to screen, in the place of a list: nothing can be installed in this start.
+    /// The loader or kernel refusal number, or zero when unknown.
+    Cannot(u8),
     /// `total` is never 0, and `done` is never more.
     Working(Progress),
     Stopped(Stopped),
@@ -205,6 +266,7 @@ impl Message {
                 out.put(&[10]);
                 out.put(&list.to_le_bytes());
             }
+            Self::Cannot(reason) => out.put(&[11, *reason]),
         }
         out.bytes
     }
@@ -291,6 +353,7 @@ impl Message {
             }),
             9 => Self::Complete,
             10 => Self::TooMany(read.u32()?),
+            11 => Self::Cannot(read.byte()?),
             _ => return None,
         };
         if matches!(message, Self::Working(p) if p.total == 0 || p.done > p.total) {
@@ -330,6 +393,8 @@ mod tests {
             Message::Refused,
             Message::NoDrives(u32::MAX),
             Message::TooMany(u32::MAX),
+            Message::Cannot(0),
+            Message::Cannot(u8::MAX),
             Message::Complete,
             drive(None),
         ];

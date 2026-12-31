@@ -1,9 +1,25 @@
-<!-- source: 6f59605a status: ai-verified -->
-<h2>¿Qué debería ocurrir cuando falla un servicio del sistema?</h2>
-<p>En el diseño, un servicio del sistema que ha fallado se reemplaza por separado mientras el resto del sistema sigue funcionando. Un reinicio completo es el último recurso. El propietario del proyecto aceptó esto como propiedad básica de la arquitectura el 22 de diciembre de 2026.</p>
-<p><strong class="status-mark" data-status="planned">Estado: previsto en su conjunto.</strong> Las reglas siguientes son vinculantes para el diseño. Existe una primera parte del mecanismo compartido. Abarca el servicio de red, y el servicio de pantalla junto con los dos servicios que gestionan la entrada. Los demás servicios del sistema aún no lo tienen.</p>
+<!-- source: 85989cf2 status: ai-verified -->
+<section class="visitor-example">
+<h2 id="example-1">Trabaja con una copia</h2>
+<p>Trabaja con una copia. Comprueba la versión recuperada antes de usarla. Si el daño es irreparable, necesitarás otra copia.</p>
+<p><a href="/docs/byuf/">Archivos y el formato .byuf</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="system-recovery">Un ordenador que no arranca</h2>
+<p>La prueba consistió en dañar el sistema instalado en una copia del disco virtual. Baryon OS arrancó desde la imagen de recuperación sin escribir en ese disco. La prueba no evaluó si era posible recuperar documentos perdidos.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Prueba de recuperación del sistema · 103fecbbef · 2026-12-28</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="example-2">Una instalación interrumpida</h2>
+<p>Este es el diseño para un corte de luz durante la instalación. La pantalla indica que la instalación se interrumpió y que tu plan sigue existiendo. Antes de continuar, el ordenador debe comprobar lo que ya hay en el disco.</p>
+<!-- interrupted installation -->
+</section>
 
-<h2>¿Qué reglas están fijadas?</h2>
+<h2>Un servicio del sistema que falla</h2>
+<p>En el diseño, un servicio del sistema que ha fallado se reemplaza por separado mientras el resto del sistema sigue funcionando. Un reinicio completo es el último recurso. El propietario del proyecto aceptó esto como propiedad básica de la arquitectura el 22 de diciembre de 2026.</p>
+<p><strong class="status-mark" data-status="planned">Estado: previsto.</strong> Las reglas siguientes son vinculantes para el diseño. Existe una primera parte del mecanismo compartido. Abarca el servicio de red, el servicio de almacenamiento y el servicio de pantalla junto con los dos servicios que gestionan la entrada. Los demás servicios del sistema aún no lo tienen.</p>
+
+<h2>Las reglas fijadas</h2>
 <ul>
   <li><strong>Un único mecanismo de recuperación.</strong> Los servicios comparten un mismo contrato y una misma ruta a través del kernel. Ningún servicio aporta su propio código de reinicio.</li>
   <li><strong>Derechos nuevos para el reemplazo.</strong> Los derechos y las conexiones del servicio que ha fallado terminan. Su reemplazo recibe solo los derechos enumerados en su propio manifiesto.</li>
@@ -13,13 +29,12 @@
   <li><strong>Sin dependencia de la IA generativa.</strong> La detección, la contención, las comprobaciones de integridad y la recuperación funcionan sin ella. La IA puede explicar o proponer, pero no tiene ninguna autoridad sobre ellas.</li>
 </ul>
 
-<h2>¿Qué pasa si el escritorio no se inicia?</h2>
+<h2>Un escritorio que no se inicia</h2>
 <p>El entorno de recuperación previsto está separado del escritorio, de sus servicios, de sus ajustes y del volumen de almacenamiento del usuario. Está diseñado para abrir ese volumen en modo de solo lectura y para pedir confirmación antes de escribir, restaurar o borrar nada. La instalación y una recuperación accesible en hardware compatible siguen pendientes.</p>
 
-<h2>¿Qué se está probando?</h2>
+<h2>Lo que se está probando</h2>
 <p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> Estas partes han superado pruebas con fallos provocados deliberadamente en una máquina virtual. Todavía no cuentan como resultados aceptados de la hoja de ruta.</p>
 <ul>
-  <li><strong>Servicio de red.</strong> Un servicio de red que terminó a causa de un fallo se reemplazó mientras la sesión de escritorio continuaba. Cuando se alcanzó el límite de intentos, la red permaneció desactivada y la sesión continuó sin conexión.</li>
   <li><strong>Pantalla y entrada.</strong> Cuando uno de los dos servicios de entrada terminó, se reemplazó junto con el servicio de pantalla. Las aplicaciones en ejecución continuaron.</li>
   <li><strong>Reinicio automático.</strong> Tras un fallo fatal o cuando el sistema dejó de responder, la máquina se reinició por sí sola. Cuando la misma imagen del sistema siguió fallando, el cargador inició una segunda imagen de prueba, firmada por separado, desde la ranura de recuperación. Sin una imagen así, la máquina permaneció detenida tras el siguiente fallo. La imagen de prueba era un escritorio corriente, no el entorno de recuperación previsto.</li>
   <li><strong>Registro de fallos.</strong> El sistema mantiene un registro de los fallos de servicios y sesiones que se conserva tras un reinicio. El registro tiene como máximo 40 entradas. Una entrada anota marcas de tiempo y la duración de la sesión. No contiene ningún contenido, nombre de archivo, dirección ni identidad del dispositivo o del usuario, y no se envía nada desde el dispositivo.</li>
@@ -27,7 +42,11 @@
 </ul>
 <p>Hay límites conocidos. Todavía no se reemplaza un servicio del sistema que sigue en ejecución pero ya no responde. Ninguna pantalla muestra, exporta ni borra todavía el registro. Los fallos de aplicaciones y de actualizaciones no se registran. Si falla el propio servicio de ajustes, los fallos posteriores de esa sesión no se registran. Un fallo que detiene la máquina puede faltar en el registro si después se corta la alimentación. El sistema todavía no avisa al usuario de que una aplicación ha dejado de responder. El límite de reinicios y la detección de un sistema que ha dejado de responder no se han probado en hardware físico, donde es posible que no funcionen.</p>
 
-<h2>¿Qué se ha demostrado?</h2>
+<h3>El servicio de red se detiene durante un envío</h3>
+<p>En la máquina virtual, la sesión de escritorio siguió abierta. Tras un fallo aislado, el servicio de sustitución volvió a obtener una dirección de red. Tras varios fallos, el sistema dejó de intentarlo, indicó qué servicio se había detenido y siguió funcionando sin conexión.</p>
+<p>Recuperar una dirección no indica si llegó la última parte del archivo. La prueba no envió ningún archivo ni comprobó qué recibió el destinatario. <a href="https://github.com/BaryonOS/BaryonOS/blob/6916c85d021c38b7072661252eb32207e6ec78f4/tools/run_window_session_net.py#L635-L682">Cómo se comprueba la recuperación</a></p>
+
+<h2>Lo que se ha demostrado</h2>
 <p>Partes separadas han superado sus comprobaciones de aceptación en una máquina virtual:</p>
 <ul>
   <li><strong>Servicios.</strong> En un perfil de prueba del kernel, un supervisor reinició un servicio después de que lo detuvieran y después de una excepción del procesador, y se liberaron los recursos que había utilizado.</li>

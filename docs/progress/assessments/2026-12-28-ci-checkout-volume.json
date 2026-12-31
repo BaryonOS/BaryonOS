@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "c7893ef94313731468d1d9e7813a192681077bf1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-checkout-volume-28",
+  "task": "Reduce component checkout volume and guard CodeQL against sustained slow transfers.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Checkout changes do not establish native product functionality."
+}

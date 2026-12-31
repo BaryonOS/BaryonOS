@@ -107,7 +107,9 @@ fn neutral_name(object: u64) -> String {
 }
 /// The authenticated name of an open project.
 fn name_of<S: Storage>(p: &Project, s: &mut S, k: &mut impl Keyring) -> Core<String> {
-    let bytes = p.read(s, k, NAME, 0)?;
+    decode_name(&p.read(s, k, NAME, 0)?)
+}
+fn decode_name(bytes: &[u8]) -> Core<String> {
     let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
     let name = core::str::from_utf8(&bytes[..end]).map_err(|_| Format::Integrity)?;
     if bytes.len() != NAME_BYTES
@@ -119,6 +121,8 @@ fn name_of<S: Storage>(p: &Project, s: &mut S, k: &mut impl Keyring) -> Core<Str
     Ok(name.into())
 }
 
+const FOOTER: usize = 512;
+
 /// A stored project that is read in pieces: a list needs only the names.
 struct Pieces<'a, 'b, V: Volume> {
     doc: &'a mut DocumentSession<'b, V>,
@@ -126,6 +130,8 @@ struct Pieces<'a, 'b, V: Volume> {
     revision: u64,
     length: usize,
     failed: Option<StorageError>,
+    // The locator and Project::open use the same bytes from this one v7 revision.
+    footer: Option<[u8; FOOTER]>,
 }
 /// Only another layout name is the work of a newer version. The known one with other
 /// content around it is damage.
@@ -147,12 +153,21 @@ impl<V: Volume> Storage for Pieces<'_, '_, V> {
         {
             return Err(Format::Bounds);
         }
+        let footer = out.len() == FOOTER && at + FOOTER == self.length;
+        if let (true, Some(bytes)) = (footer, &self.footer) {
+            out.copy_from_slice(bytes);
+            return Ok(());
+        }
         self.doc
             .read_piece(self.object, self.revision, at, out)
             .map_err(|e| {
                 self.failed = Some(e);
                 Format::Io
-            })
+            })?;
+        if footer {
+            self.footer = Some((&*out).try_into().map_err(|_| Format::Bounds)?);
+        }
+        Ok(())
     }
     fn write(&mut self, _: u64, _: &[u8]) -> Core<()> {
         Err(Format::Unsupported)
@@ -183,15 +198,13 @@ impl Everything {
     }
 }
 fn everything<S: Storage>(p: &Project, s: &mut S, k: &mut impl Keyring) -> Core<Everything> {
-    p.verify(s, k)?;
+    let [name, markdown, png, index] =
+        p.verify_and_read(s, k, [(NAME, 0), (TEXT, 0), (IMAGE, 0), (INDEX, 0)])?;
     Ok(Everything {
-        name: name_of(p, s, k)?,
-        markdown: p.read(s, k, TEXT, 0)?,
-        png: match p.blocks(IMAGE) {
-            0 => Bytes::default(),
-            _ => p.read(s, k, IMAGE, 0)?,
-        },
-        index: p.read(s, k, INDEX, 0)?,
+        name: decode_name(&name.ok_or(Format::Missing)?)?,
+        markdown: markdown.ok_or(Format::Missing)?,
+        png: png.unwrap_or_default(),
+        index: index.ok_or(Format::Missing)?,
         parity: p.has_parity(),
     })
 }
@@ -313,8 +326,11 @@ impl<T: Transport> Broker<T> {
         s.read(0, &mut name)?;
         known_layout(&name)?;
         let end = s.extent()?;
-        let mut footer = [0; 512];
-        s.read(end.checked_sub(512).ok_or(Format::Bounds)?, &mut footer)?;
+        let mut footer = [0; FOOTER];
+        s.read(
+            end.checked_sub(FOOTER as u64).ok_or(Format::Bounds)?,
+            &mut footer,
+        )?;
         // The v7 object and content revision are bound by every KEY1 record.
         // This footer locator is only trusted after KEY1 and directory authentication.
         let head = Head {
@@ -384,6 +400,7 @@ impl<T: Transport> Broker<T> {
             revision: stat.revision,
             length: stat.length,
             failed: None,
+            footer: None,
         };
         let found = self.elsewhere(object, |broker| {
             broker.opened(&mut s, stat.version_revision, f)
@@ -429,10 +446,18 @@ impl<T: Transport> Broker<T> {
         part: Part,
         render: impl FnOnce(&[u8]) -> R,
     ) -> Result<R> {
+        Ok(render(&self.read_part(doc, part)?))
+    }
+    /// Return the checked part in its zeroizing buffer for a multi-message read.
+    pub fn read_part<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        part: Part,
+    ) -> Result<Bytes> {
         self.permit(Domain::Content)?;
-        let bytes: Bytes = self.access(doc, |p, s, k| p.read(s, k, part.kind(), 0))?;
+        let bytes = self.access(doc, |p, s, k| p.read(s, k, part.kind(), 0))?;
         part.check(&bytes)?;
-        Ok(render(&bytes))
+        Ok(bytes)
     }
     /// Export only after an explicit destination choice. Never overwrite another object.
     pub fn export<V: Volume, W: Volume>(
@@ -465,19 +490,58 @@ impl<T: Transport> Broker<T> {
         parts: Parts<'_>,
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<SaveOutcome> {
+        self.save_edit(
+            doc,
+            title,
+            parts.markdown,
+            Some(parts.png),
+            parts.index,
+            rng,
+        )
+    }
+
+    /// Save a staged edit. An absent image keeps the authenticated original.
+    /// An explicitly empty image still cannot remove an existing one.
+    pub fn save_edit<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        title: Option<&str>,
+        markdown: &[u8],
+        png: Option<&[u8]>,
+        index: &[u8],
+        rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
+    ) -> Result<SaveOutcome> {
         self.permit(Domain::Content)?;
         self.permit(Domain::Search)?;
         if doc.is_closed() {
             return Err(StorageError::Closed.into());
         }
         let title = title.map(file_name).transpose()?;
-        let (name, parity) = self.access(doc, |p, s, k| {
-            if p.blocks(IMAGE) != 0 && parts.png.is_empty() {
+        let (name, original, parity) = self.access(doc, |p, s, k| {
+            if p.blocks(IMAGE) != 0 && png.is_some_and(<[u8]>::is_empty) {
                 return Err(Format::Missing);
             }
-            p.verify(s, k)?;
-            Ok((name_of(p, s, k)?, p.has_parity()))
+            let [name, image] = p.verify_and_read(s, k, [(NAME, 0), (IMAGE, 0)])?;
+            let original = if png.is_none() { image } else { None };
+            Ok((
+                decode_name(&name.ok_or(Format::Missing)?)?,
+                original,
+                p.has_parity(),
+            ))
         })?;
+        let png = match (png, &original) {
+            (Some(new), _) => new,
+            (None, Some(old)) => {
+                Part::Png.check(old)?;
+                old.as_slice()
+            }
+            (None, None) => &[],
+        };
+        let parts = Parts {
+            markdown,
+            png,
+            index,
+        };
         self.commit(doc, &title.unwrap_or(name), parts, parity, false, rng)
     }
 
@@ -551,7 +615,7 @@ impl<T: Transport> Broker<T> {
             .iter()
             .position(|v| v.revision == version)
             .ok_or(StorageError::NotFound {
-                object,
+                object: object as u32,
                 revision: version,
             })?
             + 1;
@@ -594,8 +658,15 @@ impl<T: Transport> Broker<T> {
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<SaveOutcome> {
         let all = self.authenticated(old, version, |p, s, k| everything(p, s, k))?;
-        let name = title.map_or(Ok(all.name.clone()), file_name)?;
-        self.commit(doc, &name, all.parts(), all.parity, false, rng)
+        let name = title.map(file_name).transpose()?;
+        self.commit(
+            doc,
+            name.as_deref().unwrap_or(&all.name),
+            all.parts(),
+            all.parity,
+            false,
+            rng,
+        )
     }
 
     fn commit<V: Volume>(

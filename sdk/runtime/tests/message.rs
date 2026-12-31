@@ -60,9 +60,18 @@ fn known_rights_do_not_allow_unknown_permission_bits() {
 #[test]
 fn register_errors_remain_errors_and_secondary_errors_are_zero() {
     assert_eq!(decode_return(0, u64::MAX), Ok(u64::MAX));
-    for code in -19..=-1 {
-        assert_eq!(decode_return(code, 0), Err(Error::Kernel(code)));
-        assert_eq!(decode_return(code, 1), Err(Error::InvalidReturn));
+    for code in [i16::MIN].into_iter().chain(-19..=-1) {
+        assert_eq!(decode_return(code.into(), 0), Err(Error::Kernel(code)));
+        assert_eq!(decode_return(code.into(), 1), Err(Error::InvalidReturn));
+    }
+    // Never cut off to a code that means something else, such as -8 for "again".
+    for code in [
+        i64::from(i16::MIN) - 1,
+        -8 - (1 << 16),
+        -8 - (1 << 32),
+        i64::MIN,
+    ] {
+        assert_eq!(decode_return(code, 0), Err(Error::InvalidReturn));
     }
     assert_eq!(decode_return(1, 0), Err(Error::InvalidReturn));
     assert!(Error::Kernel(-8).is_again());
@@ -283,4 +292,66 @@ fn block_completion_accepts_only_the_canonical_ticket_envelope() {
     let mut flush = [0u8; MESSAGE_SIZE];
     flush[8..16].copy_from_slice(&9u64.to_le_bytes());
     assert_eq!(completion(&flush, 0, 9, 0), Ok(&[][..]));
+}
+
+#[test]
+fn a_flush_counts_only_when_the_disk_was_not_reset_since_the_first_use() {
+    use nieuw_os_sdk_runtime::{
+        block::{Unflushed, RESET},
+        Error,
+    };
+    let unknown = Err(Error::Kernel(-16));
+    let mut disk = Unflushed::default();
+    // Nothing was used, so nothing can be lost.
+    assert_eq!(disk.flushed(Ok(3)), Ok(()));
+    disk.used(3);
+    disk.used(3);
+    assert_eq!(disk.flushed(Ok(3)), Ok(()));
+    // Another program caused a reset after the first of two writes.
+    disk.used(3);
+    disk.used(4);
+    assert_eq!(disk.flushed(Ok(4)), Err(RESET));
+    // That error ended what was running. New work can be saved.
+    disk.used(4);
+    assert_eq!(disk.flushed(Ok(4)), Ok(()));
+    // A busy disk did not flush, so the oldest use still counts.
+    disk.used(4);
+    let busy = Err(Error::Kernel(-8));
+    assert_eq!(disk.flushed(busy), busy.map(|_: u32| ()));
+    disk.used(5);
+    assert_eq!(disk.flushed(Ok(5)), Err(RESET));
+    // A failed flush is an error by itself, and the reset after it is not a second one.
+    disk.used(5);
+    assert_eq!(disk.flushed(Err(Error::Kernel(-16))), unknown);
+    disk.used(6);
+    assert_eq!(disk.flushed(Ok(6)), Ok(()));
+}
+
+#[test]
+fn whole_read_batches_keep_short_remainders_within_eight_sectors() {
+    use nieuw_os_sdk_runtime::block::{read_batch, READ_RUN_MAX, RUN_MAX, SECTOR_SIZE};
+    for maximum in [RUN_MAX, READ_RUN_MAX] {
+        for sectors in 9..=15 {
+            for total in [sectors, 16 + sectors] {
+                let mut offset = 0;
+                let mut lengths = Vec::new();
+                while offset < total * SECTOR_SIZE {
+                    let length = read_batch(maximum, total * SECTOR_SIZE - offset);
+                    assert!(length > 0 && length.is_multiple_of(SECTOR_SIZE));
+                    assert!(length <= RUN_MAX || length == READ_RUN_MAX);
+                    lengths.push(length / SECTOR_SIZE);
+                    offset += length;
+                }
+                assert_eq!(offset, total * SECTOR_SIZE);
+                let expected = if maximum == READ_RUN_MAX && total >= 16 {
+                    vec![16, 8, sectors - 8]
+                } else if total >= 16 {
+                    vec![8, 8, 8, sectors - 8]
+                } else {
+                    vec![8, sectors - 8]
+                };
+                assert_eq!(lengths, expected);
+            }
+        }
+    }
 }

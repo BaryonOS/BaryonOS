@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "829bfeb4d0412b7358c7227ab0c47b30973dc2bc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-road",
+  "task": "Find the localized introductions and preserve chosen groups when disabling suggestions",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Static site and offline browser checks cover five languages. No claim of live deployment or native functionality."
+}

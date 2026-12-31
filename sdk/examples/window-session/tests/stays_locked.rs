@@ -125,6 +125,7 @@ struct State {
 /// A sign-in service that knows one account.
 struct Service(AccountId, Rc<Cell<State>>);
 impl AuthBroker for Service {
+    fn lock(&mut self) {}
     fn method_available(&self, id: AccountId, method: AuthMethod) -> bool {
         self.1.get().up && id == self.0 && method == AuthMethod::Password
     }
@@ -491,7 +492,7 @@ impl Screen {
         }
         let event = event.and_then(|event| self.scene.prepare_input(event));
         if event.is_none() {
-            self.scene.input_drained();
+            self.scene.input_drained(0);
         }
         let decision = self
             .scene
@@ -678,6 +679,7 @@ impl Screen {
         }
         let page = self.scene.shell.page();
         if page == Page::Unlocking {
+            assert_eq!(self.scene.batch_page(), None);
             assert!(person && covered(before), "{before:?}, step {kind}");
             self.entries += 1;
             // Whoever takes the entry too early waits, also when every app is ready.
@@ -686,6 +688,7 @@ impl Screen {
         }
         let page = self.scene.shell.page();
         assert!(covered(page) && self.scene.shell.blocks_apps(), "{page:?}");
+        assert_eq!(self.scene.batch_page(), None, "{page:?}");
         assert!(!self.scene.palette_is_open() && !self.scene.switcher_is_open());
         assert!(!self.scene.overlay_is_open());
     }
@@ -738,6 +741,7 @@ fn a_new_display_stays_covered_until_init_opens_the_session() {
         for page in [Page::Desktop, Page::Search] {
             screen.scene.shell.open(page);
             assert!(screen.locked(), "{page:?}");
+            assert_eq!(screen.scene.batch_page(), None, "{page:?}");
         }
         for _ in 0..seed % 40 {
             screen.step(&mut random);
@@ -745,6 +749,11 @@ fn a_new_display_stays_covered_until_init_opens_the_session() {
         entries += screen.entries;
         assert!(screen.cover(Scene::release), "seed {seed}");
         assert!(seed % 40 != 0 || !screen.locked());
+        if seed == 0 {
+            assert_eq!(screen.scene.batch_page(), Some(Page::Desktop));
+            screen.scene.shell.open(Page::Search);
+            assert_eq!(screen.scene.batch_page(), Some(Page::Search));
+        }
     }
     assert!(entries > 20, "{entries}");
 }

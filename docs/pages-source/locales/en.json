@@ -17,44 +17,24 @@
       "context": "Announced name of the header navigation.",
       "critical": false
     },
-    "nav.overview": {
-      "text": "Overview",
-      "context": "Header link to the homepage; also its title in the search results.",
-      "critical": false
-    },
     "nav.docs": {
-      "text": "Docs",
-      "context": "Header link, footer link and breadcrumb for the documentation library.",
+      "text": "All subjects",
+      "context": "Name of the page that lists every subject, in menus and as its heading.",
       "critical": false
     },
     "nav.status": {
-      "text": "Status",
-      "context": "Header link, footer link, breadcrumb and heading of the Status page.",
+      "text": "How far along it is",
+      "context": "Name of the Status page in menus and search results.",
       "critical": false
     },
     "nav.contribute": {
-      "text": "Contribute",
-      "context": "Header link, footer link, breadcrumb and heading of the Contribute page.",
+      "text": "Get involved",
+      "context": "Name of the page about taking part, in menus and search results.",
       "critical": false
     },
     "nav.search": {
       "text": "Search",
-      "context": "Footer link, breadcrumb and heading of the Search page, which exists in English only.",
-      "critical": false
-    },
-    "search.label": {
-      "text": "Search the Baryon OS site",
-      "context": "Announced name of the search field in the header.",
-      "critical": false
-    },
-    "search.placeholder": {
-      "text": "Search",
-      "context": "Placeholder in the search field in the header; keep it short.",
-      "critical": false
-    },
-    "footer.tagline": {
-      "text": "Independent operating system research",
-      "context": "Follows the project name in the footer.",
+      "context": "Footer link, breadcrumb and heading of the Search page.",
       "critical": false
     },
     "footer.source": {
@@ -92,63 +72,28 @@
       "context": "Below the list of languages in the footer of every page.",
       "critical": false
     },
-    "breadcrumb.home": {
-      "text": "Home",
-      "context": "Breadcrumb link to the homepage.",
-      "critical": false
-    },
     "page.title": {
       "text": "{title} · Baryon OS",
       "context": "Browser title of a page; {title} is the page heading.",
       "critical": false
     },
-    "topic.page_title": {
-      "text": "{title} · Baryon OS Docs",
-      "context": "Browser title of a documentation topic; {title} is the topic title.",
-      "critical": false
-    },
     "home.title": {
-      "text": "Baryon OS — independent operating system research",
+      "text": "Baryon OS · A European operating system for PCs",
       "context": "Browser title of the homepage.",
       "critical": false
     },
     "home.description": {
-      "text": "Baryon OS is an independent operating system research project. Explore its architecture, product direction, and evidence.",
+      "text": "Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install.",
       "context": "Description of the homepage for search engines and link previews.",
       "critical": false
     },
-    "docs.title": {
-      "text": "Baryon OS Docs",
-      "context": "Browser title and heading of the documentation index.",
-      "critical": false
-    },
     "docs.description": {
-      "text": "Choose the question that matters to you: suitability, experience, architecture, evidence or development.",
-      "context": "Introduction of the documentation index.",
-      "critical": false
-    },
-    "docs.all_topics": {
-      "text": "All Docs topics",
-      "context": "Link and return button to the list of all documentation topics.",
-      "critical": false
-    },
-    "docs.topics_label": {
-      "text": "Documentation topics",
-      "context": "Announced name of the topic navigation beside a guide.",
-      "critical": false
-    },
-    "docs.topics_title": {
-      "text": "Docs topics",
-      "context": "Visible title of the topic navigation beside a guide.",
-      "critical": false
-    },
-    "docs.explore": {
-      "text": "Explore",
-      "context": "Heading above the link to all topics in the topic navigation.",
+      "text": "Get to know Baryon OS or explore how the system works.",
+      "context": "Visitor question or introductory answer for /docs/",
       "critical": false
     },
     "status.description": {
-      "text": "A direct view of accepted progress, open product boundaries and release readiness.",
+      "text": "What works in a test computer, what does not and what is still needed.",
       "context": "Introduction of the Status page.",
       "critical": false
     },
@@ -158,58 +103,38 @@
       "critical": true
     },
     "search.description": {
-      "text": "Find a project page by question, capability, evidence level or technical term.",
-      "context": "Introduction of the Search page, which exists in English only.",
-      "critical": false
-    },
-    "search.group": {
-      "text": "Start",
-      "context": "Group name of the main pages. Shown in the search results, which exist in English only.",
+      "text": "Search for a topic or a term you came across on this site.",
+      "context": "Visitor question or introductory answer for /search/",
       "critical": false
     },
     "search.overview.summary": {
-      "text": "The independent kernel, familiar desktop, current progress and main visitor routes.",
-      "context": "Summary of the homepage. Shown in the search results, which exist in English only.",
+      "text": "A European operating system for the PC with its own kernel, desktop and apps. In development: it runs in virtual machines.",
+      "context": "Summary of the homepage. Shown in the search results.",
       "critical": false
     },
     "search.docs.summary": {
-      "text": "Browse every visitor guide by suitability, experience, system internals, evidence or project work.",
-      "context": "Summary of the documentation index. Shown in the search results, which exist in English only.",
+      "text": "Everything on this site, by question.",
+      "context": "Summary of the documentation index. Shown in the search results.",
       "critical": false
     },
     "search.status.summary": {
-      "text": "Accepted roadmap progress, current boundaries and release readiness.",
-      "context": "Summary of the Status page. Shown in the search results, which exist in English only.",
+      "text": "What works in a test computer, what does not and what is still needed.",
+      "context": "Summary of the Status page. Shown in the search results.",
       "critical": false
-    },
-    "search.contribute.summary": {
-      "text": "Ways to help through questions, feedback and reports, and the current limit on code contributions.",
-      "context": "Summary of the Contribute page. Shown in the search results, which exist in English only.",
-      "critical": true
     },
     "moved.title": {
       "text": "Contribute has moved",
-      "context": "Heading. Page at the former Contribute address, which exists in English only.",
+      "context": "Heading. Page at the former Contribute address.",
       "critical": false
     },
     "moved.description": {
       "text": "Contribution routes now have a primary page outside the Docs library.",
-      "context": "Introduction. Page at the former Contribute address, which exists in English only.",
-      "critical": false
-    },
-    "moved.heading": {
-      "text": "Where to get involved",
-      "context": "Section heading. Page at the former Contribute address, which exists in English only.",
+      "context": "Introduction. Page at the former Contribute address.",
       "critical": false
     },
     "moved.text": {
-      "text": "Contribution routes now have their own primary page, separate from the documentation library.",
-      "context": "Body text. Page at the former Contribute address, which exists in English only.",
-      "critical": false
-    },
-    "moved.link": {
-      "text": "Open Contribute",
-      "context": "Button to the Contribute page. Page at the former Contribute address, which exists in English only.",
+      "text": "There is now one page for everyone who wants to take part.",
+      "context": "Text on the former address of the page about taking part.",
       "critical": false
     },
     "not_found.title": {
@@ -223,8 +148,8 @@
       "critical": false
     },
     "not_found.link": {
-      "text": "Open Docs",
-      "context": "Button to the Docs index. Page for an unknown address, which exists in English only.",
+      "text": "All subjects",
+      "context": "Button on the page for an unknown address.",
       "critical": false
     },
     "group.fit": {
@@ -238,8 +163,8 @@
       "critical": false
     },
     "topic.project.summary": {
-      "text": "Why the project exists, what the name means and what makes the OS independent.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "When you switch storage providers, you want to take your work with you. Baryon OS is being developed in Europe with that choice in mind from the start.",
+      "context": "Visitor question or introductory answer for /docs/project/",
       "critical": false
     },
     "topic.mission.title": {
@@ -248,7 +173,17 @@
       "critical": false
     },
     "topic.mission.summary": {
-      "text": "What Baryon OS is for, how using a computer may change by 2051 and what the project chooses now.",
+      "text": "What Baryon OS is for, and how you can check it.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.future.title": {
+      "text": "The future of the PC",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.future.summary": {
+      "text": "Research on interruptions and incorrect AI advice, and what it means for the future PC.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -258,19 +193,19 @@
       "critical": false
     },
     "topic.independence.summary": {
-      "text": "What independence means at each layer, from daily use to hosting, and where dependencies remain.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "What independence means for Baryon OS, layer by layer, and where it still depends on others.",
+      "context": "Visitor question or introductory answer for /docs/independence/",
       "critical": false
     },
     "topic.fit.title": {
-      "text": "Is Baryon OS for me?",
+      "text": "Who Baryon OS is for",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.fit.summary": {
-      "text": "Who the project is useful for today, who should wait, and what the licence allows.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "Think of that one task you only do once a year. You need to know you can count on it when the time comes.",
+      "context": "Visitor question or introductory answer for /docs/fit/",
+      "critical": false
     },
     "topic.capabilities.title": {
       "text": "Planned capabilities",
@@ -278,17 +213,47 @@
       "critical": false
     },
     "topic.capabilities.summary": {
-      "text": "The intended product experience, from everyday apps to storage, networking and recovery.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Which functions are planned and what has to work first.",
+      "context": "Visitor question or introductory answer for /docs/capabilities/",
       "critical": false
     },
     "topic.choices.title": {
-      "text": "Why these choices?",
+      "text": "The design choices and their reasons",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.choices.summary": {
-      "text": "The main product and technology decisions explained in everyday language and linked to their evidence.",
+      "text": "The main choices in the design of Baryon OS, with the reason for each one.",
+      "context": "Visitor question or introductory answer for /docs/choices/",
+      "critical": false
+    },
+    "topic.functions.title": {
+      "text": "Choices per app",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.functions.summary": {
+      "text": "What each app does, why it was designed that way and how far along it is.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.organisations.title": {
+      "text": "Organisations",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.organisations.summary": {
+      "text": "A proposal for managing computers at work without looking into private files.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.mobile.title": {
+      "text": "Phone and tablet",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.mobile.summary": {
+      "text": "What is planned for phone and tablet, and why the PC comes first.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -298,8 +263,8 @@
       "critical": false
     },
     "topic.progress.summary": {
-      "text": "How development progress is measured and how to interpret the available evidence.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "In tests on a virtual PC, a saved edit survived a restart. In a separate test, the PC started from a recovery copy after the main system image was damaged.",
+      "context": "Visitor question or introductory answer for /docs/progress/",
       "critical": false
     },
     "topic.faq.title": {
@@ -308,9 +273,9 @@
       "critical": false
     },
     "topic.faq.summary": {
-      "text": "Short answers about Linux, installation, readiness, privacy, licensing and support.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "Short answers about what you can use now and what still needs work.",
+      "context": "Visitor question or introductory answer for /docs/faq/",
+      "critical": false
     },
     "group.experience": {
       "text": "Experience and personal data",
@@ -323,8 +288,8 @@
       "critical": false
     },
     "topic.design.summary": {
-      "text": "How the desktop works, how earlier versions help and why files do not belong to an app.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "The desktop design: taskbar, menu, search, windows and reopening the documents you choose.",
+      "context": "Visitor question or introductory answer for /docs/design/",
       "critical": false
     },
     "topic.profiles.title": {
@@ -333,8 +298,8 @@
       "critical": false
     },
     "topic.profiles.summary": {
-      "text": "The intended first start, local accounts, trusted sign-in and adaptive experience.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Baryon OS is designed for combined settings such as more contrast, larger text and less motion. This site follows the contrast and motion settings of your device.",
+      "context": "Visitor question or introductory answer for /docs/profiles/",
       "critical": false
     },
     "topic.apps.title": {
@@ -343,15 +308,19 @@
       "critical": false
     },
     "topic.apps.summary": {
-      "text": "How apps, packages, data access and replaceable tools are meant to remain separate.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table.",
+      "context": "Visitor question or introductory answer for /docs/apps/",
       "critical": false
     },
     "topic.byuf.title": {
-      "text": "Applications and .byuf"
+      "text": "Files and .byuf",
+      "context": "Title of this page.",
+      "critical": false
     },
     "topic.byuf.summary": {
-      "text": "Which applications the first release is planned to include, and how the project's own file format works."
+      "text": "A file format designed to keep text, tables, charts and notes editable together.",
+      "context": "One sentence below the title and in search results.",
+      "critical": false
     },
     "topic.haven.title": {
       "text": "Haven app store",
@@ -359,8 +328,8 @@
       "critical": false
     },
     "topic.haven.summary": {
-      "text": "The planned app store: free apps without an account, no advertising and no access granted by installing.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "The planned app store of Baryon OS. Installing an app gives it no access to your files.",
+      "context": "Visitor question or introductory answer for /docs/haven/",
       "critical": false
     },
     "topic.storage.title": {
@@ -369,17 +338,17 @@
       "critical": false
     },
     "topic.storage.summary": {
-      "text": "Local work, encrypted remote copies, personal NAS roles, conflicts and recovery.",
+      "text": "Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
     "topic.privacy.title": {
-      "text": "Privacy and data control",
+      "text": "Privacy",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.privacy.summary": {
-      "text": "Where data may go, which choices remain explicit and what local-first actually means.",
+      "text": "Who gets to see what in Baryon OS, and what this site remembers.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -389,8 +358,8 @@
       "critical": false
     },
     "topic.local-ai.summary": {
-      "text": "The on-device assistant direction, model boundaries and current experiment limits.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Baryon OS is designed to run AI on your own device, so your text does not leave it.",
+      "context": "Visitor question or introductory answer for /docs/local-ai/",
       "critical": false
     },
     "group.system": {
@@ -404,8 +373,8 @@
       "critical": false
     },
     "topic.architecture.summary": {
-      "text": "Follow the boot chain from firmware and the Rust kernel through services to apps.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access.",
+      "context": "Visitor question or introductory answer for /docs/architecture/",
       "critical": false
     },
     "topic.security.title": {
@@ -414,15 +383,17 @@
       "critical": false
     },
     "topic.security.summary": {
-      "text": "Capabilities, isolation, the Security Floor, threat boundaries and evidence limits.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "An app that asks for a document you did not select must be refused. This page explains how.",
+      "context": "Visitor question or introductory answer for /docs/security/",
       "critical": false
     },
     "topic.recovery.title": {
       "text": "Recovery and reliability"
     },
     "topic.recovery.summary": {
-      "text": "How a failed service should recover, which rules are fixed and what has been demonstrated."
+      "text": "What Baryon OS can restore after a failure, what it cannot restore, and what has been tested.",
+      "context": "Visitor question or introductory answer for /docs/recovery/",
+      "critical": false
     },
     "topic.packages.title": {
       "text": "Packages and updates",
@@ -430,8 +401,8 @@
       "critical": false
     },
     "topic.packages.summary": {
-      "text": "Provenance, installation, permissions, system updates and remaining integration work.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "How updates are signed and checked, and how the computer returns to the previous version if one fails.",
+      "context": "Visitor question or introductory answer for /docs/packages/",
       "critical": false
     },
     "topic.autoference.title": {
@@ -440,17 +411,17 @@
       "critical": false
     },
     "topic.autoference.summary": {
-      "text": "The automatic settings pilot and the tuner for local AI: what they are meant to do and what exists today.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Autoference looks for suitable settings for an AI model. It exists as a separate app; the part inside Baryon OS is planned.",
+      "context": "Visitor question or introductory answer for /autoference/",
       "critical": false
     },
     "topic.research.title": {
-      "text": "Research tracks",
+      "text": "Research",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.research.summary": {
-      "text": "Explore work on local AI, post-quantum protection and quantum-circuit simulation.",
+      "text": "What was studied for Baryon OS, what came out of it and what it changed.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -460,14 +431,14 @@
       "critical": false
     },
     "topic.try.title": {
-      "text": "The development build",
+      "text": "Running a test build",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.try.summary": {
-      "text": "What the isolated QEMU route shows, and the written licence that building or running it requires.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "What you need to run Baryon OS in a virtual machine: a written licence, QEMU and the development tools.",
+      "context": "Visitor question or introductory answer for /docs/try/",
+      "critical": false
     },
     "topic.hardware.title": {
       "text": "Hardware and release readiness",
@@ -475,8 +446,8 @@
       "critical": false
     },
     "topic.hardware.summary": {
-      "text": "Why virtual-machine progress differs from PC support and a maintained release.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Even two laptops from the same series can have different network cards. Check exactly which component was used and what was tested with it.",
+      "context": "Visitor question or introductory answer for /docs/hardware/",
       "critical": false
     },
     "topic.testing.title": {
@@ -485,8 +456,8 @@
       "critical": false
     },
     "topic.testing.summary": {
-      "text": "What host, build, QEMU, physical-hardware and human evidence can establish.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "What did the tests measure, on which version, and what remains unproven?",
+      "context": "Visitor question or introductory answer for /docs/testing/",
       "critical": false
     },
     "group.project": {
@@ -500,8 +471,8 @@
       "critical": false
     },
     "topic.workflow.summary": {
-      "text": "How a bounded change moves from current state and contracts to evidence and review.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "How to report a bug so that someone else can repeat it, and how a change is checked.",
+      "context": "Visitor question or introductory answer for /docs/workflow/",
       "critical": false
     },
     "topic.repository.title": {
@@ -510,8 +481,8 @@
       "critical": false
     },
     "topic.repository.summary": {
-      "text": "A map of the loader, kernel, services, drivers, SDK, UI, tests and research areas.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Where the source code is, and how to find the version that was tested.",
+      "context": "Visitor question or introductory answer for /docs/repository/",
       "critical": false
     },
     "topic.sources.title": {
@@ -520,8 +491,8 @@
       "critical": false
     },
     "topic.sources.summary": {
-      "text": "Which project source answers which question and how the website and wiki relate.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Always check which version was tested. The code may have changed since then.",
+      "context": "Visitor question or introductory answer for /docs/sources/",
       "critical": false
     },
     "topic.glossary.title": {
@@ -530,8 +501,2095 @@
       "critical": false
     },
     "topic.glossary.summary": {
-      "text": "Look up terms such as kernel, capability, NAS and QEMU in plain English.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Look up terms used to describe testing and access permissions.",
+      "context": "Visitor question or introductory answer for /docs/glossary/",
+      "critical": false
+    },
+    "nav.start": {
+      "text": "Start",
+      "context": "First fixed place in the header and on phones; the homepage.",
+      "critical": false
+    },
+    "nav.future": {
+      "text": "Future",
+      "context": "Header link to the page about the future of the PC. Short.",
+      "critical": false
+    },
+    "nav.how": {
+      "text": "How it works",
+      "context": "Header link and heading in the list of pages; leads to the page about files.",
+      "critical": false
+    },
+    "nav.works": {
+      "text": "What works",
+      "context": "Header link to the Status page. Short.",
+      "critical": false
+    },
+    "nav.pages": {
+      "text": "All pages",
+      "context": "Button that opens the list of pages, and the announced name of that list.",
+      "critical": false
+    },
+    "nav.more": {
+      "text": "All pages",
+      "context": "The same button in the bar at the bottom of a phone. Very short.",
+      "critical": false
+    },
+    "nav.dock": {
+      "text": "Fixed places",
+      "context": "Announced name of the bar at the bottom of a phone.",
+      "critical": false
+    },
+    "pages.understand": {
+      "text": "Understand",
+      "context": "Heading in the list of pages: what it is and why.",
+      "critical": false
+    },
+    "pages.whom": {
+      "text": "For whom",
+      "context": "Heading in the list of pages: phones, organisations, status, taking part.",
+      "critical": false
+    },
+    "footer.site.title": {
+      "text": "What this site knows about you",
+      "context": "Heading in the footer.",
+      "critical": false
+    },
+    "footer.site.text": {
+      "text": "You can read this site without an account. This site uses no tracking cookies. GitHub Pages hosts the site and logs IP addresses for security.",
+      "context": "Footer text about privacy on this website.",
+      "critical": false
+    },
+    "footer.state": {
+      "text": "Independent, open to read, in development.",
+      "context": "Footer text below the name Baryon OS. Open to read is not open source.",
+      "critical": false
+    },
+    "memory.offer": {
+      "text": "Would you like to continue later where you left off? Then this browser has to remember which pages you opened and which part you had reached. Nobody else receives that.",
+      "context": "Footer text above the button memory.on.",
+      "critical": false
+    },
+    "memory.on": {
+      "text": "Remember my place",
+      "context": "Button; from then on the browser keeps the pages that were opened.",
+      "critical": false
+    },
+    "memory.all": {
+      "text": "This is everything this browser remembers:",
+      "context": "Heading above a list of the pages that were opened.",
+      "critical": false
+    },
+    "memory.off": {
+      "text": "Forget everything",
+      "context": "Button; removes everything the site keeps in the browser.",
+      "critical": false
+    },
+    "reading.contents": {
+      "text": "On this page",
+      "context": "Heading and announced name of the list of parts of a page.",
+      "critical": false
+    },
+    "reading.next": {
+      "text": "Next",
+      "context": "Small word above the one next page at the end of every page.",
+      "critical": false
+    },
+    "reading.more": {
+      "text": "More about this",
+      "context": "Heading above further links at the end of a page.",
+      "critical": false
+    },
+    "search.full": {
+      "text": "Search the text of every page",
+      "context": "Link on the English page that lists every subject.",
+      "critical": false
+    },
+    "filter.label": {
+      "text": "Find a page",
+      "context": "Label of the field that filters the list of pages.",
+      "critical": false
+    },
+    "filter.none": {
+      "text": "No page matches. This is the whole list.",
+      "context": "Shown when nothing in the list of pages fits what was typed.",
+      "critical": false
+    },
+    "pages.more": {
+      "text": "More subjects",
+      "context": "Heading above the other subjects that fit what was typed.",
+      "critical": false
+    },
+    "topic.project.why": {
+      "text": "An operating system stands between you and everything you do on a computer. That is why it helps to know who makes it and what it is for.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.independence.why": {
+      "text": "If your computer depends on one supplier, that supplier can change the rules. This page also says where Baryon OS still depends on others.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.fit.why": {
+      "text": "You then know before you start whether it is worth your time, and what the licence allows.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.capabilities.why": {
+      "text": "A list of plans is only useful if you can see what is a plan and what already works.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.choices.why": {
+      "text": "If you know the reason, you can judge for yourself whether you agree.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.progress.why": {
+      "text": "You can check what happened to the document and how the PC restarted. Support for your own hardware is still unconfirmed.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.faq.why": {
+      "text": "You can see quickly what is possible now and what is not.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.design.why": {
+      "text": "You should not have to learn everything again. What is new should help you when something goes wrong.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.profiles.why": {
+      "text": "You can read every explanation without playing an animation or changing anything on this site.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.apps.why": {
+      "text": "Many people install an app without knowing what it can see. Here that should be a separate choice.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.haven.why": {
+      "text": "A shop often wants to know a lot about you. This one is meant to work without that.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.storage.why": {
+      "text": "A computer can break or be stolen. A copy helps, as long as nobody else can read it.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.local-ai.why": {
+      "text": "If AI runs elsewhere, your text goes there too. That should not be necessary here.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.architecture.why": {
+      "text": "If one part fails or is attacked, the rest should not have to go down with it.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.security.why": {
+      "text": "A mistake in one app then has less chance of becoming a problem for everything on your computer.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.recovery.why": {
+      "text": "Things go wrong on every computer. What counts is what you lose.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.packages.why": {
+      "text": "An update has access to a lot. A false one could do great damage.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.autoference.why": {
+      "text": "You don’t need Baryon OS. The Autoference development build lets you compare settings for a local AI model on Linux and Windows x86-64. Windows trials are short and require mains power. Automatic system-wide tuning is still a design proposal for Baryon OS.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.try.why": {
+      "text": "A test version can lose data. That is why it does not belong on a computer you need.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.hardware.why": {
+      "text": "Something that works on a simulated computer may still fail on a real one.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.testing.why": {
+      "text": "“Tested” sounds safe. It only means something if you know where and how.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.workflow.why": {
+      "text": "A small step is easier to check, and easier to undo.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.repository.why": {
+      "text": "You can check the source code to see how a feature works.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.sources.why": {
+      "text": "A website is a summary. If it differs from the source, go by the source.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.glossary.why": {
+      "text": "You should be able to follow the technical pages without having studied for it.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "reading.why": {
+      "text": "Why it matters",
+      "context": "Bold words before the sentence that says why the subject of a page matters. A full stop follows.",
+      "critical": false
+    },
+    "words.count": {
+      "text": "Pages shown: #",
+      "context": "Said when the page list is filtered; # is the number of pages.",
+      "critical": false
+    },
+    "memory.still": {
+      "text": "Stop the movement",
+      "context": "Button that stops all moving pictures on the site.",
+      "critical": false
+    },
+    "nav.organisations": {
+      "text": "For organisations",
+      "context": "Main menu: the page for companies and other organisations.",
+      "critical": false
+    },
+    "nav.organisations.short": {
+      "text": "Organisations"
+    },
+    "mark.name": {
+      "text": "Three particles together form one baryon. That is where the name comes from."
+    },
+    "memory.visit": {
+      "text": "Remembered during this visit:"
+    },
+    "memory.forget": {
+      "text": "Forget"
+    },
+    "search.heading": {
+      "text": "What are you looking for?",
+      "context": "Visitor question or introductory answer for /search/",
+      "critical": false
+    },
+    "search.label": {
+      "text": "Search the Baryon OS site",
+      "context": "Search page. Search input label.",
+      "critical": false
+    },
+    "search.help": {
+      "text": "Try “privacy”, “USB” or “NAS”. Your browser searches a list that loads with this page. What you type is not sent.",
+      "context": "Search page. Input examples and scope of local query handling.",
+      "critical": true
+    },
+    "search.results": {
+      "text": "Results",
+      "context": "Search page. Results heading.",
+      "critical": false
+    },
+    "search.prompt": {
+      "text": "Type a word or a question to search the site.",
+      "context": "Search page. Initial text below the results heading.",
+      "critical": false
+    },
+    "search.fallback": {
+      "text": "Search requires JavaScript. You can browse the topics without it.",
+      "context": "Search page. Text before the list of topics when scripts are disabled.",
+      "critical": false
+    },
+    "search.browse": {
+      "text": "Or browse",
+      "context": "Search page. Heading immediately before the link to all topics.",
+      "critical": false
+    },
+    "org.title": {
+      "text": "A setup for your team",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.label": {
+      "text": "Design proposal",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.small": {
+      "text": "8 people",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.large": {
+      "text": "120 people",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.sites": {
+      "text": "Offices",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.none": {
+      "text": "No spare equipment",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.mini": {
+      "text": "One mini PC",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.server": {
+      "text": "One server",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.plan": {
+      "text": "A possible setup",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.reuse": {
+      "text": "For a small team, check whether you can reuse the mini PC for shared files.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.existing": {
+      "text": "Test the existing server under peak load before relying on it.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.central": {
+      "text": "Consider a dedicated server for the larger team. Test simultaneous edits and storage growth.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.compact": {
+      "text": "Start by comparing a compact file server with suitable equipment you could reuse.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.branch": {
+      "text": "At each additional office, check whether a local copy is needed during outages. A suitable mini PC could serve that copy.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.checks": {
+      "text": "Check storage, processing power, energy use and uptime needs. Assign someone to manage access, updates and recovery.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.offline": {
+      "text": "Offline. The studio can open its local copy. The engineering team cannot see new edits.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.edited": {
+      "text": "The studio changed the draft offline. The engineering team also edited its copy. Both changes are waiting.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.conflict": {
+      "text": "Sync paused. Both copies changed. Keep both versions to compare them before merging.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.recovery": {
+      "text": "Sync shares changes, including deletions. A second running copy can help during a fault. A separate backup preserves earlier versions. Test a restore and check the files before relying on it.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": true
+    },
+    "xray.label": {
+      "text": "Privacy X-Ray · Design proposal",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.title": {
+      "text": "Who can open this file",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.family": {
+      "text": "Holiday photo",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.familyShare": {
+      "text": "You invited your family to view one beach photo until Sunday.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.familyRoute": {
+      "text": "The Photos app on your phone sends the picture to your home server. Family members view it on their tablets.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.friends": {
+      "text": "Birthday album",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.friendsShare": {
+      "text": "You sent friends a link to the album. Anyone with the link can see all twelve photos for a week.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.friendsRoute": {
+      "text": "Your laptop sends the album to a photo service. The service processes the pictures on its servers.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.agency": {
+      "text": "Permit application",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.agencyShare": {
+      "text": "You gave the permit office access to one signed form for thirty days so it can review your application.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.agencyRoute": {
+      "text": "Your computer sends the form to a secure mailbox. The office can save a copy in its own records.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.student": {
+      "text": "Course project",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.studentShare": {
+      "text": "You invited a fellow student to edit the project report until the course ends.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.studentRoute": {
+      "text": "A local sync service on your laptop sends edits to the university server. Your classmate edits a copy on another laptop.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.colleague": {
+      "text": "Meeting agenda",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.colleagueShare": {
+      "text": "You let a colleague read the agenda until the meeting ends. Your private notes stay on your laptop.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.colleagueRoute": {
+      "text": "The calendar app sends the agenda to the office server. Your colleague reads it on a phone.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.guest": {
+      "text": "Temporary guest pass",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.guestShare": {
+      "text": "You gave a visitor a link to the floor plan for two hours. Anyone with that link can view it until it expires.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.guestRoute": {
+      "text": "A local service on your computer sends the plan to the building server. The visitor opens the link in a browser.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.grant": {
+      "text": "Original permission",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.route": {
+      "text": "Original file route",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.copies": {
+      "text": "Ending access leaves updates to the server unchanged. Stopping updates leaves access unchanged. Neither action deletes copies already saved elsewhere.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": true
+    },
+    "xray.limits": {
+      "text": "This view shows known permissions. It cannot tell who has forwarded a link or saved a separate copy.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": true
+    },
+    "assistant.label": {
+      "text": "Local Assistant · Design proposal",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.title": {
+      "text": "The Assistant and your calendar",
+      "context": "Research question introducing a local personal assistant concept.",
+      "critical": false
+    },
+    "assistant.friend": {
+      "text": "Phone message from a friend",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.work": {
+      "text": "Email from a colleague",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.friendMessage": {
+      "text": "Shall we go out for lunch tomorrow around half past twelve?",
+      "context": "Personal chat on a phone, inviting a close friend to lunch.",
+      "critical": false
+    },
+    "assistant.private": {
+      "text": "Personal calendar",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.office": {
+      "text": "Work calendar",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.friendEarly": {
+      "text": "Love to! See you tomorrow at 12:30.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.missingHint": {
+      "text": "The Assistant cannot read availability. Check your calendar yourself. No booking or reply is offered.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": true
+    },
+    "assistant.draft": {
+      "text": "Proposed reply",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "resume.label": {
+      "text": "Local learning · Design proposal",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.title": {
+      "text": "Continue where you stopped",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.scope": {
+      "text": "Permission covers one activity. Personal and work suggestions stay separate. No activity report goes to an employer.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": true
+    },
+    "resume.thesis": {
+      "text": "University thesis",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.thesisNote": {
+      "text": "You marked the 42 minutes in your thesis and kept Table 3 from the article as a source.",
+      "context": "Saved context the student chose to resume in this fictional activity.",
+      "critical": false
+    },
+    "resume.thesisNext": {
+      "text": "Only the round trip matches 42 minutes. Check which journey the paragraph describes before editing it.",
+      "context": "Explain why the selected source is relevant and suggest an action without modifying the document.",
+      "critical": false
+    },
+    "resume.school": {
+      "text": "School report",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.schoolNote": {
+      "text": "The report on rivers ends at a sketch of a delta.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.schoolNext": {
+      "text": "Where does the river split? Check the atlas and label the sketch.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.work": {
+      "text": "Work project",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.workNote": {
+      "text": "The project plan has a delivery date but no estimate for testing.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.workNext": {
+      "text": "Will the team have time? Compare the plan with the test schedule.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.trip": {
+      "text": "Holiday planning",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.tripNote": {
+      "text": "The train timetable and a hotel shortlist are open.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.tripNext": {
+      "text": "Can you arrive before reception closes? Check the last train.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.home": {
+      "text": "Renovation",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.homeNote": {
+      "text": "The kitchen plan shows the new door. The measurements are in a notebook.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.homeNext": {
+      "text": "Will the fridge fit? Compare the doorway width with the product sheet.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.music": {
+      "text": "Music project",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.musicNote": {
+      "text": "The recording stops just before the second verse.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.musicNext": {
+      "text": "Is the transition too abrupt? Listen from the last bar of the first verse.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.album": {
+      "text": "Photo book",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.albumNote": {
+      "text": "Page eight has space for one more photograph.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.albumNext": {
+      "text": "Which portrait fits? Compare the two favourites in the album.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.admin": {
+      "text": "Paperwork",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.adminNote": {
+      "text": "The expense list is missing one receipt.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.adminNext": {
+      "text": "Which purchase was it? Compare the list with the receipts folder.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.craft": {
+      "text": "Creative hobby",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.craftNote": {
+      "text": "The pottery sketches show two handles for the same cup.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.craftNext": {
+      "text": "Which handle is easier to hold? Open the photos of the clay models.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.group": {
+      "text": "Shared project",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.groupNote": {
+      "text": "The shared garden plan includes two new paths.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.groupNext": {
+      "text": "Can everyone reach the beds? Read the comments on the paths.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "gravity.label": {
+      "text": "Data Gravity · Design proposal",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.title": {
+      "text": "Documents that belong together",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.budget": {
+      "text": "Budget",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.quote": {
+      "text": "Quote",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.plan": {
+      "text": "Floor plan",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.budgetDetail": {
+      "text": "Budget window · Kitchen cabinets · 2,400 € available",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.quoteDetail": {
+      "text": "Quote document · Cabinets and fitting · 2,250 €",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.planDetail": {
+      "text": "Floor plan · Doorway · 90 cm",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.cost": {
+      "text": "You opened the cabinet quote from the kitchen budget.",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "project.title": {
+      "text": "One report, one project",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.evidence": {
+      "text": "In a separate Baryon OS test image, Files can save protected text and restore an earlier version with permission. The combined editor below is a website example. Bringing these tools together in the everyday desktop is still a goal.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": true
+    },
+    "adaptive.label": {
+      "text": "Design proposal",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.title": {
+      "text": "Priority for a video call",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.intro": {
+      "text": "In this example, a video call and a photo export run at the same time on one laptop. It does not inspect or change your device.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": true
+    },
+    "adaptive.workload": {
+      "text": "Current task",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.call": {
+      "text": "Video call",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.export": {
+      "text": "Photo export",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.driver": {
+      "text": "Hardware and driver check",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.ready": {
+      "text": "Supported laptop, driver 1",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.failed": {
+      "text": "Driver 1 rejects the change",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.updated": {
+      "text": "Driver updated to version 2",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.unknown": {
+      "text": "Unrecognised laptop",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.access": {
+      "text": "Your accessibility choices",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.large": {
+      "text": "Larger text",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.motion": {
+      "text": "Reduced motion",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.current": {
+      "text": "Active setting",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.candidate": {
+      "text": "Suggested setting",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.baseline": {
+      "text": "Standard processor allocation",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.responsive": {
+      "text": "Reserve processor time for the call",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.batch": {
+      "text": "Allow more background work",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.none": {
+      "text": "No compatible suggestion",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.callReason": {
+      "text": "A call needs a prompt response. The pilot would delay background work while you talk.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.exportReason": {
+      "text": "Exporting many photos takes time. The pilot would let the export use more of the available processor time.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.allow": {
+      "text": "Allow this one trial in the example",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": true
+    },
+    "adaptive.try": {
+      "text": "Try the setting",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.decline": {
+      "text": "Keep the standard setting",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.keep": {
+      "text": "Keep for this task",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.undo": {
+      "text": "Undo the change",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.reset": {
+      "text": "Restart the example",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.proposal": {
+      "text": "The standard setting stays active until you agree to a trial.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.trial": {
+      "text": "Trial in progress. Your accessibility choices still apply. Keep the change or undo it.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.fallback": {
+      "text": "The driver rejected the trial. The standard setting is back in effect.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.stale": {
+      "text": "The recommendation for driver 1 no longer applies. Keep the standard setting until a new match is verified.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.unsupported": {
+      "text": "The pilot has no verified match for this laptop. The standard setting stays active.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.kept": {
+      "text": "Setting kept for this task and driver only. You can still undo it.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.declined": {
+      "text": "Trial declined. Nothing changed.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.undone": {
+      "text": "Standard setting restored. Your accessibility choices are unchanged.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.limits": {
+      "text": "Changing the task or driver ends this trial. The pilot must respect your accessibility choices and keep system protections in place.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": true
+    },
+    "day.label": {
+      "text": "A day with Baryon OS",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.title": {
+      "text": "A day with Baryon OS",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.intro": {
+      "text": "A day in the lives of six people. These scenes explore what a computer might keep for you and what it should forget. You can read through these design proposals without changing any settings.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.access": {
+      "text": "Keep larger text during a settings trial",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.thesis": {
+      "text": "Pick up a thesis where you left off",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.work": {
+      "text": "Check a colleague’s meeting request",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.budget": {
+      "text": "Compare a kitchen quote with the family budget",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.lunch": {
+      "text": "Suggest a time for lunch with a friend",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.school": {
+      "text": "Turn a school report into two slides",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.studio": {
+      "text": "Prepare the studio for tomorrow while the network is down",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.photos": {
+      "text": "Check who can see a family holiday photo",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.music": {
+      "text": "Return to a recording before the second verse",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.memory": {
+      "text": "Decide what the Assistant may remember",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "history.label": {
+      "text": "A short history of interaction",
+      "context": "Interaction history and research horizons, not release dates.",
+      "critical": false
+    },
+    "history.lesson": {
+      "text": "New methods often sit alongside older ones. A visible action, a predictable result and a way back still matter. The studies below helped shape three possible directions for Baryon OS.",
+      "context": "Interaction history and research horizons, not release dates.",
+      "critical": false
+    },
+    "history.horizons": {
+      "text": "These years mark research horizons, not release dates.",
+      "context": "Interaction history and research horizons, not release dates.",
+      "critical": false
+    },
+    "history.first": {
+      "text": "Preview the change",
+      "context": "Interaction history and research horizons, not release dates.",
+      "critical": false
+    },
+    "history.second": {
+      "text": "Keep one activity together",
+      "context": "Interaction history and research horizons, not release dates.",
+      "critical": false
+    },
+    "history.third": {
+      "text": "Choose how much help you want",
+      "context": "Interaction history and research horizons, not release dates.",
+      "critical": false
+    },
+    "history.source": {
+      "text": "Read the eleven patterns behind the design",
+      "context": "Interaction history and research horizons, not release dates.",
+      "critical": false
+    },
+    "measure.title": {
+      "text": "After an interrupted save",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.scope": {
+      "text": "The test used a synthetic project of about 60 MB in a host prototype outside Baryon OS. The results cover 15 runs after warm-up. The apps do not use this faster recovery yet.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.read": {
+      "text": "Open the project for reading. Its content still needs checking.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.check": {
+      "text": "Check all stored content before saving again. This test does not save anything.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.full": {
+      "text": "Read every part",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.folder": {
+      "text": "Folder",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.archive": {
+      "text": "Compressed archive",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.plain": {
+      "text": "Plain file",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.note": {
+      "text": "This is not a ranking. Plain files and folders do not check content the way BYUF does. Reading the archive involves decompression. A faster time can mean less work.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.stats": {
+      "text": "Median and slowest time in milliseconds. In 15 runs, the slowest is also the 95th percentile by nearest rank.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.source": {
+      "text": "Measurement method and limitations",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.bulk": {
+      "text": "Large-block reads",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.standard": {
+      "text": "The separate comparison reads all parts using standard reads.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.conditions": {
+      "text": "The file was already open, the trusted record of the last save was intact and the cache was not cleared. The second test also removes the incomplete write. The two times are separate, not cumulative.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.unpack": {
+      "text": "The archive was decompressed without writing files.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.regular": {
+      "text": "Standard reads",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "assistant.link": {
+      "text": "In this design, you pair your phone with your PC and choose which conversations the local assistant may read. Only the selected message and sender details would reach the PC. You grant calendar access separately.",
+      "context": "Hypothetical permission boundary for a paired phone, no access on this website.",
+      "critical": false
+    },
+    "assistant.friendContext": {
+      "text": "A lunch invitation from your best friend in a personal chat. You usually reply briefly, so the assistant suggests a short message in the same chat.",
+      "context": "Why a private chat and earlier preferences suggest a brief reply.",
+      "critical": false
+    },
+    "assistant.free": {
+      "text": "Tomorrow at 12:30 is free. Does “around half past twelve” mean 12:30, or would you prefer to suggest 13:00?",
+      "context": "The assistant asks for clarification before committing to a time.",
+      "critical": false
+    },
+    "assistant.mail": {
+      "text": "Could we go over the budget tomorrow at 10:00? If you’re busy, 10:30 or 11:00 would also work for me.",
+      "context": "A colleague offers three meeting times via work email.",
+      "critical": false
+    },
+    "assistant.workContext": {
+      "text": "A colleague writes to your work address about the budget. With your permission, the assistant checks your work calendar and drafts an email in the same thread.",
+      "context": "Why the assistant consults the work calendar and drafts a professional email.",
+      "critical": false
+    },
+    "assistant.busyBlock": {
+      "text": "10:00 · Busy until 10:30",
+      "context": "Only time and availability cross the private calendar boundary.",
+      "critical": false
+    },
+    "assistant.separation": {
+      "text": "You allowed your personal calendar to show busy times only. The meeting can start at 10:30 or 11:00. Neither your employer nor your colleague would see what you’re doing at 10:00.",
+      "context": "Availability only. No private appointment details enter the email or work calendar.",
+      "critical": false
+    },
+    "assistant.mailEarly": {
+      "text": "Thank you. I can join the budget meeting tomorrow at 10:30.",
+      "context": "Work email accepting the first available alternative.",
+      "critical": false
+    },
+    "assistant.noAccess": {
+      "text": "Without access to your calendar",
+      "context": "Question explaining the missing-permission case.",
+      "critical": false
+    },
+    "history.title": {
+      "text": "You decide what opens again",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.intro": {
+      "text": "How each generation of computers helped people find their place in a document again.",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.command": {
+      "text": "Remember the file name",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.commandHint": {
+      "text": "At the command line you open a document by typing its name. You have to remember that name.",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.desktop": {
+      "text": "Recognise the page",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.desktopHint": {
+      "text": "A graphical desktop lets you use the mouse to open a folder and put two documents side by side. You can recognise a page without remembering its file name.",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.assist": {
+      "text": "Recover the question",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.assistHint": {
+      "text": "In the Baryon OS design, you save your question beside the table. A local AI assistant can bring them back together. You choose what it keeps and when to forget it.",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "resume.scene": {
+      "text": "Imagine it’s the next morning. With your permission, the Assistant could bring back the paragraph you marked, its source and your question.",
+      "context": "Describe a hypothetical next morning for a student, before consent controls.",
+      "critical": false
+    },
+    "resume.chapter": {
+      "text": "Thesis · Travel time",
+      "context": "Thesis example matching the home page. chapter",
+      "critical": false
+    },
+    "resume.sentence": {
+      "text": "The journey takes 42 minutes on average.",
+      "context": "Thesis example matching the home page. sentence",
+      "critical": false
+    },
+    "resume.table": {
+      "text": "Source · Table 3",
+      "context": "Thesis example matching the home page. table",
+      "critical": false
+    },
+    "resume.oneWay": {
+      "text": "One way",
+      "context": "Thesis example matching the home page. oneWay",
+      "critical": false
+    },
+    "resume.roundTrip": {
+      "text": "Round trip",
+      "context": "Thesis example matching the home page. roundTrip",
+      "critical": false
+    },
+    "resume.question": {
+      "text": "Open question",
+      "context": "Thesis example matching the home page. question",
+      "critical": false
+    },
+    "resume.unanswered": {
+      "text": "Does this paragraph refer to one trip or the whole day?",
+      "context": "Thesis example matching the home page. unanswered",
+      "critical": false
+    },
+    "gravity.products": {
+      "text": "Compare fridges",
+      "context": "Browser tab with a product comparison.",
+      "critical": false
+    },
+    "gravity.productsDetail": {
+      "text": "Product comparison · Fridge widths 60 cm and 92 cm",
+      "context": "Example comparison for an existing 90 cm doorway.",
+      "critical": false
+    },
+    "gravity.dimensions": {
+      "text": "You copied the doorway width from the floor plan into the comparison.",
+      "context": "Reason for related windows. Source and destination of a copy operation.",
+      "critical": false
+    },
+    "gravity.mail": {
+      "text": "Email",
+      "context": "Contractor email window.",
+      "critical": false
+    },
+    "gravity.mailDetail": {
+      "text": "Email · Please clear the kitchen before we take measurements.",
+      "context": "Fictional contractor message.",
+      "critical": false
+    },
+    "gravity.appointment": {
+      "text": "Site visit",
+      "context": "Appointment with a contractor.",
+      "critical": false
+    },
+    "gravity.appointmentDetail": {
+      "text": "Calendar · The contractor will measure the kitchen on Friday at 09:00.",
+      "context": "Fictional calendar item for a site visit.",
+      "critical": false
+    },
+    "gravity.invitation": {
+      "text": "You added the visit to your calendar from this email.",
+      "context": "Source event explaining calendar and email link.",
+      "critical": false
+    },
+    "gravity.train": {
+      "text": "Train times",
+      "context": "Unrelated browser tab.",
+      "critical": false
+    },
+    "gravity.trainDetail": {
+      "text": "Train times · Monday morning commute",
+      "context": "Unrelated tab used to illustrate a mistaken connection.",
+      "critical": false
+    },
+    "gravity.concert": {
+      "text": "Concert",
+      "context": "Second unrelated tab.",
+      "critical": false
+    },
+    "gravity.concertDetail": {
+      "text": "Concert · Saturday evening in the park",
+      "context": "Second unrelated tab used to illustrate a mistaken connection.",
+      "critical": false
+    },
+    "gravity.coincidence": {
+      "text": "You switched between these tabs several times, but there is no other link between them.",
+      "context": "Uncertain link based on switching between tabs, intentionally incorrect.",
+      "critical": false
+    },
+    "xray.familyApp": {
+      "text": "Photos on your phone",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.familyServer": {
+      "text": "Home server",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.familyWho": {
+      "text": "Family · Tablets",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.colleagueApp": {
+      "text": "Calendar on your laptop",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.colleagueServer": {
+      "text": "Office server",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.colleagueWho": {
+      "text": "Colleague · Phone",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.friendsApp": {
+      "text": "Laptop",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.friendsServer": {
+      "text": "Photo service",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.friendsWho": {
+      "text": "Anyone with the link",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.agencyApp": {
+      "text": "Your computer",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.agencyServer": {
+      "text": "Secure mailbox",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.agencyWho": {
+      "text": "Permit office",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.studentApp": {
+      "text": "Laptop · Sync service",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.studentServer": {
+      "text": "University server",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.studentWho": {
+      "text": "Fellow student · Laptop",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.guestApp": {
+      "text": "Local service",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.guestServer": {
+      "text": "Building server",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.guestWho": {
+      "text": "Link holder · Browser",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "day.accessStory": {
+      "text": "At breakfast, Mira tries a new screen layout. She still needs the larger type she chose yesterday.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.thesisStory": {
+      "text": "In her thesis, Mira finds the figure of 42 minutes. The row she marked yesterday tells her it was the round trip.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.workStory": {
+      "text": "A colleague wants to see Sam at ten tomorrow. His calendar can say he’s busy without revealing why.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.budgetStory": {
+      "text": "Lea and her family compare two plans for their kitchen. Which estimate belongs to the new layout?",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.lunchStory": {
+      "text": "Sam gets a lunch invitation for tomorrow. The conversation is private, even though he is reading it on the same screen as his work email.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.schoolStory": {
+      "text": "After a beach clean-up, Jo notices a counting error. Correcting the table should also fix the chart in the class presentation.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.studioStory": {
+      "text": "The internet goes down as Noor closes the studio. What can the team still open tomorrow, and which edits might conflict?",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.photosStory": {
+      "text": "Lea remembers a holiday photo she shared last week. Who can still see it tonight?",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.musicStory": {
+      "text": "Alex hears a click just before the second verse. Keeping that spot makes it easier to compare two takes later.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.memoryStory": {
+      "text": "Mira has checked the figure. Her thesis can stay, but the assistant no longer needs to remember the open question.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "horizons.title": {
+      "text": "The PC in 2031, 2036 and 2051",
+      "context": "Exhibition budget. Fictional future scenario.",
+      "critical": false
+    },
+    "horizons.intro": {
+      "text": "The years below refer to research scenarios. They are not release dates.",
+      "context": "Exhibition budget. Fictional future scenario.",
+      "critical": false
+    },
+    "horizons.before": {
+      "text": "Compare first",
+      "context": "Exhibition budget. Fictional future scenario.",
+      "critical": false
+    },
+    "horizons.source": {
+      "text": "The exhibition budget lists €1,729 in costs. The report says €1,901.90. Seeing the figures side by side lets you check whether the report includes the 10% reserve of €172.90.",
+      "context": "Exhibition budget. Fictional future scenario.",
+      "critical": false
+    },
+    "horizons.together": {
+      "text": "Pick up the thread",
+      "context": "Exhibition budget. Fictional future scenario.",
+      "critical": false
+    },
+    "horizons.question": {
+      "text": "The next day, your question opens beside the paragraph in the report and the row in the budget. You can then check whether the reserve was included twice.",
+      "context": "Exhibition budget. Fictional future scenario.",
+      "critical": false
+    },
+    "horizons.boundary": {
+      "text": "Choose what comes back",
+      "context": "Exhibition budget. Fictional future scenario.",
+      "critical": false
+    },
+    "horizons.scope": {
+      "text": "Perhaps you only need the report now. You can leave out the table. Both documents are still yours to open without the assistant.",
+      "context": "Exhibition budget. Fictional future scenario.",
+      "critical": false
+    },
+    "org.firstOffice": {
+      "text": "Eight designers share one office. A spare mini PC may be enough to store the shared drafts. First check that it can handle the busiest hour and that someone can restore yesterday’s files.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.threeOffices": {
+      "text": "Now 120 people work across three offices. A dedicated server could handle concurrent edits. A local copy at each branch would let staff keep working if the link went down.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.outage": {
+      "text": "Two teams, one draft",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.outageStory": {
+      "text": "If the studio loses internet access, both teams can keep editing their own copy. When the connection returns, two different versions may need comparing. Keeping both lets the teams decide which changes to combine.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.restoreTitle": {
+      "text": "Restoring yesterday’s files",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "history.network": {
+      "text": "Follow a link",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.networkHint": {
+      "text": "On the web, a whole class can read the same paper through one link. If the text is edited together in the cloud, the link may later show a different version from the one you cited.",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.touch": {
+      "text": "Read on the move",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.touchHint": {
+      "text": "On a phone you swipe through a paper and zoom in on a table with two fingers. The phone does not keep which number you were checking.",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.evidence": {
+      "text": "Sources for this timeline",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "nav.apps": {
+      "text": "Apps",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "nav.technology": {
+      "text": "Technology",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "nav.project": {
+      "text": "Project",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "footer.product": {
+      "text": "Product",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "footer.help": {
+      "text": "Help and trust",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "horizons.press": {
+      "text": "For the press",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.pressText": {
+      "text": "Baryon OS is an independent European operating system in development. When using screenshots, include the build and test environment. A virtual machine test does not establish support for a particular PC.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.migration": {
+      "text": "Before switching",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.migrationText": {
+      "text": "Could you still open last year’s report, print it and restore a backup? Check the apps, file formats and devices you need, even for occasional tasks. Keep your current system.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "study.label": {
+      "text": "Horizon 1.6 · Design study",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.zoom": {
+      "text": "Enlarge image",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.windows": {
+      "text": "You opened a document from a note and placed the two windows side by side. That’s why Baryon OS suggests showing them together. You can decline.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.resume": {
+      "text": "You choose which parts of the exhibition project to reopen. The system checks access again.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.sheets": {
+      "text": "Example budget for five items. €1,729 + €172.90 = €1,901.90.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.writer": {
+      "text": "Check the line spacing before applying it to the paragraph.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.slides": {
+      "text": "Check what appears first in your presentation.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.layers": {
+      "text": "Preview a change to one layer before applying it.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.camera": {
+      "text": "The request names the app and shows how long you can grant it access to the camera.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.motion": {
+      "text": "In this Baryon OS design, you choose how much motion to allow in Settings.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.haven": {
+      "text": "See how Haven presents an app before installation.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.desktop": {
+      "text": "Desktop",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.files": {
+      "text": "Files",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.calculator": {
+      "text": "Calculator",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.documents": {
+      "text": "Documents is empty. The controls above it let you create or find a document.",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.sum": {
+      "text": "The display reads 0. No calculation has been entered yet.",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.group": {
+      "text": "QEMU test · Desktop and two details",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "reading.fit": {
+      "text": "Who Baryon OS is for",
+      "context": "Visitor question or introductory answer for /docs/fit/",
+      "critical": false
+    },
+    "reading.faq": {
+      "text": "Frequently asked questions",
+      "context": "Visitor question or introductory answer for /docs/faq/",
+      "critical": false
+    },
+    "reading.design": {
+      "text": "The Baryon OS desktop",
+      "context": "Visitor question or introductory answer for /docs/design/",
+      "critical": false
+    },
+    "reading.profiles": {
+      "text": "Accessibility and profiles",
+      "context": "Visitor question or introductory answer for /docs/profiles/",
+      "critical": false
+    },
+    "reading.apps": {
+      "text": "What an app can access",
+      "context": "Visitor question or introductory answer for /docs/apps/",
+      "critical": false
+    },
+    "reading.haven": {
+      "text": "Finding and installing apps with Haven",
+      "context": "Visitor question or introductory answer for /docs/haven/",
+      "critical": false
+    },
+    "reading.local-ai": {
+      "text": "Local AI on your computer",
+      "context": "Visitor question or introductory answer for /docs/local-ai/",
+      "critical": false
+    },
+    "reading.autoference": {
+      "text": "Autoference and Baryon OS",
+      "context": "Visitor question or introductory answer for /autoference/",
+      "critical": false
+    },
+    "reading.capabilities": {
+      "text": "Planned features",
+      "context": "Visitor question or introductory answer for /docs/capabilities/",
+      "critical": false
+    },
+    "reading.try": {
+      "text": "A look at the development version",
+      "context": "Visitor question or introductory answer for /docs/try/",
+      "critical": false
+    },
+    "reading.hardware": {
+      "text": "Which computers Baryon OS is for",
+      "context": "Visitor question or introductory answer for /docs/hardware/",
+      "critical": false
+    },
+    "reading.progress": {
+      "text": "Recent changes",
+      "context": "Visitor question or introductory answer for /docs/progress/",
+      "critical": false
+    },
+    "reading.architecture": {
+      "text": "How Baryon OS is built",
+      "context": "Visitor question or introductory answer for /docs/architecture/",
+      "critical": false
+    },
+    "reading.security": {
+      "text": "How Baryon OS protects your documents",
+      "context": "Visitor question or introductory answer for /docs/security/",
+      "critical": false
+    },
+    "reading.recovery": {
+      "text": "Recovery after a failure",
+      "context": "Visitor question or introductory answer for /docs/recovery/",
+      "critical": false
+    },
+    "reading.packages": {
+      "text": "Packages and updates",
+      "context": "Visitor question or introductory answer for /docs/packages/",
+      "critical": false
+    },
+    "reading.testing": {
+      "text": "How Baryon OS is tested",
+      "context": "Visitor question or introductory answer for /docs/testing/",
+      "critical": false
+    },
+    "reading.repository": {
+      "text": "The source code",
+      "context": "Visitor question or introductory answer for /docs/repository/",
+      "critical": false
+    },
+    "reading.workflow": {
+      "text": "Contributing to development",
+      "context": "Visitor question or introductory answer for /docs/workflow/",
+      "critical": false
+    },
+    "reading.project": {
+      "text": "About the project",
+      "context": "Visitor question or introductory answer for /docs/project/",
+      "critical": false
+    },
+    "reading.independence": {
+      "text": "European digital independence",
+      "context": "Visitor question or introductory answer for /docs/independence/",
+      "critical": false
+    },
+    "reading.choices": {
+      "text": "The design choices and their reasons",
+      "context": "Visitor question or introductory answer for /docs/choices/",
+      "critical": false
+    },
+    "reading.index": {
+      "text": "All topics",
+      "context": "Visitor question or introductory answer for /docs/",
+      "critical": false
+    },
+    "reading.sources": {
+      "text": "Back to the source",
+      "context": "Visitor question or introductory answer for /docs/sources/",
+      "critical": false
+    },
+    "reading.glossary": {
+      "text": "Terms explained",
+      "context": "Visitor question or introductory answer for /docs/glossary/",
+      "critical": false
+    },
+    "study.power": {
+      "text": "Design study of an interrupted installation. The screen describes what was written in this example. It does not show that recovery works on your PC.",
+      "context": "Caption for a fictional interruption during installation.",
+      "critical": false
+    },
+    "study.fitTitle": {
+      "text": "What to check before you switch",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "study.fitFiles": {
+      "text": "Can you open an existing document, edit it and read it again without losing the formatting?",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "study.fitDevices": {
+      "text": "A working virtual display tells you little about whether your own monitor or printer will work.",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "study.fitRecover": {
+      "text": "After an error, you’ll want to compare the contents of the recovered document with the original.",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "study.fitStatus": {
+      "text": "Baryon OS runs in a virtual machine for testing. There’s no version you can install on your PC for everyday use yet.",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.hardware": {
+      "text": "Check your hardware",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.damage": {
+      "text": "File damage",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.narrowTitle": {
+      "text": "The same task on a narrower screen",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.narrowLead": {
+      "text": "Compare the designs for wide and narrow screens side by side. Select an image to see it at full size.",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.graphTitle": {
+      "text": "From a formula to a point",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.graph": {
+      "text": "View the graph and table",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "study.capture": {
+      "text": "View the earlier test screenshot",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.checkTitle": {
+      "text": "Check the result before you decide.",
+      "context": "Design study application gallery",
+      "critical": false
+    },
+    "study.checkLead": {
+      "text": "The same idea runs through the apps. These images are design studies. How the apps work and which ones are available may change.",
+      "context": "Design study application gallery",
+      "critical": false
+    },
+    "study.checkTag": {
+      "text": "Example checklist",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.machineCheckTitle": {
+      "text": "From starting up to getting home",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.screen": {
+      "text": "Display",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.screenQ": {
+      "text": "Can you use the right resolution and a second display?",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.connection": {
+      "text": "Connection",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.connectionQ": {
+      "text": "Does Wi-Fi reconnect when the laptop wakes up?",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.recoveryLabel": {
+      "text": "Recovery",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.recoveryQ": {
+      "text": "Can you get back to your work after a failed update?",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.limits": {
+      "text": "See the limits of the tests",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.list": {
+      "text": "Make your own checklist",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.askLead": {
+      "text": "In the proposed design, Baryon OS asks you to choose one document for the app. You can decline right away. If you choose to decide later, only the request is saved.",
+      "context": "Fictional permission request design",
+      "critical": false
+    },
+    "study.examples": {
+      "text": "Other examples of these requests",
+      "context": "Fictional permission request design",
+      "critical": false
+    },
+    "study.document": {
+      "text": "The text editor asks for one document. Baryon OS shows which document it is and what the app could do with it.",
+      "context": "Fictional permission request design",
+      "critical": false
+    },
+    "study.seePrivacy": {
+      "text": "Who sees what",
+      "context": "App permission design example",
+      "critical": false
+    },
+    "study.seeArchitecture": {
+      "text": "How access is checked",
+      "context": "App permission design example",
+      "critical": false
+    },
+    "access.apps": {
+      "text": "Apps and permissions",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "access.boundaryTitle": {
+      "text": "The current limits",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.boundary": {
+      "text": "A separate test used test apps in place of Files and Spreadsheets. An app could read the document it was given. When it tried to read two other documents, the system refused both requests.",
+      "context": "Privacy and architecture visitor guide",
+      "critical": true
+    },
+    "access.goalLabel": {
+      "text": "Goal",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.goal": {
+      "text": "Decide which files and connections each app can use.",
+      "context": "Privacy and architecture visitor guide",
+      "critical": true
+    },
+    "access.limitLabel": {
+      "text": "Limit",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.limit": {
+      "text": "A program may already have read the information by the time you revoke access.",
+      "context": "Privacy and architecture visitor guide",
+      "critical": true
+    },
+    "access.sourceLabel": {
+      "text": "Basis for the design",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.source": {
+      "text": "Read the data handling rules",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.storage": {
+      "text": "Where files are stored",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.architecture": {
+      "text": "How the access check works",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.designSource": {
+      "text": "Read the design principles",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.proposal": {
+      "text": "Apps and permissions",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "access.testing": {
+      "text": "Tests and limitations",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.hardware": {
+      "text": "Hardware",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "access.repository": {
+      "text": "Source code",
+      "context": "Privacy and architecture visitor guide",
+      "critical": false
+    },
+    "study.now": {
+      "text": "See your open work together before choosing where to continue.",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "access.list": {
+      "text": "What to check",
+      "context": "Visitor guide",
+      "critical": false
+    },
+    "horizons.test": {
+      "text": "A study would measure whether people find the right budget row faster the next day without making more mistakes.",
+      "context": "Research question and links after the 2051 scenario.",
+      "critical": false
+    },
+    "horizons.method": {
+      "text": "How this can be tested",
+      "context": "Research question and links after the 2051 scenario.",
+      "critical": false
+    },
+    "horizons.windows": {
+      "text": "Window design",
+      "context": "Research question and links after the 2051 scenario.",
       "critical": false
     }
   }

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """A person closes an app and opens it again (#1758), in the product image and with the keyboard.
 
-With kernel feature native-window-session-net, for Calculator, Photos and Diagnostics in turn:
+With kernel feature native-window-session-net, for Calculator, Photos, Diagnostics, Sheets and Files in turn:
 
 * the window closes, search opens the app again, and it shows what it showed before;
 * the new Calculator takes keys, and the other apps keep their process;
-* after two rounds the machine has as many processes and handles, and no more pages in use;
-* Files closes as well, but does not start again: the volume service knows only its first process.
+* after two rounds the machine has as many processes and handles, and no more pages in use.
 
 With kernel feature test-window-session-net-recovery the input source faults after Calculator was opened
 again and closed. The new display opens it, and it can close and open once more. Then Calculator faults;
 its stopped window comes to the front and opens it again with Enter, and the new Calculator takes keys.
+
+With --keep-open, Calculator stays open across display replacement and takes new input without a restart.
 
 A locked session, pointer input and other languages and sizes are outside this gate."""
 from __future__ import annotations
@@ -36,7 +37,7 @@ import volume_disk as v
 FEATURE = "native-window-session-net"
 START = re.compile(rb"^WINDOW:APP_START_PID:(\d+)\r?\n", re.M)
 REPLACED = b"WINDOW:RECOVERIES:00000000000000000001"
-APPS = ("calculator", "photos", "diagnostics")
+APPS = ("calculator", "photos", "diagnostics", "sheets", "files")
 CLOCK = 300  # pixels that the clock may change
 # Process 5, the input source, faults at 50 s; process 7, Calculator, at 150 s, after the rest of the case.
 FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1;7 1 15000 1")
@@ -103,26 +104,31 @@ def works(d: Desktop, report: dict) -> None:
         raise ValueError("the machine needs more after the apps were opened again")
     if len(before["handles"].keys() - now["handles"].keys()) != len(APPS):
         raise ValueError("another process ended as well")
-    d.choose("files")
-    d.settle()
-    d.does("files closes", ("alt+f4",))
-    d.choose("files")
-    d.settle()
-    if d.starts() != 2 * len(APPS):
-        raise ValueError("an app started that should not")
 
 
 def faults(d: Desktop, report: dict) -> None:
     d.ready()
     d.choose("calculator")
     d.again("calculator")
-    d.does("calculator closes", ("alt+f4",))
+    if not report["keep_open"]:
+        d.does("calculator closes", ("alt+f4",))
     if REPLACED in d.serial():
-        raise ValueError("the display failed before the app was closed")
+        raise ValueError("the display failed before the app was ready")
     d.until("a new display", lambda: REPLACED in d.serial())
     d.choose("calculator")
-    d.until("calculator starts", lambda: d.starts() == 2)
-    d.settle()
+    if report["keep_open"]:
+        d.settle()
+        d.keys("esc")
+        d.settle()
+        fresh = d.last
+        d.keys(*"1234567890")  # two digits alone change fewer pixels than CLOCK
+        d.settle()
+        if d.starts() != 1 or changed(fresh, d.last) < CLOCK:
+            raise ValueError("Calculator restarted or took no keys after display replacement")
+        d.steps.append("calculator took keys without restarting")
+    else:
+        d.until("calculator starts", lambda: d.starts() == 2)
+        d.settle()
     d.choose("files")
     d.settle()
     d.keys("tab")  # ends its line about the lost input
@@ -157,20 +163,25 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--keep-open", action="store_true", help="keep Calculator open during display recovery")
     args = parser.parse_args()
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
     feature = manifest.get("kernel_feature")
     if feature not in CASES or manifest.get("source_sha256") != source_hash():
         raise SystemExit(f"Build {' or '.join(CASES)} from this source first")
+    if args.keep_open and feature != FAULT:
+        parser.error("--keep-open requires " + FAULT)
     net.check_esp(BUILD / "esp", manifest)
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    path = BUILD / f"reopen-app-{feature}-report.json"
+    variant = "-keep-open" if args.keep_open else ""
+    path = BUILD / f"reopen-app-{feature}{variant}-report.json"
     path.unlink(missing_ok=True)  # a failed run must not leave an older pass behind
     root = private_path(BUILD / "run" / ("reopen-app-" + uuid.uuid4().hex))
     root.mkdir(parents=True)
     v.create_image(root / "blank.img", "empty", v.VOLUME_SECTORS_V5)
-    report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
+    report = dict(schema_version=1, passed=False, feature=feature, keep_open=args.keep_open,
+                  source_sha256=manifest["source_sha256"],
                   qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], error=None)
     started = time.monotonic()
     try:

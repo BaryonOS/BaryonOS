@@ -1,17 +1,35 @@
-<h2>Where should everyday work live?</h2>
-<p>Core tasks are intended to work on local storage. One storage service on the device is meant to keep documents, collections, their properties and earlier versions for all apps, so that they do not depend on one app. Confirmed changes need explicit durability and recovery behaviour; an uncertain write must not be reported as safely stored.</p>
-
-<h2>How can a personal or shared NAS be used?</h2>
-<p>The design lets a user explicitly pair a personal NAS or receive capacity from family or friends; authenticated pairing between devices is not yet available. The client is designed to encrypt content, names and sensitive metadata before transfer. The NAS administrator can set quotas, revoke access and remove hosted copies, but should receive no content keys or permission to erase the user's local copies.</p>
-
-<h2>Can an external storage provider be selected?</h2>
-<p>The design allows it, as an optional opaque storage layer; no provider integration exists yet. The provider would receive encrypted objects and necessary storage and connection metadata, such as account usage, object sizes, timing and IP address, not Baryon OS content keys or automatic access to other data. It is not a silent fallback or a source of key escrow. Availability, rollback and metadata leakage remain part of the threat model.</p>
-
-<h2>How should synchronisation behave?</h2>
-<p>Previously authorised devices should resume within the selected scope, prefer an available local route when appropriate and preserve offline work. Concurrent changes, interrupted transfers, quota exhaustion, revocation and identity changes require explicit conflict or recovery outcomes. Native multi-device integration remains open.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS and internet design <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Encrypted object storage <span aria-hidden="true">↗</span></a>
-  <a href="/docs/privacy/">Privacy and data control <span aria-hidden="true">→</span></a>
-</div>
+<header class="wrap app-intro" id="part-1">
+<h1 id="h1">Where your files are stored</h1>
+<p class="lead">Your files are on the disk of your own computer. You can open and edit them without the internet.</p>
+<p class="label is">Works in part in a virtual machine</p>
+<dl class="home-facts"><div><dt>One storage service</dt><dd>All apps save through the same service. It keeps the file, its properties and earlier versions.</dd></div><div><dt>Earlier versions</dt><dd>Files keeps up to two earlier versions of a document. You can compare them with the current one and restore one.</dd></div><div><dt>Recently deleted</dt><dd>A deleted document goes to Recently deleted. You can restore it until you empty that list.</dd></div><div><dt>Saving</dt><dd>You save by hand. The app says “saved” only after the disk has confirmed it.</dd></div><div><dt>Power cut during saving</dt><dd>You keep either the complete old version or the complete new one.</dd></div><div><dt>Unsaved text</dt><dd>Files makes a copy of unsaved text about once every ten seconds while you type. After a power cut or a crash, you choose “Restore” or “Discard text”. Usually no more than about ten seconds of typing is lost.</dd></div><div><dt>Limits</dt><dd>This works for ordinary text documents, not for spreadsheets or protected projects. If the disk has too little space or refuses writing, you can lose more text. The copy is not encrypted. Power cuts were tested in a virtual machine, not on a physical disk.</dd></div></dl>
+</header>
+<section id="part-2" class="chap" aria-labelledby="h-part-2">
+<div class="wrap"><div class="say">
+<h2 id="h-part-2">A copy on a second device</h2>
+<p class="label plan">Designed. Devices cannot be paired yet</p>
+<p>Your computer encrypts the copy before it sends it to a storage device, often called a NAS. That device can be at your home or with family or friends.</p>
+<p>Whoever looks after it can limit the space, end the access and remove the copy. They get no keys and cannot erase the files on your own device.</p>
+<p>You still need an independent backup. Check that you can restore it.</p>
+</div></div></section>
+<section id="part-3" class="chap" aria-labelledby="h-part-3">
+<div class="wrap"><div class="say">
+<h2 id="h-part-3">A copy with a provider you choose</h2>
+<p class="label plan">Designed. No provider is connected yet</p>
+<p>The provider sees the file size, the time of transfer and your IP address. The key stays on your computer.</p>
+<p>If you lose all your keys, nobody can read the copy any more, including the Baryon OS team.</p>
+<p>If a copy fails, the system says so. It never switches to another provider by itself.</p>
+</div></div></section>
+<section id="part-4" class="chap" aria-labelledby="h-part-4">
+<div class="wrap"><div class="say">
+<h2 id="h-part-4">A file changed on two devices</h2>
+<p class="label plan">Planned</p>
+<p>Both versions are kept and you choose which one to continue with. If sending is interrupted or the space is full, your device says so and tries again later.</p>
+<p>Read the designs: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS and internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">encrypted object storage</a>.</p>
+</div></div></section>
+<section id="next" class="chap" aria-labelledby="h-next">
+<div class="wrap"><div class="say">
+<h2 id="h-next">Who can see your files</h2>
+<p>What an app, a storage provider and this website can see.</p>
+<p><a class="go1" href="/docs/privacy/">Who can see your files [[i-fwd]]</a></p>
+</div></div></section>

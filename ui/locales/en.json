@@ -221,6 +221,10 @@
    "text": "This disk already holds other data. Nothing changed.",
    "critical": true
   },
+  "fs_volume_newer": {
+   "text": "A newer version of Baryon OS wrote this disk. Nothing changed.",
+   "critical": true
+  },
   "fs_no_disk": {
    "text": "No disk found. Files cannot open or save documents.",
    "critical": true
@@ -264,7 +268,7 @@
    "text": "Save first, or keep editing."
   },
   "fs_assignment_failed_compact": {
-   "text": "Not moved. Reopen and organize.",
+   "text": "Not moved. Reopen and organise.",
    "critical": true
   },
   "fs_compared_again_compact": {
@@ -274,6 +278,9 @@
   "fs_version_gone_compact": {
    "text": "Version no longer kept.",
    "critical": true
+  },
+  "fs_no_versions": {
+   "text": "No earlier versions yet."
   },
   "fs_preview_unavailable_compact": {
    "text": "No preview. Nothing restored.",
@@ -360,6 +367,10 @@
   "fs_foreign_device_compact": {
    "text": "Disk not empty. Nothing changed."
   },
+  "fs_volume_newer_compact": {
+   "text": "Newer version. Nothing changed.",
+   "critical": true
+  },
   "fs_no_disk_compact": {
    "text": "No disk found.",
    "critical": true
@@ -375,6 +386,12 @@
   "fs_failed_compact": {
    "text": "Failed. Your text stays open.",
    "critical": true
+  },
+  "show_desktop": {
+   "text": "Show desktop"
+  },
+  "restore_windows": {
+   "text": "Restore windows"
   },
   "desktop": {
    "text": "Desktop"
@@ -406,6 +423,12 @@
   "new_document": {
    "text": "New document"
   },
+  "editor_column": {
+   "text": "Column"
+  },
+  "editor_characters": {
+   "text": "Characters"
+  },
   "editor_back": {
    "text": "Back"
   },
@@ -434,7 +457,7 @@
    "text": "Rename"
   },
   "editor_organize": {
-   "text": "Organize"
+   "text": "Organise"
   },
   "editor_history": {
    "text": "History"
@@ -478,6 +501,14 @@
   "editor_revision": {
    "text": "Revision"
   },
+  "fs_byte": {
+   "text": "byte",
+   "context": "After the number 1: the size of a file"
+  },
+  "fs_bytes": {
+   "text": "bytes",
+   "context": "After a number: the size of a file"
+  },
   "editor_discard": {
    "text": "Discard changes",
    "critical": true
@@ -500,6 +531,31 @@
   },
   "editor_save_or_return": {
    "text": "Save your changes or go back."
+  },
+  "kept_title": {
+   "text": "Unsaved text found",
+   "context": "Title of the question when Files starts: text from before a power cut, a crash or a restart was not saved. The name of the file is below it",
+   "critical": true
+  },
+  "kept_why": {
+   "text": "Files stopped before this was saved. Discarding cannot be undone.",
+   "context": "Files is the app. Below the name of the file, above the choices Restore and Discard text",
+   "critical": true
+  },
+  "kept_changed": {
+   "text": "The saved file was changed later. Discarding cannot be undone.",
+   "context": "In place of the reason: the saved file is newer than the unsaved text. Above the choices Restore and Discard text",
+   "critical": true
+  },
+  "kept_missing": {
+   "text": "This text has no saved file. Discarding cannot be undone.",
+   "context": "In place of the reason: the file was never saved, or was deleted. Above the choices Restore and Discard text",
+   "critical": true
+  },
+  "kept_discard": {
+   "text": "Discard text",
+   "context": "Button: gives the unsaved text up. The saved file stays as it is",
+   "critical": true
   },
   "fs_unreadable_name": {
    "text": "Unreadable name"
@@ -546,6 +602,21 @@
    "text": "Delete forever",
    "critical": true
   },
+  "fs_purge_all": {
+   "text": "Delete all",
+   "context": "Button in Recently deleted: deletes every listed file for good, after a confirmation",
+   "critical": true
+  },
+  "fs_purge_count": {
+   "text": "Files to delete:",
+   "context": "Followed by a number: \"Files to delete: 12\". The colon stays, so that the number needs no plural form.",
+   "critical": true
+  },
+  "fs_purge_all_warning": {
+   "text": "This cannot be undone. Traces can stay on disk.",
+   "context": "In the dialog Delete permanently? for every listed file: recoverable traces can remain on the disk",
+   "critical": true
+  },
   "fs_erase": {
    "text": "Erase",
    "critical": true
@@ -553,6 +624,10 @@
   "fs_delete": {
    "text": "Delete",
    "critical": true
+  },
+  "fs_duplicate": {
+   "text": "Duplicate",
+   "context": "Menu action: make a second file with the same text"
   },
   "fs_moved_to_deleted": {
    "text": "Moved to Recently deleted.",
@@ -797,6 +872,18 @@
   "saved_project": {
    "text": "Document saved in the project."
   },
+  "fs_answer_unknown": {
+   "text": "It is not known whether the last change was stored.",
+   "critical": true
+  },
+  "fs_copy_ungrouped": {
+   "text": "Copy saved, but it may not be in the same project.",
+   "critical": true
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Copy saved. Check its project.",
+   "critical": true
+  },
   "assignment_failed": {
    "text": "Project saved. Document unchanged. Reopen it before trying again.",
    "critical": true
@@ -805,7 +892,7 @@
    "text": "Choose a project or name a new one."
   },
   "organize": {
-   "text": "Organize files"
+   "text": "Organise files"
   },
   "browse": {
    "text": "View all files, unassigned documents or a project."
@@ -870,16 +957,13 @@
    "context": "Twelve words separated by spaces, January first"
   },
   "minimized": {
-   "text": "Minimized"
+   "text": "Minimised"
   },
   "not_installed": {
    "text": "This app is not in this image."
   },
   "not_responding": {
    "text": "Window not responding"
-  },
-  "window_unavailable": {
-   "text": "Window unavailable"
   },
   "switch_unavailable": {
    "text": "Unavailable"
@@ -909,7 +993,7 @@
    "text": "Tab to select · Delete to dismiss · Esc to close"
   },
   "minimize_window": {
-   "text": "Minimize"
+   "text": "Minimise"
   },
   "arrange_windows": {
    "text": "Arrange windows"
@@ -919,6 +1003,12 @@
   },
   "windows_above": {
    "text": "One above the other"
+  },
+  "windows_swap": {
+   "text": "Swap places"
+  },
+  "windows_choose": {
+   "text": "Choose a window…"
   },
   "windows_beside_none": {
    "text": "No second window"
@@ -968,14 +1058,6 @@
   "theme_changed": {
    "text": "Appearance changed for this session."
   },
-  "rights_error": {
-   "text": "Cannot retrieve permissions right now.",
-   "critical": true
-  },
-  "recovery_error": {
-   "text": "Recovery settings are currently unavailable.",
-   "critical": true
-  },
   "lock_welcome": {
    "text": "Welcome"
   },
@@ -995,6 +1077,14 @@
   "long_months": {
    "text": "January February March April May June July August September October November December",
    "context": "Twelve words separated by spaces, January first"
+  },
+  "date_short": {
+   "text": "{weekday} {day} {month}",
+   "context": "Order of the date beside the clock, for example Wed 31 Dec; keep the three names in braces, add marks and small words of the language"
+  },
+  "date_long": {
+   "text": "{weekday}, {day} {month}",
+   "context": "Order of the date on the lock screen, for example Wednesday, 31 December; keep the three names in braces, add marks and small words of the language"
   },
   "select_user": {
    "text": "Who is signing in?"
@@ -1107,6 +1197,35 @@
    "text": "This device has started",
    "critical": true
   },
+  "after_update": {
+   "text": "Started after an update",
+   "context": "Small line above the name, at sign-in",
+   "critical": true
+  },
+  "after_update_group": {
+   "text": "After the update",
+   "context": "Name of the card for a screen reader"
+  },
+  "updated": {
+   "text": "Baryon OS was updated.",
+   "context": "Card beside the sign-in form",
+   "critical": true
+  },
+  "updated_keep": {
+   "text": "Signing in keeps the update.",
+   "context": "Card beside the sign-in form",
+   "critical": true
+  },
+  "system_damaged": {
+   "text": "Baryon OS is damaged",
+   "context": "Title of the only page when the recovery copy started",
+   "critical": true
+  },
+  "system_damaged_why": {
+   "text": "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.",
+   "context": "Below that title; the buttons are Restart and Shut down",
+   "critical": true
+  },
   "signed_out": {
    "text": "Signed out",
    "critical": true
@@ -1123,7 +1242,42 @@
    "critical": true
   },
   "sign_in_no_chip": {
-   "text": "Sign-in is unavailable. The security chip does not respond.",
+   "text": "The security chip does not respond. Try again or restart.",
+   "critical": true
+  },
+  "sign_in_chip_locked": {
+   "text": "The security chip is locked. Try again in 10 minutes. Do not restart.",
+   "context": "After too many wrong passwords, or during first use when the chip is still locked from earlier attempts",
+   "critical": true
+  },
+  "sign_in_start_changed": {
+   "text": "This computer started in a way that is not approved.",
+   "context": "A start from another release or without approval; no password can work",
+   "critical": true
+  },
+  "sign_in_damaged": {
+   "text": "The sign-in data is damaged or does not fit this computer.",
+   "context": "For this account; another account may still work",
+   "critical": true
+  },
+  "sign_in_newer": {
+   "text": "A newer version of Baryon OS wrote the sign-in data. Nothing changed.",
+   "context": "After the return to an older version; sign-in and first use are not possible",
+   "critical": true
+  },
+  "setup_after_restart": {
+   "text": "An update is being tried. Restart, then create your profile.",
+   "context": "First use is refused for now",
+   "critical": true
+  },
+  "drive_silent": {
+   "text": "The drive does not respond.",
+   "context": "Sign-in and first use are not possible",
+   "critical": true
+  },
+  "no_random": {
+   "text": "This computer gives no safe random numbers. Try again or restart.",
+   "context": "Sign-in and first use are not possible",
    "critical": true
   },
   "sign_in_chip_removed": {
@@ -1197,15 +1351,33 @@
    "text": "Could not create the profile.",
    "critical": true
   },
+  "setup_slow": {
+   "text": "Saving takes longer than usual. Leave the computer on."
+  },
+  "setup_unknown": {
+   "text": "It is not known whether the profile was saved."
+  },
   "recovery_key": {
    "text": "Your recovery key"
   },
   "recovery_key_why": {
-   "text": "It opens your files when you forget your password. Write it on paper.",
+   "text": "Write it on paper.",
    "critical": true
   },
   "recovery_key_once": {
    "text": "Nobody can show this key to you again.",
+   "critical": true
+  },
+  "recovery_extend": {
+   "text": "Time low. F3: +10 min",
+   "critical": true
+  },
+  "recovery_extended": {
+   "text": "10 minutes added.",
+   "critical": true
+  },
+  "recovery_retry": {
+   "text": "No extra time. Try again.",
    "critical": true
   },
   "recovery_making": {
@@ -1265,6 +1437,9 @@
   "undo_reset": {
    "text": "Undo reset"
   },
+  "undo_change": {
+   "text": "Undo last change"
+  },
   "settings_already_default": {
    "text": "Defaults already in use."
   },
@@ -1318,6 +1493,12 @@
   },
   "size_hint": {
    "text": "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel"
+  },
+  "divider_hint": {
+   "text": "Divider · Arrows 5% · Shift for fine steps · Home/End limits · Enter to keep · Esc to cancel"
+  },
+  "divider_hint_short": {
+   "text": "Split · Home/End · Enter · Esc"
   },
   "size_hint_short": {
    "text": "Size · Enter to keep · Esc to cancel"
@@ -1445,6 +1626,69 @@
    "text": "Address valid for",
    "context": "On the page Network, before a time such as 23 h 59 min."
   },
+  "no_input": {
+   "text": "No keyboard or mouse works",
+   "context": "The whole screen when nothing can give input"
+  },
+  "no_input_found": {
+   "text": "Baryon OS found no keyboard or mouse that it can use."
+  },
+  "no_input_connect": {
+   "text": "Connect a keyboard or mouse directly to this computer. This screen then closes by itself."
+  },
+  "no_input_off": {
+   "text": "To turn the computer off, hold the power button until the screen goes dark."
+  },
+  "usb_rule": {
+   "text": "USB is off. Baryon OS turns USB on only when the computer can keep USB devices out of its memory."
+  },
+  "usb_later": {
+   "text": "There is nothing you can change now. A later version of Baryon OS may support this computer."
+  },
+  "usb_off_compact": {
+   "text": "USB is off. Settings tells you why.",
+   "context": "Notification from the page Devices of Settings, on one narrow line"
+  },
+  "usb_u0_why": {
+   "text": "USB is off. The reason is not known."
+  },
+  "usb_u1_why": {
+   "text": "This computer does not offer that protection. It may be turned off, or it may be missing.",
+   "context": "That protection: keeping USB devices out of the memory"
+  },
+  "usb_u1_do": {
+   "text": "Open the settings of the computer (firmware) and turn on VT-d for Intel, or IOMMU for AMD. If you cannot find it, ask the maker of the computer."
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS does not know the protection in this computer yet."
+  },
+  "usb_u3_why": {
+   "text": "In this computer USB may share that protection with the screen. Baryon OS cannot separate them yet."
+  },
+  "usb_u4_why": {
+   "text": "The firmware of this computer keeps a part of the memory for another device or for itself. Baryon OS cannot separate that safely."
+  },
+  "usb_u5_why": {
+   "text": "The protection in this computer does not do everything Baryon OS needs."
+  },
+  "usb_u6_why": {
+   "text": "That protection is already in use, and Baryon OS does not take it over."
+  },
+  "usb_u7_why": {
+   "text": "USB is off, because the firmware did not hand over the USB ports."
+  },
+  "usb_u8_why": {
+   "text": "USB is off. The USB ports of this computer are connected in a way Baryon OS does not support yet."
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS found no USB ports of a kind that it supports."
+  },
+  "usb_u10_why": {
+   "text": "The same protection would stop the drive that Baryon OS runs from."
+  },
+  "usb_u11_why": {
+   "text": "USB is off. The USB ports use addresses in the memory where Baryon OS cannot reach them safely."
+  },
   "notifications": {
    "text": "Notifications · Alt+N"
   },
@@ -1514,6 +1758,33 @@
   "find_settings": {
    "text": "Search settings"
   },
+  "quick_controls": {
+   "text": "Quick controls"
+  },
+  "edit_pins": {
+   "text": "Edit pins"
+  },
+  "finish_pins": {
+   "text": "Done"
+  },
+  "pins_scope": {
+   "text": "Pins last until you lock or sign out."
+  },
+  "pins_loading": {
+   "text": "Loading your pins…"
+  },
+  "pins_saved": {
+   "text": "Pins are saved to your account."
+  },
+  "pins_error": {
+   "text": "Could not confirm your pins. Reload to try again."
+  },
+  "pins_reload": {
+   "text": "Reload pins"
+  },
+  "choose_pins": {
+   "text": "Choose settings to pin or unpin. Values stay unchanged."
+  },
   "about": {
    "text": "About Baryon OS"
   },
@@ -1528,6 +1799,15 @@
   },
   "contrast": {
    "text": "Theme · High contrast"
+  },
+  "motion_normal": {
+   "text": "Use normal motion"
+  },
+  "motion_stop": {
+   "text": "Stop animations"
+  },
+  "motion_stopped": {
+   "text": "Animations off"
   },
   "reduce_on": {
    "text": "Reduce motion · On"
@@ -1572,6 +1852,39 @@
    "text": "Stays down until you press it again",
    "context": "Read aloud after the name of a modifier key such as Shift that stays down without a finger"
   },
+  "review_blank": {
+   "text": "Review screen timer"
+  },
+  "blank_proposal": {
+   "text": "Screen off"
+  },
+  "keep_blank_never": {
+   "text": "Keep · Never"
+  },
+  "keep_blank_1": {
+   "text": "Keep · 1 min"
+  },
+  "keep_blank_5": {
+   "text": "Keep · 5 min"
+  },
+  "keep_blank_15": {
+   "text": "Keep · 15 min"
+  },
+  "keep_blank_60": {
+   "text": "Keep · 60 min"
+  },
+  "apply_blank_1": {
+   "text": "Apply · 1 min"
+  },
+  "apply_blank_5": {
+   "text": "Apply · 5 min"
+  },
+  "apply_blank_15": {
+   "text": "Apply · 15 min"
+  },
+  "apply_blank_60": {
+   "text": "Apply · 60 min"
+  },
   "blank_never": {
    "text": "Blank screen · Never"
   },
@@ -1602,12 +1915,6 @@
   "pointer_changed": {
    "text": "Pointer setting changed."
   },
-  "permissions": {
-   "text": "View permissions"
-  },
-  "recovery": {
-   "text": "Recovery settings"
-  },
   "lock": {
    "text": "Lock screen"
   },
@@ -1622,9 +1929,6 @@
   },
   "restart": {
    "text": "Restart"
-  },
-  "storage_not_ready": {
-   "text": "Storage not ready. Esc to return."
   },
   "storage_unconfirmed": {
    "text": "Changes may be lost. Shut down or restart again to continue.",
@@ -1672,6 +1976,9 @@
   "saved": {
    "text": "These choices are kept after restart."
   },
+  "none_saved": {
+   "text": "No choices are saved yet."
+  },
   "no_access": {
    "text": "Access information is unavailable.",
    "critical": true
@@ -1715,6 +2022,31 @@
    "text": "VM preview · Screen controls do not secure an account",
    "critical": true
   },
+  "try_nothing_kept": {
+   "text": "Nothing is kept after you turn off",
+   "context": "Data loss: always in the bar at the top while the desktop runs from a USB drive to try it. Files are only in memory",
+   "critical": true
+  },
+  "try_saved": {
+   "text": "Kept until you turn off.",
+   "context": "After a save, in the desktop that runs from a USB drive to try it. The document is only in memory",
+   "critical": true
+  },
+  "try_place": {
+   "text": "Until you turn off",
+   "context": "Place of a document or of the storage in that desktop, where the installed system says On this device",
+   "critical": true
+  },
+  "try_nothing_kept_short": {
+   "text": "Nothing is kept",
+   "context": "As try_nothing_kept, on a narrow screen or with large text",
+   "critical": true
+  },
+  "sign_in_warning": {
+   "text": "Signing in does not encrypt your files yet",
+   "context": "Security: small line below the sign-in page. It must not promise that files are protected on the disk",
+   "critical": true
+  },
   "search_actions": {
    "text": "Search & actions"
   },
@@ -1732,6 +2064,18 @@
   },
   "hide_keyboard": {
    "text": "Hide keyboard"
+  },
+  "move_up": {
+   "text": "Move up"
+  },
+  "move_down": {
+   "text": "Move down"
+  },
+  "tab_key": {
+   "text": "Tab"
+  },
+  "escape_key": {
+   "text": "Escape"
   },
   "move_left": {
    "text": "Move left"
@@ -1875,6 +2219,26 @@
   "sheets_reopen": {
    "text": "Open it again from Files."
   },
+  "sheets_nothing_to_undo": {
+   "text": "Nothing to undo",
+   "context": "Why the Sheets history command is unavailable"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Nothing to redo",
+   "context": "Why the Sheets history command is unavailable"
+  },
+  "sheets_pin": {
+   "text": "Pin",
+   "context": "Pin this Sheets command to the window title"
+  },
+  "sheets_unpin": {
+   "text": "Unpin",
+   "context": "Remove this Sheets command from the window title"
+  },
+  "sheets_pins_full": {
+   "text": "3 pinned",
+   "context": "All three Sheets command slots are occupied"
+  },
   "sheets_keep": {
    "text": "Keep my text open",
    "context": "Button beside the one that discards the typed cells",
@@ -1905,6 +2269,21 @@
   },
   "sheets_cell_too_long": {
    "text": "cell text too long"
+  },
+  "sheet_target": {
+   "text": "Set a goal"
+  },
+  "sheet_target_hint": {
+   "text": "Type the result you want."
+  },
+  "sheet_no_target": {
+   "text": "No closer value found."
+  },
+  "sheet_use": {
+   "text": "Use"
+  },
+  "sheet_leave": {
+   "text": "Leave it"
   },
   "sheets_text_limit": {
    "text": "table text limit reached"
@@ -2123,7 +2502,7 @@
    "context": "After the installation"
   },
   "ins_why_medium": {
-   "text": "Baryon OS starts from this drive now.",
+   "text": "This is an installation drive of Baryon OS.",
    "context": "Why a drive cannot be chosen"
   },
   "ins_why_not_empty": {
@@ -2144,6 +2523,119 @@
    "text": "This drive cannot be told apart from another one.",
    "context": "Why a drive cannot be chosen",
    "critical": true
+  },
+  "ins_cannot": {
+   "text": "Baryon OS cannot be installed now",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_do": {
+   "text": "What you can do",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_keep_code": {
+   "text": "Keep the code",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_code": {
+   "text": "Code for help:",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_photo": {
+   "text": "Photograph the page, write down the code or read it aloud. This page contains no device identifiers.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_off_and_on": {
+   "text": "Turn the computer off completely, wait a moment and start it again.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_ask_help": {
+   "text": "Keep the code and ask for help if you still cannot install Baryon OS.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_keep_chip": {
+   "text": "Do not clear the security chip. It can hold the only key to files on this computer.",
+   "context": "Installer, when nothing can be installed",
+   "critical": true
+  },
+  "ins_chip_why": {
+   "text": "Baryon OS keeps the key to your files in the security chip.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c0_why": {
+   "text": "The installation cannot start. The reason is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c1_do": {
+   "text": "Turn on the security chip in the settings of the computer (firmware). It can be called TPM 2.0, PTT or fTPM. If it is not there, ask the maker of the computer.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c1_why": {
+   "text": "The firmware offers no security chip (TPM 2.0). It may be turned off, or it may be missing.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c2_do": {
+   "text": "To use the Baryon OS that is on this computer, take the installation drive out and start again.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c2_why": {
+   "text": "Baryon OS was installed on this computer before. Whether that drive is still there is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c3_do": {
+   "text": "If you still have a drive with Baryon OS, start the computer from that drive.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c3_why": {
+   "text": "The security chip still holds records of an earlier installation. Which drive they belong to is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c4_why": {
+   "text": "The security chip does not do what the installation needs. It can be a password, a setting or too little space. Which one is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c5_why": {
+   "text": "The firmware did not carry out a step that the installation needs. Why is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c6_do": {
+   "text": "Make the installation drive again with the newest version. Use another computer for this.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c6_why": {
+   "text": "This installation drive has no version that can be installed here. It can be too old, damaged or changed.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c7_do": {
+   "text": "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c7_why": {
+   "text": "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_d1_do": {
+   "text": "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_d1_why": {
+   "text": "Baryon OS found no drive in this computer that it can use.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_d2_do": {
+   "text": "Use another drive with 512-byte logical sectors. Do not format this drive.",
+   "context": "Installer, unsupported logical sector size (D2)"
+  },
+  "ins_d2_why": {
+   "text": "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.",
+   "context": "Installer, unsupported logical sector size (D2)"
+  },
+  "ins_d3_do": {
+   "text": "Shut down and connect a different empty drive. Do not erase either drive.",
+   "context": "Installer refusal when another drive shares the installation drive ID"
+  },
+  "ins_d3_why": {
+   "text": "Another drive has the same ID as the installation drive. Copies share this ID.",
+   "context": "Installer refusal when another drive shares the installation drive ID"
   },
   "ins_part_scan": {
    "text": "Read the whole drive",
@@ -2279,9 +2771,6 @@
   "sheets_saving_compact": {
    "text": "Spreadsheets is busy with a file."
   },
-  "sheets_closed": {
-   "text": "Spreadsheets is closed. Restart to use it."
-  },
   "sheets_closed_compact": {
    "text": "Spreadsheets is closed."
   },
@@ -2373,6 +2862,22 @@
    "text": "Image viewer closed.",
    "context": "Status after closing the app"
   },
+  "photos_zoom_in": {
+   "text": "Zoom in",
+   "context": "Button of the image viewer"
+  },
+  "photos_zoom_out": {
+   "text": "Zoom out",
+   "context": "Button of the image viewer"
+  },
+  "photos_rotate": {
+   "text": "Rotate",
+   "context": "Button of the image viewer: turns the picture a quarter to the right"
+  },
+  "photos_fit": {
+   "text": "Fit",
+   "context": "Button of the image viewer: shows the whole picture in the window"
+  },
   "downloads_title": {
    "text": "Download portal",
    "context": "Name of the app, as its title"
@@ -2400,10 +2905,6 @@
   "downloads_fetch": {
    "text": "Fetch",
    "context": "Button: get the file from the web address"
-  },
-  "downloads_cancel": {
-   "text": "Cancel",
-   "context": "Button: stop the running download"
   },
   "downloads_save": {
    "text": "Save to Files",
@@ -2893,6 +3394,27 @@
   "settings_updates": {
    "text": "Updates",
    "context": "Category in the list in Settings: new versions of the system"
+  },
+  "text_size_100": {
+   "text": "Text size · 100%"
+  },
+  "text_size_125": {
+   "text": "Text size · 125%"
+  },
+  "text_size_150": {
+   "text": "Text size · 150%"
+  },
+  "text_size_200": {
+   "text": "Text size · 200%"
+  },
+  "space_used": {
+   "text": "Used"
+  },
+  "space_free": {
+   "text": "Free"
+  },
+  "quota_left": {
+   "text": "Quota left"
   }
  }
 }

@@ -610,6 +610,30 @@ fn text_typed_just_before_a_cover_reaches_the_app_unless_the_screen_locks() {
     }
 }
 
+/// The disk stays busy, so the stop ends on the Session page, outside the handling of input.
+#[test]
+fn text_typed_just_before_a_refused_stop_reaches_the_app() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let (mut queues, mut broker) = (queues(), Broker::new());
+    let (mut capture, mut hover) = (Some(1), Some(0));
+    scene.shell.open(Page::Desktop);
+    queues[1].push(Event::Key(key(PhysicalKey::N))).unwrap();
+    scene.ask_stop(9, 0);
+    for now in [0, 500, 501] {
+        let owners = [&mut capture, &mut hover];
+        scene
+            .revoke_new_cover(&mut damage, owners, &mut queues, &mut broker)
+            .unwrap();
+        let owners = [&mut capture, &mut hover];
+        let due = scene.stop_due(0, now, &mut damage, owners, &mut queues, &mut broker);
+        assert_eq!(due, Ok(None));
+    }
+    assert_eq!(scene.shell.page(), Page::Session);
+    assert_eq!((capture, hover), (None, None));
+    assert_eq!(drain(&mut queues[1], 10), [1, 3]);
+}
+
 /// What waits behind Search does not outlast a lock or a question that follows it.
 #[test]
 fn text_kept_behind_search_ends_at_every_stricter_page() {
@@ -663,6 +687,45 @@ fn text_kept_behind_search_ends_at_every_stricter_page() {
             assert!(locked);
         }
         assert_eq!(drain(&mut queues[1], 100), [3], "{next:?}");
+    }
+}
+
+#[test]
+fn first_sign_in_revokes_input_without_announcing_an_empty_clipboard() {
+    use nieuw_os_window_session::clipboard::Notice;
+    for page in [Page::Users, Page::Unlocking] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let mut queues = queues();
+        let mut broker = Broker::new();
+        scene.shell = nieuw_os_window_session::shell::Shell::new(true);
+        scene.shell.open(Page::Welcome);
+        assert_eq!(scene.shell.page(), Page::Welcome);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut None, &mut None],
+                &mut queues,
+                &mut broker,
+            )
+            .unwrap();
+        let old = offer(&mut queues[0], 0, key(PhysicalKey::C), Operation::Copy, 1);
+        queues[1].push(Event::Key(key(PhysicalKey::N))).unwrap();
+        scene.shell.open(page);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut None, &mut None],
+                &mut queues,
+                &mut broker,
+            )
+            .unwrap();
+        assert_eq!(broker.notice(), Notice::None, "{page:?}");
+        assert_eq!(drain(&mut queues[1], 10), [3]);
+        assert_eq!(
+            status(&mut broker, &queues[0], 0, 0, PIDS[0], old),
+            Status::Denied
+        );
     }
 }
 

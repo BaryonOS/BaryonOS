@@ -263,6 +263,8 @@ class Release(unittest.TestCase):
             release = target / triple / "release"
             release.mkdir(parents=True, exist_ok=True)
             data = name.encode()
+            if name == "kernel":
+                data += b"".join(b"\0" + app.encode() for app in inputs)
             (release / output).write_bytes(data if bytes_on_disk is None else bytes_on_disk)
             (release / output.removesuffix(".efi")).with_suffix(".d").write_text(
                 f"{release / output}: {' '.join(deps)}\n", encoding="utf-8")
@@ -296,6 +298,16 @@ class Release(unittest.TestCase):
     def test_an_elf_without_bound_dep_info_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "no cargo dep-info"):
             gate.release_scan(*self.image({"calculator-app": [self.RAW]}, bytes_on_disk=b"rebuilt"))
+
+    def test_stale_app_with_matching_dep_info_is_not_in_the_bound_kernel(self):
+        manifest, target = self.image({"materiaal-app": [self.RAW], "calculator-app": [self.RAW]})
+        stale = b"stale-calculator-app"
+        (target / "materiaal-x/x86_64-unknown-none/release/calculator-app").write_bytes(stale)
+        record = json.loads(manifest.read_text(encoding="utf-8"))
+        record["materiaal"]["apps"][1]["sha256"] = hashlib.sha256(stale).hexdigest()
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "not embedded"):
+            gate.release_scan(manifest, target)
 
     def test_dep_info_from_another_checkout_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "no file of this checkout"):

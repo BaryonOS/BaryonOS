@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hw_evidence
 import hw_matrix
-from test_hw_evidence import NO_SSH, SSH_KEYGEN, TARGET, Fixture, symlink
+from test_hw_evidence import NO_SSH, SSH_KEYGEN, TARGET, Fixture, storage_inventory, symlink
 
 VM_TARGET = "pc-q35-8.2/OVMF"
 SOURCE = "a" * 64
@@ -640,11 +640,13 @@ class SignedPhysicalSupportTests(MatrixCase):
                             + lines[target + 1:])
         with self.assertRaisesRegex(hw_evidence.EvidenceError, "device nvme listed without its transport marker"):
             self.check()
-        name = self.fixture.record(key=self.key, devices=["nvme"],
+        inventory = storage_inventory("08", "02")
+        self.prerequisites = self.fixture.prerequisites(self.key, inventory=inventory)
+        name = self.fixture.record(key=self.key, devices=["nvme"], inventory=inventory,
                                    lines=lines[:target] + ["INSTALL:TARGET:NVME:0000:01:00.0"] + lines[target + 1:])
         self.assertEqual(self.check()["supported"], 1)
         ahci.update(status="supported", evidence_level="physical", evidence=[name])
-        self.rejects("does not bind|physical evidence level lacks")
+        self.rejects(r"does not bind this profile/target/device \(HW-FR/ahci\)")
 
 
 if __name__ == "__main__":

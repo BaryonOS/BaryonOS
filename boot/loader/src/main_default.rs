@@ -14,10 +14,19 @@ compile_error!("product-boot-test extends PCR 13 itself, after its decision");
 compile_error!("product-boot-test cannot be combined with policy-ingress-test");
 
 #[cfg(feature = "product-boot-test")]
+mod abar;
+#[cfg(feature = "product-boot-test")]
 mod disk;
 #[cfg(feature = "framebuffer")]
 mod graphics;
+#[cfg(feature = "hw-inventory")]
+mod inventory_screen;
 mod memory;
+mod pci_root;
+#[cfg(feature = "product-boot-test")]
+mod random;
+#[cfg(feature = "product-boot-test")]
+mod screen;
 mod serial;
 mod session;
 mod watchdog;
@@ -85,13 +94,13 @@ fn page_round(n: u64) -> Result<u64> {
 struct Firmware {
     services: *mut efi::BootServices,
     acpi_handoff: AcpiHandoff,
+    #[cfg(feature = "product-boot-test")]
+    table: *const efi::SystemTable,
     #[cfg_attr(
         not(any(feature = "signed-boot", feature = "hw-inventory")),
         allow(dead_code)
     )]
     runtime: *mut efi::RuntimeServices,
-    #[cfg(feature = "product-boot-test")]
-    console: *mut efi::protocols::simple_text_output::Protocol,
 }
 
 const FILE_ABSENT: &[u8] = b"KERNEL_OPEN";
@@ -132,16 +141,36 @@ impl Firmware {
         let fw = Self {
             services: table.boot_services,
             acpi_handoff: capture_acpi_handoff(table),
-            runtime: table.runtime_services,
             #[cfg(feature = "product-boot-test")]
-            console: table.con_out,
+            table,
+            runtime: table.runtime_services,
         };
+        #[cfg(feature = "product-boot-test")]
+        // SAFETY: The live system table names it, and `freeze` closes it.
+        unsafe {
+            screen::open(table.con_out);
+        }
+        #[cfg(feature = "hw-inventory")]
+        // SAFETY: The live system table names it, and `transfer` closes it.
+        unsafe {
+            inventory_screen::open(table.con_out);
+        }
         // SAFETY: Live service, disable watchdog; zero data size permits null data.
         check(
             unsafe { (services.set_watchdog_timer)(0, 0, 0, ptr::null_mut()) },
             b"WATCHDOG",
         )?;
         Ok(fw)
+    }
+
+    /// Offers every device to every driver. A driver that starts here may add an ACPI table,
+    /// so the place of the tables is read again.
+    #[cfg(feature = "product-boot-test")]
+    fn connected(mut self) -> Result<Self> {
+        signed::connect_all(&self)?;
+        // SAFETY: `new` validated this live table; boot services have not ended.
+        self.acpi_handoff = capture_acpi_handoff(unsafe { &*self.table });
+        Ok(self)
     }
 
     fn services(&self) -> &efi::BootServices {
@@ -155,25 +184,6 @@ impl Firmware {
     fn runtime(&self) -> &efi::RuntimeServices {
         // SAFETY: Validated at construction; the live phase ends at freeze.
         unsafe { &*self.runtime }
-    }
-
-    /// Writes ASCII text on a cleared screen, for a person. A computer without a
-    /// screen has only the serial markers.
-    #[cfg(feature = "product-boot-test")]
-    fn show(&self, text: &[&[u8]]) {
-        if !aligned(self.console) {
-            return;
-        }
-        // SAFETY: The live system table named this protocol; checked null/alignment,
-        // and no other reference to it exists.
-        let console = unsafe { &*self.console };
-        // SAFETY: Live protocol of the firmware, before ExitBootServices.
-        let _ = unsafe { (console.clear_screen)(self.console) };
-        for &byte in text.iter().copied().flatten() {
-            let mut character = [u16::from(byte), 0];
-            // SAFETY: As above; the text ends with a zero and outlives the call.
-            let _ = unsafe { (console.output_string)(self.console, character.as_mut_ptr()) };
-        }
     }
 
     fn pages(&self, pages: usize, kind: efi::MemoryType, address: Option<u64>) -> Result<u64> {
@@ -449,8 +459,9 @@ struct MapState {
     version: u32,
 }
 
-/// After freeze, only these two firmware functions can be reached. No allocator,
-/// file/protocol handle, console, runtime pointer or firmware destructor is retained.
+/// After freeze, only these two firmware functions can be reached, and until the first
+/// attempt to leave the text output for a stop (`screen`). No allocator,
+/// file/protocol handle, other console, runtime pointer or firmware destructor is retained.
 struct Frozen {
     get_map: efi::BootGetMemoryMap,
     exit: efi::BootExitBootServices,
@@ -554,6 +565,10 @@ impl Frozen {
             unsafe {
                 (info_address as *mut BootInfo).write(info);
             }
+            #[cfg(feature = "product-boot-test")]
+            screen::close();
+            #[cfg(feature = "hw-inventory")]
+            inventory_screen::close();
             // SAFETY: Original entry image handle and immediately captured key.
             // After first attempt the only allowed firmware calls are this and GetMemoryMap.
             let status = unsafe { (self.exit)(image, state.key) };
@@ -597,7 +612,11 @@ impl Frozen {
 fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     let (device, loader_start, loader_len) = fw.loaded_image(image)?;
     let session = session::Session::claim(&fw);
-    #[cfg(feature = "framebuffer")]
+    // A firmware that starts quickly connects only the disk that it boots from. `disk::find`
+    // must see them all. A display that starts here may change the mode, so this comes first.
+    #[cfg(feature = "product-boot-test")]
+    let fw = fw.connected()?;
+    #[cfg(all(feature = "framebuffer", not(feature = "product-boot-test")))]
     let framebuffer = graphics::prepare(&fw)?;
     fw.pages(
         (KERNEL_LEN / PAGE_SIZE) as usize,
@@ -615,6 +634,9 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         image: image_id,
         disk,
         install,
+        medium,
+        #[cfg(all(feature = "product-boot-test", feature = "framebuffer"))]
+        framebuffer,
     } = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let (file_length, image_id) = {
@@ -667,6 +689,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     unsafe {
         ((info_address + HANDOFF_OFFSET) as *mut AcpiHandoff).write(fw.acpi_handoff);
     }
+    {
+        use boot_protocol::pci_root::{PCI_ROOT_OFFSET, PCI_ROOT_SIZE};
+        let root = pci_root::collect(&fw).to_bytes();
+        // SAFETY: The zeroed, retained BootInfo page has room for this 24-byte extension at
+        // offset 688, after the last other one (checked there).
+        unsafe {
+            ((info_address + PCI_ROOT_OFFSET) as *mut [u8; PCI_ROOT_SIZE]).write(root);
+        }
+    }
     #[cfg(feature = "hw-inventory")]
     {
         use boot_protocol::firmware::{encode, FACTS_OFFSET, FACTS_SIZE};
@@ -675,6 +706,14 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 256, after the ACPI extension (192..256).
         unsafe {
             ((info_address + FACTS_OFFSET) as *mut [u8; FACTS_SIZE]).write(facts);
+        }
+        if let Some(picture) = inventory_screen::picture(&fw) {
+            use boot_protocol::picture::{PICTURE_OFFSET, PICTURE_SIZE};
+            // SAFETY: As above, for the extension after it (the protocol checks its bounds).
+            unsafe {
+                ((info_address + PICTURE_OFFSET) as *mut [u8; PICTURE_SIZE])
+                    .write(picture.encode());
+            }
         }
     }
 
@@ -689,20 +728,53 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     }
     #[cfg(feature = "signed-boot-test")]
     if let Some(disk) = disk {
-        use boot_protocol::disk::{DISK_OFFSET, DISK_SIZE};
-        // SAFETY: The zeroed, retained BootInfo page has room for this 56-byte
+        use boot_protocol::{boot_disk::BOOT_DISK_SIZE, disk::DISK_OFFSET};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 88-byte
         // extension at offset 480, clear of every other one (checked there).
         unsafe {
-            ((info_address + DISK_OFFSET) as *mut [u8; DISK_SIZE]).write(disk.to_bytes());
+            ((info_address + DISK_OFFSET) as *mut [u8; BOOT_DISK_SIZE]).write(disk.to_bytes());
+        }
+        #[cfg(feature = "product-boot-test")]
+        if matches!(disk, boot_protocol::boot_disk::BootDisk::Captured { .. }) {
+            use boot_protocol::boot_disk::VOLUME_ID_OFFSET;
+            let mut id = [0; 16];
+            // A failed firmware call may have filled only part of the buffer.
+            if random::identifier(&fw, &mut id).is_ok() {
+                // SAFETY: The protocol bounds these 16 bytes in our retained page,
+                // after the medium record. The kernel has not received it yet.
+                unsafe {
+                    ((info_address + VOLUME_ID_OFFSET) as *mut [u8; 16]).write(id);
+                }
+            }
         }
     }
     #[cfg(feature = "signed-boot-test")]
     if let Some(install) = install {
         use boot_protocol::install::{INSTALL_OFFSET, INSTALL_SIZE};
         // SAFETY: The zeroed, retained BootInfo page has room for this 48-byte
-        // extension at offset 536, clear of every other one (checked there).
+        // extension at offset 568, clear of every other one (checked there).
         unsafe {
             ((info_address + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE]).write(install.to_bytes());
+        }
+    }
+
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(medium) = medium {
+        use boot_protocol::medium::{MEDIUM_OFFSET, MEDIUM_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 24-byte
+        // extension at offset 616, clear of every other one (checked there).
+        unsafe {
+            ((info_address + MEDIUM_OFFSET) as *mut [u8; MEDIUM_SIZE]).write(medium.to_bytes());
+        }
+    }
+
+    #[cfg(feature = "product-boot-test")]
+    if let Some(window) = abar::collect(&fw) {
+        use boot_protocol::pci_bar::{ABAR_OFFSET, ABAR_SIZE};
+        // SAFETY: The zeroed BootInfo page is still ours. The protocol checks the
+        // record bounds at compile time, leaving 640..656 for the volume ID.
+        unsafe {
+            ((info_address + ABAR_OFFSET) as *mut [u8; ABAR_SIZE]).write(window.to_bytes());
         }
     }
 
@@ -728,7 +800,19 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
             exit: fw.services().exit_boot_services,
         };
         match reader.read_map(map_address, capacity) {
-            Ok(_) => {
+            #[cfg_attr(not(feature = "hw-inventory"), allow(unused_variables))]
+            Ok(state) => {
+                #[cfg(feature = "hw-inventory")]
+                // SAFETY: The firmware just wrote these bytes of our map buffer. The record
+                // lies in our BootInfo page. Nothing else refers to either of them.
+                unsafe {
+                    use boot_protocol::{picture::PICTURE_OFFSET, MemoryMap};
+                    let bytes = core::slice::from_raw_parts(map_address as *const u8, state.length);
+                    inventory_screen::check(
+                        &mut *((info_address + PICTURE_OFFSET) as *mut _),
+                        MemoryMap::new(bytes, state.stride as u32, state.version).ok(),
+                    );
+                }
                 prepared = true;
                 break;
             }

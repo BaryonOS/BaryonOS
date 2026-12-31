@@ -231,7 +231,7 @@ fn snapshot(scene: &Scene, backing: &[u32], label: &str, directory: Option<&Path
                 "{label}: control outside the settings panel"
             );
             i64::from(panel.y) + i64::from(panel.height)
-        } else if [UI.restart, UI.shutdown].contains(&control.label)
+        } else if [UI.restart(), UI.shutdown()].contains(&control.label)
             && matches!(scene.shell.page(), Page::Lock | Page::Users | Page::Auth)
         {
             // Before a sign-in only these two stand in the place of the footer.

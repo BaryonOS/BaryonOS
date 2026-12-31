@@ -35,6 +35,30 @@ class QuantumSourceBinding(unittest.TestCase):
                     (root / "boot/a.rs").write_bytes(b"changed")
                     self.assertNotEqual(posix, common.source_hash())
 
+    def test_source_v3_prunes_generated_trees_without_reordering_siblings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            expected = hashlib.sha256(b"nieuw-os source inputs v3\n")
+            for name in ("tools/a/z", "tools/a.rs", "tools/build.rs", "tools/targeted/lib.rs"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"input")
+                expected.update(name.encode() + b"input")
+            excluded = {"target", "build", ".git", "verification", "__pycache__"}
+            for name in excluded:
+                path = root / "tools/a" / name
+                path.mkdir()
+                (path / "generated").write_bytes(b"ignored")
+
+            scan = os.scandir
+
+            def check_scan(path):
+                self.assertNotIn(Path(path).name, excluded)
+                return scan(path)
+
+            with patch.object(os, "scandir", check_scan):
+                self.assertEqual(common.source_hash(root), expected.hexdigest())
+
     def test_inherited_package_manifest_and_job_codec_are_source_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

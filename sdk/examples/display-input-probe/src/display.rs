@@ -4,7 +4,7 @@
 mod common;
 use common::*;
 use nieuw_os_display_client::{
-    wire::{Blit, Rectangle},
+    wire::{Blit, FrameTile, Rectangle},
     DisplayClient, DisplaySource, NativeTransport,
 };
 use nieuw_os_sdk_runtime::native;
@@ -17,6 +17,9 @@ pub extern "C" fn _start() -> ! {
 #[inline(never)]
 fn main() -> ! {
     boot();
+    for offset in (FRAME_PHASE..=FRAME_CLOSED).step_by(8) {
+        put(offset, 0);
+    }
     let source = handle(SOURCE);
     if word(GENERATION) == 2 {
         output_denied(0x80, word(OLD_SOURCE), -4, OLD_DENIED, 10);
@@ -214,11 +217,131 @@ fn main() -> ! {
     );
     check(out == [SENTINEL; 32], 54);
     bump(UNCHANGED);
-    put(STAGE, 1);
+    batch_probe(source, geometry.epoch);
     wait();
     check(native::close(source).is_ok(), 55);
+    put(FRAME_CLOSED, 1);
+    // Observe successful-close cleanup before a refused syscall could clean up.
+    loop {
+        let control = word(CONTROL);
+        if control == 5 {
+            break;
+        }
+        check(control == 1, 141);
+        check(native::yield_now().is_ok(), 142);
+    }
     output_denied(0x80, source.raw(), -4, CLOSED, 56);
+    refused_frame(
+        source.raw(),
+        geometry.epoch,
+        word(FRAME_TOKEN),
+        -4,
+        FRAME_DENIED,
+        140,
+    );
     finish()
+}
+// Successes use the native SDK transport; only stale/closed receipts use raw injection.
+fn begin(source: nieuw_os_sdk_runtime::Handle, epoch: u64) -> u64 {
+    let token = native::display_begin_frame(source, epoch).unwrap_or_else(|_| fail(100));
+    bump(FRAME_BEGINS);
+    token
+}
+fn stage(source: nieuw_os_sdk_runtime::Handle, epoch: u64, token: u64, alternate: bool) {
+    let descriptor = FrameTile {
+        epoch,
+        token,
+        rectangle: Rectangle {
+            x: 64,
+            y: 64,
+            width: 32,
+            height: 8,
+        },
+    }
+    .encode()
+    .unwrap_or_else(|_| fail(101));
+    let mut pixels = [0; TILE_BYTES];
+    for y in 0..TILE_HEIGHT {
+        for x in 0..TILE_WIDTH {
+            let color = if alternate {
+                frame_pixel(x, y)
+            } else {
+                pixel(1, x, y)
+            };
+            let at = (y * TILE_WIDTH + x) * 4;
+            pixels[at..at + 4].copy_from_slice(&color.to_le_bytes());
+        }
+    }
+    check(
+        native::display_stage_tile(source, &descriptor, &pixels) == Ok(256),
+        102,
+    );
+    bump(FRAME_STAGES);
+}
+fn present(source: nieuw_os_sdk_runtime::Handle, epoch: u64, token: u64) {
+    check(
+        native::display_present_frame(source, epoch, token) == Ok(0),
+        103,
+    );
+    bump(FRAME_PRESENTS);
+}
+fn refused_frame(source: u64, epoch: u64, token: u64, error: i64, counter: u64, step: u64) {
+    denied(0x88, [source, epoch, token, 0, 0, 0], error, counter, step);
+}
+fn phase(number: u64, next_control: u64) {
+    put(FRAME_PHASE, number);
+    loop {
+        let control = word(CONTROL);
+        if control == next_control {
+            break;
+        }
+        check(
+            (number > 1 && control == number) || (number == 1 && control == 0),
+            104,
+        );
+        check(native::yield_now().is_ok(), 105);
+    }
+}
+fn batch_probe(source: nieuw_os_sdk_runtime::Handle, epoch: u64) {
+    if word(GENERATION) == 2 {
+        refused_frame(
+            word(OLD_SOURCE),
+            word(OLD_FRAME_EPOCH),
+            word(OLD_FRAME_TOKEN),
+            -4,
+            FRAME_OLD_DENIED,
+            106,
+        );
+    }
+    let first = begin(source, epoch);
+    put(STAGE, 1);
+    phase(1, 2); // The host captures the untouched framebuffer before staging.
+    stage(source, epoch, first, true);
+    phase(2, 3);
+    check(native::display_abort_frame(source, epoch) == Ok(0), 107);
+    bump(FRAME_ABORTS);
+    refused_frame(source.raw(), epoch, first, -5, FRAME_DENIED, 108);
+    let superseded = begin(source, epoch);
+    stage(source, epoch, superseded, true);
+    let discarded = begin(source, epoch);
+    check(discarded > superseded && superseded > first, 109);
+    refused_frame(source.raw(), epoch, superseded, -5, FRAME_DENIED, 110);
+    // Refusing a stale receipt also retires the current batch.
+    refused_frame(source.raw(), epoch, discarded, -5, FRAME_DENIED, 111);
+    let visible = begin(source, epoch);
+    stage(source, epoch, visible, true);
+    phase(3, 4);
+    present(source, epoch, visible);
+    refused_frame(source.raw(), epoch, visible, -5, FRAME_DENIED, 112);
+    phase(4, 5);
+    let restore = begin(source, epoch);
+    stage(source, epoch, restore, false);
+    present(source, epoch, restore);
+    let closing = begin(source, epoch);
+    stage(source, epoch, closing, true);
+    put(FRAME_TOKEN, closing);
+    // The host observes restored pixels before the final real mouse-up ACK.
+    phase(5, 1);
 }
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo<'_>) -> ! {

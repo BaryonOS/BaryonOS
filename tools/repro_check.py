@@ -43,6 +43,7 @@ NATIVE_PROFILES = {
     "native-system-materiaal": "framebuffer",
     "native-window-session": "desktop-mode",
     "native-window-session-net": "desktop-product",
+    "native-window-session-product": "desktop-product",
     "native-window-session-hidpi": "desktop-hidpi",
 }
 

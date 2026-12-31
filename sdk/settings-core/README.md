@@ -8,7 +8,11 @@ permission or security-policy fields. It does not grant access to files, users o
 ## Typed values and acknowledgement
 
 `Settings::new` accepts a theme (System, Light or Dark), text scale from 75
-to 300 percent inclusive and a reduced-motion flag. Contrast defaults to
+to 300 percent inclusive and a reduced-motion flag. The flag selects Normal
+when false or Reduced when true. `with_motion` also accepts `Motion::None`
+for immediate state changes. Use `motion()` to preserve the full profile.
+The compatibility accessor `reduced_motion()` returns true for both Reduced
+and None. Contrast defaults to
 Standard, pointer size to Standard, keep-visible to off, the primary mouse
 button to left, automatic lock to 5 minutes and screen blanking to never.
 `with_right_primary`, `with_timers`, `with_pointer` and `with_contrast` each
@@ -67,7 +71,7 @@ Each slot has the following fixed little-endian encoding:
 | Bytes | Meaning |
 |---|---|
 | 0–7 | Magic `BOSSET01` |
-| 8–11 | Schema version 1–8 (`u32`) |
+| 8–11 | Schema version 1–9 (`u32`) |
 | 12 | Previous-value-present flag, bit 0 only |
 | 13–15 | Zero reserved bytes |
 | 16–23 | Nonzero generation (`u64`) |
@@ -76,7 +80,7 @@ Each slot has the following fixed little-endian encoding:
 | 40–63 | Zero reserved bytes |
 | 64–95 | SHA-256 of bytes 0–63 |
 
-Each eight-byte value contains the theme (0/1/2), reduced motion (0/1) and
+Each eight-byte value contains the theme (0/1/2), the reduced-motion bit and
 `u16` text scale in bytes 0–3. Schema 2 adds contrast (0 Standard, 1 High)
 in byte 4. Schema 3 adds pointer size (0 Standard, 1 Large, 2 ExtraLarge)
 in byte 5 and keep-visible in bit 0 of byte 6. Schema 4 adds right primary
@@ -84,16 +88,25 @@ in bit 1 of byte 6. Schema 5 adds two idle timers as list positions: screen
 blanking in bits 2–4 (never, 1, 5, 15 or 60 minutes) and automatic lock in
 bits 5–7 (5, 15, 60 or 1 minutes). Schema 6 adds the language in byte 7: 0 when
 nobody chose one, else its position in `LANGUAGES` plus one. Schema 7 adds sticky
-keys in bit 7 of byte 7. Schema 8 adds the time zone in bits 1–7 of byte 1: 0 when
-nobody chose one, else its number in `Zone`. All bits undefined by the selected schema must be zero.
+keys in bit 7 of byte 7. Schema 8 adds the time zone in byte 1, with 0 for
+the default and 1–5 for an explicit `Zone`. Schema 9 keeps this code in
+bits 1–6. Bits 7 and 0 together select the motion profile. With the zone
+masked out, 0x00 means Normal, 0x01 means Reduced and 0x81 means None.
+A high bit without the reduced-motion bit is invalid. All bits undefined
+by the selected schema must be zero.
 Absent fields decode to their defaults.
 Invalid values and zero generations are rejected even with a matching checksum.
 
 Each write uses the oldest schema that holds both the current and previous
-values: 8 for a chosen time zone, else 7 for sticky keys, else 6 for a chosen language, else 5 for a changed
+values. The writer selects 9 for `Motion::None`, else 8 for a chosen time zone,
+else 7 for sticky keys, else 6 for a chosen language, else 5 for a changed
 timer, else 4 for right as primary, else 3. Restoring
 a default does not guarantee a safe downgrade. Older readers reject recovery
 while either slot contains a checksum-valid record of a newer schema.
+
+`Zone::offset` takes its rule from `zones`, a generated table of the IANA Time Zone
+Database. The numbers 1–5 are also the first five places of that table. To take a new
+release, follow the text at the top of `tools/gen_time_zones.py`.
 
 SHA-256 detects ordinary corruption and incomplete writes; it is **not a MAC,
 authentication, encryption or rollback protection**. An attacker can replace or
@@ -105,7 +118,7 @@ separate work. The dependency reuses the existing app journal's maintained pin:
 
 ## Verification
 
-Use Rust 1.100.0 with `sdk/settings-core/Cargo.toml` for `test --locked`,
+Use Rust 1.101.0 with `sdk/settings-core/Cargo.toml` for `test --locked`,
 `clippy --locked --all-targets -- -D warnings`, `fmt -- --check`, and
 `build --locked --release --lib --target x86_64-unknown-none`.
 

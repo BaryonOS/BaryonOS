@@ -10,7 +10,7 @@ use nieuw_os_input_core::Event;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
 pub(crate) fn session_text(english: &'static str, dutch: &'static str) -> &'static str {
-    match UI.language_tag.as_bytes() {
+    match UI.language_tag().as_bytes() {
         b"nl" => dutch,
         _ => english,
     }
@@ -212,12 +212,12 @@ impl Desktop {
                         width: 44,
                         height: 44,
                     },
-                    UI.editor_back,
+                    UI.editor_back(),
                 )),
                 Some((
                     Target::Password,
                     r(if compact { 76 } else { 158 }, 44),
-                    UI.password,
+                    UI.password(),
                 )),
                 Some((
                     Target::Submit,
@@ -266,10 +266,10 @@ impl Desktop {
                     height: 44,
                 };
                 [
-                    Some((Target::Start, button(dock.x + 6), UI.menu)),
-                    Some((Target::Search, button(dock.x + 58), UI.search)),
-                    Some((Target::Pinned, button(pinned_x), UI.files)),
-                    Some((Target::SignOut, button(power_x), UI.sign_out)),
+                    Some((Target::Start, button(dock.x + 6), UI.menu())),
+                    Some((Target::Search, button(dock.x + 58), UI.search())),
+                    Some((Target::Pinned, button(pinned_x), UI.files())),
+                    Some((Target::SignOut, button(power_x), UI.sign_out())),
                     if self.page == Page::Search {
                         Some((
                             Target::SearchField,
@@ -279,7 +279,7 @@ impl Desktop {
                                 width: panel_width - 32,
                                 height: 44,
                             },
-                            UI.search_prompt,
+                            UI.search_prompt(),
                         ))
                     } else {
                         None
@@ -311,7 +311,7 @@ impl Desktop {
                                     },
                                 }
                             },
-                            UI.files,
+                            UI.files(),
                         ))
                     } else {
                         None

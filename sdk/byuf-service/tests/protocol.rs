@@ -321,7 +321,10 @@ fn edits_survive_restart_and_restore() {
         c.create(0, b"first");
         assert_eq!(c.revision, 1);
         // The image was not sent again and stays.
+        host.borrow_mut().unsealed.clear();
         c.save(&long).unwrap();
+        // One directory and four parts per revision, with no separate image read.
+        assert_eq!(host.borrow().unsealed.len(), 10);
         assert_eq!(c.revision, 2);
         assert_eq!(c.read(part::MARKDOWN).unwrap(), long);
         assert_eq!(c.read(part::PNG).unwrap(), PNG);
@@ -592,6 +595,28 @@ fn damaged_sectors_are_refused() {
     c.open(1).unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
     c.save(b"three").unwrap();
+}
+
+/// The key service restarted, so the key session is over. A new project could
+/// never be stored, and the process has to build a new instance.
+#[test]
+fn a_lost_key_session_ends_the_instance() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(1, b"other");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    c.create(0, b"one");
+    c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+    assert_ne!(c.service.asking(), 0);
+    host.borrow_mut().keys = Keys::new();
+    assert_eq!(c.exact(header(op::LIST, 0, 1), b""), no(Status::Locked));
+    // The next request, whatever it is, forgets the open project and its question.
+    assert_eq!(c.call(header(op::CLOSE, 0, 0), b""), no(Status::Locked));
+    assert_eq!(c.service.asking(), 0);
+    let new = c.call(header(op::NEW, 0, 1), b"Later");
+    assert_eq!(new, no(Status::Locked));
+    assert!(c.service.is_spent());
 }
 
 /// The random service refuses request numbers that it has seen. A new process
@@ -1588,6 +1613,31 @@ fn refused<T>(s: Status) -> Result<T, u8> {
 }
 
 #[test]
+fn listing_reads_each_footer_byte_once_per_request() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    c.create(FIRST, &noise(24_000));
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    for _ in 0..2 {
+        common::READS.set(Some(Vec::new()));
+        let frame = header(op::LIST, 0, FIRST).encode();
+        let reply = c.raw(CLIENT, TAG, &frame).unwrap();
+        let reads = common::READS.take().unwrap();
+        let (h, body) = Header::decode(&reply).unwrap();
+        assert_eq!(h.part, state::STORED);
+        assert_eq!(Listed::decode(body).unwrap().1, b"Orchard.byuf");
+        let footer = u64::from(h.total) - 512;
+        // A footer spans several volume messages. Check every offset, not just the sum.
+        let requested = reads
+            .iter()
+            .flat_map(|&(at, n)| at.max(footer)..at + u64::from(n));
+        eprintln!("{} volume reads", reads.len());
+        assert!(requested.eq(footer..u64::from(h.total)));
+    }
+}
+
+#[test]
 fn projects_are_listed_renamed_trashed_restored_and_purged() {
     let host = host();
     let mut mem = buffers();
@@ -2073,6 +2123,25 @@ fn the_largest_project_stays_within_the_memory_budget() {
         "image {largest} bytes, heap peak {before} bytes, with text and restores {peak} bytes"
     );
     assert!(peak < 1024 * 1024, "{peak}");
+}
+
+#[test]
+fn reading_compressed_text_keeps_only_one_plaintext_buffer() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    let text = vec![b'x'; 48_000];
+    c.create((PROJECT_DOMAIN * PER_DOMAIN) as u64, &text);
+    // Measure the first reply. Later replies use the same authenticated part.
+    let start = HEAP.get().0;
+    HEAP.set((start, start));
+    let (reply, first) = c.call(header(op::READ, part::MARKDOWN, 0), b"").unwrap();
+    let peak = HEAP.get().1 - start;
+    assert_eq!(reply.total as usize, text.len());
+    assert!(!first.is_empty());
+    assert_eq!(first, text[..first.len()]);
+    println!("first reply heap peak {peak} bytes above baseline");
+    assert!(peak < 2 * text.len() as isize, "{peak}");
 }
 
 /// The project domain has room for eight projects of the largest size with

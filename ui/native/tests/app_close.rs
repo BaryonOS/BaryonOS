@@ -135,7 +135,7 @@ fn dirty_close_has_safe_focus_named_dialog_and_no_implicit_transaction() {
             .iter()
             .find(|node| node.id == SemanticId::CloseDialog)
             .unwrap();
-        assert_eq!(dialog.label, UI.editor_close_app);
+        assert_eq!(dialog.label, UI.editor_close_app());
         for id in [
             SemanticId::SaveAndBack,
             SemanticId::KeepEditing,
@@ -276,7 +276,7 @@ fn save_failure_conflict_and_read_only_leave_the_app_and_draft_open() {
 }
 
 #[test]
-fn lost_commit_stays_open_even_when_local_bytes_match_the_old_revision() {
+fn lost_commit_never_closes_without_a_question_that_says_it_is_unknown() {
     run(EditMode::ReadWrite, |host, ui| {
         dirty(ui);
         ui.request_app_close().unwrap();
@@ -290,12 +290,27 @@ fn lost_commit_stays_open_even_when_local_bytes_match_the_old_revision() {
         key(ui, 1, PhysicalKey::A, true);
         ui.insert("Original").unwrap();
         assert!(!ui.document().is_dirty());
-        assert_eq!(
-            ui.request_app_close(),
-            Err(Error::Storage(StorageError::Uncertain))
-        );
-        assert!(!ui.app_close_ready());
-        assert_eq!(ui.view().contents, Some("Original"));
+        let requests = host.borrow().requests.len();
+        for last in [false, true] {
+            ui.request_app_close().unwrap();
+            assert!(!ui.app_close_ready());
+            assert_eq!(ui.view().screen, Screen::ConfirmClose);
+            assert_eq!(ui.view().focus, Focus::KeepEditing);
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown().to_owned()));
+            assert_eq!(
+                ui.view().status,
+                Status::Failed(Error::Storage(StorageError::Uncertain))
+            );
+            if !last {
+                activate(ui, SemanticId::KeepEditing).unwrap();
+                assert!(!ui.app_close_ready());
+                assert_eq!(ui.view().screen, Screen::Editor);
+                assert_eq!(ui.view().contents, Some("Original"));
+            }
+        }
+        activate(ui, SemanticId::Discard).unwrap();
+        assert!(ui.app_close_ready());
+        assert_eq!(host.borrow().requests.len(), requests);
         assert_eq!(host.borrow_mut().bytes(0), b"Mine Original");
     });
 }
@@ -362,7 +377,7 @@ fn ordinary_back_save_and_discard_do_not_close_the_app() {
             let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
             assert!(nodes[..count]
                 .iter()
-                .any(|n| n.id == SemanticId::CloseDialog && n.label == UI.editor_unsaved));
+                .any(|n| n.id == SemanticId::CloseDialog && n.label == UI.editor_unsaved()));
             if discard {
                 activate(ui, SemanticId::Discard).unwrap();
             } else {
@@ -425,4 +440,160 @@ fn application_close_reuses_dialog_geometry_at_compact_and_product_scales() {
             );
         });
     }
+}
+
+/// What the close question says about an answer that never came.
+fn question(ui: &Controller<'_, Port>) -> Option<String> {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    let dialog = nodes[..count]
+        .iter()
+        .find(|n| n.id == SemanticId::CloseDialog);
+    dialog.unwrap().value.map(str::to_owned)
+}
+
+#[test]
+fn after_a_lost_commit_back_and_discard_the_app_still_closes_after_a_question() {
+    for new in [false, true] {
+        run(EditMode::ReadWrite, move |host, ui| {
+            if new {
+                ui.create().unwrap();
+                ui.insert("New").unwrap();
+            } else {
+                dirty(ui);
+            }
+            ui.save().unwrap();
+            host.borrow_mut().drop_commit = true;
+            assert!(finish_save(ui).is_err());
+            ui.request_back().unwrap();
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown().to_owned()));
+            // The list cannot be read any more.
+            assert!(activate(ui, SemanticId::Discard).is_err());
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert!(!ui.app_close_ready());
+            ui.request_app_close().unwrap();
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown().to_owned()));
+            activate(ui, SemanticId::KeepEditing).unwrap();
+            // Without a document there is no editor to go back to.
+            let screen = if new {
+                Screen::Material
+            } else {
+                Screen::Editor
+            };
+            assert_eq!(ui.view().screen, screen);
+            assert!(!ui.app_close_ready());
+            ui.request_app_close().unwrap();
+            activate(ui, SemanticId::Discard).unwrap();
+            assert!(ui.app_close_ready());
+        });
+    }
+}
+
+#[test]
+fn an_ordinary_question_does_not_speak_of_an_unknown_answer() {
+    run(EditMode::ReadWrite, |_, ui| {
+        dirty(ui);
+        ui.request_app_close().unwrap();
+        assert_eq!(question(ui), None);
+    });
+}
+
+#[test]
+fn the_question_about_an_unknown_answer_fits_the_smallest_window() {
+    use nieuw_os_graphics::probe;
+    run(EditMode::ReadWrite, |host, ui| {
+        dirty(ui);
+        ui.save().unwrap();
+        host.borrow_mut().drop_commit = true;
+        assert!(finish_save(ui).is_err());
+        ui.request_app_close().unwrap();
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let s = scale.factor();
+            ui.resize(Viewport::new(320 * s, 240 * s, scale, 1).unwrap())
+                .unwrap();
+            let frame = Frame::new(ui.view());
+            let mut tile = [0; nieuw_os_materiaal::TILE_PIXELS];
+            let drawn = probe::record(|| {
+                for rect in frame.tiles() {
+                    frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
+                }
+            });
+            assert!(drawn.iter().all(|t| t.lost == 0));
+            let shown: Vec<_> = drawn.into_iter().map(|t| t.text).collect();
+            let shown = shown.join(" ");
+            for word in UI.fs_answer_unknown().split(' ') {
+                assert!(shown.contains(word), "{word} in {shown}");
+            }
+        }
+    });
+}
+
+#[test]
+fn the_version_line_does_not_appear_under_the_conflict_choice() {
+    run(EditMode::ReadWrite, |host, ui| {
+        for text in [b"Second".as_slice(), b"Third"] {
+            host.borrow_mut().seed(0, text);
+        }
+        ui.open(0).unwrap();
+        ui.insert("Mine ").unwrap();
+        host.borrow_mut().seed(0, b"Other revision");
+        assert!(ui.save().and_then(|()| finish_save(ui)).is_err());
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        assert!(ui.view().workspace.metadata().unwrap().history_count > 1);
+        ui.resize(Viewport::new(1120, 900, Scale::Percent100, 9).unwrap())
+            .unwrap();
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let frame = Frame::new(ui.view());
+        let count = frame.semantics(&mut nodes).unwrap();
+        let bounds = |id| nodes[..count].iter().find(|n| n.id == id).unwrap().bounds;
+        let choice = bounds(SemanticId::UseStored);
+        let (top, end) = (
+            choice.y + choice.height + 4,
+            bounds(SemanticId::HistoryPreview).y - 1,
+        );
+        assert!(end > top + 5, "{top} {end}");
+        let mut tile = [0; TILE_PIXELS];
+        let mut panel = None;
+        for y in top..end {
+            let r = frame.render_tile(choice.x, y, &mut tile).unwrap();
+            let at = ((y - r.y) * r.width) as usize;
+            let row = &tile[at + (choice.x - r.x) as usize..at + r.width as usize];
+            let panel = *panel.get_or_insert(row[0]);
+            assert!(row.iter().all(|&p| p == panel), "{y}");
+        }
+    });
+}
+
+#[test]
+fn no_control_covers_the_focus_outline_in_a_low_window() {
+    run(EditMode::ReadWrite, |host, ui| {
+        ui.open(0).unwrap();
+        ui.insert("Mine ").unwrap();
+        host.borrow_mut()
+            .seed(0, "Other line\n".repeat(60).as_bytes());
+        assert!(ui.save().and_then(|()| finish_save(ui)).is_err());
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        ui.resize(Viewport::new(320, 240, Scale::Percent100, 9).unwrap())
+            .unwrap();
+        let mut controls = Vec::new();
+        ui.workspace_controls(|focus, r, _| controls.push((focus, r)));
+        assert!(controls.iter().any(|(focus, _)| *focus == Focus::Next));
+        for (focus, r) in controls {
+            let mut view = ui.view();
+            view.focus = focus;
+            let frame = Frame::new(view);
+            let mut tile = [0; TILE_PIXELS];
+            let mut pixel = |x, y| {
+                let at = frame.render_tile(x, y, &mut tile).unwrap();
+                tile[((y - at.y) * at.width + x - at.x) as usize]
+            };
+            let (x, y) = (r.x + r.width / 2, r.y + r.height / 2);
+            let beside = |pixel: &mut dyn FnMut(u32, u32) -> u32, n| pixel(r.x - n, y);
+            let outline = (1..6).find(|&n| {
+                beside(&mut pixel, n) == pixel(x, r.y + r.height - 1 + n)
+                    && beside(&mut pixel, n) != beside(&mut pixel, 7)
+            });
+            assert!(outline.is_some(), "{focus:?} {r:?}");
+        }
+    });
 }

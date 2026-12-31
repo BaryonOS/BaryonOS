@@ -166,7 +166,12 @@ fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return()
         )
         .unwrap();
     assert!(!queues[1].authorizes_clipboard(43, copy));
-    assert_ne!(queues[1].refresh(&offer).unwrap(), offer);
+    assert_ne!(
+        queues[1]
+            .refresh_for_window(&offer, scene.keyboard_focus_visible(1))
+            .unwrap(),
+        offer
+    );
     assert_eq!(decision, AckDecision::Locked);
     assert_eq!(scene.shell.page(), Page::Lock);
     assert_eq!(scene.windows.map(|w| w.body), layout);
@@ -189,7 +194,7 @@ fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return()
         area += tile.width * tile.height;
     }
     assert_eq!(area, 1280 * 720);
-    scene.input_drained();
+    scene.input_drained(0);
     assert!(!scene.finish_unlock(false, [Some(1), Some(1)]));
     let wake = deadline + FIVE_MINUTES + 10;
     for (i, page) in [Page::Users, Page::Auth, Page::Unlocking]
@@ -276,7 +281,7 @@ fn idle_lock_tracks_real_motion_and_button_changes_but_ignores_repeats_and_resyn
     }
     assert!(check(&mut scene, 2 * FIVE_MINUTES));
     assert_eq!(scene.shell.page(), Page::Lock);
-    scene.input_drained();
+    scene.input_drained(0);
     let mut held = event(2, 1);
     if let Event::Mouse { input, .. } = &mut held {
         input.changed = MouseButtons::default();
@@ -369,7 +374,7 @@ fn ctrl_alt_delete_locks_from_every_page_before_an_app_or_overlay_sees_it() {
             assert_eq!(queues[0].generation(), before + 1);
             assert_eq!(broker.notice(), Notice::Cleared);
             // The rest of the chord acts on nothing, and a second one stays here.
-            scene.input_drained();
+            scene.input_drained(0);
             for held in [key, LeftControl, LeftAlt] {
                 let release = KeyboardEvent {
                     action: KeyAction::Release,
@@ -395,7 +400,7 @@ fn ctrl_alt_delete_locks_from_a_black_screen_with_the_modifiers_already_held() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     scene.shell.open(Page::Settings);
     use nieuw_os_graphics::text::labels::UI;
-    for label in [UI.display, UI.blank_never] {
+    for label in [UI.display(), UI.blank_never()] {
         let control = scene
             .shell
             .controls(1280, 720, 1)
@@ -517,7 +522,7 @@ fn mouse_return(held: KeyboardEvent) -> (Scene, Damage) {
             &mut Broker::new()
         )
         .unwrap());
-    scene.input_drained();
+    scene.input_drained(0);
     for next in [Page::Users, Page::Auth, Page::Unlocking] {
         let p = center(scene.shell.controls(1280, 720, 1)[0].unwrap().bounds);
         for down in [true, false] {
@@ -1392,12 +1397,12 @@ fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_conte
                 scene.shell.mouse(at, down, down, 1280, 720, 1);
             }
         };
-        click(UI.display);
+        click(UI.display());
         for _ in 0..blank {
-            click(UI.blank_never);
+            click(UI.blank_never());
         }
         for _ in 0..lock {
-            click(UI.lock_5);
+            click(UI.lock_5());
         }
         scene
     };
@@ -1467,7 +1472,7 @@ fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_conte
     assert!(black(&scene));
     assert!(idle(&mut scene, 15 * MINUTE));
     assert!(black(&scene));
-    scene.input_drained();
+    scene.input_drained(0);
     assert_eq!(ack(&mut scene, 16 * MINUTE, again), None);
     assert!(!black(&scene));
     assert_eq!(scene.shell.page(), Page::Lock);

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "b8f1116d24ad4a4fdc02a5cc5516ef74eba477f5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-storage",
+  "task": "Run concurrent storage fault tests nightly after #1897",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Deterministic host simulations extend regression coverage. Native power loss and physical hardware require separate evidence."
+}

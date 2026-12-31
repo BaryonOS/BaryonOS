@@ -31,6 +31,13 @@ struct Evidence {
     input_epoch: u64,
     input_ticket: u64,
     old_sources: [u64; 2],
+    frame_phase: u64,
+    frame_totals: [u64; 8],
+    old_frame_token: u64,
+    old_frame_epoch: u64,
+    close_free: usize,
+    close_allocations: [usize; 10],
+    close_checked: bool,
 }
 static mut EVIDENCE: Evidence = Evidence {
     baseline: 0,
@@ -56,6 +63,13 @@ static mut EVIDENCE: Evidence = Evidence {
     input_epoch: 0,
     input_ticket: 0,
     old_sources: [0; 2],
+    frame_phase: 0,
+    frame_totals: [0; 8],
+    old_frame_token: 0,
+    old_frame_epoch: 0,
+    close_free: 0,
+    close_allocations: [0; 10],
+    close_checked: false,
 };
 fn evidence() -> &'static mut Evidence {
     // SAFETY: IF=0; KERNEL (m2) or M3Guard/single-CPU entry (legacy) serializes
@@ -108,6 +122,8 @@ fn configure(s: &State, generation: u64, old_sources: [u64; 2]) {
         put(s, slot, PEER_DISPLAY, sources[0]);
         put(s, slot, PEER_INPUT, sources[1]);
     }
+    put(s, 0, OLD_FRAME_TOKEN, evidence().old_frame_token);
+    put(s, 0, OLD_FRAME_EPOCH, evidence().old_frame_epoch);
     let stats = m4::engine().stats();
     require(
         stats.processes == 3
@@ -176,15 +192,45 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
                     && word(s, slot, EPOCH) > evidence().display_epoch,
                 b"ACTUAL_GEOMETRY_NEW_EPOCH",
             );
+            require(
+                word(s, slot, FRAME_PHASE) == 5
+                    && word(s, slot, FRAME_CLOSED) == 1
+                    && evidence().close_checked
+                    && word(s, slot, FRAME_BEGINS) == 6
+                    && word(s, slot, FRAME_STAGES) == 5
+                    && word(s, slot, FRAME_PRESENTS) == 2
+                    && word(s, slot, FRAME_ABORTS) == 1
+                    && word(s, slot, FRAME_DENIED) == 5
+                    && word(s, slot, FRAME_OLD_DENIED) == u64::from(generation == 2)
+                    && word(s, slot, FRAME_TOKEN) > evidence().old_frame_token,
+                b"FRAME_BOUNDARY_COUNTERS",
+            );
+            for (index, offset) in [
+                FRAME_BEGINS,
+                FRAME_STAGES,
+                FRAME_PRESENTS,
+                FRAME_ABORTS,
+                FRAME_DENIED,
+                FRAME_OLD_DENIED,
+                FRAME_PHASE,
+                FRAME_CLOSED,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                evidence().frame_totals[index] += word(s, slot, offset);
+            }
+            evidence().old_frame_token = word(s, slot, FRAME_TOKEN);
+            evidence().old_frame_epoch = word(s, slot, EPOCH);
             evidence().display_epoch = word(s, slot, EPOCH);
         }
         1 => {
             require(
                 word(s, slot, RESETS) == 1
                     && word(s, slot, READY) == 1
-                    && word(s, slot, SAMPLES) == 8
+                    && word(s, slot, SAMPLES) == INPUT_BYTES.len() as u64
                     && word(s, slot, CAP_DENIED) == 10
-                    && word(s, slot, POINTER_DENIED) >= 9
+                    && word(s, slot, POINTER_DENIED) >= INPUT_BYTES.len() as u64 + 1
                     && word(s, slot, UNCHANGED) == word(s, slot, POINTER_DENIED) + 5
                     && word(s, slot, PENDING) > 0,
                 b"INPUT_BOUNDARY_COUNTERS",
@@ -238,6 +284,16 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         *total += word(s, slot, offset);
     }
 }
+fn allocation_shape(s: &State) -> [usize; 10] {
+    let mut shape = [0; 10];
+    for (slot, process) in s.processes[..3].iter().enumerate() {
+        shape[slot * 3] = process.count;
+        shape[slot * 3 + 1] = process.kernel_frames.len();
+        shape[slot * 3 + 2] = process.paging.as_ref().unwrap().owned_table_count();
+    }
+    shape[9] = s.kernel.owned_table_count();
+    shape
+}
 fn clean(s: &State) {
     let stats = m4::engine().stats();
     require(
@@ -277,9 +333,47 @@ pub(super) fn poll(s: &mut State) {
         evidence().input_marker = true;
         print_number(b"DISPINPUT:INPUT_READY:", evidence().generation);
     }
+    // Each phase is published only after the CPL3 operation completed. Existing
+    // real key-down/up and mouse-down/up samples acknowledge host observations.
+    if evidence().display_marker && evidence().input_marker && s.processes[0].status != Status::Dead
+    {
+        let phase = word(s, 0, FRAME_PHASE);
+        if phase != evidence().frame_phase {
+            require(
+                phase == evidence().frame_phase + 1 && phase <= 5,
+                b"FRAME_PHASE_ORDER",
+            );
+            let name: &[u8] = match phase {
+                1 => b"DISPINPUT:FRAME_BEGUN:",
+                2 => b"DISPINPUT:FRAME_STAGED:",
+                3 => b"DISPINPUT:FRAME_ABORTED:",
+                4 => b"DISPINPUT:FRAME_PRESENTED:",
+                _ => b"DISPINPUT:FRAME_RESTORED:",
+            };
+            print_number(name, evidence().generation);
+            evidence().frame_phase = phase;
+            if phase == 5 {
+                // The live closing batch holds exactly one 32x8 tile page.
+                evidence().close_free = s.free_count();
+                evidence().close_allocations = allocation_shape(s);
+            }
+        }
+        let samples = word(s, 1, SAMPLES);
+        let ack = match phase {
+            1 => 1,
+            2 => 2,
+            3 => 5,
+            4 => 8,
+            _ => 11,
+        };
+        if phase < 5 && samples >= ack {
+            put(s, 0, CONTROL, phase + 1);
+        }
+    }
     if !evidence().exiting
         && (0..3).all(|slot| s.processes[slot].status != Status::Dead)
         && word(s, 0, STAGE) == 1
+        && evidence().frame_phase == 5
         && word(s, 1, STAGE) == 2
         && word(s, 2, STAGE) == 1
     {
@@ -288,8 +382,31 @@ pub(super) fn poll(s: &mut State) {
             b"HOST_COORDINATION_STAGES",
         );
         evidence().exiting = true;
-        for slot in 0..3 {
-            put(s, slot, CONTROL, 1);
+        // Keep peers alive until successful-close cleanup is observed.
+        put(s, 0, CONTROL, 1);
+    }
+    if evidence().exiting && !evidence().close_checked && word(s, 0, FRAME_CLOSED) == 1 {
+        require(
+            s.processes[..3].iter().all(|p| p.status != Status::Dead)
+                && word(s, 1, CONTROL) == 0
+                && word(s, 2, CONTROL) == 0
+                && m4::engine().stats().processes == 3
+                && m4::engine().stats().handles == 5
+                && m4::engine().stats().display_objects == 0
+                && m4::engine().stats().input_objects == 1
+                && m4::engine().check_invariants()
+                && allocation_shape(s) == evidence().close_allocations
+                && s.free_count() == evidence().close_free + 1,
+            b"SUCCESSFUL_CLOSE_RETIRED_BATCH",
+        );
+        evidence().close_checked = true;
+        put(s, 0, CONTROL, 5);
+    }
+    if evidence().close_checked && s.processes[0].status == Status::Dead {
+        for slot in 1..3 {
+            if s.processes[slot].status != Status::Dead {
+                put(s, slot, CONTROL, 1);
+            }
         }
     }
     if !s.processes[..3].iter().all(|p| p.status == Status::Dead) {
@@ -309,6 +426,9 @@ pub(super) fn poll(s: &mut State) {
         e.display_marker = false;
         e.input_marker = false;
         e.exiting = false;
+        e.frame_phase = 0;
+        e.close_checked = false;
+        e.close_free = 0;
         serial::write(b"DISPINPUT:REUSE:PASS\n");
         return;
     }
@@ -320,22 +440,23 @@ pub(super) fn poll(s: &mut State) {
             && e.display_denied == 22
             && e.resets == 2
             && e.ready == 2
-            && e.samples == 16
+            && e.samples == 2 * INPUT_BYTES.len() as u64
             && e.caps == 46
             && e.closed == 4
             && e.old_denied == 2
-            && e.pointers >= 18
+            && e.pointers >= 2 * (INPUT_BYTES.len() as u64 + 1)
             && e.unchanged == e.pointers + 29
             && e.pending >= 2,
         b"COMBINED_COUNTERS",
     );
     require(
-        display::counts() == [2, 512, 35],
+        display::counts() == [6, 1536, 46] && e.frame_totals == [12, 10, 4, 2, 10, 1, 10, 2],
         b"DISPLAY_KERNEL_COUNTERS",
     );
     let input = ps2::counts();
+    // Valid extra input samples do not increment the denied-call counter.
     require(
-        input[0] == 2 && input[1] == 2 && input[2] == 16 && input[3] == e.pointers + 19,
+        input[0] == 2 && input[1] == 2 && input[2] == e.samples && input[3] == e.pointers + 19,
         b"INPUT_KERNEL_COUNTERS",
     );
     require(s.timer_interrupts >= 2, b"REAL_PREEMPTION");
@@ -361,6 +482,18 @@ pub(super) fn poll(s: &mut State) {
         (b"DISPINPUT:TIMER_IRQS:", s.timer_interrupts),
         (b"DISPINPUT:LIVE_PROCESSES:", 0),
         (b"DISPINPUT:FRAMES_RECOVERED:", 1),
+    ] {
+        print_number(name, value);
+    }
+    for (name, value) in [
+        (b"DISPINPUT:FRAME_BEGINS:".as_slice(), e.frame_totals[0]),
+        (b"DISPINPUT:FRAME_STAGES:", e.frame_totals[1]),
+        (b"DISPINPUT:FRAME_PRESENTS:", e.frame_totals[2]),
+        (b"DISPINPUT:FRAME_ABORTS:", e.frame_totals[3]),
+        (b"DISPINPUT:FRAME_DENIED:", e.frame_totals[4]),
+        (b"DISPINPUT:FRAME_OLD_DENIED:", e.frame_totals[5]),
+        (b"DISPINPUT:FRAME_PHASES:", e.frame_totals[6]),
+        (b"DISPINPUT:FRAME_CLOSES:", e.frame_totals[7]),
     ] {
         print_number(name, value);
     }

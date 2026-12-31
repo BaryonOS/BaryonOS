@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "0d87b850a1ca98caf352ec239a655140f63ced99",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-motion-choice",
+  "task": "Distinguish disabled animations from reduced motion in Accessibility and SEM1",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. English and Dutch Settings tests cover pending and confirmed motion choices. An installed KVM TEST image retained the disabled profile across shutdown and sign-in. This does not establish system-wide motion timing or physical acceptance. The optional Dutch screen matrix also reproduced four pre-existing failures on the unchanged base."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "b616f3a51c1c3c38418eb2ed6104cf51ceaeb262",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/nvme-read-pair-20261228",
+  "task": "Integrate bounded NVMe reads and retain the incomplete installed 32 GiB chain",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Normal main47c2ef19a7 and public2045c6cf merges produce b616f3a51c1c3c38418eb2ed6104cf51ceaeb262, source ee86f2fc98ddc8a03b187c6d8cb1b0f5cdb8aa7f2dc6a7df0de3b476a3e6126b. Both append conflicts preserve existing batching/recovery/clipboard/six-field tests. Targeted354Rust/86Python tests, formatting and diff checks exit0; signed-desktop-test builds of native-window-session-product and native-window-session-net exit0 with retained manifest/ELF hashes. No VM or hosted acceptance on this integrated source. Earlier source-bound NVMe/page and account evidence remains separate. R149 on fc108/source75d7 remains failed at300.62s: DONE/S5 near294s cannot fit the mandatory10s NO_NIC_SETTLE within the unchanged300s deadline. Disk verification passed, token remains; no cold starts or installed-chain acceptance. Full scan, identity, authorization, read/flush/durability and output-plan checks remain; no hardware/IOMMU/real-key/full-release or throughput claim. Draft remains pending complete native acceptance and parent2045 main integration. Evidence build/integration/result.json and earlier build/readbatch-copy records."
+}

@@ -1,18 +1,23 @@
-<!-- source: af4a18f0 status: ai-verified -->
-<h2>Lässt sich Baryon OS auf einem persönlichen Gerät installieren?</h2>
-<p>Eine unterstützte Installation auf einem physischen PC oder Telefon ist nicht verfügbar. Der dokumentierte Weg ist eine isolierte virtuelle QEMU-Maschine für Entwicklung und Tests. Sie ist weder ein Release für den täglichen Einsatz noch ein Installer.</p>
+<!-- source: 2a1290a5 status: ai-verified -->
+<h2>Was kann ich im Browser ansehen?</h2>
+<p>Sie können die Bildschirmaufnahme oben ohne Installation vergrößern.</p>
 
-<h2>Wie lässt sich ein Entwicklungs-Build starten?</h2>
-<p>Wer Baryon OS bauen oder ausführen will, benötigt eine schriftliche Lizenz des Projektinhabers; für das Lesen des Quellcodes ist keine nötig. Prüfe zuerst die <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzbedingungen</a>. Folge dann dem aktuellen <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Entwicklungsleitfaden</a> für die Toolchain mit festgelegter Version, die Firmware und die Einrichtung des Hosts. Führe in einem Checkout des Repositorys die grundlegenden Prüfungen in dieser Reihenfolge aus:</p>
+<h2>Was brauche ich für den Starttest?</h2>
+<p>Für den täglichen Gebrauch auf einem PC oder Smartphone gibt es noch keine unterstützte Version. Die folgenden Befehle prüfen, ob der Systemkern in einer virtuellen Maschine startet. Der Desktop öffnet sich dabei nicht.</p>
+<p>Sie können den Quellcode frei lesen. Zum Kompilieren oder Ausführen benötigen Sie eine schriftliche <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenz des Projektinhabers</a>. Richten Sie QEMU, die Firmware und die dort angegebenen Werkzeugversionen nach der <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Entwicklungsanleitung</a> ein.</p>
+<p>Verwenden Sie nur virtuelle Laufwerke, die Sie nach dem Test verwerfen können. Binden Sie niemals ein physisches Laufwerk ein. Führen Sie die Befehle der Reihe nach im Stammverzeichnis des Projekts aus. Brechen Sie bei einem Fehler ab.</p>
 <ol class="guide-steps">
-  <li><code>python3 -B tools/preflight.py --strict</code></li>
-  <li><code>python3 -B tools/build.py</code></li>
-  <li><code>python3 -B tools/run.py --smoke</code></li>
+  <li>Werkzeuge prüfen<br><code>python3 -B tools/preflight.py --strict</code></li>
+  <li>Testabbild erstellen<br><code>python3 -B tools/build.py</code></li>
+  <li>Virtuelle Maschine starten<br><code>python3 -B tools/run.py --smoke</code></li>
 </ol>
-<p>Verwende ausschließlich virtuelle Wegwerf-Images, niemals ein echtes Laufwerk des Hosts. Das ausgewählte Entwicklungsprofil und seine dokumentierte Ausgabe bestimmen, ob der Smoke-Test bestanden ist. Die Vorabprüfung prüft Werkzeuge, die Kompilierung prüft einen Build; keine von beiden beweist für sich allein das Laufzeitverhalten.</p>
 
-<h2>Was zeigt der Smoke-Test?</h2>
-<p>Ein bestandener Smoke-Test belegt einen begrenzten nativen Pfad in der dokumentierten QEMU-Konfiguration. Er belegt weder einen vollständigen Desktop noch unterstützte Hardware, eine sichere Verwendung persönlicher Daten oder eine Release-Abnahme. Lies <a href="/docs/progress/">Fahrplan und Nachweise</a>, bevor du ein Ergebnis einordnest.</p>
+<h2>Woran erkenne ich einen erfolgreichen Test?</h2>
+<p>QEMU beendet sich automatisch. Suchen Sie in der Ausgabe nach <code>M1:PASS</code>. In der letzten Zeile sollten <code>QEMU raw=33</code> und <code>expectation_pass=True</code> stehen. Das Testskript selbst gibt den Statuscode <code>0</code> zurück.</p>
+<p>Falls ein Befehl fehlschlägt, notieren Sie den Quellcodestand und den Befehl. Erscheint eine Zeile mit <code>QEMU raw=</code> am Anfang, steht das Testverzeichnis am Ende dieser Zeile. Bewahren Sie die Datei <code>result.json</code> aus diesem Verzeichnis auf.</p>
+<p>Ein bestandener Test bestätigt nur, dass das System in der virtuellen Maschine gestartet ist. Ob der Desktop alltagstauglich ist, Ihre Hardware unterstützt wird und Sie personenbezogene Daten sicher verarbeiten können, bleibt offen.</p>
+<p>Ein erfolgreicher Start ist keine Freigabe der Version. <a href="/docs/progress/">Im Fahrplan mit den Nachweisen</a> sehen Sie, welche Voraussetzungen für eine Freigabe noch fehlen.</p>
+<p><a href="/docs/testing/#example-2">Welche Aktionen auf dem Desktop wurden gesondert getestet?</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Einrichtung der Entwicklungsumgebung <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Was Tests belegen <span aria-hidden="true">↗</span></a>

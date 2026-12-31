@@ -1,15 +1,112 @@
-<h2>What is the central research question?</h2>
-<p>Baryon OS investigates whether an independently developed kernel, services and product experience can form a useful operating system while preserving clear authority over data. Design proposals, host experiments, native QEMU results and physical hardware tests answer different questions; none can stand in for a supported daily-use release.</p>
-
-<h2>What is the local AI goal?</h2>
-<p>System AI is required to run on the user's device, with bounded access to selected data and no inference network permission or silent cloud fallback. Host-side model and numerical foundations exist, but a useful native inference task and its network-denial acceptance remain open.</p>
-
-<h2>What does quantum research include?</h2>
-<p>The work separates post-quantum transport, local quantum computation and possible hybrid hardware. A native QEMU software simulator and job interface have bounded acceptance evidence for reference circuits, quotas and cancellation. This does not demonstrate a physical quantum processing unit, quantum speed-up or general hardware support. Post-quantum transport and an OS control layer for hybrid hardware remain separate research and integration work.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Current research criteria <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/verification/L02-ACCEPTANCE.md">Native simulator acceptance record (in Dutch) <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/QUANTUM-RESEARCH.md">Quantum research scope <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Research-Tracks.md">Research tracks reading guide <span aria-hidden="true">↗</span></a>
-</div>
+<header class="wrap app-intro">
+<h1 id="h1">The research behind Baryon OS</h1>
+<p class="lead">What was studied, what came out of it and what it changed in the design. No trials with users have taken place yet.</p>
+</header>
+<section id="method" class="chap" aria-labelledby="h-method">
+<div class="wrap"><div class="say">
+<h2 id="h-method">A proposed study: resuming work after an interruption</h2>
+<p>Participants check an amount in two similar reports and are interrupted both times. The next day, one report opens with the question they were working on. The other opens without it.</p>
+<p>The study measures the time to find the right row, the number of wrong amounts and whether people can dismiss the question that was shown. The order alternates, because practice can make the second task easier. There are no results yet.</p>
+<p><a href="/docs/future/#study-example">See the travel time example [[i-fwd]]</a></p>
+<p><a href="/docs/testing/#example-2">What can a computer test show? [[i-fwd]]</a></p>
+</div></div></section>
+<section id="proof" class="chap" aria-labelledby="h-proof">
+<div class="wrap"><div class="say">
+<h2 id="h-proof">Five kinds of evidence</h2>
+<p><b>Design.</b> Describes what a part should do.</p>
+<p><b>Development computer.</b> Shows that one part works on its own.</p>
+<p><b>Virtual machine.</b> Shows that it works in the system. Most results so far are of this kind or the previous one.</p>
+<p><b>Real computer.</b> Shows that it works with real components. There are no results yet.</p>
+<p><b>With people.</b> Shows whether it helps anyone. There are no results yet.</p>
+<p>One kind of evidence never replaces another.</p>
+</div></div></section>
+<section id="rejected" class="chap wide" aria-labelledby="h-rejected">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-rejected">97 ideas for Baryon OS</h2>
+<p>9 were rejected. The results for 4 are still unknown.</p></header>
+<div class="under">
+<p class="res">The other 84 are not a promise.</p>
+<details class="fold">
+<summary>Four of the nine that were rejected[[i-plus]]</summary>
+<div>
+<p><b>Staying signed in through a signal from your body.</b> It keeps measuring you, you cannot replace your body after a leak, and it does not work for everybody.</p>
+<p><b>Files that cannot be traced, thanks to quantum physics.</b> An ordinary file or screen can always be copied.</p>
+<p><b>Larger files that look heavier.</b> It would seem to mean something important, and a number is more precise.</p>
+<p><b>A background that keeps moving.</b> It costs energy and attention, and does nothing for you.</p></div></details></div></div></section>
+<section id="studies" class="chap wide" aria-labelledby="h-studies">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-studies">Five questions and the remaining uncertainties</h2></header>
+<div class="asks">
+<details class="fold big">
+<summary>[[i-user]]<span>What do people need?<small>Less uncertainty</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Published studies, documentation and the experiences of users.</p>
+<div class="trio">
+<p class="k is"><b>Findings</b>Less uncertainty. Where is my file, who can reach it, has it been saved, can I get it back?</p>
+<p class="k may"><b>Where it stops</b>Existing systems are improving here too. The number of people affected is unknown.</p>
+<p class="k dot"><b>What it changed</b>The desktop stays familiar. Getting things back, permissions and moving your data became requirements.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-apps]]<span>What keeps people from switching?<small>Apps, device, data and habit together</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">A comparison of 31 aspects of installation and 28 first-day tasks.</p>
+<div class="trio">
+<p class="k is"><b>Findings</b>The apps you need, your device, moving your data and what you are used to. They count together.</p>
+<p class="k may"><b>Where it stops</b>In a 2026 survey in the EU, 58% agreed that they would be willing to switch to a digital service from the EU, even at slightly higher cost. They were not asked about an operating system, and it does not predict how many would switch (<a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Digital Decade 2026: Special Eurobarometer, European Commission</a>).</p>
+<p class="k dot"><b>What it changed</b>The design follows your first day. Europe is the starting point, not proof that something is good.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-klok]]<span>How is working with a computer changing?<small>Show a proposal first</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">From 1975 to 2026, with 56 sources.</p>
+<div class="trio">
+<p class="k is"><b>Findings</b>Show a proposal first, keep an activity together and let people decide about help.</p>
+<p class="k may"><b>Where it stops</b>Future needs may differ from today’s expectations.</p>
+<p class="k dot"><b>What it changed</b>Six principles, and rules for when the system may ask you something. <a href="/docs/future/">See 2031, 2036 and 2051</a></p></div></div></details>
+<details class="fold big">
+<summary>[[sys-chip]]<span>Can Baryon OS use existing drivers?<small>No, not directly</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Public source code and driver projects compared, November 2026. A driver lets a system work with one part, such as a screen.</p>
+<div class="trio">
+<p class="k is"><b>Findings</b>Not directly. There is no ready-made collection that works in Baryon OS without changes.</p>
+<p class="k may"><b>Where it stops</b>Individual drivers may be adapted later.</p>
+<p class="k dot"><b>What it changed</b>First one fixed test computer, then one specific real computer. Support for every PC is not guaranteed.</p></div></div></details>
+<details class="fold big">
+<summary>[[i-doc]]<span>Does a dedicated file format help?<small>Faster to change, slower to recover</small></span>[[i-plus]]</summary>
+<div>
+<p class="quiet">Measured with one test project, December 2026.</p>
+<div class="trio">
+<p class="k is"><b>Findings</b>Changing one part is much faster than compressing an archive again.</p>
+<p class="k may"><b>Where it stops</b>Reading, searching and recovering were faster with an ordinary folder.</p>
+<p class="k dot"><b>What it changed</b>The selected format for new projects is .byuf. The desktop does not save it yet. Files you already have keep their own format. <a href="/docs/byuf/">Read about .byuf</a></p></div>
+<p class="quiet">One test project of about 48 MB on a development computer, with a research version of .byuf. A folder is also faster to read, and both a folder and an archive are faster to search. Neither of them was encrypted.</p></div></details></div></div></section>
+<section id="now" class="chap" aria-labelledby="h-now">
+<div class="wrap">
+<header class="say">
+<h2 id="h-now">Work in progress</h2></header>
+<div class="rows2">
+<details class="fold row2">
+<summary>[[i-assistent]]<span class="q"><small>AI on your own device</small> <b>No useful version yet</b></span><span class="lim">A small calculation test, no real model yet</span>[[i-plus]]</summary>
+<div>
+<div class="trio">
+<p class="k dot"><b>The goal</b>It reads only what you chose, has no network access and never silently switches to a computer elsewhere.</p>
+<p class="k is"><b>What exists</b>Groundwork, and a small calculation test in a test version. No real model runs in the system yet.</p>
+<p class="k may"><b>What is missing</b>A useful task inside the system, and evidence that the network stays closed.</p></div></div></details>
+<details class="fold row2">
+<summary>[[sys-chip]]<span class="q"><small>Quantum</small> <b>A small simulation</b></span><span class="lim">Not a quantum computer</span>[[i-plus]]</summary>
+<div>
+<div class="trio">
+<p class="k is"><b>What exists</b>A simulation in software that runs a few known examples in a test computer, within limits.</p>
+<p class="k may"><b>Where it stops</b>It is not a quantum computer, and it makes nothing faster. Connections that can withstand a quantum computer are separate work.</p></div></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/docs/sources/">
+<h2 id="h-next">Check the sources</h2><span>See which version each claim refers to and what the evidence covers.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="/docs/mission/">Why Baryon OS exists</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">What is being researched now, and when it counts</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/verification/L02-ACCEPTANCE.md">Evidence for the quantum simulation (in Dutch)</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/QUANTUM-RESEARCH.md">What the quantum research covers</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Research-Tracks.md">Guide to all the research</a></li></ul></div></div></section>

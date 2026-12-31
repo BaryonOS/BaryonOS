@@ -51,6 +51,8 @@ pub struct App<I: Transport, S: Transport> {
     evidence: Evidence,
     input_responded: bool,
     input_empty: bool,
+    /// The keyboard focus that the last empty answer named.
+    shown_focus: Option<bool>,
     step_succeeded: bool,
     input_failed: bool,
     surface_failed: bool,
@@ -58,8 +60,12 @@ pub struct App<I: Transport, S: Transport> {
     next_tile: u64,
     clipboard_enabled: bool,
     retained_enabled: bool,
-    /// Wanted SUR1 cursor wire code; `None` until `enable_cursor`.
+    /// What the person chose; the viewport has the step that fits in the window.
+    text_percent: u16,
+    /// SUR1 cursor beneath any open panel; `None` until `enable_cursor`.
     cursor: Option<u32>,
+    /// Surface-relative physical coordinates, valid only in this input epoch.
+    pointer: Option<(u32, u32)>,
 }
 impl<I: Transport, S: Transport> App<I, S> {
     pub fn new(
@@ -87,8 +93,7 @@ impl<I: Transport, S: Transport> App<I, S> {
             return Err(Error::Binding);
         };
         Ok(Self {
-            // An empty input queue cannot establish focus. The first authenticated
-            // key or pointer offer activates the field and repaints its caret.
+            // The first input or an explicit compositor snapshot can show focus.
             model: Model::with_focus(false),
             input,
             surface,
@@ -97,6 +102,7 @@ impl<I: Transport, S: Transport> App<I, S> {
             evidence: Evidence::default(),
             input_responded: false,
             input_empty: false,
+            shown_focus: None,
             step_succeeded: false,
             input_failed: false,
             surface_failed: false,
@@ -104,7 +110,9 @@ impl<I: Transport, S: Transport> App<I, S> {
             next_tile: 0,
             clipboard_enabled: false,
             retained_enabled: false,
+            text_percent: 100,
             cursor: None,
+            pointer: None,
         })
     }
     pub fn model(&self) -> &Model {
@@ -146,6 +154,13 @@ impl<I: Transport, S: Transport> App<I, S> {
             && self.evidence.presented_generation == self.model.generation()
             && self.frame == self.model.generation()
             && self.next_tile == self.geometry.tiles()
+    }
+    /// Before a sleep that only `can_idle` allows: where the compositor sends its message when
+    /// input or another focus waits. `None` when it was not asked.
+    pub fn wake_me(&mut self) -> Option<nieuw_os_sdk_runtime::ReceiveEndpoint> {
+        // A session that broke here shows it again at the next step.
+        let asked = self.input.wake_me(self.shown_focus).unwrap_or(false);
+        asked.then(|| self.input.binding().receive)
     }
     pub const fn viewport(&self) -> Viewport {
         self.viewport
@@ -205,13 +220,17 @@ impl<I: Transport, S: Transport> App<I, S> {
             return Ok(());
         }
         for _ in 0..4 {
-            let offer = match self.input.peek() {
-                Ok(Peek::Empty) => {
+            let offer = match self.input.peek_with_focus() {
+                Ok((Peek::Empty, focus)) => {
+                    self.shown_focus = focus;
+                    if let Some(visible) = focus {
+                        self.model.show_focus(visible);
+                    }
                     self.input_responded = true;
                     self.input_empty = true;
                     break;
                 }
-                Ok(Peek::Offer(offer)) => {
+                Ok((Peek::Offer(offer), _)) => {
                     self.input_responded = true;
                     offer
                 }
@@ -227,13 +246,14 @@ impl<I: Transport, S: Transport> App<I, S> {
                 Event::Key(key) => {
                     increment(&mut self.evidence.keys)?;
                     self.model.focus_gained();
-                    self.model.keyboard(key);
+                    self.model
+                        .keyboard_in_view(key, Layout::new(self.viewport).split(&self.model));
                 }
                 Event::Cancel(_) => self.cancel_focus(),
                 Event::Appearance { .. } => {}
                 Event::PointerLeave => {
                     self.model.cancel_pointer();
-                    self.want_cursor(CURSOR_DEFAULT);
+                    self.clear_pointer();
                 }
                 Event::Mouse { input, x, y } => {
                     increment(&mut self.evidence.mice)?;
@@ -247,39 +267,42 @@ impl<I: Transport, S: Transport> App<I, S> {
                         || y - r.y >= u32::from(r.height)
                     {
                         self.model.cancel_pointer();
-                        self.want_cursor(CURSOR_DEFAULT);
+                        self.clear_pointer();
                     } else {
-                        let (x, y) = (
-                            (x - r.x) / self.viewport.scale(),
-                            (y - r.y) / self.viewport.scale(),
-                        );
                         let layout = Layout::new(self.viewport);
-                        // The editable expression shows the text pointer.
-                        let history = self.model.history_focus().is_some();
-                        self.want_cursor(if !history && layout.expression.contains(x, y) {
-                            CURSOR_TEXT
-                        } else {
-                            CURSOR_DEFAULT
-                        });
+                        let (x, y) = self.track_pointer(x - r.x, y - r.y, &layout);
                         let (down, up) = (
                             input.changed.left() && input.buttons.left(),
                             input.changed.left() && !input.buttons.left(),
                         );
-                        if history {
+                        let split = layout.split(&self.model) && self.model.panel_visible();
+                        let panel = layout.panel_column(x);
+                        if split && down {
+                            if let Some(panel) = panel {
+                                self.model.focus_column(panel);
+                            }
+                        }
+                        if split && panel != Some(self.model.history_focus().is_some()) {
+                            self.model.pointer(None, false, up);
+                        } else if self.model.history_focus().is_some() {
                             let hit = (0..self.model.history_actions()).find(|&index| {
                                 layout.history_action(&self.model, index).contains(x, y)
                             });
                             self.model.pointer(hit, down, up);
                         } else if layout.history.contains(x, y) {
-                            self.model.pointer(layout.bar_hit(x, y), down, up);
-                        } else if layout.result_bounds(self.viewport.scale()).contains(x, y) && down
+                            self.model
+                                .pointer_in_view(layout.bar_hit(x, y), down, up, split);
+                        } else if layout
+                            .result_bounds(self.viewport.text_scale())
+                            .contains(x, y)
+                            && down
                         {
                             self.model.command(Command::SelectResult);
                         } else if layout.expression.contains(x, y) {
                             let position = render::expression_caret_at(
                                 &self.model,
                                 layout,
-                                self.viewport.scale(),
+                                self.viewport.text_scale(),
                                 x,
                             );
                             self.model.caret_at(position, down, input.buttons.left());
@@ -295,6 +318,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                     increment(&mut self.evidence.input_acks)?;
                     if let Event::Appearance { high_contrast } = offer.event() {
                         self.model.system_theme(high_contrast, offer.light());
+                        self.set_text_percent(offer.text_percent());
                         if nieuw_os_graphics::text::labels::set_language(offer.language()) {
                             self.model.force_full_repaint();
                         }
@@ -344,12 +368,24 @@ impl<I: Transport, S: Transport> App<I, S> {
     }
     fn cancel_focus(&mut self) {
         self.model.cancel_focus();
-        self.want_cursor(CURSOR_DEFAULT);
+        self.clear_pointer();
     }
-    fn want_cursor(&mut self, code: u32) {
-        if self.cursor.is_some() {
-            self.cursor = Some(code);
+    fn clear_pointer(&mut self) {
+        self.pointer = None;
+        self.cursor = self.cursor.map(|_| CURSOR_DEFAULT);
+    }
+    fn track_pointer(&mut self, x: u32, y: u32, layout: &Layout) -> (u32, u32) {
+        let scale = self.viewport.text_scale();
+        let point = (x / scale, y / scale);
+        if let Some(code) = &mut self.cursor {
+            self.pointer = Some((x, y));
+            *code = if layout.expression.contains(point.0, point.1) {
+                CURSOR_TEXT
+            } else {
+                CURSOR_DEFAULT
+            };
         }
+        point
     }
     fn paint_tile(&mut self) -> Result<(), Error> {
         if self.surface_failed || self.model.generation() == self.evidence.presented_generation {
@@ -443,10 +479,18 @@ impl<I: Transport, S: Transport> App<I, S> {
         // Publish only after input acknowledgements. A lost input channel
         // cannot confirm a hover, even if an earlier offer in the batch did.
         if self.input_failed {
-            self.want_cursor(CURSOR_DEFAULT);
+            self.clear_pointer();
         }
         if !self.surface_failed {
             if let Some(code) = self.cursor {
+                // Keyboard shortcuts can cover or reveal the field without mouse input.
+                let code = if self.model.history_focus().is_some()
+                    && !Layout::new(self.viewport).split(&self.model)
+                {
+                    CURSOR_DEFAULT
+                } else {
+                    code
+                };
                 if let Err(error) = self.surface.set_cursor(code) {
                     // Retire both owners, preserving the original input fault
                     // unless cleanup itself exhausted the evidence counter.
@@ -466,6 +510,7 @@ impl<I: Transport, S: Transport> App<I, S> {
     /// Calculator work is volatile. STOP closes both owners even if the first
     /// close fails; it does not save, discard a document or touch storage.
     pub fn stop_clean(&mut self) -> Result<(), Error> {
+        self.clear_pointer();
         self.step_succeeded = false;
         let input = self.input.close().map_err(Error::Cleanup);
         let surface = self.surface.close().map_err(Error::Cleanup);
@@ -473,6 +518,7 @@ impl<I: Transport, S: Transport> App<I, S> {
         input.and(surface)
     }
     pub fn detach_presentation(&mut self) -> Result<(), Error> {
+        self.clear_pointer();
         self.step_succeeded = false;
         self.input_empty = false;
         self.input_failed = true;
@@ -482,9 +528,27 @@ impl<I: Transport, S: Transport> App<I, S> {
         let surface = self.surface.retire().map_err(Error::Cleanup);
         input.and(surface)
     }
+    fn set_text_percent(&mut self, percent: u16) {
+        if self.text_percent == percent {
+            return;
+        }
+        self.text_percent = percent;
+        let view = self.viewport;
+        let next = Viewport::with_text(view.width(), view.height(), view.scale(), percent);
+        if let Some(next) = next.filter(|next| next.text_scale() != view.text_scale()) {
+            self.viewport = next;
+            self.model.cancel_pointer();
+            // Recompute only the cursor role, never replay a press or drag.
+            if let Some((x, y)) = self.pointer {
+                self.track_pointer(x, y, &Layout::new(next));
+            }
+            self.model.force_full_repaint();
+        }
+    }
     /// Ends the presentation for another window size: the endpoints stay open for
     /// `rebind_presentation` with a later epoch. `false` when one was closed.
     pub fn release_presentation(&mut self) -> bool {
+        self.clear_pointer();
         if self.input_failed || self.surface_failed || !self.input.release() {
             return false;
         }
@@ -513,10 +577,11 @@ impl<I: Transport, S: Transport> App<I, S> {
             let _ = surface.close();
             return Err(Error::Binding);
         }
-        let Some(viewport) = Viewport::new(
+        let Some(viewport) = Viewport::with_text(
             u32::from(geometry.assigned.width),
             u32::from(geometry.assigned.height),
             self.viewport.scale(),
+            self.text_percent,
         ) else {
             let _ = input.close();
             let _ = surface.close();
@@ -535,8 +600,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                 let _ = surface.close();
                 return Err(Error::Surface(error));
             }
-            // Pointer coordinates from the previous input epoch are stale.
-            self.cursor = Some(CURSOR_DEFAULT);
+            self.clear_pointer();
         }
         self.model.force_full_repaint();
         self.input = input;

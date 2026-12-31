@@ -116,6 +116,19 @@ pub(crate) fn walk<A: PciConfigAccess>(
     Ok(())
 }
 
+/// Closing the upstream bridge must not disconnect another function.
+pub(crate) fn alone<A: PciConfigAccess>(
+    access: &mut A,
+    target: PciAddress,
+) -> Result<bool, ConfigError> {
+    for step in 0..=u8::MAX {
+        if Function::read(access, target.bus, step)?.is_some_and(|f| f.address != target) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Gives `visit` the path and address of every function that [`resolve`] would accept
 /// for `class` and `last_bus`.
 ///

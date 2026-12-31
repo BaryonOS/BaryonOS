@@ -61,6 +61,20 @@ class VolumeMutations(TestCase):
                          [["test_r1"], ["test_p1"], ["test_r2"]])
         self.assertEqual((self.root / "rule").read_text(), "original")
 
+    def test_recovery_mutant_uses_its_baseline_with_checks_enabled(self):
+        self.mutants.append(("reset", "rule", "original", "reset", "recovery"))
+        with mock.patch.dict(runner.LANES, recovery=1), mock.patch.object(
+            runner, "run", return_value={"exit": 0, "failed_tests": [], "compile_error": False}
+        ) as run:
+            self.assertEqual(runner.main(), 1)  # all mutants survived
+        commands = [call.args[0] for call in run.call_args_list if call.args[1].name == "recovery-0"]
+        expected = [*runner.RUST, "--test", "lost_change",
+                    "--config", "profile.test.opt-level=1",
+                    "--config", "profile.test.debug-assertions=true",
+                    "--config", "profile.test.overflow-checks=true"]
+        self.assertEqual(commands, [expected, expected])
+        self.assertNotIn("--config", runner.RUST)
+
     def test_one_failed_baseline_prevents_all_mutations(self):
         with mock.patch.object(runner, "run", side_effect=[{"exit": 0}, {"exit": 1}, {"exit": 0}]):
             self.assertEqual(runner.main(), 1)

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "d0934ad660dc93b307b23a2daca77e7a63c9f421",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-xhci-ring",
+  "task": "Reduce USB ring metadata stack pressure",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Narrow bounded ring indices with constructor assertions. Signed TCG USB passed. Static measured stack margin rose from 224 to 2304 bytes against E80 reference binaries. No physical acceptance."
+}

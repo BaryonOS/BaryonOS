@@ -429,8 +429,9 @@ nobody is there and Gate 2 writes the new process. The sign-in service finds the
 Service in the same way at Gate 1.
 
 A start from an installation medium has no sign-in, Key or project service: both gates
-refuse with -5. A TEST image with the project service stops before it makes any process,
-with `WINDOW:FAIL:PROJECTS_ON_MEDIUM` (`run_installer_kernel.py --case projects`).
+refuse with -5. An image with a sign-in or the project service stops before it makes any
+process, with `WINDOW:FAIL:SERVICES_ON_MEDIUM` (`run_installer_kernel.py --case projects`, and
+`--case sign-in`).
 
 ## 8. Proposed acceptance cases (native QEMU, labelled)
 

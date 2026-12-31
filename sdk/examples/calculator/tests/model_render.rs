@@ -162,10 +162,15 @@ fn real_keyboard_semantics_include_modifiers_keypad_focus_and_press_only_actions
         });
     }
     assert_eq!(m.evaluations(), calls);
-    key(&mut m, PhysicalKey::Tab, true);
-    assert_eq!(m.focus(), 19); // Last visual key is +.
-    key(&mut m, PhysicalKey::Tab, false);
-    assert_eq!(m.focus(), 0);
+    for id in [22, 21, 19] {
+        // Memory, History, then the final keypad key (+).
+        key(&mut m, PhysicalKey::Tab, true);
+        assert_eq!(m.focus(), id);
+    }
+    for id in [21, 22, 0] {
+        key(&mut m, PhysicalKey::Tab, false);
+        assert_eq!(m.focus(), id);
+    }
     m.command(Command::Reset);
     m.keyboard(KeyboardEvent {
         key: PhysicalKey::Keypad7,
@@ -334,8 +339,14 @@ fn horizon_grid_hits_and_keyboard_traversal_share_the_visible_order() {
                 model.command(Command::Tab(false));
                 assert_eq!(model.focus(), id + 1);
             }
-            model.command(Command::Tab(false));
-            assert_eq!(model.focus(), 0);
+            for id in [21, 22, 0] {
+                model.command(Command::Tab(false));
+                assert_eq!(model.focus(), id);
+            }
+            for id in [22, 21] {
+                model.command(Command::Tab(true));
+                assert_eq!(model.focus(), id);
+            }
             for id in order.into_iter().rev() {
                 model.command(Command::Tab(true));
                 assert_eq!(model.focus(), id + 1);
@@ -1217,5 +1228,72 @@ fn history_tiles_show_successful_results_and_cover_focus_changes_at_both_scales(
         key(&mut model, PhysicalKey::Down, false);
         assert_damage_covers_changes(&before, &model, view);
         assert!(!model.paint_damage(view).intersects(0, 0, 1, 1));
+    }
+}
+
+#[test]
+fn tab_reaches_both_panels_and_escape_returns_to_the_visible_opener() {
+    use PhysicalKey::*;
+    for (width, height, scale) in [(320, 183, 1), (320, 240, 1), (640, 480, 2)] {
+        let view = Viewport::new(width, height, scale).unwrap();
+        let layout = Layout::new(view);
+        let mut m = Model::new();
+        type_text(&mut m, "12");
+        for (memory, bounds, activation) in [
+            (true, layout.memory_button(), Space),
+            (false, layout.history_button(), Enter),
+        ] {
+            assert!(m.presented(m.generation()));
+            let before = m.clone();
+            key(&mut m, Tab, true);
+            let opener = m.focus();
+            assert_eq!(opener, if memory { 22 } else { 21 });
+            assert_damage_covers_changes(&before, &m, view);
+            let (old, new) = (image(&before, view), image(&m, view));
+            assert!(old.iter().zip(new.iter()).enumerate().any(|(i, (a, b))| {
+                let i = i as u32;
+                a != b && bounds.contains((i % width) / scale, (i / width) / scale)
+            }));
+            key(&mut m, activation, false);
+            assert_eq!(m.history_focus(), Some(0));
+            assert_eq!(m.memory_open(), memory);
+            key(&mut m, Escape, false);
+            assert_eq!(m.history_focus(), None);
+            assert_eq!(m.focus(), opener);
+            assert_eq!(m.expression(), "12");
+            assert_eq!(m.evaluations(), 0);
+        }
+    }
+}
+
+#[test]
+fn wide_panels_leave_the_keypad_visible_and_repaint_rows_at_both_scales() {
+    for scale in [1, 2] {
+        let view = Viewport::new(801 * scale, 470 * scale, scale).unwrap();
+        let layout = Layout::new(view);
+        let mut model = Model::new();
+        type_text(&mut model, "12");
+        model.command(Command::Evaluate);
+        for opener in [PhysicalKey::H, PhysicalKey::M] {
+            let before = image(&model, view);
+            key(&mut model, opener, false);
+            let narrow = Layout::new(Viewport::new(800 * scale, 470 * scale, scale).unwrap());
+            assert_eq!(narrow.history_action(&model, 0).x, narrow.expression.x);
+            let row = layout.history_action(&model, 0);
+            assert!(row.x >= layout.expression.x + layout.expression.width + 22);
+            let after = image(&model, view);
+            let button = layout.button(1);
+            for (i, (&a, &b)) in before.iter().zip(&after).enumerate() {
+                let i = i as u32;
+                if button.contains(i % view.width() / scale, i / view.width() / scale) {
+                    assert_eq!(a, b);
+                }
+            }
+            assert!(model.presented(model.generation()));
+            let focused = model.clone();
+            key(&mut model, PhysicalKey::Tab, false);
+            assert_damage_covers_changes(&focused, &model, view);
+            key(&mut model, PhysicalKey::Escape, false);
+        }
     }
 }

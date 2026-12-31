@@ -14,6 +14,13 @@ import run_window_session as session
 import tpm_seed
 
 
+def init_snapshot(mask=31, started=1, state=1):
+    fields = (("INIT_PID", 1), ("INITMASK", mask), ("INIT_STARTED", started),
+              ("STORAGE_STATE", state), ("GENERATION", 1), ("RECOVERIES", 0), ("REBIND_ACKS", 0))
+    return (b"WINDOW:INIT:SNAPSHOT:BEGIN", *(f"WINDOW:{name}:{value:020d}".encode() for name, value in fields),
+            b"WINDOW:INIT:SNAPSHOT:END")
+
+
 class WindowKeylock(unittest.TestCase):
     def test_a_wrong_tpm_count_fails_both_reports(self):
         for last, passed in ((3, True), (2, False), (4, False)):
@@ -51,7 +58,7 @@ class WindowKeylock(unittest.TestCase):
 
     def test_shutdown_requires_complete_serial_lines(self):
         for apps, mask in ((False, 31), (True, 255)):
-            lines = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", f"WINDOW:INITMASK:{mask:020d}".encode(),
+            lines = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", *init_snapshot(mask),
                      b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
                      b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
                      b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE")
@@ -142,6 +149,7 @@ class WindowKeylock(unittest.TestCase):
         with patch.object(sys, "argv", [str(script), "--auth-principal"]), \
                 patch.dict(build["main"].__globals__, toolchain_environment=lambda: env,
                            sha256=lambda _: "fixture", path_remaps=lambda _: []), \
+                patch("build_materiaal.native_workspace", return_value=nullcontext(script.parents[3])), \
                 patch.object(build_users, "inspect_user", return_value={}) as inspect, \
                 patch.object(Path, "is_file", return_value=True), patch("builtins.print"), \
                 patch("subprocess.run", side_effect=outputs) as run:
@@ -151,3 +159,188 @@ class WindowKeylock(unittest.TestCase):
         self.assertEqual({call.args[0] for call in inspect.call_args_list},
                          {target / "x86_64-unknown-none/release" / name
                           for name in ("window-init", "window-compositor", "window-auth")})
+
+
+class KeyGatesLockedDiagnostics(unittest.TestCase):
+    """Execute the actual TEST-kernel app prerequisite and terminal formatter."""
+
+    def test_actual_kernel_prerequisites_and_failure_output(self):
+        import subprocess
+        source = (Path(__file__).resolve().parents[2] /
+                  "kernel/src/m2/m3/window_key_gates.rs").read_text()
+
+        def function(name):
+            start = source.index("fn " + name + "(")
+            body = source.index("{", start)
+            depth = 1
+            end = body + 1
+            while depth:
+                depth += (source[end] == "{") - (source[end] == "}")
+                end += 1
+            return source[start:end]
+
+        harness = r'''
+use std::cell::RefCell;
+thread_local! { static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) }; }
+#[derive(Clone,Copy,PartialEq)] enum Status { Dead, Running, Waiting, Ready, Dying }
+struct Process { status: Status, pid: u64, context: [u64;22] }
+struct State { processes: [Process;3], bootstrap:u64, reads:std::cell::Cell<u64> }
+#[derive(Clone,Copy,PartialEq)] #[allow(dead_code)]
+enum Step { Boot,Locked,Opening,Answer,Open,Keys,Serving,Save,Lock,Ended,SignIn,SignInEnded,Done }
+struct Save { stage:u8 }
+struct Test { app:(u8,u64), others:[u64;3], locked_wait:&'static[u8], step:Step,run:u64,save:Save }
+const SEND:u64=1; const COMP:usize=0; const INIT:usize=1;
+const CALCULATOR:usize=0; const APPS:[usize;1]=[2];
+mod capability_core { pub const TRANSFER:u64=2; }
+struct Runtime { compositor_control:u64 }
+fn runtime()->Runtime { Runtime {compositor_control:9} }
+struct Engine;
+impl Engine { fn check_endpoint(&self,_:u64,_:u64,_:u64)->Result<(),()> {Err(())} }
+mod m4 { pub fn engine()->super::Engine {super::Engine} }
+fn dead(s:&State,i:usize)->bool {s.processes[i].status==Status::Dead}
+fn word(s:&State,i:usize,at:u64)->u64 {
+    assert!(i==COMP && at==472 && !dead(s,i));
+    s.reads.set(s.reads.get()+1); s.bootstrap
+}
+fn start_app(_: &mut State,_:usize)->i64 {-28}
+fn only(_: &State,_:usize,_:u64,_:u64)->bool {true}
+fn require(b:bool,_:&[u8]) {assert!(b)}
+fn fail(b:&[u8])->! { OUTPUT.with(|v| v.borrow_mut().extend_from_slice(b)); panic!("expected terminal") }
+mod serial {
+    pub fn write(b:&[u8]) {super::OUTPUT.with(|v|v.borrow_mut().extend_from_slice(b));}
+    pub struct Line(Vec<u8>);
+    impl Line {
+        pub fn new()->Self {Self(Vec::new())}
+        pub fn push(&mut self,b:&[u8])->&mut Self {self.0.extend_from_slice(b);self}
+        pub fn decimal(&mut self,v:u64)->&mut Self {self.push(format!("{v:020}").as_bytes())}
+        pub fn as_bytes(&self)->&[u8] {&self.0}
+    }
+}
+fn fixture()->(State,Test) {
+ (State {processes:[Process{status:Status::Running,pid:8,context:[7;22]},Process{status:Status::Waiting,pid:1,context:[7;22]},
+ Process{status:Status::Running,pid:2,context:[7;22]}],bootstrap:0,reads:std::cell::Cell::new(0)},
+ Test{app:(0,0),others:[0,0,8],locked_wait:b"NOT_POLLED",step:Step::Locked,run:23,save:Save{stage:2}})
+}
+#[test] fn calculator_and_compositor_exit_waits_are_distinct() {
+ let(mut s,mut t)=fixture();
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"CALC_WAIT");
+ s.processes[2].status=Status::Waiting;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"CALC_EXIT");
+ s.processes[2].status=Status::Dead;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_WAIT");
+ s.processes[0].status=Status::Waiting;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_EXIT"); assert_eq!(t.app,(1,9));
+}
+#[test] fn compositor_retirement_accepts_ready_saved_context_without_faking_exit() {
+ for status in [Status::Ready,Status::Waiting] {
+  let(mut s,mut t)=fixture();s.processes[2].status=Status::Dead;s.processes[COMP].status=status;
+  let before=s.processes[COMP].context;
+  assert!(!ended_app(&mut s,&mut t));
+  assert_eq!(t.locked_wait,b"COMP_EXIT");assert_eq!(t.app,(1,9));
+  assert!(s.processes[COMP].status==status);assert_eq!(s.processes[COMP].context[17],0);
+  for i in 0..22 {if i!=17 {assert_eq!(s.processes[COMP].context[i],before[i]);}}
+  assert_eq!(s.processes[COMP].pid,8);assert_eq!(s.reads.get(),0);
+ }
+}
+#[test] fn retirement_refuses_running_and_other_unsaved_states() {
+ for status in [Status::Running,Status::Dead,Status::Dying] {
+  let(mut s,_)=fixture();s.processes[COMP].status=status;
+  let before=s.processes[COMP].context;
+  assert!(!end_compositor(&mut s));
+  assert!(s.processes[COMP].status==status);assert_eq!(s.processes[COMP].context,before);
+ }
+ let(mut s,_)=fixture();s.processes[2].status=Status::Ready;
+ assert!(!end(&mut s,2));assert_eq!(s.processes[2].context,[7;22]);
+}
+#[test] fn dead_and_old_compositor_never_read_bootstrap() {
+ let(mut s,mut t)=fixture(); t.app=(1,3); s.processes[0].status=Status::Dead;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_DEAD");
+ s.processes[0].status=Status::Running;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_OLD"); assert_eq!(s.reads.get(),0);
+}
+#[test] fn fresh_compositor_needs_bootstrap_before_app_completion() {
+ let(mut s,mut t)=fixture(); t.app=(1,3); s.processes[0].pid=10;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_BOOTSTRAP"); assert_eq!(t.app.0,1);
+ s.bootstrap=1;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"APP_DONE"); assert_eq!(t.app.0,2);
+ assert!(ended_app(&mut s,&mut t)); assert_eq!(t.others[2],10);
+}
+#[test] fn locked_failure_keeps_original_terminal_and_adds_only_static_wait() {
+ let(_,mut t)=fixture(); t.locked_wait=b"GATE2_BUSY";
+ assert!(std::panic::catch_unwind(||stuck(&t)).is_err());
+ OUTPUT.with(|v|assert_eq!(&*v.borrow(),b"GATES_STUCK:RUN:00000000000000000023:LOCKED:WAIT:GATE2_BUSY"));
+}
+#[test] fn other_steps_keep_their_original_failure_without_locked_diagnostic() {
+ let(_,mut t)=fixture(); t.step=Step::Save;
+ assert!(std::panic::catch_unwind(||stuck(&t)).is_err());
+ OUTPUT.with(|v|assert_eq!(&*v.borrow(),b"GATES_STUCK:RUN:00000000000000000023:SAVE:00000000000000000002"));
+}
+'''
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)
+            (path / "test.rs").write_text(harness + function("end") + function("end_compositor") + function("ended_app") + function("stuck"))
+            compile_result = subprocess.run(
+                ["rustup", "run", "1.101.0", "rustc", "--edition=2021",
+                 "--test", str(path / "test.rs"), "-o", str(path / "test")],
+                capture_output=True, text=True)
+            self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
+            result = subprocess.run([str(path / "test")], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class FramedInitShutdown(unittest.TestCase):
+    terminal = (b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
+                b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
+                b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE")
+
+    def raw(self, before=None, after=()):
+        return b"\n".join((b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS",
+                            *(init_snapshot() if before is None else before),
+                            self.terminal[0], *after, *self.terminal[1:], b""))
+
+    def test_ci_ready_and_final_observations_do_not_repeat_terminal_evidence(self):
+        # Hosted qsim 52346588314: ready before LOCK, storage closed afterwards.
+        for apps, mask in ((False, 31), (True, 255)):
+            for state in (0, 1, 2):
+                raw = self.raw(init_snapshot(mask, state=state), init_snapshot(mask, state=0))
+                session.check_keylock_shutdown(raw, 0, apps=apps)
+
+    def test_latest_prelock_snapshot_must_show_the_complete_local_ui(self):
+        ready = init_snapshot()
+        for latest in (init_snapshot(15), init_snapshot(started=0)):
+            with self.subTest(latest=latest), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(self.raw((*ready, *latest)), 0)
+        for before in ((), init_snapshot(15), init_snapshot(started=0)):
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(self.raw(before, ready), 0)
+
+    def test_partial_nested_malformed_or_unframed_init_is_rejected(self):
+        ready = init_snapshot()
+        cases = [ready[:-1], ready[1:], (*ready[:2], *ready, *ready[2:]),
+                 (ready[0], *ready[2:]), (*ready[:2], ready[1], *ready[2:]),
+                 (b"WINDOW:INITMASK:00000000000000000031",),
+                 (*ready, b"WINDOW:INIT:SNAPSHOT:BROKEN")]
+        for offset, value in ((1, b"WINDOW:INIT_PID:00000000000000000000"),
+                              (3, b"WINDOW:INIT_STARTED:00000000000000000002"),
+                              (4, b"WINDOW:STORAGE_STATE:00000000000000000003"),
+                              (5, b"WINDOW:GENERATION:18446744073709551616"),
+                              (6, b"WINDOW:RECOVERIES:1")):
+            cases.append((*ready[:offset], value, *ready[offset + 1:]))
+        for before in cases:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(self.raw(before), 0)
+        for after in (ready[:-1], ready[1:], (b"WINDOW:INITMASK:00000000000000000031",)):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(self.raw(after=after), 0)
+
+    def test_every_terminal_marker_stays_unique_complete_and_ordered(self):
+        raw = self.raw()
+        for marker in (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", *self.terminal):
+            for bad in (raw.replace(marker + b"\n", b""), raw.replace(marker, marker + b"\n" + marker)):
+                with self.subTest(marker=marker), self.assertRaises(ValueError):
+                    session.check_keylock_shutdown(bad, 0)
+        for suffix in (b"PANIC\n", b"WINDOW:FAIL:UNKNOWN\n", b"\0\n"):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(raw + suffix, 0)
+        with self.assertRaises(ValueError):
+            session.check_keylock_shutdown(raw, 33)

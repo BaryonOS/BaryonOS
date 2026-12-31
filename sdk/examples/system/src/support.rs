@@ -49,24 +49,49 @@ pub fn open_language_file(open: impl FnOnce(&'static [u8]) -> bool) {
     }
 }
 
-// Compiler-required memory intrinsics. Volatile scalar accesses prevent these
-// definitions from being replaced by recursive calls to themselves.
+// Compiler-required memory intrinsics. Explicit instructions or volatile accesses
+// prevent the compiler from generating recursive calls to these functions.
 #[no_mangle]
 pub unsafe extern "C" fn memcpy(
     dst: *mut core::ffi::c_void,
     src: *const core::ffi::c_void,
     n: usize,
 ) -> *mut core::ffi::c_void {
-    let dst = dst.cast::<u8>();
-    let src = src.cast::<u8>();
-    for i in 0..n {
-        // SAFETY: C intrinsic caller guarantees n readable/writable bytes and
-        // nonoverlap; no pointer outside those ranges is dereferenced.
-        unsafe {
-            dst.add(i).write_volatile(src.add(i).read_volatile());
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: The caller supplies n readable and writable nonoverlapping bytes.
+    // x86-64 accepts unaligned words. Process only complete words and the exact
+    // tail. The inout registers cannot overlap the still-needed tail count.
+    unsafe {
+        core::arch::asm!(
+            "cld",
+            // Small buffers need only one REP and no count reload.
+            "cmp rcx, 32",
+            "jb 2f",
+            "shr rcx, 3",
+            "rep movsq",
+            "mov rcx, {tail}",
+            "2:",
+            "rep movsb",
+            tail = in(reg) n % 8,
+            inout("rdi") dst => _,
+            inout("rsi") src => _,
+            inout("rcx") n => _,
+            options(nostack),
+        );
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        let dst = dst.cast::<u8>();
+        let src = src.cast::<u8>();
+        for i in 0..n {
+            // SAFETY: C intrinsic caller guarantees n readable/writable bytes and
+            // nonoverlap; no pointer outside those ranges is dereferenced.
+            unsafe {
+                dst.add(i).write_volatile(src.add(i).read_volatile());
+            }
         }
     }
-    dst.cast()
+    dst
 }
 
 #[no_mangle]
@@ -102,14 +127,30 @@ pub unsafe extern "C" fn memset(
     value: i32,
     n: usize,
 ) -> *mut core::ffi::c_void {
-    let dst = dst.cast::<u8>();
-    for i in 0..n {
-        // SAFETY: Caller supplies n writable bytes.
-        unsafe {
-            dst.add(i).write_volatile(value as u8);
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: The caller supplies n writable bytes. x86 permits unaligned stores;
+    // repeated low-byte words and the exact tail stay within n, including n = 0.
+    unsafe {
+        core::arch::asm!(
+            "cld", "rep stosq", "mov rcx, {tail}", "rep stosb",
+            tail = in(reg) n % 8,
+            inout("rdi") dst => _,
+            in("rax") u64::from(value as u8) * 0x0101_0101_0101_0101,
+            inout("rcx") n / 8 => _,
+            options(nostack),
+        );
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        let dst = dst.cast::<u8>();
+        for i in 0..n {
+            // SAFETY: Caller supplies n writable bytes.
+            unsafe {
+                dst.add(i).write_volatile(value as u8);
+            }
         }
     }
-    dst.cast()
+    dst
 }
 
 #[no_mangle]

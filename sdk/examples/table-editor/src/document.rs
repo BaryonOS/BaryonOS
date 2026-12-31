@@ -2,7 +2,7 @@
 //! cells live in [`Editor`]; [`DocumentSession`] holds the bytes as they were
 //! read or last sent. Every refusal keeps the cells.
 use crate::{
-    editor::{Editor, Refusal, NATIVE_LIMITS},
+    editor::{Editor, FormulaGap, Refusal, TargetChange, NATIVE_LIMITS},
     render::Look,
     Error as TableError, Table,
 };
@@ -11,7 +11,7 @@ use nieuw_os_document_session::{
     volume::{Buffers, DocumentSession, Error, ListEntry, SaveProgress, VolumeSession},
     EditMode,
 };
-use nieuw_os_graphics::text::labels::set_language;
+use nieuw_os_graphics::text::labels::{set_language, UI};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::Status;
 
@@ -46,6 +46,8 @@ pub enum Notice {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
+    Find,
+    Target,
     Close,
     Conflict,
     /// No question, but the same panel: what can be done with the selected cell.
@@ -54,6 +56,13 @@ pub enum Ask {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    NextMatch,
+    Pin,
+    Unpin,
+    PinsFull,
+    Target,
+    NextTarget,
+    UseTarget,
     Save,
     /// Changes nothing.
     Keep,
@@ -68,10 +77,44 @@ pub enum Action {
     Redo,
 }
 
+pub const PIN_LIMIT: usize = 3;
+const MENU_LEN: usize = 8;
+const QUERY_LIMIT: usize = 24;
+
+/// Rank only the visible label. The query contains ASCII from the keyboard.
+fn match_rank(label: &[u8], query: &[u8]) -> Option<u8> {
+    if label
+        .get(..query.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(query))
+    {
+        return Some(0);
+    }
+    let contains = |term: &[u8]| {
+        label
+            .windows(term.len())
+            .any(|part| part.eq_ignore_ascii_case(term))
+    };
+    if contains(query) {
+        return Some(1);
+    }
+    if !query.contains(&b' ') {
+        return None;
+    }
+    query
+        .split(|&byte| byte == b' ')
+        .filter(|word| !word.is_empty())
+        .all(contains)
+        .then_some(2)
+}
+
 /// What is at a place of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
+    Find,
+    UseGap,
+    LeaveGap,
     Action(Action),
+    Pinned(Action),
     /// A cell, and the first row and column in view.
     Cell((usize, usize), (usize, usize)),
 }
@@ -84,7 +127,18 @@ struct Given {
     write: bool,
 }
 
+#[derive(Default)]
+struct Goal {
+    refusal: Option<Refusal>,
+    text: alloc::string::String,
+    options: [Option<TargetChange>; 2],
+}
+
 pub struct Document<'a, T> {
+    query: alloc::string::String,
+    result: usize,
+    pins: [Action; PIN_LIMIT],
+    goal: Goal,
     cells: Editor,
     session: Option<DocumentSession<'a, T>>,
     /// Until the first `connect`.
@@ -95,6 +149,8 @@ pub struct Document<'a, T> {
     given: Option<Given>,
     /// The file that opens when the open one is stored.
     next: Option<Given>,
+    /// Turns before retrying a read of an uncertain save under the renewed grant.
+    retry_read: u8,
     write: bool,
     /// `Editor::edits` when the cells were equal to the draft of the session.
     sent: u64,
@@ -104,6 +160,7 @@ pub struct Document<'a, T> {
     /// Close when the running save is stored.
     closing: bool,
     look: Look,
+    text_percent: u16,
     changes: u64,
 }
 
@@ -128,6 +185,10 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Nothing is open. `app` is the number of this app in the volume service.
     pub fn new(app: usize, buffers: Buffers<'a>) -> Self {
         Self {
+            query: alloc::string::String::new(),
+            result: 0,
+            pins: [Action::Keep; PIN_LIMIT],
+            goal: Goal::default(),
             cells: read(b"").unwrap_or_else(|_| unreachable!("an empty table is valid")),
             session: None,
             buffers: Some(buffers),
@@ -141,7 +202,9 @@ impl<'a, T: Transport> Document<'a, T> {
             ask: None,
             focus: Action::Keep,
             closing: false,
+            retry_read: 0,
             look: Look::DARK,
+            text_percent: 100,
             changes: 0,
         }
     }
@@ -170,9 +233,20 @@ impl<'a, T: Transport> Document<'a, T> {
         self.changes += u64::from(look != self.look);
         self.look = look;
     }
+    /// The size of the letters in every later frame, in percent.
+    pub fn system_text(&mut self, percent: u16) {
+        self.changes += u64::from(percent != self.text_percent);
+        self.text_percent = percent;
+    }
+    pub fn text_percent(&self) -> u16 {
+        self.text_percent
+    }
     /// The words of every later frame. The text, the cells and a question stay.
     pub fn system_language(&mut self, tag: Option<&str>) {
-        self.changes += u64::from(set_language(tag));
+        if set_language(tag) {
+            self.cancel_search();
+            self.changes += 1;
+        }
     }
     pub fn cells(&self) -> &Editor {
         &self.cells
@@ -183,8 +257,17 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn is_open(&self) -> bool {
         self.phase == Phase::Open
     }
+    pub fn held_object(&self) -> Option<u64> {
+        self.given.map(|given| given.object)
+    }
     pub fn is_saving(&self) -> bool {
         self.session.as_ref().is_some_and(|s| s.is_saving())
+    }
+    /// An uncertain save is read again after a number of turns. Until then a turn must
+    /// last one tick: a longer sleep keeps the person from saving, a shorter one asks a
+    /// disk that fails without a pause.
+    pub fn reads_again(&self) -> bool {
+        self.retry_read != 0
     }
     pub fn name(&self) -> Option<&str> {
         let draft = self.session.as_ref()?.draft()?;
@@ -233,6 +316,164 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
+    fn menu_actions(&self) -> &'static [Action] {
+        use Action::*;
+        const ALL: [Action; MENU_LEN] = [
+            InsertRow,
+            InsertColumn,
+            DeleteRow,
+            DeleteColumn,
+            Undo,
+            Redo,
+            Target,
+            Keep,
+        ];
+        const BASIC: [Action; MENU_LEN] = {
+            let mut list = ALL;
+            list[6] = Keep;
+            list
+        };
+        if !self.write {
+            &[Keep]
+        } else if self.can_offer() && self.cells.can_target() {
+            &ALL
+        } else {
+            &BASIC[..7]
+        }
+    }
+
+    /// Window-local until personal preferences are available. Keep is never a command.
+    pub fn pinned(&self) -> &[Action] {
+        &self.pins[..self
+            .pins
+            .iter()
+            .position(|a| *a == Action::Keep)
+            .unwrap_or(PIN_LIMIT)]
+    }
+
+    fn matches(&self) -> impl Iterator<Item = Action> + '_ {
+        // Collapse spaces for ranking without changing what the person typed.
+        let mut bytes = [0; QUERY_LIMIT];
+        let mut len = 0;
+        for word in self.query.split_ascii_whitespace() {
+            if len != 0 {
+                bytes[len] = b' ';
+                len += 1;
+            }
+            bytes[len..len + word.len()].copy_from_slice(word.as_bytes());
+            len += word.len();
+        }
+
+        // Score once, then walk each rank in the original menu order.
+        let actions = self.menu_actions();
+        let mut ranks = [None; MENU_LEN];
+        for (i, &action) in actions.iter().enumerate() {
+            if action != Action::Keep {
+                let label = crate::document_view::choice(action, Some(Ask::Menu), &UI).1;
+                ranks[i] = if len == 0 {
+                    Some(
+                        self.pinned()
+                            .iter()
+                            .position(|a| *a == action)
+                            .unwrap_or(PIN_LIMIT) as u8,
+                    )
+                } else {
+                    match_rank(label.as_bytes(), &bytes[..len])
+                };
+            }
+        }
+        (0..=PIN_LIMIT as u8).flat_map(move |rank| {
+            actions
+                .iter()
+                .enumerate()
+                .filter_map(move |(i, &action)| (ranks[i] == Some(rank)).then_some(action))
+        })
+    }
+
+    pub fn menu_query(&self) -> &str {
+        &self.query
+    }
+
+    pub fn menu_result(&self) -> Option<Action> {
+        (self.ask == Some(Ask::Find))
+            .then(|| self.matches().nth(self.result))
+            .flatten()
+    }
+
+    fn cycle_match(&mut self, back: bool) {
+        let count = self.matches().count();
+        if count > 0 {
+            self.result = (self.result + if back { count - 1 } else { 1 }) % count;
+        }
+        self.focus_match();
+    }
+
+    fn focus_match(&mut self) {
+        self.focus = if self.menu_result().is_some_and(|a| self.is_available(a)) {
+            Action::Menu
+        } else {
+            Action::Keep
+        };
+    }
+
+    fn find(&mut self, key: PhysicalKey, m: KeyboardModifiers) -> bool {
+        use PhysicalKey::*;
+        let searching = self.ask == Some(Ask::Find);
+        if m.alt() || m.super_key() {
+            return false;
+        }
+        if m.control() {
+            if key != F || m.shift() {
+                return false;
+            }
+            self.query.clear();
+        } else if searching && matches!(key, Left | Up | Right | Down) {
+            self.cycle_match(matches!(key, Left | Up));
+            self.changes += 1;
+            return true;
+        } else if searching && key == Backspace {
+            self.query.pop();
+        } else {
+            let Some(ch) = ui_core::us_character(key, m.shift(), false) else {
+                return false;
+            };
+            if !(ch.is_ascii_graphic() || ch == b' ' && searching) {
+                return false;
+            }
+            if self.query.len() >= QUERY_LIMIT || self.query.try_reserve(1).is_err() {
+                self.focus = Action::Keep;
+                self.changes += 1;
+                return true;
+            }
+            self.query.push(char::from(ch));
+        }
+        self.show_matches();
+        true
+    }
+
+    fn show_matches(&mut self) {
+        self.ask = Some(Ask::Find);
+        self.result = 0;
+        // A single stray character followed by Enter still closes the menu.
+        if !self.query.is_empty() && self.query.trim_ascii().len() < 2 {
+            self.focus = Action::Keep;
+        } else {
+            self.focus_match();
+        }
+        self.changes += 1;
+    }
+
+    // Searching must never commit a draft as a side effect.
+    pub(crate) fn can_find(&self) -> bool {
+        self.ask.is_none() && self.cells.draft().is_none() && self.actions().contains(&Action::Menu)
+    }
+
+    fn cancel_search(&mut self) {
+        if self.ask == Some(Ask::Find) {
+            self.choose(Action::Keep);
+        }
+    }
+
     /// The choices on the screen: those of the question, or else Save.
     pub fn actions(&self) -> &'static [Action] {
         use Action::*;
@@ -240,16 +481,28 @@ impl<'a, T: Transport> Document<'a, T> {
             Some(Ask::Close) if self.can_save() => &[Save, Keep, Discard],
             Some(Ask::Close) => &[Keep, Discard],
             Some(Ask::Conflict) => &[Keep, ReadNew],
-            Some(Ask::Menu) if !self.write => &[Keep],
-            Some(Ask::Menu) => &[
-                InsertRow,
-                InsertColumn,
-                DeleteRow,
-                DeleteColumn,
-                Undo,
-                Redo,
-                Keep,
-            ],
+            Some(Ask::Target) if self.target_proposal().is_none() => &[Keep],
+            Some(Ask::Target) if self.goal.options[1].is_some() => &[UseTarget, NextTarget, Keep],
+            Some(Ask::Target) => &[UseTarget, Keep],
+            Some(Ask::Menu) => self.menu_actions(),
+            Some(Ask::Find) => {
+                let Some(result) = self.menu_result() else {
+                    return &[Keep];
+                };
+                let many = self.matches().nth(1).is_some();
+                match (
+                    self.pinned().contains(&result),
+                    self.pinned().len() == PIN_LIMIT,
+                    many,
+                ) {
+                    (true, _, false) => &[Menu, Unpin, Keep],
+                    (true, _, true) => &[Menu, NextMatch, Unpin, Keep],
+                    (_, true, false) => &[Menu, PinsFull, Keep],
+                    (_, true, true) => &[Menu, NextMatch, PinsFull, Keep],
+                    (_, _, false) => &[Menu, Pin, Keep],
+                    (_, _, true) => &[Menu, NextMatch, Pin, Keep],
+                }
+            }
             None => {
                 // The words of a problem need the room of the menu button.
                 let menu = self.write
@@ -272,6 +525,8 @@ impl<'a, T: Transport> Document<'a, T> {
     /// A choice that is not available stays visible, but cannot be chosen.
     pub fn is_available(&self, action: Action) -> bool {
         match action {
+            Action::PinsFull => false,
+            Action::Target => self.menu_actions().contains(&action),
             Action::Undo => self.cells.can_replay(false),
             Action::Redo => self.cells.can_replay(true),
             _ => true,
@@ -281,6 +536,10 @@ impl<'a, T: Transport> Document<'a, T> {
     /// The granted endpoints, or new ones after the old pair closed. `open`
     /// follows, also for a file that is still open here.
     pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.pins.fill(Action::Keep);
+        self.cancel_goal();
+        self.cancel_search();
+        self.retry_read = 0;
         // A close waits only for the save that ends here.
         self.closing = false;
         if let Some(old) = self.session.as_mut() {
@@ -305,6 +564,11 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Files opened `object` here as it is at `revision`, or gave the right to
     /// the file that is still open here again.
     pub fn open(&mut self, object: u64, revision: u64, write: bool) {
+        if !write || self.given.is_none_or(|old| old.object != object) {
+            self.pins.fill(Action::Keep);
+        }
+        self.cancel_goal();
+        self.cancel_search();
         let given = Given {
             object,
             revision,
@@ -343,16 +607,42 @@ impl<'a, T: Transport> Document<'a, T> {
         }
         self.given = Some(given);
         self.write = write;
+        // The old revision still decides about a conflict.
+        self.ask = self.ask.filter(|ask| *ask != Ask::Conflict);
+        self.settle();
+    }
+
+    fn settle(&mut self) {
+        self.retry_read = 0;
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        // The old revision still decides about a conflict.
         self.notice = None;
-        self.ask = self.ask.filter(|ask| *ask != Ask::Conflict);
         match session.settle() {
             Ok(()) if !session.is_dirty() => self.notice = Some(Notice::Saved),
             Ok(()) => {}
+            Err(Error::Service(Status::Io | Status::Busy))
+                if session.is_uncertain() && !session.is_closed() =>
+            {
+                self.notice = Some(Notice::Uncertain);
+                self.retry_read = 32;
+            }
             Err(error) => self.failed(error),
+        }
+    }
+
+    /// Files gave the right again after the volume service was replaced. Only for the
+    /// file that is open here; no other file opens without the person.
+    pub fn open_again(&mut self, object: u64, revision: u64) {
+        if self.given.is_some_and(|open| open.object == object) {
+            return self.open(object, revision, self.write);
+        }
+        // END_GRANT retires this revision only. A later selection still stands.
+        self.next = self
+            .next
+            .filter(|next| next.object != object || next.revision != revision);
+        if let Some(session) = self.session.as_mut() {
+            let _ = session.end_in_app(self.app, object, revision);
         }
     }
 
@@ -380,9 +670,19 @@ impl<'a, T: Transport> Document<'a, T> {
     }
 
     fn start(&mut self, given: Given) {
+        // A fresh grant still has to read and parse the exact saved revision.
+        let resume = given.write
+            && self.can_offer()
+            && self
+                .session
+                .as_ref()
+                .and_then(|s| s.draft())
+                .is_some_and(|draft| {
+                    draft.object == given.object && draft.loaded_revision == given.revision
+                });
         self.given = Some(given);
         self.write = given.write;
-        self.load(given.object, given.revision);
+        self.load(given.object, given.revision, resume);
     }
 
     fn decline_next(&mut self) {
@@ -393,6 +693,9 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// Init says that the right ended, for example at a lock.
     pub fn right_ended(&mut self) {
+        self.pins.fill(Action::Keep);
+        self.cancel_search();
+        self.retry_read = 0;
         if self.is_open() && !self.is_saving() {
             self.notice = Some(Notice::Reopen);
             self.changes += 1;
@@ -401,6 +704,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// The person closes the file. `is_open` is false when that is done.
     pub fn request_close(&mut self) {
+        self.cancel_search();
         self.changes += 1;
         if self.is_saving() {
             self.closing = true;
@@ -411,8 +715,20 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
-    /// At most one part of a save. Input is served between two parts.
+    pub fn commits_next(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| s.commits_next())
+    }
+
+    /// One delayed reconciliation read or at most one part of a save.
     pub fn step(&mut self) {
+        if self.retry_read != 0 {
+            self.retry_read -= 1;
+            if self.retry_read == 0 {
+                self.settle();
+                self.changes += u64::from(self.retry_read == 0);
+            }
+            return;
+        }
         let Some(session) = self.session.as_mut().filter(|s| s.is_saving()) else {
             return;
         };
@@ -425,23 +741,195 @@ impl<'a, T: Transport> Document<'a, T> {
         self.open_next();
     }
 
-    pub fn key(&mut self, event: KeyboardEvent) {
+    /// Full-width surface. Use set_window_size when width also limits the text size.
+    pub fn set_viewport(&mut self, height: u32, scale: u32) {
+        self.set_window_size(u32::MAX, height, scale);
+    }
+
+    /// Page keys use the same fitted rows as drawing, even before the first frame.
+    pub fn set_window_size(&mut self, width: u32, height: u32, display: u32) {
+        use crate::document_view::{fitting, grid_height};
+        let scale = fitting(width, height, display, self.text_percent);
+        self.cells.set_viewport(grid_height(height, scale), scale);
+    }
+
+    pub fn allows_gap(&self) -> bool {
+        self.ask.is_none() && self.can_offer()
+    }
+
+    fn can_offer(&self) -> bool {
+        self.is_open()
+            && self.write
+            && matches!(self.notice(), None | Some(Notice::Unsaved | Notice::Saved))
+            && self
+                .session
+                .as_ref()
+                .is_some_and(|s| !(s.is_closed() || s.is_uncertain() || s.is_conflicted()))
+    }
+
+    pub fn formula_gap(&self) -> Option<FormulaGap> {
+        if !self.allows_gap() {
+            return None;
+        }
+        self.cells.formula_gap().ok().flatten()
+    }
+
+    /// The caller supplies only the proposal from the fully presented frame.
+    pub fn gap_key(&mut self, shown: &FormulaGap, event: KeyboardEvent) -> bool {
         use PhysicalKey::*;
+        let m = event.modifiers;
+        if event.action != KeyAction::Press || m.shift() || m.alt() || m.super_key() {
+            return false;
+        }
+        let choice = match event.key {
+            Enter | KeypadEnter if m.control() => Target::UseGap,
+            Escape if !m.control() => Target::LeaveGap,
+            _ => return false,
+        };
+        self.answer_gap(shown, choice);
+        true
+    }
+
+    pub fn answer_gap(&mut self, shown: &FormulaGap, choice: Target) {
+        if !self.allows_gap() {
+            return;
+        }
+        let result = match choice {
+            Target::UseGap => self.cells.use_gap(shown),
+            Target::LeaveGap => self.cells.leave_gap(shown),
+            _ => return,
+        };
+        if let Err(reason) = result {
+            self.cells.report_refusal(reason);
+        }
+    }
+
+    fn cancel_goal(&mut self) {
+        if self.ask == Some(Ask::Target) {
+            self.ask = None;
+            self.goal = Goal::default();
+            self.changes += 1;
+        }
+    }
+
+    pub fn target_refusal(&self) -> Option<Refusal> {
+        self.goal.refusal
+    }
+
+    pub fn target_text(&self) -> &str {
+        &self.goal.text
+    }
+
+    pub fn target_proposal(&self) -> Option<&nieuw_os_spreadsheet::target::Proposal> {
+        (self.ask == Some(Ask::Target) && self.can_offer())
+            .then(|| self.goal.options[0].as_ref().map(TargetChange::proposal))
+            .flatten()
+    }
+
+    fn edit_goal(&mut self, key: PhysicalKey) -> bool {
+        use PhysicalKey::*;
+        let text = &mut self.goal.text;
+        if key == Backspace {
+            text.pop();
+        } else {
+            let digit = match key {
+                Keypad0 => b'0',
+                Keypad1 => b'1',
+                Keypad2 => b'2',
+                Keypad3 => b'3',
+                Keypad4 => b'4',
+                Keypad5 => b'5',
+                Keypad6 => b'6',
+                Keypad7 => b'7',
+                Keypad8 => b'8',
+                Keypad9 => b'9',
+                KeypadDecimal => b'.',
+                KeypadSubtract => b'-',
+                _ => ui_core::us_character(key, false, false).unwrap_or(0),
+            };
+            if !matches!(digit, b'0'..=b'9' | b'.' | b',' | b'-') {
+                return false;
+            }
+            if text.len() >= 20 || text.try_reserve(1).is_err() {
+                self.goal.refusal = Some(if text.len() >= 20 {
+                    Refusal::NumberTooLarge
+                } else {
+                    Refusal::Table(TableError::OutOfMemory)
+                });
+                self.goal.options = [None, None];
+                self.focus = Action::Keep;
+                self.changes += 1;
+                return true;
+            }
+            text.push(char::from(digit));
+        }
+        self.focus = Action::Keep;
+        self.changes += 1;
+        self.goal.options = [None, None];
+        use nieuw_os_spreadsheet::decimal::Kind;
+        self.goal.refusal = match nieuw_os_spreadsheet::typed_number(text) {
+            Some(Ok(want)) if !want.rounded => match self.cells.target(want.value) {
+                Ok(options) => {
+                    self.goal.options = options;
+                    None
+                }
+                Err(reason) => Some(reason),
+            },
+            Some(Err(error)) if error.kind == Kind::Range => Some(Refusal::NumberTooLarge),
+            _ if text.is_empty() => None,
+            _ => Some(Refusal::NotANumber),
+        };
+        true
+    }
+
+    pub fn key(&mut self, event: KeyboardEvent) {
+        self.window_key(event, true);
+    }
+
+    /// Only a complete preview in the presented frame can authorize Use.
+    pub fn window_key(&mut self, event: KeyboardEvent, target_visible: bool) {
+        use PhysicalKey::*;
+        if self.ask == Some(Ask::Target)
+            && self.focus == Action::UseTarget
+            && matches!(event.key, Enter | KeypadEnter | Space)
+            && !target_visible
+        {
+            return;
+        }
         let press = event.action == KeyAction::Press;
         let m = event.modifiers;
         if self.ask.is_some() {
+            if press && matches!(self.ask, Some(Ask::Menu | Ask::Find)) && self.find(event.key, m) {
+                return;
+            }
+            if self.ask == Some(Ask::Target)
+                && press
+                && !(m.shift() || m.control() || m.alt() || m.super_key())
+                && self.edit_goal(event.key)
+            {
+                return;
+            }
             let actions = self.actions();
             let at = actions.iter().position(|a| *a == self.focus).unwrap_or(0);
             let menu = self.ask == Some(Ask::Menu);
             let next = match event.key {
                 _ if !press => return,
+                // A chord such as Ctrl+Enter belongs to its own context.
+                // Holding Ctrl after Ctrl+F must not confirm a command.
+                Enter | KeypadEnter | Space
+                    if m.control() || m.shift() || m.alt() || m.super_key() =>
+                {
+                    return
+                }
                 Enter | KeypadEnter | Space => return self.choose(self.focus),
                 Escape => return self.choose(Action::Keep),
                 Tab | Up | Down | Left | Right if menu || event.key == Tab => {
                     let back = matches!(event.key, Up | Left) || event.key == Tab && m.shift();
                     let step = if back { actions.len() - 1 } else { 1 };
                     let mut next = at + step;
-                    while !self.is_available(actions[next % actions.len()]) {
+                    while !self.is_available(actions[next % actions.len()])
+                        || (!target_visible && actions[next % actions.len()] == Action::UseTarget)
+                    {
                         next += step;
                     }
                     next
@@ -468,7 +956,7 @@ impl<'a, T: Transport> Document<'a, T> {
             }
         } else if self.phase != Phase::Empty
             && match event.key {
-                Up | Down | Left | Right | Home | End => true,
+                Up | Down | Left | Right | Home | End | PageUp | PageDown => true,
                 // Without the right to write, a cell opens only to read all of it.
                 Enter | KeypadEnter | F2 | Escape => self.write || !self.cells.is_typed(),
                 _ => self.write,
@@ -482,6 +970,20 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn click(&mut self, target: Option<Target>, right: bool) {
         self.cells.drop_accent();
         match target {
+            Some(Target::Pinned(action))
+                if !right
+                    && self.can_find()
+                    && self.pinned().contains(&action)
+                    && self.menu_actions().contains(&action)
+                    && self.is_available(action) =>
+            {
+                self.question(Ask::Menu);
+                self.choose(action);
+            }
+            Some(Target::Find) if !right && self.can_find() => {
+                self.query.clear();
+                self.show_matches();
+            }
             Some(Target::Action(action)) if !right => return self.choose(action),
             // Text that was typed while the right to write ended stays open.
             Some(Target::Cell(at, view)) if self.ask.is_none() => {
@@ -532,9 +1034,56 @@ impl<'a, T: Transport> Document<'a, T> {
             return;
         }
         self.changes += 1;
+        if self.ask == Some(Ask::Find) {
+            if matches!(action, Action::Pin | Action::Unpin) {
+                if let Some(result) = self.menu_result() {
+                    if let Some(index) = self.pinned().iter().position(|a| *a == result) {
+                        self.pins[index..].rotate_left(1);
+                        self.pins[PIN_LIMIT - 1] = Action::Keep;
+                        self.focus = Action::Pin;
+                    } else if let Some(slot) = self.pins.iter_mut().find(|a| **a == Action::Keep) {
+                        *slot = result;
+                        self.focus = Action::Unpin;
+                    }
+                    // Empty search is ordered by pin, so the current result can move.
+                    let index = self.matches().position(|a| a == result);
+                    self.result = index.unwrap_or(0);
+                }
+                return;
+            }
+            if action == Action::NextMatch {
+                self.cycle_match(false);
+                return;
+            }
+            if action == Action::Menu {
+                if let Some(result) = self.menu_result() {
+                    self.question(Ask::Menu);
+                    self.focus = result;
+                }
+                return;
+            }
+            self.query.clear();
+        }
         let ask = self.ask.take();
         match action {
-            Action::Keep => {}
+            Action::Target => {
+                self.goal = Goal::default();
+                self.question(Ask::Target);
+            }
+            Action::NextTarget => {
+                self.goal.options.swap(0, 1);
+                self.question(Ask::Target);
+            }
+            Action::UseTarget => {
+                if let Some(shown) = self.goal.options[0].take() {
+                    if let Err(reason) = self.cells.apply_target(&shown) {
+                        self.cells.report_refusal(reason);
+                    }
+                }
+                self.goal = Goal::default();
+            }
+            Action::Keep => self.goal = Goal::default(),
+            Action::Pin | Action::Unpin | Action::PinsFull | Action::NextMatch => unreachable!(),
             Action::Menu => self.menu(),
             Action::InsertRow => self.press(PhysicalKey::Insert, false, false),
             Action::InsertColumn => self.press(PhysicalKey::Insert, true, false),
@@ -567,6 +1116,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// The keyboard went to another window, or keys were lost.
     pub fn cancel_input(&mut self) {
+        self.cancel_search();
         self.cells.drop_accent();
     }
 
@@ -646,12 +1196,16 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Only for something the person just did. A question that comes up while
     /// they type could take a key as the choice that loses the cells.
     fn question(&mut self, ask: Ask) {
+        self.query.clear();
+        if ask != Ask::Target {
+            self.goal = Goal::default();
+        }
         self.cells.drop_accent();
         self.ask = Some(ask);
         self.focus = Action::Keep;
     }
 
-    fn load(&mut self, object: u64, revision: u64) {
+    fn load(&mut self, object: u64, revision: u64, resume: bool) {
         let Some(session) = self.session.as_mut() else {
             return;
         };
@@ -672,7 +1226,10 @@ impl<'a, T: Transport> Document<'a, T> {
             return self.empty(Some(notice));
         }
         match read(session.draft().map_or(b"", |draft| draft.contents)) {
-            Ok(cells) => {
+            Ok(mut cells) => {
+                if resume {
+                    cells.select(self.cells.cursor(), self.cells.view());
+                }
                 self.replace(cells);
                 self.phase = Phase::Open;
                 self.notice = None;
@@ -687,6 +1244,10 @@ impl<'a, T: Transport> Document<'a, T> {
     /// End the right on the open file and keep nothing of it. Files can have given
     /// another right already, so the request names this one.
     fn empty(&mut self, notice: Option<Notice>) {
+        self.pins.fill(Action::Keep);
+        self.query.clear();
+        self.goal = Goal::default();
+        self.retry_read = 0;
         let given = self.given.take();
         if let Some(session) = self.session.as_mut() {
             // Init ends the right as well, also when this connection is lost.
@@ -706,6 +1267,7 @@ impl<'a, T: Transport> Document<'a, T> {
     }
 
     fn replace(&mut self, cells: Editor) {
+        self.query.clear();
         self.changes += self.cells.generation();
         self.cells = cells;
         self.sent = 0;

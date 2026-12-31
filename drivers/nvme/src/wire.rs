@@ -65,8 +65,10 @@ pub const COMPLETION_BYTES: usize = 16;
 pub struct Command {
     pub opcode: u8,
     pub namespace: u32,
-    /// PRP entry 1; a transfer never crosses its page, so entry 2 stays 0.
+    /// PRP entry 1.
     pub data: u64,
+    /// PRP entry 2 is a direct page address only for a two-page read.
+    pub second: u64,
     /// Command dwords 10 to 12.
     pub words: [u32; 3],
 }
@@ -76,6 +78,7 @@ impl Command {
             opcode,
             namespace,
             data,
+            second: 0,
             words,
         }
     }
@@ -124,6 +127,7 @@ impl Command {
         put(2, &identifier.to_le_bytes());
         put(4, &self.namespace.to_le_bytes());
         put(24, &self.data.to_le_bytes());
+        put(32, &self.second.to_le_bytes());
         for (i, word) in self.words.iter().enumerate() {
             put(40 + 4 * i, &word.to_le_bytes());
         }

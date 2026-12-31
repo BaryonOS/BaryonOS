@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+# Bare-target consumers opt in; host codecs and tests remain available.
+personal-preferences = []
+
 [dependencies]
 zeroize = { version = "=1.9.2", default-features = false }
 

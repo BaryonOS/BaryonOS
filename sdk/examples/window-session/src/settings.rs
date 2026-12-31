@@ -7,7 +7,7 @@
 use crate::apps::window_slot;
 use crate::shell::entry_label;
 use nieuw_os_graphics::icon::orbital::Symbol;
-use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
+use nieuw_os_graphics::text::labels::{Key, Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
@@ -145,28 +145,33 @@ pub(super) fn category_focus(category: usize) -> usize {
 
 pub const CATEGORIES: usize = 11;
 
-pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
-    [
-        (labels.system, Icon::Settings),
-        (labels.devices, Icon::Apps),
-        (labels.internet, Icon::Network),
-        (labels.display, Icon::Maximize),
-        (labels.settings_apps, Icon::Apps),
-        (labels.users, Icon::User),
-        (labels.storage, Icon::Folder),
-        (labels.time_language, Icon::Refresh),
-        (labels.accessibility, Icon::User),
-        (labels.privacy, Icon::Shield),
-        (labels.settings_updates, Icon::Refresh),
-    ]
+const CATEGORY: [(Key, Icon); CATEGORIES] = [
+    (Key::system, Icon::Settings),
+    (Key::devices, Icon::Apps),
+    (Key::internet, Icon::Network),
+    (Key::display, Icon::Maximize),
+    (Key::settings_apps, Icon::Apps),
+    (Key::users, Icon::User),
+    (Key::storage, Icon::Folder),
+    (Key::time_language, Icon::Refresh),
+    (Key::accessibility, Icon::User),
+    (Key::privacy, Icon::Shield),
+    (Key::settings_updates, Icon::Refresh),
+];
+/// The name of one category. A text is looked up each time, so ask only for the one needed.
+fn category_name(labels: &Labels, index: usize) -> &'static str {
+    labels.text(CATEGORY[index].0)
 }
-const DISPLAY: usize = 3;
+pub fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
+    CATEGORY.map(|(key, icon)| (labels.text(key), icon))
+}
+const DEVICES: usize = 1;
+pub(super) const DISPLAY: usize = 3;
 const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
 pub const SELECTED: usize = PRIVACY;
 pub const MAX_CONTROLS: usize = 32;
-const BAR: u32 = 44;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Target {
@@ -175,6 +180,12 @@ pub enum Target {
     About,
     Theme,
     Motion,
+    StopMotion,
+    Quick,
+    EditPins,
+    Notifications,
+    Pin(usize),
+    TextSize,
     PointerSize,
     KeepPointer,
     PrimaryButton,
@@ -185,8 +196,7 @@ pub enum Target {
     TimeZone,
     Reset,
     UndoReset,
-    Access,
-    Recovery,
+    UndoChange,
     Lock,
     Users,
     OpenApp(usize),
@@ -204,8 +214,12 @@ impl Target {
             Self::About => 76,
             Self::Theme => 77,
             Self::Motion => 78,
-            Self::Access => 79,
-            Self::Recovery => 80,
+            Self::StopMotion => 97,
+            Self::Quick => 98,
+            Self::EditPins => 99,
+            Self::Notifications => 80,
+            Self::Pin(i) => 100 + i as u8,
+            Self::TextSize => 79,
             Self::Lock => 81,
             Self::Users => 82,
             Self::Shutdown => 83,
@@ -221,6 +235,7 @@ impl Target {
             Self::Language => 93,
             Self::StickyKeys => 94,
             Self::TimeZone => 95,
+            Self::UndoChange => 96,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -231,8 +246,12 @@ impl Target {
             76 => Self::About,
             77 => Self::Theme,
             78 => Self::Motion,
-            79 => Self::Access,
-            80 => Self::Recovery,
+            97 => Self::StopMotion,
+            98 => Self::Quick,
+            99 => Self::EditPins,
+            80 => Self::Notifications,
+            100..=111 => Self::Pin((action - 100) as usize),
+            79 => Self::TextSize,
             81 => Self::Lock,
             82 => Self::Users,
             83 => Self::Shutdown,
@@ -248,6 +267,7 @@ impl Target {
             93 => Self::Language,
             94 => Self::StickyKeys,
             95 => Self::TimeZone,
+            96 => Self::UndoChange,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -259,48 +279,59 @@ impl Target {
         pointer: (PointerSize, bool),
     ) -> &'static str {
         match self {
-            Self::Search => UI.find_settings,
-            Self::Category(i) => categories(&UI)[i].0,
-            Self::About => UI.about,
+            Self::Search => UI.find_settings(),
+            Self::Quick => UI.quick_controls(),
+            Self::EditPins => UI.edit_pins(),
+            Self::Notifications => UI.notifications(),
+            Self::Pin(i) => PINNABLE[i].label(theme, reduced_motion, pointer),
+            Self::Category(i) => category_name(&UI, i),
+            Self::About => UI.about(),
             Self::Theme => match theme {
-                Theme::Dark => UI.dark,
-                Theme::Light => UI.light,
-                Theme::Contrast => UI.contrast,
+                Theme::Dark => UI.dark(),
+                Theme::Light => UI.light(),
+                Theme::Contrast => UI.contrast(),
             },
-            Self::Motion if reduced_motion => UI.reduce_on,
-            Self::Motion => UI.reduce,
+            Self::Motion if reduced_motion => UI.reduce_on(),
+            Self::Motion => UI.reduce(),
+            Self::StopMotion => UI.motion_stop(),
+            Self::TextSize => UI.text_size_100(),
             Self::PointerSize => match pointer.0 {
-                PointerSize::Standard => UI.pointer_standard,
-                PointerSize::Large => UI.pointer_large,
-                PointerSize::ExtraLarge => UI.pointer_extra_large,
+                PointerSize::Standard => UI.pointer_standard(),
+                PointerSize::Large => UI.pointer_large(),
+                PointerSize::ExtraLarge => UI.pointer_extra_large(),
             },
-            Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
-            Self::KeepPointer => UI.keep_pointer,
-            Self::PrimaryButton => UI.primary_left,
-            Self::StickyKeys => UI.sticky_keys,
-            Self::BlankTimer => UI.blank_never,
-            Self::LockTimer => UI.lock_5,
-            Self::Language => UI.language,
-            Self::TimeZone => UI.zone_utc,
-            Self::Reset => UI.reset_settings,
-            Self::UndoReset => UI.undo_reset,
-            Self::Access => UI.permissions,
-            Self::Recovery => UI.recovery,
-            Self::Lock => UI.lock,
-            Self::Users => UI.switch_user,
-            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label()),
-            Self::Shutdown => UI.shutdown,
-            Self::Restart => UI.restart,
-            Self::Back => UI.close,
+            Self::KeepPointer if pointer.1 => UI.keep_pointer_on(),
+            Self::KeepPointer => UI.keep_pointer(),
+            Self::PrimaryButton => UI.primary_left(),
+            Self::StickyKeys => UI.sticky_keys(),
+            Self::BlankTimer => UI.blank_never(),
+            Self::LockTimer => UI.lock_5(),
+            Self::Language => UI.language(),
+            Self::TimeZone => UI.zone_utc(),
+            Self::Reset => UI.reset_settings(),
+            Self::UndoReset => UI.undo_reset(),
+            Self::UndoChange => UI.undo_change(),
+            Self::Lock => UI.lock(),
+            Self::Users => UI.switch_user(),
+            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable(), |a| a.label()),
+            Self::Shutdown => UI.shutdown(),
+            Self::Restart => UI.restart(),
+            Self::Back => UI.close(),
         }
     }
     pub fn icon(self) -> Icon {
         match self {
             Self::Search => Icon::Search,
-            Self::Category(i) => categories(&UI)[i].1,
+            Self::Category(i) => CATEGORY[i].1,
             Self::About
+            | Self::Quick
+            | Self::EditPins
+            | Self::Notifications
+            | Self::Pin(_)
             | Self::Theme
             | Self::Motion
+            | Self::StopMotion
+            | Self::TextSize
             | Self::KeepPointer
             | Self::PointerSize
             | Self::PrimaryButton
@@ -309,8 +340,7 @@ impl Target {
             | Self::LockTimer
             | Self::Language
             | Self::TimeZone => Icon::Settings,
-            Self::Reset | Self::UndoReset => Icon::Settings,
-            Self::Access | Self::Recovery => Icon::Shield,
+            Self::Reset | Self::UndoReset | Self::UndoChange => Icon::Settings,
             Self::Lock => Icon::Lock,
             Self::Users => Icon::User,
             Self::OpenApp(i) => window_slot(i).map_or(Icon::Apps, |a| a.icon),
@@ -339,73 +369,94 @@ pub struct View<'a> {
     pub pointer: (PointerSize, bool),
     pub app_count: usize,
     pub network_detail: &'a str,
-    /// The settings service keeps these choices across a restart.
+    /// The settings service holds stored choices, which can be reset.
     pub persistent: bool,
+    /// Whether the choices outlive a restart, in words.
+    pub kept: &'static str,
 }
 
-/// Geometry shared by drawing, hit-testing and SEM1, in logical pixels.
-/// The compact form keeps all eleven categories reachable on 800x500 and
-/// 1600x1000 at 200%; controls never live below an invisible scroll region.
+/// Geometry shared by drawing, hit-testing and SEM1, in logical pixels. Letters and the
+/// rows around them grow with the text size; padding stays. Without room for the list of
+/// pages beside the page, it is one button above it.
 struct Layout {
     width: u32,
     height: u32,
-    nav: u32,
-    nav_step: u32,
-    group_height: u32,
-    /// Where the rows of the page start, below its explanation.
-    content: u32,
+    /// Height of the title bar and of the button that closes, 6 below its top.
+    bar: u32,
+    back_height: u32,
     /// Width of the close button, which always shows its whole text.
     back: u32,
+    search: u32,
+    /// Width of the list of pages, 0 without room for it.
+    nav: u32,
+    nav_top: u32,
+    nav_step: u32,
+    group_height: u32,
+    about: u32,
+    /// Where the explanation of the page starts.
+    detail: u32,
+    /// The lowest place for a row.
+    end: u32,
+    /// The least height of a row with one line, and what each further line adds.
+    row: u32,
+    line: u32,
+    /// A sign beside text.
+    sign: u32,
+}
+/// The most rows of one page, or of the list of pages.
+const ROWS: usize = 16;
+/// Room at the right for the two buttons that show the rest of the page.
+const TURN: u32 = 44;
+
+/// What is where on the page: lines of explanation, then rows. When they do not all fit,
+/// the page starts later, at the first line or row that `Settings::first` names.
+struct Flow {
+    l: Layout,
+    /// Whether the rows are the pages, which a narrow window shows instead of the page.
+    list: bool,
+    /// How many lines of explanation there are, and the logical width of all content.
+    lines: usize,
+    width: u32,
+    /// The first line or row in view, and the first one after the view.
+    first: usize,
+    after: usize,
+    count: usize,
+    /// Where the first line and each row are; a row out of view has no size.
+    top: u32,
+    rows: [Rect; ROWS],
+}
+impl Flow {
+    fn turns(&self) -> bool {
+        self.first > 0 || self.after < self.count
+    }
+}
+/// Rows need 1.6 times their letters and each further line 1.45 times.
+pub(crate) fn row_height(font: Font, scale: u32) -> u32 {
+    (font.em() * 8).div_ceil(5 * scale)
+}
+pub(crate) fn line_height(font: Font, scale: u32) -> u32 {
+    (font.em() * 29).div_ceil(20 * scale)
 }
 impl Layout {
-    fn new(area: Rect, scale: u32) -> Self {
-        let width = area.width / scale;
-        let height = area.height / scale;
-        // Reserve a full row for About and keep every target visible without scrolling.
-        let group_height = if height >= 96 + 12 * 32 + 4 * 32 + 12 {
-            32
-        } else {
-            0
-        };
-        Self {
-            width,
-            height,
-            nav: (width / 3).min(264),
-            nav_step: if group_height == 0 {
-                (height.saturating_sub(156) / CATEGORIES as u32).clamp(24, 34)
-            } else {
-                ((height - 108 - 4 * group_height) / 12).min(34)
-            },
-            group_height,
-            content: 144,
-            back: 118,
-        }
-    }
-    fn bounds(&self, target: Target, row: usize, rows: usize) -> Rect {
+    fn bounds(&self, target: Target, row: usize) -> Rect {
         let (x, y, width, height) = match target {
-            Target::Search => (12, BAR + 8, self.nav - 24, 36),
+            Target::Search if self.nav == 0 => (24, self.bar + 8, self.width - 48, self.search),
+            Target::Search => (12, self.bar + 8, self.nav - 24, self.search),
+            Target::Back => (self.width - 12 - self.back, 6, self.back, self.back_height),
+            // The page itself, which opens the list.
+            _ if self.nav == 0 => (24, self.nav_top - 8, self.width - 48, self.row.max(44)),
             // Pin About below the full list. Filtered rows follow their tab order.
             Target::About if self.group_height == 0 && row == CATEGORIES => {
-                (12, self.height - 60, self.nav - 24, 28)
+                (12, self.height - self.about - 32, self.nav - 24, self.about)
             }
-            Target::Category(_) | Target::About => (
+            _ => (
                 12,
-                96 + row as u32 * self.nav_step
+                self.nav_top
+                    + row as u32 * self.nav_step
                     + self.group_height * GROUPS.partition_point(|&start| start <= row) as u32,
                 self.nav - 24,
                 self.nav_step,
             ),
-            Target::Back => (self.width - 12 - self.back, 6, self.back, 32),
-            _ => {
-                let gap = (self.height.saturating_sub(self.content + 28) / rows.max(1) as u32)
-                    .clamp(32, 56);
-                (
-                    self.nav + 24,
-                    self.content + row as u32 * gap,
-                    self.width - self.nav - 48,
-                    gap.min(52) - 8,
-                )
-            }
         };
         Rect::new(x as i32, y as i32, width, height)
     }
@@ -419,26 +470,24 @@ fn physical(area: Rect, scale: u32, logical: Rect) -> Rect {
     )
 }
 fn category_matches(index: usize, query: &str) -> bool {
-    // Match either language by stable category index. Display only the active locale.
-    const EN: [(&str, Icon); 11] = categories(&ENGLISH);
-    const NL: [(&str, Icon); 11] = categories(&DUTCH);
-    matches(EN[index].0, query) || matches(NL[index].0, query)
+    // Keep the built-in names searchable when a language file supplies the visible text.
+    [&ENGLISH, &DUTCH, &*UI]
+        .iter()
+        .any(|labels| matches(category_name(labels, index), query))
 }
 /// Match the name of an action, independent of its current value.
-fn name_matches(label: &str, query: &str) -> bool {
-    matches(
-        label.split_once(" · ").map_or(label, |(name, _)| name),
-        query,
-    )
+fn action_name(label: &str) -> &str {
+    label.split_once(" · ").map_or(label, |(name, _)| name)
 }
 /// Other words for what a page shows, comma-separated, English before Dutch.
 /// Only words that the keyboard can type: it drops a hyphen and an apostrophe.
 /// Pages that show only "unavailable" have no words. Theme words open
 /// Accessibility, as "dark" does.
-pub const SYNONYMS: [(usize, &str); 9] = [
+pub const SYNONYMS: [(usize, &str); 10] = [
     (0, "power off,shut down,shutdown,restart,reboot,afsluiten,uitschakelen,uitzetten,opnieuw opstarten,herstarten"),
+    (DEVICES, "usb"),
     (2, "ethernet,connections,ip address,verbindingen,ip adres"),
-    (DISPLAY, "monitor,beeldscherm"),
+    (DISPLAY, "monitor,beeldscherm,text size,font size,tekstgrootte,lettergrootte"),
     (4, "applications,programs,toepassingen,programmas"),
     (5, "accounts,profiles,switch user,profielen,wisselen"),
     (TIME_LANGUAGE, "keyboard,mouse,clock,time zone,summer time,toetsenbord,muis,klok,tijdzone,zomertijd"),
@@ -451,10 +500,13 @@ fn synonym_matches(index: usize, query: &str) -> bool {
     query.len() >= 2
         && SYNONYMS
             .iter()
-            .filter(|&&(page, _)| page == index)
-            .flat_map(|(_, words)| words.split(','))
-            .filter_map(|word| word.as_bytes().get(..query.len()))
-            .any(|start| start.eq_ignore_ascii_case(query.as_bytes()))
+            .any(|&(page, words)| page == index && starts_word(words, query))
+}
+fn starts_word(words: &str, query: &str) -> bool {
+    words
+        .split(',')
+        .filter_map(|word| word.as_bytes().get(..query.len()))
+        .any(|start| start.eq_ignore_ascii_case(query.as_bytes()))
 }
 /// Name matches come first; a page that already matched by name is not repeated.
 fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
@@ -462,40 +514,104 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         synonym_matches(index, query) && !named_matches(query).any(|named| named == index)
     }))
 }
+/// Resolve a name to the same control for navigation and keyboard focus.
+pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
+    let page = category_matches(category, query);
+    if page && category != TIME_LANGUAGE {
+        return None;
+    }
+    [&ENGLISH, &DUTCH, &*UI].into_iter().find_map(|labels| {
+        CONTROLS
+            .iter()
+            .filter(|control| {
+                control.0 == category
+                    && (!matches!(category, 0 | TIME_LANGUAGE) || query.len() >= 3)
+            })
+            // "Language" also occurs in the page title. Keep partial
+            // title matches on the page, but focus the exact action.
+            .find(|control| control_matches(labels, control.1, query, page))
+            .map(|control| control.1)
+    })
+}
+/// Every setting that Search can find: its page, and other words for it, written
+/// as in `SYNONYMS`.
+const CONTROLS: [(usize, Target, &str); 13] = [
+    (0, Target::Quick, "pins,shortcuts,vastgezet"),
+    (TIME_LANGUAGE, Target::Language, "translation,vertaling"),
+    (TIME_LANGUAGE, Target::TimeZone, "clock,summer time,klok,zomertijd"),
+    (DISPLAY, Target::BlankTimer, "screen off,turn off screen,scherm uit"),
+    (DISPLAY, Target::LockTimer, "screen lock,lock screen,schermvergrendeling"),
+    (DISPLAY, Target::TextSize, "font size,larger text,bigger text,zoom,lettergrootte,grotere tekst"),
+    (ACCESSIBILITY, Target::Theme, "appearance,dark mode,light mode,night,colors,colours,uiterlijk,donkere modus,lichte modus,nacht,kleuren"),
+    (ACCESSIBILITY, Target::Motion, "animations,animaties"),
+    (ACCESSIBILITY, Target::StopMotion, "animations,animaties"),
+    (ACCESSIBILITY, Target::PointerSize, "cursor,mouse,muis"),
+    (ACCESSIBILITY, Target::KeepPointer, "cursor,mouse,muis"),
+    (ACCESSIBILITY, Target::PrimaryButton, "left handed,lefthanded,mouse,muis,linkshandig"),
+    (ACCESSIBILITY, Target::StickyKeys, "sticky keys,keyboard,modifier,plaktoetsen,toetsenbord"),
+];
+fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) -> bool {
+    let names = match target {
+        // The value is a name here: "dark" finds the theme.
+        Target::Theme => {
+            return [labels.dark(), labels.light(), labels.contrast()]
+                .into_iter()
+                .any(|label| matches(label, query))
+        }
+        Target::Quick => [labels.quick_controls(); 2],
+        Target::Language => [labels.language(); 2],
+        Target::TimeZone => [labels.zone_utc(); 2],
+        Target::BlankTimer => [labels.blank_never(); 2],
+        Target::LockTimer => [labels.lock_5(); 2],
+        Target::TextSize => [labels.text_size_100(); 2],
+        Target::Motion => [labels.reduce(), labels.motion_normal()],
+        Target::StopMotion => [labels.motion_stop(), labels.motion_stopped()],
+        Target::PointerSize => [labels.pointer_standard(); 2],
+        Target::KeepPointer => [labels.keep_pointer(); 2],
+        Target::PrimaryButton => [labels.primary_left(); 2],
+        Target::StickyKeys => [labels.sticky_keys(); 2],
+        _ => return false,
+    };
+    names
+        .into_iter()
+        .any(|name| label_matches(action_name(name), query, whole))
+}
+/// The page that shows a setting which Search found.
+pub(super) fn page_of(target: Target) -> Option<usize> {
+    CONTROLS
+        .iter()
+        .find(|control| control.1 == target)
+        .map(|control| control.0)
+}
+/// What Search offers: pages with this name, then settings, then other pages.
+pub(super) fn search_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
+    let named = |target: &Target| match *target {
+        Target::Category(index) => category_matches(index, query),
+        _ => true,
+    };
+    let controls = CONTROLS
+        .iter()
+        .filter(move |&&(_, target, words)| {
+            query.len() >= 3
+                && (starts_word(words, query)
+                    || [&ENGLISH, &DUTCH, &*UI]
+                        .into_iter()
+                        .any(|labels| control_matches(labels, target, query, false)))
+        })
+        .map(|control| control.1);
+    navigation_targets(query)
+        .filter(named)
+        .chain(controls)
+        .chain(navigation_targets(query).filter(move |target| !named(target)))
+}
+
 /// Direct titles, including Dutch "Over", precede indirect action matches.
 fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
-    let extra_display = !category_matches(DISPLAY, query)
-        && [&ENGLISH, &DUTCH]
-            .into_iter()
-            .flat_map(|labels| [labels.blank_never, labels.lock_5])
-            .any(|label| name_matches(label, query));
-    let extra_accessibility = !category_matches(ACCESSIBILITY, query)
-        && [&ENGLISH, &DUTCH].into_iter().any(|labels| {
-            // Search the action, independent of the current toggle or size.
-            let theme_matches = [labels.dark, labels.light, labels.contrast]
-                .into_iter()
-                .map(|label| label.split_once(" · ").map_or(label, |(_, name)| name))
-                .any(|name| matches(name, query));
-            theme_matches
-                || [
-                    labels.reduce,
-                    labels.pointer_standard,
-                    labels.keep_pointer,
-                    labels.primary_left,
-                    labels.sticky_keys,
-                ]
-                .into_iter()
-                .any(|label| name_matches(label, query))
-        });
-    let extra_privacy = !category_matches(PRIVACY, query)
-        && [
-            ENGLISH.permissions,
-            DUTCH.permissions,
-            ENGLISH.recovery,
-            DUTCH.recovery,
-        ]
-        .into_iter()
-        .any(|label| matches(label, query));
+    let extra_region =
+        !category_matches(TIME_LANGUAGE, query) && matched_control(TIME_LANGUAGE, query).is_some();
+    let extra_system = matched_control(0, query).is_some();
+    let extra_display = matched_control(DISPLAY, query).is_some();
+    let extra_accessibility = matched_control(ACCESSIBILITY, query).is_some();
     (0..CATEGORIES)
         .map(move |row| {
             if query.is_empty() {
@@ -506,9 +622,10 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         })
         .filter(move |&i| category_matches(i, query))
         .chain(about_matches(query).then_some(CATEGORIES))
-        .chain(extra_privacy.then_some(PRIVACY))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
         .chain(extra_display.then_some(DISPLAY))
+        .chain(extra_system.then_some(0))
+        .chain(extra_region.then_some(TIME_LANGUAGE))
 }
 pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
     navigation_matches(query).map(|index| {
@@ -521,20 +638,78 @@ pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + 
 }
 fn about_matches(query: &str) -> bool {
     [
-        ENGLISH.about,
-        DUTCH.about,
-        ENGLISH.about_alias,
-        DUTCH.about_alias,
+        ENGLISH.about(),
+        DUTCH.about(),
+        ENGLISH.about_alias(),
+        DUTCH.about_alias(),
+        UI.about(),
+        UI.about_alias(),
     ]
     .into_iter()
     .any(|label| matches(label, query))
 }
-fn matches(text: &str, query: &str) -> bool {
-    query.is_empty()
-        || text
-            .as_bytes()
-            .windows(query.len())
-            .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+pub(super) fn matches(text: &str, query: &str) -> bool {
+    label_matches(text, query, false)
+}
+
+// The physical search field types ASCII. Match Latin labels without changing
+// what is displayed, the query, or the identity of the selected command.
+fn label_matches(text: &str, query: &str, whole: bool) -> bool {
+    if text.is_ascii() || !query.is_ascii() || query.is_empty() {
+        return if whole {
+            text.eq_ignore_ascii_case(query)
+        } else {
+            query.is_empty()
+                || text
+                    .as_bytes()
+                    .windows(query.len())
+                    .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+        };
+    }
+    let mut keys = text.chars().flat_map(|ch| {
+        let c = match ch {
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă'
+            | 'ą' | 'æ' | 'Æ' => b'a',
+            'ç' | 'Ç' | 'ć' | 'Ċ' | 'ċ' | 'Č' | 'č' => b'c',
+            'đ' | 'Đ' => b'd',
+            'É' | 'È' | 'Ê' | 'Ë' | 'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => {
+                b'e'
+            }
+            'ġ' | 'Ġ' => b'g',
+            'Ħ' | 'ħ' => b'h',
+            'Í' | 'Î' | 'í' | 'î' | 'ï' | 'ī' | 'Į' | 'į' => b'i',
+            'ķ' => b'k',
+            'Ľ' | 'ľ' | 'ł' | 'Ł' => b'l',
+            'ñ' | 'Ñ' | 'ń' | 'ņ' => b'n',
+            'Ö' | 'Ó' | 'ó' | 'õ' | 'ö' | 'ő' | 'ø' | 'Ø' | 'ô' => b'o',
+            'ř' | 'Ř' => b'r',
+            'ß' | 'ś' | 'Š' | 'š' | 'ș' => b's',
+            'ť' | 'ț' => b't',
+            'Ú' | 'Ü' | 'ú' | 'ü' | 'ū' | 'ű' | 'ų' => b'u',
+            'ý' | 'Ý' => b'y',
+            'ź' | 'Ż' | 'ż' | 'Ž' | 'ž' => b'z',
+            c if c.is_ascii() => c as u8,
+            _ => 0xff,
+        };
+        let next = match ch {
+            'ß' => Some(b's'),
+            'æ' | 'Æ' => Some(b'e'),
+            _ => None,
+        };
+        core::iter::once(c).chain(next)
+    });
+    loop {
+        let mut at = keys.clone();
+        if query
+            .bytes()
+            .all(|q| at.next().is_some_and(|k| k.eq_ignore_ascii_case(&q)))
+        {
+            return !whole || at.next().is_none();
+        }
+        if whole || keys.next().is_none() {
+            return false;
+        }
+    }
 }
 
 /// How the mouse buttons and the keys work.
@@ -576,15 +751,68 @@ impl Region {
     }
 }
 
+// Only value controls can be pinned. Keep their order stable for the pin buttons' SEM1 IDs.
+pub(super) const PINNABLE: [Target; 12] = [
+    Target::Theme,
+    Target::Motion,
+    Target::StopMotion,
+    Target::TextSize,
+    Target::PointerSize,
+    Target::KeepPointer,
+    Target::PrimaryButton,
+    Target::StickyKeys,
+    Target::BlankTimer,
+    Target::LockTimer,
+    Target::Language,
+    Target::TimeZone,
+];
+/// Quick controls of a person who has not chosen any. They are stored only with a choice.
+pub(super) const DEFAULT_PINS: [u8; PINNABLE.len()] = {
+    let mut pins = [0; PINNABLE.len()];
+    pins[0] = Target::Theme.action();
+    pins[1] = Target::TextSize.action();
+    pins[2] = Target::Motion.action();
+    pins[3] = Target::BlankTimer.action();
+    pins
+};
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Quick {
+    Closed,
+    Controls,
+    Editing,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PinState {
+    Local,
+    Loading,
+    Ready,
+    Saving,
+    Failed,
+}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
+    pub(super) pin_state: PinState,
+    quick: Quick,
+    pub(super) pins: [u8; PINNABLE.len()],
+    pub(super) motion_stopped: bool,
     pub input: Input,
     pub timers: Timers,
     pub region: Region,
+    /// Why USB is off, for the page Devices.
+    pub(super) usb_off: Option<u8>,
     category: usize,
     theme: Theme,
     focus_visible: bool,
+    pub text_percent: u16,
+    /// The first line or row in view, when they do not all fit.
+    first: usize,
+    /// Whether the pages have no place beside the page, and whether their list is open.
+    compact: bool,
+    list: bool,
     pub(super) undo: Option<record::Settings>,
+    /// What was stored before the last change, while Settings stays open.
+    pub(super) changed: Option<record::Settings>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -594,13 +822,23 @@ impl Default for Settings {
 impl Settings {
     pub const fn new() -> Self {
         Self {
+            quick: Quick::Closed,
+            pin_state: PinState::Local,
+            pins: DEFAULT_PINS,
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
+            usb_off: None,
+            motion_stopped: false,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
+            text_percent: 100,
+            first: 0,
+            compact: false,
+            list: false,
             undo: None,
+            changed: None,
         }
     }
     pub const fn theme(&self) -> Theme {
@@ -615,9 +853,70 @@ impl Settings {
     pub fn set_focus_visible(&mut self, visible: bool) {
         self.focus_visible = visible;
     }
+    /// Session-local action IDs in the order chosen, without values or rights.
+    pub fn pins(&self) -> &[u8] {
+        &self.pins[..self
+            .pins
+            .iter()
+            .position(|&id| id == 0)
+            .unwrap_or(self.pins.len())]
+    }
+    pub(super) fn reset_personal(&mut self, state: PinState) {
+        // What was chosen is not known while it loads or cannot be read.
+        self.pins = if state == PinState::Local {
+            DEFAULT_PINS
+        } else {
+            [0; PINNABLE.len()]
+        };
+        self.pin_state = state;
+        if self.quick != Quick::Closed {
+            self.quick = Quick::Controls;
+            self.show_start();
+        }
+    }
+    pub(super) fn leave_quick(&mut self, forget: bool) {
+        if forget {
+            self.pin_state = PinState::Local;
+            self.pins = DEFAULT_PINS;
+        }
+        self.quick = Quick::Closed;
+    }
+    pub(super) fn loading(&self, target: Target) -> bool {
+        target == Target::EditPins && self.pin_state == PinState::Loading
+    }
+    pub(super) fn quick_action(&mut self, target: Target) {
+        match (self.quick, target) {
+            (Quick::Closed, Target::Quick) if self.category == 0 => self.quick = Quick::Controls,
+            (Quick::Controls, Target::EditPins) if self.pin_state == PinState::Failed => {
+                self.pin_state = PinState::Loading
+            }
+            _ if self.loading(target) => return,
+            (Quick::Controls, Target::EditPins) => self.quick = Quick::Editing,
+            (Quick::Editing, Target::EditPins) => self.quick = Quick::Controls,
+            (Quick::Editing, Target::Pin(i)) => {
+                if self.pin_state == PinState::Ready {
+                    self.pin_state = PinState::Saving;
+                }
+                let id = PINNABLE[i].action();
+                if let Some(at) = self.pins.iter().position(|&pin| pin == id) {
+                    self.pins.copy_within(at + 1.., at);
+                    self.pins[PINNABLE.len() - 1] = 0;
+                } else if let Some(slot) = self.pins.iter_mut().find(|pin| **pin == 0) {
+                    *slot = id;
+                }
+                return;
+            }
+            _ => return,
+        }
+        self.show_start();
+    }
     pub fn select(&mut self, category: usize) {
         if category <= CATEGORIES {
+            // The button with the name of the page opens the list.
+            self.list = self.compact && category == self.category && !self.list;
+            self.quick = Quick::Closed;
             self.category = category;
+            self.first = 0;
         }
     }
     pub fn cycle_theme(&mut self) {
@@ -628,60 +927,427 @@ impl Settings {
     }
     pub fn heading(&self, query: &str) -> &'static str {
         if !query.is_empty() {
-            UI.find_settings
+            UI.find_settings()
+        } else if self.quick != Quick::Closed {
+            UI.quick_controls()
         } else if self.category == CATEGORIES {
-            UI.about
+            UI.about()
         } else {
-            categories(&UI)[self.category].0
+            category_name(&UI, self.category)
         }
     }
-    /// `persistent`: a settings service keeps the choices across a restart.
-    pub fn detail(&self, query: &str, persistent: bool) -> &'static str {
+    /// `kept`: the sentence of `Client::kept`.
+    pub fn detail(&self, query: &str, kept: &'static str) -> &'static str {
         if !query.is_empty() {
-            return UI.choose_category;
+            return UI.choose_category();
         }
         match self.category {
-            0 => UI.session_controls,
-            DISPLAY => UI.display_scope,
-            4 => UI.apps_scope,
-            5 => UI.profile_scope,
-            6 => UI.storage_scope,
-            TIME_LANGUAGE | ACCESSIBILITY if persistent => UI.saved,
-            TIME_LANGUAGE | ACCESSIBILITY => UI.temporary,
-            PRIVACY => UI.no_access,
-            11 => UI.identity,
-            _ => UI.no_settings,
+            0 if self.quick == Quick::Editing => UI.choose_pins(),
+            0 if self.quick == Quick::Controls => match self.pin_state {
+                PinState::Local => UI.pins_scope(),
+                PinState::Loading => UI.pins_loading(),
+                PinState::Ready => UI.pins_saved(),
+                PinState::Saving => UI.fs_saving(),
+                PinState::Failed => UI.pins_error(),
+            },
+            0 => UI.session_controls(),
+            DEVICES if self.usb_off.is_some() => self.usb()[0],
+            DISPLAY => UI.display_scope(),
+            4 => UI.apps_scope(),
+            5 => UI.profile_scope(),
+            6 => UI.storage_scope(),
+            TIME_LANGUAGE | ACCESSIBILITY => kept,
+            PRIVACY => UI.no_access(),
+            11 => UI.identity(),
+            _ => UI.no_settings(),
         }
     }
     /// Whether the choices outlive a restart, on a page whose `detail` does not say so.
-    pub fn note(&self, query: &str, persistent: bool) -> &'static str {
+    pub fn note(&self, query: &str, kept: &'static str) -> &'static str {
         match self.category {
+            0 if query.is_empty()
+                && self.quick == Quick::Editing
+                && self.pin_state == PinState::Saving =>
+            {
+                UI.fs_saving()
+            }
             DISPLAY if !query.is_empty() => "",
-            DISPLAY if persistent => UI.saved,
-            DISPLAY => UI.temporary,
+            DISPLAY => kept,
             _ => "",
         }
     }
-    /// The layout of the current page: its explanation takes the lines it needs.
-    fn layout(&self, area: Rect, scale: u32, view: View<'_>) -> Layout {
-        let mut l = Layout::new(area, scale);
-        if !view.query.is_empty() {
-            l.group_height = 0;
+    /// The lines below `detail`, each on a line of its own; empty ones at the end.
+    pub fn notes(&self, query: &str, kept: &'static str) -> [&'static str; 4] {
+        if self.category == DEVICES && query.is_empty() {
+            let [_, rest @ ..] = self.usb();
+            return rest;
         }
-        let close = Font::new(Size::Body, Weight::Regular, scale == 2).measure(UI.close);
-        l.back = l.back.max(close.div_ceil(scale) + 44);
-        let last = self.text_bounds(area, scale, view)[1];
-        let end = (last.y - area.y) as u32 + last.height;
-        l.content = l.content.max(end.div_ceil(scale) + 12);
-        l
+        [self.note(query, kept), "", "", ""]
     }
-    fn texts<'a>(&self, view: View<'a>) -> [&'a str; 2] {
+    /// Why USB is off and what to do, without an empty line between them.
+    fn usb(&self) -> [&'static str; 5] {
+        let Some(reason) = self.usb_off else {
+            return [""; 5];
+        };
+        let [rule, why, what, code] = crate::no_input::usb(reason);
+        if rule.is_empty() {
+            [why, what, UI.ins_code(), code, ""]
+        } else {
+            [rule, why, what, UI.ins_code(), code]
+        }
+    }
+    fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
+        Font::new(size, weight, scale == 2).percent(self.text_percent)
+    }
+    fn sign_size(&self) -> u32 {
+        18 * u32::from(self.text_percent.clamp(100, 200)) / 100
+    }
+
+    /// Left edge, visible text and its byte offset in the complete query.
+    pub(super) fn query_run<'a>(
+        &self,
+        bounds: Rect,
+        scale: u32,
+        query: &'a str,
+        caret: Option<usize>,
+    ) -> (i32, &'a str, usize) {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let x = bounds.x + ((18 + self.sign_size()) * scale) as i32;
+        let room = bounds.width.saturating_sub((26 + self.sign_size()) * scale);
+        let at = caret.unwrap_or(query.len());
+        let inset = if caret.is_some() {
+            3 * scale
+        } else if font.measure(query) > room {
+            font.measure("…")
+        } else {
+            0
+        };
+        let (text, cursor) =
+            crate::shell::visible_input(query, at, font, room.saturating_sub(inset));
+        let offset = if caret.is_none() { inset } else { 0 };
+        (x + offset as i32, text, at - cursor)
+    }
+    fn frame(&self, area: Rect, scale: u32, view: View<'_>) -> Layout {
+        let (width, height) = (area.width / scale, area.height / scale);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let title = self.font(Size::Title, Weight::Semibold, scale);
+        let row = row_height(body, scale);
+        let sign = self.sign_size();
+        let back_height = row.max(32);
+        let bar = back_height + 12;
+        let search = row.max(36);
+        let nav_top = bar + 8 + search + 8;
+        let about = row.max(28);
+        let step = row.max(32);
+        let group = (small.height().div_ceil(scale) + 8).max(32);
+        // Reserve a full row for About and keep every target visible.
+        let grouped = height >= nav_top + 12 * step + 4 * group + 12;
+        let group_height = if grouped && view.query.is_empty() {
+            group
+        } else {
+            0
+        };
+        let nav_step = if grouped {
+            ((height - nav_top - 12 - 4 * group) / 12).min(row.max(34))
+        } else {
+            (height.saturating_sub(nav_top + about + 32) / CATEGORIES as u32)
+                .clamp(row.min(24), row.max(34))
+        };
+        let nav = (width / 3).min(264);
+        // At the usual size a long name is shortened; larger letters get the button.
+        let room = nav.saturating_sub(24 + sign + 26) * scale;
+        let whole = || {
+            let names = categories(&UI).into_iter().map(|(name, _)| name);
+            names
+                .chain([UI.about(), UI.find_settings()])
+                .all(|name| bold.measure(name) <= room)
+        };
+        let beside = self.text_percent <= 100 || nav_step >= row && whole();
+        Layout {
+            width,
+            height,
+            bar,
+            back_height,
+            back: (body.measure(UI.close()).div_ceil(scale) + sign + 26).max(118),
+            search,
+            nav: if beside { nav } else { 0 },
+            nav_top,
+            nav_step,
+            group_height,
+            about,
+            detail: if beside {
+                (bar + 36 + title.height().div_ceil(scale)).max(bar + 64)
+            } else {
+                nav_top + row.max(44) + 4
+            },
+            end: height - (small.height().div_ceil(scale) + 12).max(28),
+            row,
+            line: line_height(body, scale),
+            sign,
+        }
+    }
+    /// The controls on the page, or the pages themselves where the list has no other place.
+    fn items(&self, list: bool, view: View<'_>) -> impl Iterator<Item = Target> {
+        let mut out = [None; ROWS];
+        if list {
+            for (slot, target) in out.iter_mut().zip(navigation_targets(view.query)) {
+                *slot = Some(target);
+            }
+        } else if view.query.is_empty() {
+            let content = self.content(view.app_count, view.persistent);
+            out[..content.len()].copy_from_slice(&content);
+        }
+        out.into_iter().flatten()
+    }
+    fn flow(&self, area: Rect, scale: u32, view: View<'_>) -> Flow {
+        let l = self.frame(area, scale, view);
+        let pages = navigation_targets(view.query).count();
+        let list = l.nav == 0 && (!view.query.is_empty() || self.list && view.focus <= pages);
+        let top = if list { l.nav_top } else { l.detail };
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let step = small.height().div_ceil(scale) + LINE_GAP;
+        let mut flow = Flow {
+            list,
+            lines: 0,
+            width: l.width - l.nav - 48,
+            first: 0,
+            after: 0,
+            count: 0,
+            top,
+            rows: [Rect::new(0, 0, 0, 0); ROWS],
+            l,
+        };
+        // The undo row has its place from the start: no row moves when it comes.
+        let waits = !list
+            && view.query.is_empty()
+            && self.can_undo_change()
+            && view.persistent
+            && self.changed.is_none();
+        let rows = self.items(list, view).count();
+        // Keep the existing spacing of the preference rows. On a wide page
+        // the last two preferences and the reset actions can each share a row.
+        let half = flow.width.saturating_sub(12) / 2;
+        let paired = self.category == ACCESSIBILITY
+            && flow.l.nav != 0
+            && view.query.is_empty()
+            && view.persistent
+            && [
+                UI.reset_settings(),
+                UI.undo_reset(),
+                UI.undo_change(),
+                self.label(Target::TextSize, view),
+                UI.motion_stop(),
+                UI.motion_stopped(),
+            ]
+            .iter()
+            .all(|label| body.measure(label) <= half.saturating_sub(flow.l.sign + 26) * scale);
+        let places = (rows + usize::from(waits) - 2 * usize::from(paired)).max(1) as u32;
+        let right = |target| matches!(target, Target::StopMotion | Target::UndoChange);
+        let mut heights = [0; ROWS];
+        for turns in [false, true] {
+            if turns {
+                flow.width -= TURN + 8;
+            }
+            flow.lines = if list {
+                0
+            } else {
+                let texts = self.texts(view).into_iter();
+                texts
+                    .map(|text| self.lines(view, text, small, flow.width * scale).count())
+                    .sum()
+            };
+            flow.count = flow.lines + rows;
+            if flow.count == 0 {
+                return flow;
+            }
+            let content = if list {
+                top
+            } else {
+                (top + flow.lines as u32 * step + 8).max(top + 36)
+            };
+            let gap = (flow.l.end.saturating_sub(content) / places).clamp(32, 56);
+            let gap = if turns { 44 } else { gap };
+            let mut total = content;
+            for (height, target) in heights.iter_mut().zip(self.items(list, view)) {
+                let label = self.label(target, view);
+                let lines = label_lines(label, body, (flow.width - flow.l.sign - 26) * scale);
+                *height =
+                    (gap.min(52) - 8).max(flow.l.row) + (lines.count() as u32 - 1) * flow.l.line;
+                if !paired || !right(target) {
+                    total += gap.max(*height + 8);
+                }
+            }
+            let place = |flow: &mut Flow, first: usize| {
+                flow.first = first;
+                flow.after = first;
+                flow.rows = [Rect::new(0, 0, 0, 0); ROWS];
+                let mut y = top;
+                while flow.after < flow.lines && y + step <= flow.l.end {
+                    y += step;
+                    flow.after += 1;
+                }
+                if flow.after < flow.lines {
+                    return;
+                }
+                if first == 0 {
+                    y = content;
+                } else if first < flow.lines {
+                    y += 8;
+                }
+                for (row, (&height, target)) in
+                    heights.iter().zip(self.items(list, view)).enumerate()
+                {
+                    if flow.lines + row < first {
+                        continue;
+                    }
+                    if turns && y + height > flow.l.end {
+                        break;
+                    }
+                    let x = flow.l.nav as i32 + 24;
+                    if paired && !turns && right(target) {
+                        let mut other = flow.rows[row - 1];
+                        other.x += (half + 12) as i32;
+                        flow.rows[row] = other;
+                    } else {
+                        let left =
+                            matches!(target, Target::TextSize | Target::Reset | Target::UndoReset);
+                        let width = if paired && !turns && left {
+                            half
+                        } else {
+                            flow.width
+                        };
+                        flow.rows[row] = Rect::new(x, y as i32, width, height);
+                        y += gap.max(height + 8);
+                    }
+                    flow.after = flow.lines + row + 1;
+                }
+            };
+            if !turns {
+                if total <= flow.l.end + 8 {
+                    place(&mut flow, 0);
+                    flow.after = flow.count;
+                    return flow;
+                }
+                continue;
+            }
+            // No further than the end, and always with the row that has the focus.
+            let last = flow.count - 1;
+            place(&mut flow, self.first.min(last));
+            while flow.first > 0 && flow.after == flow.count {
+                let first = flow.first - 1;
+                place(&mut flow, first);
+                if flow.after < flow.count {
+                    place(&mut flow, first + 1);
+                    break;
+                }
+            }
+            let before = if list { 1 } else { 1 + pages };
+            let row = view.focus.checked_sub(before).filter(|&row| row < rows);
+            if let Some(at) = row.map(|row| flow.lines + row) {
+                if at == flow.lines {
+                    let first = flow.first;
+                    place(&mut flow, 0);
+                    if flow.after <= at {
+                        place(&mut flow, first);
+                    }
+                }
+                if at < flow.first {
+                    place(&mut flow, at);
+                }
+                while flow.after <= at && flow.first < at {
+                    let first = flow.first + 1;
+                    place(&mut flow, first);
+                }
+            }
+        }
+        flow
+    }
+    /// Back to the top of the page, with the list of pages closed.
+    pub fn show_start(&mut self) {
+        (self.first, self.list) = (0, false);
+    }
+    /// Keep what is in view, before an event changes the focus.
+    pub fn settle(&mut self, area: Rect, scale: u32, view: View<'_>) {
+        let flow = self.flow(area, scale, view);
+        self.list = flow.list;
+        (self.first, self.compact) = (flow.first, flow.l.nav == 0);
+    }
+    /// The buttons that show what is before and after the view, and whether there is any.
+    pub fn turns(&self, area: Rect, scale: u32, view: View<'_>) -> Option<[(Rect, bool); 2]> {
+        let flow = self.flow(area, scale, view);
+        flow.turns().then(|| {
+            let x = (flow.l.width - 24 - TURN) as i32;
+            let low = flow.l.end.saturating_sub(TURN).max(flow.top + TURN + 4);
+            [(flow.top, flow.first > 0), (low, flow.after < flow.count)].map(|(y, more)| {
+                let button = Rect::new(x, y as i32, TURN, TURN);
+                (physical(area, scale, button), more)
+            })
+        })
+    }
+    /// Show the part before or after the view. Gives the control that gets the focus.
+    pub fn turn(&mut self, forward: bool, area: Rect, scale: u32, mut view: View<'_>) -> usize {
+        let flow = self.flow(area, scale, view);
+        if (forward && flow.after >= flow.count) || (!forward && flow.first == 0) {
+            return view.focus;
+        }
+        let pages = navigation_targets(view.query).count();
+        let before = if flow.list { 1 } else { 1 + pages };
+        // The list stays open while its field has the focus.
+        let still = if flow.list || !view.query.is_empty() {
+            0
+        } else {
+            category_focus(self.category)
+        };
+        view.focus = still;
+        if forward {
+            self.first = flow.after;
+        } else {
+            let old = flow.first;
+            while self.first > 0 {
+                self.first -= 1;
+                if self.flow(area, scale, view).after < old.max(1) {
+                    self.first += 1;
+                    break;
+                }
+            }
+        }
+        let first_new = self.first;
+        let flow = self.flow(area, scale, view);
+        self.first = flow.first;
+        // A short final page can include rows from the preceding page.
+        // Focus the first new row so focus tracking keeps the requested page.
+        let start = if forward {
+            first_new.saturating_sub(flow.lines)
+        } else {
+            0
+        };
+        let row = (start..ROWS).find(|&i| flow.rows[i].width != 0);
+        row.map_or(still, |row| before + row)
+    }
+    /// Skip pending controls and hidden pages in a closed list.
+    pub fn skips(&self, target: Target) -> bool {
+        self.loading(target)
+            || (self.compact && !self.list && target.is_navigation() && target != self.page())
+    }
+    /// The entry of the page that is open.
+    fn page(&self) -> Target {
+        if self.category == CATEGORIES {
+            Target::About
+        } else {
+            Target::Category(self.category)
+        }
+    }
+    fn texts<'a>(&self, view: View<'a>) -> [&'a str; 5] {
         let detail = if self.category == 2 && view.query.is_empty() {
             view.network_detail
         } else {
-            self.detail(view.query, view.persistent)
+            self.detail(view.query, view.kept)
         };
-        [detail, self.note(view.query, view.persistent)]
+        let [a, b, c, d] = self.notes(view.query, view.kept);
+        [detail, a, b, c, d]
     }
     /// On the page Network each fact starts on a line of its own.
     fn lines<'t>(
@@ -696,43 +1362,79 @@ impl Settings {
             .flat_map(move |part| wrap(part, font, width))
     }
 
-    /// Where `detail` and, below it, `note` are drawn.
-    pub fn text_bounds(&self, area: Rect, scale: u32, view: View<'_>) -> [Rect; 2] {
-        let l = Layout::new(area, scale);
-        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
-        let step = font.height() + LINE_GAP * scale;
+    /// Where `detail` and, below it, the `notes` are drawn, as far as they are in view.
+    pub fn text_bounds(&self, area: Rect, scale: u32, view: View<'_>) -> [Rect; 5] {
+        let flow = self.flow(area, scale, view);
+        let font = self.font(Size::Small, Weight::Regular, scale);
+        let step = font.height().div_ceil(scale) * scale + LINE_GAP * scale;
         let first = physical(
             area,
             scale,
-            Rect::new(l.nav as i32 + 24, 108, l.width - l.nav - 48, 0),
+            Rect::new(flow.l.nav as i32 + 24, flow.top as i32, flow.width, 0),
         );
-        let mut y = first.y;
-        let mut end = y;
+        let mut line = 0;
+        let mut end = first.y;
         self.texts(view).map(|text| {
-            let lines = self.lines(view, text, font, first.width).count() as u32;
-            let bounds = if lines == 0 {
-                Rect::new(first.x, end, first.width, 0)
-            } else {
-                Rect::new(first.x, y, first.width, lines * step - LINE_GAP * scale)
-            };
-            end = bounds.y + bounds.height as i32;
-            y += (lines * step) as i32;
-            bounds
+            let lines = self.lines(view, text, font, first.width).count();
+            let from = line.max(flow.first);
+            line += lines;
+            let shown = line.min(flow.after).saturating_sub(from);
+            if flow.list || shown == 0 {
+                return Rect::new(first.x, end, first.width, 0);
+            }
+            let y = first.y + ((from - flow.first) as u32 * step) as i32;
+            let height = shown as u32 * step - LINE_GAP * scale;
+            end = y + height as i32;
+            Rect::new(first.x, y, first.width, height)
         })
+    }
+    /// Same tab order as controls(), including rows outside the viewport.
+    pub(super) fn targets<'a>(&'a self, view: View<'a>) -> impl Iterator<Item = Target> + 'a {
+        core::iter::once(Target::Search)
+            .chain(navigation_targets(view.query))
+            .chain(self.items(false, view))
+            .chain(core::iter::once(Target::Back))
+    }
+    pub(super) fn control_focus(&self, target: Target, view: View<'_>) -> Option<usize> {
+        self.targets(view).position(|item| item == target)
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
     }
-    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; 8] {
-        let mut out = [None; 8];
+    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; ROWS] {
+        let mut out = [None; ROWS];
+        if self.quick != Quick::Closed {
+            out[0] = Some(Target::EditPins);
+            if self.quick == Quick::Editing {
+                for (i, slot) in out[1..].iter_mut().take(PINNABLE.len()).enumerate() {
+                    *slot = Some(Target::Pin(i));
+                }
+            } else {
+                for (slot, &id) in out[1..].iter_mut().zip(self.pins()) {
+                    *slot = Target::from_action(id);
+                }
+                let after = 1 + self.pins().len();
+                out[after] = Some(Target::Notifications);
+                if self.changed.is_some() {
+                    out[after + 1] = Some(Target::UndoChange);
+                }
+            }
+            return out;
+        }
         let items: &[Target] = match self.category {
             0 => &[
                 Target::Lock,
                 Target::Users,
                 Target::Shutdown,
                 Target::Restart,
+                Target::Quick,
             ],
-            DISPLAY => &[Target::Theme, Target::BlankTimer, Target::LockTimer],
+            DISPLAY => &[
+                Target::Theme,
+                Target::BlankTimer,
+                Target::LockTimer,
+                Target::TextSize,
+            ],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
             TIME_LANGUAGE => &[Target::Language, Target::TimeZone],
@@ -743,8 +1445,10 @@ impl Settings {
                 Target::KeepPointer,
                 Target::PrimaryButton,
                 Target::StickyKeys,
+                Target::TextSize,
+                Target::StopMotion,
             ],
-            PRIVACY => &[Target::Access, Target::Lock, Target::Recovery],
+            PRIVACY => &[Target::Lock],
             _ => &[],
         };
         if self.category == 4 {
@@ -766,7 +1470,56 @@ impl Settings {
                 Target::Reset
             });
         }
+        if self.can_undo_change() && self.changed.is_some() {
+            if let Some(slot) = out.iter_mut().find(|slot| slot.is_none()) {
+                *slot = Some(Target::UndoChange);
+            }
+        }
         out
+    }
+    /// The pages whose last change can go back.
+    fn can_undo_change(&self) -> bool {
+        self.quick == Quick::Controls
+            || matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
+    }
+    pub(super) fn label(&self, target: Target, view: View<'_>) -> &'static str {
+        match target {
+            _ if self.loading(target) => UI.pins_loading(),
+            Target::EditPins if self.pin_state == PinState::Failed => UI.pins_reload(),
+            Target::EditPins if self.quick == Quick::Editing => UI.finish_pins(),
+            Target::Pin(i) => self.label(PINNABLE[i], view),
+            Target::PrimaryButton if self.input.right_primary => UI.primary_right(),
+            Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on(),
+            Target::Motion if self.motion_stopped => UI.motion_normal(),
+            Target::StopMotion if self.motion_stopped => UI.motion_stopped(),
+            Target::TimeZone => match self.region.clock_zone() {
+                Zone::None | Zone::Utc => UI.zone_utc(),
+                Zone::Azores => UI.zone_azores(),
+                Zone::Western => UI.zone_western(),
+                Zone::Central => UI.zone_central(),
+                Zone::Eastern => UI.zone_eastern(),
+            },
+            Target::TextSize => match self.text_percent {
+                125 => UI.text_size_125(),
+                150 => UI.text_size_150(),
+                200 => UI.text_size_200(),
+                _ => UI.text_size_100(),
+            },
+            Target::BlankTimer => match self.timers.blank_minutes() {
+                0 => UI.blank_never(),
+                1 => UI.blank_1(),
+                5 => UI.blank_5(),
+                15 => UI.blank_15(),
+                _ => UI.blank_60(),
+            },
+            Target::LockTimer => match self.timers.lock_minutes() {
+                1 => UI.lock_1(),
+                5 => UI.lock_5(),
+                15 => UI.lock_15(),
+                _ => UI.lock_60(),
+            },
+            _ => target.label(self.theme, view.reduced_motion, view.pointer),
+        }
     }
     /// Tab order follows the two columns: search, categories, about, content,
     /// close. Filtering preserves target identity rather than renumbering it.
@@ -776,40 +1529,31 @@ impl Settings {
         scale: u32,
         view: View<'_>,
     ) -> [Option<Entry>; MAX_CONTROLS] {
-        let l = self.layout(area, scale, view);
+        let flow = self.flow(area, scale, view);
+        let hidden = Rect::new(0, 0, 0, 0);
         let mut out = [None; MAX_CONTROLS];
         let mut at = 0;
-        let mut add = |target: Target, row, rows| {
+        let mut add = |target: Target, bounds: Rect| {
             out[at] = Some(Entry {
                 target,
-                bounds: physical(area, scale, l.bounds(target, row, rows)),
-                label: match target {
-                    Target::PrimaryButton if self.input.right_primary => UI.primary_right,
-                    Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
-                    Target::TimeZone => match self.region.clock_zone() {
-                        Zone::None | Zone::Utc => UI.zone_utc,
-                        Zone::Azores => UI.zone_azores,
-                        Zone::Western => UI.zone_western,
-                        Zone::Central => UI.zone_central,
-                        Zone::Eastern => UI.zone_eastern,
-                    },
-                    Target::BlankTimer => match self.timers.blank_minutes() {
-                        0 => UI.blank_never,
-                        1 => UI.blank_1,
-                        5 => UI.blank_5,
-                        15 => UI.blank_15,
-                        _ => UI.blank_60,
-                    },
-                    Target::LockTimer => match self.timers.lock_minutes() {
-                        1 => UI.lock_1,
-                        5 => UI.lock_5,
-                        15 => UI.lock_15,
-                        _ => UI.lock_60,
-                    },
-                    _ => target.label(self.theme, view.reduced_motion, view.pointer),
+                bounds: if bounds.width == 0 {
+                    hidden
+                } else {
+                    physical(area, scale, bounds)
+                },
+                label: if target == Target::Category(0)
+                    && self.quick != Quick::Closed
+                    && flow.l.nav == 0
+                    && !flow.list
+                {
+                    UI.quick_controls()
+                } else {
+                    self.label(target, view)
                 },
                 icon: match target {
-                    Target::Motion if view.reduced_motion => Icon::Check,
+                    Target::Pin(i) if self.pins().contains(&PINNABLE[i].action()) => Icon::Check,
+                    Target::Motion if view.reduced_motion && !self.motion_stopped => Icon::Check,
+                    Target::StopMotion if self.motion_stopped => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
                     Target::StickyKeys if self.input.sticky_keys => Icon::Check,
                     _ => target.icon(),
@@ -817,67 +1561,100 @@ impl Settings {
             });
             at += 1;
         };
-        add(Target::Search, 0, 0);
+        add(Target::Search, flow.l.bounds(Target::Search, 0));
         for (row, target) in navigation_targets(view.query).enumerate() {
-            add(target, row, 0);
+            let bounds = if flow.list {
+                flow.rows[row]
+            } else if flow.l.nav == 0 && target != self.page() {
+                hidden
+            } else {
+                flow.l.bounds(target, row)
+            };
+            add(target, bounds);
         }
-        if view.query.is_empty() {
-            let content = self.content(view.app_count, view.persistent);
-            let count = content.iter().flatten().count();
-            for (row, target) in content.into_iter().flatten().enumerate() {
-                add(target, row, count);
-            }
+        for (row, target) in self.items(false, view).enumerate() {
+            add(target, if flow.list { hidden } else { flow.rows[row] });
         }
-        add(Target::Back, 0, 0);
+        add(Target::Back, flow.l.bounds(Target::Back, 0));
         out
     }
     pub fn draw(&self, c: &mut Canvas<'_>, area: Rect, scale: u32, view: View<'_>) {
-        let l = self.layout(area, scale, view);
+        self.draw_with_caret(c, area, scale, view, None);
+    }
+    pub(super) fn draw_with_caret(
+        &self,
+        c: &mut Canvas<'_>,
+        area: Rect,
+        scale: u32,
+        view: View<'_>,
+        caret: Option<usize>,
+    ) {
+        let flow = self.flow(area, scale, view);
+        let l = &flow.l;
         let k = colors(self.theme);
         let s = scale as i32;
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
-        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
-        let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let title = self.font(Size::Title, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
         let r = |x, y, w, h| physical(area, scale, Rect::new(x, y, w, h));
         c.fill_rect(area, k.panel);
         c.fill_rect(
-            r(l.nav as i32, BAR as i32, l.width - l.nav, l.height - BAR),
+            r(
+                l.nav as i32,
+                l.bar as i32,
+                l.width - l.nav,
+                l.height - l.bar,
+            ),
             k.pane,
         );
-        c.fill_rect(r(l.nav as i32, BAR as i32, 1, l.height - BAR), k.line);
-        c.symbol(r(16, 12, 20, 20), Symbol::Settings, k.text);
-        c.text(area.x + 48 * s, area.y + 10 * s, UI.settings, bold, k.text);
-        c.text(
-            area.x + (l.nav as i32 + 24) * s,
-            area.y + 68 * s,
-            self.heading(view.query),
-            title,
+        c.fill_rect(r(l.nav as i32, l.bar as i32, 1, l.height - l.bar), k.line);
+        c.symbol(
+            r(16, (l.bar - l.sign - 2) as i32 / 2, l.sign + 2, l.sign + 2),
+            Symbol::Settings,
             k.text,
         );
-        for (text, bounds) in self
-            .texts(view)
-            .into_iter()
-            .zip(self.text_bounds(area, scale, view))
-        {
+        c.text(
+            area.x + (l.sign as i32 + 30) * s,
+            area.y + (l.bar as i32 - 44) / 2 * s + 10 * s,
+            UI.settings(),
+            bold,
+            k.text,
+        );
+        if l.nav != 0 {
+            c.text(
+                area.x + (l.nav as i32 + 24) * s,
+                area.y + (l.bar as i32 + 24) * s,
+                self.heading(view.query),
+                title,
+                k.text,
+            );
+        }
+        let step = small.height().div_ceil(scale) * scale + LINE_GAP * scale;
+        let shown = self.text_bounds(area, scale, view);
+        let mut line = 0;
+        for (text, bounds) in self.texts(view).into_iter().zip(shown) {
             let mut y = bounds.y;
-            for line in self.lines(view, text, small, bounds.width) {
-                c.text(bounds.x, y, line, small, k.muted);
-                y += (small.height() + LINE_GAP * scale) as i32;
+            for part in self.lines(view, text, small, flow.width * scale) {
+                if !flow.list && (flow.first..flow.after).contains(&line) {
+                    c.text(bounds.x, y, part, small, k.muted);
+                    y += step as i32;
+                }
+                line += 1;
             }
         }
-        if l.group_height > 0 && view.query.is_empty() {
+        if l.group_height > 0 && l.nav != 0 {
             let names = [
-                UI.settings_device,
-                UI.settings_connections,
-                UI.settings_workspace,
-                UI.settings_maintenance,
+                UI.settings_device(),
+                UI.settings_connections(),
+                UI.settings_workspace(),
+                UI.settings_maintenance(),
             ];
             for (row, label) in GROUPS.into_iter().zip(names) {
-                let b = l.bounds(Target::Category(NAVIGATION[row]), row, 0);
+                let b = l.bounds(Target::Category(NAVIGATION[row]), row);
                 c.text(
                     area.x + 22 * s,
-                    area.y + (b.y - 24) * s,
+                    area.y + (b.y - l.group_height as i32 + 8) * s,
                     label,
                     small,
                     k.muted,
@@ -888,19 +1665,43 @@ impl Settings {
         if !view.query.is_empty() && controls.iter().flatten().count() == 2 {
             c.text(
                 area.x + (l.nav as i32 + 24) * s,
-                area.y + (l.content as i32 + 16) * s,
-                UI.no_results,
+                area.y
+                    + if l.nav == 0 {
+                        l.nav_top as i32 + 8
+                    } else {
+                        l.detail as i32 + 52
+                    } * s,
+                UI.no_results(),
                 body,
                 k.text,
             );
         }
+        for (button, more) in self
+            .turns(area, scale, view)
+            .into_iter()
+            .flatten()
+            .zip([false, true])
+        {
+            let ((b, some), down) = (button, more);
+            let ink = if some { k.text } else { k.line };
+            c.stroke_rounded_rect(b, 7 * scale, scale, ink);
+            let (x, y) = (b.x + b.width as i32 / 2, b.y + b.height as i32 / 2);
+            let tip = if down { 4 * s } else { -4 * s };
+            c.line(x - 7 * s, y - tip, x, y + tip, 2 * scale, ink);
+            c.line(x, y + tip, x + 7 * s, y - tip, 2 * scale, ink);
+        }
         for (index, entry) in controls.iter().flatten().enumerate() {
             let b = entry.bounds;
+            if b.width == 0 {
+                continue;
+            }
             let selected = entry.target == Target::Category(self.category)
                 || entry.target == Target::About && self.category == CATEGORIES;
             let navigation = entry.target.is_navigation();
-            let inset = !navigation;
-            if inset || selected {
+            // The page that opens the list is a button.
+            let opens = navigation && l.nav == 0 && !flow.list;
+            let inset = !navigation || opens;
+            if (inset || selected) && !self.loading(entry.target) {
                 c.rounded_rect(b, 7 * scale, if selected { k.selection } else { k.inset });
             }
             if selected {
@@ -912,31 +1713,57 @@ impl Settings {
             if entry.target == Target::Search {
                 c.stroke_rounded_rect(b, 7 * scale, scale, k.line_strong);
             }
-            let icon_y = b.y + (b.height as i32 - 18 * s) / 2;
+            let sign = l.sign * scale;
+            let icon_y = b.y + (b.height as i32 - sign as i32) / 2;
             let symbol = match entry.target {
+                _ if entry.icon == Icon::Check => Symbol::Check,
+                Target::Pin(_) => Symbol::Add,
+                Target::Quick => Symbol::Always,
+                _ if self.loading(entry.target) => Symbol::Clock,
+                Target::EditPins if self.quick == Quick::Editing => Symbol::Check,
+                Target::StickyKeys => Symbol::Keyboard,
+                Target::KeepPointer => Symbol::Visible,
+                Target::TextSize => Symbol::Accessibility,
+                Target::TimeZone => Symbol::Clock,
+                Target::Language => Symbol::Internet,
+                Target::BlankTimer => Symbol::Desktop,
+                Target::LockTimer => Symbol::Lock,
+                Target::Reset => Symbol::Versions,
+                Target::UndoChange | Target::UndoReset => Symbol::Back,
                 Target::Category(1) => Symbol::Device,
                 Target::Category(3) => Symbol::Desktop,
                 Target::Category(6) => Symbol::Nas,
                 Target::Category(7) => Symbol::Clock,
                 Target::Category(ACCESSIBILITY) => Symbol::Accessibility,
                 Target::OpenApp(i) => crate::apps::symbol(i),
-                Target::Access => Symbol::Access,
                 _ => entry.icon.symbol(),
             };
-            c.symbol(
-                Rect::new(b.x + 10 * s, icon_y, 18 * scale, 18 * scale),
-                symbol,
-                k.muted,
-            );
+            c.symbol(Rect::new(b.x + 10 * s, icon_y, sign, sign), symbol, k.muted);
             let font = if selected { bold } else { body };
-            let room = b.width.saturating_sub(44 * scale);
-            let x = b.x + 36 * s;
+            let room = b.width.saturating_sub(sign + 26 * scale);
+            let x = b.x + 18 * s + sign as i32;
             let y = b.y + (b.height as i32 - font.height() as i32) / 2;
             // SEM1 always has the whole text; only the painted one is shortened.
             if entry.target == Target::Search && !view.query.is_empty() {
-                query_label(c, x, y, view.query, font, k.text, room);
+                let (left, text, start) = self.query_run(b, scale, view.query, caret);
+                if left > x {
+                    c.text(x, y, "…", font, k.text);
+                }
+                c.text(left, y, text, font, k.text);
+                if let Some(at) = caret {
+                    let cx = left + font.measure(&text[..at - start]) as i32;
+                    c.line(cx, y, cx, y + font.height() as i32 - 1, scale, k.text);
+                }
             } else if font.measure(entry.label) <= room {
                 c.text(x, y, entry.label, font, k.text);
+            } else if !navigation || l.nav == 0 {
+                let count = label_lines(entry.label, font, room).count() as i32;
+                let step = (l.line * scale) as i32;
+                let mut y = y - (count - 1) * step / 2;
+                for line in label_lines(entry.label, font, room) {
+                    c.text(x, y, line, font, k.text);
+                    y += step;
+                }
             } else {
                 let value = entry.label.rfind(VALUE).unwrap_or(entry.label.len());
                 let (name, value) = entry.label.split_at(value);
@@ -970,9 +1797,17 @@ const VALUE: &str = " · ";
 /// Logical space between two lines of explanation.
 const LINE_GAP: u32 = 4;
 
+/// The lines of a label: a value that does not fit goes below its name.
+fn label_lines(label: &str, font: Font, room: u32) -> impl Iterator<Item = &str> {
+    let whole = font.measure(label) <= room;
+    label
+        .split(if whole { "\n" } else { VALUE })
+        .flat_map(move |part| wrap(part, font, room))
+}
+
 /// Lines of a text, split at word boundaries without allocation. The whole
 /// text is also in SEM1, including all address octets of an observation.
-fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item = &str> {
+pub(crate) fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item = &str> {
     core::iter::from_fn(move || {
         let mut advance = 0;
         let mut end = text.len();
@@ -992,22 +1827,6 @@ fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item = &str> {
         text = text[end..].trim_start();
         Some(line).filter(|line| !line.is_empty())
     })
-}
-
-/// The end of what is typed stays visible, behind an ellipsis.
-fn query_label(c: &mut Canvas<'_>, x: i32, y: i32, query: &str, font: Font, ink: u32, room: u32) {
-    if font.measure(query) <= room {
-        c.text(x, y, query, font, ink);
-        return;
-    }
-    let dots = font.measure("…");
-    let start = query
-        .char_indices()
-        .map(|(at, _)| at)
-        .find(|&at| dots + font.measure(&query[at..]) <= room)
-        .unwrap_or(query.len());
-    c.text(x, y, "…", font, ink);
-    c.text(x + dots as i32, y, &query[start..], font, ink);
 }
 
 /// What the shell may show after one service exchange.
@@ -1065,8 +1884,14 @@ pub struct Client {
     /// settings across SETs.
     committed: Option<record::Settings>,
     pending: Option<(proto::Request, Kind, u64)>,
+    /// When the last request went out.
+    sent: u64,
+    /// Retry an initial unavailable GET at the ordinary read interval.
+    retry_get: Option<u64>,
     /// The `REPORT` word of the last applied reply.
     shown: u64,
+    /// A reply said that the volume may miss the last saved change.
+    change_lost: bool,
 }
 
 impl Client {
@@ -1078,12 +1903,20 @@ impl Client {
             next_id: 1,
             committed: None,
             pending: None,
+            sent: 0,
+            retry_get: None,
             shown: 0,
+            change_lost: false,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
         let id = self.next_id;
-        let deadline = now.checked_add(self.timeout)?;
+        // The disk may take its full time for a save; only then it counts as failed.
+        let timeout = match kind {
+            Kind::Get => self.timeout,
+            Kind::Set => self.timeout.max(nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS),
+        };
+        let deadline = now.checked_add(timeout)?;
         self.next_id = id.checked_add(1)?;
         let request = proto::Request {
             op,
@@ -1092,6 +1925,8 @@ impl Client {
             value,
         };
         self.pending = Some((request, kind, deadline));
+        self.sent = now;
+        self.retry_get = None;
         Some(request.encode())
     }
     pub fn get(&mut self, now: u64) -> Option<[u8; proto::SIZE]> {
@@ -1105,8 +1940,21 @@ impl Client {
     pub const fn persistent(&self) -> bool {
         self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
     }
+    /// What happens to the choices at a restart. Defaults come from an empty store,
+    /// which takes the next choice, or a damaged one, which refuses it.
+    pub fn kept(&self) -> &'static str {
+        match self.shown & (SHOWN | SHOWN_DEFAULTED) {
+            0 | SHOWN_DEFAULTED => UI.temporary(),
+            SHOWN => UI.saved(),
+            _ => UI.none_saved(),
+        }
+    }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
+    }
+    /// A save takes so long that the person should see that it still runs.
+    pub(super) fn slow_save(&self, now: u64) -> bool {
+        matches!(self.pending, Some((_, Kind::Set, _))) && now.saturating_sub(self.sent) >= 100
     }
     pub(super) fn stored(&self) -> Option<record::Settings> {
         self.committed.filter(|_| self.persistent())
@@ -1121,6 +1969,17 @@ impl Client {
         self.committed
             .map_or(Timers::DEFAULT, record::Settings::timers)
     }
+    /// The stored text size as a step: the largest that is not above it.
+    pub fn text_percent(&self) -> u16 {
+        let stored = self
+            .committed
+            .map_or(100, |settings| settings.text_scale_percent());
+        let steps = nieuw_os_input_core::wire::TEXT_STEPS;
+        steps
+            .into_iter()
+            .rfind(|&step| step <= stored)
+            .unwrap_or(100)
+    }
     pub fn region(&self) -> Region {
         self.committed.map_or(Region::DEFAULT, Region::of)
     }
@@ -1132,10 +1991,17 @@ impl Client {
         reduced_motion: bool,
         pointer: (PointerSize, bool),
     ) -> Option<(Kind, [u8; proto::SIZE])> {
+        // A binary caller cannot distinguish Reduced from None.
+        let motion = match self.committed {
+            Some(current) if reduced_motion == current.reduced_motion() => current.motion(),
+            _ if reduced_motion => record::Motion::Reduced,
+            _ => record::Motion::Normal,
+        };
         self.set_all(
             now,
+            None,
             theme,
-            reduced_motion,
+            motion,
             pointer,
             self.input(),
             self.timers(),
@@ -1148,8 +2014,9 @@ impl Client {
     pub(super) fn set_all(
         &mut self,
         now: u64,
+        percent: Option<u16>,
         theme: Theme,
-        reduced_motion: bool,
+        motion: record::Motion,
         pointer: (PointerSize, bool),
         input: Input,
         timers: Timers,
@@ -1167,13 +2034,18 @@ impl Client {
         } else {
             theme.to_record()
         };
-        let desired = record::Settings::new(base, committed.text_scale_percent(), reduced_motion)
-            .ok()?
-            .with_contrast(contrast)
-            .with_pointer(pointer.0, pointer.1)
-            .with_right_primary(input.right_primary)
-            .with_sticky_keys(input.sticky_keys)
-            .with_timers(timers);
+        let desired = record::Settings::new(
+            base,
+            percent.unwrap_or(committed.text_scale_percent()),
+            motion != record::Motion::Normal,
+        )
+        .ok()?
+        .with_motion(motion)
+        .with_contrast(contrast)
+        .with_pointer(pointer.0, pointer.1)
+        .with_right_primary(input.right_primary)
+        .with_sticky_keys(input.sticky_keys)
+        .with_timers(timers);
         self.set_record(now, region.put(desired))
             .map(|frame| (Kind::Set, frame))
     }
@@ -1206,6 +2078,7 @@ impl Client {
         }
         let (status, value) = proto::parse_reply(payload, request)?;
         self.pending = None;
+        self.change_lost |= proto::change_lost(payload);
         let confirmed = match (status, kind) {
             (proto::COMMITTED, _) | (proto::DEFAULTED, Kind::Get) => proto::decode(value),
             _ => None,
@@ -1213,6 +2086,7 @@ impl Client {
         let Some(settings) = confirmed else {
             if status == proto::UNAVAILABLE && kind == Kind::Get && self.committed.is_none() {
                 self.shown = UNAVAILABLE;
+                self.retry_get = self.sent.checked_add(self.timeout);
             }
             return Some(Outcome::Failed(kind));
         };
@@ -1232,6 +2106,9 @@ impl Client {
             defaulted: status == proto::DEFAULTED,
         })
     }
+    pub const fn change_lost(&self) -> bool {
+        self.change_lost
+    }
     /// True once the service has confirmed a stored record.
     pub const fn has_record(&self) -> bool {
         self.committed.is_some()
@@ -1244,10 +2121,15 @@ impl Client {
         if self.pending.is_some_and(|(_, _, deadline)| now >= deadline) {
             return self.abort();
         }
+        if self.retry_get.is_some_and(|at| now >= at) {
+            self.retry_get = None;
+            return Some(Outcome::Failed(Kind::Get));
+        }
         None
     }
     /// The request could not be delivered; a late reply can no longer match.
     pub fn abort(&mut self) -> Option<Outcome> {
+        self.retry_get = None;
         self.pending
             .take()
             .map(|(_, kind, _)| Outcome::Failed(kind))

@@ -1,4 +1,4 @@
-<!-- source: 10e19e88 status: ai-verified -->
+<!-- source: 65b96425 status: ai-verified -->
 <h2>Was bedeutet Unabhängigkeit hier?</h2>
 <p>Unabhängigkeit ist nicht eine einzelne Eigenschaft. Ein System kann auf einem eigenen Kernel laufen und trotzdem von einem Herstellerkonto abhängen, und auch ein datenschutzfreundlicher Desktop kann auf Infrastruktur aufbauen, die sich der Kontrolle der Nutzer entzieht. Baryon OS behandelt Unabhängigkeit deshalb als eine Reihe von Ebenen, jede mit eigener Anforderung, eigenen Nachweisen und eigener verbleibender Abhängigkeit.</p>
 <p><strong class="status-mark" data-status="planned">Status: als Ganzes geplant.</strong> Teile sind vorhanden: Bootloader und Kernel laufen in einer isolierten virtuellen Maschine, und für ausgewählte Datenspeicher-, Netzwerk- und Berechtigungspfade liegen dokumentierte Nachweise vor. Die Anforderungen an den täglichen Einsatz, die lokale KI und die Anwendungen sind verbindliche Entwurfsentscheidungen; die Datenebene ist eine Entwurfsrichtung. Die meisten dieser Anforderungen sind noch nicht in einem Build umgesetzt, den eine Person täglich nutzen könnte, und keine ist zertifiziert.</p>
@@ -14,6 +14,8 @@
 
 <h2>Was kommt durch die europäische Ausrichtung hinzu?</h2>
 <p>Zwei Anforderungen veranschaulichen das. Zu den Anforderungen an die Barrierefreiheit gehören vollständige Tastaturbedienung, ein klar erkennbarer Fokus, skalierbarer Text, ausreichender Kontrast, reduzierte Bewegung und Screenreader-Unterstützung. Der geplante App-Store soll Anbieter und Datenstandorte in der Europäischen Union bevorzugen.</p>
+<p>Wo die DSGVO gilt, muss der Verantwortliche nach <a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj/deu#art_25">Artikel 25 Absatz 2 der DSGVO</a> durch geeignete Maßnahmen sicherstellen, dass standardmäßig nur die für den jeweiligen Zweck erforderlichen personenbezogenen Daten verarbeitet werden.</p>
+<p>Baryon OS trifft eine zusätzliche Entscheidung. Angenommen, du bittest den Assistenten um einen Antwortentwurf für eine Einladung zum Mittagessen. Das Modell würde auf deinem Gerät ohne Netzwerkzugriff laufen. Bei zu wenig Arbeitsspeicher würde der Assistent melden, dass er keinen Entwurf erstellen kann. Die Einladung würde er niemals an ein Modell in der Cloud weiterleiten.</p>
 <p>Die Ausrichtung ist ein Gestaltungsauftrag. Sie ist keine Zertifizierung, keine Erklärung der Rechtskonformität und kein Nachweis dafür, dass das Produkt datenschutzgerecht oder sicher ist. Solche Aussagen brauchen eigene Tests.</p>
 
 <h2>Wo bleiben Abhängigkeiten bestehen?</h2>

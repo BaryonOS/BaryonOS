@@ -14,9 +14,16 @@ import run_fpu
 import run_window_qsim as runner
 
 
+def init_snapshot(state=1):
+    fields = (("INIT_PID", 1), ("INITMASK", 255), ("INIT_STARTED", 1),
+              ("STORAGE_STATE", state), ("GENERATION", 1), ("RECOVERIES", 0), ("REBIND_ACKS", 0))
+    return ["WINDOW:INIT:SNAPSHOT:BEGIN", *(f"WINDOW:{name}:{value:020d}" for name, value in fields),
+            "WINDOW:INIT:SNAPSHOT:END"]
+
+
 def transcript():
     lines = ["KERNEL:ENTRY", "QSIMJOB:MANIFEST:PASS", f"QSIMJOB:SERVICE_PID:{13:020d}",
-             f"QSIMJOB:CLIENT_PID:{14:020d}", "WINDOW:MANIFEST:PASS", runner.SERVICES_READY]
+             f"QSIMJOB:CLIENT_PID:{14:020d}", "WINDOW:MANIFEST:PASS", *init_snapshot()]
     for sequence in (1, 2):
         values = (sequence, 15, 7, 7, 16384, 1, 1, 2, 1024, 15, 100)
         lines.extend(f"QSIMJOB:{field}:{value:020d}" for field, value in zip(runner.FIELDS, values, strict=True))

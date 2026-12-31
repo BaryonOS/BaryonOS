@@ -426,6 +426,7 @@ fn an_unusable_disk_is_named_and_offers_nothing_that_writes() {
     run_scenario(|| {
         for reason in [
             VolumeStatus::Foreign,
+            VolumeStatus::Newer,
             VolumeStatus::NoDevice,
             VolumeStatus::Io,
             VolumeStatus::Corrupt,
@@ -489,7 +490,10 @@ fn unusable_disk(reason: VolumeStatus) {
     assert!(ui.create().is_err());
     check(&ui, "create");
     host.borrow_mut().refuse_all = None;
-    if matches!(reason, VolumeStatus::Foreign | VolumeStatus::Io) {
+    if matches!(
+        reason,
+        VolumeStatus::Foreign | VolumeStatus::Newer | VolumeStatus::Io
+    ) {
         assert_eq!(ui.refresh(), Ok(()), "{reason:?}");
         assert!(ui.view().list_loaded && ui.view().editable);
         assert_eq!(ui.view().status, Status::Ready);
@@ -501,7 +505,12 @@ fn unusable_disk(reason: VolumeStatus) {
     let mut h = host.borrow_mut();
     assert!(h.requests.iter().all(|r| matches!(
         r.operation,
-        wire::LIST | wire::SEARCH | wire::COLLECTION_STAT | wire::STAT | wire::DOMAIN_STAT
+        wire::LIST
+            | wire::SEARCH
+            | wire::COLLECTION_STAT
+            | wire::STAT
+            | wire::DOMAIN_STAT
+            | wire::SPACE
     )));
     assert_eq!(sectors(&mut h.disk), before);
 }
@@ -711,22 +720,22 @@ fn failed(error: StorageError) -> &'static str {
 fn sr07_full_and_quota_have_distinct_copy() {
     let full = failed(StorageError::Service(VolumeStatus::Full));
     let quota = failed(StorageError::Service(VolumeStatus::Quota));
-    assert_ne!(full, UI.fs_failed, "Full shows generic copy");
-    assert_ne!(quota, UI.fs_failed, "Quota shows generic copy");
+    assert_ne!(full, UI.fs_failed(), "Full shows generic copy");
+    assert_ne!(quota, UI.fs_failed(), "Quota shows generic copy");
     assert_ne!(full, quota, "Full and Quota are indistinguishable");
 }
 
 #[test]
 fn sr07_known_io_error_has_specific_copy() {
     let io = failed(StorageError::Service(VolumeStatus::Io));
-    assert_ne!(io, UI.fs_failed, "known I/O shows generic copy");
+    assert_ne!(io, UI.fs_failed(), "known I/O shows generic copy");
     assert_ne!(io, failed(StorageError::Service(VolumeStatus::Full)));
 }
 
 #[test]
 fn sr07_deny_has_specific_copy() {
     let deny = failed(StorageError::Service(VolumeStatus::Access));
-    assert_ne!(deny, UI.fs_failed, "deny shows generic copy");
+    assert_ne!(deny, UI.fs_failed(), "deny shows generic copy");
     assert_ne!(deny, failed(StorageError::Service(VolumeStatus::Io)));
     assert_ne!(
         deny,
@@ -768,6 +777,58 @@ fn sr11_compact_200_percent_failure_status_is_not_clipped() {
             status.height
         );
     }
+}
+
+#[test]
+fn a_new_storage_service_ends_the_failure_and_keeps_the_text() {
+    fn saved(host: &Rc<RefCell<Host>>, ui: &mut Controller<'_, Port>, commit: bool) {
+        ui.refresh().unwrap();
+        ui.open(0).unwrap();
+        ui.insert("New ").unwrap();
+        // The service ends before the save, or with the answer to it.
+        host.borrow_mut().drop_commit = commit;
+        host.borrow_mut().refuse_all = (!commit).then_some(VolumeStatus::NoDevice);
+        assert!(ui.save().is_err() || (0..100).any(|_| ui.advance_save().is_err()));
+        assert!(ui.document().is_closed() && matches!(ui.view().status, Status::Failed(_)));
+        assert_eq!(ui.document().is_uncertain(), commit);
+
+        let next = common::replacement(host);
+        ui.replace_volume(common::volume(&next)).unwrap();
+        assert_eq!(ui.view().contents, Some("New Original"));
+        assert_eq!(ui.document().is_dirty(), !commit);
+        assert_eq!(
+            ui.view().status,
+            if commit {
+                Status::Opened
+            } else {
+                Status::Dirty
+            }
+        );
+        if !commit {
+            ui.save().unwrap();
+            while ui.document().is_saving() {
+                ui.advance_save().unwrap();
+            }
+        }
+        assert_eq!(next.borrow_mut().bytes(0), b"New Original");
+        assert_eq!(next.borrow_mut().recover().entries[0].revision, 2);
+    }
+    run_scenario(|| with_window(EditMode::ReadWrite, |host, ui| saved(host, ui, false)));
+    run_scenario(|| with_window(EditMode::ReadWrite, |host, ui| saved(host, ui, true)));
+}
+
+#[test]
+fn a_new_storage_service_brings_the_list_back() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            host.borrow_mut().refuse_all = Some(VolumeStatus::NoDevice);
+            assert!(ui.refresh().is_err() && !ui.view().list_loaded);
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            assert!(ui.view().list_loaded);
+            assert_eq!(ui.view().status, Status::Ready);
+        })
+    });
 }
 
 /// #1862: the files stay usable, and the status line says what may be missing.

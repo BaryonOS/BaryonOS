@@ -57,12 +57,12 @@ observer, not this probe, decides acceptance.
 
 ```sh
 python3 -B sdk/examples/session-probe/build.py
-cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/session-probe/Cargo.toml
-cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/session-probe/Cargo.toml --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path sdk/examples/session-probe/Cargo.toml -- --check
+cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/session-probe/Cargo.toml
+cargo +1.101.0 clippy --offline --locked --manifest-path sdk/examples/session-probe/Cargo.toml --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path sdk/examples/session-probe/Cargo.toml -- --check
 ```
 
-`build.py` uses the pinned 1.100.0 compiler and its matching `rust-lld`,
+`build.py` uses the pinned 1.101.0 compiler and its matching `rust-lld`,
 respects an explicit `CARGO_TARGET_DIR` (default `target/session-probe-host`)
 and prints the ELF hash and segments from `tools/build_users.py::inspect_user`.
 `tools/build.py --kernel-feature test-session-principal` builds it into

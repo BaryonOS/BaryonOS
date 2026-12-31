@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "99feb8473016ce56dc485db8b463ca21b9da9a48",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-reading-preview",
+  "task": "Read a selected excerpt and compare earlier versions from the keyboard",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The wide Files pane wraps up to three complete lines of the clean text already opened for the selected object and revision. Focus on Versions and Open keeps that excerpt. Moving away clears it. With a version focused, Left and Right use the existing version actions without wrapping or restoring. Pixel tests cover two scales and short panes. The focus and arrow regressions each failed before the respective fix. Installed KVM TEST on f5734ad76e1c verified the three-line preview, arrow navigation and exact return. Tabbing to Recently deleted hid the text but switched the title to the first file. A host test reproduced Alt+H opening the wrong history. The footer now retains the visible object and revision for document actions while hiding the excerpt. Reverse Tab remains available. All 400 host tests, Clippy, formatting and the native executable check passed. Files uses 196567 of 196608 text bytes. The footer correction awaits installed testing. No hardware evidence."
+}

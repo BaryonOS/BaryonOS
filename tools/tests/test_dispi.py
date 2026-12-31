@@ -5,7 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_dispi as dispi
@@ -35,7 +35,7 @@ def screendump(mode, width=None, height=None):
 
 
 class Reporting(unittest.TestCase):
-    def test_interrupted_run_keeps_launch_paths_private_and_reports_the_error(self):
+    def interrupted(self, case, bootstrap, *, stopped=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             build, runs = root/'build', root/'short'
@@ -56,16 +56,49 @@ class Reporting(unittest.TestCase):
                     patch.object(dispi.shutil, 'which', return_value=str(qemu)), \
                     patch.object(dispi.subprocess, 'check_output', return_value='fixture'), \
                     patch.object(dispi.subprocess, 'Popen') as launch, \
-                    patch.object(dispi, 'Qmp', side_effect=OSError(f'unavailable: {runs}/qmp.sock')):
+                    patch('run_graphics.Qmp', side_effect=bootstrap(runs)) as qmp:
+                launch.return_value.poll.return_value = 1 if stopped else None
                 launch.return_value.returncode = 1
-                report = dispi.run_dispi('positive', build_directory=build, run_root=runs)
+                report = dispi.run_dispi(case, build_directory=build, run_root=runs)
             self.assertFalse(report['passed'])
-            self.assertIn('unavailable', report['error'])
+            self.assertIn('-S', launch.call_args.args[0])
             self.assertEqual(launch.call_args.args[0][0], str(qemu))
             self.assertEqual(launch.call_args.kwargs['cwd'], runs/report['run_directory'])
             self.assertEqual(report['command'], [qemu.name, *launch.call_args.args[0][1:]])
             self.assertNotIn(str(root), json.dumps(report))
-            self.assertEqual(json.loads((build/'dispi-positive-result.json').read_text()), report)
+            self.assertEqual(json.loads((build/f'dispi-{case}-result.json').read_text()), report)
+            return report['error'], qmp.call_args_list
+
+    def test_interrupted_run_keeps_launch_paths_private_and_reports_the_error(self):
+        error, attempts = self.interrupted('positive', lambda root: OSError(f'unavailable: {root}/qmp.sock'))
+        self.assertIn('unavailable', error)
+        self.assertEqual(len(attempts), 1)
+
+    def test_missing_greeting_reconnects_once_before_cont_and_preserves_deadline(self):
+        control = Mock(trace=[])
+        control.command.side_effect = ValueError('Missing QMP greeting')
+        error, attempts = self.interrupted(
+            'negative', lambda _: [ValueError('Missing QMP greeting'), control])
+        self.assertIn('Missing QMP greeting', error)
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(attempts[0], attempts[1])
+        control.command.assert_called_once_with('cont')
+        control.close.assert_called_once_with()
+
+    def test_missing_greeting_at_deadline_is_not_retried(self):
+        with patch.object(dispi.time, 'monotonic', side_effect=[0, 180, 181]):
+            error, attempts = self.interrupted('negative', lambda _: ValueError('Missing QMP greeting'))
+        self.assertIn('Missing QMP greeting', error)
+        self.assertEqual(len(attempts), 1)
+
+    def test_repeated_greeting_failure_stopped_process_and_invalid_response_fail_closed(self):
+        for message, stopped, expected in [('Missing QMP greeting', False, 2),
+                                            ('Missing QMP greeting', True, 1),
+                                            ('QMP response must be an object', False, 1)]:
+            with self.subTest(message=message, stopped=stopped):
+                error, attempts = self.interrupted('negative', lambda _: ValueError(message), stopped=stopped)
+                self.assertIn(message, error)
+                self.assertEqual(len(attempts), expected)
 
 
 class Oracle(unittest.TestCase):

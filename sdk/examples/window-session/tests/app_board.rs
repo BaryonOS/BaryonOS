@@ -14,8 +14,9 @@ use nieuw_os_window_session::{
     shell::{Command, Page},
 };
 use ui_core::{
-    semantics::Node, us_character, KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons,
-    MouseEvent, PhysicalKey,
+    semantics::{Node, States},
+    us_character, KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent,
+    PhysicalKey,
 };
 
 const SIZES: [(u32, u32, u32); 4] = [
@@ -99,8 +100,8 @@ impl Desk {
             }
             _ => panic!(),
         };
-        if let Command::Type(key, shift) = effect.command {
-            self.scene.type_into_front(key, shift, &mut self.queues);
+        if let Command::Type(key, modifiers) = effect.command {
+            self.scene.type_into_front(key, modifiers, &mut self.queues);
         }
         self.settle();
         effect.command
@@ -220,6 +221,84 @@ impl Desk {
         events
     }
 }
+#[test]
+fn app_navigation_is_reachable_on_every_layout_and_never_added_to_other_boards() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::keyboard::Layout;
+    let navigation = [
+        (Key::Up, PhysicalKey::Up, UI.move_up()),
+        (Key::Down, PhysicalKey::Down, UI.move_down()),
+        (Key::Tab, PhysicalKey::Tab, UI.tab_key()),
+        (Key::Escape, PhysicalKey::Escape, UI.escape_key()),
+    ];
+    for size @ (w, h, s) in SIZES {
+        let mut search = Desk::new(size);
+        let button = nieuw_os_window_session::orbit::Orbit::new(w, h, s).keyboard;
+        let point = (button.x as u32 + 1, button.y as u32 + 1);
+        search.scene.shell.mouse(point, true, true, w, h, s);
+        search.scene.shell.mouse(point, false, false, w, h, s);
+        assert_eq!(search.scene.shell.page(), Page::Search);
+        let mut desk = Desk::new(size);
+        desk.open();
+        let front = desk.scene.focused;
+        desk.click(Key::Shift);
+        desk.click(Key::Tab);
+        assert_eq!(desk.keys(front), whole(PhysicalKey::Tab, true));
+        for mode in [Layout::Abc, Layout::Numbers, Layout::Symbols] {
+            match mode {
+                Layout::Abc => (),
+                Layout::Numbers => {
+                    desk.click(Key::Numbers);
+                }
+                Layout::Symbols => {
+                    desk.click(Key::Symbols);
+                }
+            }
+            if mode != Layout::Abc {
+                let key = if mode == Layout::Numbers {
+                    Key::Numbers
+                } else {
+                    Key::Symbols
+                };
+                search.click(key);
+            }
+            let board = search.board().unwrap();
+            assert!(!board.is_for_app());
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+            for (index, (key, _, name)) in navigation.into_iter().enumerate() {
+                for other in [
+                    board,
+                    board.private(true),
+                    board.private(true).for_app(true),
+                ] {
+                    assert!(other.keys().all(|(k, _)| k != key));
+                }
+                let rect = desk.cap(key);
+                assert!(rect.width >= 44 * s);
+                let node = nodes[..count]
+                    .iter()
+                    .find(|n| n.id == sem1::KEY + 13 + index as u32)
+                    .unwrap();
+                assert_eq!(node.label, name);
+                assert_eq!(
+                    (
+                        node.bounds.x,
+                        node.bounds.y,
+                        node.bounds.width,
+                        node.bounds.height
+                    ),
+                    (rect.x as u32, rect.y as u32, rect.width, rect.height)
+                );
+            }
+            for (key, physical, _) in navigation {
+                desk.click(key);
+                assert_eq!(desk.keys(front), whole(physical, false));
+            }
+        }
+    }
+}
+
 /// The press and the release of a key, with left Shift or with no modifier at all.
 fn whole(key: PhysicalKey, shift: bool) -> [Raw; 2] {
     [1, 3].map(|action| [1, action, key as u8, 0, u8::from(shift), 0])
@@ -269,6 +348,73 @@ fn every_cap_types_what_it_shows_into_the_app_in_front() {
         assert_eq!(desk.scene.focused, front);
         assert!(desk.keys(1 - front).is_empty());
     }
+}
+
+#[test]
+fn app_modifiers_combine_once_and_can_be_deselected() {
+    for size in SIZES {
+        let mut desk = Desk::new(size);
+        desk.open();
+        let front = desk.scene.focused;
+        for key in [Key::Control, Key::Alt, Key::Super, Key::Shift] {
+            desk.click(key);
+            assert!(desk.board().unwrap().active(key));
+        }
+        assert!(desk.keys(front).is_empty());
+        desk.click(Key::Text('A'));
+        // Both press and release carry left Shift, Ctrl, Alt and Super.
+        assert_eq!(
+            desk.keys(front),
+            [1, 3].map(|action| [1, action, PhysicalKey::A as u8, 0, 0x55, 0])
+        );
+        desk.click(Key::Text('a'));
+        assert_eq!(desk.keys(front), whole(PhysicalKey::A, false));
+        desk.click(Key::Control);
+        desk.click(Key::Shift);
+        desk.click(Key::Left);
+        assert_eq!(
+            desk.keys(front),
+            [1, 3].map(|action| [1, action, PhysicalKey::Left as u8, 0, 5, 0])
+        );
+        desk.click(Key::Control);
+        desk.click(Key::Control);
+        desk.click(Key::Left);
+        assert_eq!(desk.keys(front), whole(PhysicalKey::Left, false));
+        assert!(desk.keys(1 - front).is_empty());
+    }
+}
+
+#[test]
+fn a_modified_backspace_never_repeats_as_plain_backspace() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.open();
+    desk.click(Key::Control);
+    let at = desk.cap(Key::Backspace);
+    desk.pointer(at, true);
+    for now in [1, 5000] {
+        assert!(!desk.scene.shell.repeat_backspace(now));
+    }
+    desk.pointer(at, false);
+    assert_eq!(
+        desk.keys(desk.scene.focused),
+        [1, 3].map(|action| [1, action, PhysicalKey::Backspace as u8, 0, 4, 0])
+    );
+}
+
+#[test]
+fn app_modifiers_end_with_the_board_or_a_focus_change() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.open();
+    desk.click(Key::Super);
+    desk.click(Key::Hide);
+    desk.open();
+    assert!(!desk.board().unwrap().active(Key::Super));
+    desk.click(Key::Alt);
+    let next = 1 - desk.scene.focused;
+    desk.scene.select(next).unwrap();
+    desk.settle();
+    desk.click(Key::Text('a'));
+    assert_eq!(desk.keys(next), whole(PhysicalKey::A, false));
 }
 
 #[test]
@@ -426,6 +572,20 @@ fn the_semantics_name_the_board_and_not_the_dock_under_it() {
         assert!(ids.contains(&sem1::KEYBOARD_TRAY) && !ids.contains(&sem1::POWER));
         let enter = nodes[..count].iter().find(|n| n.id == sem1::KEY + 9);
         assert_eq!(enter.unwrap().label, "Enter");
+        desk.click(Key::Control);
+        for selected in [true, false] {
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+            let ctrl = nodes[..count]
+                .iter()
+                .find(|n| n.id == sem1::KEY + 10)
+                .unwrap();
+            assert_eq!(ctrl.label, "Ctrl");
+            assert_eq!(ctrl.states.contains(States::SELECTED), selected);
+            if selected {
+                desk.click(Key::Left);
+            }
+        }
     }
 }
 
@@ -636,4 +796,66 @@ fn a_window_stays_put_while_its_close_button_is_pressed() {
     assert_eq!(desk.scene.focused, 0);
     assert_eq!(desk.scene.coming_body(0), before);
     assert_eq!(desk.scene.close_button(0), close);
+}
+
+#[test]
+fn the_full_app_board_encodes_with_all_frames_reopen_actions_and_sticky_keys() {
+    use nieuw_os_window_session::apps::{opens_again, APP_SLOTS};
+    use PhysicalKey::{LeftAlt, LeftControl, LeftShift, LeftSuper};
+    let mut desk = Desk::new((1280, 720, 1));
+    desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37, 41, 43]).unwrap();
+    desk.scene.shell.open(Page::Desktop);
+    desk.scene.shell.hidden.fill(false);
+    let mut sticky = desk.scene.sticky();
+    for key in [LeftShift, LeftControl, LeftAlt, LeftSuper] {
+        for action in [KeyAction::Press, KeyAction::Release] {
+            let down = action == KeyAction::Press;
+            let modifiers = KeyboardModifiers {
+                left_shift: down && key == LeftShift,
+                left_control: down && key == LeftControl,
+                left_alt: down && key == LeftAlt,
+                left_super: down && key == LeftSuper,
+                ..Default::default()
+            };
+            sticky.map(
+                Event::Key(KeyboardEvent {
+                    key,
+                    action,
+                    modifiers,
+                }),
+                true,
+            );
+        }
+    }
+    desk.scene.set_sticky(sticky, &mut desk.damage);
+    let mut expected = 3 + APP_SLOTS.len() + 4 + 1 + 53;
+    for app in 0..APP_SLOTS.len() {
+        if opens_again(app, APP_SLOTS.len()) {
+            desk.scene.retire_leaf(app, &mut desk.damage).unwrap();
+            desk.scene.app_stopped(app);
+            expected += 1;
+        }
+    }
+    desk.open();
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    assert_eq!(desk.scene.sem1_nodes(&mut nodes), Ok(expected));
+    use ui_core::semantics::{decode, Role, MAX_SNAPSHOT_BYTES};
+    let mut bytes = vec![0; MAX_SNAPSHOT_BYTES];
+    let length = desk.scene.sem1_encode(&mut bytes).unwrap();
+    let mut decoded = [Node::default(); sem1::MAX_SHELL_NODES];
+    let count = decode(&bytes[..length], (1280, 720), &mut decoded).unwrap();
+    assert_eq!(&decoded[..count], &nodes[..expected]);
+    let node = |id| decoded[..count].iter().find(|node| node.id == id).unwrap();
+    for (index, label) in ["Shift", "Ctrl", "Alt", "Super"].into_iter().enumerate() {
+        let key = node(sem1::STICKY + index as u32);
+        assert_eq!((key.role, key.label), (Role::Status, label));
+    }
+    for app in 0..APP_SLOTS.len() {
+        let frame = node(sem1::FRAME + app as u32);
+        assert_eq!(frame.role, Role::Window);
+        if opens_again(app, APP_SLOTS.len()) {
+            let reopen = node(sem1::OPEN_AGAIN + app as u32);
+            assert_eq!((reopen.role, reopen.parent), (Role::Button, frame.id));
+        }
+    }
 }

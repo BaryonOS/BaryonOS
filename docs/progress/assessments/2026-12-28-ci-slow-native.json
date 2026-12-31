@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "ecf449ba54e1788a9a2eaebbab62cfbec9c21ed2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-slow-native-28",
+  "task": "Detect sustained slow system, window, display, SMP and network Git transfers in time for checkout retries.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Transfer policy and host regression tests provide no new native acceptance evidence."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "3e00ca0e365534b02a1c1365da28830d72698fd2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/recovery-time-ui",
+  "task": "Request more time to copy a first-use recovery key",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a signed test VM an explicit request kept the same key usable past the initial deadline. The normal and extended paths both reached a second sign-in. Pointer input and a live accessibility node were checked on the host. Broader timeout coverage and use with a screen reader remain open."
+}

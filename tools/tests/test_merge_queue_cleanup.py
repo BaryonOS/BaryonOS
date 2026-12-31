@@ -330,11 +330,11 @@ class RetiredQueueCleanupTests(TestCase):
                 api.refs.update(refs)
                 api.overrides[path] = {"workflow_runs": [run()], "total_count": 2}
                 with (mock.patch.object(cleanup.time, "sleep") as sleep,
-                      mock.patch.object(cleanup, "prioritise_pull_runs") as prioritise):
+                      mock.patch.object(cleanup, "queue_wait", return_value=cleanup.timedelta(0)) as wait):
                     lines = self.apply(api, priority=True)
                 self.assertEqual((sleep.call_count, api.posts), (cleanup.QUEUE_LISTING_READS - 1, posts))
                 self.assertIn("listing stayed incomplete", "\n".join(lines))
-                prioritise.assert_not_called()
+                wait.assert_called_once()
 
     def test_snapshot_reads_over_100_runs_and_both_statuses_before_post(self):
         api = FakeApi()
@@ -390,6 +390,202 @@ class RetiredQueueCleanupTests(TestCase):
         self.assertEqual(api.trace, [])
         self.assertIn("deferred", "\n".join(lines).lower())
 
+    def test_running_work_across_groups_precedes_queued_work_under_one_budget(self):
+        api = FakeApi()
+        other = "gh-readonly-queue/main/pr-17-" + "f" * 40
+        api.refs[other] = None
+        api.runs["in_progress"] = [
+            run(102, status="in_progress"),
+            run(103, branch=other, sha=OTHER_SHA, status="in_progress"),
+            run(104, branch=other, sha=OTHER_SHA, status="in_progress"),
+        ]
+        for item in api.runs["in_progress"]:
+            api.overrides[f"{PREFIX}/actions/runs/{item['id']}"] = item
+        api.post = api.posts.append
+        with mock.patch.object(cleanup, "QUEUE_CANCEL_LIMIT", 3):
+            self.apply(api)
+        self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{i}/cancel" for i in (103, 104, 102)])
+
+    def test_running_window_workflow_precedes_smaller_runs_only_after_retirement(self):
+        other = "gh-readonly-queue/main/pr-17-" + "f" * 40
+        for live in (True, False):
+            with self.subTest(live=live):
+                api = FakeApi()
+                api.refs[other] = OTHER_SHA if live else None
+                api.runs["in_progress"] = [
+                    run(102, status="in_progress", path=CI),
+                    run(103, branch=other, sha=OTHER_SHA, status="in_progress"),
+                ]
+                for item in api.runs["in_progress"]:
+                    api.overrides[f"{PREFIX}/actions/runs/{item['id']}"] = item
+                api.post = api.posts.append
+                with mock.patch.object(cleanup, "QUEUE_CANCEL_LIMIT", 1):
+                    self.apply(api)
+                self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{102 if live else 103}/cancel"])
+
+    def test_busy_matrices_precede_small_runs_only_after_retirement(self):
+        for workflow in ("net-tls-quality", "milestone-acceptance", "net-broker-quality", "signed-updates"):
+            for live in (False, True):
+                with self.subTest(workflow=workflow, live=live):
+                    api = FakeApi()
+                    if live:
+                        api.refs[OLD_BRANCH] = OLD_SHA
+                    api.runs["queued"] = []
+                    api.runs["in_progress"] = [
+                        run(102, status="in_progress", path=CI),
+                        run(103, status="in_progress", path=f".github/workflows/{workflow}.yml"),
+                    ]
+                    for item in api.runs["in_progress"]:
+                        api.overrides[f"{PREFIX}/actions/runs/{item['id']}"] = item
+                    api.post = api.posts.append
+                    with mock.patch.object(cleanup, "QUEUE_CANCEL_LIMIT", 1):
+                        self.apply(api)
+                    self.assertEqual(api.posts, [] if live else [f"{PREFIX}/actions/runs/103/cancel"])
+
+    def test_queued_window_with_busy_jobs_keeps_priority_without_bypassing_retirement(self):
+        jobs = DETAIL + "/jobs?per_page=100&page=1"
+        for busy, live, expected in ((True, False, [101, 102]), (False, False, [102, 101]), (True, True, [])):
+            with self.subTest(busy=busy, live=live):
+                api = FakeApi()
+                if live:
+                    api.refs[OLD_BRANCH] = OLD_SHA
+                small = run(102, status="in_progress", path=CI)
+                api.runs["in_progress"] = [small]
+                api.overrides[PREFIX + "/actions/runs/102"] = small
+                api.overrides[jobs] = {"total_count": 2, "jobs": [
+                    {"status": "queued"}, {"status": "in_progress" if busy else "completed"}]}
+                api.finish_cancel = False
+                api.post = api.posts.append
+                self.apply(api)
+                self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{i}/cancel" for i in expected])
+                self.assertEqual(api.counts[jobs], 0 if live else 1)
+
+    def test_window_activity_hint_never_replaces_final_ref_check(self):
+        api = FakeApi()
+        api.runs["in_progress"] = [run(102, status="in_progress", path=CI)]
+        api.overrides[PREFIX + "/actions/runs/102"] = api.runs["in_progress"][0]
+
+        def reappear(path, count):
+            api.refs[OLD_BRANCH] = OLD_SHA
+            return {"total_count": 1, "jobs": [{"status": "in_progress"}]}
+
+        key = DETAIL + "/jobs?per_page=100&page=1"
+        api.overrides[key] = reappear
+        self.apply(api)
+        self.assertEqual(api.counts[key], 1)
+        self.assertEqual(api.posts, [])
+
+    def test_running_candidate_still_needs_a_witness_newer_than_queued_sibling(self):
+        api = FakeApi()
+        api.runs["in_progress"] = [run(102, status="in_progress")]
+        api.overrides[PREFIX + "/actions/runs/102"] = api.runs["in_progress"][0]
+        api.runs["queued"][0]["created_at"] = NEW_TIME
+        self.assert_kept(api)
+
+    def test_deadline_during_post_preserves_acceptance_but_never_masks_conflict(self):
+        for conflict in (False, True):
+            with self.subTest(conflict=conflict), mock.patch.object(cleanup.time, "monotonic", return_value=0) as clock:
+                api = FakeApi()
+
+                def post(path):
+                    api.posts.append(path)
+                    clock.return_value = cleanup.QUEUE_SECONDS
+                    if conflict:
+                        raise http_error(path, 409)
+
+                api.post = post
+                if conflict:
+                    with self.assertRaisesRegex(ValueError, "409"):
+                        self.apply(api)
+                else:
+                    lines = self.apply(api)
+                    self.assertIn("cancellation requested", lines[0])
+                    self.assertIn("budget reached", lines[1])
+                self.assertEqual(api.posts, [DETAIL + "/cancel"])
+                self.assertEqual(api.counts[DETAIL], 1)
+
+    def test_unconfirmed_conflict_keeps_earlier_request_visible_and_fails(self):
+        api = FakeApi()
+        api.runs["queued"].append(run(102))
+        second = PREFIX + "/actions/runs/102"
+        api.overrides[second] = run(102)
+        api.finish_cancel = False
+        output = io.StringIO()
+        with mock.patch.object(cleanup.time, "monotonic", return_value=0) as clock:
+            def post(path):
+                api.posts.append(path)
+                if path == second + "/cancel":
+                    clock.return_value = cleanup.QUEUE_SECONDS
+                    raise http_error(path, 409)
+
+            api.post = post
+            with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, "409"):
+                self.apply(api)
+        self.assertEqual(api.posts, [DETAIL + "/cancel", second + "/cancel"])
+        self.assertIn("run 101 attempt 1: cancellation requested", output.getvalue())
+        self.assertNotIn("run 102", output.getvalue())
+
+    def test_conflict_consumes_budget_and_continues_only_after_terminal_confirmation(self):
+        for limit in (1, 2):
+            with self.subTest(limit=limit):
+                api = FakeApi()
+                second = PREFIX + "/actions/runs/102"
+                api.runs["queued"].append(run(102))
+                api.overrides[second] = run(102)
+
+                def post(path):
+                    api.posts.append(path)
+                    if path == DETAIL + "/cancel":
+                        api.old.update(status="completed", conclusion="failure")
+                        raise http_error(path, 409)
+
+                api.post = post
+                api.finish_cancel = False
+                with mock.patch.object(cleanup, "QUEUE_CANCEL_LIMIT", limit):
+                    lines = self.apply(api)
+                self.assertEqual(api.posts, [DETAIL + "/cancel", second + "/cancel"][:limit])
+                self.assertEqual(api.counts[DETAIL], 2)
+                self.assertIn("failure", lines[0])
+                self.assertNotIn("cancellation requested", lines[0])
+
+    def test_conflict_does_not_hide_unconfirmed_or_changed_runs_or_other_errors(self):
+        for code, change in ((409, {"status": "in_progress"}), (409, {"run_attempt": 2}),
+                             (409, {"head_sha": OTHER_SHA}), (409, {"id": 102}),
+                             (409, {"created_at": NEW_TIME}), (409, {"conclusion": None}),
+                             (403, {}), (503, {})):
+            with self.subTest(code=code, change=change):
+                api = FakeApi()
+                api.finish_cancel = False
+
+                def post(path):
+                    api.posts.append(path)
+                    api.old.update(status="completed", conclusion="success")
+                    api.old.update(change)
+                    raise http_error(path, code)
+
+                api.post = post
+                with self.assertRaises(ValueError if code == 409 else error.HTTPError):
+                    self.apply(api)
+                self.assertEqual(api.posts, [DETAIL + "/cancel"])
+                self.assertEqual(api.counts[DETAIL], 2 if code == 409 else 1)
+
+    def test_priority_failure_reports_both_phases_and_propagates_the_error(self):
+        for failure in (ValueError("identity changed"), OSError("read failed")):
+            with self.subTest(failure=failure):
+                api, output = FakeApi(), io.StringIO()
+
+                def partial(get, post, repo, queue_runs, now, apply, limit, stats, lines, **options):
+                    lines.append("priority request recorded")
+                    raise failure
+
+                with mock.patch.object(cleanup, "prioritise_pull_runs", partial), \
+                        contextlib.redirect_stdout(output), self.assertRaises(type(failure)) as caught:
+                    self.apply(api, priority=True)
+                self.assertIs(caught.exception, failure)
+                self.assertEqual(api.posts, [DETAIL + "/cancel"])
+                self.assertIn("cancelled", output.getvalue())
+                self.assertEqual(output.getvalue().splitlines()[-1], "priority request recorded")
+
     def test_cancel_budget_preserves_the_next_candidate_and_reports_partial_work(self):
         api = FakeApi()
         api.runs["queued"].append(run(102))
@@ -406,7 +602,8 @@ class RetiredQueueCleanupTests(TestCase):
                 api, output = FakeApi(), io.StringIO()
                 argv = ["--cleanup-retired-groups"] + (["--apply"] if apply else [])
                 with mock.patch.dict(cleanup.os.environ, {
-                        "GITHUB_EVENT_PATH": "cleanup-event.json", "GH_TOKEN": "test-token", "REPO": REPO}), \
+                        "GITHUB_EVENT_NAME": "workflow_run", "GITHUB_EVENT_PATH": "cleanup-event.json",
+                        "GH_TOKEN": "test-token", "REPO": REPO}, clear=True), \
                         mock.patch("builtins.open", mock.mock_open(read_data=json.dumps(activity()))), \
                         mock.patch.object(cleanup, "client", return_value=(api.get, api.post)), \
                         contextlib.redirect_stdout(output):

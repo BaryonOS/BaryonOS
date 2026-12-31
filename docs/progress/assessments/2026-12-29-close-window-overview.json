@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "cae01845ea812f2939d8f81cdbedae69a4b0cbdb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/close-window-overview",
+  "task": "Dismiss the Open windows overview with the pointer while retaining focus and unsaved edits",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In QEMU at 200% text size on source 3002680eeb65, clicking beside Close left the overview open and clicking Close restored the visible or hidden desktop. On installed TEST integration source 86103352dd69 including the Files usage change, the pointer and Escape both restored the exact editor work area after an unsaved edit. Undo, reopening and repeating the edit reproduced the same position. The disk was unchanged after S5. Physical hardware and human acceptance remain open."
+}

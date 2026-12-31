@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Wie ein ausgefallener Dienst wiederhergestellt werden sollte, welche Regeln feststehen und was nachgewiesen wurde.">
+  <meta name="description" content="Was Baryon OS nach einer Störung wiederherstellen kann, was nicht, und was getestet wurde.">
   <link rel="canonical" href="https://baryonos.org/de/docs/recovery/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/recovery/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/recovery/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="de_DE">
-  <meta property="og:title" content="Wiederherstellung und Zuverlässigkeit · Dokumentation zu Baryon OS">
-  <meta property="og:description" content="Wie ein ausgefallener Dienst wiederhergestellt werden sollte, welche Regeln feststehen und was nachgewiesen wurde.">
+  <meta property="og:title" content="Wiederherstellung und Zuverlässigkeit · Baryon OS">
+  <meta property="og:description" content="Was Baryon OS nach einer Störung wiederherstellen kann, was nicht, und was getestet wurde.">
   <meta property="og:url" content="https://baryonos.org/de/docs/recovery/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,161 +25,217 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Wiederherstellung und Zuverlässigkeit · Dokumentation zu Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Wiederherstellung und Zuverlässigkeit · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Dokumentation","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Wiederherstellung und Zuverlässigkeit","item":"https://baryonos.org/de/docs/recovery/"}],"inLanguage":"de"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=29">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Wiederherstellung und Zuverlässigkeit","item":"https://baryonos.org/de/docs/recovery/"}],"inLanguage":"de"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Zum Inhalt springen</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/de/" aria-label="Startseite von Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Hauptnavigation">
-        <ul class="nav-list">
-          <li><a href="/de/">Übersicht</a></li>
-          <li><a href="/de/docs/" aria-current="true">Dokumentation</a></li>
-          <li><a href="/de/status/">Status</a></li>
-          <li><a href="/de/contribute/">Mitwirken</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Website von Baryon OS durchsuchen</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Suchen">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Sprache: </span>Deutsch</summary>
-              <ul>
-                <li><a href="/docs/recovery/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/recovery/" lang="de" hreflang="de" aria-current="true"><span aria-hidden="true">✓ </span>Deutsch</a></li>
-                <li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/recovery/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/de/docs/">Dokumentation</a><span aria-hidden="true">/</span>Wiederherstellung und Zuverlässigkeit</p>
-        <h1 id="guide-title">Wiederherstellung und Zuverlässigkeit</h1>
-        <p class="lead">Wie ein ausgefallener Dienst wiederhergestellt werden sollte, welche Regeln feststehen und was nachgewiesen wurde.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Was sollte geschehen, wenn ein Systemdienst ausfällt?</h2>
-        <p>Im Entwurf wird ein ausgefallener Systemdienst einzeln ersetzt, während der Rest des Systems weiterarbeitet. Ein vollständiger Neustart ist das letzte Mittel. Der Projektinhaber hat dies am 22. Dezember 2026 als grundlegende Eigenschaft der Architektur angenommen.</p>
-        <p><strong class="status-mark" data-status="planned">Status: als Ganzes geplant.</strong> Die folgenden Regeln sind für den Entwurf verbindlich. Ein erster Teil des gemeinsamen Mechanismus ist vorhanden. Er umfasst den Netzwerkdienst sowie den Anzeigedienst zusammen mit den beiden Diensten, die Eingaben verarbeiten. Die anderen Systemdienste haben ihn noch nicht.</p>
+<body data-page="docs-recovery">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<div class="sky" aria-hidden="true"></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/de/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Hauptnavigation">
+<a href="/de/docs/functions/">Apps</a>
+<a href="/de/status/">Was funktioniert</a>
+<a href="/de/docs/future/">Zukunft</a>
+<a href="/de/docs/architecture/">Technik</a>
+<a href="/de/docs/project/">Projekt</a>
+<a href="/de/search/">Suche</a>
+</nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button>
+<button type="button" popovertarget="langs" aria-label="DE · Sprache: Deutsch"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>DE</button>
+</div>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-recovery">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Wiederherstellung nach einem Ausfall</h1>
+<p class="lead">Was Baryon OS nach einer Störung wiederherstellen kann, was nicht, und was getestet wurde.</p>
+<p class="why"><b>Warum das wichtig ist.</b> Auf jedem Computer geht einmal etwas schief. Entscheidend ist, was du dabei verlierst.</p>
+<details class="fold inpage">
+<summary>Auf dieser Seite<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#example-1">Arbeite mit einer Kopie</a></li>
+<li><a href="#system-recovery">Ein Computer, der nicht startet</a></li>
+<li><a href="#example-2">Eine unterbrochene Installation</a></li>
+<li><a href="#part-1">Ein Systemdienst, der ausfällt</a></li>
+<li><a href="#part-2">Die festen Regeln</a></li>
+<li><a href="#part-3">Ein Desktop, der nicht startet</a></li>
+<li><a href="#part-4">Was getestet wird</a></li>
+<li><a href="#part-5">Was nachgewiesen wurde</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="Auf dieser Seite">
+<ol>
+<li><a href="#example-1">Arbeite mit einer Kopie</a></li>
+<li><a href="#system-recovery">Ein Computer, der nicht startet</a></li>
+<li><a href="#example-2">Eine unterbrochene Installation</a></li>
+<li><a href="#part-1">Ein Systemdienst, der ausfällt</a></li>
+<li><a href="#part-2">Die festen Regeln</a></li>
+<li><a href="#part-3">Ein Desktop, der nicht startet</a></li>
+<li><a href="#part-4">Was getestet wird</a></li>
+<li><a href="#part-5">Was nachgewiesen wurde</a></li>
+</ol>
+</nav>
+<article class="text">
+<section class="visitor-example">
+<h2 id="example-1">Arbeite mit einer Kopie</h2>
+<p>Arbeite mit einer Kopie. Prüfe die wiederhergestellte Version, bevor du sie verwendest. Ist der Schaden irreparabel, brauchst du eine weitere Kopie.</p>
+<p><a href="/de/docs/byuf/">Dateien und das .byuf-Format</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="system-recovery">Ein Computer, der nicht startet</h2>
+<p>Auf einer Kopie der virtuellen Festplatte mit beschädigter Installation startete Baryon OS vom Wiederherstellungsabbild, ohne auf die Kopie zu schreiben. Die Wiederherstellung verlorener Dokumente war nicht Teil des Tests.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Test der Systemwiederherstellung · 103fecbbef · 2026-12-28</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="example-2">Eine unterbrochene Installation</h2>
+<p>Das ist der Entwurf für einen Stromausfall während der Installation. Der Bildschirm meldet, dass die Installation unterbrochen wurde und dein Plan noch vorhanden ist. Bevor du fortfährst, muss der Computer prüfen, was schon auf der Festplatte ist.</p>
+<figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-power-small.webp"><img width="1366" height="900" src="/assets/study-power.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <span class="description">Entwurf für einen Stromausfall. Der Bildschirm zeigt, was in diesem Beispiel auf der Festplatte steht. Das belegt keine Wiederherstellung auf deinem PC.</span>
+<a href="/assets/study-power.webp" class="study-zoom">Bild vergrößern<span class="sr"> · Entwurf für einen Stromausfall. Der Bildschirm zeigt, was in diesem Beispiel auf der Festplatte steht. Das belegt keine Wiederherstellung auf deinem PC.</span></a></figcaption>
+</figure>
+</section>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">Ein Systemdienst, der ausfällt</h2>
+<p>Im Entwurf wird ein ausgefallener Systemdienst einzeln ersetzt, während der Rest des Systems weiterarbeitet. Ein vollständiger Neustart ist das letzte Mittel. Der Projektinhaber hat dies am 22. Dezember 2026 als grundlegende Eigenschaft der Architektur angenommen.</p>
+<p><strong class="status-mark" data-status="planned">Status: geplant.</strong> Die folgenden Regeln sind für den Entwurf verbindlich. Ein erster Teil des gemeinsamen Mechanismus ist vorhanden. Er umfasst den Netzwerkdienst, den Speicherdienst sowie den Anzeigedienst zusammen mit den beiden Diensten, die Eingaben verarbeiten. Die anderen Systemdienste haben ihn noch nicht.</p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">Die festen Regeln</h2>
+<ul>
+  <li><strong>Ein einziger Wiederherstellungsmechanismus.</strong> Für die Dienste gelten eine gemeinsame Vorgabe und ein gemeinsamer Weg durch den Kernel. Kein Dienst bringt eigenen Neustart-Code mit.</li>
+  <li><strong>Neue Rechte für einen Ersatz.</strong> Die Rechte und Verbindungen des ausgefallenen Dienstes enden. Sein Ersatz erhält nur die Rechte, die in seinem eigenen Manifest aufgeführt sind.</li>
+  <li><strong>Drei Systemzustände.</strong> Das System befindet sich im normalen Zustand, im eingeschränkten Zustand oder im Wiederherstellungszustand. Der <a href="/de/docs/security/">Security Floor</a> ist in allen dreien gleich.</li>
+  <li><strong>Eine Grenze für Versuche.</strong> Die Wiederherstellung wird nicht endlos wiederholt. Ist die Grenze erreicht, wechselt das System in den eingeschränkten Zustand oder in die Wiederherstellung.</li>
+  <li><strong>Ein Fehler wird nicht als Kompromittierung behandelt.</strong> Nach einem gewöhnlichen Softwarefehler darf ein Dienst aus einem vertrauenswürdigen Zustand weiterarbeiten. Ein Zustand, der möglicherweise manipuliert wurde, wird niemals blind wiederhergestellt.</li>
+  <li><strong>Keine Abhängigkeit von generativer KI.</strong> Erkennung, Eingrenzung, Integritätsprüfungen und Wiederherstellung funktionieren ohne sie. KI darf erklären oder vorschlagen, hat aber keine Entscheidungsgewalt darüber.</li>
+</ul>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">Ein Desktop, der nicht startet</h2>
+<p>Die geplante Wiederherstellungsumgebung ist vom Desktop, seinen Diensten, seinen Einstellungen und dem Speichervolume des Nutzers getrennt. Sie ist dafür ausgelegt, dieses Volume schreibgeschützt zu öffnen und um Bestätigung zu bitten, bevor sie etwas schreibt, wiederherstellt oder löscht. Installation und barrierefreie Wiederherstellung auf unterstützter Hardware sind weiterhin offen.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">Was getestet wird</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Diese Teile haben Tests mit gezielt herbeigeführten Ausfällen in einer virtuellen Maschine bestanden. Sie zählen noch nicht als abgenommene Ergebnisse im Fahrplan.</p>
+<ul>
+  <li><strong>Anzeige und Eingabe.</strong> Als sich einer der beiden Eingabedienste beendete, wurde er zusammen mit dem Anzeigedienst ersetzt. Die laufenden Anwendungen liefen weiter.</li>
+  <li><strong>Automatischer Neustart.</strong> Nach einem fatalen Ausfall oder wenn das System nicht mehr reagierte, startete die Maschine von selbst neu. Als dasselbe Systemimage wiederholt ausfiel, startete der Loader ein zweites, separat signiertes Testimage aus dem Wiederherstellungsslot. Ohne ein solches Image blieb die Maschine nach dem nächsten Ausfall angehalten. Das Testimage war ein gewöhnlicher Desktop, nicht die geplante Wiederherstellungsumgebung.</li>
+  <li><strong>Ausfallprotokoll.</strong> Das System führt ein Protokoll über Ausfälle von Diensten und Sitzungen, das nach einem Neustart erhalten bleibt. Das Protokoll hat höchstens 40 Einträge. Ein Eintrag erfasst Zeitpunkte und die Dauer der Sitzung. Er enthält weder Inhalte noch Dateinamen, Adressen oder die Identität des Geräts oder des Nutzers, und vom Gerät wird nichts gesendet.</li>
+  <li><strong>Anwendungen, die nicht reagieren.</strong> Eine solche Anwendung hält den Ersatz des Anzeigedienstes oder den Start einer Sitzung nicht mehr auf.</li>
+</ul>
+<p>Es gibt bekannte Grenzen. Ein Systemdienst, der weiterläuft, aber nicht mehr reagiert, wird noch nicht ersetzt. Noch gibt es keine Ansicht, die das Protokoll anzeigt, exportiert oder löscht. Ausfälle von Anwendungen und fehlgeschlagene Updates werden nicht erfasst. Wenn der Einstellungsdienst selbst ausfällt, werden spätere Ausfälle in dieser Sitzung nicht erfasst. Ein Ausfall, der die Maschine anhält, kann im Protokoll fehlen, wenn danach die Stromversorgung ausfällt. Das System teilt dem Nutzer noch nicht mit, dass eine Anwendung nicht mehr reagiert. Die Neustartgrenze und die Erkennung eines Systems, das nicht mehr reagiert, wurden nicht auf physischer Hardware getestet, wo sie möglicherweise nicht funktionieren.</p>
 
-        <h2>Welche Regeln stehen fest?</h2>
-        <ul>
-          <li><strong>Ein einziger Wiederherstellungsmechanismus.</strong> Für die Dienste gelten eine gemeinsame Vorgabe und ein gemeinsamer Weg durch den Kernel. Kein Dienst bringt eigenen Neustart-Code mit.</li>
-          <li><strong>Neue Rechte für einen Ersatz.</strong> Die Rechte und Verbindungen des ausgefallenen Dienstes enden. Sein Ersatz erhält nur die Rechte, die in seinem eigenen Manifest aufgeführt sind.</li>
-          <li><strong>Drei Systemzustände.</strong> Das System befindet sich im normalen Zustand, im eingeschränkten Zustand oder im Wiederherstellungszustand. Der <a href="/de/docs/security/">Security Floor</a> ist in allen dreien gleich.</li>
-          <li><strong>Eine Grenze für Versuche.</strong> Die Wiederherstellung wird nicht endlos wiederholt. Ist die Grenze erreicht, wechselt das System in den eingeschränkten Zustand oder in die Wiederherstellung.</li>
-          <li><strong>Ein Fehler wird nicht als Kompromittierung behandelt.</strong> Nach einem gewöhnlichen Softwarefehler darf ein Dienst aus einem vertrauenswürdigen Zustand weiterarbeiten. Ein Zustand, der möglicherweise manipuliert wurde, wird niemals blind wiederhergestellt.</li>
-          <li><strong>Keine Abhängigkeit von generativer KI.</strong> Erkennung, Eingrenzung, Integritätsprüfungen und Wiederherstellung funktionieren ohne sie. KI darf erklären oder vorschlagen, hat aber keine Entscheidungsgewalt darüber.</li>
-        </ul>
-
-        <h2>Was ist, wenn der Desktop nicht startet?</h2>
-        <p>Die geplante Wiederherstellungsumgebung ist vom Desktop, seinen Diensten, seinen Einstellungen und dem Speichervolume des Nutzers getrennt. Sie ist dafür ausgelegt, dieses Volume schreibgeschützt zu öffnen und um Bestätigung zu bitten, bevor sie etwas schreibt, wiederherstellt oder löscht. Installation und barrierefreie Wiederherstellung auf unterstützter Hardware sind weiterhin offen.</p>
-
-        <h2>Was wird getestet?</h2>
-        <p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Diese Teile haben Tests mit gezielt herbeigeführten Ausfällen in einer virtuellen Maschine bestanden. Sie zählen noch nicht als abgenommene Ergebnisse im Fahrplan.</p>
-        <ul>
-          <li><strong>Netzwerkdienst.</strong> Ein Netzwerkdienst, der sich wegen eines Fehlers beendet hatte, wurde ersetzt, während die Desktop-Sitzung weiterlief. Als die Grenze für Versuche erreicht war, blieb das Netzwerk aus und die Sitzung lief offline weiter.</li>
-          <li><strong>Anzeige und Eingabe.</strong> Als sich einer der beiden Eingabedienste beendete, wurde er zusammen mit dem Anzeigedienst ersetzt. Die laufenden Anwendungen liefen weiter.</li>
-          <li><strong>Automatischer Neustart.</strong> Nach einem fatalen Ausfall oder wenn das System nicht mehr reagierte, startete die Maschine von selbst neu. Als dasselbe Systemimage wiederholt ausfiel, startete der Loader ein zweites, separat signiertes Testimage aus dem Wiederherstellungsslot. Ohne ein solches Image blieb die Maschine nach dem nächsten Ausfall angehalten. Das Testimage war ein gewöhnlicher Desktop, nicht die geplante Wiederherstellungsumgebung.</li>
-          <li><strong>Ausfallprotokoll.</strong> Das System führt ein Protokoll über Ausfälle von Diensten und Sitzungen, das nach einem Neustart erhalten bleibt. Das Protokoll hat höchstens 40 Einträge. Ein Eintrag erfasst Zeitpunkte und die Dauer der Sitzung. Er enthält weder Inhalte noch Dateinamen, Adressen oder die Identität des Geräts oder des Nutzers, und vom Gerät wird nichts gesendet.</li>
-          <li><strong>Anwendungen, die nicht reagieren.</strong> Eine solche Anwendung hält den Ersatz des Anzeigedienstes oder den Start einer Sitzung nicht mehr auf.</li>
-        </ul>
-        <p>Es gibt bekannte Grenzen. Ein Systemdienst, der weiterläuft, aber nicht mehr reagiert, wird noch nicht ersetzt. Noch gibt es keine Ansicht, die das Protokoll anzeigt, exportiert oder löscht. Ausfälle von Anwendungen und fehlgeschlagene Updates werden nicht erfasst. Wenn der Einstellungsdienst selbst ausfällt, werden spätere Ausfälle in dieser Sitzung nicht erfasst. Ein Ausfall, der die Maschine anhält, kann im Protokoll fehlen, wenn danach die Stromversorgung ausfällt. Das System teilt dem Nutzer noch nicht mit, dass eine Anwendung nicht mehr reagiert. Die Neustartgrenze und die Erkennung eines Systems, das nicht mehr reagiert, wurden nicht auf physischer Hardware getestet, wo sie möglicherweise nicht funktionieren.</p>
-
-        <h2>Was wurde nachgewiesen?</h2>
-        <p>Einzelne Teile haben ihre Abnahmeprüfungen in einer virtuellen Maschine bestanden:</p>
-        <ul>
-          <li><strong>Dienste.</strong> In einem Kernel-Testprofil startete ein Supervisor einen Dienst neu, nachdem dieser beendet worden war und nachdem eine Prozessorausnahme aufgetreten war, und die von ihm genutzten Ressourcen wurden freigegeben.</li>
-          <li><strong>Anzeige.</strong> Nach einem Fehler im Display-Compositor übernahm ein neuer Compositor, während zwei laufende Anwendungen ihre nicht gespeicherte Arbeit behielten.</li>
-          <li><strong>Speicher.</strong> Gezielt herbeigeführte Schreibfehler wurden als unbekanntes Ergebnis statt mit einer falschen Bestätigung gemeldet, und der ungewisse Schreibvorgang wurde nicht wiederholt. Nach Schreibfehlern, Zeitüberschreitungen und einem vollen Volume ließ sich derselbe Speicher schreibgeschützt wieder öffnen. Beschädigter Speicher wurde gemeldet und nicht stillschweigend repariert.</li>
-          <li><strong>Updates.</strong> Mit Testschlüsseln lehnte der Loader eine ältere Version ab und wich auf den anderen Systemslot aus, wenn einer ausfiel; ein unterbrochenes Update ließ das laufende System intakt.</li>
-        </ul>
-        <p>Diese Ergebnisse zeigen nicht, dass jeder Dienst wiederhergestellt wird, und sie sagen nichts über physische Hardware aus. Wiederherstellungszeiten werden nach einer reproduzierbaren Ausgangsmessung zu Release-Kriterien.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Entscheidung zur Wiederherstellung von Diensten <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Entscheidung zum automatischen Neustart <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Entscheidung zum Ausfallprotokoll (vorgeschlagen) <span aria-hidden="true">↗</span></a>
-          <a href="/de/docs/storage/">Speicher, Synchronisierung und NAS <span aria-hidden="true">→</span></a>
-          <a href="/de/docs/packages/">Pakete und Updates <span aria-hidden="true">→</span></a>
-          <a href="/de/docs/progress/">Fahrplan und Nachweise <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/de/docs/#topics"><span aria-hidden="true">←</span> Alle Themen der Dokumentation</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Themen der Dokumentation">
-        <p class="guide-topics-title">Themen der Dokumentation</p>
-        <ul>
-          <li class="guide-topic-heading">Im Inneren des Systems</li>
-          <li><a href="/de/docs/architecture/">Systemarchitektur</a></li>
-          <li><a href="/de/docs/security/">Sicherheitsmodell</a></li>
-          <li><a href="/de/docs/recovery/" aria-current="page">Wiederherstellung und Zuverlässigkeit</a></li>
-          <li><a href="/de/docs/packages/">Pakete und Updates</a></li>
-          <li><a href="/de/autoference/">Autoference in Baryon OS</a></li>
-          <li><a href="/de/docs/research/">Forschungsstränge</a></li>
-          <li class="guide-topic-heading">Erkunden</li>
-          <li><a href="/de/docs/#topics">Alle Themen der Dokumentation</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Unabhängige Betriebssystemforschung</p>
-      <div>
-        <a href="/de/docs/">Dokumentation</a>
-        <a href="/de/status/">Status</a>
-        <a href="/de/contribute/">Mitwirken</a>
-        <a href="/search/">Suche</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a>
-      </div>
-      <div id="languages">
-        <h2>Sprache</h2>
-        <a href="/docs/recovery/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/recovery/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/recovery/" lang="de" hreflang="de" aria-current="true"><span aria-hidden="true">✓ </span>Deutsch</a>
-        <a href="/fr/docs/recovery/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/recovery/" lang="es" hreflang="es">Español</a>
-        <p>Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<h3>Der Netzwerkdienst fällt beim Hochladen aus</h3>
+<p>In der virtuellen Maschine blieb der Desktop geöffnet. Nach einem einzelnen Ausfall erhielt der Ersatzdienst wieder eine Netzwerkadresse. Bei wiederholten Ausfällen beendete das System die Versuche, zeigte den abgeschalteten Dienst an und arbeitete offline weiter.</p>
+<p>Eine neue Netzwerkadresse sagt nichts darüber aus, ob der letzte Teil der Datei angekommen ist. Im Test wurde keine Datei übertragen und der Empfang nicht geprüft. <a href="https://github.com/BaryonOS/BaryonOS/blob/6916c85d021c38b7072661252eb32207e6ec78f4/tools/run_window_session_net.py#L635-L682">So prüft der Test die Wiederherstellung</a></p>
+</section>
+<section id="part-5" aria-labelledby="h-5">
+<h2 id="h-5">Was nachgewiesen wurde</h2>
+<p>Einzelne Teile haben ihre Abnahmeprüfungen in einer virtuellen Maschine bestanden:</p>
+<ul>
+  <li><strong>Dienste.</strong> In einem Kernel-Testprofil startete ein Supervisor einen Dienst neu, nachdem dieser beendet worden war und nachdem eine Prozessorausnahme aufgetreten war, und die von ihm genutzten Ressourcen wurden freigegeben.</li>
+  <li><strong>Anzeige.</strong> Nach einem Fehler im Display-Compositor übernahm ein neuer Compositor, während zwei laufende Anwendungen ihre nicht gespeicherte Arbeit behielten.</li>
+  <li><strong>Speicher.</strong> Gezielt herbeigeführte Schreibfehler wurden als unbekanntes Ergebnis statt mit einer falschen Bestätigung gemeldet, und der ungewisse Schreibvorgang wurde nicht wiederholt. Nach Schreibfehlern, Zeitüberschreitungen und einem vollen Volume ließ sich derselbe Speicher schreibgeschützt wieder öffnen. Beschädigter Speicher wurde gemeldet und nicht stillschweigend repariert.</li>
+  <li><strong>Updates.</strong> Mit Testschlüsseln lehnte der Loader eine ältere Version ab und wich auf den anderen Systemslot aus, wenn einer ausfiel; ein unterbrochenes Update ließ das laufende System intakt.</li>
+</ul>
+<p>Diese Ergebnisse zeigen nicht, dass jeder Dienst wiederhergestellt wird, und sie sagen nichts über physische Hardware aus. Wiederherstellungszeiten werden nach einer reproduzierbaren Ausgangsmessung zu Release-Kriterien.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Weiter</p>
+<a class="go1" href="/de/docs/byuf/">
+<h2 id="h-next">Dateien und .byuf</h2>
+<span>Ein Dateiformat, das Text, Tabellen, Diagramme und Notizen gemeinsam bearbeitbar halten soll.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>Mehr dazu</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Entscheidung zur Wiederherstellung von Diensten</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Entscheidung zum automatischen Neustart</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Entscheidung zum Ausfallprotokoll (vorgeschlagen)</a></li>
+<li><a href="/de/docs/storage/">Speicher, Synchronisierung und NAS</a></li>
+<li><a href="/de/docs/packages/">Pakete und Updates</a></li>
+<li><a href="/de/docs/progress/">Fahrplan und Nachweise</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="footer-map">
+<div><h2>Produkt</h2>
+<a href="/de/docs/functions/">Apps</a>
+<a href="/de/status/">Wie weit es schon ist</a>
+<a href="/de/docs/hardware/">Hardware und Release-Reife</a>
+<a href="/de/autoference/">Autoference</a></div>
+<div><h2>Projekt</h2>
+<a href="/de/docs/mission/">Mission und Vision</a>
+<a href="/de/docs/research/">Forschung</a>
+<a href="/de/docs/organisations/">Für Organisationen</a>
+<a href="/de/contribute/">Mitwirken</a></div>
+<div><h2>Hilfe und Vertrauen</h2>
+<a href="/de/docs/faq/">Häufig gestellte Fragen</a>
+<a href="/de/docs/privacy/">Datenschutz</a>
+<a href="/de/docs/">Alle Themen</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a></div>
+</div>
+<div class="links">
+<button type="button" popovertarget="langs" aria-label="DE · Sprache: Deutsch"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>DE</button>
+<a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></div>
+<div class="footer-notes" id="website">
+<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Du kannst diese Website ohne Konto lesen. Diese Website verwendet keine Tracking-Cookies. GitHub Pages hostet die Website und protokolliert IP-Adressen aus Sicherheitsgründen.</p></div>
+<div class="stack">
+<h3>Sprache</h3>
+<p class="small quiet">Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>
+</div>
+</div>
+</footer>
+<nav id="pages" popover aria-label="Alle Seiten">
+<div class="panel-top"><strong>Alle Seiten</strong><button type="button" popovertarget="pages" popovertargetaction="hide">Schließen</button></div>
+<div class="panel-body">
+<a href="/de/search/" class="search-site">Suche</a>
+<div class="filter" hidden>
+<label for="find-page">Eine Seite finden</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="Keine Seite passt. Das ist die ganze Liste."></p>
+</div>
+<div class="pagelist">
+<div><h3>Produkt</h3><ul><li data-k="Was jede App macht, warum sie so entworfen wurde und wie weit sie ist."><a href="/de/docs/functions/">Apps</a></li><li data-k="Was in einem Testcomputer funktioniert, was nicht und was noch fehlt."><a href="/de/status/">Wie weit es schon ist</a></li><li data-k="Forschung zu Unterbrechungen und falschen KI-Ratschlägen und was sie für den PC der Zukunft bedeutet."><a href="/de/docs/future/">Die Zukunft des PCs</a></li><li data-k="Denk auch an die eine Aufgabe, die nur einmal im Jahr ansteht. Gerade dann muss alles funktionieren."><a href="/de/docs/fit/">Für wen Baryon OS ist</a></li><li data-k="In der Testversion kann die Dateiverwaltung eine einzelne Tabelle an die Tabellenkalkulation übergeben. Diese darf dann nur die ausgewählte Tabelle lesen."><a href="/de/docs/apps/">Apps und Berechtigungen</a></li></ul></div>
+<div><h3>Technik</h3><ul><li data-k="Verfolge eine Anfrage der App. An welcher Stelle muss der Kernel, der Kern von Baryon OS, den Zugriff prüfen?"><a href="/de/docs/architecture/">Systemarchitektur</a></li><li data-k="Was wurde mit welcher Version gemessen und was ist noch offen?"><a href="/de/docs/testing/">Tests und Nachweise</a></li><li data-k="Selbst zwei Laptops derselben Serie können unterschiedliche Netzwerkkarten haben. Prüfe, welches Bauteil genau verwendet und was damit getestet wurde."><a href="/de/docs/hardware/">Hardware und Release-Reife</a></li><li data-k="Wo der Quellcode liegt und wie du die getestete Version findest."><a href="/de/docs/repository/">Leitfaden zum Repository</a></li><li data-k="Ein Dateiformat, das Text, Tabellen, Diagramme und Notizen gemeinsam bearbeitbar halten soll."><a href="/de/docs/byuf/">Dateien und .byuf</a></li></ul></div>
+<div><h3>Projekt</h3><ul><li data-k="Wenn du den Speicheranbieter wechselst, möchtest du deine Arbeit mitnehmen. Bei der Entwicklung von Baryon OS in Europa steht diese Wahl von Anfang an im Mittelpunkt."><a href="/de/docs/project/">Über Baryon OS</a></li><li data-k="Wofür Baryon OS da ist und wie du das überprüfen kannst."><a href="/de/docs/mission/">Mission und Vision</a></li><li data-k="Ein Vorschlag, Computer bei der Arbeit zu verwalten, ohne in private Dateien zu schauen."><a href="/de/docs/organisations/">Organisationen</a></li><li data-k="Was für Baryon OS untersucht wurde, was dabei herauskam und was es verändert hat."><a href="/de/docs/research/">Forschung</a></li><li data-k="Hilf mit Fragen, Feedback zum Produkt und reproduzierbaren Meldungen. Änderungen am Repository von außerhalb des Projekts werden noch nicht angenommen."><a href="/de/contribute/">Mitwirken</a></li></ul></div>
+<div><h3>Hilfe und Vertrauen</h3><ul><li data-k="Baryon OS läuft mit eigenem Kernel in einer virtuellen Maschine. Sieh dir den Desktop und die Testergebnisse an. Noch nicht zur Installation verfügbar."><a href="/de/">Start</a></li><li data-k="Wer in Baryon OS was zu sehen bekommt und was diese Website sich merkt."><a href="/de/docs/privacy/">Datenschutz</a></li><li data-k="Kurze Antworten dazu, was du jetzt nutzen kannst und woran noch gearbeitet wird."><a href="/de/docs/faq/">Häufig gestellte Fragen</a></li><li data-k="Was für Smartphone und Tablet geplant ist und warum der PC zuerst kommt."><a href="/de/docs/mobile/">Smartphone und Tablet</a></li><li data-k="Lerne Baryon OS kennen oder erfahre mehr über die Technik dahinter."><a href="/de/docs/">Alle Themen</a></li></ul></div>
+<div data-more hidden><h3>Weitere Themen</h3><ul><li data-k="Was Unabhängigkeit für Baryon OS bedeutet, Schicht für Schicht, und wo es noch von anderen abhängt."><a href="/de/docs/independence/">Europäische Unabhängigkeit</a></li><li data-k="Welche Funktionen geplant sind und was zuerst funktionieren muss."><a href="/de/docs/capabilities/">Geplante Funktionen</a></li><li data-k="Die wichtigsten Entscheidungen im Entwurf von Baryon OS, jeweils mit Begründung."><a href="/de/docs/choices/">Die Designentscheidungen und ihre Gründe</a></li><li data-k="Auf einem virtuellen PC blieb eine gespeicherte Änderung nach dem Neustart erhalten. In einem zweiten Test startete der PC nach einer Beschädigung des Systemabbilds von einer Wiederherstellungskopie."><a href="/de/docs/progress/">Fahrplan und Nachweise</a></li><li data-k="Das Design des Desktops: Taskleiste, Menü, Suche, Fenster und das erneute Öffnen der Dokumente, die du auswählst."><a href="/de/docs/design/">Desktop und Dateien</a></li><li data-k="Baryon OS ist für kombinierbare Einstellungen wie mehr Kontrast, größeren Text und weniger Bewegung ausgelegt. Diese Website folgt den Kontrast- und Bewegungseinstellungen deines Geräts."><a href="/de/docs/profiles/">Profile und Barrierefreiheit</a></li><li data-k="Der geplante App-Store von Baryon OS. Die Installation gibt einer App keinen Zugriff auf deine Dateien."><a href="/de/docs/haven/">App-Store Haven</a></li><li data-k="Deine Dateien sollen bei dir bleiben, und eine Kopie an einem anderen Ort soll für alle, die sie aufbewahren, unlesbar sein."><a href="/de/docs/storage/">Speicher, Synchronisierung und NAS</a></li><li data-k="Baryon OS soll KI auf deinem eigenen Gerät ausführen, damit dein Text dort bleibt."><a href="/de/docs/local-ai/">Lokale KI</a></li><li data-k="Eine App, die ein nicht ausgewähltes Dokument anfordert, muss abgewiesen werden. Diese Seite erklärt, wie."><a href="/de/docs/security/">Sicherheitsmodell</a></li><li data-k="Was Baryon OS nach einer Störung wiederherstellen kann, was nicht, und was getestet wurde."><a href="/de/docs/recovery/" aria-current="page">Wiederherstellung und Zuverlässigkeit</a></li><li data-k="Wie Updates signiert und geprüft werden und wie der Computer zur vorherigen Version zurückkehrt, wenn eines fehlschlägt."><a href="/de/docs/packages/">Pakete und Updates</a></li><li data-k="Autoference sucht passende Einstellungen für ein KI-Modell. Es gibt eine eigenständige App; der Teil in Baryon OS ist geplant."><a href="/de/autoference/">Autoference in Baryon OS</a></li><li data-k="Was du brauchst, um Baryon OS in einer virtuellen Maschine auszuführen: eine schriftliche Lizenz, QEMU und die Entwicklungswerkzeuge."><a href="/de/docs/try/">Eine Testversion ausführen</a></li><li data-k="Wie du einen Fehler so meldest, dass andere ihn nachstellen können, und wie eine Änderung geprüft wird."><a href="/de/docs/workflow/">Entwicklungsablauf</a></li><li data-k="Prüfe immer, welche Version getestet wurde. Der Code kann sich seitdem geändert haben."><a href="/de/docs/sources/">Quellen und Dokumentation</a></li><li data-k="Hier findest du Erklärungen zu Begriffen rund um Tests und Zugriffsrechte."><a href="/de/docs/glossary/">Glossar</a></li></ul></div>
+</div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Sprache"><div class="panel-top"><strong>Sprache</strong><button type="button" popovertarget="langs" popovertargetaction="hide">Schließen</button></div><div class="panel-body pagelist"><ul>
+<li><a href="/docs/recovery/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/recovery/" lang="de" hreflang="de" aria-current="true">Deutsch</a></li>
+<li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/recovery/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Schließen</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
+<script type="application/json" id="words">{"count":"Angezeigte Seiten: #"}</script>
+<script src="/assets/site-4.js?v=15" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

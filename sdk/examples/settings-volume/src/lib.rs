@@ -48,22 +48,7 @@ pub const fn code(error: Error) -> u64 {
 
 /// Report word 488: the 8-byte canonical settings encoding as a little-endian u64.
 pub fn encode(settings: Settings) -> u64 {
-    let theme = match settings.theme() {
-        Theme::System => 0,
-        Theme::Light => 1,
-        Theme::Dark => 2,
-    };
-    theme
-        | u64::from(settings.reduced_motion()) << 8
-        | u64::from(settings.zone().number()) << 9
-        | u64::from(settings.text_scale_percent()) << 16
-        | u64::from(settings.contrast() == Contrast::High) << 32
-        | (settings.pointer_size() as u64) << 40
-        | u64::from(settings.keep_pointer_visible()) << 48
-        | u64::from(settings.right_primary()) << 49
-        | u64::from(settings.timers().bits()) << 50
-        | u64::from(settings.language().number()) << 56
-        | u64::from(settings.sticky_keys()) << 63
+    settings.to_word()
 }
 
 /// Per-domain fixture values, distinct so the host can tell the domains apart.
@@ -95,6 +80,8 @@ pub struct VolumeMedia<T: Transport> {
     /// Block further writes and flushes unless COMMIT confirms publication
     /// or the service reports a definite I/O abort before publication.
     poisoned: bool,
+    /// The revision of the incident log before a write without a good answer.
+    pub log_write: Option<u64>,
 }
 
 impl<T: Transport> VolumeMedia<T> {
@@ -103,11 +90,21 @@ impl<T: Transport> VolumeMedia<T> {
             client,
             domain,
             poisoned: false,
+            log_write: None,
         }
     }
 
     pub fn object(&self, slot: usize) -> u64 {
         (self.domain * PER_DOMAIN + slot) as u64
+    }
+    /// Whether the volume may miss the last saved change. Without an answer this
+    /// claims nothing.
+    pub fn change_lost(&mut self) -> bool {
+        self.client.change_lost(self.domain) == Ok(true)
+    }
+    /// Another system writer must wait until uncertain publication is resolved.
+    pub fn settled(&self) -> bool {
+        !self.poisoned && self.log_write.is_none()
     }
 
     fn slot(slot: usize) -> Result<(), MediaError> {

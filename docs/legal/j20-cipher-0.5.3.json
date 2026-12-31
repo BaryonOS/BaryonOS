@@ -1,0 +1,34 @@
+{
+  "package": "cipher@0.5.3",
+  "archive_sha256": "45b4c992923b8e9b6bbf40cbc26a6e531c07c128d8baf2ec9ff67fddbfaf88b5",
+  "licence_hashes": {
+    "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "LICENSE-MIT": "950d712c518a02fcb7cff96950aee304a1cc5283361712c980ea21e8d6d669a5"
+  },
+  "licence_bytes_equal_existing_052_notice": true,
+  "existing_election_not_a_new_approval": "Apache-2.0",
+  "manifest_license": "MIT OR Apache-2.0",
+  "source_repository": "https://github.com/RustCrypto/traits",
+  "copyright_lines": [
+    [
+      "LICENSE-APACHE",
+      [
+        "2. Grant of Copyright License. Subject to the terms and conditions of",
+        "Copyright [yyyy] [name of copyright owner]"
+      ]
+    ],
+    [
+      "LICENSE-MIT",
+      [
+        "Copyright (c) 2016-2025 RustCrypto Developers"
+      ]
+    ]
+  ],
+  "requested_action": "Specialist J reviews exact new version and supplies existing inventory/text update through reviewed route; no gate bypass",
+  "schema": "baryonos.cipher-notice-review.v1",
+  "source_commit": "1d465d07a29ac1b955e6dbe75bce5606f69acb42",
+  "upstream_revision": "7ead3d678dac41f14e7605f4a091c6c6a169e0aa",
+  "election_basis": "Existing owner decision D3: retain Apache-2.0 for an unchanged genuine MIT OR Apache-2.0 offer",
+  "status": "Proposed addition; independent scoped J review required before publication",
+  "scope": "cipher0.5.3 only. Prior0.5.2 inventory retained for reconstruction. No distribution or release approval."
+}

@@ -32,6 +32,10 @@ use update_core::anchor;
 #[path = "tpm_trial.rs"]
 pub mod trial;
 
+#[cfg(feature = "native-window-session-net")]
+#[path = "tpm_random.rs"]
+pub mod random;
+
 #[cfg(feature = "native-auth-tpm")]
 #[path = "tpm_auth.rs"]
 pub mod auth;
@@ -79,7 +83,7 @@ const SERVE_TICK_CAP: u64 = 1_500;
 /// TCG TPM 2.0 Part 2: TPM_RC_NV_RATE = RC_WARN (0x900) + 0x020.
 #[cfg(feature = "test-tpm-s7-anchor-extend")]
 const TPM_RC_NV_RATE: u32 = 0x920;
-const LIMIT: u64 = 50;
+const LIMIT: u64 = orderly::COMMAND;
 /// The product window session, as opposed to the native-tpm-crb TEST fixture.
 const PRODUCT: bool = !cfg!(feature = "native-tpm-crb");
 static CLAIMED: AtomicBool = AtomicBool::new(false);
@@ -88,6 +92,14 @@ static WRITES: AtomicU64 = AtomicU64::new(0);
 static mut RUNTIME: Option<Runtime> = None;
 
 struct NativeIo;
+
+/// Before every write to the TPM. The start that tries the desktop sends it nothing, whoever
+/// asks, so a write there is a fault of the kernel and ends the start.
+fn send() {
+    if cfg!(feature = "native-window-session-try") {
+        fail(b"TRY_WRITE");
+    }
+}
 
 fn barrier() {
     // SAFETY: x86-64/QEMU supports MFENCE. No stack/register operands; the
@@ -135,6 +147,7 @@ impl Io for NativeIo {
         {
             return Err(IoError);
         }
+        send();
         barrier();
         // SAFETY: Same permanent, exclusive aligned mapping as read32. Only
         // four writable control registers can pass the whitelist above.
@@ -159,6 +172,7 @@ impl Io for NativeIo {
 
     fn write_buffer(&mut self, offset: usize, bytes: &[u8]) -> Result<(), IoError> {
         let address = Self::buffer(offset, bytes.len())?;
+        send();
         barrier();
         for (i, byte) in bytes.iter().enumerate() {
             // SAFETY: Same complete bounded MMIO range as read_buffer; no
@@ -194,6 +208,9 @@ enum Step {
     TrialAcquire(Ticket),
     #[cfg(feature = "native-window-session-net")]
     Trial(Ticket, trial::Stage),
+    /// Random bytes for the entropy broker.
+    #[cfg(feature = "native-window-session-net")]
+    Random(Ticket, random::Stage),
     /// An operation of the AUTH process: the locality or one command.
     #[cfg(feature = "native-auth-tpm")]
     Auth(Ticket, auth::Stage),
@@ -283,6 +300,13 @@ fn refuse(reason: &[u8]) -> Step {
     Step::Unavailable
 }
 
+/// Names what waited too long, also when the TPM stays in use.
+fn report_late(r: &mut Runtime) {
+    if let Some(code) = r.transport.take_late() {
+        print_number(b"TPMCRB:TIMEOUT:", u64::from(code));
+    }
+}
+
 fn fault(error: Failure) -> Step {
     if !PRODUCT {
         failure(error)
@@ -327,7 +351,12 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     unsafe {
         ptr::addr_of_mut!(RUNTIME).write(Some(Runtime {
             transport: Transport::new(io),
-            step: Step::Fresh,
+            // The start that tries the desktop sends the TPM nothing.
+            step: if cfg!(feature = "native-window-session-try") {
+                Step::Absent
+            } else {
+                Step::Fresh
+            },
             orderly: Orderly::new(),
             #[cfg(feature = "native-tpm-s7-anchor")]
             mailboxes: Mailboxes::new(),
@@ -384,7 +413,7 @@ pub fn poll(now: u64) {
                     &mut bytes,
                 )
                 .unwrap_or_else(|_| fail(b"ENCODE"));
-                match r.transport.execute(&command, now, deadline, 10) {
+                match r.transport.execute(&command, now, deadline, LIMIT) {
                     Ok(ticket) => Step::Execute(ticket),
                     Err(error) => fault(error),
                 }
@@ -428,7 +457,10 @@ pub fn poll(now: u64) {
         Step::TrialAcquire(ticket) => Ok(match r.transport.poll_ready(ticket, now) {
             Ok(true) => trial::first(r, now, deadline),
             Ok(false) => Step::TrialAcquire(ticket),
-            Err(error) => trial::unavailable(fault(error)),
+            Err(error) => {
+                report_late(r);
+                trial::unavailable(fault(error))
+            }
         }),
         #[cfg(feature = "native-window-session-net")]
         Step::Trial(ticket, stage) => Ok(trial::advance(r, ticket, stage, now, deadline)),
@@ -438,6 +470,12 @@ pub fn poll(now: u64) {
         }
         #[cfg(feature = "native-auth-tpm")]
         Step::Auth(ticket, stage) => Ok(auth::advance(r, ticket, stage, now, deadline)),
+        #[cfg(feature = "native-window-session-net")]
+        Step::Absent | Step::Ready | Step::Unavailable if random::queued() => {
+            Ok(random::begin(r, now, deadline))
+        }
+        #[cfg(feature = "native-window-session-net")]
+        Step::Random(ticket, stage) => Ok(random::advance(r, ticket, stage, now, deadline)),
         // After every other user of the TPM: they go first.
         Step::Ready if r.orderly.due(now) => r
             .transport
@@ -456,6 +494,7 @@ pub fn poll(now: u64) {
         #[cfg(feature = "test-tpm-s7-anchor-extend")]
         Step::AnchorReadback(ticket, work) => Ok(anchor_readback(r, ticket, work, now)),
     };
+    report_late(r);
     r.step = outcome.unwrap_or_else(fault);
     if !matches!(
         r.step,
@@ -474,8 +513,7 @@ fn clear(r: &mut Runtime, ticket: Ticket, stage: Clear, now: u64, deadline: u64)
             let mut bytes = [0u8; codec::MAX_COMMAND];
             let command = codec::encode(Request::Shutdown(codec::Startup::Clear), &mut bytes)
                 .unwrap_or_else(|_| fail(b"ENCODE"));
-            let limit = now.saturating_add(orderly::COMMAND);
-            let ticket = r.transport.execute(&command, now, limit, 10)?;
+            let ticket = r.transport.execute(&command, now, deadline, LIMIT)?;
             Ok(Step::Clear(ticket, Clear::Command))
         }),
         Clear::Command => match r.transport.poll(ticket, now) {
@@ -699,7 +737,7 @@ fn serve(r: &mut Runtime, now: u64, deadline: u64) -> Step {
     .unwrap_or_else(|_| fail(b"ENCODE"));
     Step::AnchorPublic(
         r.transport
-            .execute(&command, now, deadline, 10)
+            .execute(&command, now, deadline, LIMIT)
             .unwrap_or_else(|error| failure(error)),
         work,
     )
@@ -729,7 +767,7 @@ fn anchor_public(r: &mut Runtime, ticket: Ticket, work: Work, now: u64, deadline
             .unwrap_or_else(|_| fail(b"ENCODE"));
             Step::AnchorValue(
                 r.transport
-                    .execute(&command, now, deadline, 10)
+                    .execute(&command, now, deadline, LIMIT)
                     .unwrap_or_else(|error| failure(error)),
                 work,
             )
@@ -788,7 +826,7 @@ fn anchor_value(r: &mut Runtime, ticket: Ticket, work: Work, now: u64) -> Step {
                 }
                 return Step::AnchorExtend(
                     r.transport
-                        .execute(&command, now, deadline, 10)
+                        .execute(&command, now, deadline, LIMIT)
                         .unwrap_or_else(|error| failure(error)),
                     work,
                 );
@@ -825,7 +863,7 @@ fn anchor_extended(r: &mut Runtime, ticket: Ticket, work: Work, now: u64, deadli
             .unwrap_or_else(|_| fail(b"ENCODE"));
             Step::AnchorReadback(
                 r.transport
-                    .execute(&command, now, deadline, 10)
+                    .execute(&command, now, deadline, LIMIT)
                     .unwrap_or_else(|error| failure(error)),
                 work,
             )

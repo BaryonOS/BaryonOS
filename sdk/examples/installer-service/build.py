@@ -2,15 +2,14 @@
 """Build the installer process for ring 3. It shares the linker script of the volume service,
 whose place it takes, and so also its bounds on code and data."""
 from __future__ import annotations
-import json
 from pathlib import Path
-import subprocess
 import sys
 
 EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment
+from build_materiaal import run_native
 from build_users import path_remaps
 
 
@@ -26,8 +25,7 @@ def main() -> int:
     command = ["cargo", "build", "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
                "--bins", "--target", "x86_64-unknown-none"]
-    print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
-    return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
+    return run_native(EXAMPLE, command, environment).returncode
 
 
 if __name__ == "__main__":

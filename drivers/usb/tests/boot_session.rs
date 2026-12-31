@@ -296,6 +296,11 @@ fn matching_failed_or_malformed_reports_are_consumed_without_mutating_held_keys(
             &[0, 0, 4, 4, 0, 0, 0, 0][..],
             Error::Report(boot::Error::DuplicateKey(4)),
         ),
+        (
+            Success,
+            &[0, 0, 1, 4, 4, 0, 0, 0][..],
+            Error::Report(boot::Error::DuplicateKey(4)),
+        ),
     ] {
         let invalid = session.begin_input().unwrap();
         assert_eq!(

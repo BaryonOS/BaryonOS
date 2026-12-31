@@ -6,3 +6,11 @@ publish = false
 
 [dependencies]
 virtio-core = { path = "../../crates/virtio-core" }
+
+[features]
+default = []
+arm64-guest = []
+
+[[example]]
+name = "arm64_rng"
+required-features = ["arm64-guest"]

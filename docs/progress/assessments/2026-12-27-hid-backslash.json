@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "dc8f6937072ba170ddcd9dedb5157f047d225ab8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-hid-alias",
+  "task": "Preserve the Backslash key state across overlapping USB HID usages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The input service emits one logical press and one release for overlapping Backslash usages. Host tests exercise both press and release orders. This does not establish physical keyboard acceptance."
+}

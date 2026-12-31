@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "94c4e898c4513b0e4c80a605fcfc6c6d82441916",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/calc-tab-panels",
+  "task": "Make Calculator panels reachable by keyboard and usable beside the keypad",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. English and Dutch host tests and native KVM input checked panel traversal and history confirmation. In a wide window the expression, result and keypad remained visible with History or Memory. The wide trial required closing Files before maximizing. Acceptance across window sizes and input devices remains open."
+}

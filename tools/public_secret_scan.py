@@ -10,6 +10,7 @@ pieces that start 4 bytes later, 4-byte immediates, or single bytes. Compression
 likely case, so scan the ELF files as well, before anything packs them.
 """
 
+from collections.abc import Iterable
 from pathlib import Path
 
 # Where each secret is defined. tests/test_public_secret_scan.py fails when a source
@@ -26,19 +27,24 @@ def _contains(data: bytes, secret: bytes) -> bool:
     return all(secret[at:at + 8] in data for at in range(0, len(secret), 8))
 
 
+def refuse_public_files(files: Iterable[tuple[str, Path]]) -> None:
+    found = [f"{name} holds the test secret of {source}"
+             for name, path in files for data in [path.read_bytes()]
+             for source, secret in PUBLIC_SECRETS.items() if _contains(data, secret)]
+    if found:
+        raise ValueError("Public test secret in a product image: " + "; ".join(found))
+
+
 def refuse_public_secrets(image: Path, elves: Path) -> None:
     """Raise ValueError when a file holds a public secret in a form that `_contains` finds.
 
     `image` is the directory of the image, `elves` the one of the ELF files in it, as
     the linker wrote them.
     """
-    found = []
+    inputs = []
     for directory in (image, elves):
         files = [path for path in sorted(directory.rglob("*")) if path.is_file()]
         if not files:
             raise ValueError(f"No files to scan in {directory}")
-        found += [f"{path.relative_to(directory)} holds the test secret of {source}"
-                  for path in files for data in [path.read_bytes()]
-                  for source, secret in PUBLIC_SECRETS.items() if _contains(data, secret)]
-    if found:
-        raise ValueError("Public test secret in a product image: " + "; ".join(found))
+        inputs.extend((str(path.relative_to(directory)), path) for path in files)
+    refuse_public_files(inputs)

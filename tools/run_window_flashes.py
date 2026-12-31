@@ -11,14 +11,14 @@ which is stricter than WCAG 2.2. More than three within one second fail when tog
 quarter of the area that WCAG names, 341 by 256 points, anywhere on the screen: in one place, or as
 flashes that each cover that much but move from place to place.
 
-This is one image in an emulator without an accelerator: it paints slower than a computer, so a
-change that takes one frame there can take several here, and a computer can follow keys faster. It
-says nothing about photos or video that an app shows, and it is not a test with people.
+The report records the selected QEMU machine and accelerator. Emulator timing can differ from a
+physical display. This check covers neither app media nor testing with people.
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter
+from itertools import pairwise
 import json
 from pathlib import Path
 import shutil
@@ -27,7 +27,8 @@ import uuid
 
 from build import environment, source_hash
 from capture_graphics import encode_png
-from common import BUILD, sha256
+from common import BUILD, qemu_accel, qemu_machine, sha256
+from evidence_paths import report_error
 from run_fpu import private_path, publish, publish_json
 import run_materiaal_cold as cold
 import run_materiaal_preview as preview
@@ -118,17 +119,23 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
         worst = max(worst, most)
         too_often += most > LIMIT
     # Two photos cannot tell a whole second from one that is half a photo shorter.
+    groups = dict(luminance=flashes_together(ends[0]), red=flashes_together(ends[1]))
     anywhere = max(sum(0 <= end - start < 1 - 0.5 / PHOTOS for end in together)
-                   for together in map(flashes_together, ends) for start in together or [0.0])
+                   for together in groups.values() for start in together or [0.0])
     seconds = frames[-1][0] - frames[0][0]
+    longest = max((b - a for (a, _), (b, _) in pairwise(frames)), default=0.0)
     return dict(frames=len(frames), changed=len(changed) - 1, seconds=round(seconds, 2),
                 frames_per_second=round((len(frames) - 1) / seconds, 1) if seconds else 0.0,
+                longest_interval_ms=round(longest * 1000, 2),
                 most_flashes=worst, pixels_too_often=too_often,
-                most_flashes_anywhere=anywhere, passed=too_often < AREA and anywhere <= LIMIT)
+                flash_groups_seconds=groups, most_flashes_anywhere=anywhere,
+                passed=too_often < AREA and anywhere <= LIMIT)
 
 
 def differs(one: tuple[bytes, bytes, bytes], other: tuple[bytes, bytes, bytes]) -> float:
     """The share of the measured pixels that is not the same."""
+    if one == other and one[0]:
+        return 0.0
     return sum(a != b for a, b in zip(zip(*one), zip(*other))) / len(one[0])
 
 
@@ -137,13 +144,20 @@ class Watched(Desktop):
         """Photos for `seconds`; `act` gets the time that has passed and the photos so far."""
         frames, start = [], time.monotonic()
         while (now := time.monotonic() - start) < seconds or len(frames) < 2:
+            # Do not send another key when the next photo is already out of time.
+            due = frames[-1][0] + 1 / PHOTOS if frames else 0.0
+            if len(frames) >= 2 and due >= seconds:
+                break
             self.serial()
             if act and act(now, frames):
                 break
+            # Input and comparisons share the interval. Always pace from the last
+            # actual capture so a slow frame cannot cause a burst of catch-up shots.
+            if frames:
+                time.sleep(max(0.0, start + due - time.monotonic()))
             taken = time.monotonic()
+            # Count a late wakeup or slow input against the rate of the scheduled scene.
             frames.append((taken - start, measured(self.frame())))
-            # Photos without a pause leave the virtual machine no time to draw.
-            time.sleep(max(0.0, 1 / PHOTOS - (time.monotonic() - taken)))
         return frames
 
     def send(self, code: str) -> None:
@@ -223,12 +237,16 @@ def main() -> int:
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
     path = BUILD / f"window-flashes-{args.theme}-report.json"
     path.unlink(missing_ok=True)  # a failed run must not leave an older pass behind
-    root = private_path(BUILD / "run" / ("window-flashes-" + uuid.uuid4().hex))
-    root.mkdir(parents=True)
-    v.create_image(root / "blank.img", "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=FEATURE, source_sha256=manifest["source_sha256"], theme=args.theme,
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], scenes={}, error=None)
+                  qemu_sha256=None, machine=None, acceleration=None,
+                  scope=__doc__.split("\n\n", 1)[1], scenes={}, error=None)
     try:
+        report["machine"] = qemu_machine()
+        report["acceleration"] = qemu_accel()
+        report["qemu_sha256"] = sha256(qemu)
+        root = private_path(BUILD / "run" / ("window-flashes-" + uuid.uuid4().hex))
+        root.mkdir(parents=True)
+        v.create_image(root / "blank.img", "empty", v.VOLUME_SECTORS_V5)
         with Watched(root / "desktop", (root / "blank.img").read_bytes(), args, qemu, env) as desktop:
             desktop.until("desktop", lambda: cold.product_ready(desktop.serial(), viewer=True))
             desktop.settle()
@@ -268,7 +286,7 @@ def main() -> int:
             raise ValueError(f"flashes too often: {', '.join(failed)}")
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
-        report["error"] = f"{error}"
+        report["error"] = report_error(error)
     publish_json(path, report)
     print(json.dumps({key: report[key] for key in ("passed", "error", "scenes")}, indent=1))
     return 0 if report["passed"] else 1

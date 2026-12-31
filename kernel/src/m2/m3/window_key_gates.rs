@@ -17,6 +17,10 @@
 //!   the gates.
 use super::*;
 use capability_core::Message;
+use system_journal::ServiceIdentity;
+
+const KEY_PROCESS: u64 = ServiceIdentity::Keyring.init_process_word().unwrap();
+const NET_PROCESS: u64 = ServiceIdentity::Network.init_process_word().unwrap();
 
 const LAST_CYCLE: u64 = 20;
 const LIMIT_RUN: u64 = 25;
@@ -45,7 +49,7 @@ const TAG: u64 = 0x4b45_5931;
 const CONTROL: u64 = 0x5359_5354_454d_0001;
 const VOLUME_ID: [u8; 16] = *b"NOS-SYSTEM-VOL01";
 /// Public, so nothing that this image seals is secret.
-const SECRET: [u8; 32] = [0x5a; 32];
+pub(super) const SECRET: [u8; 32] = [0x5a; 32];
 /// The account that signs in.
 const ACCOUNT: u64 = 1;
 const HEADER: usize = 16;
@@ -105,6 +109,8 @@ struct Test {
     others: [u64; 3],
     /// Steps of `ended_app`, and the old right of init on the compositor.
     app: (u8, u64),
+    /// Last locked prerequisite; fixed labels only, emitted solely on failure.
+    locked_wait: &'static [u8],
     /// Tick and processor clock of the first run, to turn clock counts into time.
     clock: (u64, u64),
     save: Save,
@@ -138,6 +144,7 @@ static mut TEST: Test = Test {
     early: false,
     others: [0; 3],
     app: (0, 0),
+    locked_wait: b"NOT_POLLED",
     clock: (0, 0),
     save: Save {
         stage: 0,
@@ -165,11 +172,11 @@ fn number(m: &Message, at: usize) -> u64 {
 }
 /// System call 0x53 as init, which keeps the process handle that a start returns.
 fn gate(s: &mut State, phase: u64, epoch: u64) -> i64 {
-    let process = word(s, INIT, 680);
+    let process = word(s, INIT, KEY_PROCESS);
     let launch = runtime().group_launch;
     let (code, started) = restart(s, INIT, [launch, process, phase, epoch, 0, 0]);
     if (code, phase) == (0, 2) {
-        put(s, INIT, 680, started);
+        put(s, INIT, KEY_PROCESS, started);
     }
     code
 }
@@ -209,19 +216,34 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
     let slot = APPS[CALCULATOR];
     match t.app.0 {
         0 if !dead(s, slot) => {
-            end(s, slot);
+            t.locked_wait = if end(s, slot) {
+                b"CALC_EXIT"
+            } else {
+                b"CALC_WAIT"
+            };
         }
         0 => {
             require(start_app(s, CALCULATOR) == -28, b"GATES_APP_LOCKED");
             require(only(s, INIT, control, transfer), b"GATES_APP_INIT");
-            if end(s, COMP) {
+            t.locked_wait = b"COMP_WAIT";
+            if end_compositor(s) {
                 t.app = (1, control);
+                t.locked_wait = b"COMP_EXIT";
             }
         }
         1 => {
             let (e, init) = (m4::engine(), s.processes[INIT].pid);
             let new = s.processes[COMP].pid;
-            if dead(s, COMP) || new == t.others[2] || word(s, COMP, 472) != 1 {
+            if dead(s, COMP) {
+                t.locked_wait = b"COMP_DEAD";
+                return false;
+            }
+            if new == t.others[2] {
+                t.locked_wait = b"COMP_OLD";
+                return false;
+            }
+            if word(s, COMP, 472) != 1 {
+                t.locked_wait = b"COMP_BOOTSTRAP";
                 return false;
             }
             require(
@@ -232,6 +254,7 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
             );
             t.others[2] = new;
             t.app.0 = 2;
+            t.locked_wait = b"APP_DONE";
         }
         _ => return true,
     }
@@ -240,8 +263,17 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
 /// The session is unlocked, so the ended Calculator starts again, once.
 fn app_again(s: &mut State, t: &Test) {
     let old = runtime().app_process[CALCULATOR];
+    let request = [runtime().group_launch, old, 4, 0, 0, 0];
+    let resources = held(s);
+    require(
+        restart(s, COMP, request) == (-5, 0)
+            && dead(s, APPS[CALCULATOR])
+            && runtime().app_process[CALCULATOR] == old
+            && held(s) == resources,
+        b"GATES_APP_CALLER",
+    );
     let before = clock();
-    let code = start_app(s, CALCULATOR);
+    let code = restart(s, INIT, request).0;
     if code != 0 {
         print_number(b"WINDOW:GATES:APP_CODE:", code.unsigned_abs());
     }
@@ -310,6 +342,19 @@ fn held(s: &State) -> [usize; 7] {
         e.available_process_objects(),
     ]
 }
+/// The counts of `held` in run 2 and now, in its order.
+#[cold]
+fn leaked(before: &[usize; 7], now: &[usize; 7]) -> ! {
+    let mut line = serial::Line::new();
+    line.push(b"GATES_LEAK");
+    for (was, is) in before.iter().zip(now) {
+        line.push(b":")
+            .decimal(*was as u64)
+            .push(b"/")
+            .decimal(*is as u64);
+    }
+    fail(line.as_bytes());
+}
 /// A process ends on its own: its saved registers name no code.
 fn end(s: &mut State, slot: usize) -> bool {
     let waits = s.processes[slot].status == Status::Waiting;
@@ -317,6 +362,16 @@ fn end(s: &mut State, slot: usize) -> bool {
         s.processes[slot].context[17] = 0;
     }
     waits
+}
+// TEST compositor retirement must not depend on observing a transient wait.
+fn end_compositor(s: &mut State) -> bool {
+    if s.processes[COMP].status == Status::Ready {
+        // Saved, non-running state still goes through the real return validator and cleanup.
+        s.processes[COMP].context[17] = 0;
+        true
+    } else {
+        end(s, COMP)
+    }
 }
 /// Fills the handle table of the Key Service until `left` places are free, with
 /// handles from init: the Key Service cannot make an endpoint of its own.
@@ -383,28 +438,57 @@ pub(super) fn poll(s: &mut State) {
     if t.step != before {
         t.since = s.ticks;
     }
-    require(
-        t.step == Step::Done || s.ticks.saturating_sub(t.since) < PATIENCE || before == Step::Boot,
-        b"GATES_STUCK",
-    );
+    if before != Step::Boot && t.step != Step::Done && s.ticks.saturating_sub(t.since) >= PATIENCE {
+        stuck(t);
+    }
+}
+
+// The runner keeps only the first failure line. Include test coordinates, never messages.
+#[cold]
+fn stuck(t: &Test) -> ! {
+    let step: &[u8] = match t.step {
+        Step::Boot => b"BOOT",
+        Step::Locked => b"LOCKED",
+        Step::Opening => b"OPENING",
+        Step::Answer => b"ANSWER",
+        Step::Open => b"OPEN",
+        Step::Keys => b"KEYS",
+        Step::Serving => b"SERVING",
+        Step::Save => b"SAVE",
+        Step::Lock => b"LOCK",
+        Step::Ended => b"ENDED",
+        Step::SignIn => b"SIGN_IN",
+        Step::SignInEnded => b"SIGN_IN_ENDED",
+        Step::Done => b"DONE",
+    };
+    let mut line = serial::Line::new();
+    line.push(b"GATES_STUCK:RUN:")
+        .decimal(t.run)
+        .push(b":")
+        .push(step);
+    if t.step == Step::Save {
+        line.push(b":").decimal(u64::from(t.save.stage));
+    }
+    if t.step == Step::Locked {
+        line.push(b":WAIT:").push(t.locked_wait);
+    }
+    fail(line.as_bytes());
 }
 
 fn advance(s: &mut State, t: &mut Test) {
     match t.step {
         Step::Boot => {
             require(dead(s, KEY) && dead(s, PROJECTS), b"GATES_BOOT_KEYS");
-            // An idle kernel polls too, and a LOCK there asks for a scrub of the stack
-            // that the idle loop is on. The next tick must not carry it out,
-            // and the test goes on only after such a tick. Without the delay init is
-            // due at that tick and the scrub runs at its return.
-            if s.current == MAX {
+            require(
+                !dead(s, MATERIAL) && word(s, MATERIAL, 472) == 0,
+                b"GATES_BOOT_FILES",
+            );
+            // Only a return to user mode can wipe the stack the idle loop uses.
+            if s.current == MAX && !system::wipe_waits() && system::longest_scrub_wait() == 0 {
                 system::wipe_stack();
-                let next = s.ticks + 2;
-                for waiting in s.processes.iter_mut().filter_map(|p| p.wait.as_mut()) {
-                    waiting.deadline = waiting.deadline.max(next);
-                }
             }
             if system::longest_scrub_wait() != 0
+                && system::erased()
                 && word(s, INIT, 440) == 1
                 && word(s, VOLUME, 192) == 1
                 // Files has its first list.
@@ -423,7 +507,7 @@ fn advance(s: &mut State, t: &mut Test) {
             require(gate(s, 3, t.epoch) == -28, b"GATES_OPEN_EARLY");
             // No app starts either, although this Key Service lives and no LOCK is asked.
             require(start_app(s, CALCULATOR) == -28, b"GATES_APP_EARLY");
-            let (init, process) = (s.processes[INIT].pid, word(s, INIT, 680));
+            let (init, process) = (s.processes[INIT].pid, word(s, INIT, KEY_PROCESS));
             require(
                 m4::engine().check_process(init, process, KILL).is_err(),
                 b"GATES_KILL",
@@ -802,22 +886,35 @@ fn save(s: &mut State, t: &mut Test) {
 /// Gate 1, from the state that every LOCK leaves.
 fn locked(s: &mut State, t: &mut Test) {
     if !system::erased() {
+        t.locked_wait = b"ERASURE";
         return;
     }
     if t.run == NO_FILES && !dead(s, MATERIAL) {
-        end(s, MATERIAL);
+        t.locked_wait = if end(s, MATERIAL) {
+            b"FILES_EXIT"
+        } else {
+            b"FILES_WAIT"
+        };
         return;
     }
     if t.run == APP_RUN && !ended_app(s, t) {
         return;
     }
+    let counted = t.run == 2 || t.run == LAST_CYCLE + 1;
+    // Until a frame is complete, the display keeps a page for each four changed tiles.
+    if counted && display::drawing() {
+        t.locked_wait = b"FRAME";
+        return;
+    }
     t.epoch = signal(s, AUTH_SLOT, 0, 0) as u64;
-    if t.run == 2 || t.run == LAST_CYCLE + 1 {
+    if counted {
         let now = held(s);
         if t.run == 2 {
             t.held = now;
         }
-        require(now == t.held, b"GATES_LEAK");
+        if now != t.held {
+            leaked(&t.held, &now);
+        }
     }
     if t.run == 3 {
         // The sign-in service gets random bytes while the session is locked.
@@ -826,12 +923,16 @@ fn locked(s: &mut State, t: &mut Test) {
             let (code, ticket) = keyring::syscall(s, AUTH_SLOT, 0x60, [handle, 32, 0, 0, 0, 0]);
             require(code == 0 && system::erased(), b"GATES_AUTH_RANDOM");
             t.entropy.1 = ticket;
+            t.locked_wait = b"ENTROPY_REQUESTED";
             return;
         }
         if ticket != u64::MAX {
             let answer = [handle, ticket, DATA + AUTH_BYTES, 32, 0, 0];
             match keyring::syscall(s, AUTH_SLOT, 0x61, answer) {
-                (-8, _) => return,
+                (-8, _) => {
+                    t.locked_wait = b"ENTROPY_PENDING";
+                    return;
+                }
                 result => require(result == (0, 32), b"GATES_AUTH_RANDOM"),
             }
             t.entropy.1 = u64::MAX;
@@ -842,7 +943,7 @@ fn locked(s: &mut State, t: &mut Test) {
     }
     require(signal(s, AUTH_SLOT, 1, t.epoch) == 0, b"GATES_SIGNAL");
     if t.run == 1 {
-        let [launch, process] = [runtime().group_launch, word(s, INIT, 680)];
+        let [launch, process] = [runtime().group_launch, word(s, INIT, KEY_PROCESS)];
         for bad in [
             [launch, process, 0, t.epoch, 0, 0],
             [launch, process, 1, t.epoch, 0, 0],
@@ -851,7 +952,7 @@ fn locked(s: &mut State, t: &mut Test) {
             [launch, process, 2, t.epoch, 1, 0],
             [launch, process, 3, t.epoch, 0, 1],
             // Another service has no gates.
-            [launch, word(s, INIT, 672), 3, t.epoch, 0, 0],
+            [launch, word(s, INIT, NET_PROCESS), 3, t.epoch, 0, 0],
         ] {
             require(restart(s, INIT, bad).0 == -1, b"GATES_ARGUMENT");
         }
@@ -879,12 +980,20 @@ fn locked(s: &mut State, t: &mut Test) {
     }
     match gate(s, 2, t.epoch) {
         0 => {}
-        -8 if matches!(t.run, 23 | 24) => return,
+        -8 if matches!(t.run, 23 | 24) => {
+            t.locked_wait = b"GATE2_BUSY";
+            return;
+        }
         -7 if t.run == LIMIT_RUN && !t.limited => {
-            // Three ends on its own in a row used up the starts. Forgotten here only
-            // to reach the last case, which needs one more.
-            t.limited = true;
+            // A quiet interval resets the counters, never a terminal stop.
             services::forget();
+            require(
+                services::off(KEY) && gate(s, 2, t.epoch) == -7 && dead(s, KEY),
+                b"GATES_STOP_LOST",
+            );
+            services::reset_key_fixture();
+            t.limited = true;
+            t.locked_wait = b"KEY_RESET";
             return;
         }
         _ => fail(b"GATES_START"),

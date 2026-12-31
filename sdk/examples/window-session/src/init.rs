@@ -7,8 +7,13 @@ mod link;
 #[cfg(feature = "project-keys")]
 #[path = "init_projects.rs"]
 mod projects;
+#[cfg(feature = "sign-in")]
+#[path = "init_sign_in.rs"]
+mod sign_in;
 #[path = "../../system/src/support.rs"]
 mod support;
+#[cfg(feature = "document-apps")]
+use nieuw_os_sdk_runtime::peer::Storage;
 use nieuw_os_sdk_runtime::{
     native,
     process::{ChildProcess, LaunchImage, ProcessStatus},
@@ -21,7 +26,7 @@ use nieuw_os_window_session::{
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
-    idle::{Idle, InitState, NativeIdle},
+    idle::{Idle, InitState, NativeIdle, Quiet},
     install,
     quantum::{self, Jobs},
     recovery::{
@@ -31,6 +36,7 @@ use nieuw_os_window_session::{
     starts::{self, Starts},
     window_size::{self, APP_RESIZE},
 };
+use system_journal::ServiceIdentity;
 #[derive(Clone, Copy)]
 struct Boot {
     generation: u64,
@@ -129,6 +135,8 @@ fn read() -> Boot {
     }
     boot
 }
+/// How often init looks at its processes while nothing happens.
+const REST_TICKS: u64 = 5;
 fn tick() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(4))
 }
@@ -136,9 +144,12 @@ fn tick() -> u64 {
 /// that is fatal.
 fn try_send(to: SendEndpoint, payload: &[u8]) -> bool {
     let m = Outgoing::new(CONTROL, payload).unwrap_or_else(|_| fail(5));
+    retry_send(|| native::send(to, &m))
+}
+fn retry_send(mut send: impl FnMut() -> Result<(), nieuw_os_sdk_runtime::Error>) -> bool {
     let start = tick();
     loop {
-        match native::send(to, &m) {
+        match send() {
             Ok(()) => return true,
             Err(e) if e.is_again() && tick() - start < app_exit::CONTROL_TICKS => {
                 let _ = native::yield_now();
@@ -199,19 +210,22 @@ fn lock_before_exit() {
     locked.unwrap_or_else(|_| fail(20));
 }
 
+#[cfg(feature = "document-apps")]
+fn store(link: link::Link, epoch: u64) -> volume_core::client::Client<link::Volume> {
+    // Protected projects number their requests on this link from 1. A late answer
+    // to one of those can never pass for an answer to one of these.
+    volume_core::client::Client::new(link::Volume(link), epoch, 1 << 32)
+}
 /// Startup words 608 to 624 and 664: the link to the volume service. 704 and
 /// 712: the place of each document app in the list of apps, plus one.
 #[cfg(feature = "document-apps")]
 fn documents() -> Documents<link::Volume> {
-    let volume = link::Volume(link::Link::read(
-        608,
-        volume_core::wire::TAG,
-        EXCHANGE_TICKS,
-    ));
+    let tag = volume_core::wire::TAG;
     Documents::new(
-        // Protected projects number their requests on this link from 1. A late answer
-        // to one of those can never pass for an answer to one of these.
-        volume_core::client::Client::new(volume, support::word(664), 1 << 32),
+        store(
+            link::Link::read(608, tag, EXCHANGE_TICKS),
+            support::word(664),
+        ),
         core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
             0 => 0,
             place @ 1..=8 => 1 << (place - 1),
@@ -247,14 +261,19 @@ fn run() -> ! {
     }
     let mut idle =
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
+    let mut quiet = Quiet::default();
     let mut boot = read();
     #[cfg(feature = "project-keys")]
-    let mut projects = projects::Projects::start();
+    let mut projects: Option<projects::Projects> = None;
     #[cfg(feature = "installer-test")]
     let mut install = installer_test::Test::default();
     #[cfg(feature = "document-apps")]
     // An installer start (word 752) has no volume service to link to.
     let mut documents = (support::word(752) == 0).then(documents);
+    #[cfg(feature = "sign-in")]
+    let mut sign_in = sign_in::SignIn::start();
+    #[cfg(feature = "document-apps")]
+    let mut storage = Storage::read(support::word);
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
@@ -263,8 +282,8 @@ fn run() -> ! {
     let mut recovery: Option<Recovery> = None;
     let mut bonds = Bonds::default();
     // Every new display is locked until it hears that the session is open. Without sign-in
-    // it always is.
-    let mut opened = false;
+    // it always is; with sign-in only `sign_in` tells it.
+    let mut opened = cfg!(feature = "sign-in");
     let mut stopping = false;
     let mut refusal = app_exit::Refusal::default();
     // The app that the compositor still has to bring to the front.
@@ -288,10 +307,14 @@ fn run() -> ! {
         .ok()
         .map(ChildProcess::from_handle);
     let mut consent = Consent::default();
-    // The network service, or none in a build without one (window_services.rs).
-    let mut network = Handle::from_raw(support::word(672))
-        .ok()
-        .map(ChildProcess::from_handle);
+    // An absent service leaves its own word zero. AUTH and the Key Service
+    // have separate lifecycles and never enter this restart loop.
+    let mut services = [ServiceIdentity::Network, ServiceIdentity::ObjectStore].map(|service| {
+        Handle::from_raw(support::word(service.init_process_word().unwrap()))
+            .ok()
+            .filter(|_| service == ServiceIdentity::Network || !cfg!(feature = "project-keys"))
+            .map(ChildProcess::from_handle)
+    });
     let mut rejected = 0u64;
     let caller = support::word(568);
     let mut jobs = Jobs::default();
@@ -312,6 +335,17 @@ fn run() -> ! {
         if !opened && send_once(boot.comp, &app_exit::SESSION_OPEN) {
             opened = true;
             refusal.clear();
+        }
+        #[cfg(feature = "sign-in")]
+        sign_in.turn(boot.launch, !stopping, |bytes| send_once(boot.comp, bytes));
+        // An app starts only while somebody is signed in, and no request outlives a lock: the
+        // pass below reads a whole queue before the next session can open.
+        #[cfg(feature = "sign-in")]
+        let signed_in = sign_in.is_open();
+        #[cfg(not(feature = "sign-in"))]
+        let signed_in = true;
+        if !signed_in {
+            starts.stop();
         }
         if jobs.pending() {
             let active = running && !recovering && !stopping;
@@ -344,7 +378,7 @@ fn run() -> ! {
                 continue;
             }
             #[cfg(feature = "project-keys")]
-            if projects.take(&m) {
+            if projects.as_mut().is_some_and(|p| p.take(&m)) {
                 continue;
             }
             let index = boot.pids[..boot.app_count + 3]
@@ -399,12 +433,11 @@ fn run() -> ! {
             }
             // Files, the first in the list, opened a document in another app.
             #[cfg(feature = "document-apps")]
-            if index == Some(0)
-                && m.tag() == CONTROL
-                && gone & 1 == 0
-                && documents
-                    .as_mut()
-                    .is_some_and(|d| d.opened(m.payload(), gone))
+            if m.tag() == CONTROL
+                && documents.as_mut().is_some_and(|d| {
+                    (index == Some(0) && gone & 1 == 0 && d.opened(m.payload(), gone))
+                        || d.confirm(index, m.payload(), gone)
+                })
             {
                 continue;
             }
@@ -439,7 +472,7 @@ fn run() -> ! {
                 m.payload(),
                 boot.app_count,
             ) {
-                starts.ask(slot, running && !stopping, gone, tick());
+                starts.ask(slot, running && !stopping && signed_in, gone, tick());
                 continue;
             }
             if m.tag() == CONTROL && m.payload().len() == 1 {
@@ -529,12 +562,33 @@ fn run() -> ! {
         // no other service (recovery contract), so the right ends after it.
         #[cfg(feature = "document-apps")]
         if let Some(documents) = documents.as_mut().filter(|_| !recovering) {
-            documents.end_rights(gone, tick());
+            let now = Storage::read(support::word);
+            if now != storage {
+                storage = now;
+                if let Some((peer, send, receive)) = now.there {
+                    let link = link::Link {
+                        send,
+                        receive,
+                        peer,
+                        tag: volume_core::wire::TAG,
+                        ticks: EXCHANGE_TICKS,
+                    };
+                    documents.rebind(store(link, now.epoch()));
+                }
+            }
+            // The first link can already have handles while the volume is
+            // mounting. Even an early app exit must not start an exchange yet.
+            if now.there.is_some() {
+                documents.end_rights(gone, seen);
+            }
             if running && !stopping {
                 // One that does not fit goes again after the next tick.
                 documents.pass_on(gone, |place, bytes| {
                     let sent = send_once(boot.apps[place], bytes);
-                    if sent {
+                    if sent
+                        && volume_core::notice::Notice::decode(bytes)
+                            .is_some_and(|notice| !notice.again)
+                    {
                         show = Some(place as u8);
                     }
                     sent
@@ -559,8 +613,7 @@ fn run() -> ! {
             support::put(736, ending + tick() - before);
             support::put(728, if closed { 1 } else { 2 });
         }
-        // The start waits for the display group only. An app that is not ready yet
-        // finds [2] in its queue when it is.
+        // Apps that are not ready yet will find [2] in their queues.
         let group = boot.ready_mask() & !u16::from(boot.app_mask());
         if !running && !recovering && mask & group == group {
             for app in &boot.apps[..boot.app_count] {
@@ -568,6 +621,19 @@ fn run() -> ! {
             }
             running = true;
             support::put(440, 1);
+        }
+        // Restoring project keys needs the volume. Starting the desktop does not.
+        #[cfg(feature = "project-keys")]
+        if running && !recovering && !stopping && projects.is_none() {
+            #[cfg(feature = "document-apps")]
+            let ready = storage.there.is_some();
+            #[cfg(not(feature = "document-apps"))]
+            let ready = true;
+            if ready {
+                projects = Some(projects::Projects::start());
+            }
+        } else if let Some(projects) = projects.as_mut().filter(|_| !stopping && !recovering) {
+            projects.poll(tick());
         }
         if !stopping && recovery.as_ref().map_or(running, Recovery::awaiting_ready) {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
@@ -653,7 +719,11 @@ fn run() -> ! {
         // keeps the registry full does not hold it up. The kernel counts and delays the
         // attempts (recovery contract, rule 7). Past the limit init ends, and the
         // machine restarts.
-        let paused = settled(&[Bond::Stale, Bond::Pausing], start);
+        let paused = if recovery.is_some() {
+            settled(&[Bond::Stale, Bond::Pausing], start)
+        } else {
+            0
+        };
         let replaced = recovery
             .as_ref()
             .is_some_and(|state| (registry_empty || late(start)) && state.can_restart(paused))
@@ -685,8 +755,10 @@ fn run() -> ! {
             boot = updated;
             // A request that the old display left behind gets no answer from the new one.
             sizes.clear();
+            opened = cfg!(feature = "sign-in");
+            #[cfg(feature = "sign-in")]
+            sign_in.screen_replaced();
             starts.clear();
-            opened = false;
             start = tick();
             if !again {
                 waiting = start;
@@ -719,14 +791,18 @@ fn run() -> ! {
                 fail(15);
             }
         }
-        // Past the limit the session stays offline, with everything else working.
-        if let Some(old) = network
-            .filter(|old| !stopping && !matches!(native::status(*old), Ok(ProcessStatus::Running)))
-        {
+        // Past the limit the session stays offline or saves nothing, with everything
+        // else working.
+        for service in &mut services {
+            let Some(old) = service.filter(|old| {
+                !stopping && !matches!(native::status(*old), Ok(ProcessStatus::Running))
+            }) else {
+                continue;
+            };
             match native::restart_service(boot.launch, old) {
-                Ok(process) => network = Some(process),
+                Ok(process) => *service = Some(process),
                 Err(error) if error.is_again() => {}
-                Err(_) => network = None,
+                Err(_) => *service = None,
             }
         }
         if let Some(slot) = starts.due().filter(|_| running && !recovering && !stopping) {
@@ -748,7 +824,7 @@ fn run() -> ! {
                     sizes.started(slot);
                     #[cfg(feature = "document-apps")]
                     if let Some(documents) = &mut documents {
-                        documents.started(bit);
+                        documents.started(bit, tick());
                     }
                 }
             }
@@ -774,9 +850,15 @@ fn run() -> ! {
             let elapsed = seen.saturating_sub(asked_at);
             let mut action = app_exit::next_stop(gone, asked, boot.app_count, first, elapsed);
             if let Stop::Ask(i) = action {
-                if try_send(boot.apps[i], &[5]) {
+                let mut sent = 0;
+                if retry_send(|| {
+                    sent = tick();
+                    let m = Outgoing::new(CONTROL, &app_exit::stop_request(sent))
+                        .unwrap_or_else(|_| fail(5));
+                    native::send(boot.apps[i], &m)
+                }) {
                     asked |= 1 << i;
-                    asked_at = tick();
+                    asked_at = sent;
                 } else if ended(&boot, i).is_none() {
                     action = Stop::Refuse;
                 }
@@ -799,7 +881,8 @@ fn run() -> ! {
                         fail(6)
                     }
                     #[cfg(feature = "document-apps")]
-                    if let Some(documents) = &mut documents {
+                    if let Some(documents) = documents.as_mut().filter(|_| storage.there.is_some())
+                    {
                         documents.close();
                     }
                     lock_before_exit();
@@ -828,7 +911,17 @@ fn run() -> ! {
         }
         .quiescent_with_apps(boot.app_count)
             && starts.due().is_none();
-        idle.pause(quiescent, boot.registry, &mut NativeIdle)
+        #[cfg(feature = "sign-in")]
+        let (busy, from) = (
+            sign_in.is_busy(),
+            [boot.registry, sign_in::SignIn::messages()],
+        );
+        #[cfg(not(feature = "sign-in"))]
+        let (busy, from) = (false, [boot.registry]);
+        let resting = quiet.follow(quiescent && !busy, tick());
+        // A message wakes init at once; the end of a process shows at the next look.
+        let ticks = if resting { REST_TICKS } else { 1 };
+        idle.rest(quiescent, &from, ticks, &mut NativeIdle)
             .unwrap_or_else(|_| fail(16));
     }
 }

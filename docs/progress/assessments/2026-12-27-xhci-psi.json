@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "3c48401b1457c0367eaea3736dd931e04877e2d7",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-xhci-psi",
+  "task": "Check xHCI protocol speed table bounds before takeover",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host cases reject overlapping or truncated speed tables before writes. TCG and KVM controller checks passed. No hardware evidence."
+}

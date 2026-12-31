@@ -1,6 +1,6 @@
 # Baryon Universal Format 1.1.0-rc.1
 
-Offline reference and experiments. See the [release contract](../../docs/implementation/BYUF.md). See [measurements](REPORT.md) and [wire format](BYUF.md). All inputs are synthetic. No network service, upload, production key, OS installer or release action is part of this package.
+Offline reference and experiments. See the [release contract](../../docs/implementation/BYUF.md). See [measurements](REPORT.md), the [recovery experiment](FASTER.md) and [wire format](BYUF.md). All inputs are synthetic. No network service, upload, production key, OS installer or release action is part of this package.
 
 The profiles in this package describe the host reference. The
 [SDK binding](../../docs/implementation/BYUF.md#current-interfaces-and-limits)
@@ -14,7 +14,7 @@ A host vault and an SDK broker cannot be substituted for each other.
 
 ## Offline verification
 
-Run from this directory in a fresh checkout. Use Rust 1.100.0 with fmt,
+Run from this directory in a fresh checkout. Use Rust 1.101.0 with fmt,
 clippy, the x86_64-unknown-none target and a populated locked Cargo cache.
 The comparison uses a C compiler for zstd. Host checks require Linux,
 tar, cmp, Python 3.14 with Construct (or the local baryon-formats

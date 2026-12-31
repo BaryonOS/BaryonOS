@@ -6,9 +6,8 @@
 //! - Ids are fixed per shell element, so one element keeps its id.
 //! - Shell nodes advertise no action: there is no ACT path for trusted shell
 //!   nodes before S3, and advertising one would promise input nobody checks.
-//! - A workspace overlay this producer does not model (palette, switcher,
-//!   window menu, notifications panel, keyboard move) refuses the whole tree
-//!   instead of describing a screen without the overlay that is on top.
+//! - A keyboard move or resize, an unpainted switcher or a stale overlay
+//!   refuses the whole tree instead of describing the wrong screen.
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
 use super::{app_name, work_names, Scene};
@@ -44,6 +43,8 @@ pub const LAUNCHER: u32 = 25;
 /// Additional boot slots start after the fixed Search, Settings and Menu ids.
 pub const EXTRA_DOCK_ITEM: u32 = 26;
 pub const PANEL: u32 = 30;
+/// The rest of a description of the panel that is too long for one node.
+pub const PANEL_MORE: u32 = 31;
 /// Panel control `i` is `CONTROL + i`.
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
@@ -56,17 +57,52 @@ pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
-/// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
-pub const STICKY: u32 = 70;
+pub const RESTORE_DESKTOP: u32 = 59;
+pub const QUICK: u32 = 878;
+pub const DESKTOP_SEARCH: u32 = 870;
+pub const DESKTOP_FILES: u32 = 871;
+/// Add the boot-image slot, independent of the visible card position.
+pub const DESKTOP_WINDOW: u32 = 872;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
-/// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
+/// The card about an update beside the sign-in form; its two texts follow.
+pub const UPDATE: u32 = 65;
+/// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
+pub const STICKY: u32 = 70;
+// Settings controls use 80 plus their action offset.
+pub const WINDOW_MENU: u32 = 800;
+/// The five original menu actions retain their identifiers.
+pub const WINDOW_MENU_ITEM: u32 = 801;
+pub const WINDOW_MENU_HINT: u32 = 806;
+pub const WINDOW_MENU_SWAP: u32 = 808;
+pub const WINDOW_MENU_CHOOSE: u32 = 809;
+/// Add twice the peer slot and one for a stacked arrangement.
+pub const WINDOW_MENU_PAIR: u32 = 850;
+pub const NOTIFICATIONS: u32 = 810;
+pub const CLOSE_NOTIFICATIONS: u32 = 811;
+pub const DISMISS: u32 = 812;
+pub const NEXT_NOTIFICATION: u32 = 813;
+/// Add the message source, not its changing position in the panel.
+pub const MESSAGE: u32 = 820;
+/// The message that USB is off; the numbers after the last app are taken.
+pub const USB_MESSAGE: u32 = 814;
+pub const SWITCHER: u32 = 830;
+/// Add the app slot, even when a closed window leaves a gap.
+pub const SWITCHER_CARD: u32 = 831;
+pub const CLOSE_SWITCHER: u32 = 839;
+pub const PALETTE: u32 = 840;
+pub const PALETTE_FIELD: u32 = 841;
+/// Add the app slot, independent of how many preceding rows match.
+pub const PALETTE_ROW: u32 = 842;
 /// Open again, in the window of a stopped app; the slot is added.
 pub const OPEN_AGAIN: u32 = 900;
+/// Controls use offsets 0–9, with 10–16 for app modifiers and navigation.
+/// Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
-/// Includes the Search panel, its results and up to 47 keyboard buttons,
-/// and four keys that stay down.
-pub const MAX_SHELL_NODES: usize = 68;
+/// The desktop can show root, clock and status, four sticky indicators,
+/// six windows, five Open again buttons, the keyboard tray and 53 app keys.
+/// Search and private panels replace the desktop and have fewer keys.
+pub const MAX_SHELL_NODES: usize = 3 + 4 + 6 + 5 + 1 + 53;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -75,6 +111,22 @@ fn rect(r: Rect) -> Result<sem::Rect, Error> {
         width: r.width,
         height: r.height,
     })
+}
+
+/// `text` in two parts, because a description has a limit in bytes and a Bulgarian or
+/// Greek letter takes two. The first part ends with a sentence where it can.
+fn parts(text: &str) -> (&str, &str) {
+    if text.len() <= sem::MAX_DESCRIPTION {
+        return (text, "");
+    }
+    let mut end = sem::MAX_DESCRIPTION;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let start = &text[..end];
+    let end = start.rfind(". ").map(|at| at + 1).or(start.rfind(' '));
+    let (first, rest) = text.split_at(end.unwrap_or(start.len()));
+    (first, rest.trim_start())
 }
 
 struct Out<'o, 'a> {
@@ -100,29 +152,34 @@ impl<'a> Out<'_, 'a> {
             parent: if board.is_for_app() { ROOT } else { PANEL },
             role: Role::Toolbar,
             states: States::ENABLED,
-            label: UI.on_screen_keyboard,
+            label: UI.on_screen_keyboard(),
             bounds: rect(board.bounds())?,
             ..Node::default()
         })?;
-        let upper = board
-            .keys()
-            .any(|(key, _)| matches!(key, Key::Text('A'..='Z')));
         for (key, bounds) in board.keys() {
             let (offset, label) = match key {
-                Key::Hide => (0, UI.hide_keyboard),
-                Key::Device if board.is_private() => (1, UI.private_typing),
-                Key::Device => (1, UI.system_keyboard),
-                Key::Left => (2, UI.move_left),
-                Key::Right => (3, UI.move_right),
-                Key::Shift => (4, UI.shift),
-                Key::Backspace => (5, UI.backspace),
-                Key::Abc => (6, UI.keyboard_letters),
-                Key::Numbers => (7, UI.keyboard_numbers),
-                Key::Symbols => (8, UI.keyboard_symbols),
-                Key::Search if board.is_private() => (9, UI.unlock),
-                Key::Search if board.is_for_app() => (9, UI.enter_key),
-                Key::Search => (9, UI.search),
-                Key::Text(' ') => (' ' as u32, UI.space),
+                Key::Hide => (0, UI.hide_keyboard()),
+                Key::Device if board.is_private() => (1, UI.private_typing()),
+                Key::Device => (1, UI.system_keyboard()),
+                Key::Left => (2, UI.move_left()),
+                Key::Right => (3, UI.move_right()),
+                Key::Up => (13, UI.move_up()),
+                Key::Down => (14, UI.move_down()),
+                Key::Tab => (15, UI.tab_key()),
+                Key::Escape => (16, UI.escape_key()),
+                Key::Shift => (4, UI.shift()),
+                Key::Control => (10, key.modifier_label().ok_or(Error::Unsupported)?),
+                Key::Alt => (11, key.modifier_label().ok_or(Error::Unsupported)?),
+                Key::Super => (12, key.modifier_label().ok_or(Error::Unsupported)?),
+                Key::Backspace => (5, UI.backspace()),
+                Key::Abc => (6, UI.keyboard_letters()),
+                Key::Numbers => (7, UI.keyboard_numbers()),
+                Key::Symbols => (8, UI.keyboard_symbols()),
+                Key::Search if board.is_step() => (9, UI.setup_next()),
+                Key::Search if board.is_private() => (9, UI.unlock()),
+                Key::Search if board.is_for_app() => (9, UI.enter_key()),
+                Key::Search => (9, UI.search()),
+                Key::Text(' ') => (' ' as u32, UI.space()),
                 Key::Text(ch) => (
                     ch.to_ascii_lowercase() as u32,
                     key.character().ok_or(Error::Unsupported)?,
@@ -138,7 +195,7 @@ impl<'a> Out<'_, 'a> {
                 },
                 states: if !board.works(key) {
                     States::default()
-                } else if key == Key::Shift && upper {
+                } else if board.active(key) {
                     States::ENABLED | States::SELECTED
                 } else {
                     States::ENABLED
@@ -155,12 +212,25 @@ impl<'a> Out<'_, 'a> {
 impl Scene {
     /// The shell's SEM1 nodes for this screen, validated against it.
     pub fn sem1_nodes<'a>(&'a self, out: &mut [Node<'a>]) -> Result<usize, Error> {
-        if self.palette_is_open()
-            || self.switcher_is_open()
-            || self.window_menu_is_open()
+        let screen = (self.width, self.height, self.scale);
+        if self.no_input().is_some() {
+            let (nodes, count) = crate::no_input::semantics(self.no_input, screen);
+            out.get_mut(..count)
+                .ok_or(Error::Capacity)?
+                .copy_from_slice(&nodes[..count]);
+            sem::validate(&out[..count], (self.width, self.height)).map_err(Error::Semantics)?;
+            return Ok(count);
+        }
+        if (self.palette_is_open()
+            && (self.shell.blocks_apps() || self.notifications_are_open() || self.window_menu_is_open()))
+            || self.switcher.is_some_and(|chooser| {
+                chooser.pending_since.is_some() || self.shell.blocks_apps() || self.overlay_is_open()
+            })
+            || (self.window_menu_is_open()
+                && (self.shell.blocks_apps() || !self.visible(self.window_menu_target)))
             || self.keyboard_move_is_active()
             || self.keyboard_size_is_active()
-            || self.notifications_are_open()
+            || (self.notifications_are_open() && (self.shell.blocks_apps() || self.window_menu_is_open()))
             // `install::render::View::semantics` has its nodes; no broker reads them yet.
             || self.shell.page() == Page::Installer
         {
@@ -175,7 +245,8 @@ impl Scene {
             id: ROOT,
             role: Role::Window,
             states: States::ENABLED,
-            label: UI.product,
+            label: UI.product(),
+            description: crate::shell::TRY.then(|| UI.try_nothing_kept()),
             bounds: rect(Rect::new(0, 0, self.width, self.height))?,
             ..Node::default()
         })?;
@@ -197,9 +268,9 @@ impl Scene {
                 role: Role::Status,
                 label: name,
                 description: Some(if stay == Stay::Locked {
-                    UI.sticky_locked
+                    UI.sticky_locked()
                 } else {
-                    UI.sticky_once
+                    UI.sticky_once()
                 }),
                 bounds: rect(bounds)?,
                 live: Live::Polite,
@@ -207,7 +278,228 @@ impl Scene {
             })?;
         }
         let shell = &self.shell;
-        if !shell.blocks_apps() {
+        if let Some(chooser) = self.switcher {
+            out.push(Node {
+                id: SWITCHER,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: if chooser.selected.is_none() {
+                    States::ENABLED | States::MODAL | States::FOCUSED
+                } else {
+                    States::ENABLED | States::MODAL
+                },
+                label: chooser.heading(),
+                description: Some(chooser.hint()),
+                bounds: rect(self.switcher_bounds())?,
+                ..Node::default()
+            })?;
+            // Only shell-owned labels. No preview pixels or document titles.
+            for index in 0..self.active_count {
+                let card = self.switcher_card(index);
+                if card.width == 0 {
+                    continue;
+                }
+                out.push(Node {
+                    id: SWITCHER_CARD + index as u32,
+                    parent: SWITCHER,
+                    role: Role::Button,
+                    states: if chooser.selected == Some(index) {
+                        States::ENABLED | States::SELECTED | States::FOCUSED
+                    } else {
+                        States::ENABLED
+                    },
+                    label: app_name(index),
+                    description: Some(chooser.status(index, self)),
+                    bounds: rect(card)?,
+                    ..Node::default()
+                })?;
+            }
+            if let Some(close) = self.switcher_close_button() {
+                out.push(Node {
+                    id: CLOSE_SWITCHER,
+                    parent: SWITCHER,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.close(),
+                    bounds: rect(close)?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.palette_is_open() {
+            let panel = self.palette_bounds();
+            out.push(Node {
+                id: PALETTE,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.resume_work(),
+                description: Some(UI.esc_back()),
+                bounds: rect(panel)?,
+                ..Node::default()
+            })?;
+            let query = self.palette_query();
+            let end = query.len() as u32;
+            out.push(Node {
+                id: PALETTE_FIELD,
+                parent: PALETTE,
+                role: Role::TextField,
+                states: States::ENABLED | States::FOCUSED,
+                label: UI.find_window(),
+                description: Some(if self.first_palette_match().is_none() {
+                    UI.no_matching_window()
+                } else {
+                    UI.choose_window()
+                }),
+                value: Some(query),
+                selection: Some((end, end)),
+                bounds: rect(self.palette_field(panel))?,
+                ..Node::default()
+            })?;
+            for (index, label) in work_names().into_iter().take(self.active_count).enumerate() {
+                let Some(row) = self.palette_row(index) else {
+                    continue;
+                };
+                out.push(Node {
+                    id: PALETTE_ROW + index as u32,
+                    parent: PALETTE,
+                    role: Role::Button,
+                    states: if self.palette_selected() == Some(index) {
+                        States::ENABLED | States::SELECTED
+                    } else {
+                        States::ENABLED
+                    },
+                    label,
+                    bounds: rect(row)?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.window_menu_is_open() {
+            // The menu owns focus even over the fallback of a stopped app.
+            out.push(Node {
+                id: WINDOW_MENU,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.menu(),
+                description: Some(app_name(self.window_menu_target)),
+                bounds: rect(self.window_menu_bounds())?,
+                ..Node::default()
+            })?;
+            for (index, (label, description, enabled)) in self.window_menu_labels().enumerate() {
+                let mut states = if enabled {
+                    States::ENABLED
+                } else {
+                    States::NONE
+                };
+                if index == self.window_menu_selected {
+                    states = states | States::FOCUSED;
+                }
+                out.push(Node {
+                    id: if let Some((other, above)) = self.menu_pair(index) {
+                        WINDOW_MENU_PAIR + 2 * other as u32 + u32::from(above)
+                    } else {
+                        match self.menu_action(index) {
+                            5 => WINDOW_MENU_SWAP,
+                            6 => WINDOW_MENU_CHOOSE,
+                            action => WINDOW_MENU_ITEM + action as u32,
+                        }
+                    },
+                    parent: WINDOW_MENU,
+                    role: Role::MenuItem,
+                    states,
+                    label,
+                    description,
+                    bounds: rect(self.window_menu_row(index))?,
+                    ..Node::default()
+                })?;
+            }
+            for (index, (label, area)) in self.window_menu_hints().enumerate() {
+                out.push(Node {
+                    id: WINDOW_MENU_HINT + index as u32,
+                    parent: WINDOW_MENU,
+                    role: Role::Text,
+                    label,
+                    bounds: rect(area)?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.notifications_are_open() {
+            let close = self.notification_close_has_focus();
+            out.push(Node {
+                id: NOTIFICATIONS,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.system_notifications(),
+                description: Some(self.notification_hint()),
+                value: (!self.notification_is_present()).then_some(UI.no_notifications()),
+                bounds: rect(self.notifications_bounds())?,
+                ..Node::default()
+            })?;
+            let button = |id, label, focused, bounds, described_by| Node {
+                id,
+                parent: NOTIFICATIONS,
+                role: Role::Button,
+                states: if focused {
+                    States::ENABLED | States::FOCUSED
+                } else {
+                    States::ENABLED
+                },
+                label,
+                bounds,
+                described_by,
+                ..Node::default()
+            };
+            out.push(button(
+                CLOSE_NOTIFICATIONS,
+                UI.close(),
+                close,
+                rect(self.notification_close_button())?,
+                None,
+            ))?;
+            if let Some(bounds) = self.notification_next_button() {
+                out.push(button(
+                    NEXT_NOTIFICATION,
+                    UI.setup_next(),
+                    false,
+                    rect(bounds)?,
+                    None,
+                ))?;
+            }
+            let mut selected = None;
+            for (area, notice) in self.visible_notices() {
+                // The number after the last app is that of the switcher, so the message
+                // about a lost change has the free one before the clipboard.
+                let id = match notice.source {
+                    super::notices::USB_OFF => USB_MESSAGE,
+                    source => MESSAGE + source % super::notices::LOST_CHANGE,
+                };
+                let mut states = States::ENABLED;
+                if notice.selected {
+                    states = states | States::SELECTED;
+                    selected = Some(id);
+                }
+                out.push(Node {
+                    id,
+                    parent: NOTIFICATIONS,
+                    role: Role::ListItem,
+                    states,
+                    label: notice.from,
+                    description: Some(notice.text),
+                    bounds: rect(area)?,
+                    ..Node::default()
+                })?;
+            }
+            if self.notification_is_present() {
+                out.push(button(
+                    DISMISS,
+                    UI.dismiss_notice(),
+                    !close,
+                    rect(self.notification_dismiss_button())?,
+                    selected,
+                ))?;
+            }
+        } else if !shell.blocks_apps() {
             out.push(Node {
                 id: HEADER_STATUS,
                 parent: ROOT,
@@ -245,8 +537,8 @@ impl Scene {
                         } else {
                             States::ENABLED
                         },
-                        label: UI.app_open_again,
-                        description: Some(UI.app_loss),
+                        label: UI.app_open_again(),
+                        description: Some(UI.app_loss()),
                         bounds: rect(button)?,
                         ..Node::default()
                     })?;
@@ -257,13 +549,36 @@ impl Scene {
                 out.keyboard(board)?;
                 return out.finish((self.width, self.height));
             }
+            for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP]
+                .into_iter()
+                .chain(DESKTOP_WINDOW..)
+                .zip(shell.desktop_actions(self.width, self.height, s))
+            {
+                let Some(action) = action else {
+                    continue;
+                };
+                out.push(Node {
+                    id,
+                    parent: ROOT,
+                    role: Role::Button,
+                    states: if shell.desktop_focus == Some(action.id) {
+                        States::ENABLED | States::FOCUSED
+                    } else {
+                        States::ENABLED
+                    },
+                    label: action.label,
+                    description: Some(action.description),
+                    bounds: rect(action.bounds)?,
+                    ..Node::default()
+                })?;
+            }
             let orbit = self.orbit();
             let dock = orbit.bar;
             out.push(Node {
                 id: DOCK,
                 parent: ROOT,
                 role: Role::Toolbar,
-                label: UI.orbit,
+                label: UI.orbit(),
                 states: States::ENABLED,
                 bounds: rect(dock)?,
                 ..Node::default()
@@ -273,7 +588,7 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.search,
+                label: UI.search(),
                 bounds: rect(orbit.search)?,
                 ..Node::default()
             })?;
@@ -281,12 +596,14 @@ impl Scene {
                 id: DESKTOP,
                 parent: DOCK,
                 role: Role::Button,
-                states: if shell.hidden[self.focused] || shell.closed[self.focused] {
+                states: if !shell.has_desktop_windows() {
+                    States::SELECTED
+                } else if shell.hidden[self.focused] || shell.closed[self.focused] {
                     States::ENABLED | States::SELECTED
                 } else {
                     States::ENABLED
                 },
-                label: UI.desktop,
+                label: UI.desktop(),
                 description: Some("Super+D"),
                 bounds: rect(orbit.desktop)?,
                 ..Node::default()
@@ -319,7 +636,7 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.menu,
+                label: UI.menu(),
                 description: Some("Super+A"),
                 bounds: rect(orbit.menu)?,
                 ..Node::default()
@@ -329,7 +646,7 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.settings,
+                label: UI.settings(),
                 bounds: rect(orbit.settings)?,
                 ..Node::default()
             })?;
@@ -339,7 +656,7 @@ impl Scene {
                     parent: DOCK,
                     role: Role::Button,
                     states: States::ENABLED,
-                    label: UI.windows,
+                    label: UI.windows(),
                     value: Some(orbit.window_count()),
                     description: Some("Super+Tab"),
                     bounds: rect(orbit.windows)?,
@@ -352,18 +669,28 @@ impl Scene {
                     parent: DOCK,
                     role: Role::Button,
                     states: States::ENABLED,
-                    label: UI.on_screen_keyboard,
+                    label: UI.on_screen_keyboard(),
                     bounds: rect(orbit.keyboard)?,
                     ..Node::default()
                 })?;
             }
             out.push(Node {
+                id: QUICK,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.quick_controls(),
+                description: Some("Super+S"),
+                bounds: rect(orbit.quick)?,
+                ..Node::default()
+            })?;
+            out.push(Node {
                 id: POWER,
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.power,
-                description: Some(UI.session),
+                label: UI.power(),
+                description: Some(UI.session()),
                 bounds: rect(orbit.power)?,
                 ..Node::default()
             })?;
@@ -371,8 +698,10 @@ impl Scene {
             let panel = shell.panel(self.width, self.height, s);
             let lock = shell.page() == Page::Lock;
             let detail = shell.detail();
-            let quantum_status =
-                shell.page() == Page::Launcher && !detail.is_empty() && detail != UI.launcher_hint;
+            let (first, more) = parts(detail);
+            let quantum_status = shell.page() == Page::Launcher
+                && !detail.is_empty()
+                && detail != UI.launcher_hint();
             out.push(Node {
                 id: PANEL,
                 parent: ROOT,
@@ -380,13 +709,23 @@ impl Scene {
                 states: States::ENABLED | States::MODAL,
                 label: match (lock, shell.clock_valid()) {
                     (true, true) => shell.clock(),
-                    (true, false) => UI.lock_welcome,
+                    (true, false) => UI.lock_welcome(),
                     (false, _) => shell.heading(),
                 },
-                description: Some(detail).filter(|d| !lock && !quantum_status && !d.is_empty()),
+                description: Some(first).filter(|d| !lock && !quantum_status && !d.is_empty()),
                 bounds: rect(shell.visible_panel(panel))?,
                 ..Node::default()
             })?;
+            if !lock && !quantum_status && !more.is_empty() {
+                out.push(Node {
+                    id: PANEL_MORE,
+                    parent: PANEL,
+                    role: Role::Text,
+                    label: more,
+                    bounds: rect(shell.visible_panel(panel))?,
+                    ..Node::default()
+                })?;
+            }
             if quantum_status {
                 out.push(Node {
                     id: QUANTUM_STATUS,
@@ -412,12 +751,37 @@ impl Scene {
                     })?;
                 }
             }
+            if let Some(card) = shell.update_card(self.width, self.height, s) {
+                out.push(Node {
+                    id: UPDATE,
+                    parent: PANEL,
+                    role: Role::Group,
+                    label: UI.after_update_group(),
+                    bounds: rect(card.bounds)?,
+                    ..Node::default()
+                })?;
+                let texts = crate::shell::update_texts();
+                for (line, (label, ..)) in texts.into_iter().enumerate() {
+                    out.push(Node {
+                        id: UPDATE + 1 + line as u32,
+                        parent: UPDATE,
+                        role: Role::Text,
+                        label,
+                        bounds: rect(card.lines[line])?,
+                        ..Node::default()
+                    })?;
+                }
+            }
             for (index, control) in shell
                 .controls(self.width, self.height, s)
                 .into_iter()
                 .flatten()
                 .enumerate()
             {
+                // Keep the original indices as pages turn. Offscreen rows have no hit target.
+                if shell.page() == Page::Settings && control.bounds.width == 0 {
+                    continue;
+                }
                 let field = shell.field(index);
                 let mut states = if shell.enabled(index) {
                     States::ENABLED
@@ -426,6 +790,19 @@ impl Scene {
                 };
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
+                }
+                if shell.page() == Page::Settings
+                    && matches!(
+                        crate::settings::Target::from_action(control.action),
+                        Some(
+                            crate::settings::Target::Pin(_)
+                                | crate::settings::Target::Motion
+                                | crate::settings::Target::StopMotion
+                        )
+                    )
+                    && control.icon == nieuw_os_graphics::Icon::Check
+                {
+                    states = states | States::PRESSED;
                 }
                 if shell.selected_result(index) {
                     states = states | States::SELECTED;
@@ -450,6 +827,13 @@ impl Scene {
                     },
                     states,
                     label: control.label,
+                    live: if control.action == crate::shell::EXTEND
+                        && matches!(shell.page(), Page::RecoveryKey | Page::RecoveryCopy)
+                    {
+                        Live::Polite
+                    } else {
+                        Live::Off
+                    },
                     value: match field {
                         Some(Field::Text(value)) => Some(value),
                         _ => None,
@@ -464,7 +848,7 @@ impl Scene {
                     parent: PANEL,
                     role: Role::Button,
                     states: States::ENABLED,
-                    label: UI.close,
+                    label: UI.close(),
                     bounds: rect(crate::shell::search_close(panel, s))?,
                     ..Node::default()
                 })?;
@@ -491,7 +875,7 @@ impl Scene {
                     parent: PANEL,
                     role: Role::Status,
                     label: if counting {
-                        UI.sign_in_paused
+                        UI.sign_in_paused()
                     } else {
                         shell.notice()
                     },
@@ -510,5 +894,24 @@ impl Scene {
         let mut nodes = [Node::default(); MAX_SHELL_NODES];
         let count = self.sem1_nodes(&mut nodes)?;
         sem::encode(&nodes[..count], (self.width, self.height), out).map_err(Error::Semantics)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_description_becomes_two_parts_without_losing_a_word() {
+        assert_eq!(parts("Short. Text."), ("Short. Text.", ""));
+        let sentence = "Αυτό είναι το αντίγραφο ανάκτησης. ";
+        for text in [sentence.repeat(6), "λέξη ".repeat(40), "λ".repeat(200)] {
+            let text = text.trim_end();
+            let (first, rest) = parts(text);
+            assert!(first.len() <= sem::MAX_DESCRIPTION && rest.len() <= sem::MAX_LABEL);
+            let joined = [first, rest].concat();
+            assert_eq!(joined.replace(' ', ""), text.replace(' ', ""));
+            assert_eq!(first.ends_with('.'), text.contains('.'));
+        }
     }
 }

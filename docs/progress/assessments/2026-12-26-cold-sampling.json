@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "e8f34bbb818f4a340b34b40555c6d050303921d8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-cold-1813",
+  "task": "Space out captures during a slow initial desktop paint (#1813).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The packaged desktop still needs the complete ready frame before input on each start. The shared deadline, evidence limit and image checks remain in force."
+}

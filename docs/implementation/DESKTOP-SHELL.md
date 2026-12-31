@@ -40,12 +40,12 @@ Rules:
 | Desktop | Background; optional shortcuts; right-click: new document, change background, display settings | Empty desktop with only a background by default |
 | Orbit (dock) | Zenit button (own horizon brand mark, no "Start"), Signaal (search), pinned and open apps with indicator, system tray, clock/date, notifications | Compact floating capsule at the bottom, centered; the location stays familiar |
 | Zenit (launcher) | Search field at the top (typing directly searches), pinned apps, all apps, recent files, user and power menu | Opens with the OS key or the brand mark in Orbit |
-| Search | Apps, settings and own files, indexed locally; results appear directly while typing | No internet search by default; only if the user turns it on and chooses a search service |
+| Search | Apps, settings and own files, indexed locally; results appear directly while typing. A result opens its place and never runs it: Lock, Shut down and Restart open Session | No internet search by default; only if the user turns it on and chooses a search service |
 | Windows | Title bar with minimize, maximize and close; dragging; resizing via the edges; double-click on the title bar maximizes | Buttons on the right |
 | Window arranging | Dragging to an edge or corner, or OS key+arrow, puts the window in a half or quarter | — |
 | Switching | Alt+Tab with thumbnails; click on a taskbar button | — |
-| System tray | Network, sound, battery, privacy indicator (§4); click opens quick settings (Wi-Fi, volume, brightness, do not disturb) | — |
-| Notifications | Notification center from clock/date; do not disturb | — |
+| System tray | Network, sound, battery, privacy indicator (§4); click opens quick settings (Wi-Fi, volume, brightness, do not disturb) | Built: a Quick controls button beside the clock, also Super+S. It opens the pinned settings and Notifications; a new person sees theme, text size, reduced motion and the screen timer, and nothing is stored until they choose. Network, volume, brightness and do not disturb are not there yet |
+| Notifications | Notification center from clock/date; do not disturb | A new message in the header fades in for at most 140 ms; only with Reduce motion off does it also come a short way down, in 220 ms. When frames come too late it is there at once |
 | Files | Files app with sidebar (Recent, Desktop, Documents, Pictures, Downloads, NAS/devices) and address bar; Materiaal provides history, rights and storage status | Known folders as fixed entry points |
 | Settings | Categories: System, Devices, Network and internet, Personalization, Apps, Accounts, Time and language, Accessibility, Privacy and security, Update | Search field in Settings |
 | Recycle bin | Deleting goes to the recycle bin first; emptying it is permanent | — |
@@ -132,12 +132,24 @@ needs an origin or an end. The migration to a next schema then adds both at once
 **Time zone.** The clock of the computer is read as universal time (UTC). The clock and
 the date on the screen show the time of the zone in Settings, Time and language.
 Until somebody chooses a zone, the language that was chosen decides: Dutch gives the time of
-Berlin and Paris, English gives universal time. Summer time follows from the
-date, by the rule of the European Union. There are five choices: universal time,
+Berlin and Paris, English gives universal time. The language says
+nothing certain about the place, so that zone is an assumption. Summer time follows
+from the date, by the rules in a table that the build has from the IANA Time Zone
+Database (`sdk/settings-core/src/zones.rs`). New rules arrive with a system update; the
+system reads no time zone file. There are five choices: universal time,
 the Azores, Lisbon and London, Berlin and Paris, and Athens and Helsinki; other
 places need a list on a page of its own. Schema 8 keeps the choice in seven bits
 that were zero. "Restore defaults" keeps the zone, as it keeps the language. The
 zone is for display only: no lock, permission or certificate uses it.
+
+**Undo in Settings.** Display, Time and language, and Accessibility end with "Undo
+last change" once a change is stored. The row puts the whole record of before that
+change back, and pressed again it brings the change again. It covers one change, needs
+a stored record of before it, so not the very first change of a new system, and ends
+with a reset, a lock or leaving Settings. An undo per setting that outlasts
+Settings needs a history in the settings service and is not built. Settings shows no row
+that cannot do anything: "View permissions" and "Recovery settings" return when they
+work.
 
 **Language.** The person changes the language in Settings, Time and language, and
 every open window follows without a restart ([#1625](https://github.com/BaryonOS/BaryonOS/issues/1625)).
@@ -154,9 +166,12 @@ every open window follows without a restart ([#1625](https://github.com/BaryonOS
   the screen.
 - The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
   changes the language with an unsaved text open, saves it and starts again.
-- The image holds English and Dutch at first. Texts in a rendered PDF page and in
-  the command-line examples still follow the image. The table editor is always in
-  English until its texts are in the shared list.
+- English and Dutch are in every image; an image with the settings service
+  also holds a file with the others, 24 in all. Texts in a rendered PDF page and in
+  the command-line examples still follow the image. Sheets [follows the selected interface
+  language](../../sdk/examples/table-editor/src/app.rs#L394-L396). A
+  [host test](../../sdk/examples/table-editor/tests/language.rs#L44-L99) checks
+  English and Dutch rendering and retention of the open table.
 - Until the settings service has answered at a start, the shell uses the language
   of the image.
 

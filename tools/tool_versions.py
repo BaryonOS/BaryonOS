@@ -10,6 +10,8 @@ import json
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 
 BARYON, AUTOFERENCE = "BaryonOS/BaryonOS", "BaryonOS/Autoference"
@@ -23,6 +25,7 @@ PINS = (
     ("Node.js LTS", BARYON, CI, r"node-version: ([\d.]+)", "node"),
     ("Python", BARYON, ".github/actions/setup-python/action.yml", r"download/([\d.]+)-", "tags:python/cpython"),
     ("cargo-llvm-cov", BARYON, CI, r"CARGO_LLVM_COV_VERSION: '([\d.]+)'", "tags:taiki-e/cargo-llvm-cov"),
+    ("cargo-nextest", BARYON, CI, r"CARGO_NEXTEST_VERSION: '([\d.]+)'", "tags:nextest-rs/nextest#cargo-nextest-"),
     ("cargo-deny", BARYON, CI, r"CARGO_DENY_VERSION: ([\d.]+)", "tags:EmbarkStudios/cargo-deny"),
     ("actionlint", BARYON, CI, r"ACTIONLINT_VERSION: '([\d.]+)'", "tags:rhysd/actionlint"),
     ("gitleaks", BARYON, ".github/workflows/private-publication-audit.yml", r"download/v([\d.]+)/", "tags:gitleaks/gitleaks"),
@@ -31,6 +34,7 @@ PINS = (
     ("libtpms", BARYON, EMULATORS, r"LIBTPMS=([\d.]+)", "tags:stefanberger/libtpms"),
     ("SeaBIOS", BARYON, FIRMWARE, r"seabios_([\d.]+)-", "tags:coreboot/seabios"),
     ("UEFI firmware (edk2)", BARYON, FIRMWARE, r"edk2-stable(\d+)", "tags:tianocore/edk2"),
+    ("Time zones (IANA)", BARYON, "tools/gen_time_zones.py", r'VERSION = "(\d{4}[a-z])"', "tz"),
     ("Rust", AUTOFERENCE, ".github/workflows/essential-checkout-trial.yml", r"RUSTUP_TOOLCHAIN: '([\d.]+)'", "rust"),
     ("OSV-Scanner", AUTOFERENCE, VERIFY, r"osv-scanner/releases/download/v([\d.]+)/", "tags:google/osv-scanner"),
     ("pip", AUTOFERENCE, VERIFY, r"'pip==([\d.]+) ", "tags:pypa/pip"),
@@ -40,8 +44,8 @@ HELD: dict[tuple[str, str], tuple[str, str]] = {}
 
 
 def number(version: str) -> tuple[int, ...]:
-    """1.90 and 1.90.0 are the same version."""
-    parts = [int(part) for part in version.split(".")]
+    """1.90 and 1.90.0 are the same version; the letter of 2026f counts as a number."""
+    parts = [int(part) if part.isdigit() else ord(part) for part in re.findall(r"\d+|[a-z]", version)]
     return tuple(parts + [0] * (4 - len(parts)))
 
 
@@ -57,8 +61,15 @@ def fetch(url: str) -> str:
     headers = {"User-Agent": "tool-versions"}
     if url.startswith("https://api.github.com/") and (token := os.environ.get("GITHUB_TOKEN")):
         headers["Authorization"] = f"Bearer {token}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as reply:
-        return reply.read().decode()
+    for wait in (5, 30, None):  # the check runs once a week: one busy server must not cost that week
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as reply:
+                return reply.read().decode()
+        except OSError as error:
+            refused = isinstance(error, urllib.error.HTTPError) and error.code < 500 and error.code != 429
+            if wait is None or refused:
+                raise
+            time.sleep(wait)
 
 
 def latest(source: str) -> str:
@@ -67,9 +78,15 @@ def latest(source: str) -> str:
         return re.search(r'^\[pkg\.rust\]\nversion = "([\d.]+) ', text, re.M)[1]
     if source == "node":
         return newest([row["version"] for row in json.loads(fetch("https://nodejs.org/dist/index.json")) if row["lts"]])
-    repository = source.removeprefix("tags:")
-    refs = json.loads(fetch(f"https://api.github.com/repos/{repository}/git/matching-refs/tags/"))
-    return newest([ref["ref"].removeprefix("refs/tags/") for ref in refs])
+    if source == "tz":
+        version = fetch("https://data.iana.org/time-zones/tzdb/version").strip()
+        if not re.fullmatch(r"20\d\d[a-z]", version):
+            raise ValueError("no time zone version in the answer")
+        return version
+    repository, _, prefix = source.removeprefix("tags:").partition("#")
+    refs = json.loads(fetch(f"https://api.github.com/repos/{repository}/git/matching-refs/tags/{prefix}"))
+    tag = f"refs/tags/{prefix}"
+    return newest([ref["ref"].removeprefix(tag) for ref in refs if ref["ref"].startswith(tag)])
 
 
 def pinned(repository: str, path: str, pattern: str) -> str:

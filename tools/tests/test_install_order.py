@@ -25,6 +25,17 @@ class InstallOrderTests(unittest.TestCase):
             path.write_bytes(log)
             return order.check(path, TOTAL, fail)
 
+    def test_a_flush_is_not_the_end_if_the_log_is_incomplete(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "target.log"
+        header = struct.pack("<QQQI", order.MAGIC, 1, 2, 512).ljust(512, b"\0")
+        table = struct.pack("<4Q", 0, 1, 0, 0).ljust(512, b"\0") + bytes([1]) * 512
+        flush = struct.pack("<4Q", *SYNC, 0).ljust(512, b"\0")
+        complete = header + table + flush
+        for log in (complete[:-1], complete + table, header + table, header + table[:512]):
+            with self.subTest(size=len(log)), self.assertRaises(ValueError):
+                path.write_bytes(log)
+                order.check(path, TOTAL)
+
     def test_a_safe_order_is_accepted(self):
         self.assertEqual(self.check((34, 933, order.DISCARD), FILES, SYNC, STORE, SYNC, BACKUP, HEADER, SYNC),
                          dict(content_writes=3, table_writes=2, flushes=3))

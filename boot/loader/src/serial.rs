@@ -1,6 +1,22 @@
 //! Fixed QEMU COM1 diagnostic endpoint; no firmware services or allocation.
 use core::arch::asm;
 
+// Diagnostics are optional only on the ordinary product route; evidence profiles stay terminal.
+const OPTIONAL_UART: bool = cfg!(all(
+    feature = "desktop-product",
+    not(feature = "product-boot-test"),
+    not(feature = "signed-boot-test")
+));
+/// The inventory can also be read from the picture that the kernel gets.
+fn optional() -> bool {
+    #[cfg(feature = "hw-inventory")]
+    if super::inventory_screen::handed_over() {
+        return true;
+    }
+    OPTIONAL_UART
+}
+static DEAD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 fn out8(port: u16, value: u8) {
     // SAFETY: M1 runs at CPL0 in the documented QEMU profile. These ports are
     // exclusively used by this single-threaded bootstrap; no memory is accessed.
@@ -19,6 +35,9 @@ fn in8(port: u16) -> u8 {
 }
 
 pub fn init() {
+    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     out8(0x3f9, 0);
     out8(0x3fb, 0x80);
     out8(0x3f8, 1);
@@ -29,6 +48,9 @@ pub fn init() {
 }
 
 pub fn write(bytes: &[u8]) {
+    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     for &byte in bytes {
         let mut ready = false;
         for _ in 0..1_000_000 {
@@ -38,6 +60,10 @@ pub fn write(bytes: &[u8]) {
             }
         }
         if !ready {
+            if optional() {
+                DEAD.store(true, core::sync::atomic::Ordering::Relaxed);
+                return;
+            }
             exit(0x11);
         }
         out8(0x3f8, byte);
@@ -61,7 +87,13 @@ pub fn hex(value: u64) {
 #[cfg_attr(not(feature = "tpm-hauth-verify-test"), allow(dead_code))]
 pub fn bytes_hex(bytes: &[u8]) {
     for byte in bytes {
-        let pair = [byte >> 4, byte & 15].map(|digit| if digit < 10 { b'0' + digit } else { b'a' + digit - 10 });
+        let pair = [byte >> 4, byte & 15].map(|digit| {
+            if digit < 10 {
+                b'0' + digit
+            } else {
+                b'a' + digit - 10
+            }
+        });
         write(&pair);
     }
 }
@@ -86,6 +118,11 @@ pub fn decimal(mut value: u64) {
 }
 
 pub fn fail(code: &'static [u8]) -> ! {
+    // First, because a serial port that never gets ready ends the loader.
+    #[cfg(feature = "product-boot-test")]
+    super::screen::stopped(code);
+    #[cfg(feature = "hw-inventory")]
+    super::inventory_screen::stopped(code);
     init();
     write(b"M1:FAIL:");
     write(code);
@@ -103,6 +140,10 @@ pub fn exit(value: u32) -> ! {
     unsafe {
         asm!("out dx, eax", in("dx") 0xf4u16, in("eax") value, options(nomem, nostack));
     }
+    halt()
+}
+
+pub fn halt() -> ! {
     loop {
         // SAFETY: Terminal CPL0 path; do not resume with potentially invalid firmware state.
         unsafe {

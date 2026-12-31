@@ -3,8 +3,13 @@ use crate::{CancelReason, Error, Event};
 
 pub const SIZE: usize = 96;
 pub const TAG: u64 = 0x4e49_4e50_5554_0001;
+/// The late answer to `Operation::Wait`: a message without content. It is only a hint, so an
+/// app may get one that it no longer needs.
+pub const WAKE_TAG: u64 = 0x4e49_4e50_5554_0002;
 pub const VERSION: u16 = 1;
 pub const REPLY: u16 = 0x8000;
+/// SYNC: from here on only changes of USB devices. The PS/2 controller is still being reset.
+pub const USB_PROFILE: u64 = 0;
 pub const PS2_PROFILE: u64 = 1;
 
 /// A change from a USB keyboard or mouse: the four bytes of kernel call 0x85.
@@ -46,6 +51,75 @@ pub enum Operation {
     Ack = 49,
     /// Opt-in WindowSession only. The standalone service rejects this opcode.
     PeekTheme = 50,
+    /// WindowSession only. Includes text size and reduced motion.
+    PeekLook = 51,
+    /// WindowSession only. Like PeekLook, with visual keyboard focus in
+    /// byte 40 (0 or 1) of an empty reply. No event or input authority.
+    PeekLookFocus = 52,
+    /// WindowSession, and the compositor itself towards the input service, always with
+    /// `ANY_FOCUS`. The app is going to sleep; `arg0` is the keyboard focus it shows:
+    /// 0, 1 or `ANY_FOCUS`. The answer comes only when input or another focus waits for the
+    /// app. It carries no event: the app peeks as before.
+    Wait = 53,
+}
+/// The app does not show the keyboard focus, so a change of it is no reason to wake.
+pub const ANY_FOCUS: u64 = 2;
+
+/// How the system looks now, in the reply to `PeekLook`. An app gets it to draw itself;
+/// it belongs in no request to the network.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub light: bool,
+    pub reduced_motion: bool,
+    /// Two small letters of ISO 639-1, or zeros.
+    pub language: [u8; 2],
+    /// One of `TEXT_STEPS`.
+    pub text_percent: u16,
+}
+pub const TEXT_STEPS: [u16; 4] = [100, 125, 150, 200];
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            light: false,
+            reduced_motion: false,
+            language: [0; 2],
+            text_percent: 100,
+        }
+    }
+}
+impl Look {
+    /// The place in a reply with an appearance.
+    pub const AT: core::ops::Range<usize> = 64..72;
+    pub const VERSION: u8 = 1;
+
+    pub fn encode(self) -> [u8; 8] {
+        let flags = u8::from(self.light) | u8::from(self.reduced_motion) << 1;
+        let [a, b] = self.language;
+        let [low, high] = self.text_percent.to_le_bytes();
+        [Self::VERSION, 8, flags, 0, a, b, low, high]
+    }
+    /// An unsupported text size falls back to 100 percent.
+    pub fn decode(bytes: [u8; 8]) -> Result<Self, Error> {
+        let [version, length, flags, zero, a, b, low, high] = bytes;
+        let language = [a, b];
+        if (version, length, zero) != (Self::VERSION, 8, 0)
+            || flags > 3
+            || !(language == [0; 2] || language.iter().all(u8::is_ascii_lowercase))
+        {
+            return Err(Error::Malformed);
+        }
+        let percent = u16::from_le_bytes([low, high]);
+        Ok(Self {
+            light: flags & 1 != 0,
+            reduced_motion: flags & 2 != 0,
+            language,
+            text_percent: if TEXT_STEPS.contains(&percent) {
+                percent
+            } else {
+                100
+            },
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,8 +132,15 @@ pub struct Request {
 }
 
 impl Operation {
+    /// A peek that only a window compositor answers.
+    pub const fn is_window(self) -> bool {
+        matches!(self, Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus)
+    }
     pub const fn is_peek(self) -> bool {
-        matches!(self, Self::Peek | Self::PeekTheme)
+        matches!(
+            self,
+            Self::Peek | Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus
+        )
     }
 }
 
@@ -110,6 +191,9 @@ impl Request {
             48 => Operation::Peek,
             49 => Operation::Ack,
             50 if window => Operation::PeekTheme,
+            51 if window => Operation::PeekLook,
+            52 if window => Operation::PeekLookFocus,
+            53 if window => Operation::Wait,
             _ => return Err(Error::Malformed),
         };
         let request = Self {
@@ -126,15 +210,18 @@ impl Request {
             return Err(Error::Malformed);
         }
         let valid = match operation {
-            Operation::Sync => request.arg0 == PS2_PROFILE && request.arg1 == 0,
+            Operation::Sync => request.arg0 <= PS2_PROFILE && request.arg1 == 0,
             Operation::Sample => request.arg0 <= u8::MAX as u64 && request.arg1 <= u8::MAX as u64,
             Operation::Change => Change::decode(request.arg0).is_some() && request.arg1 == 0,
             Operation::Focus => request.arg1 == 0,
+            Operation::Wait => request.arg0 <= ANY_FOCUS && request.arg1 == 0,
             Operation::ClientDead | Operation::Ack => request.arg0 != 0 && request.arg1 == 0,
             Operation::SourceDead
             | Operation::CompositorDead
             | Operation::Peek
-            | Operation::PeekTheme => request.arg0 == 0 && request.arg1 == 0,
+            | Operation::PeekTheme
+            | Operation::PeekLook
+            | Operation::PeekLookFocus => request.arg0 == 0 && request.arg1 == 0,
         };
         if !valid {
             return Err(Error::Malformed);
@@ -222,4 +309,52 @@ pub fn failure(request: Request, client: u64, error: Error) -> [u8; SIZE] {
     let mut bytes = response(request, client, None);
     put64(&mut bytes, 24, u64::from(error as u16));
     bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wait_is_window_only_and_names_a_known_focus() {
+        for (arg0, arg1, valid) in [
+            (0, 0, true),
+            (1, 0, true),
+            (ANY_FOCUS, 0, true),
+            (3, 0, false),
+            (0, 1, false),
+        ] {
+            let request = Request {
+                operation: Operation::Wait,
+                id: 1,
+                epoch: 7,
+                arg0,
+                arg1,
+            };
+            let raw = request.encode();
+            assert_eq!(Request::decode_window(&raw, 7).is_ok(), valid);
+            assert_eq!(Request::decode(&raw, 7), Err(Error::Malformed));
+        }
+    }
+
+    #[test]
+    fn focus_peek_is_window_only_epoch_bound_and_argument_free() {
+        let request = Request {
+            operation: Operation::PeekLookFocus,
+            id: 1,
+            epoch: 7,
+            arg0: 0,
+            arg1: 0,
+        };
+        let raw = request.encode();
+        assert_eq!(&raw[6..8], &[52, 0]);
+        assert_eq!(Request::decode_window(&raw, 7), Ok(request));
+        assert_eq!(Request::decode(&raw, 7), Err(Error::Malformed));
+        assert_eq!(Request::decode_window(&raw, 8), Err(Error::WrongEpoch));
+        for offset in 24..SIZE {
+            let mut bad = raw;
+            bad[offset] = 1;
+            assert_eq!(Request::decode_window(&bad, 7), Err(Error::Malformed));
+        }
+    }
 }

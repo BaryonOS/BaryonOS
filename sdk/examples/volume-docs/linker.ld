@@ -14,12 +14,14 @@ SECTIONS {
   .data : ALIGN(4096) { KEEP(*(.app.startup)) *(.data .data.*) *(.got .got.*) } :data
   .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) } :data
   ASSERT(app_startup == 0x40020000, "existing startup layout moved")
-  ASSERT(. <= 0x40021000, "app data exceeds one page")
-  . = 0x40024000;
+  /* The volume service keeps its state here: with table v7 it is larger than
+     its 64 KiB stack can hold beside the deepest commit path. */
+  ASSERT(. <= 0x40040000, "app data exceeds 128 KiB")
+  . = 0x40040000;
   .rodata : ALIGN(4096) { *(.rodata .rodata.*) } :readonly
   /* The v2 volume service carries more read-only tables than the catalog
-     example, mostly the empty table that recovery starts from (25 KiB in v5);
-     40 KiB keeps rodata well inside the 0x40024000..0x60000000 window. */
-  ASSERT(SIZEOF(.rodata) <= 0xA000, "app rodata exceeds bounded budget")
+     example, mostly the empty table that recovery starts from (34 KiB in v7);
+     64 KiB keeps rodata well inside the 0x40040000..0x60000000 window. */
+  ASSERT(SIZEOF(.rodata) <= 0x10000, "app rodata exceeds bounded budget")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }
 }

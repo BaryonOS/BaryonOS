@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "867728b0175015cec3efd165370e1c58b851277f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/sheets-after-close",
+  "task": "Check the actual Sheets refusal dialog and return to Files before reopening a table",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The native TCG and KVM reopen runs matched the original close question after a refused shutdown, then checked Files and the persisted revisions. This runner change adds no product acceptance or performance claim."
+}

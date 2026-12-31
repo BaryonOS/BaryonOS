@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "f9aa5cb76d0c40cd3e9145cbcd2bd90e756dcc3c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pins-damaged-settings",
+  "task": "Keep the personal pins usable when both settings records are damaged (#2262)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Damaged system settings no longer keep the personal pins busy for every user. A host test with the real volume and settings services damages both records in two ways and failed before the change. Lost answers to a write still refuse the pins. No trial in a virtual machine."
+}

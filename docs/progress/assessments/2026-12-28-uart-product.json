@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "bea6f8ce58bc883d23c65e4eb755b598eeea1c6f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-uart-product",
+  "task": "Keep the ordinary product route running after a bounded UART timeout",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Compiled owning-source host adapters verify optional product latching and strict TEST profiles. The native HW-INV timeout negative and ten boot groups pass; the ordinary product kernel/loader build passes. A stuck UART on the native product route, SMP and physical hardware remain unverified."
+}

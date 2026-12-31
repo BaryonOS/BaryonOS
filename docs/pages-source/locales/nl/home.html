@@ -1,102 +1,52 @@
-<!-- source: 0304f09c status: ai-verified -->
-<div class="sky">
-  <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-    <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-    <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-  </svg>
-  <section class="hero wrap" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <p class="eyebrow">Onafhankelijk onderzoek naar besturingssystemen</p>
-      <h1 id="hero-title">Baryon <span>OS</span></h1>
-      <p class="lead">Een onafhankelijk besturingssysteem met een eigen Rust-kernel en een vertrouwd bureaublad, ontworpen om je controle te geven over hoe apps je bestanden gebruiken.</p>
-      <div class="actions">
-        <a class="button button-primary" href="/docs/">De documentatie verkennen <span aria-hidden="true">→</span></a>
-        <a class="button button-secondary" href="/status/">Projectstatus</a>
-      </div>
-      <p class="release-note">In ontwikkeling. Nog geen ondersteunde release. <a href="/docs/try/">De ontwikkelbuild</a></p>
-    </div>
-
-    <figure class="preview" id="preview">
-      <div class="note">
-        <div class="note-art">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>
-          Notities
-        </div>
-        <div class="note-body">
-          <div class="locations">
-            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></svg>Dit apparaat · Vandaag</span>
-            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h1M7 16.5h1"/></svg>Server thuis · Dinsdag</span>
-          </div>
-          <h2>Eten op zaterdag</h2>
-          <fieldset class="versions">
-            <legend class="visually-hidden">Een versie van de uitnodiging lezen</legend>
-            <input type="radio" name="version" id="v1" aria-describedby="draft1" value="1" class="visually-hidden">
-            <input type="radio" name="version" id="v2" aria-describedby="draft2" value="2" class="visually-hidden">
-            <input type="radio" name="version" id="v3" aria-describedby="draft3" value="3" class="visually-hidden" checked>
-            <div class="passage" aria-live="polite">
-              <p id="draft1">Eten om zeven uur. Het adres is Molenpad 12.<br><em>De eerste tekst. De vraag over het toetje stond er nog niet in.</em></p>
-              <p id="draft2">Eten om zeven uur. Het adres is Molenpad 12. Neem jij een toetje mee?<br><em>In deze versie staat het adres. De server thuis heeft deze versie ook nog.</em></p>
-              <p id="draft3">Eten om zeven uur. Neem jij een toetje mee?<br><em>Je hebt de tekst ingekort en het adres is weg. Kies ‘Dinsdag’ om het terug te vinden.</em></p>
-            </div>
-            <div class="timeline">
-              <label for="v1"><span>Maandag</span></label>
-              <label for="v2"><span>Dinsdag</span></label>
-              <label for="v3"><span>Vandaag</span></label>
-            </div>
-          </fieldset>
-        </div>
-      </div>
-      <figcaption>Spijt van een wijziging? In dit voorbeeld is de eerdere versie er nog. <span aria-hidden="true">·</span> Ontwerpillustratie met verzonnen tekst</figcaption>
-    </figure>
-  </section>
-</div>
-
-<section id="approach" class="section wrap" aria-labelledby="explore-title">
-  <h2 id="explore-title">Baryon OS verkennen</h2>
-  <div class="approach-grid">
-    <a class="feature" href="/docs/architecture/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="6" width="20" height="20" rx="4"/><rect x="11" y="11" width="10" height="10" rx="2"/><path d="M11 3v3m5-3v3m5-3v3M3 11h3m-3 5h3m-3 5h3m5 5v3m5-3v3m5-3v3m5-18h3m-3 5h3m-3 5h3"/></svg>
-      <h3>Onafhankelijke kernel <span aria-hidden="true">→</span></h3>
-      <p>Volg het opstartproces van UEFI naar de Rust-kernel en de diensten die daarboven draaien.</p>
-    </a>
-    <a class="feature" href="/docs/design/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="19" rx="4"/><path d="M3 11h26M12 11v13M10 28h12M16 24v4M7 8h1"/></svg>
-      <h3>Orbital-bureaublad <span aria-hidden="true">→</span></h3>
-      <p>Bekijk hoe een document zijn geschiedenis hoort te behouden terwijl je tussen apps en apparaten wisselt.</p>
-    </a>
-    <a class="feature" href="/docs/privacy/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 8v7c0 7-6 12-12 15C10 27 4 22 4 15V8Z"/><circle cx="16" cy="14" r="3"/><path d="M16 17v4"/></svg>
-      <h3>Privacy en toegang <span aria-hidden="true">→</span></h3>
-      <p>Lees hoe een bestand openen, een kopie op een thuisserver opslaan en het internet gebruiken van elkaar verschillen.</p>
-    </a>
-  </div>
-</section>
-
-<section id="status" class="section section-divider">
-  <div class="wrap status-layout">
-    <div class="section-heading">
-      <h2>Hoever de ontwikkeling is</h2>
-      <p>De roadmap telt alleen functies die hun acceptatiecontroles hebben doorstaan. Het testen gebeurt in geïsoleerde virtuele machines. Gebruik de software niet voor dagelijks werk of gevoelige gegevens.</p>
-      <a class="inline-link" href="/docs/mission/">Missie en visie <span aria-hidden="true">→</span></a>
-    </div>
-    <a class="roadmap-progress" href="/status/">
-      <span class="roadmap-heading">
-        <strong>Voortgang van de ontwikkeling</strong>
-        <span>Huidige status bekijken <span aria-hidden="true">→</span></span>
-      </span>
-      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Gewogen acceptatiepunten op de roadmap van Baryon OS" width="960" height="256" referrerpolicy="no-referrer">
-    </a>
-  </div>
-</section>
-
-<section id="contribute" class="section section-divider final-section">
-  <div class="wrap contribute-layout">
-    <div>
-      <h2>Help Baryon OS vorm te geven</h2>
-      <p>Wijs op verwarrende documentatie, deel een observatie over toegankelijkheid of meld een reproduceerbaar gebrek. Code van buiten het project wordt niet aangenomen totdat er voorwaarden voor bijdragers zijn gepubliceerd.</p>
-    </div>
-    <div class="contribute-links">
-      <a href="/contribute/">Manieren om bij te dragen <span aria-hidden="true">→</span></a>
-    </div>
-  </div>
-</section>
+<!-- source: db5d8018 status: ai-verified -->
+<article class="home-story" aria-labelledby="h1">
+<header class="home-origin wrap">
+<div>
+<p class="home-kicker">In ontwikkeling</p>
+<h1 id="h1">Baryon OS</h1>
+<p class="home-lead">Baryon OS is een nieuw Europees besturingssysteem voor de pc. Het heeft een eigen kernel, geschreven in Rust, een eigen bureaublad en eigen apps. Het is zo ontworpen dat een app alleen de documenten krijgt die jij kiest.</p>
+<p class="home-availability">Het draait in virtuele computers. Er is nog geen versie voor dagelijks gebruik op je pc.</p>
+<div class="row"><a class="btn" href="#state">Wat nu al werkt [[i-fwd]]</a><a href="/docs/functions/">De apps [[i-fwd]]</a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Vergroot beeld</a>
+<span class="description">Het bureaublad met de taakbalk.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="#facts">In het kort [[i-fwd]]</a><a href="#far">Het bureaublad [[i-fwd]]</a><a href="#keep">Opslag en herstel [[i-fwd]]</a><a href="/docs/hardware/">Welke computers [[i-fwd]]</a></div>
+<section id="facts" class="chapter-band"><div class="wrap"><h2>Baryon OS in het kort</h2>
+<dl class="home-facts"><div><dt>Wat het is</dt><dd>Een compleet besturingssysteem: kernel, stuurprogramma’s, systeemdiensten, bureaublad en apps. Het is geen Linux-distributie.</dd></div><div><dt>Computers</dt><dd>Pc’s met een 64-bits processor van Intel of AMD en UEFI. Voor installatie is ook een TPM 2.0-beveiligingschip nodig.</dd></div><div><dt>Apps in de testversie</dt><dd>Bestanden, Rekenmachine, Spreadsheets, Foto’s en Diagnostiek.</dd></div><div><dt>Talen</dt><dd>24, allemaal ook zonder internet beschikbaar. Vertaald en gecontroleerd door AI.</dd></div><div><dt>Stand</dt><dd>49 van de 100 punten op de openbare routekaart, op 30 december 2026. Er is geen releasedatum.</dd></div><div><dt>Broncode</dt><dd>Voor iedereen te lezen. Voor bouwen of draaien is een schriftelijke licentie nodig.</dd></div></dl></div></section>
+<section id="state" class="chapter-band"><div class="wrap"><h2>Wat werkt en wat ontbreekt</h2>
+<div class="home-state">
+<div class="is"><h3>Werkt in een virtuele computer</h3><ul><li>Installeren vanaf een USB-medium op een lege schijf</li><li>Een account maken en na afsluiten weer aanmelden</li><li>Tekstdocumenten schrijven, doorzoeken en terugzetten</li><li>Rekenen, en één tabel (CSV) bewerken</li><li>Vensters schikken met muis of toetsenbord</li><li>Starten vanaf een herstelkopie als het systeembeeld beschadigd is</li></ul></div>
+<div class="may"><h3>Ontworpen, nog niet gebouwd</h3><ul><li>Het nieuwe ontwerp van het bureaublad</li><li>Een app die vraagt welk document hij mag gebruiken</li><li>Een heel project hervatten waar je was gestopt</li><li>Versleutelde kopieën op je eigen opslag thuis</li><li>Een AI-assistent die op je eigen apparaat draait</li></ul></div>
+<div class="plan"><h3>Nog niet aanwezig</h3><ul><li>Een versie voor je eigen pc</li><li>Testresultaten van echte computers</li><li>Een browser, mail en een agenda</li><li>Foto’s openen</li><li>Een schermlezer</li><li>Apps van andere makers installeren</li><li>Automatisch opslaan</li></ul></div></div>
+<div class="row"><a href="/status/">De stand per onderdeel [[i-fwd]]</a></div></div></section>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Spreadsheets · ontwerp</p><h2>Zie hoe een totaal is opgebouwd</h2><p>Je controleert de begroting voor een tentoonstelling. De vijf posten tellen op tot € 1.729. In je verslag staat € 1.901,90. Het verschil van € 172,90 is de reserve van tien procent.</p><p>De testversie opent één tabel, rekent met formules, toont welke cellen een formule gebruikt en slaat je wijzigingen op.</p><a href="/docs/functions/">Alle apps en hun functies [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Vergroot beeld</a>
+<span class="description">Vijf posten vormen samen € 1.729,00. Met € 172,90 reserve wordt dat € 1.901,90. De bedragen zijn een rekenvoorbeeld.</span></figcaption></figure></div></section>
+<section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Bestanden en privacy</p><h2>Eén tabel voor Spreadsheets</h2><p>Je opent je begroting vanuit Bestanden in Spreadsheets, past een bedrag aan en slaat de tabel op. In de virtuele proef stond het nieuwe bedrag er na een herstart nog.</p><p>Het ontwerp gaat verder. Heeft een app een document nodig, dan vraagt Baryon OS welk document je wilt delen. Je kunt weigeren of de vraag bewaren voor later.</p><a href="/docs/apps/">Bestanden en privacy [[i-fwd]]</a></div>
+<!-- document study --></div></section>
+<section id="different" class="chapter-band"><div class="wrap"><h2>Wat er anders is in gebruik</h2>
+<dl class="home-facts"><div><dt>Toegang</dt><dd>In de testversie kan Bestanden alle documenten openen. Bestanden geeft de gekozen tabel door aan Spreadsheets. <a href="/docs/privacy/">Zo werkt de toegang [[i-fwd]]</a></dd></div><div><dt>Accounts</dt><dd>Je account staat op je eigen computer. Je hebt geen account bij een leverancier nodig.</dd></div><div><dt>Storingen</dt><dd>Valt de dienst voor netwerk, opslag of beeld uit? Dan start het systeem een nieuwe, een beperkt aantal keren, en kun je het bureaublad blijven gebruiken.</dd></div><div><dt>AI</dt><dd>Het is de bedoeling dat AI optioneel is en op je eigen apparaat draait, zonder netwerkverbinding. Dit is nog niet gebouwd.</dd></div><div><dt>Vertrouwd</dt><dd>De taakbalk, het menu, de vensters en de sneltoetsen werken zoals je gewend bent.</dd></div></dl></div></section>
+<section id="keep" class="chapter-band"><div class="wrap"><h2>Opslag en herstel</h2>
+<dl class="home-facts"><div><dt>Plaats</dt><dd>Je bestanden staan op de schijf van je eigen computer. Je kunt zonder internet werken.</dd></div><div><dt>Eerdere versies</dt><dd>Bestanden bewaart maximaal twee eerdere versies van een document. Je kunt ze vergelijken en er een terugzetten.</dd></div><div><dt>Stroomuitval</dt><dd>Bestanden biedt aan om niet-opgeslagen tekst uit een tekstdocument te herstellen. Meestal raak je hooguit ongeveer tien seconden typewerk kwijt.</dd></div><div><dt>Beschadigd systeem</dt><dd>De computer start vanaf een aparte herstelkopie. Daarmee krijg je verloren documenten of een vergeten wachtwoord niet terug.</dd></div><div><dt>Ontbreekt nog</dt><dd>Documenten worden niet automatisch opgeslagen. Versleutelde opslag over meerdere apparaten is nog niet gebouwd.</dd></div></dl>
+<div class="row"><a href="/docs/storage/">Opslag [[i-fwd]]</a><a href="/docs/recovery/">Herstel [[i-fwd]]</a></div></div></section>
+<section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Toekomstvisie · ontwerp</p><h2>Ga verder met een project waar je was gestopt</h2><p>Je wordt gebeld terwijl je de reserve controleert. De volgende ochtend wil je diezelfde rij weer naast de alinea in je verslag zien. Het ontwerp onthoudt welke documenten bij je project horen. Als je terugkomt, kies je welke je weer opent. Voor elk document wordt de toegang opnieuw gecontroleerd. Dit is nog niet gebouwd.</p><a class="go1" href="/docs/future/#travel">De toekomst van de pc [[i-fwd]]</a></div>
+<!-- resume study --></div></section>
+<section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Testversie · virtuele computer</p><h2>Het bureaublad in de testversie</h2><p>Bestanden en Rekenmachine staan naast elkaar open op het bureaublad van Baryon OS. Dit is een echte schermafbeelding van een testversie van 24 december 2026. Die draait in QEMU, een programma dat een computer nabootst.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Broncode van het getoonde bureaublad</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Testverslag en beperkingen</a></p></div>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Bestanden en Rekenmachine op het native bureaublad" loading="lazy">
+<figcaption>Bestanden en Rekenmachine op het native bureaublad · Testversie in QEMU · <a href="/assets/native-desktop.png">Bekijk de volledige schermafbeelding</a></figcaption></figure></div></section>
+<section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Grafische rekenmachine · ontwerp</p><h2>Waar de twee grafieken elkaar snijden</h2><p>In het ontwerp van Rekenmachine staan de formules naast hun grafiek. Op een snijpunt geven beide formules voor dezelfde invoer dezelfde uitkomst. De rekenmachine in de testversie heeft nog geen grafieken.</p><a href="/docs/functions/#graph">Bekijk de grafiek en de tabel [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Vergroot beeld</a>
+<span class="description">In de grafische rekenmachine zie je twee formules naast hun grafieken. De stip geeft aan welk punt je bekijkt.</span></figcaption></figure></div></section>
+<section class="wrap next-read"><h2>Verder lezen</h2><div><a href="/docs/fit/">Voor wie het is [[i-fwd]]</a><p>Waarvoor je het nu kunt gebruiken en wie beter kan wachten.</p></div><div><a href="/docs/try/">Een testversie draaien [[i-fwd]]</a><p>Wat je nodig hebt: een licentie, een virtuele computer en het ontwikkelgereedschap.</p></div><div><a href="/docs/organisations/">Voor organisaties [[i-fwd]]</a><p>Het voorstel voor een proef en een overstap in stappen.</p></div><div><a href="/docs/architecture/">Hoe het is opgebouwd [[i-fwd]]</a><p>De kernel, de diensten en de toegangscontrole.</p></div><div><a href="/autoference/">Autoference [[i-fwd]]</a><p>Zoekt geschikte instellingen voor een AI-model op je eigen computer.</p></div><div><a href="/docs/independence/">Waarom een Europees besturingssysteem [[i-fwd]]</a><p>Wat onafhankelijkheid hier betekent, laag voor laag.</p></div></section>
+<p class="home-promise wrap">Zodat we samen ongestoord in verbinding kunnen blijven.</p>
+</article>

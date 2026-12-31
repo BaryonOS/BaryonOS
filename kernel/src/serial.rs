@@ -8,6 +8,22 @@
 //! straight out exactly as before (DG-3).
 use core::arch::asm;
 
+// Diagnostics are optional only on the ordinary product route; evidence profiles stay terminal.
+const OPTIONAL_UART: bool = cfg!(all(
+    feature = "native-window-session-product",
+    not(feature = "test-window-session-sign-in")
+));
+/// With a picture the inventory is complete without this port, so a port that never gets
+/// ready ends only the output here. Without one it ends the run.
+fn optional() -> bool {
+    #[cfg(feature = "native-hw-inventory")]
+    if crate::screen::replaces_serial() {
+        return true;
+    }
+    OPTIONAL_UART
+}
+static DEAD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 fn out8(port: u16, value: u8) {
     // SAFETY: M1 runs at CPL0 in the documented QEMU profile. These ports are
     // used only by this module; native-smp serializes them with `SERIAL`.
@@ -26,6 +42,9 @@ fn in8(port: u16) -> u8 {
 }
 
 pub fn init() {
+    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     out8(0x3f9, 0);
     out8(0x3fb, 0x80);
     out8(0x3f8, 1);
@@ -45,6 +64,14 @@ pub fn inject_timeout() {
     STUCK.store(true, core::sync::atomic::Ordering::SeqCst);
 }
 
+/// Ends the run when neither this port nor a picture can show it.
+#[cfg(feature = "native-hw-inventory")]
+pub fn require() {
+    if DEAD.load(core::sync::atomic::Ordering::Relaxed) && !optional() {
+        exit(0x11);
+    }
+}
+
 fn transmit_ready() -> bool {
     #[cfg(feature = "test-hwinv-serial-timeout")]
     if STUCK.load(core::sync::atomic::Ordering::SeqCst) {
@@ -55,6 +82,11 @@ fn transmit_ready() -> bool {
 }
 
 fn write_raw(bytes: &[u8]) {
+    #[cfg(feature = "native-hw-inventory")]
+    crate::screen::write(bytes);
+    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     for &byte in bytes {
         let mut ready = false;
         for _ in 0..1_000_000 {
@@ -64,6 +96,10 @@ fn write_raw(bytes: &[u8]) {
             }
         }
         if !ready {
+            if optional() {
+                DEAD.store(true, core::sync::atomic::Ordering::Relaxed);
+                return;
+            }
             // A dead serial port must not stop the reset.
             #[cfg(feature = "automatic-reset")]
             if crate::m2::session::resetting() {
@@ -262,7 +298,10 @@ pub fn exit(value: u32) -> ! {
     // HW-INV may boot physical PCs, where port 0xF4 is undefined: every terminal
     // path (panic, M1/M2 failure, serial timeout) only halts (H06-T5).
     #[cfg(feature = "native-hw-inventory")]
-    let _ = value;
+    {
+        let _ = value;
+        crate::screen::finish(false);
+    }
     #[cfg(not(feature = "native-hw-inventory"))]
     // SAFETY: Dedicated isa-debug-exit QEMU device. This never returns to firmware.
     unsafe {
@@ -272,6 +311,8 @@ pub fn exit(value: u32) -> ! {
     #[cfg(feature = "automatic-reset")]
     if value != 0x10 {
         crate::m2::session::restart();
+        #[cfg(feature = "native-window-session")]
+        crate::m2::session::with_code(crate::stop_screen::stopped);
     }
     loop {
         // SAFETY: Terminal CPL0 path; do not resume with potentially invalid firmware state.

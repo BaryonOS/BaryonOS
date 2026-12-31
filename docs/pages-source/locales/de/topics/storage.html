@@ -1,18 +1,36 @@
-<!-- source: 97da2b85 status: ai-verified -->
-<h2>Wo sollte die tägliche Arbeit liegen?</h2>
-<p>Kernaufgaben sollen auf lokalem Speicher funktionieren. Ein einziger Speicherdienst auf dem Gerät soll Dokumente, Sammlungen, deren Eigenschaften und frühere Versionen für alle Apps aufbewahren, damit sie nicht von einer einzelnen App abhängen. Bestätigte Änderungen brauchen ein ausdrücklich festgelegtes Verhalten für Dauerhaftigkeit und Wiederherstellung; ein Schreibvorgang mit ungewissem Ergebnis darf nicht als sicher gespeichert gemeldet werden.</p>
-
-<h2>Wie lässt sich ein persönliches oder gemeinsames NAS nutzen?</h2>
-<p>Der Entwurf lässt Nutzer ein persönliches NAS ausdrücklich koppeln oder Speicherplatz von Familie oder Freunden erhalten; die authentifizierte Kopplung zwischen Geräten ist noch nicht verfügbar. Der Client ist dafür ausgelegt, Inhalte, Namen und sensible Metadaten vor der Übertragung zu verschlüsseln. Der NAS-Administrator kann Kontingente festlegen, Zugriff widerrufen und gehostete Kopien entfernen, sollte aber weder Inhaltsschlüssel noch die Erlaubnis erhalten, die lokalen Kopien des Nutzers zu löschen.</p>
-
-<h2>Kann ein externer Speicheranbieter ausgewählt werden?</h2>
-<p>Der Entwurf lässt das als optionale, opake Speicherschicht zu; eine Integration mit einem Anbieter gibt es noch nicht. Der Anbieter würde verschlüsselte Objekte sowie notwendige Speicher- und Verbindungsmetadaten erhalten, etwa Kontonutzung, Objektgrößen, Zeitpunkte und IP-Adresse, nicht aber Inhaltsschlüssel von Baryon OS oder automatischen Zugriff auf andere Daten. Er ist weder eine stillschweigende Ausweichlösung noch eine Stelle für die Hinterlegung von Schlüsseln. Verfügbarkeit, Rollback und der Abfluss von Metadaten bleiben Teil des Bedrohungsmodells.</p>
-
-<h2>Wie sollte sich die Synchronisierung verhalten?</h2>
-<p>Bereits autorisierte Geräte sollten die Synchronisierung innerhalb des ausgewählten Umfangs fortsetzen, einen verfügbaren lokalen Weg bevorzugen, wo es sinnvoll ist, und offline erledigte Arbeit bewahren. Gleichzeitige Änderungen, unterbrochene Übertragungen, ausgeschöpfte Kontingente, Widerruf und Identitätsänderungen erfordern ausdrücklich festgelegte Ergebnisse für Konflikte oder Wiederherstellung. Die native Integration mehrerer Geräte ist weiterhin offen.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Entwurf für NAS und Internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Verschlüsselter Objektspeicher <span aria-hidden="true">↗</span></a>
-  <a href="/docs/privacy/">Datenschutz und Datenkontrolle <span aria-hidden="true">→</span></a>
-</div>
+<!-- source: 22e4937a status: ai-verified -->
+<header class="wrap app-intro" id="part-1">
+<h1 id="h1">Wo deine Dateien liegen</h1>
+<p class="lead">Deine Dateien liegen auf der Festplatte deines eigenen Computers. Du kannst sie ohne Internet öffnen und bearbeiten.</p>
+<p class="label is">Funktioniert teilweise in einer virtuellen Maschine</p>
+<dl class="home-facts"><div><dt>Ein Speicherdienst</dt><dd>Alle Apps speichern über denselben Dienst. Er bewahrt die Datei, ihre Eigenschaften und frühere Versionen auf.</dd></div><div><dt>Frühere Versionen</dt><dd>Dateien bewahrt bis zu zwei frühere Versionen eines Dokuments auf. Du kannst sie mit der aktuellen vergleichen und eine wiederherstellen.</dd></div><div><dt>Zuletzt gelöscht</dt><dd>Ein gelöschtes Dokument kommt nach „Zuletzt gelöscht“. Du kannst es wiederherstellen, bis du diese Liste leerst.</dd></div><div><dt>Speichern</dt><dd>Du speicherst von Hand. Die App meldet erst dann „gespeichert“, wenn die Festplatte es bestätigt hat.</dd></div><div><dt>Stromausfall beim Speichern</dt><dd>Du behältst entweder die vollständige alte oder die vollständige neue Version.</dd></div><div><dt>Nicht gespeicherter Text</dt><dd>Dateien legt beim Tippen etwa alle zehn Sekunden eine Kopie des nicht gespeicherten Textes an. Nach einem Stromausfall oder Absturz entscheidest du, ob du ihn wiederherstellst oder verwirfst. Meist gehen höchstens etwa zehn Sekunden Tipparbeit verloren.</dd></div><div><dt>Grenzen</dt><dd>Das gilt für gewöhnliche Textdokumente, nicht für Tabellen oder geschützte Projekte. Wenn auf der Festplatte zu wenig Platz ist oder sie nicht beschrieben werden kann, kann mehr Text verloren gehen. Die Kopie ist nicht verschlüsselt. Stromausfälle wurden in einer virtuellen Maschine getestet, nicht auf einer physischen Festplatte.</dd></div></dl>
+</header>
+<section id="part-2" class="chap" aria-labelledby="h-part-2">
+<div class="wrap"><div class="say">
+<h2 id="h-part-2">Eine Kopie auf einem zweiten Gerät</h2>
+<p class="label plan">Entworfen. Geräte lassen sich noch nicht koppeln</p>
+<p>Dein Computer verschlüsselt die Kopie, bevor er sie an ein Speichergerät sendet, oft NAS genannt. Dieses Gerät kann bei dir zu Hause oder bei Familie oder Freunden stehen.</p>
+<p>Wer es betreut, kann den Platz begrenzen, den Zugriff beenden und die Kopie entfernen. Diese Person bekommt keine Schlüssel und kann die Dateien auf deinem eigenen Gerät nicht löschen.</p>
+<p>Eine unabhängige Sicherung brauchst du trotzdem. Prüfe, ob du sie wiederherstellen kannst.</p>
+</div></div></section>
+<section id="part-3" class="chap" aria-labelledby="h-part-3">
+<div class="wrap"><div class="say">
+<h2 id="h-part-3">Eine Kopie bei einem Anbieter deiner Wahl</h2>
+<p class="label plan">Entworfen. Noch ist kein Anbieter angebunden</p>
+<p>Der Anbieter sieht die Dateigröße, den Zeitpunkt der Übertragung und deine IP-Adresse. Der Schlüssel bleibt auf deinem Computer.</p>
+<p>Verlierst du alle deine Schlüssel, kann niemand mehr die Kopie lesen, auch das Team von Baryon OS nicht.</p>
+<p>Schlägt eine Kopie fehl, meldet das System es. Es wechselt nie von selbst zu einem anderen Anbieter.</p>
+</div></div></section>
+<section id="part-4" class="chap" aria-labelledby="h-part-4">
+<div class="wrap"><div class="say">
+<h2 id="h-part-4">Eine Datei, die auf zwei Geräten geändert wurde</h2>
+<p class="label plan">Geplant</p>
+<p>Beide Versionen bleiben erhalten, und du wählst, mit welcher du weiterarbeitest. Wird das Senden unterbrochen oder ist der Platz voll, meldet dein Gerät es und versucht es später erneut.</p>
+<p>Lies die Entwürfe: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS und Internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">verschlüsselter Objektspeicher</a>.</p>
+</div></div></section>
+<section id="next" class="chap" aria-labelledby="h-next">
+<div class="wrap"><div class="say">
+<h2 id="h-next">Wer deine Dateien sehen kann</h2>
+<p>Was eine App, ein Speicheranbieter und diese Website sehen können.</p>
+<p><a class="go1" href="/docs/privacy/">Wer deine Dateien sehen kann [[i-fwd]]</a></p>
+</div></div></section>

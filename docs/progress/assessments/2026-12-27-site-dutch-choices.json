@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "c4a55aa4b26d290923febc8ca333a17c6005fcc4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-assist-lang",
+  "task": "Present proposed desktop choices in everyday Dutch.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. No native changes or human language approval."
+}

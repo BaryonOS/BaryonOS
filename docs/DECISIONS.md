@@ -7254,6 +7254,11 @@ byte-for-byte oracle; the three consumer lockgraphs contain 0.10.2 only.
 Cold recovery and persistent restore remain part of the locked regression
 suite. This amendment does not itself constitute native B01/RANDOM evidence.
 
+**Source amendment (30 December 2026, [ADR-ENTROPY-SOURCES-20261230](decisions/ADR-ENTROPY-SOURCES-20261230.md)):**
+points 1 and 2 describe a virtual machine with virtio-rng. In every other case the broker
+hands on two labelled raw sources, the processor and the TPM, and a service becomes ready
+only with a tested share of both. The kernel still mixes and stores nothing.
+
 **Security invariant:** no key generation before `READY`; no bytes from a
 rejected, short-delivering or timed-out request; `entropy_poll` writes only
 after validating the entire output buffer and wipes the broker copy; a dead
@@ -7685,6 +7690,11 @@ the places of the texts take 200 KB until texts are read directly from the langu
 file, and the change that does so returns the limit to 256 KiB (issue #1733). The read-only
 limit, stack, guards, W^X, kernel quotas and capabilities remain the same.
 Rollback: restore both limits and the address together with removal of the reader.
+
+Amendment of 30 December 2026 (issue #1733): texts are read directly from the language
+file, so the 22 tables are gone. The data/BSS limit is 256 KiB again and the code starts
+at `0x400f0000` again. Files now uses 211,592 bytes of data/BSS instead of 524,176. The
+code limit stays 192 KiB. Rollback: restore the tables, 512 KiB and `0x40130000` together.
 
 The native gate uses complete allocated app images and an independent disk
 decoder; cold reopen copies only a revalidated source/profile-bound disposable

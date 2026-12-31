@@ -216,7 +216,7 @@ impl Transport for Model {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         self.publications += 1;
         if matches!(self.fault, Fault::SendReturn) {
             return Err(RuntimeError::InvalidReturn);
@@ -232,7 +232,7 @@ impl Transport for Model {
         let response = self
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let received = Received::from_bytes(response.encode(), u64::from(response.len))?;
         if self.fail_cap_close {
             self.close_error = received.cap(0).map(|cap| cap.handle.raw());
@@ -257,7 +257,7 @@ impl Transport for Model {
         }
         self.engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "0812a01378b76d1da1d95145a21fb19b50f77d09",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-mcfg-window",
+  "task": "Validate PCI configuration windows relative to bus zero",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. ACPI discovery validates the first and last ECAM bytes of nonzero bus ranges. Synthetic tests cover aliasing, adjacent ranges and the physical address limit. All three native QEMU inventory profiles passed. No hardware access or additional mapping rights."
+}

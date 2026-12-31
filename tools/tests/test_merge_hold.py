@@ -192,7 +192,7 @@ class MergeGroupTests(TestCase):
                   env=None, answer=None, checks=None, ahead=None, on_sleep=None,
                   commits=None, gate_runs=None, group_runs=None, group_jobs=None, plan=None, ancestor=0,
                   rereads=None, plan_seconds=0, decision_seconds=0, git_seconds=0, trusted=BASE, landed=None, remaining=None,
-                  moved=None):
+                  moved=None, review_override=None, replacement=None):
         """checks answer polls of the group commit, commits[sha] those of sha, ahead the rest.
 
         Run listings are keyed by the URL's event and head_sha and returned verbatim, as
@@ -251,6 +251,8 @@ class MergeGroupTests(TestCase):
                 return [{"name": name} for name in labels.get(number, [])]
             return comments.get(number, [])
 
+        self.reviews = []
+
         def call(token, url, payload=None):
             calls.append(url)
             if "/check-runs?" in url:
@@ -289,10 +291,26 @@ class MergeGroupTests(TestCase):
                 return landed
             if url.endswith("/graphql"):
                 current = remaining if any(c.endswith("/pulls/7") for c in calls) else nodes
-                self.assertEqual(payload["variables"], {"owner": "o", "name": "r"})
-                return answer if answer is not None else {"data": {"repository": {
-                    "mergeQueue": {"entries": {"pageInfo": {"hasNextPage": False},
-                                               "nodes": current}}}}}
+                variables = payload["variables"]
+                self.assertEqual((variables["owner"], variables["name"]), ("o", "r"))
+                if payload["query"] == merge_hold.REPLACEMENT_QUERY:
+                    ref = (env or GROUP_ENV)["MERGE_GROUP_HEAD_REF"]
+                    self.assertEqual(variables["ref"], ref)
+                    self.assertEqual(variables["number"], int(ref.split("/pr-")[1].split("-")[0]))
+                    return replacement() if replacement else {"data": {"repository": {
+                        "ref": {"id": "live"}, "pullRequest": None}}}
+                if answer is not None:
+                    return answer
+                pulls = [node.get("pullRequest") or {} for node in current]
+                listing = [dict(node, pullRequest={k: v for k, v in pull.items() if k != "reviewThreads"})
+                           for node, pull in zip(current, pulls)]
+                data = {"mergeQueue": {"entries": {"pageInfo": {"hasNextPage": False}, "nodes": listing}}}
+                if variables["review"]:
+                    self.reviews.append(variables["number"])
+                    reviewed = next((p for p in pulls if p.get("number") == variables["number"]), None)
+                    change = review_override(len(self.reviews)) if callable(review_override) else review_override
+                    data["pullRequest"] = {**reviewed, **change} if change else reviewed
+                return {"data": {"repository": data}}
             sha = url.rsplit("/", 1)[1]
             return {"tree": {"sha": trees.get(sha, "1" * 40)}}
 
@@ -316,6 +334,39 @@ class MergeGroupTests(TestCase):
 
     QUEUE = [entry(1, 7, "e" * 40, HEAD), entry(2, 8, GROUP, OTHER),
              entry(3, 9, "f" * 40, "9" * 40)]
+
+    def test_queue_polling_reads_the_reviews_of_its_own_pull_only(self):
+        code, out, calls = self.run_group(self.QUEUE, ahead=[runs("completed", "completed", "queued"), DONE])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(calls.count("sleep"), 1)
+        self.assertEqual(self.reviews, [8, 8, 8])
+
+    def test_review_must_match_the_queue_entry_and_be_readable(self):
+        for changed in ({"number": 7}, {"headRefOid": HEAD}, {"reviewThreads": None},
+                        {"reviewThreads": {"nodes": {}}}, {"reviewThreads": {"nodes": ""}},
+                        {"reviewThreads": {"nodes": [{"isResolved": "false"}]}}, {"reviewThreads": []},
+                        {"reviewThreads": {"nodes": [None]}}, {"reviewThreads": {"nodes": [{}]}}):
+            with self.subTest(changed=changed):
+                code, out, _ = self.run_group(self.QUEUE, review_override=changed)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(self.reviews, [8, 8])  # one poll and the decision: no waiting on it
+
+    def test_the_decision_reads_the_conversations_again(self):
+        for states, code in (((True, False), 1), ((False, True, True), 0)):
+            with self.subTest(states=states):
+                result, out, _ = self.run_group(self.QUEUE, review_override=lambda read: {
+                    "reviewThreads": {"nodes": [{"isResolved": states[read - 1]}]}})
+                self.assertEqual(result, code, out)
+                self.assertEqual(len(self.reviews), len(states))
+
+    def test_a_failed_gate_is_reported_before_an_open_conversation(self):
+        code, out, calls = self.run_group(
+            [entry(1, 8, GROUP, OTHER, threads=(False,))],
+            group_jobs={**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "failure")]},
+            group_runs={GROUP: [group_run(1, CI), group_run(2, LEAVES, conclusion="failure")]})
+        self.assertEqual(code, 1, out)
+        self.assertIn("Failed: ", out)
+        self.assertNotIn("sleep", calls)
 
     def test_a_conversation_opened_after_queueing_blocks_only_its_own_group(self):
         for ahead, own, code in (((True, True), (True,), 0), ((), (True, False), 1), ((False,), (), 0)):
@@ -593,9 +644,9 @@ class MergeGroupTests(TestCase):
         polls = [i for i, url in enumerate(calls) if f"/commits/{GROUP}/check-runs?" in url]
         self.assertEqual(len(polls), 3)
         self.assertEqual(calls.count("sleep"), 2)
-        # The queue is read only once the group's own checks are done.
-        self.assertGreater(min(i for i, url in enumerate(calls) if url.endswith("/graphql")),
-                           polls[-1])
+        # The queue is read only after the core checks: by the last poll and by the decision.
+        self.assertEqual(self.reviews, [8, 8])
+        self.assertEqual(sum(url.endswith("/graphql") for url in calls[:polls[-1]]), 2)
         self.assertLabelsReadAfterWait(calls)
         poll = calls[polls[0]]
         self.assertIn(f"/commits/{GROUP}/check-runs?", poll)
@@ -638,6 +689,45 @@ class MergeGroupTests(TestCase):
         last_poll = max(i for i, url in enumerate(calls) if "/check-runs?" in url)
         first_label = min(i for i, url in enumerate(calls) if url.endswith("/labels"))
         self.assertGreater(first_label, last_poll)
+
+    def test_predecessor_hold_short_wait_is_bounded_and_still_reads_labels_last(self):
+        waiting = runs("completed", "completed", "in_progress")
+        fast = merge_hold.AHEAD_FAST_POLLS
+        short, normal = merge_hold.TAIL_POLL_SECONDS, merge_hold.POLL_SECONDS
+        self.assertEqual((fast, short, normal), (4, 15, 60))
+        for polls, seconds in (([waiting], short), ([waiting] * (fast + 2), fast * short + 2 * normal),
+                               ([{"check_runs": []}], normal)):
+            with self.subTest(seconds=seconds):
+                code, out, calls = self.run_group(self.QUEUE, ahead=polls + [DONE])
+                self.assertEqual(code, 0, out)
+                self.assertEqual((calls.count("sleep"), self.clock[0]), (len(polls), seconds))
+                self.assertLabelsReadAfterWait(calls)
+
+    def test_queue_poll_rejects_ambiguous_positions_before_walking(self):
+        for ahead, own in ((0, 2), (-1, 2), (False, 2), (True, 2), (1, 1), (2, True)):
+            with self.subTest(ahead=ahead, own=own):
+                nodes = [entry(ahead, 7, E, HEAD), entry(own, 8, GROUP, OTHER)]
+                with self.assertRaises(ValueError):
+                    merge_hold.own_position(nodes, GROUP, 8)
+
+    def test_saves_short_polls_until_predecessor_reaches_the_front(self):
+        queue = [entry(1, 6, "6" * 40, "7" * 40), entry(2, 7, E, HEAD),
+                 entry(3, 8, GROUP, OTHER)]
+        waiting = runs("completed", "completed", "in_progress")
+        sleeps = []
+
+        def advance(labels, comments, nodes):
+            sleeps.append(self.clock[0])
+            if len(sleeps) == 2:
+                nodes[:] = self.QUEUE[:2]
+            if len(sleeps) == 6:
+                labels[8] = [merge_hold.LABEL]
+
+        code, out, calls = self.run_group(queue, ahead=[waiting] * 7 + [DONE], on_sleep=advance)
+        self.assertEqual(sleeps, [60, 120, 135, 150, 165, 180, 240])
+        self.assertEqual(code, 1, out)
+        self.assertIn("#8: ::error::", out)
+        self.assertLabelsReadAfterWait(calls)
 
     def test_waits_for_the_entry_ahead_before_reading_labels(self):
         # PR 7 ahead still runs merge-hold; a hold set on PR 8 meanwhile is seen.
@@ -862,6 +952,69 @@ class MergeGroupTests(TestCase):
                 self.assertEqual(len([url for url in calls if url.endswith("/graphql")]), 2)
                 self.assertFalse([url for url in calls if url.endswith("/labels")])
 
+    def test_rebuilt_group_leaves_during_core_wait_only_after_two_confirmations(self):
+        pull = {"number": 8, "state": "OPEN", "baseRefName": "main",
+                "mergeQueueEntry": {"headCommit": {"oid": E}}}
+        retired = {"data": {"repository": {"ref": None, "pullRequest": pull}}}
+        for uncertain in ({"errors": [{"message": "read failed"}], **retired},
+                          {"data": {"repository": {"ref": {"id": "live"}, "pullRequest": pull}}},
+                          *({"data": {"repository": {"ref": None, "pullRequest": dict(pull, **change)}}}
+                            for change in ({"number": 7}, {"baseRefName": "release"}, {"state": "MERGED"},
+                                           {"mergeQueueEntry": None}, {"mergeQueueEntry": {"headCommit": None}},
+                                           {"mergeQueueEntry": {"headCommit": {"oid": GROUP}}}))):
+            with self.subTest(uncertain=uncertain):
+                code, out, calls = self.run_group(self.QUEUE, checks=[runs("in_progress")],
+                                                  replacement=per_read(retired, uncertain, retired, retired))
+                self.assertEqual(code, 1, out)
+                self.assertIn("no longer in the merge queue", out)
+                self.assertEqual(calls.count("sleep"), 3)
+                self.assertEqual(self.reviews, [])
+                self.assertFalse(any(c.endswith("/labels") for c in calls))
+
+    def test_an_open_conversation_ends_the_core_wait_after_two_reads(self):
+        def read(threads, oid=GROUP, **change):
+            return {"data": {"repository": {"ref": {"id": "live"}, "pullRequest": {
+                "number": 8, "state": "OPEN", "baseRefName": "main", "reviewThreads": {"nodes": threads},
+                "mergeQueueEntry": {"headCommit": {"oid": oid}}, **change}}}}
+
+        done, waiting = read([{"isResolved": True}]), read([{"isResolved": True}, {"isResolved": False}])
+        failed = {"data": None}
+        left = read([], oid=E)
+        left["data"]["repository"]["ref"] = None
+        running = [runs("in_progress")] * 4 + [DONE]
+        code, out, calls = self.run_group(self.QUEUE, checks=running, replacement=per_read(done, waiting, waiting))
+        self.assertEqual(code, 1, out)
+        self.assertIn("::error::#8: 1 review conversation(s) not resolved", out)
+        self.assertNotIn("could not decide", out)
+        self.assertEqual(calls.count("sleep"), 2)
+        # One read, another commit or pull request, or a read without an answer does not end the wait.
+        for answers in ((waiting, done, waiting, done), (waiting, failed, waiting, done),
+                        (waiting, left, waiting, done), (left, waiting, left, done),
+                        (read([{"isResolved": False}], oid=E),) * 4, (read([{"isResolved": False}], number=7),) * 4,
+                        (read([{"isResolved": None}]),) * 4, (read(None),) * 4):
+            with self.subTest(answers=answers):
+                code, out, calls = self.run_group(self.QUEUE, checks=running, replacement=per_read(*answers))
+                self.assertEqual(code, 0, out)
+                self.assertEqual(calls.count("sleep"), 4)
+
+    def test_retirement_requires_the_same_evidence_across_core_restarts(self):
+        def retired(oid):
+            return {"data": {"repository": {"ref": None, "pullRequest": {
+                "number": 8, "state": "OPEN", "baseRefName": "main",
+                "mergeQueueEntry": {"headCommit": {"oid": oid}}}}}}
+
+        running = runs("in_progress")
+        for checks, responses in (([DONE, running], [retired(E)]),
+                                  ([running, DONE], [retired(E)]),
+                                  ([running], [retired(E), retired("f" * 40)])):
+            with self.subTest(checks=checks):
+                code, out, calls = self.run_group([entry(1, 7, E, HEAD)], checks=checks,
+                                                  replacement=per_read(*responses))
+                self.assertEqual(code, 1, out)
+                self.assertIn("no longer in the merge queue", out)
+                self.assertEqual(calls.count("sleep"), 2)
+                self.assertFalse(any(c.endswith("/labels") for c in calls))
+
     def test_one_absent_read_does_not_eject(self):
         # A listing can lag: an absent read followed by one listing the group waits on.
         group = entry(2, 8, GROUP, OTHER)
@@ -985,7 +1138,7 @@ class MergeGroupTests(TestCase):
         self.assertEqual(self.plans, [((BASE, GROUP, GROUP, "main"), {"event": "merge_group"})])
         self.assertIn("Passed: quality (viewer): success in run 2 attempt 1", out)
         self.assertIn(f"queue commit {GROUP} ({QUEUE_BRANCH})", out)
-        self.assertIn(f"Rule at base {BASE[:9]}, the job Analyze (rust) shows what it did: Rust scan runs: ", out)
+        self.assertIn(f"Rule at base {BASE[:9]}, the job CodeQL Advanced (rust) shows what it did: Rust scan runs: ", out)
         listings = [i for i, url in enumerate(calls) if f"/actions/runs?head_sha={GROUP}&event=merge_group&" in url]
         self.assertEqual(len(listings), 2)  # one wait poll, then the full report
         last_poll = max(i for i, url in enumerate(calls) if "/check-runs?" in url)
@@ -1087,6 +1240,18 @@ class MergeGroupTests(TestCase):
                 self.assertLabelsReadAfterWait(calls)
                 if expected:
                     self.assertIn(f"#{hold or withdraw}: ::error::", out)
+
+    def test_an_open_conversation_ends_the_wait_after_the_core_checks(self):
+        # First for an open gate of its own commit, then for the entry ahead; one sighting ends neither.
+        gates = {"group_runs": {GROUP: [group_run(1, CI), group_run(2, LEAVES, status="in_progress", conclusion=None)]}}
+        for nodes, extra in (([entry(1, 8, GROUP, OTHER, threads=(False,))], gates),
+                             ([entry(1, 7, E, HEAD), entry(2, 8, GROUP, OTHER, threads=(False,))],
+                              {"ahead": [runs("completed", "completed", "queued")]})):
+            with self.subTest(entries=len(nodes)):
+                code, out, calls = self.run_group(nodes, **extra)
+                self.assertEqual(code, 1, out)
+                self.assertIn("::error::#8: 1 review conversation(s) not resolved", out)
+                self.assertEqual(calls.count("sleep"), 1)
 
     def test_the_wait_polls_faster_only_while_few_gate_runs_are_open(self):
         extra = [f".github/workflows/extra{index}.yml" for index in range(merge_hold.TAIL_RUNS)]
@@ -1716,7 +1881,8 @@ class MergeGroupTests(TestCase):
                                                               E: listed})
                 self.assertEqual(code, 1, out)
                 self.assertIn(f"required checks did not complete in time: ['merge-hold on {E}']", out)
-                self.assertEqual(calls.count("sleep"), 77)
+                # Four 15 s waits replace the first minute. The deadline must not move.
+                self.assertEqual((calls.count("sleep"), self.clock[0]), (80, 77 * 60))
                 self.assertFalse([url for url in calls if url.endswith("/labels")
                                   or f"head_sha={E}&event=merge_group" in url])
 
@@ -1739,6 +1905,30 @@ class MergeGroupTests(TestCase):
                 self.assertIn("no longer in the merge queue", out)
                 self.assertEqual(calls.count("sleep"), 2)
                 self.assertFalse([url for url in calls if url.endswith("/labels") or "/jobs?" in url])
+
+    def test_cancelled_gate_is_confirmed_before_core_checks_finish(self):
+        pending = {"check_runs": [{"id": 99, "name": "quality (viewer)", "status": "completed",
+                                   "conclusion": "cancelled"}]}
+        code, out, calls = self.run_group(
+            self.QUEUE, checks=[pending, DONE],
+            group_runs={GROUP: [group_run(1, CI, status="in_progress", conclusion=None),
+                                group_run(2, LEAVES, conclusion="cancelled")]},
+            group_jobs={**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "cancelled")]})
+        self.assertEqual(code, 1, out)
+        self.assertIn("::error::Failed: quality (viewer): cancelled in run 2 attempt 1", out)
+        self.assertNotIn("sleep", calls)
+
+    def test_pending_core_checks_cannot_pass_on_an_early_report(self):
+        for mode, conclusion, extra in (("select", "failure", 2), ("select", "skipped", 0),
+                                         ("shadow", "failure", 0)):
+            with self.subTest(mode=mode, conclusion=conclusion):
+                signal = {"check_runs": [{"id": 99, "name": "quality (viewer)", "status": "completed",
+                                          "conclusion": conclusion}]}
+                code, out, calls = self.run_group(
+                    self.QUEUE, checks=[signal, signal, DONE], plan=group_plan(policy_mode=mode))
+                self.assertEqual(code, 0, out)
+                self.assertEqual(calls.count("sleep"), 2)
+                self.assertEqual(len([url for url in calls if "/jobs?" in url]), 2 + extra)
 
     def test_a_failed_gate_ends_the_gate_wait_with_its_full_report(self):
         def checks(name, conclusion):
@@ -2200,6 +2390,40 @@ class GateTests(TestCase):
         self.assertFalse(passed, out)
         self.assertTrue(any("/check-runs?" in url for url in state["calls"]))
 
+    def test_double_dispatch_shares_the_discovery_budget_without_ignoring_the_newest_run(self):
+        # Two simultaneous dispatches on one head, with the older jobs cancelled.
+        for count in (26, 28):
+            selected, runs, jobs = [], [], {}
+            for i in range(count):
+                path = f".github/workflows/test-{i}.yml"
+                selected.append(row(f"test-{i}#gate", path, f"gate-{i}", "core"))
+                newer = 2 * i + 2
+                start = "2026-11-24T21:00:00Z"
+                runs.extend([wf_run(newer, path, run_started_at=start),
+                             wf_run(newer - 1, path, conclusion="cancelled", run_started_at=start)])
+                jobs[newer] = [job(10 * newer, newer, f"gate-{i}")]
+            evidence = dict(plan=plan_fixture(selected=selected, excluded=[]), runs_=runs, jobs=jobs)
+            passed, out, state = self.decide(**evidence)
+            self.assertTrue(passed, out)
+            for run in runs:
+                self.assertIn(f"{merge_hold.API}/repos/o/r/actions/runs/{run['id']}", state["calls"])
+
+        # Even unlisted workflows outside the plan cost a direct read. 56 + 8 fits.
+        direct = {n: wf_run(n, ".github/workflows/other.yml") for n in range(70, 79)}
+        checks = [self.action_check(n, n) for n in direct]
+        self.assertTrue(self.decide(**evidence, checks=checks[:-1], direct=direct)[0])
+        with self.assertRaisesRegex(ValueError, "too many competing"):
+            self.decide(**evidence, checks=checks, direct=direct)
+
+        runs[1]["conclusion"] = "success"
+        jobs[1] = [job(10, 1, "gate-0")]
+        for conclusion in ("cancelled", "failure"):
+            runs[0]["conclusion"] = conclusion
+            jobs[2] = [job(20, 2, "gate-0", conclusion)]
+            passed, out, _ = self.decide(**evidence)
+            self.assertFalse(passed, out)
+            self.assertIn(f"{conclusion} in run 2 attempt 1", out)
+
     def test_discovery_refuses_incomplete_or_misbound_records(self):
         check = self.action_check(2, 21)
         run = wf_run(2, LEAVES, check_suite_id=102)
@@ -2484,6 +2708,26 @@ class GateTests(TestCase):
                 passed, out, _ = self.decide(jobs=jobs)
                 self.assertFalse(passed)
                 self.assertIn(f"Failed: quality (viewer): {conclusion}", out)
+
+    def test_codeql_advanced_requires_its_own_language_and_workflow(self):
+        path = ".github/workflows/codeql.yml"
+        for language in ("actions", "javascript-typescript", "python", "rust"):
+            old, new = f"Analyze ({language})", f"CodeQL Advanced ({language})"
+            gate = row(f"codeql#analyze/{language}", path, new, "core", language)
+            plan = plan_fixture(selected=[gate], excluded=[])
+            for actual, jobs, expected in (
+                (path, [job(11, 1, old)], False),
+                (path, [job(11, 1, new)], True),
+                (path, [job(11, 1, new), job(12, 1, new)], False),
+                (path, [job(11, 1, new, "failure")], False),
+                (path, [job(11, 1, new, "skipped")], False),
+                (path, [job(11, 1, "CodeQL Advanced (other)")], False),
+                ("dynamic/github-code-quality/codeql", [job(11, 1, old)], False),
+                ("dynamic/github-code-quality/codeql", [job(11, 1, new)], False),
+            ):
+                with self.subTest(language=language, actual=actual, jobs=jobs):
+                    passed, out, _ = self.decide(plan, runs_=[wf_run(1, actual)], jobs={1: jobs})
+                    self.assertEqual(passed, expected, out)
 
     def test_missing_or_duplicate_matrix_variant_blocks(self):
         for jobs_, fragment in (([], "missing from run 2"),

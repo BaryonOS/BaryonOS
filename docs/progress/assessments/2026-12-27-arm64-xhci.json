@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "46655315cdb4698882983d93e71edf657bedea73",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-arm-usb",
+  "task": "Exercise the USB keyboard path in an AArch64 virtual machine",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The freestanding QEMU virt guest enumerated xHCI, processed press and release via the driver queue, detected removal and halted with bus mastering off. A wrong key was rejected. This does not demonstrate a full ARM system boot, DMA isolation or physical hardware support."
+}

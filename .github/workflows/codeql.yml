@@ -18,14 +18,15 @@ concurrency:
   # A main push gets its own group per commit: GitHub keeps only one pending run per group and
   # cancels the older pending one even without cancel-in-progress, which skipped 9 of 30 main
   # scans (16 Dec 2026). Pull requests keep one group per PR.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
+  # Re-entry can reuse a queue ref while the previous commit is still being scanned.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}${{ github.event_name == 'merge_group' && github.sha || '' }}
   # Only superseded PR heads are cancelled. A cancelled main scan uploads an "unsuccessful
   # execution" status, and the ~12-minute Rust analysis would otherwise rarely finish on main.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
-    name: Analyze (${{ matrix.language }})
+    name: CodeQL Advanced (${{ matrix.language }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
 
@@ -50,6 +51,10 @@ jobs:
           persist-credentials: false
           # Full history for the decision below: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && matrix.language == 'rust' && '0' || '1' }}
+        env:
+          # Let checkout retry sustained slow transfers before they consume the scan budget.
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
 
       # Owner decision of 22 Dec 2026: a merge group in which no file can affect the Rust scan leaves it
       # out. The rule is merge_hold.rust_scan of the trusted base; pull requests, main and the schedule

@@ -55,7 +55,7 @@ fn must<T>(value: Result<T, Error>) -> T {
     value.unwrap_or_else(|_| fail())
 }
 
-fn refused<T>(value: Result<T, Error>, code: i64) {
+fn refused<T>(value: Result<T, Error>, code: i16) {
     check(matches!(value, Err(Error::Kernel(actual)) if actual == code));
 }
 

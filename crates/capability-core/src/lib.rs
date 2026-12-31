@@ -596,8 +596,8 @@ struct Endpoint {
     head: u8,
     len: u8,
     queue: [Queued; QUEUE_CAPACITY],
-    /// H03-T3b (owner decision #564 c7227712309): set only by the boot
-    /// manifest's `create_capless_endpoint`, fixed for this object's lifetime;
+    /// H03-T3b origin (#564 c7227712309): set only by reviewed kernel
+    /// `create_capless_endpoint` construction, fixed for this object's lifetime;
     /// `send` refuses any capability attachment to it.
     capless: bool,
 }
@@ -833,6 +833,10 @@ pub struct Engine {
     sessions: [Session; MAX_SESSION_OBJECTS],
     last_pid: u64,
 }
+/// A shared `&Engine` is a proof that nothing changes only as long as no field can change
+/// behind it. A constant may not refer to such a field, so this line then stops the build.
+/// Every field is also copied as a `Copy` value in `snapshot_into`; none holds a reference.
+const _: &Engine = &Engine::new();
 /// Caller-owned comparison storage. Never used as an authority engine or
 /// restored into one. Initialize statically in a small-stack kernel.
 pub struct AuthoritySnapshot {
@@ -1516,6 +1520,16 @@ impl Engine {
             switch_epoch: s.switch_epoch,
         })
     }
+    /// An issuer may inspect only its own live session; no observer right is issued.
+    pub fn issued_session_record(
+        &self,
+        pid: u64,
+        issue: u64,
+        key: u64,
+    ) -> Result<SessionRecord, Error> {
+        self.issued_session(pid, issue, key)?;
+        self.session_record(key)
+    }
     /// The kernel record of `target`'s session (option B delivery). PIDs are
     /// never reused and bindings are immutable, so this can only describe
     /// the sender itself or refuse: `Closed` for a PID that is not live,
@@ -1897,7 +1911,7 @@ impl Engine {
     pub fn create_endpoint(&mut self, owner: u64) -> Result<u64, Error> {
         self.new_endpoint(owner, false)
     }
-    /// Boot-manifest constructor only (H03-T3b): an endpoint whose `send`
+    /// Reviewed kernel construction only (H03-T3b and authenticated PPR pairs): `send`
     /// refuses every capability-bearing message with `Access`, before any
     /// transfer, node or queue change. No syscall reaches it; the property
     /// cannot be set on an existing object and dies with it.
@@ -1957,7 +1971,23 @@ impl Engine {
         }
         Ok(object.index as usize)
     }
+    /// Whether `other` owns the endpoint behind a live handle of `pid`, or holds a handle
+    /// to it. Read-only, for the kernel; an error when either of the two is not there.
+    pub fn endpoint_reaches(&self, pid: u64, handle: u64, other: u64) -> Result<bool, Error> {
+        let object = self.endpoint_object(pid, handle)?;
+        let slots = &self.processes[self.process(other)?].slots;
+        Ok(self.endpoints[object].owner == other
+            || slots.iter().any(|slot| {
+                self.nodes
+                    .get(slot.node.index as usize)
+                    .is_some_and(|node| node.live && node.object.index as usize == object)
+            }))
+    }
     pub fn check_endpoint(&self, pid: u64, handle: u64, required: u64) -> Result<(), Error> {
+        self.endpoint_for(pid, handle, required).map(|_| ())
+    }
+    /// The complete check of `check_endpoint`, with the place of the endpoint it was made for.
+    fn endpoint_for(&self, pid: u64, handle: u64, required: u64) -> Result<usize, Error> {
         let node = self.resolve(pid, handle)?;
         if self.nodes[node].object.index as usize >= MAX_ENDPOINTS {
             return Err(Error::Type);
@@ -1968,7 +1998,7 @@ impl Engine {
         {
             return Err(Error::Access);
         }
-        Ok(())
+        Ok(self.nodes[node].object.index as usize)
     }
     /// Whether `pid` may put a message in the queue. A sender that already has one there, or
     /// that owns the endpoint, leaves a free place for each other process that may send and
@@ -2027,12 +2057,10 @@ impl Engine {
         if interest != SEND && interest != RECV {
             return Err(Error::Invalid);
         }
-        self.check_endpoint(pid, handle, interest)?;
         // This immutable query cannot interleave an engine mutation. Reuse the
         // complete existing authority check rather than introducing a second
         // rights/type/lifetime policy or retaining an unchecked object index.
-        let node = self.resolve(pid, handle)?;
-        let ep = self.nodes[node].object.index as usize;
+        let ep = self.endpoint_for(pid, handle, interest)?;
         let endpoint = &self.endpoints[ep];
         Ok(if interest == SEND {
             self.place_for(ep, pid)
@@ -2058,9 +2086,7 @@ impl Engine {
         if interest != SEND && interest != RECV {
             return Err(Error::Invalid);
         }
-        self.check_endpoint(pid, handle, interest)?;
-        let node = self.resolve(pid, handle)?;
-        let ep = self.nodes[node].object.index as usize;
+        let ep = self.endpoint_for(pid, handle, interest)?;
         let endpoint = &self.endpoints[ep];
         Ok(if interest == SEND {
             self.place_for(ep, pid)
@@ -4169,6 +4195,23 @@ mod wait_readiness_tests {
         assert_eq!(*e, before);
         assert_eq!(e.stats(), stats);
         result
+    }
+    #[test]
+    fn an_endpoint_reaches_its_owner_and_every_holder() {
+        run(|e| {
+            e.register(3).unwrap();
+            let root = e.create_endpoint(1).unwrap();
+            let sender = e.bootstrap_delegate(1, root, 2, SEND).unwrap();
+            for (pid, handle) in [(1, root), (2, sender)] {
+                assert_eq!(e.endpoint_reaches(pid, handle, 1), Ok(true));
+                assert_eq!(e.endpoint_reaches(pid, handle, 2), Ok(true));
+                assert_eq!(e.endpoint_reaches(pid, handle, 3), Ok(false));
+                assert!(e.endpoint_reaches(pid, handle, 4).is_err());
+            }
+            // After the owner ended, its peer still has the number of the handle.
+            e.exit(1).unwrap();
+            assert!(e.endpoint_reaches(2, sender, 3).is_err());
+        });
     }
     #[test]
     fn queue_empty_full_wrap_queries_are_read_only() {

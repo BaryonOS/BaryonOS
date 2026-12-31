@@ -188,37 +188,14 @@ impl Canvas<'_> {
         };
         // round(blur / factor), at least 1.
         let radius = ((blur + factor / 2) / factor).max(1) as usize;
-        let frost = Frost {
-            r,
-            c: clamp_corner(r.width, r.height, corner),
-            region,
-            tint,
-            alpha,
-        };
-        if f == 2 {
-            self.frost_small::<2>(frost, small, radius, line, saved)
-        } else {
-            self.frost_small::<4>(frost, small, radius, line, saved)
-        }
-    }
-
-    fn frost_small<const F: usize>(
-        &mut self,
-        frost: Frost,
-        small: Small,
-        radius: usize,
-        line: &mut [u32],
-        saved: &mut [u32],
-    ) -> Result<(), Error> {
-        let Frost {
-            r,
-            c,
-            region,
-            tint,
-            alpha,
-        } = frost;
+        let c = clamp_corner(r.width, r.height, corner);
         let stride = self.rect.width as usize;
-        self.downsample::<F>(region, &mut *small.pixels, small.w, line);
+        // Specialize the sampling loops, but share the blur, tint and both corner walks.
+        if f == 2 {
+            self.downsample::<2>(region, &mut *small.pixels, small.w, line);
+        } else {
+            self.downsample::<4>(region, &mut *small.pixels, small.w, line);
+        }
         let whole = Region {
             left: 0,
             top: 0,
@@ -235,7 +212,12 @@ impl Canvas<'_> {
             let pixel = self.pixels[region.index(x, y, stride)];
             let dx = (x - region.left) as usize;
             let dy = (y - region.top) as usize;
-            let value = blend(small.sample::<F>(dx, dy), pixel, (coverage * 255 / 4) as u8);
+            let sample = if f == 2 {
+                small.sample::<2>(dx, dy)
+            } else {
+                small.sample::<4>(dx, dy)
+            };
+            let value = blend(sample, pixel, (coverage * 255 / 4) as u8);
             let shade = (coverage * u32::from(alpha) / 4) as u8;
             let slot = saved.get_mut(count).ok_or(Error::Buffer)?;
             *slot = if shade > 0 {
@@ -252,7 +234,12 @@ impl Canvas<'_> {
                 *value = paint.over(*value);
             }
         }
-        self.fill::<F>(r, c, region, &small, &mut line[..small.w]);
+        let row = &mut line[..small.w];
+        if f == 2 {
+            self.fill::<2>(r, c, region, &small, row);
+        } else {
+            self.fill::<4>(r, c, region, &small, row);
+        }
         let mut next = 0;
         arc_pixels(r, c, region, |x, y, _| {
             self.pixels[region.index(x, y, stride)] = saved[next];
@@ -509,16 +496,6 @@ fn lerp(a: u32, b: u32, t: u32) -> u32 {
     let rb = ((a & 0x00ff_00ff) * s + (b & 0x00ff_00ff) * t + 0x0080_0080) >> 8;
     let g = ((a & 0x0000_ff00) * s + (b & 0x0000_ff00) * t + 0x0000_8000) >> 8;
     (rb & 0x00ff_00ff) | (g & 0x0000_ff00)
-}
-
-/// The shape and tint of one downsampled frost.
-#[derive(Clone, Copy)]
-struct Frost {
-    r: Rect,
-    c: u32,
-    region: Region,
-    tint: u32,
-    alpha: u8,
 }
 
 /// The downsampled copy: `w` x `h` pixels, row-major.

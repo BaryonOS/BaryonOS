@@ -14,11 +14,14 @@ compile_error!("update-service is only for the Baryon OS x86_64-unknown-none tar
 
 mod support;
 
-use nieuw_os_sdk_runtime::{block::READ_MAX, native, BlockDevice, Error, Handle};
+use nieuw_os_sdk_runtime::{
+    block::{Unflushed, READ_MAX},
+    native, BlockDevice, Error, Handle,
+};
 use update_core::{
-    decide, header_after_install, image_sector, image_sectors, manifest_sector, Decision, Header,
-    ImageDigest, Manifest, Reject, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MANIFEST_SECTORS,
-    SECTOR,
+    decide, header_after_install, image_sector, image_sectors, manifest_part, manifest_sector,
+    Decision, Header, ImageDigest, Manifest, Reject, INBOX_IMAGE, INBOX_MANIFEST,
+    MANIFEST_CONTENT_SECTORS, MANIFEST_LEN, SECTOR,
 };
 
 #[cfg(feature = "test-signing-anchors")]
@@ -72,7 +75,7 @@ fn tick() {
 
 fn code(error: Error) -> i64 {
     match error {
-        Error::Kernel(code) => code,
+        Error::Kernel(code) => code.into(),
         _ => -99,
     }
 }
@@ -106,6 +109,7 @@ fn fail(step: u64, code: i64) -> ! {
 
 struct Disk {
     device: BlockDevice,
+    unflushed: Unflushed,
     reads: u64,
     writes: u64,
     flushes: u64,
@@ -122,13 +126,14 @@ impl Disk {
                 READ_MAX as u64,
             )
             .map_err(code)?;
-            native::block_wait(
+            let resets = native::block_wait(
                 self.device,
                 ticket,
                 &mut buffer[part * READ_MAX..(part + 1) * READ_MAX],
                 UNTIL_KERNEL,
             )
             .map_err(code)?;
+            self.unflushed.used(resets);
             self.reads += 1;
         }
         Ok(())
@@ -136,34 +141,36 @@ impl Disk {
     fn write(&mut self, sector: u32, buffer: &[u8; SECTOR]) -> Result<(), i64> {
         tick();
         let ticket = native::block_write(self.device, u64::from(sector), buffer).map_err(code)?;
-        native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(code)?;
+        let resets =
+            native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(code)?;
+        self.unflushed.used(resets);
         self.writes += 1;
         Ok(())
     }
     fn flush(&mut self) -> Result<(), i64> {
         tick();
-        let ticket = native::block_flush(self.device).map_err(code)?;
-        native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(code)?;
+        let result = native::block_flush(self.device)
+            .and_then(|ticket| native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL));
+        self.unflushed.flushed(result).map_err(code)?;
         self.flushes += 1;
         Ok(())
     }
     fn read_manifest(&mut self, first: u32, out: &mut [u8; MANIFEST_LEN]) -> Result<(), i64> {
         let mut sector = [0u8; SECTOR];
-        for index in 0..MANIFEST_SECTORS {
+        for index in 0..MANIFEST_CONTENT_SECTORS {
             self.read(first + index, &mut sector)?;
-            let start = index as usize * SECTOR;
-            let end = (start + SECTOR).min(MANIFEST_LEN);
-            out[start..end].copy_from_slice(&sector[..end - start]);
+            let part = manifest_part(index);
+            let bytes = &mut out[part];
+            bytes.copy_from_slice(&sector[..bytes.len()]);
         }
         Ok(())
     }
     fn write_manifest(&mut self, first: u32, bytes: &[u8; MANIFEST_LEN]) -> Result<(), i64> {
         let mut sector = [0u8; SECTOR];
-        for index in 0..MANIFEST_SECTORS {
-            let start = index as usize * SECTOR;
-            let end = (start + SECTOR).min(MANIFEST_LEN);
+        for index in 0..MANIFEST_CONTENT_SECTORS {
+            let part = manifest_part(index);
             sector.fill(0);
-            sector[..end - start].copy_from_slice(&bytes[start..end]);
+            sector[..part.len()].copy_from_slice(&bytes[part]);
             self.write(first + index, &sector)?;
         }
         Ok(())
@@ -262,6 +269,7 @@ pub extern "C" fn _start() -> ! {
     let current = support::word(120);
     let mut disk = Disk {
         device: BlockDevice::from_handle(handle),
+        unflushed: Unflushed::default(),
         reads: 0,
         writes: 0,
         flushes: 0,

@@ -61,6 +61,13 @@ def collections_with(updates: dict[int, bytes], request_id: int, revision: int =
 
 
 class VolumeOracleTests(unittest.TestCase):
+    def test_fixture_matches_each_byte_across_period_and_sector_boundaries(self):
+        for obj, revision in ((0, 0), (1, 2), (255, (1 << 64) - 1)):
+            expected = bytes(vd.fixture_byte(obj, revision, i) for i in range(4097))
+            for length in (0, 1, 250, 251, 512, 1003, 1004, 1005, 2008, 4096, 4097):
+                with self.subTest(obj=obj, revision=revision, length=length):
+                    self.assertEqual(vd.fixture(obj, revision, length), expected[:length])
+
     def test_fresh_image_is_empty_generation_zero(self):
         image = bytes(image_with({}))
         result = vd.analyse(image)

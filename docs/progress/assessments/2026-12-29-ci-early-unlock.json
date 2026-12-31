@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "2bb5f13500ed8db526db3eea2a6bf9f145f68cb3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-early-unlock-29",
+  "task": "Report the native unlock verdict independently of the four Sheets boots on an existing required runner.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Scheduling and evidence routing change without adding a product capability."
+}

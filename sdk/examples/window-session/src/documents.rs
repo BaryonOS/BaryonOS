@@ -21,10 +21,13 @@ pub struct Documents<T: Transport> {
     /// no such app.
     apps: [u8; DOCUMENT_APPS + 1],
     ended: u8,
+    /// Started again, but the service has not confirmed its new process yet.
+    unknown: u8,
     retry: u64,
     /// The notices for each document app, oldest first, until the app has them. It
     /// can hold a right on two documents, and gives back what it does not use.
     notices: [[Option<Notice>; 2]; DOCUMENT_APPS],
+    held: Option<(u8, u64)>,
 }
 impl<T: Transport> Documents<T> {
     pub fn new(store: Client<T>, apps: [u8; DOCUMENT_APPS]) -> Self {
@@ -35,9 +38,18 @@ impl<T: Transport> Documents<T> {
             store,
             apps: places,
             ended: 0,
+            unknown: 0,
             retry: 0,
             notices: [[None; 2]; DOCUMENT_APPS],
+            held: None,
         }
+    }
+    /// The kernel replaced the volume service. The new one knows no right and no end.
+    pub fn rebind(&mut self, store: Client<T>) {
+        // The new manifest already names every live process. Replaying a lost
+        // STARTED for a process that has since ended would block its END_GRANT.
+        self.unknown = 0;
+        (self.store, self.ended, self.retry) = (store, 0, 0);
     }
     /// Take a notice that Files sent. False for one that names no living app.
     pub fn opened(&mut self, bytes: &[u8], gone: u8) -> bool {
@@ -63,9 +75,30 @@ impl<T: Transport> Documents<T> {
     pub fn apps(&self) -> u8 {
         self.apps[..FILES].iter().fold(0, |all, app| all | app)
     }
+    /// Only the registered Sheets process may confirm its current object to Files.
+    pub fn confirm(&mut self, sender: Option<usize>, bytes: &[u8], gone: u8) -> bool {
+        let sheets = self.apps[0];
+        if sheets == 0
+            || sender != Some(sheets.trailing_zeros() as usize)
+            || gone & (sheets | 1) != 0
+        {
+            return false;
+        }
+        let Some(held) = volume_core::notice::confirmation(bytes) else {
+            return false;
+        };
+        self.held = Some(held);
+        true
+    }
     /// Pass the notices on. `send` gets the place in the list of apps, and says whether
     /// the app has the message. If not, the next call tries again.
     pub fn pass_on(&mut self, gone: u8, mut send: impl FnMut(usize, &[u8]) -> bool) {
+        if let Some((object, epoch)) = self.held {
+            if gone & (self.apps[0] | 1) != 0 || send(0, &volume_core::notice::held(object, epoch))
+            {
+                self.held = None;
+            }
+        }
         for (notices, bit) in self.notices.iter_mut().zip(self.apps) {
             while let Some(found) = notices[0] {
                 if bit & !gone != 0 && !send(bit.trailing_zeros() as usize, &found.encode()) {
@@ -82,13 +115,35 @@ impl<T: Transport> Documents<T> {
     /// another app waiting.
     pub fn end_rights(&mut self, gone: u8, now: u64) {
         for (app, bit) in self.apps.into_iter().enumerate() {
-            if gone & !self.ended & bit == 0 || now < self.retry {
+            if now < self.retry {
+                continue;
+            }
+            // First, because an end that is reported before it would count for nobody.
+            if self.unknown & bit != 0 {
+                if self.store.started(OWN, app).is_err() {
+                    self.retry = now + RETRY_TICKS;
+                    continue;
+                }
+                self.unknown &= !bit;
+            }
+            if gone & !self.ended & bit == 0 {
                 continue;
             }
             match self.store.end_grant(OWN, app) {
                 Ok(()) => self.ended |= bit,
                 Err(_) => self.retry = now + RETRY_TICKS,
             }
+        }
+    }
+    /// The kernel started a new process for the app with this bit. Tell the service before
+    /// the app begins. A silent service hears it later from `end_rights`; until then it
+    /// answers nothing that the app asks.
+    pub fn started(&mut self, bit: u8, now: u64) {
+        if self.apps.contains(&bit) {
+            self.ended &= !bit;
+            self.unknown |= bit;
+            self.retry = now;
+            self.end_rights(0, now);
         }
     }
     /// The apps whose right init has ended, as bits in its list of apps.
@@ -98,10 +153,6 @@ impl<T: Transport> Documents<T> {
     /// Whether the right of the old process of this app has ended, or it never had one.
     pub fn is_free(&self, bit: u8) -> bool {
         !self.apps.contains(&bit) || self.ended & bit != 0
-    }
-    /// A new process has the place of this app; its right ends when it does.
-    pub fn started(&mut self, bit: u8) {
-        self.ended &= !bit;
     }
     /// The last flush; the volume accepts no change after it. Every save that
     /// was confirmed is already on the disk, so a failure stops nothing.
@@ -127,10 +178,42 @@ mod tests {
         assert!(!documents.is_free(2) && documents.is_free(4));
         documents.end_rights(2, 0);
         assert!(documents.is_free(2));
-        documents.started(2);
+        documents.started(2, 1);
         assert!(!documents.is_free(2));
         documents.end_rights(2, 1);
-        assert_eq!(service.borrow().seen.len(), 2);
+        assert_eq!(service.borrow().seen.len(), 3);
+    }
+
+    #[test]
+    fn a_new_volume_service_hears_every_end_again() {
+        let old = Rc::new(RefCell::new(Service::default()));
+        let link = |service: &Rc<RefCell<Service>>| Client::new(Link(service.clone()), 7, 1);
+        let mut d = Documents::new(link(&old), [2, 0]);
+        d.end_rights(2, 0);
+        old.borrow_mut().silent = true;
+        d.end_rights(3, 1);
+        let new = Rc::new(RefCell::new(Service::default()));
+        d.rebind(link(&new));
+        assert!(!d.is_free(2));
+        // At once, although the old service was silent.
+        d.end_rights(3, 2);
+        assert_eq!((d.ended(), new.borrow().seen.len()), (3, 2));
+    }
+
+    #[test]
+    fn a_replacement_does_not_wait_for_a_process_absent_from_its_manifest() {
+        let old = Rc::new(RefCell::new(Service::default()));
+        let link = |service: &Rc<RefCell<Service>>| Client::new(Link(service.clone()), 7, 1);
+        let mut d = Documents::new(link(&old), [2, 0]);
+        d.end_rights(2, 0);
+        old.borrow_mut().silent = true;
+        d.started(2, 1);
+        // Both the app and the old service ended before the acknowledgement.
+        let new = Rc::new(RefCell::new(Service::default()));
+        d.rebind(link(&new));
+        d.end_rights(2, 2);
+        assert_eq!(new.borrow().seen, [(wire::END_GRANT, 8, 0)]);
+        assert!(d.is_free(2));
     }
 
     #[derive(Default)]
@@ -182,6 +265,45 @@ mod tests {
     }
 
     #[test]
+    fn only_sheets_can_confirm_an_open_table_to_files() {
+        let store = Client::new(Link(Rc::default()), 7, 1);
+        let mut d = Documents::new(store, [1 << 3, 0]);
+        let held = volume_core::notice::held(1, 7);
+        assert!(!d.confirm(Some(2), &held, 0));
+        assert!(!d.confirm(Some(3), &held, 8));
+        assert!(!d.confirm(Some(3), &held, 1));
+        assert!(!d.confirm(Some(3), &volume_core::notice::held(PER_DOMAIN as u8, 7), 0));
+        assert!(!d.confirm(Some(3), &volume_core::notice::held(1, 0), 0));
+        assert!(!d.confirm(Some(3), &[5], 0));
+        assert!(d.confirm(Some(3), &held, 0));
+        d.pass_on(0, |_, _| false);
+        let mut seen = Vec::new();
+        d.pass_on(0, |to, body| {
+            seen.push((to, body.to_vec()));
+            true
+        });
+        assert_eq!(seen, [(0, held.to_vec())]);
+        d.pass_on(0, |_, _| panic!());
+    }
+
+    #[test]
+    fn only_the_current_table_reaches_files_after_backpressure() {
+        let store = Client::new(Link(Rc::default()), 7, 1);
+        let mut d = Documents::new(store, [1 << 3, 0]);
+        assert!(d.confirm(Some(3), &volume_core::notice::held(1, 7), 0));
+        d.pass_on(0, |_, _| false);
+        let latest = volume_core::notice::held(2, 8);
+        assert!(d.confirm(Some(3), &latest, 0));
+        let mut seen = Vec::new();
+        d.pass_on(0, |to, body| {
+            seen.push((to, body.to_vec()));
+            true
+        });
+        assert_eq!(seen, [(0, latest.to_vec())]);
+        d.pass_on(0, |_, _| panic!());
+    }
+
+    #[test]
     fn an_app_gets_each_notice_once_and_an_ended_app_gets_none() {
         let store = Client::new(Link(Rc::default()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 0]);
@@ -191,6 +313,7 @@ mod tests {
                 app,
                 object,
                 revision,
+                again: false,
             }
             .encode()
         };
@@ -221,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn the_end_of_files_is_reported_once() {
+    fn the_end_of_each_files_process_is_reported_once() {
         let service = Rc::new(RefCell::new(Service::default()));
         let store = Client::new(Link(service.clone()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 0]);
@@ -230,5 +353,21 @@ mod tests {
         }
         let files = (wire::END_GRANT, 8, FILES as u64);
         assert_eq!((d.ended(), &service.borrow().seen[..]), (1, &[files][..]));
+        // It starts again while the service is silent, and ends at once. The service hears
+        // of the start first, and of each end once.
+        service.borrow_mut().silent = true;
+        d.started(1, 3);
+        assert!(d.ended() == 0 && !d.is_free(1));
+        service.borrow_mut().silent = false;
+        service.borrow_mut().seen.clear();
+        for now in 4..4 + 2 * RETRY_TICKS {
+            d.end_rights(1, now);
+        }
+        let started = (wire::STARTED, 8, FILES as u64);
+        assert_eq!(service.borrow().seen, [started, files]);
+        assert!(d.is_free(1));
+        // The Calculator has nothing at the volume service.
+        d.started(1 << 1, 0);
+        assert_eq!(service.borrow().seen.len(), 2);
     }
 }

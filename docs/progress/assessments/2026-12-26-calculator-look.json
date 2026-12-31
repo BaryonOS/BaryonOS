@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "b91d04edb6fe6bfe1ca30b5dc45c06db3bf95b4e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/calculator-look",
+  "task": "U04 confirmed text size in Calculator",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Calculator uses the largest supported text size that fits up to the confirmed preference. Host tests cover appearance delivery, rendering and input. The Settings selector, scaling across other apps and human accessibility acceptance remain open."
+}

@@ -67,6 +67,9 @@ struct Disk {
     name: &'static [u8],
     /// The disk after a power cut in each request, in several ways.
     cuts: Option<Vec<Vec<u8>>>,
+    read_limit: usize,
+    read_sizes: Vec<usize>,
+    refuse_firmware_reads: bool,
 }
 impl Disk {
     fn new(bytes: Vec<u8>) -> Self {
@@ -77,6 +80,9 @@ impl Disk {
             fault: (usize::MAX, Fault::None),
             name: b"vm",
             cuts: None,
+            read_limit: CHUNK * SECTOR,
+            read_sizes: vec![],
+            refuse_firmware_reads: false,
         }
     }
     fn blank() -> Self {
@@ -124,10 +130,18 @@ impl Disk {
     }
 }
 impl ReadOnlyTarget for Disk {
+    fn read_limit(&self) -> usize {
+        self.read_limit
+    }
     fn binding(&self) -> Option<(DiskIdentity, u64)> {
         Some((id(self.name), (self.bytes.len() / SECTOR) as u64))
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
+        self.read_sizes.push(out.len());
+        let end = first + (out.len() / SECTOR) as u64;
+        if self.refuse_firmware_reads && first < STORE_AT && end > FIRMWARE_AT {
+            return None;
+        }
         if matches!(self.next(Request::Read), Fault::Refuse | Fault::Exchange) {
             return None;
         }
@@ -168,6 +182,9 @@ impl WritableTarget for &mut Disk {
     }
 }
 impl ReadOnlyTarget for &mut Disk {
+    fn read_limit(&self) -> usize {
+        (**self).read_limit()
+    }
     fn binding(&self) -> Option<(DiskIdentity, u64)> {
         (**self).binding()
     }
@@ -351,7 +368,7 @@ fn one_byte_that_is_not_ours_makes_the_disk_someone_elses() {
     for sector in 0..CAPACITY as usize {
         for at in [0, 17, 300, 511] {
             // A byte of the token, which is as random as a name.
-            if (sector, at) == (95, 17) {
+            if (sector, at) == (104, 17) {
                 continue;
             }
             let mut bytes = writes.clone();
@@ -628,25 +645,115 @@ fn names_that_are_not_random_are_refused() {
 }
 
 #[test]
-fn the_store_has_the_release_in_slot_a_and_the_token_and_nothing_of_the_installer() {
+fn the_store_has_the_release_recovery_and_token_and_nothing_of_the_installer() {
     let (mut disk, mut medium) = (Disk::blank(), usb());
     run(&mut disk, 1, &mut medium, |_| ()).unwrap();
-    // The store of the small layout: a header, six slots of 7 sectors, a header.
+    // The store of the small layout: a header, four slots, the request for a recovery start,
+    // two slots and a header, of 8 sectors each. A request on the medium is not copied.
     let store = 80 * SECTOR;
-    let mut source = vec![0; 44 * SECTOR];
+    let mut source = vec![0; 72 * SECTOR];
     for (i, sector) in source.chunks_mut(SECTOR).enumerate() {
         medium.read(Part::Store, i as u64, sector).unwrap();
     }
-    let mut want = vec![0; 44 * SECTOR];
-    want[..SECTOR].copy_from_slice(&source[..SECTOR]);
-    want[SECTOR..8 * SECTOR].copy_from_slice(&source[15 * SECTOR..22 * SECTOR]);
-    want[15 * SECTOR..][..16].copy_from_slice(b"BARYON-INSTALL-1");
-    want[15 * SECTOR + 16..][..32].fill(1);
-    want[43 * SECTOR..].copy_from_slice(&source[43 * SECTOR..]);
-    assert!(disk.bytes[store..store + 44 * SECTOR] == want);
+    let mut want = vec![0; 72 * SECTOR];
+    want[..8 * SECTOR].copy_from_slice(&source[..8 * SECTOR]);
+    want[8 * SECTOR..16 * SECTOR].copy_from_slice(&source[24 * SECTOR..32 * SECTOR]);
+    want[32 * SECTOR..40 * SECTOR].copy_from_slice(&source[32 * SECTOR..40 * SECTOR]);
+    want[24 * SECTOR..][..16].copy_from_slice(b"BARYON-INSTALL-1");
+    want[24 * SECTOR + 16..][..32].fill(1);
+    want[64 * SECTOR..].copy_from_slice(&source[64 * SECTOR..]);
+    assert!(disk.bytes[store..store + 72 * SECTOR] == want);
     assert_eq!(
         Ids::from_random(core::array::from_fn(|i| i as u8), [0; 32]),
         None
     );
     assert!(!format!("{:?}", ids(0xa7)).contains("167, 167"));
+}
+
+#[test]
+fn bulk_target_reads_preserve_interrupted_copy_and_medium_write_bounds() {
+    let expected = installed(9);
+    let complete = installed(1);
+    let mut partial = complete.clone();
+    partial[SECTOR..2 * SECTOR].fill(0);
+    let at = FIRMWARE_AT as usize * SECTOR + SECTOR;
+    partial[at..at + 128].fill(0);
+    for initial in [vec![0; CAPACITY as usize * SECTOR], complete, partial] {
+        let mut disk = Disk::new(initial);
+        disk.read_limit = 8192;
+        run(&mut disk, 9, &mut usb(), |_| {}).unwrap();
+        assert_eq!(disk.bytes, expected);
+        assert!(disk.read_sizes.contains(&8192));
+        assert!(disk
+            .read_sizes
+            .iter()
+            .all(|n| *n <= CHUNK * SECTOR || *n == 8192));
+        // Usb::read and WritableTarget::write assert their unchanged CHUNK bounds.
+    }
+}
+
+#[test]
+fn complete_old_copy_is_skipped_before_an_eight_kib_read_crosses_its_boundary() {
+    let complete = installed(1);
+    let mut outcomes = vec![];
+    for limit in [4096, 8192] {
+        for refuse in [false, true] {
+            let mut disk = Disk::new(complete.clone());
+            disk.read_limit = limit;
+            disk.refuse_firmware_reads = refuse;
+            let mut newer = Usb {
+                version: 4,
+                ..usb()
+            };
+            outcomes.push((
+                limit,
+                refuse,
+                classify(CAPACITY, [0..CAPACITY, 0..0], &mut disk, &mut newer, |_| {
+                    true
+                }),
+            ));
+            assert!(!disk.log.contains(&Request::Write));
+            assert_eq!(disk.bytes, complete);
+        }
+    }
+    assert_eq!(
+        outcomes,
+        [
+            (4096, false, Ok(Classification::Interrupted)),
+            (4096, true, Ok(Classification::Interrupted)),
+            (8192, false, Ok(Classification::Interrupted)),
+            (8192, true, Ok(Classification::Interrupted)),
+        ]
+    );
+}
+
+#[test]
+fn recovery_inbox_is_copied_but_recovery_slots_are_loader_owned() {
+    let bytes = installed(1);
+    let (_, source, count) = PIECES[3];
+    assert_eq!(source, RECOVERY_INBOX);
+    for number in 0..count {
+        let mut expected = [0; SECTOR];
+        usb()
+            .read(Part::Store, source + number, &mut expected)
+            .unwrap();
+        let at = (STORE_AT + RECOVERY_INBOX + number) as usize * SECTOR;
+        assert_eq!(bytes[at..at + SECTOR], expected);
+    }
+    let slots = (STORE_AT + RECOVERY_INBOX + count) as usize * SECTOR;
+    let end = (STORE_AT + STORE_SECTORS - HEADER) as usize * SECTOR;
+    assert!(bytes[slots..end].iter().all(|byte| *byte == 0));
+}
+
+#[test]
+fn interrupted_recovery_copy_accepts_zero_and_rejects_foreign_bytes() {
+    let mut bytes = installed(1);
+    bytes[SECTOR..2 * SECTOR].fill(0);
+    let at = (STORE_AT + RECOVERY_INBOX) as usize * SECTOR + 255;
+    let expected = bytes[at];
+    assert_ne!(expected, 0);
+    bytes[at] = 0;
+    assert_eq!(kind(&bytes, &mut usb()), Classification::Interrupted);
+    bytes[at] = if expected == 2 { 4 } else { 2 };
+    assert_eq!(kind(&bytes, &mut usb()), Classification::Unknown);
 }

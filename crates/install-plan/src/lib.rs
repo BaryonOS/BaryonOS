@@ -13,12 +13,13 @@ pub mod wire;
 mod write;
 
 pub use layout::{
-    Ids, Medium, Part, FIRMWARE_SECTORS, MIN_DATA_SECTORS, MIN_TARGET_SECTORS, STORE_SECTORS,
+    packed, table_guid, Ids, Medium, Part, FIRMWARE_SECTORS, INBOX, MIN_DATA_SECTORS,
+    MIN_TARGET_SECTORS, PIECES, PIECES_SECTORS, RECOVERY_INBOX, STORE_SECTORS, TOKEN_MAGIC,
 };
 pub use write::{install, Failure, Left, Progress, Stage, Stopped, WritableTarget};
 
 pub const SECTOR: usize = 512;
-/// Most sectors in one request to a disk or the medium.
+/// Most sectors in one WRITE or medium READ; also the default target READ.
 pub const CHUNK: usize = 8;
 
 /// Longest accepted target identity, in bytes.
@@ -217,7 +218,15 @@ pub trait ReadOnlyTarget {
     /// the firmware would not find the table that a `Complete` run wrote.
     fn binding(&self) -> Option<(DiskIdentity, u64)>;
 
-    /// Read whole sectors, at most `CHUNK`, from `first` on. The exact byte count,
+    /// Largest supported bulk READ in bytes; this grants no write permission.
+    /// Values below 8192 retain the default; larger values are capped at 8192.
+    fn read_limit(&self) -> usize {
+        CHUNK * SECTOR
+    }
+
+    /// Read whole sectors, up to the supported bulk limit, from `first` on.
+    /// Large requests are exactly 8192 bytes; shorter requests remain at most 4096.
+    /// The exact byte count,
     /// or `None` on error.
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize>;
 }

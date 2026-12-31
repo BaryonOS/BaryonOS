@@ -80,17 +80,33 @@ class SmokeContract(unittest.TestCase):
     def test_native_editor_applies_keys_only_in_the_acknowledged_branch(self):
         """Check the actual native dispatch; a superseded offer must not edit."""
         source = (Path(table.ROOT) / "sdk/examples/table-editor/src/app.rs").read_text()
-        dispatch = source.split("for _ in 0..4 {", 1)[1].split("// At most eight tile", 1)[0]
-        ack = dispatch.index("match input.ack(&offer)")
-        self.assertNotIn("editor.key(", dispatch[:ack])
-        acknowledged, superseded = dispatch[ack:].split("Ok(AckOutcome::Superseded)", 1)
-        self.assertIn("Ok(AckOutcome::Acknowledged) => {", acknowledged)
-        self.assertEqual(acknowledged.count("editor.key("), 1)
-        self.assertNotIn("editor.key(", superseded)
-        # A click acts only on what the person sees.
+        dispatch = fixture_code(source.split("for _ in 0..4 {", 1)[1].split("// At most eight tile", 1)[0])
+
+        def block(code, header):
+            body = code.split(header + " {", 1)[1]
+            depth = 1
+            for index, char in enumerate(body):
+                depth += (char == "{") - (char == "}")
+                if depth == 0:
+                    return body[:index]
+            raise self.failureException(f"Unclosed block after {header}")
+
+        ack = block(dispatch, "match input.ack(&offer)")
+        self.assertIn("Ok(AckOutcome::Superseded)", ack)
+        acknowledged = block(ack, "Ok(AckOutcome::Acknowledged) =>")
+        events = block(acknowledged, "match offer.event()")
+        keys = block(events, "Event::Key(key) =>")
+        # The same two calls must account for the entire dispatch, including superseded offers.
+        handlers = re.compile(r"\beditor\s*\.\s*((?:window_|gap_)?key)\s*\(")
+        self.assertEqual(handlers.findall(keys), ["gap_key", "window_key"])
+        self.assertEqual(handlers.findall(dispatch), handlers.findall(keys))
+        self.assertRegex(keys, r"if !\(gap_visible\s*&& presented == editor\.generation\(\)\s*"
+                               r"&& gap\.as_ref\(\)\.is_some_and\(\|shown\| editor\.gap_key\(shown, key\)\)\)")
+        self.assertRegex(keys, r"editor\.window_key\(\s*key,\s*target_visible && presented == editor\.generation\(\),?\s*\)")
+        # A click acts only on what the person sees, even inside a nested choice.
+        visible = block(events, "if (left || right) && presented == editor.generation()")
         self.assertEqual(dispatch.count("editor.click("), 1)
-        self.assertRegex(acknowledged,
-                         r"if \(left \|\| right\) && presented == editor\.generation\(\) \{[^}]*editor\.click\(")
+        self.assertIn("editor.click(", visible)
 
     def test_script_matches_the_host_fixture_script(self):
         source = fixture_code(FIXTURE.read_text())
@@ -197,9 +213,13 @@ class FormatAppOptIn(unittest.TestCase):
         with patch.object(builder, "toolchain_environment", return_value=dict(ambient)), \
                 patch.object(builder, "path_remaps", return_value=[]), \
                 patch.object(sys, "argv", [str(path), "clippy"]), \
+                patch.object(builder.subprocess, "check_output", return_value=json.dumps({
+                    "packages": [{"source": None, "manifest_path": str(path.with_name("Cargo.toml")),
+                                  "targets": []}]})) as metadata, \
                 patch.object(builder.subprocess, "run") as execute, redirect_stdout(output):
             execute.return_value.returncode = 0
             self.assertEqual(builder.main(), 0)
+            self.assertFalse({"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"} & metadata.call_args.kwargs["env"].keys())
         report = json.loads(output.getvalue())
         self.assertEqual(report.get("ignored_ambient_rustflags"), ["CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS"])
         for value in ambient.values():
@@ -218,9 +238,13 @@ class FormatAppOptIn(unittest.TestCase):
             with patch.object(builder, "toolchain_environment", return_value={}), \
                     patch.object(builder, "path_remaps", return_value=[]), \
                     patch.object(sys, "argv", [str(path), "clippy", *arguments]), \
+                    patch.object(builder.subprocess, "check_output", return_value=json.dumps({
+                        "packages": [{"source": None, "manifest_path": str(path.with_name("Cargo.toml")),
+                                      "targets": []}]})) as metadata, \
                     patch.object(builder.subprocess, "run") as execute, redirect_stdout(io.StringIO()):
                 execute.return_value.returncode = 0
                 self.assertEqual(builder.main(), 0)
+                self.assertFalse({"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"} & metadata.call_args.kwargs["env"].keys())
             command = execute.call_args.args[0]
             self.assertEqual(command[command.index("--features") + 1], features)
         source = (path.parent / "src/app.rs").read_text()

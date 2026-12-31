@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "47c2ef19a7e4b0cb51ee0ad838b86ef94f3d2f6d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-mutant-time-29",
+  "task": "Shorten the S06 recovery mutation test with a checked Cargo test profile.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The host mutation gate does not establish additional native behaviour."
+}

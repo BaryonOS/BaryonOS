@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Baryon OS is an independent operating system research project. Explore its architecture, product direction, and evidence.">
+  <meta name="description" content="Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install.">
   <link rel="canonical" href="https://baryonos.org/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:title" content="Baryon OS — independent operating system research">
-  <meta property="og:description" content="Baryon OS is an independent operating system research project. Explore its architecture, product direction, and evidence.">
+  <meta property="og:title" content="Baryon OS · A European operating system for PCs">
+  <meta property="og:description" content="Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install.">
   <meta property="og:url" content="https://baryonos.org/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,183 +25,156 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Baryon OS — independent operating system research</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Baryon OS · A European operating system for PCs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
+  <link rel="stylesheet" href="/assets/site-4.css?v=29">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/","inLanguage":"en-GB"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Baryon OS home">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Primary navigation">
-        <ul class="nav-list">
-          <li><a href="/" aria-current="page">Overview</a></li>
-          <li><a href="/docs/">Docs</a></li>
-          <li><a href="/status/">Status</a></li>
-          <li><a href="/contribute/">Contribute</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Search the Baryon OS site</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Language: </span>English</summary>
-              <ul>
-                <li><a href="/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a></li>
-                <li><a href="/nl/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-
-    <div class="sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-      </svg>
-      <section class="hero wrap" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <p class="eyebrow">Independent OS research</p>
-          <h1 id="hero-title">Baryon <span>OS</span></h1>
-          <p class="lead">An independent operating system with its own Rust kernel and a familiar desktop, designed to give you control over how apps use your files.</p>
-          <div class="actions">
-            <a class="button button-primary" href="/docs/">Explore the docs <span aria-hidden="true">→</span></a>
-            <a class="button button-secondary" href="/status/">Project status</a>
-          </div>
-          <p class="release-note">In development. No supported release yet. <a href="/docs/try/">The development build</a></p>
-        </div>
-
-        <figure class="preview" id="preview">
-          <div class="note">
-            <div class="note-art">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>
-              Notes
-            </div>
-            <div class="note-body">
-              <div class="locations">
-                <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></svg>This device · Today</span>
-                <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h1M7 16.5h1"/></svg>Home server · Tuesday</span>
-              </div>
-              <h2>Dinner on Saturday</h2>
-              <fieldset class="versions">
-                <legend class="visually-hidden">Read a version of the invitation</legend>
-                <input type="radio" name="version" id="v1" aria-describedby="draft1" value="1" class="visually-hidden">
-                <input type="radio" name="version" id="v2" aria-describedby="draft2" value="2" class="visually-hidden">
-                <input type="radio" name="version" id="v3" aria-describedby="draft3" value="3" class="visually-hidden" checked>
-                <div class="passage" aria-live="polite">
-                  <p id="draft1">Dinner at seven. The address is 12 Mill Lane.<br><em>The first text. The question about dessert was not there yet.</em></p>
-                  <p id="draft2">Dinner at seven. The address is 12 Mill Lane. Could you bring dessert?<br><em>This version has the address. The home server still has this version too.</em></p>
-                  <p id="draft3">Dinner at seven. Could you bring dessert?<br><em>You shortened the text, and the address is gone. Choose “Tuesday” to find it again.</em></p>
-                </div>
-                <div class="timeline">
-                  <label for="v1"><span>Monday</span></label>
-                  <label for="v2"><span>Tuesday</span></label>
-                  <label for="v3"><span>Today</span></label>
-                </div>
-              </fieldset>
-            </div>
-          </div>
-          <figcaption>Regret a change? In this example, the earlier version is still there. <span aria-hidden="true">·</span> Design illustration with made-up text</figcaption>
-        </figure>
-      </section>
-    </div>
-
-    <section id="approach" class="section wrap" aria-labelledby="explore-title">
-      <h2 id="explore-title">Explore Baryon OS</h2>
-      <div class="approach-grid">
-        <a class="feature" href="/docs/architecture/">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="6" width="20" height="20" rx="4"/><rect x="11" y="11" width="10" height="10" rx="2"/><path d="M11 3v3m5-3v3m5-3v3M3 11h3m-3 5h3m-3 5h3m5 5v3m5-3v3m5-3v3m5-18h3m-3 5h3m-3 5h3"/></svg>
-          <h3>Independent kernel <span aria-hidden="true">→</span></h3>
-          <p>Follow the boot process from UEFI to the Rust kernel and the services that run above it.</p>
-        </a>
-        <a class="feature" href="/docs/design/">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="19" rx="4"/><path d="M3 11h26M12 11v13M10 28h12M16 24v4M7 8h1"/></svg>
-          <h3>Orbital desktop <span aria-hidden="true">→</span></h3>
-          <p>See how a document is meant to keep its history as you move between apps and devices.</p>
-        </a>
-        <a class="feature" href="/docs/privacy/">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 8v7c0 7-6 12-12 15C10 27 4 22 4 15V8Z"/><circle cx="16" cy="14" r="3"/><path d="M16 17v4"/></svg>
-          <h3>Privacy and access <span aria-hidden="true">→</span></h3>
-          <p>Learn how opening a file, saving a copy to a home server and using the internet differ.</p>
-        </a>
-      </div>
-    </section>
-
-    <section id="status" class="section section-divider">
-      <div class="wrap status-layout">
-        <div class="section-heading">
-          <h2>Where development stands</h2>
-          <p>The roadmap counts only features that have passed their acceptance checks. Testing takes place in isolated virtual machines. Do not use the software for daily work or sensitive data.</p>
-          <a class="inline-link" href="/docs/mission/">Mission and vision <span aria-hidden="true">→</span></a>
-        </div>
-        <a class="roadmap-progress" href="/status/">
-          <span class="roadmap-heading">
-            <strong>Development progress</strong>
-            <span>View current status <span aria-hidden="true">→</span></span>
-          </span>
-          <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Weighted acceptance points on the Baryon OS roadmap" width="960" height="256" referrerpolicy="no-referrer">
-        </a>
-      </div>
-    </section>
-
-    <section id="contribute" class="section section-divider final-section">
-      <div class="wrap contribute-layout">
-        <div>
-          <h2>Help shape Baryon OS</h2>
-          <p>Point out confusing documentation, share an accessibility observation or report a reproducible defect. Code from outside the project is not accepted until contributor terms are published.</p>
-        </div>
-        <div class="contribute-links">
-          <a href="/contribute/">Ways to contribute <span aria-hidden="true">→</span></a>
-        </div>
-      </div>
-    </section>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Independent operating system research</p>
-      <div>
-        <a href="/docs/">Docs</a>
-        <a href="/status/">Status</a>
-        <a href="/contribute/">Contribute</a>
-        <a href="/search/">Search</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
-      </div>
-      <div id="languages">
-        <h2>Language</h2>
-        <a href="/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a>
-        <a href="/nl/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/" lang="es" hreflang="es">Español</a>
-        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="home">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="sky" aria-hidden="true"></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/" aria-current="page"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Primary navigation">
+<a href="/docs/functions/">Apps</a>
+<a href="/status/">What works</a>
+<a href="/docs/future/">Future</a>
+<a href="/docs/architecture/">Technology</a>
+<a href="/docs/project/">Project</a>
+<a href="/search/">Search</a>
+</nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button>
+<button type="button" popovertarget="langs" aria-label="EN · Language: English"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+</div>
+</header>
+<main id="main" tabindex="-1" class="pg-home">
+<article class="home-story" aria-labelledby="h1">
+<header class="home-origin wrap">
+<div>
+<p class="home-kicker">In development</p>
+<h1 id="h1">Baryon OS</h1>
+<p class="home-lead">Baryon OS is a new European operating system for the PC. It has its own kernel, written in Rust, its own desktop and its own apps. It is designed so that an app gets only the documents you choose.</p>
+<p class="home-availability">It runs in virtual machines. There is no version for everyday use on your PC yet.</p>
+<div class="row"><a class="btn" href="#state">What works today <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/docs/functions/">The apps <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Enlarge image</a>
+<span class="description">The desktop with the taskbar.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="#facts">At a glance <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="#far">The desktop <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="#keep">Storage and recovery <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/docs/hardware/">Which computers <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<section id="facts" class="chapter-band"><div class="wrap"><h2>Baryon OS at a glance</h2>
+<dl class="home-facts"><div><dt>What it is</dt><dd>A complete operating system: kernel, drivers, system services, desktop and apps. It is not a Linux distribution.</dd></div><div><dt>Computers</dt><dd>PCs with a 64-bit Intel or AMD processor and UEFI. Installing it also needs a TPM 2.0 security chip.</dd></div><div><dt>Apps in the test build</dt><dd>Files, Calculator, Spreadsheets, Photos and Diagnostics.</dd></div><div><dt>Languages</dt><dd>24, all available offline. Translated and checked by AI.</dd></div><div><dt>Stage</dt><dd>49 of 100 points on the public roadmap on 30 December 2026. There is no release date.</dd></div><div><dt>Source code</dt><dd>Open for anyone to read. Building or running it requires a written licence.</dd></div></dl></div></section>
+<section id="state" class="chapter-band"><div class="wrap"><h2>What works and what is missing</h2>
+<div class="home-state">
+<div class="is"><h3>Works in a virtual machine</h3><ul><li>Install from a USB medium onto an empty disk</li><li>Create an account and sign in again after a shutdown</li><li>Write, search and restore text documents</li><li>Calculate, and edit one table (CSV)</li><li>Arrange windows with the mouse or keyboard</li><li>Start from a recovery copy if the system image is damaged</li></ul></div>
+<div class="may"><h3>Designed, not built yet</h3><ul><li>The new desktop design</li><li>An app that asks which document it may use</li><li>Picking up a whole project where you stopped</li><li>Encrypted copies on your own storage at home</li><li>An AI assistant that runs on your own device</li></ul></div>
+<div class="plan"><h3>Not there yet</h3><ul><li>A version for your own PC</li><li>Test results from physical computers</li><li>A browser, mail and a calendar</li><li>Opening photos</li><li>A screen reader</li><li>Installing apps from other makers</li><li>Automatic saving</li></ul></div></div>
+<div class="row"><a href="/status/">The state of each part <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></div></section>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Spreadsheets · design</p><h2>See how a total is made up</h2><p>You are checking a budget for an exhibition. Five items add up to €1,729, but the report shows €1,901.90. The difference is the 10% reserve of €172.90.</p><p>The test build opens one table, calculates with formulas, shows which cells a formula uses and saves your changes.</p><a href="/docs/functions/">All apps and their functions <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Enlarge image</a>
+<span class="description">Example budget for five items. €1,729 + €172.90 = €1,901.90.</span></figcaption></figure></div></section>
+<section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Files and privacy</p><h2>One table for Spreadsheets</h2><p>You open your budget in Spreadsheets from Files, change an amount and save it. In the virtual test, the change was still there after a restart.</p><p>The design goes further. When an app needs a document, Baryon OS asks which one you want to share. You can decline or keep the question for later.</p><a href="/docs/apps/">Files and privacy <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figure class="study wide-art">
+<picture><img width="1366" height="768" src="/assets/study-document.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">The text editor asks for one document. Baryon OS shows which document it is and what the app could do with it.</span>
+<a href="/assets/study-document.webp" class="study-zoom">Enlarge image<span class="sr"> · The text editor asks for one document. Baryon OS shows which document it is and what the app could do with it.</span></a></figcaption>
+</figure></div></section>
+<section id="different" class="chapter-band"><div class="wrap"><h2>What is different in use</h2>
+<dl class="home-facts"><div><dt>Access</dt><dd>In the test build, Files can open all documents. It passes the selected table to Spreadsheets. <a href="/docs/privacy/">How access works <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></dd></div><div><dt>Accounts</dt><dd>Your account is on your own computer. It does not need an account with a supplier.</dd></div><div><dt>Faults</dt><dd>If the network, storage or display service fails, the system starts a new one, a limited number of times, and the desktop stays in use.</dd></div><div><dt>AI</dt><dd>AI is meant to be optional and to run on your own device, without a network connection. It has not been built yet.</dd></div><div><dt>Familiar</dt><dd>The taskbar, menu, windows and keyboard shortcuts work the way you are used to.</dd></div></dl></div></section>
+<section id="keep" class="chapter-band"><div class="wrap"><h2>Storage and recovery</h2>
+<dl class="home-facts"><div><dt>Location</dt><dd>Your files are on the disk of your own computer. You can work without the internet.</dd></div><div><dt>Earlier versions</dt><dd>Files keeps up to two earlier versions of a document. You can compare them and restore one.</dd></div><div><dt>Power cut</dt><dd>Files offers to restore unsaved text from a text document. Usually no more than about ten seconds of typing is lost.</dd></div><div><dt>Damaged system</dt><dd>The computer starts from a separate recovery copy. That does not bring back lost documents or a forgotten password.</dd></div><div><dt>Still missing</dt><dd>Documents are not saved automatically. Encrypted storage across several devices has not been built.</dd></div></dl>
+<div class="row"><a href="/docs/storage/">Storage <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/docs/recovery/">Recovery <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></div></section>
+<section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Future vision · design</p><h2>Pick up a project where you stopped</h2><p>A call interrupts you while you check the reserve. The next morning you want to see the same row beside the paragraph in your report. The design remembers which documents belong to your project. When you return, you choose which ones to open again. Access is checked again for each document. This has not been built yet.</p><a class="go1" href="/docs/future/#travel">The future of the PC <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figure class="study adaptive">
+<picture><source media="(max-width: 760px) and (forced-colors: active), (max-width: 760px) and (prefers-contrast: more)" width="390" height="844" srcset="/assets/h16-project-hervatten-390-donker-contrast.webp"><source media="(max-width: 760px) and (prefers-color-scheme: dark)" width="390" height="844" srcset="/assets/h16-project-hervatten-390-donker.webp"><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(forced-colors: active), (prefers-contrast: more)" srcset="/assets/h16-project-hervatten-1366-donker-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">You choose which parts of the exhibition project to reopen. The system checks access again.</span>
+<a href="/assets/h16-project-hervatten-1366-licht.webp" class="study-zoom">Enlarge image<span class="sr"> · You choose which parts of the exhibition project to reopen. The system checks access again.</span></a></figcaption>
+</figure></div></section>
+<section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Test build · virtual machine</p><h2>The desktop in the test build</h2><p>Files and Calculator are open next to each other on the Baryon OS desktop. This is a real screenshot of a test build from 24 December 2026. It runs in QEMU, a program that imitates a computer.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Source version for the desktop screenshot</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Screenshot test and limitations</a></p></div>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" loading="lazy">
+<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure></div></section>
+<section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Graphing calculator · design</p><h2>Where the two graphs meet</h2><p>The Calculator design shows each formula next to its graph. At each intersection, both formulas give the same result for the same input. The calculator in the test build has no graphs yet.</p><a href="/docs/functions/#graph">View the graph and table <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Enlarge image</a>
+<span class="description">The graphing calculator shows two formulas alongside their graphs. The dot marks the point you’re looking at.</span></figcaption></figure></div></section>
+<section class="wrap next-read"><h2>Read on</h2><div><a href="/docs/fit/">Who it is for <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><p>What you can use it for now, and who should wait.</p></div><div><a href="/docs/try/">Running a test build <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><p>What you need: a licence, a virtual machine and the development tools.</p></div><div><a href="/docs/organisations/">For organisations <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><p>The proposal for a trial and a move in steps.</p></div><div><a href="/docs/architecture/">How it is built <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><p>The kernel, the services and the access check.</p></div><div><a href="/autoference/">Autoference <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><p>Finds suitable settings for an AI model on your own computer.</p></div><div><a href="/docs/independence/">Why a European operating system <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><p>What independence means here, layer by layer.</p></div></section>
+<p class="home-promise wrap">Stay in touch, free from distractions.</p>
+</article>
+</main>
+<footer class="wrap">
+<div class="footer-map">
+<div><h2>Product</h2>
+<a href="/docs/functions/">Apps</a>
+<a href="/status/">How far along it is</a>
+<a href="/docs/hardware/">Hardware and release readiness</a>
+<a href="/autoference/">Autoference</a></div>
+<div><h2>Project</h2>
+<a href="/docs/mission/">Mission and vision</a>
+<a href="/docs/research/">Research</a>
+<a href="/docs/organisations/">For organisations</a>
+<a href="/contribute/">Get involved</a></div>
+<div><h2>Help and trust</h2>
+<a href="/docs/faq/">Frequently asked questions</a>
+<a href="/docs/privacy/">Privacy</a>
+<a href="/docs/">All subjects</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a></div>
+</div>
+<div class="links">
+<button type="button" popovertarget="langs" aria-label="EN · Language: English"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+<a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></div>
+<div class="footer-notes" id="website">
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">You can read this site without an account. This site uses no tracking cookies. GitHub Pages hosts the site and logs IP addresses for security.</p></div>
+<div class="stack">
+<h3>Language</h3>
+<p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+</div>
+</div>
+</footer>
+<nav id="pages" popover aria-label="All pages">
+<div class="panel-top"><strong>All pages</strong><button type="button" popovertarget="pages" popovertargetaction="hide">Close</button></div>
+<div class="panel-body">
+<a href="/search/" class="search-site">Search</a>
+<div class="filter" hidden>
+<label for="find-page">Find a page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No page matches. This is the whole list."></p>
+</div>
+<div class="pagelist">
+<div><h3>Product</h3><ul><li data-k="What each app does, why it was designed that way and how far along it is."><a href="/docs/functions/">Apps</a></li><li data-k="What works in a test computer, what does not and what is still needed."><a href="/status/">How far along it is</a></li><li data-k="Research on interruptions and incorrect AI advice, and what it means for the future PC."><a href="/docs/future/">The future of the PC</a></li><li data-k="Think of that one task you only do once a year. You need to know you can count on it when the time comes."><a href="/docs/fit/">Who Baryon OS is for</a></li><li data-k="In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table."><a href="/docs/apps/">Apps and permissions</a></li></ul></div>
+<div><h3>Technology</h3><ul><li data-k="Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access."><a href="/docs/architecture/">System architecture</a></li><li data-k="What did the tests measure, on which version, and what remains unproven?"><a href="/docs/testing/">Testing and evidence</a></li><li data-k="Even two laptops from the same series can have different network cards. Check exactly which component was used and what was tested with it."><a href="/docs/hardware/">Hardware and release readiness</a></li><li data-k="Where the source code is, and how to find the version that was tested."><a href="/docs/repository/">Repository guide</a></li><li data-k="A file format designed to keep text, tables, charts and notes editable together."><a href="/docs/byuf/">Files and .byuf</a></li></ul></div>
+<div><h3>Project</h3><ul><li data-k="When you switch storage providers, you want to take your work with you. Baryon OS is being developed in Europe with that choice in mind from the start."><a href="/docs/project/">About Baryon OS</a></li><li data-k="What Baryon OS is for, and how you can check it."><a href="/docs/mission/">Mission and vision</a></li><li data-k="A proposal for managing computers at work without looking into private files."><a href="/docs/organisations/">Organisations</a></li><li data-k="What was studied for Baryon OS, what came out of it and what it changed."><a href="/docs/research/">Research</a></li><li data-k="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet."><a href="/contribute/">Get involved</a></li></ul></div>
+<div><h3>Help and trust</h3><ul><li data-k="Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install."><a href="/" aria-current="page">Start</a></li><li data-k="Who gets to see what in Baryon OS, and what this site remembers."><a href="/docs/privacy/">Privacy</a></li><li data-k="Short answers about what you can use now and what still needs work."><a href="/docs/faq/">Frequently asked questions</a></li><li data-k="What is planned for phone and tablet, and why the PC comes first."><a href="/docs/mobile/">Phone and tablet</a></li><li data-k="Get to know Baryon OS or explore how the system works."><a href="/docs/">All subjects</a></li></ul></div>
+<div data-more hidden><h3>More subjects</h3><ul><li data-k="What independence means for Baryon OS, layer by layer, and where it still depends on others."><a href="/docs/independence/">European independence</a></li><li data-k="Which functions are planned and what has to work first."><a href="/docs/capabilities/">Planned capabilities</a></li><li data-k="The main choices in the design of Baryon OS, with the reason for each one."><a href="/docs/choices/">The design choices and their reasons</a></li><li data-k="In tests on a virtual PC, a saved edit survived a restart. In a separate test, the PC started from a recovery copy after the main system image was damaged."><a href="/docs/progress/">Roadmap and evidence</a></li><li data-k="The desktop design: taskbar, menu, search, windows and reopening the documents you choose."><a href="/docs/design/">Desktop and files</a></li><li data-k="Baryon OS is designed for combined settings such as more contrast, larger text and less motion. This site follows the contrast and motion settings of your device."><a href="/docs/profiles/">Profiles and accessibility</a></li><li data-k="The planned app store of Baryon OS. Installing an app gives it no access to your files."><a href="/docs/haven/">Haven app store</a></li><li data-k="Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it."><a href="/docs/storage/">Storage, sync and NAS</a></li><li data-k="Baryon OS is designed to run AI on your own device, so your text does not leave it."><a href="/docs/local-ai/">Local AI</a></li><li data-k="An app that asks for a document you did not select must be refused. This page explains how."><a href="/docs/security/">Security model</a></li><li data-k="What Baryon OS can restore after a failure, what it cannot restore, and what has been tested."><a href="/docs/recovery/">Recovery and reliability</a></li><li data-k="How updates are signed and checked, and how the computer returns to the previous version if one fails."><a href="/docs/packages/">Packages and updates</a></li><li data-k="Autoference looks for suitable settings for an AI model. It exists as a separate app; the part inside Baryon OS is planned."><a href="/autoference/">Autoference in Baryon OS</a></li><li data-k="What you need to run Baryon OS in a virtual machine: a written licence, QEMU and the development tools."><a href="/docs/try/">Running a test build</a></li><li data-k="How to report a bug so that someone else can repeat it, and how a change is checked."><a href="/docs/workflow/">Development workflow</a></li><li data-k="Always check which version was tested. The code may have changed since then."><a href="/docs/sources/">Sources and documentation</a></li><li data-k="Look up terms used to describe testing and access permissions."><a href="/docs/glossary/">Glossary</a></li></ul></div>
+</div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Language"><div class="panel-top"><strong>Language</strong><button type="button" popovertarget="langs" popovertargetaction="hide">Close</button></div><div class="panel-body pagelist"><ul>
+<li><a href="/" lang="en" hreflang="en" aria-current="true">English</a></li>
+<li><a href="/nl/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Close</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
+<script type="application/json" id="words">{"count":"Pages shown: #"}</script>
+<script src="/assets/site-4.js?v=15" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

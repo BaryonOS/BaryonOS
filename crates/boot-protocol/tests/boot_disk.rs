@@ -1,6 +1,7 @@
 use boot_protocol::{
     boot_disk::{BootDisk::*, *},
-    disk::{Disk, Range, DISK_OFFSET, DISK_SIZE, KERNEL_SLOT, MIN_DATA_SECTORS, MIN_STORE_SECTORS},
+    disk::{Range, DISK_OFFSET, KERNEL_SLOT, MIN_DATA_SECTORS, MIN_STORE_SECTORS},
+    install::INSTALL_OFFSET,
 };
 
 const NAMESPACE: u32 = 1;
@@ -224,31 +225,31 @@ fn only_absent_and_exact_records_are_unavailable() {
 }
 
 #[test]
-fn neither_version_accepts_the_other() {
+fn version_1_is_rejected() {
     let (store, data, drive) = tight(512);
-    let old = Disk::new(store, data, drive.identity.sectors, KERNEL_SLOT);
-    assert!(matches!(old, Disk::Captured { .. }));
-    for old in [old, Disk::Unavailable, Disk::Rejected] {
-        // What follows the old record is zero or belongs to another one.
+    for state in 0..4 {
+        // What follows the 56 bytes of that record is zero or belongs to another one.
         for after in [0, 0xa5] {
             let mut bytes = [after; BOOT_DISK_SIZE];
-            bytes[..DISK_SIZE].copy_from_slice(&old.to_bytes());
+            bytes[..16].copy_from_slice(b"BOSDISK\0\x01\0\x38\0\0\x28\0\0");
+            bytes[12] = state;
+            let words = [store.first, store.count, data.first, data.count];
+            for (at, word) in words
+                .into_iter()
+                .chain([drive.identity.sectors])
+                .enumerate()
+            {
+                bytes[16 + 8 * at..24 + 8 * at].copy_from_slice(&word.to_le_bytes());
+            }
             assert_eq!(BootDisk::decode(&bytes), Rejected);
         }
-    }
-    for new in [
-        BootDisk::new(store, data, drive, LAST_BUS),
-        Unavailable,
-        Rejected,
-    ] {
-        let bytes = new.to_bytes()[..DISK_SIZE].try_into().unwrap();
-        assert_eq!(Disk::decode(&bytes), Disk::Rejected);
     }
 }
 
 #[test]
 fn record_layout_is_fixed() {
     assert_eq!((DISK_OFFSET, BOOT_DISK_SIZE), (480, 88));
+    assert_eq!(INSTALL_OFFSET, 568);
     let (store, data, drive) = tight(4096);
     let bytes = BootDisk::new(store, data, drive, LAST_BUS).to_bytes();
     assert_eq!(bytes[..16], *b"BOSDISK\0\x02\0\x58\0\x01\x02\x03\x07");
@@ -269,6 +270,10 @@ fn record_layout_is_fixed() {
 fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
     let (store, data, drive) = tight(512);
     let disk = BootDisk::new(store, data, drive, LAST_BUS);
+    assert_eq!(disk.volume_range(Some(drive), 680), Some(data));
+    assert_eq!(disk.volume_range(Some(drive), data.count), Some(data));
+    assert_eq!(disk.volume_range(Some(drive), data.count + 1), None);
+    assert_eq!(disk.volume_range(None, 680), None);
     assert_eq!(disk.volume_start(Some(drive), 680), Some(data.first));
     assert_eq!(disk.volume_start(Some(drive), data.count), Some(data.first));
     assert_eq!(disk.volume_start(Some(drive), data.count + 1), None);
@@ -281,9 +286,11 @@ fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
     others[4].identity.sectors += 1;
     others[5].identity.guid = Guid::new(*b"synthetic-guid-2").unwrap();
     for other in others {
+        assert_eq!(disk.volume_range(Some(other), 680), None, "{other:?}");
         assert_eq!(disk.volume_start(Some(other), 680), None, "{other:?}");
     }
     for found in [None, Some(drive)] {
+        assert_eq!(Rejected.volume_range(found, 680), None);
         assert_eq!(Rejected.volume_start(found, 680), None);
     }
     assert_eq!(disk.volume_disk(), Some((drive.path, drive.kind)));
@@ -294,6 +301,12 @@ fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
 fn absolute_sectors_are_only_for_the_virtio_disk_without_a_table() {
     let place = Path::new(&[KERNEL_SLOT]).unwrap();
     assert_eq!(Unavailable.volume_disk(), Some((place, Kind::Virtio)));
+    for needed in [0, 680, u64::MAX] {
+        assert_eq!(
+            Unavailable.volume_range(None, needed),
+            Some(range(0, needed))
+        );
+    }
     assert_eq!(Unavailable.volume_start(None, u64::MAX), Some(0));
     let (_, _, nvme) = tight(512);
     let virtio = Drive {
@@ -302,6 +315,7 @@ fn absolute_sectors_are_only_for_the_virtio_disk_without_a_table() {
         ..nvme
     };
     for partitioned in [nvme, virtio] {
+        assert_eq!(Unavailable.volume_range(Some(partitioned), 1), None);
         assert_eq!(Unavailable.volume_start(Some(partitioned), 1), None);
     }
 }
@@ -328,12 +342,31 @@ fn an_installer_record_names_its_own_medium_and_never_a_volume() {
     let expected = Installer {
         store,
         firmware,
-        drive,
+        identity: drive.identity,
+        route: Some((drive.path, drive.kind)),
         last_bus: LAST_BUS,
     };
     assert_eq!(disk, expected);
     let good = disk.to_bytes();
     assert_eq!((BootDisk::decode(&good), good[12]), (disk, 3));
+    let usb = BootDisk::firmware_medium(store, firmware, drive.identity, LAST_BUS);
+    assert_eq!(BootDisk::decode(&usb.to_bytes()), usb);
+    assert_eq!(usb.medium_guid(), disk.medium_guid());
+    assert_eq!(usb.volume_disk(), None);
+    assert_eq!(
+        disk.medium_guid().and_then(Guid::new),
+        Some(drive.identity.guid)
+    );
+    assert_eq!(
+        BootDisk::new(store, firmware, drive, LAST_BUS).medium_guid(),
+        None
+    );
+    for offset in [13, 14, 16, 24] {
+        let mut routed = usb.to_bytes();
+        routed[offset] = 1;
+        assert_eq!(BootDisk::decode(&routed), Rejected);
+    }
+    assert_eq!(disk.volume_range(Some(drive), 1), None);
     assert_eq!(disk.volume_start(Some(drive), 1), None);
     assert_eq!(disk.volume_disk(), None);
     // The place of the disk that is installed to, for the driver that looks there.
@@ -430,4 +463,76 @@ fn a_partition_has_no_range_on_an_unknown_sector_size() {
         };
         assert_eq!(identity.range(34, 7), None);
     }
+}
+
+#[test]
+fn a_virtio_disk_needs_its_own_place_and_size() {
+    for bytes in [512, 4096] {
+        let (store, data, mut drive) = tight(bytes);
+        let size = drive.identity.size().unwrap();
+        assert_eq!(size, drive.identity.sectors * u64::from(bytes) / 512);
+        let nvme = BootDisk::new(store, data, drive, LAST_BUS);
+        assert_eq!(nvme.virtio_start(Some((0x0b, size)), 1), None);
+        assert_eq!(nvme.virtio_start(None, 1), None);
+        drive.kind = Kind::Virtio;
+        drive.path = Path::new(&[0x28]).unwrap();
+        let disk = BootDisk::new(store, data, drive, 0);
+        let good = Some((0x28, size));
+        assert_eq!(disk.virtio_start(good, data.count), Some(data.first));
+        assert_eq!(disk.virtio_start(good, data.count + 1), None);
+        for other in [None, Some((0x29, size)), Some((0x28, size - 1))] {
+            assert_eq!(disk.virtio_start(other, 1), None);
+        }
+        assert_eq!(Rejected.virtio_start(good, 1), None);
+        assert_eq!(Unavailable.virtio_start(None, 1), Some(0));
+        drive.path = Path::new(&[0x30]).unwrap();
+        let medium = BootDisk::installer(store, data, drive, 0);
+        assert!(matches!(medium, Installer { .. }));
+        assert_eq!(medium.virtio_start(Some((0x30, size)), 1), None);
+    }
+}
+
+/// One descriptor of the firmware: 0 memory, 1 ports, 2 buses.
+fn resource(kind: u8, first: u64, last: u64, length: u64) -> Vec<u8> {
+    let mut b = vec![0x8a, 0x2b, 0, kind, 0, 0];
+    for word in [0, first, last, 0, length] {
+        b.extend(word.to_le_bytes());
+    }
+    b
+}
+
+#[test]
+fn only_one_clear_bus_range_from_zero_names_a_last_bus() {
+    let memory = resource(0, 1 << 31, (1 << 31) + 0xfff, 0x1000);
+    let list = |buses: &[Vec<u8>]| {
+        let mut b = memory.clone();
+        b.extend(buses.concat());
+        b.extend(resource(1, 0x1000, 0x1fff, 0x1000));
+        b.extend([0x79, 0]);
+        b
+    };
+    for last in [0, 1, 31, 254, 255] {
+        assert_eq!(
+            last_bus(&list(&[resource(2, 0, last, last + 1)])),
+            last as u8
+        );
+    }
+    for buses in [
+        vec![],
+        vec![resource(2, 1, 31, 31)],
+        vec![resource(2, 0, 31, 31)],
+        vec![resource(2, 0, 256, 257)],
+        vec![resource(2, 0, u64::MAX, 0)],
+        vec![resource(2, 0, 31, 32), resource(2, 0, 31, 32)],
+        vec![resource(2, 0, 31, 32), resource(2, 32, 63, 32)],
+        vec![vec![0x8a, 0x2c, 0, 2]],
+    ] {
+        assert_eq!(last_bus(&list(&buses)), 0, "{buses:?}");
+    }
+    // Without an end, cut off anywhere, or with something behind the end.
+    let good = list(&[resource(2, 0, 31, 32)]);
+    for length in 0..good.len() {
+        assert_eq!(last_bus(&good[..length]), 0);
+    }
+    assert_eq!(last_bus(&[&good[..], &[0]].concat()), 0);
 }

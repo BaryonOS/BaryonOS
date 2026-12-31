@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "01445e93e5ea00f51d59e688c96521cda5261b2e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/usb-registers-memory-map",
+  "task": "Place of the registers of the USB controller (issue 2210)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The USB driver uses the same check of the register address as NVMe: not in the memory map and not in the platform ranges, and also not in an IOMMU or PCI configuration space. A refusal keeps USB off with reason U11. Host tests and QEMU evidence only. No criterion gained formal acceptance."
+}

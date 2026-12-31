@@ -58,6 +58,48 @@ class PrivateBuildRoots(unittest.TestCase):
 
 
 class ToolchainPaths(unittest.TestCase):
+    def test_native_rust_src_uses_the_pinned_compiler_commit_when_installed(self):
+        """B04: local rust-src paths must match the compiler's virtual source root."""
+        import build_users
+
+        with tempfile.TemporaryDirectory() as folder, patch("build_users.subprocess.check_output") as query:
+            home = Path(folder).absolute()
+            rustup = home / ".rustup"
+            sysroot = rustup / "toolchains" / "rust with spaces"
+            sysroot.mkdir(parents=True)
+            source = sysroot / "lib/rustlib/src/rust"
+            commit = "0123456789abcdef" * 2 + "1234abcd"
+            env = {"HOME": str(home)}
+            defaults = build_users.path_remaps(env)
+            query.assert_not_called()
+
+            env["PATH"] = str(home / "bin")
+            query.return_value = f"{sysroot}\n"
+            self.assertEqual(build_users.path_remaps(env), defaults)
+            query.reset_mock()
+            source.mkdir(parents=True)
+            query.side_effect = [f"{sysroot}\n", f"rustc 1.101.0\ncommit-hash: {commit}\n"]
+            flags = build_users.path_remaps(env)
+            self.assertEqual([call.args[0] for call in query.call_args_list],
+                             [["rustc", "+1.101.0", "--print", "sysroot"], ["rustc", "+1.101.0", "-vV"]])
+            for call in query.call_args_list:
+                self.assertIs(call.kwargs["text"], True)
+            self.assertEqual(flags, [*defaults[:-1], f"--remap-path-prefix={source}=/rustc/{commit}", defaults[-1]])
+            query.side_effect = [f"{sysroot}\n", "commit-hash: unknown\n"]
+            with self.assertRaises(ValueError):
+                build_users.path_remaps(env)
+
+    def test_only_cargo_uses_the_compiler_override(self):
+        import build_users
+
+        with tempfile.TemporaryDirectory() as folder, patch("build_users.subprocess.check_output") as query:
+            env = {"HOME": folder, "PATH": folder, "RUSTC": str(Path(folder) / "alternate rustc")}
+            query.return_value = folder
+            build_users.path_remaps(env)
+            self.assertEqual(query.call_args.args[0], [env["RUSTC"], "--print", "sysroot"])
+            build_users.path_remaps(env, cargo=False)
+            self.assertEqual(query.call_args.args[0], ["rustc", "+1.101.0", "--print", "sysroot"])
+
     def test_native_remaps_include_default_and_configured_toolchain_roots(self):
         import build_users
 

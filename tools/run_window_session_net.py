@@ -106,6 +106,7 @@ import network_slirp_oracle as slirp
 from product_serial import normalise_serial
 from run_net_link import LinkControl, check_qmp
 import run_settings
+from run_graphics import ppm
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
@@ -129,6 +130,7 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
 # kernel replaces the network service (slot 8) and the display group (slot 4). Past three the service stays off.
 # A loop is only printed (window_silence.rs), not stored, and not for the app in slot 3.
 RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1", 1, 0),
+            "storage-start-hang": ("2 2 0 1", 0, 0),
             "service-device": ("8 3 2000 1", 1, 0),
             # The service ends while its first request for random data is pending (#1581).
             "service-random": ("8 5 0 1", 1, 0),
@@ -140,8 +142,22 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             "policy-fault": ("6 1 2000 1", 0, 1), "policy-exit": ("6 0 2000 1", 0, 1),
             # The policy of the new group fails at its first turn, so before that group is ready.
             "source-and-policy": ("5 1 2000 1;6 9 2000 1", 0, 2),
+            # The storage service (slot 2): Files, init, Sheets and the settings service go on with the next one.
+            "storage-fault": ("2 1 2000 1", 1, 0), "storage-exit": ("2 0 2000 1", 1, 0),
+            "storage-limit": ("2 1 2000 9", 3, 0), "storage-and-display": ("2 1 2000 1;4 1 2000 1", 1, 1),
+            # Files ends before the storage service.
+            "storage-without-files": ("3 1 1500 1;2 1 2500 1", 1, 0),
+            # The network service ends, and the storage service during the first disk write about that.
+            "storage-write": ("8 1 2000 1;2 5 0 1", 2, 0),
             # Every new group fails before it is ready. Past three init ends the session.
             "display-limit": ("5 1 2000 9", 0, 3)}
+def recovery_slots(case: str) -> list[int]:
+    """The services that the case replaces, in order: storage or the network."""
+    if case == "storage-write":
+        return [8, 2]
+    return [2 if case.startswith("storage-") else 8] * RECOVERY[case][1]
+
+
 # The apps that rebind to the last display group, one bit each: Files, Calculator, Photos, Sheets and
 # Diagnostics. One that loops does not.
 REBOUND = {**dict.fromkeys(RECOVERY, 31), "display-app-hang": 29, "start-app-hang": 30}
@@ -363,7 +379,7 @@ def settings_order(case: str, serial: bytes, control: dict | None) -> None:
             != [list(run_settings.MOTION_KEYS)]:
         raise ValueError("no QMP evidence of the ordinary-UI Motion change")
     exchanges = [(e["request"].get("execute"), e["request"].get("arguments"), e["response"].get("return"))
-                 for e in control.get("trace") or []]
+                 for e in control.get("trace") or [] if e["request"].get("execute") != "screendump"]
     keys = [("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30}, {})
             for key in run_settings.MOTION_KEYS]
     if exchanges != [("qmp_capabilities", None, {}), *keys]:
@@ -565,6 +581,106 @@ def apps_ready(serial: bytes) -> bool:
     return masks == [b"WINDOW:INITMASK:00000000000000000255"]
 
 
+def storage_start_pending(serial: bytes) -> bool:
+    """Closed, consistent startup snapshots; storage never became usable or off."""
+    serial = normalise_serial(serial)
+    if b"\x00" in serial or not serial.endswith(b"\n") or not apps_ready(serial):
+        return False
+    current, snapshots, started, previous_mask = None, [], False, 0
+    fields = {"INIT_PID", "INITMASK", "INIT_STARTED", "STORAGE_STATE", "GENERATION", "RECOVERIES", "REBIND_ACKS"}
+    for line in serial.split(b"\n")[:-1]:
+        if line == b"WINDOW:INIT:SNAPSHOT:BEGIN":
+            if current is not None:
+                return False
+            current = {}
+        elif line == b"WINDOW:INIT:SNAPSHOT:END":
+            if current is None or set(current) != fields:
+                return False
+            if (current["INIT_STARTED"] not in (0, 1) or current["STORAGE_STATE"] not in (0, 1)
+                    or current["GENERATION"] != 1 or current["INIT_PID"] != 1
+                    or current["RECOVERIES"] or current["REBIND_ACKS"]):
+                return False
+            if started and not current["INIT_STARTED"]:
+                return False
+            mask = current["INITMASK"]
+            if mask > 255 or mask & previous_mask != previous_mask:
+                return False
+            previous_mask = mask
+            if current["INIT_STARTED"]:
+                # INIT queues GO after the three group roles (bits 5..7),
+                # before the five apps acknowledge. Only the latest full mask
+                # permits input; intermediate app acknowledgements are progress.
+                if current["STORAGE_STATE"] != 1 or mask & 224 != 224:
+                    return False
+                started = True
+            snapshots.append(current)
+            current = None
+        else:
+            match = re.fullmatch(rb"WINDOW:([A-Z_]+):(\d{20})", line)
+            if any(line.startswith(b"WINDOW:" + key.encode() + b":") for key in fields):
+                if match is None:
+                    return False
+                key, value = match[1].decode(), int(match[2])
+                if current is None or key in current or value >= 1 << 64:
+                    return False
+                current[key] = value
+    return (current is None and bool(snapshots) and snapshots[-1]["INITMASK"] == 255
+            and snapshots[-1]["INIT_STARTED"] == snapshots[-1]["STORAGE_STATE"] == 1)
+
+
+def recovery_ui(serial: bytes) -> tuple[int, int] | None:
+    """Complete TEST-only numeric observations; a partial line is not a new sample."""
+    values = {}
+    for line in normalise_serial(serial).split(b"\n")[:-1]:
+        for label in (b"INPUT", b"DISPLAY_READY"):
+            prefix = b"RECOVERY:" + label + b":"
+            if not line.startswith(prefix):
+                continue
+            number = line[len(prefix):]
+            if not re.fullmatch(rb"\d{20}", number) or int(number) >= 1 << 64:
+                raise ValueError("malformed recovery UI observation")
+            value = int(number)
+            if label == b"DISPLAY_READY" and value not in (0, 1) or value < values.get(label, 0):
+                raise ValueError("regressing recovery UI observation")
+            values[label] = value
+    return (values[b"INPUT"], values[b"DISPLAY_READY"]) if len(values) == 2 else None
+
+
+def storage_start_hang(serial: bytes, control: dict | None) -> None:
+    if not storage_start_pending(serial):
+        raise ValueError("missing consistent started UI with pending storage")
+    ui = recovery_ui(serial)
+    if ui is None or ui[1] != 1:
+        raise ValueError("no complete TEST display/input observations")
+    def values(label):
+        return [int(x) for x in re.findall(rb"^" + label + rb":(\d+)\r?$", serial, re.M)]
+    if values(b"RECOVERY:PLAN") != [2] or values(b"RECOVERY:T0") != [2] or values(b"SERVICE:SILENT") != [2]:
+        raise ValueError("missing unique first-turn storage hang and silent observation")
+    if (first_ends(serial) or any(label in serial for label in (b"SERVICE:RESTART_", b"SERVICE:LIMIT:",
+            b"WINDOW:RESTART_GENERATION:", b"WINDOW:VOLUME:HEAD:", b"PANIC", b"FAIL", b"WINDOW:INVALID_RETURN_SLOT:"))):
+        raise ValueError("the pending storage or an app ended, became ready or restarted")
+    first = re.search(rb"^WINDOW:INIT_STARTED:0*1\r?$", serial, re.M)
+    if first is None or serial.index(b"RECOVERY:T0:") >= first.start():
+        raise ValueError("storage hang did not precede startup")
+    found = records(serial)
+    if not found or found[-1] != EXPECTED or NO_NIC in found[found.index(EXPECTED):]:
+        raise ValueError("the pending storage changed the network lease")
+    if (not control or not control.get("responsive") or control.get("input_after", 0) <= control.get("input_before", 0)
+            or not control.get("before_sha256") or not control.get("after_sha256")
+            or control["before_sha256"] == control["after_sha256"] or control.get("input_after", 0) > ui[0]):
+        raise ValueError("no local input and changed stable frame evidence")
+    keys = [entry for entry in control.get("trace", []) if entry["request"].get("execute") == "send-key"]
+    if (len(keys) != 1 or keys[0]["request"].get("arguments") != StartHangInput.KEY
+            or any(entry["request"].get("execute") not in ("qmp_capabilities", "send-key", "screendump")
+                   or entry["response"].get("return") != {} for entry in control["trace"])):
+        raise ValueError("not exactly one acknowledged local F3")
+
+
+def storage_start_image(image: bytes, feature: str) -> None:
+    if image != volume_disk.empty_image_bytes(volume_disk.scope_for(feature)):
+        raise ValueError("pending storage changed its volume or outside canaries")
+
+
 def tpm_outcome(serial: bytes, tpm_option: str) -> None:
     """Exactly one TPM probe outcome, the one the attached device implies.
 
@@ -614,14 +730,16 @@ def first_ends(serial: bytes) -> list[int]:
 def recovery_order(case: str, serial: bytes) -> None:
     """Each end of the service: the record goes to zero, then a new process gets a new lease."""
     plan, services, displays = RECOVERY[case]
-    limit, hang = case == "service-limit", case == "service-hang"
+    limit, hang = case in ("service-limit", "storage-limit"), case == "service-hang"
+    slots, storage = recovery_slots(case), set(recovery_slots(case)) == {2}
     def numbers(label: bytes) -> list[int]:
         return [int(value) for value in re.findall(rb"^" + label + rb":(\d+)\r?$", serial, re.MULTILINE)]
     seen = {name: numbers(name.encode()) for name in
             ("SERVICE:RESTART_SLOT", "SERVICE:RESTART_EPOCH", "SERVICE:LIMIT", "SERVICE:SILENT",
              "WINDOW:RESTART_GENERATION")}
-    wanted = {"SERVICE:RESTART_SLOT": [8] * services, "SERVICE:RESTART_EPOCH": [*range(2, 2 + services)],
-              "SERVICE:LIMIT": [8] * limit, "SERVICE:SILENT": [8] * hang,
+    wanted = {"SERVICE:RESTART_SLOT": slots,
+              "SERVICE:RESTART_EPOCH": [slots[:at + 1].count(slot) + 1 for at, slot in enumerate(slots)],
+              "SERVICE:LIMIT": slots[:1] * limit, "SERVICE:SILENT": [8] * hang,
               "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
     if seen != wanted:
         raise ValueError(f"replacements {seen}, expected {wanted}")
@@ -631,11 +749,13 @@ def recovery_order(case: str, serial: bytes) -> None:
     # Only what the plan ends may end first; the kernel ends the rest of the group.
     ended = sorted(first_ends(serial))
     planned = sorted(int(part.split()[0]) for part in plan.split(";") if int(part.split()[1]) & 7 < 2)
-    if displays and ended != planned:
+    if (displays or case == "storage-without-files") and ended != planned:
         raise ValueError(f"processes that ended {ended}, expected {planned}")
     stored = numbers(b"WINDOW:INCIDENTS:STORED")
-    count = services + limit + displays
-    if stored[-1:] != [count] * bool(count) or any(numbers(b"WINDOW:INCIDENTS:LOST")):
+    # Each next storage service ends at its first turn, so nothing of this can be stored.
+    unstored = (services + limit) * (limit and storage)
+    count = services + limit + displays - unstored
+    if stored[-1:] != [count] * bool(stored or count) or numbers(b"WINDOW:INCIDENTS:LOST")[-1:] not in ([], [unstored]):
         raise ValueError(f"incidents stored {stored}")
     if hang:
         # Both loops ran and the app passed the limit too: it is left out, not unseen.
@@ -649,6 +769,11 @@ def recovery_order(case: str, serial: bytes) -> None:
         if found[-1:] != [EXPECTED] or EXPECTED in records(serial[:serial.index(b"SERVICE:RESTART_SLOT:")]):
             raise ValueError(f"no lease after the replacement only in {found}")
         return
+    if storage:
+        # The network goes on as if nothing happened.
+        if found[-1:] != [EXPECTED] or NO_NIC in found[found.index(EXPECTED):]:
+            raise ValueError(f"the end of the storage service changed the lease: {found}")
+        return
     if EXPECTED not in found or services and NO_NIC not in found[found.index(EXPECTED):]:
         raise ValueError(f"no lease followed by an ended service in {found}")
     if found[-1] != (NO_NIC if limit else EXPECTED):
@@ -659,15 +784,20 @@ def recovery_order(case: str, serial: bytes) -> None:
 
 def recovery_log(case: str, image: bytes, serial: bytes) -> list[dict]:
     """The stopped disk holds one entry per service and kind of fault, with the time of the run."""
+    if case == "storage-limit":
+        if any(image[:volume_disk.VOLUME_SECTORS_V4 * 512]):
+            raise ValueError("a disk that nobody used was written")
+        return []
     entries = incident_log.read(image)
-    limit = case == "service-limit"
+    limit = case in ("service-limit", "storage-limit")
     # After a device error the service ends by itself, so that it gets the device back.
-    fault = "ProcessExit" if case in ("service-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
-    network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+    fault = "ProcessExit" if case in ("service-exit", "storage-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
+    services = [("ObjectStore" if slot == 2 else "Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+                for slot in sorted(set(recovery_slots(case)))]
     # The log names the process whose end took each group down: the first of its three.
     names = [{5: "Input", 6: "Policy"}.get(slot, "Compositor") for slot in first_ends(serial) if slot in (4, 5, 6)]
     # A loop is not stored: its limit is not measured yet (window_silence.rs).
-    wanted = [network] * bool(RECOVERY[case][1]) + [
+    wanted = services + [
         (name, fault, "Restarted", attempt, 1) for attempt, name in enumerate(names, 1)]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
     if sorted(seen) != sorted(wanted):
@@ -696,7 +826,7 @@ def resumed(case: str, sent: list[tuple[int, str | None, bool]]) -> None:
     In service-random the first service ends before it can search, so its replacement does."""
     address = socket.inet_ntoa(EXPECTED["IPV4"].to_bytes(4, "big"))
     # The replacements of service-limit end before they send anything.
-    replacements = 0 if case in ("service-limit", "service-random") else RECOVERY[case][1]
+    replacements = 0 if case in ("service-limit", "service-random") else recovery_slots(case).count(8)
     wanted = [(1, None, False), (3, address, True)] + [(3, address, False)] * replacements
     if sent != wanted:
         raise ValueError(f"DHCP messages of the guest {sent}, expected {wanted}")
@@ -737,6 +867,14 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
         tpm_outcome(serial, tpm_option)
     except ValueError as error:
         return False, str(error)
+    if case == "storage-start-hang":
+        try:
+            storage_start_hang(serial, link_control)
+            if tuple(link_control["dimensions"]) != expected:
+                raise ValueError("local frame dimensions differ from the selected display mode")
+            return True, None
+        except (ValueError, KeyError, TypeError) as error:
+            return False, str(error)
     if case == "relink":
         try:
             check_fault(link_control)
@@ -1002,6 +1140,25 @@ def stage(directory: Path, bios_rom: Path, vga_rom: Path) -> None:
         publish(directory / name, original.read_bytes())
 
 
+# The instructions of a computer that count as a source. Without RDRAND, because newer firmware makes
+# EFI_RNG_PROTOCOL from it. In a virtual machine the loader takes that alone and asks neither source.
+COMPUTER = "-rdrand,+rdseed,enforce"
+
+
+def as_computer(command: list[str], processor: str = COMPUTER) -> None:
+    """Take the random device away and give the processor its own instructions."""
+    for option in ("rng-random,id=rng0", "virtio-rng-pci,"):
+        at = next(at for at, value in enumerate(command) if value.startswith(option))
+        del command[at - 1:at + 1]
+    command[command.index("-cpu") + 1] += f",{processor}"
+
+
+def check_sources(serial: bytes, computer: bool) -> None:
+    """A kernel that started must have used the sources of this machine and no other."""
+    if serial.splitlines().count(b"ENTROPY:SOURCES:PROCESSOR,TPM") != int(computer and b"WINDOW:" in serial):
+        raise ValueError("the kernel took other random sources than this machine has")
+
+
 def guest_command(qemu: Path, shape: str = "default", display_memory: int = 4) -> list[str]:
     """QEMU on the staged files and `volume.img`, without a network choice."""
     return [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
@@ -1040,6 +1197,9 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         command[at] = (VOLUME_DRIVE.replace("file=", "file.image.filename=") + ",file.driver=blkdebug,file.image.driver=file,"
                        "file.inject-error.0.event=none,file.inject-error.0.iotype=read,file.inject-error.0.errno=5,"
                        f"file.inject-error.0.sector={(UNREADABLE.start + UNREADABLE_AT) // 512}")
+    if case == "storage-write":
+        # Slow enough for the service to end while a write runs.
+        command[command.index(VOLUME_DRIVE)] += ",throttling.iops-write=50"
     if case in RECOVERY:
         command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0],
                     "-object", "filter-dump,id=dump0,netdev=net0,file=net.pcap"]
@@ -1054,7 +1214,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         command += ["-nic", "none"]
     else:
         command += slirp.arguments("slirp.pcap")
-    if case in ("link", *LINK_CYCLES, BURST, "relink", *SETTINGS_INPUT):
+    if case in ("link", *LINK_CYCLES, BURST, "relink", "storage-start-hang", *SETTINGS_INPUT):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if tpm is not None:
         command += tpm_args(tpm[0], directory)
@@ -1073,7 +1233,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                           "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
                           "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
                           **{name: {"faults": plan, "services": services, "displays": displays,
-                                    "silent": [8] * (name == "service-hang")}
+                                    "silent": [2] if name == "storage-start-hang" else [8] * (name == "service-hang")}
                              for name, (plan, services, displays) in RECOVERY.items()},
                           **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
                              for name in PRODUCT_SETTINGS},
@@ -1095,7 +1255,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         report["random_source"] = {"hold_s": RANDOM_HOLD_S, "answered": held_random.answered}
         if passed and not held_random.ended_first():
             passed, error = False, "the request for random data was answered before the service ended"
-    if passed and case in RECOVERY:
+    if passed and case in RECOVERY and case != "storage-start-hang":
         try:
             resumed(case, guest_dhcp(directory / "net.pcap"))
         except (ValueError, OSError, KeyError, IndexError) as problem:
@@ -1125,7 +1285,13 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     passed, error = False, report_error(problem, build=BUILD)
         elif passed and after != seed:
             passed, error = False, "the seeded settings store changed on disk"
-    if case in RECOVERY and case != "display-limit" and passed:
+    if passed and case == "storage-start-hang":
+        try:
+            storage_start_image(private_path(directory / "volume.img", regular=True).read_bytes(), feature)
+            report["entire_volume_unchanged"] = True
+        except ValueError as problem:
+            passed, error = False, str(problem)
+    if case in RECOVERY and case not in ("display-limit", "storage-start-hang") and passed:
         try:
             report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes(), serial)
         except (ValueError, KeyError, IndexError) as problem:
@@ -1152,6 +1318,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
 PRODUCT_SCOPES = {
     **dict.fromkeys(RECOVERY, "TEST image: the product net profile with faults at a chosen tick; the kernel replaces "
                               "the ended service, or leaves it off after the last attempt, while the session goes on."),
+    "storage-start-hang": "TEST first-turn storage CPU loop: local UI/input starts while storage remains pending; "
+                          "no replacement, data readiness or IPC/write-attempt claim.",
     "display-limit": "TEST image: the product net profile in which every new display group fails at its first turn; "
                      "init ends the session when the kernel refuses a further replacement.",
     "service-hang": "TEST image: the product net profile with a loop in the network service and in one app; the "
@@ -1300,6 +1468,77 @@ class RelinkFault:
                     trace=list(self.qmp.trace) if self.qmp is not None else [], actions=list(self.actions))
 
 
+class StartHangInput(RelinkFault):
+    """One local search key; two equal changed, nonempty QMP frames under the existing deadline."""
+    KEY = {"keys": [{"type": "qcode", "data": "f3"}], "hold-time": 1}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.before = self.previous = None
+        self.input_before = self.input_after = 0
+        self.responsive = False
+        self.dimensions = None
+
+    def __call__(self, serial, process):
+        if self.responsive or not storage_start_pending(serial):
+            return
+        ui = recovery_ui(serial)
+        if ui is None or ui[1] != 1:
+            return
+        if self.qmp is None:
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        name = "start-hang-after.ppm" if self.before is not None else "start-hang-before.ppm"
+        if self.qmp.command("screendump", {"filename": name}) != {}:
+            raise RuntimeError("failed startup-hang screenshot")
+        raw = (self.run_dir / name).read_bytes()
+        width, height, pixels = ppm(raw)
+        if len(set(pixels[at:at + 3] for at in range(0, len(pixels), 3))) < 2:
+            raise ValueError("empty local UI frame")
+        if self.before is None:
+            self.before, self.input_before = raw, ui[0]
+            self.dimensions = (width, height)
+            if self.qmp.command("send-key", self.KEY) != {}:
+                raise RuntimeError("local F3 was not acknowledged")
+        else:
+            self.input_after = ui[0]
+            self.responsive = (self.dimensions == (width, height) and raw != self.before
+                               and raw == self.previous and self.input_after > self.input_before)
+            self.previous = raw
+
+    def evidence(self):
+        return dict(kind="one local F3 and stable changed nonempty frame; private QMP", responsive=self.responsive,
+                    input_before=self.input_before, input_after=self.input_after, dimensions=self.dimensions,
+                    before_sha256=hashlib.sha256(self.before).hexdigest() if self.before is not None else None,
+                    after_sha256=hashlib.sha256(self.previous).hexdigest() if self.previous is not None else None,
+                    trace=list(self.qmp.trace) if self.qmp is not None else [])
+
+
+def press_drawn(qmp, directory: Path, key: str) -> None:
+    """One key, then wait until the screen changed and stood still. The input service holds 16 events
+    and drops all of them when more wait, so a run of keys must not get ahead of a slow guest.
+    `qmp` ends the wait at the deadline of the case."""
+    def screen() -> bytes:
+        if qmp.command("screendump", {"filename": "key.ppm"}) != {}:
+            raise RuntimeError("failed key screenshot")
+        return (directory / "key.ppm").read_bytes()
+
+    try:
+        before = last = screen()
+        reply = qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
+        if reply != {}:
+            raise RuntimeError(f"unexpected send-key reply {reply!r}")
+        while True:
+            time.sleep(0.2)
+            now = screen()
+            if now == last != before:
+                return
+            last = now
+    except TimeoutError as error:
+        seen = b" ".join(FAILURE.findall(serial_head(directory / "serial.txt"))).decode()
+        raise TimeoutError(f"the screen did not settle after the key {key}; "
+                           f"failures in the log: {seen or 'none'}; {error}") from error
+
+
 class SettingsInput(RelinkFault):
     """Send the Motion keys over QMP once the shell shows the case's SETTINGS_INPUT record."""
 
@@ -1313,10 +1552,7 @@ class SettingsInput(RelinkFault):
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
         for key in run_settings.MOTION_KEYS:
-            reply = self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
-            if reply != {}:
-                raise RuntimeError(f"unexpected send-key reply {reply!r}")
-            time.sleep(0.2)
+            press_drawn(self.qmp, self.run_dir, key)
         self.actions.append(dict(keys=list(run_settings.MOTION_KEYS),
                                  completed_s=round(time.monotonic() - self.started, 3)))
 
@@ -1375,7 +1611,7 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
     """One runner-stopped boot: `check(case, serial, evidence)` gates the settle,
     after which QEMU is stopped while the session still runs; `failure(serial)` stops it early."""
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
-    hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault,
+    hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault, "storage-start-hang": StartHangInput,
              "product-link-sustained": SustainedLinkHandshake, BURST: BurstLinkHandshake}
     if hook is not None:
         control = hook(directory, time.monotonic() + timeout)
@@ -1572,8 +1808,8 @@ def main(argv: list[str] | None = None) -> int:
         args.timeout = 900 if args.case == "product-link-sustained" else 240
         if args.case in TIMED_LINK:
             args.timeout += (TIMED_LINK[args.case] - 1) * PERIOD_S
-    if args.display_memory != 4 and args.case not in PRODUCT:
-        parser.error("--display-memory applies to the product cases only")
+    if args.display_memory != 4 and args.case not in (*PRODUCT, "storage-start-hang"):
+        parser.error("--display-memory applies to product cases and storage-start-hang only")
     if args.tpm != "none" and args.case in SETTINGS_RESTART:
         parser.error(f"{args.case} boots twice and takes no TPM")
     if args.inside:

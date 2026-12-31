@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "fedbe99505c1c4d82dc647edb249727e15866179",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-installed-recovery",
+  "task": "Check signed recovery on damaged copies after the nightly installed desktop and account journeys.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local KVM on disposable disks verified both signed desktop routes with two cold saves and a version 3 recovery boot, and the USB to NVMe account route with version 2 recovery. The recovery copy booted without writes to the target or changes to registration and observed persistent TPM state. This does not establish recovery-key access, repair, hosted execution or hardware acceptance."
+}

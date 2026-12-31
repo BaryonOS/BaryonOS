@@ -1,7 +1,7 @@
 //! Canonical INP1 application replies. No unsafe enum casts or hardware decode.
 use super::{Binding, Offer, ProtocolError, Reply, ServiceError};
 use nieuw_os_input_core::{
-    wire::{Operation, REPLY, SIZE, TAG, VERSION},
+    wire::{Look, Operation, REPLY, SIZE, TAG, VERSION, WAKE_TAG},
     CancelReason, Event,
 };
 use nieuw_os_sdk_runtime::Received;
@@ -175,6 +175,13 @@ fn modifiers(bits: u16) -> KeyboardModifiers {
     }
 }
 
+/// It may stand before the answer that the app now waits for, also after another window size.
+pub(super) fn is_wake(message: &Received, binding: Binding) -> bool {
+    message.tag() == WAKE_TAG && message.sender() == binding.service_pid && message.cap_count() == 0
+}
+
+/// Not inlined: that costs an app with a fixed code budget about 400 bytes.
+#[inline(never)]
 pub(super) fn decode(
     message: &Received,
     binding: Binding,
@@ -199,12 +206,18 @@ pub(super) fn decode(
         return Err(ProtocolError::Header);
     }
     let result = u64at(b, 24);
+    if result == 1 && operation == Operation::PeekLookFocus {
+        if b[40] > 1 || !zeros(&b[41..]) {
+            return Err(ProtocolError::Body);
+        }
+        return Ok(Reply::Empty(Some(b[40] == 1)));
+    }
     if result != 0 {
         if !zeros(&b[40..]) {
             return Err(ProtocolError::Body);
         }
         return if result == 1 && operation.is_peek() {
-            Ok(Reply::Empty)
+            Ok(Reply::Empty(None))
         } else {
             status(result)
                 .map(Reply::Failure)
@@ -223,6 +236,7 @@ pub(super) fn decode(
     if sequence == 0 || generation == 0 || !zeros(&b[72..]) {
         return Err(ProtocolError::Body);
     }
+    let mut look = Look::default();
     let event = match b[40] {
         1 => {
             if b[43] != 0 || !zeros(&b[46..48]) || !zeros(&b[64..]) {
@@ -304,15 +318,27 @@ pub(super) fn decode(
             Event::PointerLeave
         }
         5 => {
-            let themed = operation == Operation::PeekTheme;
-            let language = &b[43..45];
-            if b[41] > 1
-                || b[42] > u8::from(themed && b[41] == 0)
-                || !(zeros(language) || themed && language.iter().all(u8::is_ascii_lowercase))
-                || !zeros(&b[45..48])
-                || !zeros(&b[64..])
-            {
+            if b[41] > 1 {
                 return Err(ProtocolError::Body);
+            }
+            if matches!(operation, Operation::PeekLook | Operation::PeekLookFocus) {
+                look = Look::decode(b[Look::AT].try_into().unwrap())
+                    .map_err(|_| ProtocolError::Body)?;
+                if !zeros(&b[42..48]) || (look.light && b[41] == 1) {
+                    return Err(ProtocolError::Body);
+                }
+            } else {
+                let themed = operation == Operation::PeekTheme;
+                let language = &b[43..45];
+                if b[42] > u8::from(themed && b[41] == 0)
+                    || !(zeros(language) || themed && language.iter().all(u8::is_ascii_lowercase))
+                    || !zeros(&b[45..48])
+                    || !zeros(&b[64..])
+                {
+                    return Err(ProtocolError::Body);
+                }
+                look.light = b[42] == 1;
+                look.language = [b[43], b[44]];
             }
             Event::Appearance {
                 high_contrast: b[41] == 1,
@@ -324,8 +350,7 @@ pub(super) fn decode(
         epoch: binding.epoch,
         sequence,
         generation,
-        light: b[40] == 5 && b[42] == 1,
-        language: if b[40] == 5 { [b[43], b[44]] } else { [0; 2] },
+        look,
         event,
     }))
 }
@@ -392,6 +417,160 @@ mod tests {
         }
     }
 
+    /// An appearance with this look, and how an app that asked for one reads it.
+    fn dressed(contrast: u8, look: [u8; 8]) -> Message {
+        let mut message = response();
+        message.data[6..8].copy_from_slice(&(Operation::PeekLook as u16 | REPLY).to_le_bytes());
+        message.data[40] = 5;
+        message.data[41] = contrast;
+        message.data[Look::AT].copy_from_slice(&look);
+        message
+    }
+    fn seen(message: &Message) -> Result<Offer, ProtocolError> {
+        let received = Received::from_bytes(message.encode(), u64::from(message.len)).unwrap();
+        match decode(&received, binding(), Operation::PeekLook, 1)? {
+            Reply::Event(offer) => Ok(offer),
+            _ => panic!("Expected an appearance"),
+        }
+    }
+    const DUTCH: Look = Look {
+        light: true,
+        reduced_motion: true,
+        language: *b"nl",
+        text_percent: 150,
+    };
+    #[test]
+    fn focus_is_a_snapshot_not_an_offer_or_a_cached_property() {
+        use crate::{Outgoing, Peek, RuntimeError, Session, Transport};
+
+        struct Window(Option<Received>);
+        impl Transport for Window {
+            fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+                let sent = Message::decode(message.as_bytes()).unwrap();
+                let request = Request::decode_window(&sent.data[..SIZE], binding().epoch).unwrap();
+                assert_eq!(request.operation, Operation::PeekLookFocus);
+                let mut reply = response();
+                let event = (request.id == 2).then_some((1, 1, Event::PointerLeave));
+                reply.data[..SIZE].copy_from_slice(&wire::response(
+                    request,
+                    binding().client_id,
+                    event,
+                ));
+                if request.id == 1 {
+                    reply.data[40] = 1;
+                }
+                self.0 = Some(Received::from_bytes(reply.encode(), SIZE as u64)?);
+                Ok(())
+            }
+            fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+                Ok(self.0.take().unwrap())
+            }
+            fn yield_now(&mut self) -> Result<(), RuntimeError> {
+                panic!("unexpected retry")
+            }
+            fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+        }
+
+        let mut session = Session::new(Window(None), binding(), 2)
+            .unwrap()
+            .with_window_look_focus();
+        assert_eq!(
+            session.peek_with_focus().unwrap(),
+            (Peek::Empty, Some(true))
+        );
+        assert!(matches!(
+            session.peek_with_focus(),
+            Ok((Peek::Offer(_), None))
+        ));
+        assert_eq!(
+            session.peek_with_focus(),
+            Err(crate::Error::OutstandingOffer)
+        );
+    }
+
+    #[test]
+    fn only_a_bound_empty_focus_reply_can_carry_a_focus_bit() {
+        let read = |message: &Message, op| {
+            let received = Received::from_bytes(message.encode(), u64::from(message.len)).unwrap();
+            decode(&received, binding(), op, 1)
+        };
+        let empty = |op| {
+            let mut message = response();
+            message.data[6..8].copy_from_slice(&(op as u16 | REPLY).to_le_bytes());
+            message.data[24] = 1;
+            message.data[40..SIZE].fill(0);
+            message
+        };
+        for op in [Operation::Peek, Operation::PeekTheme, Operation::PeekLook] {
+            let mut message = empty(op);
+            assert!(matches!(read(&message, op), Ok(Reply::Empty(None))));
+            message.data[40] = 1;
+            assert!(matches!(read(&message, op), Err(ProtocolError::Body)));
+        }
+        let op = Operation::PeekLookFocus;
+        let mut message = empty(op);
+        for focus in [false, true] {
+            message.data[40] = u8::from(focus);
+            assert!(matches!(read(&message, op), Ok(Reply::Empty(Some(bit))) if bit == focus));
+        }
+        for offset in [6, 8, 16, 24, 32].into_iter().chain(40..SIZE) {
+            let mut bad = message;
+            bad.data[offset] += 1;
+            assert!(read(&bad, op).is_err(), "accepted invalid byte {offset}");
+        }
+        let mut appearance = dressed(0, DUTCH.encode());
+        appearance.data[6..8].copy_from_slice(&(op as u16 | REPLY).to_le_bytes());
+        assert!(matches!(read(&appearance, op), Ok(Reply::Event(offer)) if offer.look == DUTCH));
+    }
+
+    #[test]
+    fn a_look_reaches_only_an_app_that_asked_for_it() {
+        let message = dressed(0, DUTCH.encode());
+        assert!(parse(&message).is_err());
+        let offer = seen(&message).unwrap();
+        assert!(offer.light() && offer.reduced_motion());
+        assert_eq!((offer.language(), offer.text_percent()), (Some("nl"), 150));
+        // The same bytes in an answer to the plain request.
+        let mut plain = message;
+        plain.data[6..8].copy_from_slice(&(Operation::Peek as u16 | REPLY).to_le_bytes());
+        assert!(parse(&plain).is_err());
+        // Light beside contrast, unknown flags, the free byte, letters and other fields.
+        for (at, value) in [
+            (41, 1),
+            (41, 2),
+            (42, 1),
+            (43, 1),
+            (47, 1),
+            (64, 0),
+            (64, 2),
+            (65, 7),
+            (66, 4),
+            (67, 1),
+            (68, 0),
+            (69, b'L'),
+            (72, 1),
+            (95, 1),
+            (40, 4),
+        ] {
+            let mut bad = message;
+            bad.data[at] = value;
+            assert!(seen(&bad).is_err(), "byte {at} as {value}");
+        }
+    }
+    #[test]
+    fn unknown_text_size_is_100() {
+        for percent in [0, 99, 101, 175, 300, u16::MAX] {
+            let odd = Look {
+                text_percent: percent,
+                ..DUTCH
+            };
+            let offer = seen(&dressed(0, odd.encode())).unwrap();
+            assert_eq!((offer.text_percent(), offer.language()), (100, Some("nl")));
+        }
+    }
+
     #[test]
     fn light_requires_a_matching_window_peek_and_standard_contrast() {
         let mut message = response();
@@ -454,6 +633,88 @@ mod tests {
                 assert!(themed(&bad).is_err());
             }
         }
+    }
+    #[test]
+    fn a_wake_message_is_skipped_and_never_taken_for_an_answer() {
+        use crate::{Outgoing, Peek, RuntimeError, Session, Transport};
+        extern crate alloc;
+        use alloc::collections::VecDeque;
+
+        /// Answers a peek with "empty", with this message in front of it.
+        #[derive(Default)]
+        struct Window {
+            queue: VecDeque<Received>,
+            front: Option<Received>,
+            sent: VecDeque<Request>,
+            full: bool,
+        }
+        impl Transport for Window {
+            fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+                if self.full {
+                    return Err(RuntimeError::Kernel(-8));
+                }
+                let sent = Message::decode(message.as_bytes()).unwrap();
+                let request = Request::decode_window(&sent.data[..SIZE], binding().epoch).unwrap();
+                self.sent.push_back(request);
+                if request.operation.is_peek() {
+                    self.queue.extend(self.front.take());
+                    self.queue.push_back(message_of(request));
+                }
+                Ok(())
+            }
+            fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+                Ok(self.queue.pop_front().unwrap())
+            }
+            fn yield_now(&mut self) -> Result<(), RuntimeError> {
+                panic!("unexpected retry")
+            }
+            fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+        }
+        fn message_of(request: Request) -> Received {
+            let mut reply = response();
+            reply.data[..SIZE].copy_from_slice(&wire::response(request, 4, None));
+            Received::from_bytes(reply.encode(), SIZE as u64).unwrap()
+        }
+        let wake = |sender| {
+            let mut message = Message::new();
+            message.sender_pid = sender;
+            message.tag = WAKE_TAG;
+            Received::from_bytes(message.encode(), 0).unwrap()
+        };
+        let session = |front: Option<Received>| {
+            let window = Window {
+                front,
+                ..Window::default()
+            };
+            Session::new(window, binding(), 4)
+                .unwrap()
+                .with_window_look_focus()
+        };
+
+        let mut app = session(None);
+        assert_eq!(app.peek(), Ok(Peek::Empty));
+        assert_eq!(app.wake_me(Some(true)), Ok(true));
+        assert_eq!(app.wake_me(None), Ok(true));
+        app.transport.front = Some(wake(10));
+        assert_eq!(app.peek(), Ok(Peek::Empty));
+        let sent: alloc::vec::Vec<_> = app.transport.sent.iter().map(|r| (r.id, r.arg0)).collect();
+        assert_eq!(sent, [(1, 0), (2, 1), (3, wire::ANY_FOCUS), (4, 0)]);
+        app.transport.full = true;
+        assert_eq!(app.wake_me(None), Ok(false));
+
+        // Only the compositor wakes an app.
+        let mut other = session(Some(wake(11)));
+        assert!(other.peek().is_err());
+        assert!(other.is_closed());
+        // A session that peeks without the look has no compositor that would wake it.
+        let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
+        assert_eq!(plain.wake_me(None), Ok(false));
+        assert!(plain.transport.sent.is_empty());
+        // The compositor is such a session, and asks the input service.
+        assert_eq!(plain.wake_compositor(), Ok(true));
+        assert_eq!(plain.transport.sent[0].arg0, wire::ANY_FOCUS);
     }
     #[test]
     fn appearance_carries_only_the_contrast_bit() {

@@ -806,7 +806,7 @@ DRIVERS = Path(__file__).resolve().parents[1] / "drivers"
 # feature checks, used-ring validation, BAR classification, the in-memory
 # pending flag. Every other `pub fn` / `pub unsafe fn` is a device call.
 PURE = {"validate", "negotiate_rng_features", "validate_used", "classify_bars", "pending",
-        "identity_matches", "negotiated_matches", "negotiated"}
+        "identity_matches", "negotiated_matches", "negotiated", "from_owned_pages"}
 DRIVER_FNS = {name for crate in ("virtio-rng", "virtio-blk") for name in re.findall(
     r"^\s*pub (?:unsafe )?fn (\w+)", (DRIVERS / crate / "src/lib.rs").read_text(), re.M)}
 DEVICE_METHODS = "|".join(sorted(DRIVER_FNS - PURE))
@@ -998,6 +998,14 @@ class PostWakeLatchStructure(unittest.TestCase):
             self.assertTrue(device_calls([(1, line)]), line)
         for line in ("device.pending()", "pool.validate(end)", "r.policy.request()", "// d.kick();"):
             self.assertFalse(device_calls([(1, line)]), line)
+
+    def test_owned_page_validation_does_not_hide_device_calls(self):
+        for line in ("AtomicBool::new(false)", "Message::new()",
+                     "ReadPairPages::from_owned_pages(pool, first, second, mapped)"):
+            self.assertFalse(device_calls([(1, line)]), line)
+        for line in ("Device::initialize_profile_read_pair(info, mapped, pool, pages)",
+                     "device.prepare_read_pair(sector)", "device.poll_read_pair_into(false, output)"):
+            self.assertTrue(device_calls([(1, line)]), line)
 
     def test_every_device_call_site_is_classified(self):
         for name in self.REACHABLE:

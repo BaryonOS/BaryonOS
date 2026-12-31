@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "061e8d8bcfe760bd233e9b3019af148810a82534",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/slow-flush",
+  "task": "Issue #1855: a slow disk and a save that still runs",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A disk may take 30 seconds for a flush and every wait above it leaves room for all flushes of one save. The screen shows that a save runs. In QEMU a flush held for 20 seconds was stored and one held for 40 seconds was reported as not confirmed. No physical disk was used. No criterion gained formal acceptance."
+}

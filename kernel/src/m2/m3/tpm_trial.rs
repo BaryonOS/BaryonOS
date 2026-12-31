@@ -1,37 +1,29 @@
 //! The kernel side of a trial release (B03 REL-05 sections 7.5 and 9;
 //! ADR-B03-KERNEL-TRIAL-CONFIRM-20261222).
 //!
-//! The loader hands over the binding of the trial in BootInfo. Once the desktop
-//! has been healthy for `HOLD`, the kernel writes `CONFIRM` one time and closes
-//! the window (PCR 13 `SEAL`). A desktop that is not healthy at `DEADLINE` gets
+//! The loader hands over the binding of the trial in BootInfo. Once `trial_watch` says
+//! that the release is kept, the kernel writes `CONFIRM` one time and closes the window
+//! (PCR 13 `SEAL`). When it says that the machine does not become good, the release gets
 //! only the `SEAL` and a reset, and the loader counts the attempt.
 //!
 //! No process has a call or a handle for this. The kernel reads the readiness
 //! words of its own pinned service slots; the binding never comes from ring 3.
-use super::{codec, fail, fault, print_number, serial, Runtime, Step};
+use super::{codec, fail, fault, print_number, report_late, serial, Runtime, Step, LIMIT};
 use boot_protocol::trial::{
     TrialHandoff, CONFIRM_INDEX, DIGEST_SEAL, HEALTH_LIST_DESKTOP, TRIAL_OFFSET, TRIAL_SIZE,
 };
 use boot_protocol::BootInfo;
 use codec::{Auth, NvIndex, Password, PolicySession, Request, Response};
 use core::ptr;
-use nieuw_os_tpm_crb::{
-    orderly,
-    transport::{Fault, Poll, Ticket},
-};
+use kernel_core::trial_watch::{Verdict, Watch};
+use nieuw_os_tpm_crb::transport::{Fault, Poll, Ticket};
 
-/// 100 Hz ticks: the desktop stays healthy this long before it is confirmed.
-const HOLD: u64 = 1_000;
-/// From the start of the session (section 9.2).
-const DEADLINE: u64 = 12_000;
 const PCR_PHASE: u8 = 13;
 const CC_NV_WRITE: u32 = 0x137;
 
 #[derive(Clone, Copy)]
 enum State {
-    Watching {
-        healthy_since: Option<u64>,
-    },
+    Watching(Watch),
     Decided(bool),
     /// The one use of this boot has started; nothing leads back.
     Used(bool),
@@ -78,30 +70,30 @@ pub fn take(info: &BootInfo) {
         serial::write(b"UPDATE:TRIAL:HEALTH_LIST_MISMATCH\n");
         return;
     }
-    *trial() = Some((
-        record,
-        State::Watching {
-            healthy_since: None,
-        },
-    ));
+    *trial() = Some((record, State::Watching(Watch::new())));
 }
 
-/// One health sample per tick from the session.
-pub fn observe(now: u64, healthy: bool) {
+/// Whether the loader started this release as a trial, whatever became of it.
+#[cfg(feature = "native-sign-in")]
+pub fn is_trial() -> bool {
+    trial().is_some()
+}
+
+/// One sample per tick from the session: is the machine good, and is a person signed in?
+pub fn observe(now: u64, machine: bool, person: bool) {
     let Some((_, state)) = trial() else { return };
-    let State::Watching { healthy_since } = *state else {
+    let State::Watching(watch) = state else {
         return;
     };
-    let since = healthy.then(|| healthy_since.unwrap_or(now));
-    *state = if since.is_some_and(|since| now - since >= HOLD) {
-        State::Decided(true)
-    } else if now >= DEADLINE && !healthy {
-        State::Decided(false)
-    } else {
-        State::Watching {
-            healthy_since: since,
+    let waited = watch.waits_for_person();
+    match watch.step(now, machine, person) {
+        Verdict::Keep => *state = State::Decided(true),
+        Verdict::Refuse => *state = State::Decided(false),
+        Verdict::Wait if !waited && watch.waits_for_person() => {
+            serial::write(b"UPDATE:TRIAL:WAITS_FOR_SIGN_IN\n");
         }
-    };
+        Verdict::Wait => {}
+    }
 }
 
 pub(super) fn decided() -> bool {
@@ -183,7 +175,10 @@ pub(super) fn advance(
         Err(error) if matches!(error.fault, Fault::Tpm(_)) => None,
         // The outcome of a write is unknown. It is not sent again: the loader
         // reads `CONFIRM` at the next boot.
-        Err(error) => return end(false, fault(error)),
+        Err(error) => {
+            report_late(r);
+            return end(false, fault(error));
+        }
     };
     let (healthy, record) = verdict();
     let index = NvIndex::new(CONFIRM_INDEX).unwrap_or_else(|_| fail(b"ENCODE"));
@@ -257,11 +252,7 @@ fn empty() -> Password<'static> {
 fn submit(r: &mut Runtime, request: Request, next: Stage, now: u64, deadline: u64) -> Step {
     let mut bytes = [0u8; codec::MAX_COMMAND];
     let command = codec::encode(request, &mut bytes).unwrap_or_else(|_| fail(b"ENCODE"));
-    let limit = match next {
-        Stage::Clear => now.saturating_add(orderly::COMMAND),
-        _ => deadline,
-    };
-    match r.transport.execute(&command, now, limit, 10) {
+    match r.transport.execute(&command, now, deadline, LIMIT) {
         Ok(ticket) => Step::Trial(ticket, next),
         Err(error) => end(false, fault(error)),
     }

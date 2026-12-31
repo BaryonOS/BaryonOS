@@ -15,7 +15,10 @@ Internal engineering records keep the conventions in [`docs/AGENTS.md`](AGENTS.m
 specifications, ADRs, contracts, handoffs and evidence records. Both sets of rules
 require that a claim rests on stated evidence. Public content is impersonal as well,
 as the root [`AGENTS.md`](../AGENTS.md) requires: it describes the product and its
-reasoning, never a person, and it does not use "I" or "we". Instructions use the
+reasoning, never a person, and it does not use "I" or "we". One exception applies: the pages of the
+product website may use "we" for the project, because visitors without technical knowledge
+follow that more easily. It never stands for a named person or a company. Technical
+documentation stays impersonal. Instructions use the
 imperative. A public page may explain a decision in plain argument.
 
 Where this standard and a product contract disagree about a fact, the contract,
@@ -57,6 +60,15 @@ Give context where the reader needs it, but do not delay the subject with an
 introduction. Every paragraph carries information. Headings organise the content;
 they are not decoration. Use a list when the items are parallel and a reader will
 scan them, and prose when the items depend on each other.
+
+The main pages of the website follow stricter rules, because visitors come for
+concrete information:
+
+- The page and each section open with a fact. A question or a scene from someone's
+  day is not an opening or a heading. An example may follow the fact it explains.
+- What works, what is designed and what is missing stay apart, each with its status.
+- A change to the text covers all five website languages in one pull request.
+- Before editing, check the open pull requests that touch the same pages.
 
 ## Evidence before persuasion
 
@@ -132,7 +144,8 @@ Some constructions may fit occasionally and must not become a formula: "not just
 but Y", "it's not about X, it's about Y", "whether you are X, Y or Z", "from X to Y
 and everything in between". Rhetorical questions, dramatic one-line paragraphs and
 motivational conclusions are not introduced for effect. A heading that poses the
-question its section answers is not a rhetorical question. Sentence openings and
+question its section answers is not a rhetorical question; the main pages of the
+website use statements instead. Sentence openings and
 paragraph shapes vary.
 
 ## Product communication

@@ -13,13 +13,14 @@ host-cli = []
 locale-nl = ["nieuw-os-graphics/locale-nl", "nieuw-os-spreadsheet/locale-nl"]
 # Test profile only: start with the built-in table instead of empty.
 sample = []
+try-session = ["nieuw-os-graphics/try-session"]
 # Native ring-3 shell only (A-FMT-1 format-app slot); the host library is unchanged.
 native = ["dep:nieuw-os-surface-protocol", "dep:nieuw-os-sdk-runtime",
           "dep:nieuw-os-input-client", "dep:nieuw-os-heap-allocator"]
 
 [dependencies]
 ui-core = { path = "../../../crates/ui-core" }
-nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-scale"] }
 nieuw-os-spreadsheet = { path = "../spreadsheet" }
 nieuw-os-document-session = { path = "../../document-session" }
 nieuw-os-catalog-client = { path = "../../catalog-client" }

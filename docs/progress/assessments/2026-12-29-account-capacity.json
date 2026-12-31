@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "10285d9432de2f9f36ee263aec42e600445a546e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-account-32",
+  "task": "Verify the installed account and recovery path on a 32 GiB virtio target.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. On 8e3c479f63 the USB installation, medium-free starts, account, two cold saves and damaged-release recovery passed in KVM with a disposable test TPM. A stopped copy also reached Files under the VM-FR device configuration in TCG at 1280x720. At 1920x1080 the ten-second check failed. A diagnostic observation found Files at 15 seconds and the full frame matched after hiding and restoring windows. The review change only strengthens the host transport and capacity assertions. No full VM-FR, 32 GiB NVMe or physical acceptance."
+}

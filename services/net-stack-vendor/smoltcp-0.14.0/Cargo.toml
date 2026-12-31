@@ -508,6 +508,14 @@ default-features = false
 [dependencies.cfg-if]
 version = "1.0.0"
 
+[dependencies.chacha20]
+version = "=0.10.2"
+features = [
+    "rng",
+    "zeroize",
+]
+default-features = false
+
 [dependencies.defmt]
 version = "1"
 features = ["ip_in_core"]
@@ -560,6 +568,7 @@ priority = 0
 check-cfg = [
     "cfg(fuzzing)",
     "cfg(ci_forbid_unused)",
+    "cfg(chacha20_backend, values(\"soft\"))",
 ]
 
 [profile.release]

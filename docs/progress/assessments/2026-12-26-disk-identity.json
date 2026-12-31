@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "6cd2f00858062f18c9898a82a5c8a85881c63c26",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/disk-identity-1755",
+  "task": "Check the identity of the installed disk before token erasure and after a controller reset (issue 1755)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic tests cover geometry and GPT identity. Eleven native QEMU NVMe probes passed, including other disks and damaged tables. These checks do not establish end-to-end NVMe installation, a physical disk exchange or hardware DMA isolation."
+}

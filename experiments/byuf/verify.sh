@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 export CARGO_NET_OFFLINE=true
-test "$(rustc --version | cut -d' ' -f2)" = 1.100.0
+test "$(rustc --version | cut -d' ' -f2)" = 1.101.0
 root=$(cd ../.. && pwd)
 unset CARGO_TARGET_DIR
 test ! -e work || { echo 'Use a fresh extraction' >&2; exit 1; }
@@ -14,7 +14,7 @@ cp evidence/inputs.b3 work/
 mkdir -p work/host
 cp -R host/src host/Cargo.toml host/Cargo.lock work/host/
 sed -i 's|path="../../../|path="../../../../|g' work/host/Cargo.toml
-cp ./*.py scalar.sh work/
+cp ./*.py scalar.sh measure.sh work/
 mkdir work/evidence
 mv work/inputs.b3 work/evidence/
 cd work

@@ -116,7 +116,7 @@ impl Chrome {
         {
             return Err(Invalid);
         }
-        let text = match (state, UI.language_tag) {
+        let text = match (state, UI.language_tag()) {
             (State::Inactive, "nl") => "Invoer nog niet actief",
             (State::Focused, "nl") => "Invoer actief",
             (State::Retired, "nl") => "Werkruimte gesloten",
@@ -237,7 +237,7 @@ impl Iterator for Tiles {
 #[test]
 fn trusted_status_band_uses_the_selected_language_and_focus_colour() {
     #[cfg(feature = "locale-nl")]
-    assert_eq!(UI.language_tag, "nl");
+    assert_eq!(UI.language_tag(), "nl");
     let chrome = Chrome::new(NativeGeometry {
         width: 352,
         height: 304,
@@ -259,7 +259,7 @@ fn trusted_status_band_uses_the_selected_language_and_focus_colour() {
             d::MUTED,
         ),
     ] {
-        let expected = match UI.language_tag {
+        let expected = match UI.language_tag() {
             "nl" => dutch,
             "en" => english,
             tag => panic!("unexpected graphics language {tag}"),

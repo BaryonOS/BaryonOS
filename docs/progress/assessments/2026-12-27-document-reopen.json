@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "86355453764d0bada328c27a7bcb41d55d2e0e03",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/document-reopen",
+  "task": "Open Files and Sheets again with new storage connections",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native product VM, Files and Sheets reopened twice without increasing page use or changing handle counts. The new processes saved revisions four and five of a table. Files remains unavailable for restart with the project service. Hardware and full session recovery acceptance remain open."
+}

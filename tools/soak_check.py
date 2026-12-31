@@ -24,6 +24,11 @@ def soak_check(image: bytes, previous: dict | None, confirmed: list[dict],
     # Saved text is real user content, not an app fixture: decode every object opaquely.
     # `scope` is the kernel's volume grant (volume.scope_for); v4 adds the domain-2 objects.
     decoded = volume.analyse(image, opaque=frozenset(range(volume.ALL_OBJECTS)), scope=scope)
+    return check_commits(decoded, previous, confirmed)
+
+
+def check_commits(decoded: dict, previous: dict | None, confirmed: list[dict]) -> dict:
+    """Compare decoded objects against the previous stop and the acknowledged edits."""
     objects = [{k: o[k] for k in ("object", "present", "revision", "request_id", "created", "modified",
                                   "collection", "tags", "kind")} | {
                 "versions": [{k: v[k] for k in ("revision", "length", "name", "content_hex")} for v in o["versions"]]}

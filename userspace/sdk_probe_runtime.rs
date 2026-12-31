@@ -25,7 +25,7 @@ fn registers(result: Result<u64, Error>) -> (i64, u64) {
     after_sdk_call();
     match result {
         Ok(value) => (0, value),
-        Err(Error::Kernel(code)) => (code, 0),
+        Err(Error::Kernel(code)) => (code.into(), 0),
         // A runtime representation/return mismatch is a failed probe. It is
         // never relabelled as an expected kernel errno or a successful syscall.
         Err(_) => fail(90),

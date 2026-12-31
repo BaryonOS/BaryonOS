@@ -51,6 +51,15 @@ no unsafe enum casts or decoder tricks. Unknown messages never become Empty,
 an event or an ACK. Unexpected actual received capabilities are cleaned up
 separately before the owned channel pair closes.
 
+On a fresh window binding, `with_window_look_focus()` selects INP1 operation
+52. Only the window compositor accepts it. The request has zero arguments.
+Events have the same encoding as `PeekLook`. For an empty result (1), byte 40
+is 0 or 1 and bytes 41 onward must be zero. `peek_with_focus()` reports this
+sample only for that empty result. It describes the window's visual keyboard
+focus at send time. An event or cancellation takes precedence, including on
+a delayed send. The sample requires no acknowledgment and grants no input
+or clipboard authority. Legacy bindings keep their original response format.
+
 RequestIDs start at 1, are never reused and fail before wrapping. Only a known
 kernel EAGAIN before enqueue may repeat the same unpublished call. After
 enqueue, only receive/yield follows, never another send. Polling is finite

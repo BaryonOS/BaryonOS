@@ -26,8 +26,10 @@ def drive(name: str, fail: int | str | None = None) -> str:
     """The options of a raw disk `<name>.img` that records its writes in `<name>.log`; both files exist.
 
     `fail` is a sector that can never be written, or "flush": then each flush fails."""
+    # Only read the log after QEMU closes it. Updating its header on every
+    # guest write serializes the whole installation on host storage.
     options = ["driver=blklogwrites", "file.driver=file", f"file.filename={name}.img", "log.driver=file",
-               f"log.filename={name}.log", "log-super-update-interval=1"]
+               f"log.filename={name}.log"]
     if fail is not None:
         kind = ["iotype=flush"] if fail == "flush" else ["iotype=write", f"sector={int(fail)}"]
         # Above the log, which then holds no refused write. Without `report` QEMU can stop the machine.
@@ -43,18 +45,29 @@ def _in_table(sector: int, total: int) -> bool:
 
 def entries(file) -> Iterator[tuple[int, int, int, bytes]]:
     """Each step of the log: first sector, length, flags and data."""
+    size_on_disk = file.seek(0, 2)
+    if size_on_disk < SECTOR or size_on_disk % SECTOR:
+        raise ValueError("incomplete write log sector")
+    file.seek(0)
     magic, version, count, size = struct.unpack("<QQQI", file.read(28))
     if (magic, version, size) != (MAGIC, 1, SECTOR):
         raise ValueError("this is no write log")
     at = SECTOR
     for _ in range(count):
+        if at >= size_on_disk:
+            raise ValueError("missing write log entry")
         file.seek(at)
         first, length, flags, _ = struct.unpack("<4Q", file.read(32))
         # QEMU keeps the data of a write behind its entry; a discard has none.
         file.seek(at + SECTOR)
-        data = b"" if flags & DISCARD else file.read(length * SECTOR)
+        payload = 0 if flags & DISCARD else length * SECTOR
+        if at + SECTOR + payload > size_on_disk:
+            raise ValueError("incomplete write log data")
+        data = file.read(payload)
         at += SECTOR + len(data)
         yield first, length, flags, data
+    if at != size_on_disk:
+        raise ValueError("write log contains uncounted entries")
 
 
 def cut(log: Path, disk: Path, total: int, table_writes: int) -> None:

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "ef4b400163d5384144f14e7351ec9ced61d5e1e1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/sheets-cold-selection",
+  "task": "Sheets cold reopen reference after a saved edit (#1940)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The native Sheets trial excludes the preceding edit frame when choosing its reference for a cold open. The disk and full cell comparisons remain required."
+}

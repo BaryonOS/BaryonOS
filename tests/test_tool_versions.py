@@ -1,11 +1,13 @@
 """The rules of tools/tool_versions.py, without network."""
 
+import io
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -35,6 +37,33 @@ class ToolVersionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no stable version"):
             tv.newest(["v1.0.0-rc1"])
         self.assertEqual(tv.newest(["edk2-stable202608", "edk2-stable202611", "edk2-stable202702-rc1"]), "202611")
+
+    def test_the_time_zone_version_is_a_year_and_a_letter(self):
+        self.assertLess(tv.number("2025c"), tv.number("2026b"))
+        self.assertLess(tv.number("2026b"), tv.number("2026f"))
+        with mock.patch.object(tv, "fetch", return_value="2026f\n"):
+            self.assertEqual(tv.latest("tz"), "2026f")
+        with mock.patch.object(tv, "fetch", return_value="<html>"), self.assertRaisesRegex(ValueError, "no time zone version"):
+            tv.latest("tz")
+
+    def test_nextest_tracks_the_runner_instead_of_sibling_crates(self):
+        refs = '[{"ref":"refs/tags/cargo-nextest-0.9.154"},{"ref":"refs/tags/nextest-runner-1.0.0"}]'
+        with mock.patch.object(tv, "fetch", return_value=refs) as fetch:
+            self.assertEqual(tv.latest("tags:nextest-rs/nextest#cargo-nextest-"), "0.9.154")
+            fetch.assert_called_once_with("https://api.github.com/repos/nextest-rs/nextest/git/matching-refs/tags/cargo-nextest-")
+
+    def test_a_busy_server_is_asked_again_and_a_refusal_is_not(self):
+        def answers(*codes):
+            return [urllib.error.HTTPError("https://x", code, "no", None, None) if code else io.BytesIO(b"ok")
+                    for code in codes]
+        for codes, asked in (((503, 429, 0), 3), ((503,) * 4, 3), ((404, 0), 1)):
+            with self.subTest(codes=codes), mock.patch.object(tv.time, "sleep"), \
+                    mock.patch.object(tv.urllib.request, "urlopen", side_effect=answers(*codes)) as urlopen:
+                if 0 in codes[:asked]:
+                    self.assertEqual(tv.fetch("https://x"), "ok")
+                else:
+                    self.assertRaises(urllib.error.HTTPError, tv.fetch, "https://x")
+                self.assertEqual(urlopen.call_count, asked)
 
     def test_state(self):
         held = ("trial runs", "2027-01-31")

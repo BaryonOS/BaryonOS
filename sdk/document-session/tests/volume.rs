@@ -83,6 +83,7 @@ enum Fault {
     LegacyNames,
     WrongObject,
     RefreshRead,
+    StatIo,
     BeforeEnqueue,
     CrashOnReceive,
     ChangedListClock,
@@ -109,6 +110,7 @@ struct Host {
     fault: Fault,
     requests: Vec<wire::Header>,
     closed: Vec<u64>,
+    traffic: [usize; 3],
 }
 
 impl Host {
@@ -136,6 +138,7 @@ impl Host {
             fault: Fault::None,
             requests: Vec::new(),
             closed: Vec::new(),
+            traffic: [0; 3],
         }))
     }
 
@@ -237,6 +240,9 @@ impl Host {
             let revision = volume_core::get64(&response, 32);
             response[32..40].copy_from_slice(&(revision + 1).to_le_bytes());
         }
+        if matches!(self.fault, Fault::StatIo) && header.operation == wire::STAT {
+            response = upload::wrap(wire::error_reply(&header, EPOCH + 1, Status::Io, 0), 0);
+        }
         if matches!(self.fault, Fault::RefreshRead)
             && matches!(header.operation, wire::STAT | wire::READ)
             && self.requests.iter().any(|h| h.operation == wire::RESTORE)
@@ -310,14 +316,18 @@ impl Host {
         self.engine.send(2, self.reply_send, &message).unwrap();
     }
 
-    fn seed(&mut self, object: u64, content: &[u8]) {
+    fn direct(&mut self) -> Client<impl CoreTransport + '_> {
         struct Direct<'a>(&'a mut Service, &'a mut MemoryDisk);
         impl CoreTransport for Direct<'_> {
             fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
                 Ok(self.0.handle(0, request, self.1))
             }
         }
-        let mut client = Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 100_000);
+        Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 100_000)
+    }
+
+    fn seed(&mut self, object: u64, content: &[u8]) {
+        let mut client = self.direct();
         let revision = client.stat(object).map_or(0, |s| s.revision);
         client
             .write(
@@ -336,8 +346,11 @@ impl Host {
 struct Port(Rc<RefCell<Host>>);
 impl Transport for Port {
     fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+        self.0.borrow_mut().traffic[0] += 1;
         if matches!(self.0.borrow().fault, Fault::BeforeEnqueue) {
-            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Again.code() as i16
+            ));
         }
         self.0
             .borrow_mut()
@@ -347,18 +360,21 @@ impl Transport for Port {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.0.borrow_mut();
+        host.traffic[1] += 1;
         if matches!(host.fault, Fault::CrashOnReceive) {
-            return Err(RuntimeError::Kernel(capability_core::Error::Closed.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Closed.code() as i16
+            ));
         }
         host.pump();
         let message = host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let mut bytes = message.encode();
         if matches!(host.fault, Fault::WrongPeer) {
             bytes[..8].copy_from_slice(&3u64.to_le_bytes());
@@ -366,6 +382,7 @@ impl Transport for Port {
         Received::from_bytes(bytes, message.len as u64)
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        self.0.borrow_mut().traffic[2] += 1;
         Ok(())
     }
     fn close(&mut self, handle: Handle) -> Result<(), RuntimeError> {
@@ -373,7 +390,7 @@ impl Transport for Port {
         host.closed.push(handle.raw());
         host.engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 
@@ -382,18 +399,268 @@ fn editor<'a>(
     mode: EditMode,
     buffers: Buffers<'a>,
 ) -> DocumentSession<'a, Port> {
+    DocumentSession::new(connection(host, EPOCH), mode, buffers).unwrap()
+}
+
+fn connection(host: &Rc<RefCell<Host>>, epoch: u64) -> VolumeSession<Port> {
     let h = host.borrow();
-    let session = VolumeSession::new(
+    VolumeSession::new(
         Port(Rc::clone(host)),
-        EPOCH,
+        epoch,
         2,
         0,
         SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
         ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
         4,
     )
-    .unwrap();
-    DocumentSession::new(session, mode, buffers).unwrap()
+    .unwrap()
+}
+
+/// A new service with a new epoch that knows only what is on the disk.
+fn replacement(sectors: Vec<[u8; SECTOR]>) -> Rc<RefCell<Host>> {
+    let host = Host::new();
+    {
+        let mut h = host.borrow_mut();
+        h.disk.sectors = sectors;
+        let mut table = Table::EMPTY;
+        table::recover(&mut h.disk, &mut table).unwrap();
+        h.service = Service::new(EPOCH + 1, table, false);
+    }
+    host
+}
+
+/// Saves `text` over "old" and loses the reply. Then `later` happens, and a new
+/// service starts from the disk as it was before the commit or after it.
+fn after_lost_reply(
+    committed: bool,
+    later: impl FnOnce(&mut DocumentSession<Port>, &mut Host),
+    check: impl FnOnce(&mut DocumentSession<Port>, &Rc<RefCell<Host>>),
+) {
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"old");
+    let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+    let mut e = editor(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    e.open(0).unwrap();
+    e.replace_contents(b"text").unwrap();
+    let before = host.borrow().disk.sectors.clone();
+    host.borrow_mut().fault = Fault::DropCommit;
+    assert!(e.save().is_err() && e.is_uncertain());
+    host.borrow_mut().fault = Fault::None;
+    later(&mut e, &mut host.borrow_mut());
+    let sectors = if committed {
+        host.borrow().disk.sectors.clone()
+    } else {
+        before
+    };
+    let next = replacement(sectors);
+    assert_eq!(e.replace_volume(connection(&next, EPOCH + 1)), Ok(()));
+    assert!(!e.is_uncertain() && !e.is_closed());
+    assert!(next
+        .borrow()
+        .requests
+        .iter()
+        .all(|h| matches!(h.operation, wire::STAT | wire::READ)));
+    check(&mut e, &next);
+}
+
+#[test]
+fn a_new_service_shows_that_a_save_without_reply_was_stored() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |_, _| {},
+            |e, _| {
+                assert!(!e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+                assert_eq!(e.save(), Ok(SaveOutcome::Unchanged { revision: 2 }));
+            },
+        )
+    });
+}
+
+#[test]
+fn work_after_a_save_without_reply_becomes_a_change_of_the_stored_version() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |e, _| e.replace_contents(b"text and more").unwrap(),
+            |e, _| {
+                assert!(e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text and more");
+                assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 3 }));
+            },
+        )
+    });
+}
+
+#[test]
+fn a_save_that_never_arrived_stays_a_draft_and_can_be_saved_again() {
+    run(|| {
+        after_lost_reply(
+            false,
+            |_, _| {},
+            |e, _| {
+                assert!(e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+                assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+            },
+        )
+    });
+}
+
+#[test]
+fn a_version_of_another_writer_after_the_lost_reply_is_a_conflict() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |_, host| host.seed(0, b"theirs"),
+            |e, _| {
+                assert!(e.is_dirty() && e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+                assert_eq!(e.save(), Err(Error::Conflict));
+                assert_eq!(e.view_stored(), Ok(3));
+            },
+        )
+    });
+}
+
+#[test]
+fn undo_before_reconciliation_keeps_the_restored_contents() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |e, host| {
+                let next = replacement(host.disk.sectors.clone());
+                next.borrow_mut().fault = Fault::StatIo;
+                assert_eq!(
+                    e.replace_volume(connection(&next, EPOCH + 1)),
+                    Err(Error::Service(Status::Io))
+                );
+                e.replace_contents(b"old").unwrap();
+            },
+            |e, _| {
+                assert_eq!(e.draft().unwrap().contents, b"old");
+                assert!(e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 3 }));
+            },
+        )
+    });
+}
+
+#[test]
+fn undo_before_reconciliation_conflicts_with_a_later_write_or_deletion() {
+    run(|| {
+        for deleted in [false, true] {
+            after_lost_reply(
+                true,
+                |e, host| {
+                    e.replace_contents(b"old").unwrap();
+                    if deleted {
+                        assert_eq!(host.direct().delete(0, 2), Ok(3));
+                    } else {
+                        host.seed(0, b"theirs");
+                    }
+                },
+                |e, _| {
+                    assert_eq!(e.draft().unwrap().contents, b"old");
+                    assert!(e.is_conflicted());
+                    assert_eq!(e.save(), Err(Error::Conflict));
+                },
+            );
+        }
+    });
+}
+
+#[test]
+fn a_draft_given_up_after_the_lost_reply_shows_what_was_stored() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |e, _| e.discard_changes().unwrap(),
+            |e, _| {
+                assert!(!e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+            },
+        )
+    });
+}
+
+#[test]
+fn a_result_stays_unknown_until_the_disk_could_be_read() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |e, host| {
+                let next = replacement(host.disk.sectors.clone());
+                next.borrow_mut().fault = Fault::BeforeEnqueue;
+                assert!(e.replace_volume(connection(&next, EPOCH + 1)).is_err());
+                assert!(e.is_uncertain() && e.is_dirty());
+                assert_eq!(e.save(), Err(Error::Uncertain));
+                assert_eq!(e.settle_volume(), Err(Error::Closed));
+                assert!(e.is_uncertain());
+                let next = replacement(host.disk.sectors.clone());
+                next.borrow_mut().fault = Fault::StatIo;
+                assert_eq!(
+                    e.replace_volume(connection(&next, EPOCH + 1)),
+                    Err(Error::Service(Status::Io))
+                );
+                assert!(e.is_uncertain() && e.is_dirty());
+                next.borrow_mut().fault = Fault::None;
+                e.settle_volume().unwrap();
+                assert!(!e.is_uncertain() && !e.is_dirty());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+                assert!(next
+                    .borrow()
+                    .requests
+                    .iter()
+                    .all(|h| h.operation != wire::COMMIT));
+            },
+            |e, _| assert!(!e.is_dirty()),
+        )
+    });
+}
+
+#[test]
+fn a_new_document_and_an_unfinished_upload_go_on_with_a_new_service() {
+    run(|| {
+        for committed in [false, true] {
+            let host = Host::new();
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut e = editor(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            e.create(0, b"New").unwrap();
+            e.replace_contents(b"text").unwrap();
+            e.begin_save().unwrap();
+            if committed {
+                host.borrow_mut().fault = Fault::DropCommit;
+                e.save_next().unwrap();
+                assert!(e.save_next().is_err() && e.is_uncertain());
+            }
+            let next = replacement(host.borrow().disk.sectors.clone());
+            assert_eq!(e.replace_volume(connection(&next, EPOCH + 1)), Ok(()));
+            assert!(!e.is_saving() && !e.is_conflicted());
+            assert_eq!(e.is_dirty(), !committed);
+            assert_eq!(e.draft().unwrap().contents, b"text");
+            if !committed {
+                assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 1 }));
+            }
+        }
+    });
 }
 
 fn large_stream_roundtrip_and_actual_volume_recovery_impl() {
@@ -902,14 +1169,14 @@ impl Transport for IndependentPort {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.host.borrow_mut();
         let request = host
             .engine
             .receive(2, self.request_receive)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let body: [u8; wire::SIZE] = request.data[..wire::SIZE].try_into().unwrap();
         host.requests.push(wire::header(&body));
         let h = &mut *host;
@@ -924,7 +1191,7 @@ impl Transport for IndependentPort {
         let message = host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         Received::from_bytes(message.encode(), message.len as u64)
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
@@ -935,7 +1202,7 @@ impl Transport for IndependentPort {
             .borrow_mut()
             .engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 fn independent_editor<'a>(
@@ -1131,6 +1398,54 @@ fn an_over_long_deleted_name_is_a_protocol_fault_not_a_panic() {
                 .requests
                 .iter()
                 .any(|h| { h.operation == wire::VERSION_STAT && h.name_length == 1 }));
+        });
+    });
+}
+
+#[test]
+fn discovery_does_not_reserve_a_slot_against_another_writer() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let slot = e.first_free_object().unwrap().unwrap();
+            host.borrow_mut().seed(slot, b"other writer");
+            assert_eq!(e.create_available(slot, b"New"), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            e.open(slot).unwrap();
+            assert_eq!(e.draft().unwrap().contents, b"other writer");
+        });
+    });
+}
+
+#[test]
+fn free_slot_stops_at_the_first_gap_and_checks_the_domain_clock() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().requests.clear();
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
+            let requests: Vec<_> = host
+                .borrow()
+                .requests
+                .iter()
+                .map(|h| (h.operation, h.object))
+                .collect();
+            assert_eq!(
+                requests,
+                [
+                    (wire::DOMAIN_STAT, 0),
+                    (wire::STAT, 0),
+                    (wire::STAT, 1),
+                    (wire::DOMAIN_STAT, 0),
+                ]
+            );
+            host.borrow_mut().fault = Fault::ConcurrentDelete;
+            assert_eq!(e.first_free_object(), Err(Error::Conflict));
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
+            for object in 1..PER_DOMAIN as u64 {
+                host.borrow_mut().seed(object, b"taken");
+            }
+            // The deleted first slot is still recoverable.
+            assert_eq!(e.first_free_object(), Ok(None));
+            assert_eq!(e.draft().unwrap().contents, b"first");
         });
     });
 }
@@ -1371,6 +1686,39 @@ fn a_refused_new_version_leaves_the_draft_and_its_conflict() {
     });
 }
 
+/// The conflict belongs to the draft. Without it, the other documents can be changed again.
+#[test]
+fn a_new_draft_given_up_after_a_conflict_blocks_no_other_document() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.create_available(1, b"Mine").unwrap();
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(1, b"from another writer");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.delete_closed(0, 1), Err(Error::Conflict));
+            e.discard_changes().unwrap();
+            assert!(e.draft().is_none() && !e.is_conflicted());
+            assert_eq!(e.delete_closed(0, 1), Ok(2));
+        });
+    });
+}
+
+/// The same when the document itself is closed instead of opened again.
+#[test]
+fn a_document_closed_after_a_conflict_blocks_no_other_document() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(0, b"from another writer");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            e.discard_changes().unwrap();
+            assert!(e.is_conflicted());
+            e.release().unwrap();
+            assert_eq!(e.delete_closed(0, 2), Ok(3));
+        });
+    });
+}
+
 #[test]
 fn an_ended_right_reads_nothing_more() {
     run(|| {
@@ -1528,7 +1876,9 @@ fn delete_lists_undeletes_and_purges_recently_deleted() {
             assert_eq!(e.purge(&first), Err(Error::Conflict));
             assert_eq!(e.deleted(&mut deleted), Ok(1));
             let second = deleted[0];
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
             assert_eq!(e.purge(&second), Ok(5));
+            assert_eq!(e.first_free_object(), Ok(Some(0)));
             assert_eq!(e.create_available(0, b"Replacement"), Ok(()));
             assert_eq!(e.draft().unwrap().loaded_revision, 5);
             e.discard_changes().unwrap();
@@ -2341,6 +2691,50 @@ fn keeping_both_makes_a_new_document_and_leaves_the_stored_one_alone() {
 }
 
 #[test]
+fn a_copy_that_is_given_up_puts_its_document_back_without_a_request() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"first");
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let mut e = editor(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        e.open(0).unwrap();
+        assert!(!e.is_copy() && !e.discard_copy());
+        e.keep_both(1, b"Copy").unwrap();
+        e.begin_save().unwrap();
+        assert!(!e.discard_copy(), "not under a running save");
+        e.cancel_save().unwrap();
+        let requests = host.borrow().requests.len();
+        assert!(e.discard_copy() && !e.is_copy() && !e.is_dirty());
+        assert_eq!(e.draft().unwrap().contents, b"first");
+        assert_eq!(e.draft().unwrap().loaded_revision, 1);
+        assert_eq!(host.borrow().requests.len(), requests);
+
+        // A copy that is thrown away can not be given up later.
+        e.keep_both(1, b"Copy").unwrap();
+        e.discard_changes().unwrap();
+        assert!(!e.is_copy() && !e.discard_copy() && e.draft().is_none());
+        e.open(0).unwrap();
+
+        // A saved copy is a document of its own, and changed text is no copy.
+        e.keep_both(1, b"Copy").unwrap();
+        e.save().unwrap();
+        assert!(!e.is_copy() && !e.discard_copy());
+        assert_eq!(stored(&host, 1), b"first");
+        e.replace_range(0..5, b"other").unwrap();
+        e.keep_both(2, b"Third").unwrap();
+        assert!(!e.is_copy());
+    });
+}
+
+#[test]
 fn a_restorable_version_tells_its_name_and_leaves_no_text_behind() {
     run(|| {
         let host = Host::new();
@@ -2924,7 +3318,9 @@ impl Transport for Silent {
         Ok(())
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
-        Err(RuntimeError::Kernel(capability_core::Error::Again.code()))
+        Err(RuntimeError::Kernel(
+            capability_core::Error::Again.code() as i16
+        ))
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
         panic!("a transport with a clock never counts turns")
@@ -2985,4 +3381,250 @@ fn a_silent_service_holds_the_app_for_a_time_and_only_a_read_may_end_early() {
         assert_eq!(*waits.borrow(), [name; 3]);
         assert!(e.is_closed());
     }
+}
+
+#[test]
+fn deferred_volume_has_no_effect_until_exact_document_activation() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"stored");
+        let writes = host.borrow().disk.writes;
+        let sectors = host.borrow().disk.sectors.clone();
+        let (send, receive) = {
+            let h = host.borrow();
+            (
+                SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
+                ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
+            )
+        };
+        let mut session = connection(&host, EPOCH);
+        assert_eq!(session.defer_initial(), Ok(()));
+        assert_eq!(session.stat(0), Err(Error::Busy));
+        assert_eq!(
+            session.list(&mut [ListEntry::EMPTY; PER_DOMAIN]),
+            Err(Error::Busy)
+        );
+        let (mut draft, mut original, mut staging) = ([0; 64], [0; 64], [0; 64]);
+        let mut editor = DocumentSession::new(
+            session,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut draft,
+                original: &mut original,
+                staging: &mut staging,
+            },
+        )
+        .unwrap();
+        assert_eq!(editor.first_free_object(), Err(Error::Busy));
+        assert_eq!(editor.open(0), Err(Error::Busy));
+        assert_eq!(editor.rename_closed(0, 1, b"Renamed"), Err(Error::Busy));
+        assert_eq!(editor.delete_closed(0, 1), Err(Error::Busy));
+        assert_eq!(editor.open_in_app(0, 0, 1, true), Err(Error::Busy));
+        {
+            let h = host.borrow();
+            assert_eq!(h.traffic, [0; 3]);
+            assert!(h.requests.is_empty() && h.closed.is_empty());
+            assert_eq!(h.disk.writes, writes);
+            assert_eq!(h.disk.sectors, sectors);
+        }
+        assert_eq!(editor.activate_volume(EPOCH, 2, send, receive), Ok(()));
+        editor.open(0).unwrap();
+        assert_eq!(editor.draft().unwrap().contents, b"stored");
+        assert_eq!(host.borrow().requests[0].request_id, 1);
+        assert!(host.borrow().closed.is_empty());
+        editor.replace_contents(b"edited").unwrap();
+        assert_eq!(editor.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+        assert!(host.borrow().disk.writes > writes);
+    });
+}
+
+#[test]
+fn initial_activation_refuses_every_changed_identity_without_closing() {
+    run(|| {
+        let host = Host::new();
+        let (send, receive) = {
+            let h = host.borrow();
+            (
+                SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
+                ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
+            )
+        };
+        let mut session = connection(&host, EPOCH);
+        assert_eq!(
+            session.activate_initial(EPOCH, 2, send, receive),
+            Err(Error::InvalidConfiguration)
+        );
+        session.defer_initial().unwrap();
+        assert_eq!(session.defer_initial(), Err(Error::InvalidRequest));
+        let other = Handle::from_raw(send.handle().raw() + (1 << 32)).unwrap();
+        for (epoch, service, sending, receiving) in [
+            (EPOCH + 1, 2, send, receive),
+            (EPOCH, 3, send, receive),
+            (EPOCH, 2, SendEndpoint::from_handle(other), receive),
+            (EPOCH, 2, send, ReceiveEndpoint::from_handle(other)),
+        ] {
+            assert_eq!(
+                session.activate_initial(epoch, service, sending, receiving),
+                Err(Error::InvalidConfiguration)
+            );
+            assert_eq!(session.stat(0), Err(Error::Busy));
+        }
+        assert_eq!(host.borrow().traffic, [0; 3]);
+        assert!(host.borrow().closed.is_empty());
+        session.activate_initial(EPOCH, 2, send, receive).unwrap();
+        assert!(matches!(session.stat(0), Err(Error::NotFound { .. })));
+        assert_eq!(host.borrow().requests[0].request_id, 1);
+        assert_eq!(session.defer_initial(), Err(Error::InvalidRequest));
+        assert_eq!(
+            session.activate_initial(EPOCH, 2, send, receive),
+            Err(Error::InvalidConfiguration)
+        );
+        assert!(!session.is_closed());
+    });
+}
+
+#[test]
+fn explicitly_closed_initial_volume_cannot_be_activated() {
+    run(|| {
+        let host = Host::new();
+        let (send, receive) = {
+            let h = host.borrow();
+            (
+                SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
+                ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
+            )
+        };
+        let mut session = connection(&host, EPOCH);
+        session.defer_initial().unwrap();
+        session.close().unwrap();
+        assert_eq!(
+            host.borrow().closed,
+            [send.handle().raw(), receive.handle().raw()]
+        );
+        assert_eq!(
+            session.activate_initial(EPOCH, 2, send, receive),
+            Err(Error::Closed)
+        );
+        assert_eq!(session.defer_initial(), Err(Error::Closed));
+        assert_eq!(session.stat(0), Err(Error::Closed));
+        session.close().unwrap();
+        assert_eq!(host.borrow().closed.len(), 2);
+        assert_eq!(host.borrow().traffic, [0; 3]);
+    });
+}
+
+#[test]
+fn copy_viewed_retains_the_original_until_the_copy_is_saved() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"earlier text");
+        host.borrow_mut().seed(0, b"now");
+        host.borrow_mut().seed(2, b"busy");
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let mut e = editor(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        e.open(0).unwrap();
+        let writes = host.borrow().disk.writes;
+        e.read_history_prefix(2, 1, &mut [0; 2]).unwrap();
+        assert_eq!(e.copy_viewed_history(2, b"Copy"), Err(Error::Conflict));
+        assert_eq!(e.viewed_history(), Some("earlier text"));
+        e.copy_viewed_history(1, b"Copy").unwrap();
+        assert_eq!(e.draft().unwrap().contents, b"earlier text");
+        assert_eq!(e.viewed_history(), None);
+        assert!(e.is_copy() && e.discard_copy());
+        assert_eq!(e.draft().unwrap().contents, b"now");
+        assert_eq!(e.draft().unwrap().object, 0);
+        assert!(!e.is_dirty());
+        assert_eq!(host.borrow().disk.writes, writes);
+        e.read_history_prefix(2, 1, &mut []).unwrap();
+        e.copy_viewed_history(1, b"Copy").unwrap();
+        e.save().unwrap();
+        assert_eq!(stored(&host, 1), b"earlier text");
+        assert_eq!(stored(&host, 0), b"now");
+        assert_eq!(host.borrow().service.table().entries[0].revision, 2);
+    });
+}
+
+#[test]
+fn copy_viewed_requires_a_clean_live_writable_source() {
+    run(|| {
+        for mode in [EditMode::ReadOnly, EditMode::ReadWrite] {
+            let host = Host::new();
+            host.borrow_mut().seed(0, b"earlier");
+            host.borrow_mut().seed(0, b"now");
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = editor(
+                &host,
+                mode,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            e.open(0).unwrap();
+            e.read_history_prefix(2, 1, &mut []).unwrap();
+            if mode == EditMode::ReadOnly {
+                assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::ReadOnly));
+                continue;
+            }
+            assert_eq!(
+                e.copy_viewed_history(0, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+            assert_eq!(
+                e.copy_viewed_history(PER_DOMAIN as u64, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+            e.replace_contents(b"mine").unwrap();
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::UnsavedChanges)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            e.begin_save().unwrap();
+            assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::Busy));
+            e.cancel_save().unwrap();
+            e.discard_changes().unwrap();
+            e.open(0).unwrap();
+            e.read_history_prefix(2, 1, &mut []).unwrap();
+            let next = replacement(host.borrow().disk.sectors.clone());
+            host.borrow_mut().seed(0, b"newer");
+            let writes = host.borrow().disk.writes;
+            assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"now");
+            assert_eq!(host.borrow().disk.writes, writes);
+            e.replace_volume(connection(&next, EPOCH + 1)).unwrap();
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+        }
+    });
+}
+
+#[test]
+fn copying_a_text_shaped_project_signature_is_refused() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"BYUF\r\n\x1a\nPRV1");
+            host.borrow_mut().seed(0, b"Notes");
+            e.open(0).unwrap();
+            e.read_history_prefix(3, 1, &mut []).unwrap();
+            let writes = host.borrow().disk.writes;
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::ProtectedProject)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"Notes");
+            assert_eq!(host.borrow().disk.writes, writes);
+        })
+    });
 }

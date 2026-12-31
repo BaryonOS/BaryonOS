@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "c3cae403c7924ceec656cc458fcba3c9a6b8b2cb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-resize-grip",
+  "task": "Indicate resizable frames and minimized windows in the native shell",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. All 111 focused host checks passed, including selected minimized cards and a maximized resize corner. The original TCG Sheets gate failed locally when two grip pixels changed the comparison region. The corrected marks stay in the outer four rows. Source 6265d46c8caf passed four starts and 47 steps with 14 status fingerprints rechecked. The earlier installed 1080p run on 8ee21dec52 covered resizing, both overview routes and shutdown before the review adjustments. No hardware claim."
+}

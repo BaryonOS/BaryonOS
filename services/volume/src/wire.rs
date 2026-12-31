@@ -79,14 +79,21 @@ pub const GRANT: u16 = 25;
 /// End a grant of document app `aux`: the one on document `count` minus one that was
 /// given at `revision`, or all (0 and 0). An app can end only its own. From init (domain 1) it says that the process has ended, and `aux` can be `FILES`.
 pub const END_GRANT: u16 = 26;
-/// The place of Files in an END_GRANT of init, after the document apps.
+/// Init only: the kernel started a new process in place `aux`, whose last process init
+/// reported with END_GRANT. The number of the new process is never in the request.
+pub const STARTED: u16 = 27;
+/// Full personal endpoint only. Empty request for object 0. Return committed
+/// blocks in revision and capacity in aux. Count 0 means quota, 1 means v7 pool.
+/// Older v6 services return NoSys.
+pub const SPACE: u16 = 28;
+/// The place of Files in END_GRANT and STARTED of init, after the document apps.
 pub const FILES: usize = DOCUMENT_APPS;
 
 /// Whether this peer serves `operation`; every other code is NoSys. Explicit,
 /// because `LAST` depends on the `l2-install` feature and SEARCH lies above it.
 pub const fn served(operation: u16) -> bool {
     STAT <= operation && operation <= LAST
-        || GRANT <= operation && operation <= END_GRANT
+        || GRANT <= operation && operation <= SPACE
         || cfg!(feature = "content-search") && operation == SEARCH
 }
 
@@ -347,10 +354,30 @@ pub fn data(body: &[u8; SIZE], length: usize) -> &[u8] {
     &body[64..64 + length]
 }
 
+/// Only the additional personal slots require the paged store. Existing slots
+/// retain their bound for fixed-size app buffers and legacy media.
+pub(crate) fn stream_limit(object: u64) -> u64 {
+    if object < OBJECTS as u64 {
+        MAX_LENGTH as u64
+    } else {
+        crate::store::ONE_COMMIT
+    }
+}
+
 /// Strict structural validation of a request from `domain`. Returns the
 /// header only if every field is canonical for its operation. Cross-domain
 /// object selectors are rejected as Access before any state is consulted.
 pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<Header, Status> {
+    validate_for_volume(body, epoch, domain, OBJECTS as u32)
+}
+
+/// Only personal document operations may use the mounted volume's extra IDs.
+pub(crate) fn validate_for_volume(
+    body: &[u8; SIZE],
+    epoch: u64,
+    domain: usize,
+    documents: u32,
+) -> Result<Header, Status> {
     let h = header(body);
     if u16::from_le_bytes([body[0], body[1]]) != VERSION || body[4..8] != [0; 4] {
         return Err(Status::Invalid);
@@ -361,34 +388,50 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
     if h.epoch != epoch || h.status != 0 || h.request_id == 0 {
         return Err(Status::Invalid);
     }
-    if h.object >= OBJECTS as u64 {
+    if h.object < OBJECTS as u64 {
+        if domain_of(h.object as usize) != domain {
+            return Err(Status::Access);
+        }
+    } else if domain != 0
+        || h.object >= u64::from(documents)
+        || !matches!(
+            h.operation,
+            STAT | VERSION_STAT
+                | BEGIN
+                | APPEND
+                | COMMIT
+                | ABORT
+                | READ
+                | RENAME
+                | META
+                | DELETE
+                | PURGE
+                | RESTORE
+        )
+    {
         return Err(Status::Range);
-    }
-    if domain_of(h.object as usize) != domain {
-        return Err(Status::Access);
     }
     let length = h.length as usize;
     if length > DATA || body[64 + length..].iter().any(|byte| *byte != 0) {
         return Err(Status::Invalid);
     }
+    let limit = stream_limit(h.object);
     let base = h.object as usize == domain * PER_DOMAIN;
     let named =
         || h.name_length as usize == length && length <= NAME && valid_name(&body[64..64 + length]);
     let ok = match h.operation {
         STAT => h.revision == 0 && length == 0 && h.name_length == 0 && h.count == 0 && h.aux == 0,
-        BEGIN => h.count == 0 && h.aux as usize <= MAX_LENGTH && named(),
-        APPEND => h.count == 0 && h.name_length == 0 && length != 0 && h.aux < MAX_LENGTH as u64,
+        BEGIN => h.count == 0 && h.aux <= limit && named(),
+        APPEND => h.count == 0 && h.name_length == 0 && length != 0 && h.aux < limit,
         // `count` is `REPLACE` or 0.
-        COMMIT => {
-            h.count <= REPLACE && h.name_length == 0 && length == 0 && h.aux <= MAX_LENGTH as u64
-        }
+        COMMIT => h.count <= REPLACE && h.name_length == 0 && length == 0 && h.aux <= limit,
         ABORT | DELETE | PURGE => h.count == 0 && h.name_length == 0 && length == 0 && h.aux == 0,
         READ => {
             // The requested maximum travels in `count`; no data is supplied.
             h.name_length as usize <= HISTORY
                 && length == 0
                 && (1..=DATA as u32).contains(&h.count)
-                && h.aux <= MAX_LENGTH as u64
+                && h.aux <= limit
         }
         RENAME => h.count == 0 && h.aux == 0 && named(),
         LIST => {
@@ -443,6 +486,14 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
                     || domain == 0 && h.count != 0 && h.count <= PER_DOMAIN as u32 && h.revision != 0)
                 && (h.aux < DOCUMENT_APPS as u64 || domain == 1 && h.aux == FILES as u64)
         }
+        STARTED => {
+            base && domain == 1
+                && h.revision == 0
+                && length == 0
+                && h.name_length == 0
+                && h.count == 0
+                && h.aux <= FILES as u64
+        }
         COLLECTION_STAT => {
             base && h.revision == 0
                 && length == 0
@@ -465,8 +516,9 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
                     })
                 })
         }
-        DOMAIN_STAT => {
+        DOMAIN_STAT | SPACE => {
             base && h.revision == 0
+                && (h.operation != SPACE || domain == 0)
                 && length == 0
                 && h.name_length == 0
                 && h.count == 0

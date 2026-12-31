@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "b228e0fcbc16575db81d54faa9c0306d9bef97bf",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-queue-residence-29",
+  "task": "Separate pull request lead time, time in the merge queue and gaps after removal using the existing read-only timeline.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Incomplete timelines do not contribute residence estimates. Measuring queue timing alone requires no job requests. No selection, gate, acceptance or product behaviour changes."
+}
