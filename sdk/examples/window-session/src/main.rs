@@ -26,6 +26,8 @@ use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 #[cfg(not(feature = "sign-in"))]
 use nieuw_os_window_session::app_exit::SESSION_OPEN;
+#[cfg(feature = "console")]
+use nieuw_os_window_session::shell::Page;
 #[cfg(feature = "sign-in")]
 use nieuw_os_window_session::{
     app_exit::{session_opened, SESSION_LOCKED},
@@ -867,6 +869,10 @@ fn run() -> ! {
         let ours = match console::begin(false) {
             None => {
                 (input_calls, input_backlog) = (false, false);
+                if scene.shell.page() != Page::Lock {
+                    // Nothing of this turn stays; the apps lose the keyboard below.
+                    scene.shell.lock();
+                }
                 if let Err(attempt) = console::powerless(
                     boot.display.handle(),
                     &[boot.input, boot.focus],
@@ -882,6 +888,9 @@ fn run() -> ! {
                 // Draw everything again, and keep nothing of an earlier turn.
                 (presentation.frame, next_input_tick) = (None, turn_now);
                 damage.abort_batch();
+                // Also when this program missed the whole turn between.
+                clipboard.clear(&queues).unwrap_or_else(|_| fail(23));
+                scene.begin_turn(turn_now);
                 (primary, last_buttons, input_calls) = (PrimaryButton::default(), 0, false);
                 resync!();
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));

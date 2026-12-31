@@ -2,6 +2,25 @@
 use super::*;
 
 impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
+    /// Display scale times the stored pointer size (large 2x, extra large 3x).
+    pub(crate) fn pointer_scale(&self, scale: u32) -> u32 {
+        let size = match self.pointer.0 {
+            settings::PointerSize::Standard => 1,
+            settings::PointerSize::Large => 2,
+            settings::PointerSize::ExtraLarge => 3,
+        };
+        scale * cursor::SCALE_ONE * size
+    }
+    pub(crate) fn pointer_style(&self) -> cursor::Style {
+        if self.settings().theme() != settings::Theme::Contrast {
+            return crate::scene::POINTER_STYLE;
+        }
+        let palette = settings::colors(settings::Theme::Contrast);
+        cursor::Style {
+            ink: palette.text,
+            halo: palette.panel,
+        }
+    }
     pub fn render(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, focused: usize) {
         self.render_with_hover(c, width, height, scale, focused, None, None);
     }

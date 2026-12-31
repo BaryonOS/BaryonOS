@@ -1,4 +1,4 @@
-//! TEST only until the sign-in page is a process of its own (#1717,
+//! TEST only until the sign-in service stands behind the program of the sign-in page (#1717,
 //! ADR-SECRET-ENTRY-20261231): what a process does that has the screen and the keyboard only
 //! in turns. The kernel decides whose turn it is and refuses the rest by itself.
 use core::sync::atomic::{AtomicU64, Ordering};

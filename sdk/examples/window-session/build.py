@@ -82,6 +82,16 @@ def main() -> int:
         extra_env["NOS_WINDOW_ASSIST_ELF"] = str(binaries["window-assist"])
     if "--console" in sys.argv:
         binaries["window-entry"] = target / "x86_64-unknown-none/release/window-entry"
+        # What reads the messages of apps, their documents, the clipboard and the network stays out of the
+        # program that asks for secrets: it has no symbols of those modules. The desktop has them,
+        # so the search sees them. Code that was inlined whole, or that got another name, escapes it.
+        entry, desktop = (binaries[name].read_bytes() for name in ("window-entry", "window-compositor"))
+        for name in ("nieuw_os_surface_protocol", "byuf_client", "notification_core", "clipboard", "recent_documents", "surface",
+                     "network::parse"):
+            symbol = "".join(f"{len(part)}{part}" for part in name.split("::")).encode()
+            if symbol in entry or symbol not in desktop:
+                print(json.dumps({"passed": False, "error": f"{name} in window-entry, or not in the desktop"}), flush=True)
+                return 1
         extra_env["NOS_WINDOW_ENTRY_ELF"] = str(binaries["window-entry"])
     print(json.dumps({"passed": True, "native_runtime_performed": False,
                       "extra_env": extra_env,

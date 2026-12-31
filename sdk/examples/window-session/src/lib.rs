@@ -17,6 +17,7 @@ pub mod clipboard;
 pub mod consent;
 #[cfg(any(test, feature = "document-apps"))]
 pub mod documents;
+pub mod front;
 pub mod idle;
 pub mod input;
 pub mod install;

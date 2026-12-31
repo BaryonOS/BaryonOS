@@ -15,7 +15,7 @@ const STOP_WAIT: u64 = 5 * MONOTONIC_HZ;
 /// So long no write may run before a stop that waited goes on.
 const STOP_REST: u64 = MONOTONIC_HZ / 5;
 /// Orbital ink with a white contrast halo, unchanged from the previous pointer.
-const POINTER_STYLE: cursor::Style = cursor::Style {
+pub(crate) const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
 };
@@ -32,7 +32,7 @@ use crate::settings;
 #[cfg(any(test, not(feature = "sign-in")))]
 use crate::shell::Shell;
 use crate::shell::{desktop_shortcut, Chrome};
-use crate::sticky::{self, Stay, StickyKeys};
+use crate::sticky::{Row, Stay, StickyKeys};
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
@@ -2494,6 +2494,15 @@ impl Scene {
             .is_some_and(|last| now.checked_sub(last).is_none_or(|elapsed| elapsed >= limit))
     }
 
+    /// Someone signed in at the process that asks for secrets (#1717). The wait there says
+    /// nothing about this session, so the timers start again.
+    #[cfg(all(any(test, feature = "console"), not(feature = "sign-in")))]
+    pub fn begin_turn(&mut self, now: u64) {
+        (self.last_activity, self.lit) = (Some(now), None);
+        (self.blanked, self.dimmed) = (false, false);
+        self.shell.signed_in_elsewhere();
+    }
+
     /// Begin counting at compositor readiness. A backwards tick covers the
     /// session too. This uses the same VM guest boundary as manual locking.
     /// The blank timer runs beside the lock timer and also on the lock screen.
@@ -3108,14 +3117,8 @@ impl Scene {
             self.pointer_hotspot(),
         )
     }
-    /// Display scale times the stored pointer size (large 2x, extra large 3x).
     pub fn pointer_scale(&self) -> u32 {
-        let size = match self.shell.pointer.0 {
-            settings::PointerSize::Standard => 1,
-            settings::PointerSize::Large => 2,
-            settings::PointerSize::ExtraLarge => 3,
-        };
-        self.scale * cursor::SCALE_ONE * size
+        self.shell.pointer_scale(self.scale)
     }
     /// The app surface whose requested cursor role may show
     /// (ADR-CURSOR-APP-ROLE-20261217 item 7): the recipient `mouse` gives
@@ -4062,84 +4065,24 @@ impl Scene {
             damage.mark(self.sticky_bounds());
         }
     }
-    fn sticky_font(&self) -> Font {
-        self.shell.font(Size::Small, Weight::Semibold, self.scale)
+    fn sticky_row(&self) -> Row {
+        let font = self.shell.font(Size::Small, Weight::Semibold, self.scale);
+        Row::new(&self.sticky, font, self.scale, self.width)
     }
     /// The names of the keys that stay down, with their place.
     pub(crate) fn sticky_keys(&self) -> impl Iterator<Item = (Stay, &'static str, Rect)> + '_ {
-        let s = self.scale;
-        let mut x = self.sticky_bounds().x + 4 * s as i32;
-        self.sticky_names().map(move |(stay, name, width)| {
-            let key = Rect::new(x, 12 * s as i32, width, 28 * s);
-            x += width as i32;
-            (stay, name, key)
-        })
-    }
-    fn sticky_names(&self) -> impl Iterator<Item = (Stay, &'static str, u32)> + '_ {
-        let font = self.sticky_font();
-        self.sticky
-            .shown()
-            .into_iter()
-            .zip(sticky::NAMES)
-            .filter(|(stay, _)| *stay != Stay::No)
-            .map(move |(stay, name)| (stay, name, font.measure(name) + 24 * self.scale))
+        self.sticky_row().keys()
     }
     /// At the top in the middle, over everything; empty while no key stays down.
     pub fn sticky_bounds(&self) -> Rect {
-        let s = self.scale;
-        let names: u32 = self.sticky_names().map(|(_, _, width)| width).sum();
-        if names == 0 {
-            return Rect::new(0, 0, 0, 0);
-        }
-        let width = names + 8 * s;
-        Rect::new(
-            (self.width.saturating_sub(width) / 2) as i32,
-            8 * s as i32,
-            width,
-            36 * s,
-        )
+        self.sticky_row().bounds()
     }
     fn render_sticky(&self, c: &mut Canvas<'_>) {
-        let r = self.sticky_bounds();
-        if !r.intersects(c.bounds()) {
-            return;
-        }
-        let p = self.shell.chrome().palette;
-        let s = self.scale;
-        let font = self.sticky_font();
-        c.rounded_rect(r, 8 * s, p.surface);
-        c.stroke_rounded_rect(r, 8 * s, s, p.border);
-        for (stay, name, key) in self.sticky_keys() {
-            // Filled for one key, with a line around it until it is pressed again.
-            c.rounded_rect(key, 6 * s, p.accent_soft);
-            if stay == Stay::Locked {
-                c.stroke_rounded_rect(key, 6 * s, 3 * s, p.accent);
-            }
-            c.text(
-                key.x + 12 * s as i32,
-                key.y + (key.height as i32 - font.height() as i32) / 2,
-                name,
-                font,
-                p.text,
-            );
-        }
+        self.sticky_row().draw(c, self.shell.chrome().palette);
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
-        let style = if self.shell.settings().theme() == settings::Theme::Contrast {
-            let palette = settings::colors(settings::Theme::Contrast);
-            cursor::Style {
-                ink: palette.text,
-                halo: palette.panel,
-            }
-        } else {
-            POINTER_STYLE
-        };
-        c.cursor(
-            self.pointer_role,
-            self.pointer_scale(),
-            self.pointer_hotspot(),
-            style,
-        );
+        let (hotspot, style) = (self.pointer_hotspot(), self.shell.pointer_style());
+        c.cursor(self.pointer_role, self.pointer_scale(), hotspot, style);
     }
     fn render_switcher(&self, c: &mut Canvas<'_>, backing: &[u32]) -> Result<(), Invalid> {
         let Some(switcher) = self.switcher else {

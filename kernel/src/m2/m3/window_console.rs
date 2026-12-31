@@ -146,6 +146,7 @@ pub(super) fn start(s: &State, ends: [u64; 4], send: u64) {
         (ENTRY, 64, receive),
         (ENTRY, 72, policy),
         (ENTRY, 80, runtime().input_epoch),
+        (ENTRY, 88, display_scale()),
     ] {
         put(s, slot, at, value);
     }
