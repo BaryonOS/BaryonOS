@@ -1,7 +1,7 @@
 {
   "date": "2026-12-31",
-  "source_commit": "623b7b7da37c9f1957a9bdbbe108a330da29a097",
-  "branch": "claude/trial-first-computer",
+  "source_commit": "bcfdde7816f45f19766a7e5bf66addff783da5d6",
+  "branch": "claude/trial-before-computer",
   "task": "Close the open points of the trial image before a physical computer (#2398)",
   "assessment_basis": "parent_commit",
   "previous_score": 49,
