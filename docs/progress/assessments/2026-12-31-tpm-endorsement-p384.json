@@ -1,9 +1,9 @@
 {
   "date": "2026-12-31",
-  "source_commit": "SRC",
+  "source_commit": "301ca914326d24a8df84635dc43f00b841a4bb12",
   "branch": "claude/project-thread-fo2z1m",
   "task": "Move the TPM endorsement key from P-256 to P-384 (#2351)",
   "previous_score": 49,
-  "summary": "SUMMARY",
+  "summary": "49/100 unchanged. The endorsement key of the TPM moves from P-256 to P-384 (TCG template H-3, SHA-384 names). The signed enrolment record is format 2 and the registration in the firmware is BOSREG02; older records are refused. A TPM without P-384 is refused with code C7 before anything is written. Host tests and the start, registration, installer and sign-in trials ran in QEMU with a software TPM, one trial with a software TPM built without P-384. No physical TPM was used, p384 was never audited independently, and P-384 does not resist a quantum computer. A reading by AI is no human audit. No criterion is accepted.",
   "assessment_basis": "tested_commit"
 }
