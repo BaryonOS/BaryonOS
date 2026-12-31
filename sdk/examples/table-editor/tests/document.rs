@@ -1858,6 +1858,73 @@ fn newer_states(long: &str) -> Vec<(&'static str, Sheets<'static>)> {
 }
 
 #[test]
+fn undo_brings_the_own_table_back_after_the_right_to_write_ended() {
+    let (host, mut sheets) = opened(OWN);
+    keys(&mut sheets, &[PhysicalKey::Digit9, PhysicalKey::Enter]);
+    let own = content(&sheets);
+    host.borrow_mut().end();
+    sheets.right_ended();
+    host.borrow_mut().save(FILE, NEWER);
+    host.borrow_mut().grant(FILE, 2, false);
+    sheets.open(FILE, 2, false);
+    conflict(&mut sheets);
+    assert!(!sheets.actions().contains(&Action::SaveMine));
+    sheets.choose(Action::ReadNew);
+    assert_eq!(content(&sheets), "a,B\r\nC,D\r\n");
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(content(&sheets), own);
+    assert!(sheets.is_unsaved());
+    // Without the right to write nothing else changes.
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(content(&sheets), own);
+    undo_keys(&mut sheets, &[REDO[0]]);
+    assert_eq!(content(&sheets), "a,B\r\nC,D\r\n");
+}
+
+#[test]
+fn nothing_is_asked_when_the_file_gets_the_own_cells_meanwhile() {
+    for action in [Action::ReadNew, Action::SaveMine] {
+        let (host, mut sheets) = differing(OWN, NEWER);
+        let own = content(&sheets);
+        host.borrow_mut().save(FILE, own.as_bytes());
+        sheets.choose(action);
+        assert_eq!((sheets.ask(), sheets.review().is_some()), (None, false));
+        assert_eq!(sheets.notice(), Some(Notice::Saved), "{action:?}");
+        assert_eq!(content(&sheets), own);
+        assert!(!sheets.is_unsaved());
+    }
+}
+
+#[test]
+fn a_click_in_the_list_moves_no_line() {
+    const WINDOW: (u32, u32) = (640, 460);
+    let many = |cell: &str| format!("{cell},{cell}\n").repeat(4);
+    let (_, mut sheets) = differing(many("own").as_bytes(), many("new").as_bytes());
+    let lines = |sheets: &Sheets| {
+        let view = View::new(sheets, WINDOW.0, WINDOW.1, 1);
+        let mut found = Vec::new();
+        for y in 0..WINDOW.1 {
+            if let Some(Target::Change(line)) = view.hit(WINDOW.0 / 2, y) {
+                if found.last().is_none_or(|(last, _)| *last != line) {
+                    found.push((line, y));
+                }
+            }
+        }
+        found
+    };
+    keys(&mut sheets, &[PhysicalKey::Tab, PhysicalKey::End]);
+    let before = lines(&sheets);
+    assert!(before.len() > 1 && before.len() < 8, "{before:?}");
+    assert_eq!(before.last().unwrap().0, 7);
+    for (line, y) in before.clone() {
+        let target = View::new(&sheets, WINDOW.0, WINDOW.1, 1).hit(WINDOW.0 / 2, y + 4);
+        sheets.click(target, false);
+        assert_eq!(sheets.review().unwrap().at(), line);
+        assert_eq!(lines(&sheets)[0], before[0], "after a click on {line}");
+    }
+}
+
+#[test]
 fn a_small_window_still_says_what_a_choice_does() {
     for (name, mut sheets) in newer_states(&LONG.repeat(3)) {
         for ((width, height), percent) in [((400, 300), 100), ((640, 460), 100), ((800, 560), 200)]

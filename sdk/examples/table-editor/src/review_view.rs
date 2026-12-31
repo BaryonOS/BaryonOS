@@ -138,7 +138,11 @@ impl<'a> Panel<'a> {
                 break;
             }
         }
-        panel.unwrap_or_else(|| unreachable!("five forms were tried"))
+        let panel = panel.unwrap_or_else(|| unreachable!("five forms were tried"));
+        if let Some(review) = panel.review {
+            review.top.set(panel.rows.0);
+        }
+        panel
     }
 
     /// The panel, and whether all its words fit.
@@ -217,6 +221,8 @@ impl<'a> Panel<'a> {
                 Some(Notice::NoTable) => UI.sheets_newer_not_table(),
                 _ => notice.map_or(UI.fs_conflict(), |n| words(n, &UI)),
             },
+            // The choice did not fit in one table, and nothing changed.
+            None if notice == Some(Notice::TooLarge) => words(Notice::TooLarge, &UI),
             None => "",
         };
         let none = review.is_some_and(|r| !r.takes_any());
@@ -282,13 +288,10 @@ impl<'a> Panel<'a> {
             }
         }
         let visible = (1 + (left / panel.row) as usize).min(changes);
-        let first = review
-            .map_or(0, Review::at)
-            .checked_div(visible)
-            .unwrap_or(0)
-            * visible;
-        // The last ones fill the list too.
-        let first = first.min(changes - visible);
+        let first = review.map_or(0, |review| {
+            let last = (review.at() + 1).saturating_sub(visible);
+            review.top.get().min(review.at()).max(last)
+        });
 
         let mut y = top + pad;
         let mut places = [None; 5];

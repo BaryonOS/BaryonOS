@@ -726,7 +726,7 @@ catalog! {
     sheets_use_some: "Use {chosen} of {all}", "Use {chosen} of {all}";
     sheets_choose_one: "Choose at least one change.", "Choose at least one change.";
     sheets_save_mine: "Save mine as newest", "Save mine as newest";
-    sheets_save_mine_note: "If you save yours, the other version stays in Files, under Versions. Files keeps the last two.", "If you save yours, the other version stays in Files, under Versions. Files keeps the last two.";
+    sheets_save_mine_note: "If you save yours, the other version stays in Files, under Version history. Files keeps the last two.", "If you save yours, the other version stays in Files, under Version history. Files keeps the last two.";
     sheets_again_replaced: "This changed while you were reading. Nothing was replaced. Look again at what differs now.", "This changed while you were reading. Nothing was replaced. Look again at what differs now.";
     sheets_again_saved: "This changed while you were reading. Nothing was saved. Look again at what differs now.", "This changed while you were reading. Nothing was saved. Look again at what differs now.";
     sheets_other_shape: "The two versions differ in size, so their cells cannot be compared one by one. Using the newer one replaces your whole table. Undo brings yours back.", "The two versions differ in size, so their cells cannot be compared one by one. Using the newer one replaces your whole table. Undo brings yours back.";

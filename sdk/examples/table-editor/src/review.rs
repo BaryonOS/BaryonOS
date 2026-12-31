@@ -1,6 +1,7 @@
 //! What a newer version of the open file would change, before anything changes.
 use crate::editor::Editor;
 use alloc::vec::Vec;
+use core::cell::Cell;
 
 /// A cell that is not the same in the newer version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +35,9 @@ pub struct Review {
     changes: Option<Vec<Change>>,
     /// The change with the keyboard focus.
     at: usize,
+    /// The first change in view. It stays while the focus is in view, so that no line
+    /// moves under the pointer.
+    pub(crate) top: Cell<usize>,
     pub again: Option<Again>,
 }
 
@@ -64,6 +68,7 @@ impl Review {
             stored,
             changes,
             at: 0,
+            top: Cell::new(0),
             again: None,
         })
     }
