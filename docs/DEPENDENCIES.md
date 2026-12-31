@@ -90,7 +90,8 @@ In the root `Cargo.lock` through `p384`: `elliptic-curve` 0.14.3,
 `crypto-bigint` 0.7.10, `sec1` 0.8.1, `der` 0.8.3, `base16ct` 1.0.0, `const-oid`
 0.10.3 and `cpubits` 0.1.1. The `ecdh` feature is off: it adds registry copies of
 `hkdf` and `hmac` 0.13.0 next to the vendored ones, and the image SBOM needs one
-source per crate. The key agreement is the same single multiplication. All are MIT, Apache-2.0 or
+source per crate. The key agreement is the same single multiplication. The sign-in service links the
+same crates since its TPM commands go through sealed sessions (#2380). All are MIT, Apache-2.0 or
 both. None has a build script or is a procedural macro. The highest minimum Rust
 version is 1.87. The crate builds for `x86_64-unknown-uefi` without `std`.
 

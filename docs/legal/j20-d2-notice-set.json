@@ -7,7 +7,7 @@
   "j20-seabios-COPYING.LESSER.txt": {"spdx": "LGPL-3.0-only", "sha256": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c", "source": "Ubuntu seabios 1.16.3-2 COPYING.LESSER"},
   "j20-ovmf-edk2-License.txt": {"spdx": "BSD-2-Clause-Patent", "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80", "source": "edk2_2024.02.orig.tar.xz (sha256 3986e42620845cf799ed2cc863fe97603a433e64842e335fe8f4746d9b3b5b21) License.txt"},
   "j20-ovmf-openssl-LICENSE.txt": {"spdx": "Apache-2.0", "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a", "source": "edk2_2024.02.orig.tar.xz CryptoPkg/Library/OpensslLib/openssl/LICENSE.txt (OpenSSL 3.0.9)"},
-  "j20-crate-notices.txt": {"spdx": "Apache-2.0 AND MIT AND BSD-3-Clause AND 0BSD", "sha256": "dbf28da86d4b1a6c344830e85ba2f030e91efe590976b239747ff24a26368a50", "source": "docs/legal/j20-crate-notices.json inventory (54 crate-version entries); licence files hash-checked against crates.io archives and vendored sources; cipher 0.5.3 addition: docs/legal/j20-cipher-0.5.3.json"}
+  "j20-crate-notices.txt": {"spdx": "Apache-2.0 AND MIT AND BSD-3-Clause AND 0BSD", "sha256": "d7a8b4a533a2005e3e5c5f6bea63b07a8ea5fd081ac7d1b03bd11c5b16bc548e", "source": "docs/legal/j20-crate-notices.json inventory (67 crate-version entries); licence files hash-checked against crates.io archives and vendored sources; cipher 0.5.3 addition: docs/legal/j20-cipher-0.5.3.json"}
  },
  "binaries": [
   {"file": "bios-256k.bin", "package": "seabios 1.16.3-2", "notices": ["j20-seabios-COPYING.txt", "j20-seabios-COPYING.LESSER.txt"], "dropped_in_ovmf_only_variant": true},
