@@ -170,6 +170,7 @@ pub(super) const DISPLAY: usize = 3;
 const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
+const UPDATES: usize = 10;
 pub const SELECTED: usize = PRIVACY;
 pub const MAX_CONTROLS: usize = 32;
 
@@ -952,12 +953,14 @@ impl Settings {
             },
             0 => UI.session_controls(),
             DEVICES if self.usb_off.is_some() => self.usb()[0],
+            DEVICES => UI.devices_input(),
             DISPLAY => UI.display_scope(),
             4 => UI.apps_scope(),
             5 => UI.profile_scope(),
             6 => UI.storage_scope(),
             TIME_LANGUAGE | ACCESSIBILITY => kept,
             PRIVACY => UI.no_access(),
+            UPDATES => UI.updates_none(),
             11 => UI.identity(),
             _ => UI.no_settings(),
         }
@@ -979,8 +982,18 @@ impl Settings {
     /// The lines below `detail`, each on a line of its own; empty ones at the end.
     pub fn notes(&self, query: &str, kept: &'static str) -> [&'static str; 4] {
         if self.category == DEVICES && query.is_empty() {
-            let [_, rest @ ..] = self.usb();
-            return rest;
+            // Why USB is off takes every line that a page can say.
+            if self.usb_off.is_some() {
+                let [_, rest @ ..] = self.usb();
+                return rest;
+            }
+            // Only where choices are kept did this start use a drive that keeps them.
+            let drive = if crate::shell::TRY || kept == UI.temporary() {
+                ""
+            } else {
+                UI.devices_drive()
+            };
+            return [UI.devices_screen(), drive, "", ""];
         }
         [self.note(query, kept), "", "", ""]
     }
