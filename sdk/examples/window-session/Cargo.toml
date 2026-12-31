@@ -16,14 +16,15 @@ auth-principal = ["native", "dep:auth-core", "dep:keyring-core"]
 # TEST only: AUTH enrols with public entropy and unlocks over syscall 0x94.
 auth-tpm-test = ["auth-principal", "dep:nieuw-os-tpm-crb"]
 # The desktop opens only after a sign-in with this service.
-sign-in = ["auth-principal", "session-issue"]
+sign-in = ["auth-principal", "session-issue", "assist"]
 # The desktop to try from a USB drive: the bar says all the time that nothing is kept.
 try-session = ["nieuw-os-graphics/try-session"]
 # U04 S3 TEST leaf: decode of the boot-page assist link (words 704/712), on its
 # own so the host tests can enable it; product compositors never set it.
 assist-link = []
 # U04 S3 TEST leaf: the resident ASSIST_READ broker (`window-assist`).
-assist-broker = ["native", "assist-link"]
+assist-broker = ["assist", "assist-link"]
+assist = ["native"]
 # A03 box 4: the calls that open and end a session (spec 4.6), for init behind a sign-in.
 session-issue = []
 # TEST only: init stores and restores the key state of protected projects.
@@ -98,7 +99,7 @@ bench = false
 [[bin]]
 name = "window-assist"
 path = "src/assist.rs"
-required-features = ["assist-broker"]
+required-features = ["assist"]
 test = false
 bench = false
 
