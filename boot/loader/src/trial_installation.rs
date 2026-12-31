@@ -80,7 +80,7 @@ pub(super) fn medium(fw: &Firmware) {
     }
     let look = || {
         let (update, accounts, other) = tpm.trial_slots()?;
-        let owner = tpm.owner_password()?;
+        let (owner, hidden) = (tpm.owner_password()?, tpm.owner_off()?);
         Ok::<_, tpm_probe::Fail>(Found {
             pending,
             registered,
@@ -90,6 +90,7 @@ pub(super) fn medium(fw: &Firmware) {
             other,
             floor: floor(fw),
             owner,
+            hidden,
         })
     };
     let found = look().unwrap_or_else(|reason| silent(reason));
@@ -101,6 +102,7 @@ pub(super) fn medium(fw: &Firmware) {
             Keep::OtherRecords => b"OTHER_RECORDS\n",
             Keep::Floor => b"FLOOR\n",
             Keep::OwnerPassword => b"OWNER_PASSWORD\n",
+            Keep::Hidden => b"OWNER_OFF\n",
         });
         // The installer goes on with its own installation, or refuses it itself.
         if pending != Variable::Absent {
@@ -111,6 +113,9 @@ pub(super) fn medium(fw: &Firmware) {
             match reason {
                 Keep::OwnerPassword => {
                     b"Another system set an owner password on the security chip, so this\r\ntrial cannot be ended. Nothing was changed.\r\n"
+                }
+                Keep::Hidden => {
+                    b"The firmware switched a part of the security chip off, so this trial\r\ncannot be ended now. Nothing was changed.\r\n"
                 }
                 _ => b"This computer has records that are not of this trial.\r\nNothing was changed.\r\n",
             },

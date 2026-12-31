@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "bcfdde7816f45f19766a7e5bf66addff783da5d6",
+  "branch": "claude/trial-before-computer",
+  "task": "Close the open points of the trial image before a physical computer (#2398)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. TPM commands are repeated within a limit, a trial kernel stops at its first failure, mixed media and wrong build settings are refused, and one native run tries the whole trial. Virtual machine and virtual TPM only; the stops for a physical disk and TPM stay closed."
+}
