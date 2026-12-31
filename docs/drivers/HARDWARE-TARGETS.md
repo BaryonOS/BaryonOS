@@ -300,8 +300,13 @@ no driver started. It is no signed `HW-INV` record: that still needs the open ow
 That laptop, described by its class only (Intel, TPM 2.0, NVMe, AHCI), is the reference computer for
 criterion H02. The next steps on it, each with its own review and the owner's agreement:
 
-1. The inventory again, with the added lines on ports, disks and reserved memory.
-2. A USB start (`H02-USB`): keyboard and mouse, then unplug and plug in again. It writes to no disk.
+1. The inventory again, with the added lines on ports, disks and reserved memory. Done on 31 December 2026.
+2. The desktop that keeps nothing. Done once on the same day, with an image of commit `504599fcf4`: the
+   picture, the time, the pointer, typing, Calculator, the menu and Settings worked. Shut down closed the
+   desktop, but the computer stayed on ([#2464](https://github.com/BaryonOS/BaryonOS/pull/2464)). The input
+   was the built-in keyboard and touchpad, which are not on USB, so this says nothing about the USB driver.
+3. The same desktop with that repair: does the computer turn off, and does a USB mouse work?
+4. A USB start (`H02-USB`): keyboard and mouse, then unplug and plug in again. It writes to no disk.
 
 ## Physical test protocols
 
