@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "94f084ad304462bafd2ba1e25d35803a28079acc",
+  "branch": "claude/project-thread-vtzjmy",
+  "task": "Add the names of places in 24 languages and find a place by town or country",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The language file has the names of 419 places and 247 countries, and the kernel maps up to 4 MiB of it. A native trial reads letters from both page tables. No page uses the search yet. No physical hardware. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

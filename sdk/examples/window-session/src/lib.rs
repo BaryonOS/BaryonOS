@@ -25,6 +25,7 @@ pub mod network;
 pub mod no_input;
 pub mod orbit;
 pub mod personal_pins;
+pub mod places;
 #[cfg(any(test, feature = "session-issue"))]
 pub mod principal;
 #[cfg(any(test, feature = "project-keys"))]
