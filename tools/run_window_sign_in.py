@@ -1182,15 +1182,15 @@ class NewerSettings(OnAzerty, Look):
                 data[start:start + volume_disk.SECTOR] = sector
         return bytes(data)
 
-    def counts(self):
-        """The screen uses the choices of the newer record, marked as not of this version."""
+    def counts(self, flags):
+        """The screen uses the choices of the newer record; `flags` as in window-session/src/settings.rs."""
         shown = int(re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)[-1]).to_bytes(8, "little")
-        if shown[7] != 3 or shown[2:4] != b"\xc8\x00" or not shown[4] & 1 or shown[6] >> 5 != 3:
+        if shown[7] != flags or shown[2:4] != b"\xc8\x00" or not shown[4] & 1 or shown[6] >> 5 != 3:
             raise RuntimeError(f"the choices of the newer version do not count: {shown.hex()}")
 
     def steps(self):
         yield from self.form()
-        self.counts()
+        self.counts(3)  # shown, and not of a record of this version
         yield from self.look("the password with the choices of a newer version", 2)
         yield from self.enter()
         self.press("f3")
@@ -1206,7 +1206,7 @@ class NewerSettings(OnAzerty, Look):
         self.press("ret")
         self.press("ret")
         yield from self.look("a change refused", 5)
-        self.counts()
+        self.counts(7)  # and the change is not saved
         yield self.at(LOCK)
         self.note(f"locked by itself {time.monotonic() - self.since:.0f} seconds after the last look")
         yield from self.form()
