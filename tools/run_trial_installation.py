@@ -305,7 +305,8 @@ def nothing_left(facts: tuple) -> bool:
 def new_installation(trial: Trial, name: str, like: Computer) -> service.Bench:
     """A new installation of the medium on an empty disk in the computer `like`."""
     args = trial.args
-    bench = service.Bench(trial.base / name, trial.env, trial.qemu, (args.bios_rom, args.vga_rom), args.timeout, "nvme")
+    bench = service.Bench(trial.base / name, trial.env, trial.qemu, (args.bios_rom, args.vga_rom), args.timeout, "nvme",
+                          args.no_sign)
     shutil.copyfile(like.directory / "OVMF_VARS.fd", bench.directory / "OVMF_VARS.fd")
     shutil.copytree(like.tpm / "state", bench.tpm / "state", dirs_exist_ok=True)
     bench.empty(service.SIZE)
@@ -534,6 +535,32 @@ def case_different(trial: Trial) -> None:
         raw = (computer.from_medium if medium_start else computer.from_disk)(code, DESKTOP, b"INSTALLER:START")
         trial.check(f"a disk of another size, {'medium' if medium_start else 'disk'}: stops before anything is written",
                     code in raw and medium.digest(computer.disk) == disk)
+
+
+def case_other_tpm(trial: Trial) -> None:
+    """A loader for this TPM with the kernels for another one: the kernel compares the name itself."""
+    if not trial.args.computer:
+        return trial.check("only with --computer", True)
+    computer = Computer(trial, "other-tpm", new_tpm=True)
+    shutil.copyfile(service.firmware()[1], computer.directory / "OVMF_VARS.fd")
+    name = trial.base.parent / f"name-{trial.base.name}"
+    name.write_bytes(tpm_seed.ek_name(*run_tpm.swtpm(), computer.tpm))
+    efi = loader("other-tpm", f"{SIGNED_DESKTOP_LOADER},trial-installation", os.environ | {SETTING: str(name)})
+    esp = with_loader(efi, rpb.OUT / f"esp-trial-tpm-{trial.base.name}")
+    whole = trial.medium.with_name("medium-whole.img")
+    trial.medium.rename(whole)
+    try:
+        medium.write_medium(trial.medium, "account", esp.name.removeprefix("esp-"))
+        bench = new_installation(trial, "other-tpm-installed", computer)
+    finally:
+        whole.replace(trial.medium)
+    shutil.copyfile(bench.directory / "OVMF_VARS.fd", computer.directory / "OVMF_VARS.fd")
+    computer.use_tpm(bench.tpm)
+    computer.replace_disk(bench.target)
+    computer.extra, disk = PAUSE, medium.digest(computer.disk)
+    raw = computer.from_disk(b"M1:FAIL:OTHER_TPM", DESKTOP, SAME)
+    trial.check("the kernel for another TPM stops with its own code", b"M1:FAIL:OTHER_TPM" in raw and SAME not in raw)
+    trial.check("the disk is unchanged", medium.digest(computer.disk) == disk)
 
 
 def case_no_random_source(trial: Trial) -> None:
