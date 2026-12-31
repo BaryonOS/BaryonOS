@@ -22,7 +22,7 @@ use nieuw_os_sdk_runtime::{
 #[cfg(feature = "document-apps")]
 use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{
-    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, SHOW_APP, STOP_ANSWERED, STOP_CHECK},
+    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, DISK_BUSY, SHOW_APP, STOP_ANSWERED, STOP_CHECK},
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
@@ -503,6 +503,12 @@ fn run() -> ! {
                     (Some(i), 3) if i < boot.app_count && asked & (1 << i) != 0 => {}
                     (Some(0), STOP_CHECK) if stopping && checked == Some(false) => {
                         checked = Some(true);
+                    }
+                    // The storage service bounds each wait, so this ends by itself.
+                    (Some(0), DISK_BUSY) => {
+                        if stopping && (asked & 1 != 0 || checked == Some(false)) {
+                            asked_at = tick();
+                        }
                     }
                     (Some(i), 6)
                         if i < boot.app_count

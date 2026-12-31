@@ -147,6 +147,13 @@ Sheets is the only other app that can refuse and is the first to stop, so Cancel
 finds every window as it was. Text typed in Files between its answer and STOP5
 still refuses the stop; Sheets has ended then.
 
+An app gets two seconds to answer a stop. While Files waits for the disk it says so
+every half second (`DISK_BUSY`, 28), and then its two seconds start again (#2498).
+The storage service limits each wait. Init takes this message only from Files, and only
+while a stop waits for Files, so no app can hold up a shutdown for another one. A
+request that came during such a wait still counts when Files reads it. The desktop
+does not yet say that it waits for the disk.
+
 This path adds no app privilege, storage format or autosave.
 
 #### Unsaved text after a power cut (#2258)
@@ -175,8 +182,9 @@ document and its earlier versions do not change.
   document goes without a question. A text that cannot be read hides no other text;
   Files asks about it again at a later list.
 - **Removal.** A save, a discard or a return to the stored text removes the
-  record with DELETE and PURGE. The next start finishes a removal that a power
-  cut interrupted.
+  record with DELETE and PURGE, at the next turn of Files. DELETE is one commit and
+  comes first: from then on no start offers the text again. The next start finishes a
+  removal that a power cut or a failed disk interrupted, before it asks anything.
 
 Limits: PURGE frees the blocks and removes the names, but the old bytes stay on
 the disk until something else is written there, as for every removed document

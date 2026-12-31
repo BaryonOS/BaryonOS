@@ -210,6 +210,7 @@ USB_SWITCH = [*intel_iommu_args(), "-device", "pcie-root-port,id=above,chassis=2
 
 HELD = "nvme-held"
 SILENT = "nvme-silent"
+SLOW = "slow-disk"
 TRACED = ("serial_write", "pci_cfg_write", "pci_nvme_mmio_read", "pci_nvme_mmio_write", "pci_nvme_admin_cmd",
           "pci_nvme_io_cmd")
 
@@ -249,6 +250,8 @@ CASES = {
     "one": ([DISK], "", [CAPTURED], "disk"),
     # The loader records the buses of the root only with a disk like this, and the kernel follows no bridge without them.
     "usb-switch": ([DISK], "", [CAPTURED], "disk"),
+    # After the save the disk needs longer than an app gets to stop. The shutdown waits for it (#2498).
+    SLOW: ([DISK], "", [CAPTURED], "disk"),
     "other-first": ([("other", 3, 0, empty), DISK], "", [CAPTURED], "disk"),
     "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
     "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
@@ -474,6 +477,7 @@ class Machine:
         # The same machine also drives installer and account tests. Only the
         # synthetic disk-layout desktop may produce a diagnostic frame.
         self.layout_diagnostics = False
+        self.slow = False
         self.phase = "desktop readiness"
 
     def lines(self) -> bytes:
@@ -514,6 +518,20 @@ class Machine:
         self.control.command("send-key", dict(keys=[dict(type="qcode", data=code) for code in codes],
                                               **{"hold-time": 30}))
         self.pause(0.25)
+
+    def discard_at_shutdown(self) -> None:
+        """Ask to shut down while Files keeps unsaved text on a slow disk, and discard that text."""
+        none = dict.fromkeys(("bps", "bps_rd", "iops", "iops_rd", "iops_wr"), 0)
+        self.control.command("block_set_io_throttle", {"device": "disk", "bps_wr": 8192, **none})
+        self.keys("z")
+        self.pause(2)  # Files begins to keep it within a second.
+        asked = time.monotonic()
+        self.keys("f10")
+        self.wait_files(3)
+        if time.monotonic() - asked < 3:
+            raise ValueError("the disk was not slow enough to test the shutdown")
+        self.keys("tab")
+        self.keys("ret")
 
     def wait_files(self, screen: int = 1, *, identity: tuple[int, int] | None = None,
                    after_generation: int = 0) -> dict:
@@ -591,7 +609,10 @@ class Machine:
         if cold.product_acks(saved, final=True) != acks:
             raise ValueError("save acknowledgements changed before shutdown")
         self.phase = "F10 and S5 shutdown"
-        self.keys("f10")
+        if self.slow:
+            self.discard_at_shutdown()
+        else:
+            self.keys("f10")
         self.until_or_picture(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel(), number)
         self.pause(1)
         status = self.control.command("query-status")["status"]
@@ -704,6 +725,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
     with started(directory, number, drives, qemu, timeout, images=images, devices=devices,
                  ps2=not usb) as machine:
         machine.layout_diagnostics = True
+        machine.slow = case == SLOW
         if reason in STOPS:
             machine.phase = "loader refusal"
             machine.until(lambda: f"BOOT:FAIL:{reason}".encode() in machine.lines())
