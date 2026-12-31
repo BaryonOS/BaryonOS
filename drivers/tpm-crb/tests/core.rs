@@ -683,7 +683,10 @@ fn timeout_cancel_never_replays_or_wipes_while_tpm_owns_buffer() {
     let c = codec::encode(Request::NvIncrement { index, auth }, &mut b).unwrap();
     let id = t.execute(&c, 3, 10, 5).unwrap();
     let writes = s.borrow().buffer_writes();
+    assert_eq!(t.take_late(), None);
     assert_eq!(t.poll(id, 10), Ok(Poll::Pending));
+    // Named once, at the first limit: TPM_CC_NV_Increment.
+    assert_eq!((t.take_late(), t.take_late()), (Some(0x134), None));
     assert_eq!(t.phase(), Phase::Cancelling);
     assert_eq!(s.borrow().writes(Register::Cancel, 1), 1);
     assert_eq!(s.borrow().buffer_writes(), writes);
@@ -940,6 +943,7 @@ fn a_wipe_covers_what_was_used_and_no_more() {
     s.borrow_mut().complete(&[0xee; 500]);
     written(&s);
     assert_eq!(t.poll(id, 8).unwrap_err().fault, Fault::Timeout);
+    assert_eq!(t.take_late(), Some(0x144)); // TPM_CC_Startup
     assert_eq!(written(&s), BUFFER_SIZE);
     assert!(s.borrow().buffer.iter().all(|x| *x == 0));
     t.release(9, 30).unwrap();
@@ -1024,6 +1028,7 @@ fn locality_and_idle_deadlines_never_fake_ack() {
     let id = t.acquire(0, 5).unwrap();
     assert!(!t.poll_ready(id, 1).unwrap());
     assert_eq!(t.poll_ready(id, 5).unwrap_err().fault, Fault::Timeout);
+    assert_eq!(t.take_late(), Some(0));
     assert_eq!(s.borrow().buffer_writes(), 0);
     let (mut t, s) = model();
     ready(&mut t);
@@ -1031,6 +1036,7 @@ fn locality_and_idle_deadlines_never_fake_ack() {
     let id = t.release(3, 8).unwrap();
     assert!(!t.poll_released(id, 4).unwrap());
     assert_eq!(t.poll_released(id, 8).unwrap_err().fault, Fault::Timeout);
+    assert_eq!(t.take_late(), Some(0));
     assert_eq!(s.borrow().writes(Register::LocalityControl, 2), 0);
     assert!(t.detach().is_err());
 }
