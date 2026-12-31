@@ -5,7 +5,10 @@ mod arch;
 #[cfg(any(
     feature = "virtio-snd-transport",
     feature = "nvme-disk",
-    feature = "native-xhci-probe"
+    feature = "native-xhci-probe",
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
 ))]
 mod clock;
 #[cfg(feature = "native-hw-inventory")]

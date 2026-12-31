@@ -17,6 +17,8 @@ BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK",
 CASES = {
     # kernel feature -> (expected raw exit, exact serial tail after BOOT)
     "native-acpi-s5": (0, ("POWER:S5:PM1A=0x0604:SLP_TYP=0:SCI_EN=1", "POWER:S5:WRITE")),
+    "test-acpi-s5-legacy-mode": (0, ("POWER:ACPI:ON", "POWER:S5:PM1A=0x0604:SLP_TYP=0:SCI_EN=1", "POWER:S5:WRITE")),
+    "test-acpi-s5-enable-deaf": (0, ("POWER:ACPI:NO_EFFECT", "POWER:S5:PM1A=0x0604:SLP_TYP=0:SCI_EN=0", "POWER:S5:WRITE")),
     "test-acpi-s5-corrupt-dsdt": (33, ("POWER:S5:REJECTED:InvalidChecksum",)),
 }
 
@@ -50,7 +52,7 @@ def run(repeat: int) -> dict:
               "source_sha256": frozen, "source_fingerprint_version": 3,
               "manifest_sha256": manifest_hash,
               "scope": "QEMU q35 ACPI S5 via own FADT/DSDT parse and PM1 write; "
-                       "no sleep/wake, SMI_CMD ACPI enable, thermal, battery or physical hardware",
+                       "no sleep/wake, thermal, battery or physical hardware",
               "runs": []}
     save_json(destination, report)
     for index in range(repeat):
