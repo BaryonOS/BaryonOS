@@ -2,10 +2,10 @@
 """One day of use on the installed system, after `run_installer_service.py --account`.
 
 Works on a copy of the installed disk with its firmware and disposable TEST TPM.
-First start: sign in, add to a document, see its versions, enlarge the text, lock with
-Search, unlock and shut down. Second start: the document and the text size are still there
-and the disk does not change. Third start: with unsaved text one request to shut down asks
-a question; after Save the computer goes off and the text is stored. Keyboard only. A QEMU trial with a TEST account, no hardware evidence."""
+First start: with unsaved text one request to shut down asks a question; after Save the
+computer goes off and the text is stored. Second start: sign in, add to a document, see its versions, enlarge the text, lock with
+Search, unlock and shut down. Third start: the document and the text size are still there
+and the disk does not change. Keyboard only. A QEMU trial with a TEST account, no hardware evidence."""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +23,7 @@ layouts = installer.layouts
 LOCKED = b"SYSTEM:LOCK:LOCKED"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", re.M)
 FILES, EDITOR, QUESTION, VERSIONS = 1, 2, 3, 6  # Screens of the Files advisory.
-OLD, NEW, LAST = b"baryonx", b"baryonx day", b"baryonx day off"
+FIRST, OLD, NEW = b"baryonx", b"baryonx off", b"baryonx off day"
 
 
 def shown(raw: bytes) -> list[int]:
@@ -151,7 +151,7 @@ class Day:
     def answer(self) -> None:
         self.open_document()
         self.machine.keys("end")
-        self.type(LAST[len(NEW):].decode())
+        self.type(OLD[len(FIRST):].decode())
         self.machine.pause(3)  # Files also keeps the unsaved text on the disk.
         self.machine.keys("f10")
         self.screen(QUESTION)
@@ -193,6 +193,12 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
         return layouts.started(directory, number, (), qemu, timeout, devices=devices, base_env=env)
 
     with installer.run_tpm.backend({}, state, base_env=env), start(1) as machine:
+        Day(machine, report["stop_start"]).answer()
+    previous = json.loads((source / "document.json").read_text())
+    previous = layouts.stored(disk, data, outside, previous, OLD)
+    report["stop_start"].append("check the disk")
+
+    with installer.run_tpm.backend({}, state, base_env=env), start(2) as machine:
         day = Day(machine, report["first_start"])
         day.add()
         day.versions()
@@ -205,12 +211,11 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
         day.shut_down(saves=1)
     # Text, retained versions and every byte outside the volume. The two private settings
     # records may change, so they are not part of the comparison.
-    previous = json.loads((source / "document.json").read_text())
-    previous = layouts.stored(disk, data, outside, previous, NEW)
+    layouts.stored(disk, data, outside, previous, NEW)
     report["first_start"].append("check the disk")
 
     held = installer.install_disk.digest(disk)
-    with installer.run_tpm.backend({}, state, base_env=env), start(2) as machine:
+    with installer.run_tpm.backend({}, state, base_env=env), start(3) as machine:
         day = Day(machine, report["second_start"])
         if text_size(machine.kernel()) != 200:
             raise ValueError("the text size was not kept")
@@ -222,11 +227,6 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
     if installer.install_disk.digest(disk) != held:
         raise ValueError("reading changed the disk")
     report["second_start"].append("check the disk")
-
-    with installer.run_tpm.backend({}, state, base_env=env), start(3) as machine:
-        Day(machine, report["third_start"]).answer()
-    layouts.stored(disk, data, outside, previous, LAST)
-    report["third_start"].append("check the disk")
 
 
 def main() -> int:
@@ -242,7 +242,7 @@ def main() -> int:
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
     report = dict(schema_version=1, source_sha256=frozen, data=account["disk"]["data"],
-                  first_start=[], second_start=[], third_start=[], passed=False)
+                  stop_start=[], first_start=[], second_start=[], passed=False)
     try:
         run(source, source.parent / "day", report, env, qemu, args.timeout)
         report["passed"] = installer.source_hash() == frozen
