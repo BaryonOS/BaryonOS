@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "526eedcca501315db3221eecb04fafe43f8abc13",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Refuse a TPM that does not limit wrong attempts (#1741)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The loader now reads how the TPM limits wrong attempts. An installation medium refuses a TPM that is locked out or has unsafe limits, and an installed system does not offer the sign-in on one with unsafe or unreadable limits. Shown in a virtual machine with a software TPM only. The reading is not authenticated, and an empty lockout password still lets another system reset the count."
+}

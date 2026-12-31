@@ -92,6 +92,8 @@ pub enum Cannot {
     MatchingMedia,
     /// The TPM cannot make the key that Baryon OS needs (issue 2351).
     ChipOld,
+    /// The TPM is locked out, or does not limit wrong attempts enough.
+    ChipLimits,
 }
 impl Cannot {
     /// From the loader registration reason or a kernel refusal.
@@ -104,6 +106,7 @@ impl Cannot {
             6 | 7 => Self::Medium,
             9 | 10 => Self::Chip,
             11 => Self::ChipOld,
+            12 => Self::ChipLimits,
             SECTOR_SIZE => Self::SectorSize,
             _ => Self::Unknown,
         }
@@ -118,6 +121,7 @@ impl Cannot {
             Self::Firmware => "C5",
             Self::Medium => "C6",
             Self::ChipOld => "C7",
+            Self::ChipLimits => "C8",
             Self::NoDrive => "D1",
             Self::SectorSize => "D2",
             Self::MatchingMedia => "D3",

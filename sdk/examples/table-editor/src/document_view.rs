@@ -4,6 +4,7 @@ use crate::{
     document::{Action, Ask, Document, Notice, Target, PIN_LIMIT},
     editor::FormulaGap,
     render::{fit, write, Frame, Gap, Line, Look},
+    review_view::Panel,
 };
 use core::fmt::Write;
 use nieuw_os_catalog_client::Transport;
@@ -67,10 +68,10 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
         // In the title, the words about the file need the room of the symbol.
         Action::Save if ask.is_none() => (None, l.editor_save()),
         Action::Save => (Some(Symbol::Check), l.editor_save()),
-        Action::Keep if ask == Some(Ask::Conflict) => (Some(Symbol::Back), l.sheets_keep()),
         Action::Keep => (Some(Symbol::Back), l.editor_cancel()),
         Action::Discard => (None, l.editor_discard()),
-        Action::ReadNew => (None, l.sheets_read_new()),
+        // `Panel::label` has their words.
+        Action::ReadNew | Action::SaveMine | Action::Changes | Action::Again => (None, ""),
         // As in Files.
         Action::Pin => (None, l.sheets_pin()),
         Action::Unpin => (None, l.sheets_unpin()),
@@ -136,7 +137,8 @@ pub struct View<'a> {
     actions: &'static [Action],
     focus: Action,
     /// Unavailable choices remain visible in the menu and search.
-    unavailable: [Option<Action>; 3],
+    unavailable: [Option<Action>; 4],
+    review: Option<Panel<'a>>,
     width: u32,
     height: u32,
     scale: Scale,
@@ -208,8 +210,21 @@ impl<'a> View<'a> {
             ask: document.ask(),
             actions: document.actions(),
             focus: document.focus(),
-            unavailable: [Action::Undo, Action::Redo, Action::PinsFull]
-                .map(|action| (!document.is_available(action)).then_some(action)),
+            unavailable: [
+                Action::Undo,
+                Action::Redo,
+                Action::PinsFull,
+                Action::ReadNew,
+            ]
+            .map(|action| (!document.is_available(action)).then_some(action)),
+            review: (document.ask() == Some(Ask::Conflict)).then(|| {
+                Panel::new(
+                    (document.review(), document.cells(), document.notice()),
+                    (document.actions(), document.focus()),
+                    (width / scale, height / scale),
+                    scale,
+                )
+            }),
             width: width / scale,
             height: height / scale,
             scale,
@@ -282,6 +297,9 @@ impl<'a> View<'a> {
     }
 
     fn button(&self, index: usize) -> Rect {
+        if let Some(panel) = &self.review {
+            return panel.buttons[index];
+        }
         if self.ask.is_none() {
             let mut right = window::BAR_INSET_END;
             let mut width = 0;
@@ -384,8 +402,12 @@ impl<'a> View<'a> {
         if let Some(at) = at {
             let action = self.actions[at];
             return (action != Action::PinsFull
+                && !(self.review.is_some() && self.unavailable.contains(&Some(action)))
                 && (action != Action::UseTarget || self.target_visible()))
             .then_some(Target::Action(action));
+        }
+        if let Some(panel) = &self.review {
+            return panel.hit(x as i32, y as i32).map(Target::Change);
         }
         let cells = self.cells.as_ref()?;
         let y = y.checked_sub(window::BAR_HEIGHT * self.scale)?;
@@ -429,7 +451,7 @@ impl<'a> View<'a> {
                 continue;
             }
             let rect = self.button(index);
-            if canvas.bounds().intersects(grown(rect, 4 * self.scale)) {
+            if rect.width != 0 && canvas.bounds().intersects(grown(rect, 4 * self.scale)) {
                 let enabled = !self.unavailable.contains(&Some(*action));
                 self.choice(&mut canvas, rect, *action, enabled);
             }
@@ -605,10 +627,13 @@ impl<'a> View<'a> {
             let (x, y, width, height, _) = self.menu();
             return self.raised(canvas, self.physical(x, y, width, height));
         }
+        if let Some(panel) = &self.review {
+            self.raised(canvas, panel.bounds());
+            return panel.draw(canvas, &self.look, self.focus);
+        }
         let (x, top, width, height, pad, _) = self.panel();
         self.raised(canvas, self.physical(x, top, width, height));
         let (heading, body) = match (ask, self.notice) {
-            (Ask::Conflict, _) => (self.name, UI.fs_conflict()),
             (Ask::Close, Some(notice)) if !self.actions.contains(&Action::Save) => {
                 (UI.editor_unsaved(), words(notice, &UI))
             }
@@ -674,9 +699,13 @@ impl<'a> View<'a> {
 
     fn choice(&self, canvas: &mut Canvas<'_>, rect: Rect, action: Action, enabled: bool) {
         let scale = self.scale;
-        let (symbol, label) = choice(action, self.ask, &UI);
+        let (mut symbol, mut label) = choice(action, self.ask, &UI);
+        if let Some(panel) = &self.review {
+            (symbol, label) = (None, panel.label(action));
+        }
         let radius = button::RADIUS * scale;
-        let ink = if action == Action::Save {
+        let main = self.review.is_some() && action == Action::ReadNew && enabled;
+        let ink = if action == Action::Save || main {
             canvas.rounded_rect(rect, radius, self.look.primary);
             self.look.primary_text
         } else {
@@ -727,7 +756,7 @@ fn grown(r: Rect, by: u32) -> Rect {
 }
 
 /// The first line of `text` that fits, broken at a space, and the rest.
-fn wrap(text: &str, font: Font, width: u32) -> (&str, &str) {
+pub(crate) fn wrap(text: &str, font: Font, width: u32) -> (&str, &str) {
     if font.measure(text) <= width {
         return (text, "");
     }
@@ -748,12 +777,12 @@ mod tests {
     #[test]
     fn only_a_choice_that_loses_text_has_no_symbol() {
         for l in [&ENGLISH, &DUTCH] {
-            for ask in [Ask::Close, Ask::Conflict] {
+            {
+                let ask = Ask::Close;
                 for (action, loses) in [
                     (Action::Save, false),
                     (Action::Keep, false),
                     (Action::Discard, true),
-                    (Action::ReadNew, true),
                 ] {
                     let (symbol, label) = choice(action, Some(ask), l);
                     assert_eq!(symbol.is_none(), loses, "{label}");
@@ -770,7 +799,6 @@ mod tests {
         let font = Font::new(Size::Body, Weight::Regular, false);
         for l in [&ENGLISH, &DUTCH] {
             for text in [
-                l.fs_conflict(),
                 l.editor_save_or_discard(),
                 words(Notice::Uncertain, l),
                 words(Notice::Conflict, l),
@@ -808,7 +836,8 @@ mod tests {
             ask,
             actions,
             focus: Action::Keep,
-            unavailable: [None; 3],
+            unavailable: [None; 4],
+            review: None,
             width: 320,
             height,
             scale: scale.into(),
@@ -828,7 +857,7 @@ mod tests {
                         let mut v =
                             view(Some(Ask::Find), &[Menu, Pin, Keep], None, display, height);
                         v.width = width;
-                        v.unavailable = [Some(Undo), Some(Redo), Some(PinsFull)];
+                        v.unavailable = [Some(Undo), Some(Redo), Some(PinsFull), None];
                         let text = v.search_heading(Some(action), labels);
                         assert_eq!(text, reason);
                         let (_, _, panel, _, pad, _) = v.panel();
@@ -841,7 +870,7 @@ mod tests {
                         }
                         assert_eq!(v.search_heading(None, labels), labels.search());
                         assert_eq!(v.search_heading(Some(InsertRow), labels), labels.search());
-                        v.unavailable = [None, None, Some(PinsFull)];
+                        v.unavailable = [None, None, Some(PinsFull), None];
                         assert_eq!(v.search_heading(Some(action), labels), labels.search());
                     }
                 }
@@ -876,14 +905,13 @@ mod tests {
     #[test]
     fn every_choice_of_every_question_is_whole_in_the_smallest_window() {
         use Action::*;
-        let questions: [(Ask, &[Action]); 8] = [
+        let questions: [(Ask, &[Action]); 7] = [
             (Ask::Find, &[Menu, NextMatch, Pin, Keep]),
             (Ask::Find, &[Menu, NextMatch, Unpin, Keep]),
             (Ask::Find, &[Menu, NextMatch, PinsFull, Keep]),
             (Ask::Target, &[UseTarget, NextTarget, Keep]),
             (Ask::Close, &[Save, Keep, Discard]),
             (Ask::Close, &[Keep, Discard]),
-            (Ask::Conflict, &[Keep, ReadNew]),
             (
                 Ask::Menu,
                 &[

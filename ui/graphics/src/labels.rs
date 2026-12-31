@@ -719,7 +719,23 @@ catalog! {
     sheets_pin: "Pin", "Vastzetten";
     sheets_unpin: "Unpin", "Losmaken";
     sheets_pins_full: "3 pinned", "3 vast";
-    sheets_keep: "Keep my text open", "Mijn tekst open houden";
+    sheets_newer_title: "This file has a newer version", "This file has a newer version";
+    sheets_newer_lead: "Leave out what should stay as it is.", "Leave out what should stay as it is.";
+    sheets_newer_note: "Your other cells stay as they are. Undo brings your values back.", "Your other cells stay as they are. Undo brings your values back.";
+    sheets_use_newer: "Use the newer values", "Use the newer values";
+    sheets_use_some: "Use {chosen} of {all}", "Use {chosen} of {all}";
+    sheets_choose_one: "Choose at least one change.", "Choose at least one change.";
+    sheets_save_mine: "Save mine as newest", "Save mine as newest";
+    sheets_save_mine_note: "If you save yours, the other version stays in Files, under Version history. Files keeps the last two.", "If you save yours, the other version stays in Files, under Version history. Files keeps the last two.";
+    sheets_again_replaced: "This changed while you were reading. Nothing was replaced. Look again at what differs now.", "This changed while you were reading. Nothing was replaced. Look again at what differs now.";
+    sheets_again_saved: "This changed while you were reading. Nothing was saved. Look again at what differs now.", "This changed while you were reading. Nothing was saved. Look again at what differs now.";
+    sheets_other_shape: "The two versions differ in size, so their cells cannot be compared one by one. Using the newer one replaces your whole table. Undo brings yours back.", "The two versions differ in size, so their cells cannot be compared one by one. Using the newer one replaces your whole table. Undo brings yours back.";
+    sheets_rows: "Rows: yours {own}, newer {new}", "Rijen: van jou {own}, nieuwer {new}";
+    sheets_columns: "Columns: yours {own}, newer {new}", "Kolommen: van jou {own}, nieuwer {new}";
+    sheets_newer_not_table: "The newer version is not a CSV table. Yours stays open.", "The newer version is not a CSV table. Yours stays open.";
+    sheets_replaces_all: "This replaces your whole table.", "This replaces your whole table.";
+    sheets_use_version: "Use the newer version", "Use the newer version";
+    not_now: "Not now", "Niet nu";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";
     sheets_header_in_use: "delete the data rows first", "verwijder eerst de rijen";
@@ -738,7 +754,6 @@ catalog! {
     sheets_insert_column: "Insert column", "Kolom invoegen";
     sheets_delete_row: "Delete row", "Rij verwijderen";
     sheets_delete_column: "Delete column", "Kolom verwijderen";
-    sheets_read_new: "Discard and read new version", "Verwerpen en nieuwe lezen";
     sheets_add_row: "Empty table. Insert adds a row.", "Lege tabel. Insert voegt een rij toe.";
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
@@ -1024,6 +1039,8 @@ catalog! {
     devices_drive: "System drive: it holds Baryon OS and your files.", "Systeemschijf: hierop staan Baryon OS en je bestanden.";
     ins_c7_do: "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.", "Zoek in de instellingen van de computer (firmware) naar een andere beveiligingschip, zoals PTT of fTPM. Is er geen andere, dan kan Baryon OS niet op deze computer werken.";
     ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).";
+    ins_c8_do: "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.", "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.";
+    ins_c8_why: "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.", "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.";
 }
 
 /// The words of the current language. Read them again for every frame.

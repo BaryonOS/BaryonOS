@@ -11,6 +11,8 @@ pub mod document_view;
 pub mod editor;
 mod history;
 pub mod render;
+pub mod review;
+mod review_view;
 
 use alloc::{string::String, vec::Vec};
 use nieuw_os_spreadsheet::Shift;
