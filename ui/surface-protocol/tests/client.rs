@@ -127,7 +127,11 @@ impl Host {
             let reply = match self.receiver.accept(message.sender_pid, self.now, payload) {
                 Ok(Action::Staged) => None,
                 Ok(Action::Info(reply)) => Some(reply),
-                Ok(Action::Cursor(_, reply)) => Some(reply),
+                Ok(
+                    Action::Cursor(_, reply)
+                    | Action::Documents(_, _, reply)
+                    | Action::DocumentOpened(_, _, _, reply),
+                ) => Some(reply),
                 Ok(Action::Retain(reply)) => {
                     if matches!(self.fault, Fault::Drop) {
                         None
@@ -388,6 +392,24 @@ fn cursor_impl() {
         Err(ClientError::Protocol { .. })
     ));
     assert!(client.is_closed());
+}
+fn documents_impl() {
+    let host = Host::new();
+    host.borrow_mut().receiver.enable_documents();
+    let mut client = session(&host);
+    let mut names = Documents::EMPTY;
+    assert_eq!(client.send_documents(1, &names), Err(ClientError::NotReady));
+    client.geometry().unwrap();
+    client.send_documents(1, &names).unwrap();
+    while names.push(&"n".repeat(MAX_DOCUMENT_NAME)) {}
+    client.send_documents(2, &names).unwrap();
+    client.document_opened(2, 6, Opened::Refused).unwrap();
+    assert!(!client.is_closed());
+    // Without the receiver's consent there is no answer.
+    let host = Host::new();
+    let mut client = session(&host);
+    client.geometry().unwrap();
+    assert!(client.send_documents(1, &names).is_err());
 }
 fn wrong_binding_impl() {
     for fault in [
@@ -1073,6 +1095,7 @@ impl Batch {
                 Ok(Action::Info(reply) | Action::Retain(reply) | Action::Cursor(_, reply)) => {
                     Some(reply)
                 }
+                Ok(Action::Documents(..) | Action::DocumentOpened(..)) => unreachable!(),
                 Ok(Action::Commit(token)) => {
                     let blits = &mut h.blits;
                     h.receiver
@@ -1432,6 +1455,10 @@ fn batch_cap_impl() {
     client.blit_batch(1, &over[..BATCH_MAX_TILES]).unwrap();
     assert_eq!(client.counts().committed_tiles, BATCH_MAX_TILES as u64);
 }
+scenario!(
+    names_and_what_became_of_one_reach_the_compositor,
+    documents_impl
+);
 scenario!(
     cursor_is_opt_in_change_only_and_never_sends_compositor_owned_roles,
     cursor_impl
