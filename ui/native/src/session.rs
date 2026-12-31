@@ -286,6 +286,15 @@ pub trait AuthBroker {
     fn guest_allowed(&self) -> bool {
         false
     }
+    /// Whether this start tries an update, which only a sign-in keeps.
+    fn update_trial(&self) -> bool {
+        false
+    }
+    /// Whether the recovery copy runs because no installed copy can start. Nobody can
+    /// sign in then.
+    fn recovery_copy(&self) -> bool {
+        false
+    }
 }
 
 /// Safe native default until a real authenticated service adapter exists.

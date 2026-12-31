@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Varasemaid versioone veel pole.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Eelvaadet pole. Midagi ei taastatud.",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "Need valikud säilivad pärast taaskäivitust.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Ühtegi valikut pole veel salvestatud.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Juurdepääsuteave pole saadaval.",

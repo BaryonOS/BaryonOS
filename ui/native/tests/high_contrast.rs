@@ -1348,6 +1348,9 @@ fn light_files_list_actions_history_and_editor_use_readable_roles_at_both_scales
             pair(&history, vp, layout.preview, ink, bg, 4.5);
             pair(&history, vp, layout.history_slot(1), panel, accent, 4.5);
             key(&mut ui, &mut 0, PhysicalKey::Escape, false);
+            // Versions was opened from the list, so Escape went back there.
+            assert_eq!(ui.view().screen, Screen::Material);
+            ui.open(0).unwrap();
             assert_eq!(ui.view().contents, Some("Current version"));
             let layout = Frame::new(ui.view()).layout();
             pair(&pixels(ui.view()), vp, layout.editor, ink, panel, 4.5);

@@ -71,6 +71,10 @@ struct Desk<C> {
     /// The service has a password or a recovery key of a new account.
     enrolling: Option<u64>,
     stopped: bool,
+    /// The last reply said that this start tries an update.
+    update_trial: bool,
+    /// A reply said that the recovery copy runs.
+    recovery_copy: bool,
     accounts: [Option<Entry>; MAX_ACCOUNTS],
     listed: usize,
 }
@@ -99,6 +103,8 @@ impl<C: Channel> Broker<C> {
             list: false,
             enrolling: None,
             stopped: false,
+            update_trial: false,
+            recovery_copy: false,
             accounts: [None; MAX_ACCOUNTS],
             listed: 0,
         }))
@@ -117,7 +123,7 @@ impl<C: Channel> Broker<C> {
             // The shell calls the broker again from an answer, so nothing is borrowed then.
             let answer = self.0.borrow_mut().turn(now_ms);
             changed |= match answer {
-                None => return changed,
+                None => return changed | shell.show_recovery_copy(),
                 Some(Answer::Broker(reply)) => shell.broker_reply(reply),
                 // Bytes that are no text are no key either: the shell refuses the reply.
                 Some(Answer::Key(text, length)) => shell.enrolment_reply(EnrolReply::Key(
@@ -221,6 +227,8 @@ impl<C: Channel> Desk<C> {
                 continue;
             };
             self.stopped |= snapshot.state == STOPPED;
+            self.update_trial = snapshot.flags & wire::UPDATE_TRIAL != 0;
+            self.recovery_copy |= snapshot.flags & wire::RECOVERY_COPY != 0;
             let retry = (snapshot.retry_after_ms != 0)
                 .then(|| RetryPolicy::new(now.saturating_add(snapshot.retry_after_ms)));
             let answer = self.answer(pending, status, retry, extra);
@@ -401,6 +409,12 @@ impl<C: Channel> AuthBroker for &Broker<C> {
     fn method_available(&self, _: AccountId, method: AuthMethod) -> bool {
         method == AuthMethod::Password && !self.0.borrow().stopped
     }
+    fn update_trial(&self) -> bool {
+        self.0.borrow().update_trial
+    }
+    fn recovery_copy(&self) -> bool {
+        self.0.borrow().recovery_copy
+    }
     fn begin(&mut self, request: AuthRequest, password: &[u8]) -> Result<(), AuthFailure> {
         let mut desk = self.0.borrow_mut();
         if desk.stopped {
@@ -578,9 +592,12 @@ mod tests {
         broker
     }
     fn answered(desk: &mut Desk<Queue>, status: i32) -> Option<Answer> {
+        answered_with(desk, status, 0)
+    }
+    fn answered_with(desk: &mut Desk<Queue>, status: i32, flags: u8) -> Option<Answer> {
         let snapshot = wire::Snapshot {
             state: auth_core::State::Locked as u8,
-            flags: 0,
+            flags,
             failures: 0,
             retry_after_ms: 0,
         };
@@ -593,6 +610,44 @@ mod tests {
             &[],
         )));
         desk.turn(2)
+    }
+
+    #[test]
+    fn the_last_answer_says_whether_this_start_tries_an_update() {
+        for (flags, told) in [(wire::KEYS_LIVE, false), (wire::UPDATE_TRIAL, true)] {
+            let broker = asked();
+            assert!(!(&broker).update_trial());
+            answered_with(&mut broker.0.borrow_mut(), wire::LOCKED, flags);
+            assert_eq!((&broker).update_trial(), told);
+        }
+    }
+
+    #[test]
+    fn a_reply_of_the_recovery_copy_replaces_every_page() {
+        use crate::shell::Page;
+        use nieuw_os_graphics::text::labels::UI;
+        for flags in [0, wire::UPDATE_TRIAL, wire::RECOVERY_COPY] {
+            let broker = asked();
+            let mut shell = Shell::with_services(true, &broker, &broker, &[]);
+            // Also when the list itself could not be read.
+            answered_with(&mut broker.0.borrow_mut(), wire::UNAVAILABLE, flags);
+            let recovery = flags == wire::RECOVERY_COPY;
+            assert_eq!((&broker).recovery_copy(), recovery);
+            assert_eq!(broker.pump(3, &mut shell), recovery);
+            assert_eq!(shell.page() == Page::Auth, recovery);
+            assert_eq!(shell.heading() == UI.system_damaged(), recovery);
+            // It stays, and is not drawn again.
+            assert!(!broker.pump(4, &mut shell));
+            // A service that started again and says less changes nothing.
+            let mut desk = broker.0.borrow_mut();
+            (desk.pending, desk.list) = (None, false);
+            assert!(desk.ask(Ask::Enrol, |id| wire::enrol(id, b"name", b"a password")));
+            assert!(desk.turn(5).is_none());
+            answered_with(&mut desk, wire::UNAVAILABLE, wire::KEYS_LIVE);
+            assert!(desk.pending.is_none(), "the reply was read");
+            drop(desk);
+            assert_eq!((&broker).recovery_copy(), recovery);
+        }
     }
 
     #[test]

@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Nog geen eerdere versies.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Geen preview; niets hersteld.",
    "source": "2d76e57d",
@@ -1738,6 +1743,36 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Gestart na een update",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Na de update",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS is bijgewerkt.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Als je je aanmeldt, blijft de update behouden.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
+  "system_damaged": {
+   "text": "Baryon OS is beschadigd",
+   "source": "9425044f",
+   "status": "machine-translated"
+  },
+  "system_damaged_why": {
+   "text": "Dit is de herstelkopie. Je kunt je hier niet aanmelden. Deze start heeft je bestanden niet gewijzigd. Start opnieuw op om het nog eens te proberen. Deze versie kan zichzelf nog niet herstellen.",
+   "source": "cd01e0a5",
+   "status": "machine-translated"
+  },
   "signed_out": {
    "text": "Afgemeld",
    "source": "80c6e7ca",
@@ -2882,6 +2917,11 @@
    "text": "Deze keuzes blijven na een herstart bewaard.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Er zijn nog geen keuzes bewaard.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Toegangsgegevens zijn nu niet beschikbaar.",

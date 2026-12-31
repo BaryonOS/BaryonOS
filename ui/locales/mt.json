@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "L-ebda verżjoni preċedenti.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "L-ebda preview. Mhux irrestawrat.",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "Dawn l-għażliet jinżammu wara li tirristartja.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Għad m’hemm l-ebda għażla salvata.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "L-informazzjoni dwar l-aċċess mhix disponibbli.",

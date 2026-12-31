@@ -56,12 +56,15 @@ pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
 pub const RESTORE_DESKTOP: u32 = 59;
+pub const QUICK: u32 = 878;
 pub const DESKTOP_SEARCH: u32 = 870;
 pub const DESKTOP_FILES: u32 = 871;
 /// Add the boot-image slot, independent of the visible card position.
 pub const DESKTOP_WINDOW: u32 = 872;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
+/// The card about an update beside the sign-in form; its two texts follow.
+pub const UPDATE: u32 = 65;
 /// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
 pub const STICKY: u32 = 70;
 // Settings controls use 80 plus their action offset.
@@ -653,6 +656,16 @@ impl Scene {
                 })?;
             }
             out.push(Node {
+                id: QUICK,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.quick_controls(),
+                description: Some("Super+S"),
+                bounds: rect(orbit.quick)?,
+                ..Node::default()
+            })?;
+            out.push(Node {
                 id: POWER,
                 parent: DOCK,
                 role: Role::Button,
@@ -704,6 +717,27 @@ impl Scene {
                         live: if caps_lock { Live::Polite } else { Live::Off },
                         label,
                         bounds: rect(shell.line_bounds(line, panel, s))?,
+                        ..Node::default()
+                    })?;
+                }
+            }
+            if let Some(card) = shell.update_card(self.width, self.height, s) {
+                out.push(Node {
+                    id: UPDATE,
+                    parent: PANEL,
+                    role: Role::Group,
+                    label: UI.after_update_group(),
+                    bounds: rect(card.bounds)?,
+                    ..Node::default()
+                })?;
+                let texts = crate::shell::update_texts();
+                for (line, (label, ..)) in texts.into_iter().enumerate() {
+                    out.push(Node {
+                        id: UPDATE + 1 + line as u32,
+                        parent: UPDATE,
+                        role: Role::Text,
+                        label,
+                        bounds: rect(card.lines[line])?,
                         ..Node::default()
                     })?;
                 }

@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # Tracked evidence logs predate this guard and are matched by the generic `*.log`
 # rule on purpose: un-ignoring them would let `git add -A` stage new local logs.
 ALLOWED_TRACKED_IGNORE_PATTERNS = {"*.log"}
+# Vendored source keeps the ignore file of its authors, which only counts inside its own directory.
+VENDORED_IGNORE_FILES = {"services/net-stack-vendor/smoltcp-0.14.0/.gitignore"}
 
 
 BUILD_OUTPUT_SEGMENTS = {"target", ".fingerprint", "incremental"}
@@ -61,7 +63,9 @@ class GitignorePrivacyTest(unittest.TestCase):
         patterns = {}
         for line in verbose.splitlines():
             source, path = line.split("\t", 1)
-            patterns.setdefault(source.split(":", 2)[2], []).append(path)
+            file, _, pattern = source.split(":", 2)
+            if file not in VENDORED_IGNORE_FILES:
+                patterns.setdefault(pattern, []).append(path)
         unexpected = {p: paths[:5] for p, paths in patterns.items() if p not in ALLOWED_TRACKED_IGNORE_PATTERNS}
         self.assertEqual(unexpected, {}, "tracked files hidden by ignore rules")
 

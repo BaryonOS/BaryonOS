@@ -213,6 +213,8 @@ pub struct Service {
     recovery: bool,
     /// No Key Service exists, so no keys can live.
     keyless: bool,
+    update_trial: bool,
+    recovery_copy: bool,
 }
 
 impl Service {
@@ -245,6 +247,8 @@ impl Service {
             making: None,
             recovery: false,
             keyless: false,
+            update_trial: false,
+            recovery_copy: false,
         }
     }
 
@@ -253,6 +257,22 @@ impl Service {
     pub fn without_keys(self) -> Self {
         Self {
             keyless: true,
+            ..self
+        }
+    }
+
+    /// Every reply of a start that tries an update says so, until somebody signed in.
+    pub fn in_update_trial(self, update_trial: bool) -> Self {
+        Self {
+            update_trial,
+            ..self
+        }
+    }
+
+    /// Every reply says that the recovery copy runs. Only for the page that tells it.
+    pub fn in_recovery_copy(self, recovery_copy: bool) -> Self {
+        Self {
+            recovery_copy,
             ..self
         }
     }
@@ -308,7 +328,9 @@ impl Service {
                     KEYS_LIVE
                 } else {
                     0
-                },
+                }
+                | if self.update_trial { UPDATE_TRIAL } else { 0 }
+                | if self.recovery_copy { RECOVERY_COPY } else { 0 },
             failures: self.failures,
             retry_after_ms: self.retry_at.saturating_sub(now).saturating_mul(1000) / self.hz.max(1),
         }
@@ -501,6 +523,8 @@ impl Service {
             return Step::Lock;
         }
         self.state = State::Unlocked;
+        // The kernel keeps the update now; a new screen must not ask for it again.
+        self.update_trial = false;
         self.keys_live = true;
         self.failures = 0;
         self.retry_at = 0;

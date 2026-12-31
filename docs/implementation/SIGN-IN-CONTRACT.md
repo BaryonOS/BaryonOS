@@ -83,6 +83,29 @@ request, not as a commit.
    desktop (ADR-B03-KERNEL-TRIAL-CONFIRM-20261222, amendment of 30 December 2026).
    The service tells it in one word whether people can sign in: 0 no, 1 yes, 2 yes
    and there is no account.
+   Until somebody signed in, every reply of the service in a trial start has the flag
+   `UPDATE_TRIAL` (4). It only tells the screen to say that the computer started after an
+   update and that signing in keeps it; it permits nothing. The card beside the form is
+   left out when there is no room for it or when it would cover a reason or a warning,
+   for example with large letters. The line above the name then says it, unless a low
+   screen has no room for that either; a screen reader still gets that line.
+   Limits: the kernel keeps the update 10 seconds after the desktop came. Who locks or
+   shuts down sooner sees no card at the lock page, and the next start tries again. If the
+   service itself starts again within those seconds, the card can come back; it is still
+   true then. The
+   card does not promise that the previous version comes back, because the loader does
+   not tell whether that one can still start.
+   When neither copy of the installed system can start (`NO_VALID_SLOT`), the recovery
+   copy starts (issue 1845). For that reason only, the kernel then gives the service the value 3 in place of the two values of an
+   ordinary and a trial start, and every reply has the flag `RECOVERY_COPY` (8). At the
+   first reply, which comes after the lock page, the screen puts one page in the place of all others: what happened, that
+   nobody can sign in here, that this start did not change files, and Restart and Shut
+   down. The value is for that page only. With another value, or none, the ordinary
+   pages stay and the TPM refuses the password all the same: PCR 13 holds `P_RECOVERY`.
+   A recovery start for another reason, such as a cleared TPM, does not mean damage and
+   keeps the ordinary pages.
+   The kernel does not give the value 3 yet, because the loader does not tell it this
+   start. Until then such a start shows the accounts and refuses the password.
    The kernel can confirm a trial during a later sign-in: it ends the running operation of
    the TPM, or the approval no longer fits. The service then reads PCR 13 again, and
    tries once more only when that went from the value of a trial start to the third one

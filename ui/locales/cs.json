@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Zatím žádné starší verze.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Bez náhledu. Nic neobnoveno.",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "Tyto volby zůstanou po restartu zachovány.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Zatím nejsou uloženy žádné volby.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Informace o přístupu nejsou k dispozici.",

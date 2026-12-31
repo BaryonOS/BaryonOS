@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "edaf7b569218b25237bb9fe4e0584fa84d82d44b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/search-session",
+  "task": "Open Session from Search and keep the Desktop title at 200 percent",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Lock in Search opens the Session page with the focus on its first row; a second, separate press locks. The second half of a double click presses nothing. Shut down, Restart and Switch user are found and open the same page. The Desktop title stays visible at every text size on five screens. The desktop host suite passed 928 tests. Super+L and Lock in Settings are unchanged. No virtual machine or installed trial yet."
+}

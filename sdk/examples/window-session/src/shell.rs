@@ -30,8 +30,10 @@ use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
 
 pub(crate) fn desktop_shortcut(key: KeyboardEvent) -> bool {
-    matches!(key.key, PhysicalKey::D | PhysicalKey::E | PhysicalKey::I)
-        && key.modifiers.super_key()
+    matches!(
+        key.key,
+        PhysicalKey::D | PhysicalKey::E | PhysicalKey::I | PhysicalKey::S
+    ) && key.modifiers.super_key()
         && !key.modifiers.control()
         && !key.modifiers.alt()
         && !key.modifiers.shift()
@@ -601,6 +603,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     stop_said: u64,
     /// The last time that the on-screen keyboard was there.
     board_at: Option<u64>,
+    /// When a result in Search opened Session.
+    session_at: Option<u64>,
     /// An app kept the computer on while the page covered its question.
     pub(crate) asks: bool,
     /// The person asked to see the password of this attempt.
@@ -608,6 +612,10 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// The native scene has no broker yet, so its tests ask for the form.
     #[cfg(test)]
     pub(crate) form_in_test: bool,
+    #[cfg(test)]
+    pub(crate) update_in_test: bool,
+    /// See `show_recovery_copy`.
+    recovery_shown: bool,
     caps_lock: bool,
     /// The account whose session was open last since the start.
     last_open: Option<AccountId>,
@@ -650,6 +658,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     unsaved: bool,
     /// A save had no answer in time; it may still land.
     lost_set: bool,
+    /// Where the pointer changed the text size. All rows move, but another click
+    /// without moving the pointer is meant for the same control. A key ends this.
+    text_click: Option<(u32, u32)>,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -723,10 +734,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             countdown: false,
             stop_said: 0,
             board_at: None,
+            session_at: None,
             asks: false,
             revealed: false,
             #[cfg(test)]
             form_in_test: false,
+            #[cfg(test)]
+            update_in_test: false,
+            recovery_shown: false,
             caps_lock: false,
             last_open: None,
             pressed: None,
@@ -755,6 +770,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             declined: false,
             unsaved: false,
             lost_set: false,
+            text_click: None,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -1395,6 +1411,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .service
                 .as_ref()
                 .is_some_and(settings::Client::persistent),
+            kept: self
+                .service
+                .as_ref()
+                .map_or(UI.temporary(), settings::Client::kept),
         }
     }
     /// Connection observations do not confer network or configuration rights.
@@ -1600,7 +1620,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {
                 let view = self.settings_view();
-                self.settings.notes(view.query, view.persistent)
+                self.settings.notes(view.query, view.kept)
             }
             _ => ["", "", "", ""],
         }
@@ -1626,7 +1646,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The password form for an account that the service can check.
     fn sign_in_form(&self) -> bool {
-        self.page == Page::Auth && self.password_available()
+        self.page == Page::Auth && !self.broker.recovery_copy() && self.password_available()
     }
     /// Index of the button that sends the password.
     fn submit_index(&self) -> usize {
@@ -1646,10 +1666,62 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return UI.locked();
         }
         match self.last_open {
+            None if self.starts_with_update() => UI.after_update(),
             None => UI.device_started(),
             Some(id) if Some(id) == self.local_account() => UI.signed_out(),
             Some(_) => UI.not_signed_in(),
         }
+    }
+    /// The card beside the sign-in form in a start that tries an update, until somebody
+    /// signed in. Nothing in it can be pressed. Without room, or under the board for
+    /// typing, only the line above the name tells it.
+    pub(crate) fn update_card(&self, width: u32, height: u32, scale: u32) -> Option<UpdateCard> {
+        if !self.sign_in_form()
+            || self.last_open.is_some()
+            || !self.starts_with_update()
+            || self.keyboard(width, height, scale).is_some()
+        {
+            return None;
+        }
+        let (p, s) = (self.panel(width, height, scale), scale as i32);
+        let x = p.x + ((12 + self.wide(384) + 28) * scale) as i32;
+        let room = (width as i32 - 16 * s - x).max(0) as u32;
+        let card = room.min(self.wide(320) * scale);
+        if card < self.wide(200) * scale {
+            return None;
+        }
+        let top = p.y.max(44 * s) + 8 * s;
+        let inner = card - 32 * scale;
+        let mut y = top + 16 * s;
+        let lines = update_texts().map(|(text, size, weight)| {
+            let font = self.font(size, weight, scale);
+            let rows = settings::wrap(text, font, inner).count() as u32;
+            let at = Rect::new(
+                x + 16 * s,
+                y,
+                inner,
+                rows * settings::line_height(font, scale) * scale,
+            );
+            y += at.height as i32 + 8 * s;
+            at
+        });
+        let bounds = Rect::new(x, top, card, (y + 8 * s - top) as u32);
+        // A reason or a warning is more important, and larger letters make it wider.
+        let covered = [
+            (self.notice(), self.notice_bounds(p, scale)),
+            (self.lines()[0], self.line_bounds(0, p, scale)),
+        ]
+        .into_iter()
+        .any(|(text, at)| !text.is_empty() && at.intersects(bounds));
+        let fits = y + 8 * s <= power_area(width, height, scale).y;
+        (fits && !covered).then_some(UpdateCard { bounds, lines })
+    }
+    pub(crate) fn starts_with_update(&self) -> bool {
+        #[cfg(test)]
+        if self.update_in_test {
+            return true;
+        }
+        self.broker.update_trial()
     }
     /// Control action of the text field at `index`, if it is one.
     fn field_action(&self, index: usize) -> Option<u8> {
@@ -1730,7 +1802,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Sign-in is over until a restart, so the page offers only that.
     pub(crate) fn ended(&self) -> bool {
-        self.page == Page::Auth && self.flow.phase() == Phase::Unavailable
+        self.page == Page::Auth
+            && (self.flow.phase() == Phase::Unavailable || self.broker.recovery_copy())
+    }
+    /// In a start of the recovery copy one page takes the place of all others, so that
+    /// nobody types a password that cannot work. Returns whether it came now.
+    pub fn show_recovery_copy(&mut self) -> bool {
+        let shows = self.broker.recovery_copy() && self.installer.is_none() && !self.recovery_shown;
+        if shows {
+            self.recovery_shown = true;
+            // With a password that was being typed.
+            self.withdraw();
+            self.open(Page::Auth);
+        }
+        shows
     }
     /// Whether the notice is the lockout time, which changes every second.
     pub(crate) fn counting_down(&self) -> bool {
@@ -1771,6 +1856,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn heading(&self) -> &str {
         match self.page {
             Page::Users => UI.select_user(),
+            Page::Auth if self.broker.recovery_copy() => UI.system_damaged(),
             Page::Auth if self.sign_in_form() => self.account_name(),
             Page::Auth => UI.sign_in(),
             Page::Unlocking => UI.open_desktop(),
@@ -1808,6 +1894,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn detail(&self) -> &str {
         match self.page {
             Page::Users => UI.pick_local_profile(),
+            Page::Auth if self.broker.recovery_copy() => UI.system_damaged_why(),
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
                 UI.guest_no_keys()
             }
@@ -1831,7 +1918,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.query(),
                 self.service
                     .as_ref()
-                    .is_some_and(settings::Client::persistent),
+                    .map_or(UI.temporary(), settings::Client::kept),
             ),
             Page::Session if self.authenticated_session() => self.account_name(),
             Page::Session => UI.public_session(),
@@ -2010,8 +2097,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         changed
     }
     pub fn open(&mut self, page: Page) {
+        self.text_click = None;
         let page = if self.installer.is_some() {
             Page::Installer
+        } else if self.broker.recovery_copy() {
+            Page::Auth
         } else {
             page
         };
@@ -2779,9 +2869,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         settings::row_height(self.font(Size::Body, Weight::Regular, scale), scale).max(44)
     }
     /// The lines of a text above the controls; one line, as drawn, at 100 percent.
+    /// Only the page of the recovery copy has more to say.
     fn wrapped<'a>(&self, text: &'a str, room: u32, scale: u32) -> impl Iterator<Item = &'a str> {
         let font = self.font(Size::Body, Weight::Regular, scale);
-        let room = if self.text_percent() <= 100 {
+        let room = if self.text_percent() <= 100 && !self.broker.recovery_copy() {
             u32::MAX / 64
         } else {
             room
@@ -2905,8 +2996,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // even at the minimum 500 logical pixels of height.
                 let panel_height = match self.page {
                     Page::Users => self.users_back_y() as u32 + 72,
+                    // The long text leaves less room for a notice below the buttons.
+                    Page::Auth if self.broker.recovery_copy() => 304,
+                    Page::Auth if self.ended() => 376,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
-                    Page::Auth if self.ended() || self.sign_in_form() => 376,
+                    Page::Auth if self.sign_in_form() => 376,
                     // Without the two ways that do not exist yet, see `controls`.
                     _ if self.text_percent() > 100 && h < 600 => 296,
                     _ => 408,
@@ -3676,6 +3770,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            let session = [ui, &alternate].iter().any(|l| {
+                [l.session(), l.switch_user(), l.shutdown(), l.restart()]
+                    .into_iter()
+                    .any(matches)
+            });
+            if at < out.len() && session && !out[..at].iter().flatten().any(|row| row.2 == 4) {
+                out[at] = Some((ui.session(), Icon::Power, 4));
+                at += 1;
+            }
             if at < out.len() && (matches(ui.show_windows()) || matches(alternate.show_windows())) {
                 out[at] = Some((ui.show_windows(), Icon::Apps, OPEN_WINDOWS));
                 at += 1;
@@ -3756,6 +3859,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.flow.select_account(account).is_ok() {
                     self.open(Page::Auth);
                 }
+            }
+            // Search opens the function; the person locks, or not, on that page.
+            4 if self.page == Page::Search => {
+                self.open(Page::Session);
+                self.session_at = Some(self.now_ms);
             }
             4 => self.lock(),
             5 => {
@@ -3887,7 +3995,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Damage includes the old row even when a window has just been revealed.
     pub(crate) fn desktop_row(&self, width: u32, scale: u32) -> Rect {
-        Rect::new(0, (68 * scale) as i32, width, self.row(scale) * scale)
+        // The title shares this row and is the taller of the two at 200 percent.
+        let title = self.font(Size::Title, Weight::Semibold, scale).height();
+        let height = (self.row(scale) * scale).max(title);
+        Rect::new(0, (68 * scale) as i32, width, height)
     }
 
     fn toggle_desktop(&mut self) -> bool {
@@ -3930,6 +4041,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.settings.region,
             UI.temporary(),
         );
+    }
+    /// Quick controls at once, from their button in Orbit or with Super+S.
+    fn open_quick(&mut self) {
+        self.open(Page::Settings);
+        self.settings.select(0);
+        self.settings.quick_action(SettingTarget::Quick);
+        self.focus = self
+            .settings
+            .control_focus(SettingTarget::EditPins, self.settings_view())
+            .unwrap_or(0);
     }
     fn activate_setting(&mut self, action: u8) -> Command {
         let Some(target) = SettingTarget::from_action(action) else {
@@ -3989,6 +4110,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.region,
                     UI.theme_changed(),
                 );
+            }
+            SettingTarget::Notifications => {
+                self.open(Page::Desktop);
+                return Command::Notifications;
             }
             SettingTarget::Motion => return self.activate(9),
             SettingTarget::StopMotion => {
@@ -4143,6 +4268,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// erased after each turn.
     #[inline(never)]
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
+        self.text_click = None;
         if let Some(installer) = &mut self.installer {
             let request = installer.key(key, self.service_now);
             return self.wished(request);
@@ -4222,6 +4348,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 match key.key {
                     PhysicalKey::E => return Effect::take(true, self.activate_window(0)),
                     PhysicalKey::D => return Effect::take(self.toggle_desktop(), Command::None),
+                    PhysicalKey::S => self.open_quick(),
                     _ => self.open(Page::Settings),
                 }
                 return Effect::take(true, Command::None);
@@ -4495,6 +4622,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     })
                     .map(|(_, letter)| (letter, board.bounds(), board.is_for_app()));
             }
+            // The second half of a double click on a result must not reach Session's rows.
+            if self.page == Page::Session
+                && (self.session_at).is_some_and(|t| self.now_ms.saturating_sub(t) < 500)
+            {
+                self.cancel_pointer();
+                return Effect::take(false, Command::None);
+            }
             // The board lay over these. A tap that was meant for one of its keys
             // must not stop the computer when the board just went away.
             let at = |c: &Control| c.bounds.contains(x as i32, y as i32);
@@ -4606,6 +4740,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     return Effect::take(self.toggle_desktop(), Command::None);
                 } else if hit(orbit.power) {
                     self.open(Page::Session);
+                } else if hit(orbit.quick) {
+                    self.open_quick();
+                    self.settings.set_focus_visible(false);
                 } else if hit(orbit.settings) {
                     self.open(Page::Settings);
                     self.settings.set_focus_visible(false);
@@ -4627,7 +4764,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.cancel_pointer();
             return Effect::take(down || !held, Command::None);
         }
-        if self.page == Page::Settings {
+        let near = |a: u32, b: u32| a.abs_diff(b) <= 4 * scale;
+        let text_size = SettingTarget::TextSize.action();
+        self.text_click = self.text_click.filter(|at| {
+            self.page == Page::Settings
+                && near(at.0, x)
+                && near(at.1, y)
+                && self
+                    .controls(width, height, scale)
+                    .iter()
+                    .flatten()
+                    .any(|c| c.action == text_size && c.bounds.width != 0)
+        });
+        if self.page == Page::Settings && self.text_click.is_none() {
             self.settle_settings(width, height, scale);
             let panel = self.panel(width, height, scale);
             let turns = self.settings.turns(panel, scale, self.settings_view());
@@ -4642,11 +4791,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         let controls = self.controls(width, height, scale);
-        let control = controls
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .find(|(_, c)| c.bounds.contains(x as i32, y as i32));
+        let control = controls.into_iter().flatten().enumerate().find(|(_, c)| {
+            if self.text_click.is_some() {
+                c.action == text_size
+            } else {
+                c.bounds.contains(x as i32, y as i32)
+            }
+        });
         let hit = control.map(|(i, _)| i);
         if self.page == Page::Settings && hit.is_some_and(|i| !self.enabled(i)) {
             self.pressed = None;
@@ -4676,6 +4827,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let command = self.activate(action.unwrap());
                 if self.page == Page::Settings {
                     self.settings.set_focus_visible(false);
+                    if pressed == Some(text_size) {
+                        self.text_click.get_or_insert((x, y));
+                    }
                 }
                 return Effect::take(true, command);
             }
@@ -5071,10 +5225,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if let Some(first) = actions[..3].iter().flatten().next() {
                 let row = first.bounds;
                 let label = UI.desktop();
-                if c.bounds().intersects(self.desktop_row(width, scale))
-                    && title.height() <= row.height
-                    && title.measure(label) + 48 * scale <= row.x as u32
-                {
+                let title = self
+                    .desktop_title(row, scale)
+                    .filter(|_| c.bounds().intersects(self.desktop_row(width, scale)));
+                if let Some(title) = title {
                     c.text(
                         24 * s,
                         row.y + ((row.height - title.height()) / 2) as i32,
@@ -5206,6 +5360,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.sign_in_form() {
             self.draw_sign_in(c, p, scale, pal, self.controls(width, height, scale));
+            if let Some(card) = self.update_card(width, height, scale) {
+                c.rounded_rect(card.bounds, 16 * scale, pal.surface);
+                c.stroke_rounded_rect(card.bounds, 16 * scale, scale, pal.muted);
+                for (at, (text, size, weight)) in card.lines.into_iter().zip(update_texts()) {
+                    let font = self.font(size, weight, scale);
+                    let step = settings::line_height(font, scale) * scale;
+                    for (row, line) in settings::wrap(text, font, at.width).enumerate() {
+                        c.text(
+                            at.x,
+                            at.y + (row as u32 * step) as i32,
+                            line,
+                            font,
+                            pal.text,
+                        );
+                    }
+                }
+            }
             if let Some(board) = self.keyboard(width, height, scale) {
                 board.draw(c, self.settings.theme(), self.pressed_key);
             } else {
@@ -6000,7 +6171,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let at = self.notice_bounds(p, scale);
             c.text(at.x, at.y, self.notice(), small, k.danger);
         }
-        if self.authenticated_session() || (setup_field_page(self.page) && self.keyboard.is_some())
+        // The line is about signing in, which the recovery copy does not offer.
+        if self.authenticated_session()
+            || self.broker.recovery_copy()
+            || (setup_field_page(self.page) && self.keyboard.is_some())
         {
             return;
         }
@@ -6025,6 +6199,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pal.muted,
         );
     }
+}
+
+/// The texts of the card, the strongest first.
+pub(crate) fn update_texts() -> [(&'static str, Size, Weight); 2] {
+    [
+        (UI.updated(), Size::Body, Weight::Semibold),
+        (UI.updated_keep(), Size::Body, Weight::Regular),
+    ]
+}
+
+/// See [`Shell::update_card`].
+#[derive(Clone, Copy)]
+pub(crate) struct UpdateCard {
+    pub bounds: Rect,
+    pub lines: [Rect; 2],
 }
 
 /// Where the power controls of the entry pages and their focus ring can be.
@@ -6450,9 +6639,17 @@ mod profile_input_tests {
         locks: usize,
         /// What asking for the accounts returns; `None` for no list.
         list: Option<Result<(), AuthFailure>>,
+        update_trial: bool,
+        recovery_copy: bool,
     }
 
     impl AuthBroker for PendingBroker {
+        fn update_trial(&self) -> bool {
+            self.update_trial
+        }
+        fn recovery_copy(&self) -> bool {
+            self.recovery_copy
+        }
         fn list_accounts(&mut self) -> Result<(), AuthFailure> {
             self.list.unwrap_or(Err(AuthFailure::Unavailable))
         }
@@ -6824,7 +7021,7 @@ mod profile_input_tests {
         shell.open(Page::Settings);
         shell.settings.select(0);
         shell.settings.quick_action(SettingTarget::Quick);
-        shell.settings.pin_state = settings::PinState::Loading;
+        shell.settings.reset_personal(settings::PinState::Loading);
         let row = |s: &Shell<PendingBroker>, target: SettingTarget| {
             s.controls(1280, 720, 1)
                 .into_iter()
@@ -6910,7 +7107,7 @@ mod profile_input_tests {
         shell.reconcile_pin_focus(before);
         assert!(shell.pressed.is_none());
         shell.mouse(at, false, false, 800, 500, 1);
-        assert!(shell.settings.pins().is_empty());
+        assert_eq!(shell.settings.pins(), Settings::new().pins());
         press(&mut shell, SettingTarget::EditPins);
     }
 
@@ -6953,7 +7150,7 @@ mod profile_input_tests {
         shell.open(Page::Settings);
         shell.settings.select(0);
         shell.settings.quick_action(SettingTarget::Quick);
-        shell.settings.pin_state = settings::PinState::Loading;
+        shell.settings.reset_personal(settings::PinState::Loading);
         let row = |target| {
             shell
                 .settings
@@ -6961,19 +7158,19 @@ mod profile_input_tests {
                 .unwrap()
         };
         let edit = row(SettingTarget::EditPins);
-        let back = row(SettingTarget::Back);
+        let next = row(SettingTarget::Notifications);
         assert!(!shell.enabled(edit));
         let modifiers = KeyboardModifiers::default();
         shell.focus = edit - 1;
         type_key(&mut shell, PhysicalKey::Tab, modifiers);
-        assert_eq!(shell.focus, back);
+        assert_eq!(shell.focus, next);
         let b = shell.controls(1280, 720, 1)[edit].unwrap().bounds;
         assert!(b.width > 0 && b.height > 0);
         let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
         for down in [true, false] {
             shell.mouse(at, down, down, 1280, 720, 1);
             assert!(shell.pressed.is_none());
-            assert_eq!(shell.focus, back);
+            assert_eq!(shell.focus, next);
             assert_eq!(shell.settings.pin_state, settings::PinState::Loading);
         }
         for state in [settings::PinState::Ready, settings::PinState::Failed] {
@@ -7182,6 +7379,10 @@ mod profile_input_tests {
                 true,
             );
         }
+        // From Search the first press only opens Session; the account stays signed in.
+        account.activate(4);
+        assert_eq!(account.page(), Page::Session);
+        assert!(account.flow.identity().is_some());
         account.activate(4);
         assert_eq!(account.page(), Page::Lock);
         assert!(account.flow.identity().is_none());
@@ -7487,6 +7688,202 @@ mod profile_input_tests {
                 assert!(scene.shell.blocks_apps());
             }
         }
+    }
+
+    #[test]
+    fn a_start_that_tries_an_update_says_so_until_somebody_signed_in() {
+        use nieuw_os_graphics::probe;
+        for (w, h, s) in [
+            (800, 500, 1),
+            (1024, 768, 1),
+            (1280, 720, 1),
+            (1920, 1080, 1),
+            (1920, 1080, 2),
+        ] {
+            let mut shell = entry();
+            assert!(shell.update_card(w, h, s).is_none());
+            assert_eq!(shell.detail(), UI.device_started());
+            shell.broker.update_trial = true;
+            assert_eq!(shell.detail(), UI.after_update());
+            for theme in [
+                settings::Theme::Dark,
+                settings::Theme::Light,
+                settings::Theme::Contrast,
+            ] {
+                shell.settings.set_theme(theme);
+                let card = shell.update_card(w, h, s).expect("there is room");
+                let b = card.bounds;
+                let (right, bottom) = (b.x + b.width as i32, b.y + b.height as i32);
+                assert!(right <= w as i32 && b.y >= 44 * s as i32);
+                assert!(bottom <= power_area(w, h, s).y);
+                for control in shell.controls(w, h, s).iter().flatten() {
+                    assert!(!control.bounds.intersects(b), "{}", control.label);
+                }
+                let mut pixels = std::vec![0; (w * h) as usize];
+                let texts = probe::record(|| {
+                    let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                    shell.render(&mut canvas, w, h, s, 0);
+                });
+                let all: std::string::String = texts.iter().map(|t| t.text.clone() + " ").collect();
+                for (text, ..) in update_texts() {
+                    assert!(all.contains(text), "{text}: {all}");
+                }
+            }
+            shell.last_open = shell.local_account();
+            assert!(shell.update_card(w, h, s).is_none());
+            assert_eq!(shell.detail(), UI.signed_out());
+        }
+    }
+
+    #[test]
+    fn the_card_about_an_update_never_covers_a_reason_or_a_warning() {
+        let mut shown = [0; 2];
+        for (w, h, s) in [
+            (800, 600, 1),
+            (1280, 720, 1),
+            (1920, 1080, 1),
+            (1920, 1080, 2),
+        ] {
+            for percent in [100, 125, 150, 175, 200] {
+                let mut shell = entry();
+                shell.broker.update_trial = true;
+                shell.settings.text_percent = percent;
+                shell.notice.set("");
+                let alone = shell.update_card(w, h, s);
+                shown[0] += usize::from(alone.is_some());
+                for text in [
+                    UI.storage_unconfirmed(),
+                    UI.sign_in_chip_locked(),
+                    UI.sign_in_no_chip(),
+                    UI.sign_in_damaged(),
+                ] {
+                    shell.notice.set(text);
+                    let notice = shell.notice_bounds(shell.panel(w, h, s), s);
+                    let card = shell.update_card(w, h, s);
+                    shown[1] += usize::from(card.is_some());
+                    if let Some(card) = card {
+                        assert!(!card.bounds.intersects(notice), "{w} {percent} {text}");
+                    } else if let Some(card) = &alone {
+                        assert!(card.bounds.intersects(notice), "{w} {percent} {text}");
+                    }
+                }
+            }
+        }
+        assert!(shown.iter().all(|&n| n > 0), "{shown:?}");
+    }
+
+    #[test]
+    fn the_card_about_an_update_is_a_group_with_its_texts() {
+        use crate::scene::{sem1, Scene};
+        use ui_core::semantics::{Node, Role};
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        scene.shell.flow = entry().flow;
+        scene.shell.form_in_test = true;
+        scene.shell.open(Page::Auth);
+        for update in [false, true] {
+            scene.shell.update_in_test = update;
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            let nodes = &nodes[..count];
+            let group = nodes.iter().find(|node| node.id == sem1::UPDATE);
+            assert_eq!(
+                group.map(|node| node.label),
+                update.then_some(UI.after_update_group())
+            );
+            let texts = nodes
+                .iter()
+                .filter(|node| node.parent == sem1::UPDATE && node.role == Role::Text);
+            let expected = update_texts().map(|(text, ..)| text);
+            assert!(texts
+                .map(|n| n.label)
+                .eq(expected.into_iter().filter(|_| update)));
+        }
+    }
+
+    #[test]
+    fn the_recovery_copy_shows_one_page_that_only_restarts_or_shuts_down() {
+        use nieuw_os_graphics::probe;
+        for (w, h, s) in [
+            (800, 500, 1),
+            (1024, 768, 1),
+            (1280, 720, 1),
+            (1920, 1080, 2),
+        ] {
+            for percent in [100, 150, 200] {
+                let mut shell = entry();
+                shell.settings.text_percent = percent;
+                shell.broker.recovery_copy = true;
+                // The person was typing when the answer came.
+                shell.broker.recovery_copy = false;
+                type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+                assert_eq!(shell.flow.password_len(), 1);
+                shell.broker.recovery_copy = true;
+                let form = shell.controls(w, h, s);
+                assert!(form.iter().flatten().all(|c| matches!(c.action, 12 | 13)));
+                assert!((0..8).all(|index| shell.field(index).is_none()));
+                assert!(shell.show_recovery_copy());
+                assert_eq!((shell.flow.password_len(), shell.focus), (0, 3));
+                assert!(shell.local_account().is_none());
+                assert!(!shell.show_recovery_copy());
+                for page in [Page::Lock, Page::Users, Page::Welcome, Page::Desktop] {
+                    shell.open(page);
+                    assert!(shell.ended(), "{page:?}");
+                }
+                type_key(
+                    &mut shell,
+                    PhysicalKey::Escape,
+                    KeyboardModifiers::default(),
+                );
+                assert!(shell.ended());
+                assert_eq!(shell.heading(), UI.system_damaged());
+                assert_eq!(shell.detail(), UI.system_damaged_why());
+                assert_eq!(shell.notice(), "");
+                // Nothing to type in, and no control that a stray key presses.
+                assert!((0..8).all(|index| shell.field(index).is_none()));
+                let controls = shell.controls(w, h, s);
+                let actions = controls.iter().flatten().map(|c| c.action);
+                assert!(actions.eq([13, 12]));
+                assert!(controls[shell.focus].is_none());
+                let p = shell.panel(w, h, s);
+                let mut pixels = std::vec![0; (w * h) as usize];
+                let texts = probe::record(|| {
+                    let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                    shell.render(&mut canvas, w, h, s, 0);
+                });
+                let all: std::string::String = texts.iter().map(|t| t.text.clone() + " ").collect();
+                assert!(all.contains(UI.system_damaged()), "{all}");
+                let words = |text: &str| {
+                    text.split_whitespace()
+                        .collect::<std::vec::Vec<_>>()
+                        .join(" ")
+                };
+                assert!(words(&all).contains(UI.system_damaged_why()), "{all}");
+                assert!(!all.contains(shell.footer_text()), "{all}");
+                // The text ends above the first button, and both are on the screen.
+                let rows = shell.wrapped(shell.detail(), p.width - 24 * s, s).count() as u32;
+                let font = shell.font(Size::Body, Weight::Regular, s);
+                let top = p.y + (shell.text_rows(p.width, s).0 * s) as i32;
+                let end = top + (rows * settings::line_height(font, s) * s) as i32;
+                let [restart, stop] = [0, 1].map(|i| controls[i].unwrap().bounds);
+                assert!(end <= restart.y, "{w} {percent}: {end} {}", restart.y);
+                assert!(p.y >= 0, "{w} {percent}: {}", p.y);
+                for text in [UI.storage_busy(), UI.storage_unconfirmed()] {
+                    shell.notice.set(text);
+                    let at = shell.notice_bounds(shell.panel(w, h, s), s);
+                    assert!(at.y >= stop.y + stop.height as i32, "{w} {percent}");
+                    assert!(at.y + at.height as i32 <= h as i32, "{w} {percent}: {at:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_start_that_installs_keeps_its_own_page() {
+        let mut shell = entry();
+        shell.connect_installer(720, 1);
+        shell.broker.recovery_copy = true;
+        assert!(!shell.show_recovery_copy());
+        assert_eq!(shell.page(), Page::Installer);
     }
 
     #[test]
