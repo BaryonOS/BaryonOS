@@ -136,7 +136,7 @@ catalog! {
     fs_restore_refresh_failed_compact: "Restored. Reopen before editing.", "Hersteld; heropen voor je bewerkt.";
     fs_renamed_pending_save_compact: "Renamed. Save to keep it.", "Naam gewijzigd; nog opslaan.";
     fs_needs_save_compact: "Save first, or keep editing.", "Sla eerst op, of bewerk verder.";
-    fs_assignment_failed_compact: "Not moved. Reopen and organize.", "Niet verplaatst; heropen en orden.";
+    fs_assignment_failed_compact: "Not moved. Reopen and organise.", "Niet verplaatst; heropen en orden.";
     fs_preview_unavailable_compact: "No preview. Nothing restored.", "Geen preview; niets hersteld.";
     fs_search_names_only_compact: "Content search failed. Retry.", "Inhoud zoeken mislukt; herhaal.";
     fs_cancelled_compact: "Save stopped. Text stays open.", "Opslaan gestopt. Tekst blijft open.";
@@ -187,7 +187,7 @@ catalog! {
     editor_save: "Save", "Opslaan";
     editor_cancel_save: "Cancel save", "Opslaan annuleren";
     editor_rename: "Rename", "Hernoemen";
-    editor_organize: "Organize", "Ordenen";
+    editor_organize: "Organise", "Ordenen";
     editor_history: "History", "Geschiedenis";
     editor_rename_hint: "Rename · F2", "Naam wijzigen · F2";
     editor_history_hint: "Version history · Alt+H", "Versiegeschiedenis · Alt+H";
@@ -269,7 +269,7 @@ catalog! {
     saved_project: "Document saved in the project.", "Document opgeslagen in het project.";
     assignment_failed: "Project saved. Document unchanged. Reopen it before trying again.", "Project opgeslagen. Document ongewijzigd. Open het opnieuw en probeer het nog eens.";
     pick_project: "Choose a project or name a new one.", "Kies een project of geef een nieuw project een naam.";
-    organize: "Organize files", "Bestanden ordenen";
+    organize: "Organise files", "Bestanden ordenen";
     browse: "View all files, unassigned documents or a project.", "Bekijk alle bestanden, losse documenten of een project.";
     empty_files: "No documents yet. Create one in Files.", "Nog geen documenten. Maak je eerste in Bestanden.";
     open_files: "Open Files to load your library.", "Open Bestanden om je bibliotheek te laden.";
@@ -290,7 +290,7 @@ catalog! {
     no_app_found: "No app found", "Geen app gevonden";
     short_weekdays: "Mon Tue Wed Thu Fri Sat Sun", "ma di wo do vr za zo";
     short_months: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", "jan feb mrt apr mei jun jul aug sep okt nov dec";
-    minimized: "Minimized", "Geminimaliseerd";
+    minimized: "Minimised", "Geminimaliseerd";
     not_installed: "This app is not in this image.", "Deze app staat niet in deze opstartimage.";
     not_responding: "Window not responding", "Dit venster reageert niet";
     switch_unavailable: "Unavailable", "Niet beschikbaar";
@@ -302,7 +302,7 @@ catalog! {
     dismiss_notice: "Dismiss", "Verwijderen";
     no_notifications: "No notifications", "Geen meldingen";
     notice_hint: "Tab to select · Delete to dismiss · Esc to close", "Tab kiezen · Delete verwijderen · Esc terug";
-    minimize_window: "Minimize", "Minimaliseren";
+    minimize_window: "Minimise", "Minimaliseren";
     arrange_windows: "Arrange windows", "Vensters schikken";
     windows_beside: "Side by side", "Naast elkaar";
     windows_above: "One above the other", "Boven elkaar";
@@ -985,20 +985,24 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
-    no_random: "This computer gives no safe random numbers. Try again or restart.", "This computer gives no safe random numbers. Try again or restart.";
-    try_nothing_kept: "Nothing is kept after you turn off", "Nothing is kept after you turn off";
-    try_nothing_kept_short: "Nothing is kept", "Nothing is kept";
-    try_saved: "Kept until you turn off.", "Kept until you turn off.";
-    try_place: "Until you turn off", "Until you turn off";
+    no_random: "This computer gives no safe random numbers. Try again or restart.", "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.";
+    try_nothing_kept: "Nothing is kept after you turn off", "Na het uitzetten blijft niets bewaard";
+    try_nothing_kept_short: "Nothing is kept", "Bewaart niets";
+    try_saved: "Kept until you turn off.", "Bewaard tot het uitzetten.";
+    try_place: "Until you turn off", "Tot het uitzetten";
     after_update: "Started after an update", "Gestart na een update";
     after_update_group: "After the update", "Na de update";
     updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
     updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
-    system_damaged: "Baryon OS is damaged", "Baryon OS is damaged";
-    system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.";
-    fs_volume_newer: "A newer version of Baryon OS wrote this disk. Nothing changed.", "A newer version of Baryon OS wrote this disk. Nothing changed.";
-    fs_volume_newer_compact: "Newer version. Nothing changed.", "Newer version. Nothing changed.";
-    sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "A newer version of Baryon OS wrote the sign-in data. Nothing changed.";
+    system_damaged: "Baryon OS is damaged", "Baryon OS is beschadigd";
+    system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "Dit is de herstelkopie. Je kunt je hier niet aanmelden. Deze start heeft je bestanden niet gewijzigd. Start opnieuw op om het nog eens te proberen. Deze versie kan zichzelf nog niet herstellen.";
+    fs_volume_newer: "A newer version of Baryon OS wrote this disk. Nothing changed.", "Een nieuwere versie van Baryon OS heeft op deze schijf geschreven. Er is niets gewijzigd.";
+    fs_volume_newer_compact: "Newer version. Nothing changed.", "Nieuwere versie. Niets gewijzigd.";
+    sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.";
+    date_short: "{weekday} {day} {month}", "{weekday} {day} {month}";
+    date_long: "{weekday}, {day} {month}", "{weekday} {day} {month}";
+    ins_c7_do: "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.", "Zoek in de instellingen van de computer (firmware) naar een andere beveiligingschip, zoals PTT of fTPM. Is er geen andere, dan kan Baryon OS niet op deze computer werken.";
+    ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).";
 }
 
 /// The words of the current language. Read them again for every frame.

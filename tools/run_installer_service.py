@@ -46,7 +46,7 @@ import run_product_boot as rpb
 import run_settings
 import run_signed_desktop as signed
 import run_tpm
-from run_hw_inventory import IOMMU
+from run import intel_iommu_args
 from run_vm_fr import SYSTEM_DISK_BYTES
 import tpm_seed
 import run_window_session_net as net
@@ -289,8 +289,10 @@ def either(case, serial, evidence):
 
 
 def beside(target: str) -> list[str]:
-    """USB and the NVMe disk use one IOMMU. Behind a bridge the kernel cannot keep them apart, so USB stays off."""
-    return ["USB:SUPPORT:U10" if target == "nvme-bridge" else "USB:STARTED", "IOMMU:DISK:CONTAINED"]
+    """USB and the NVMe disk use one IOMMU. Behind a bridge only a USB controller of Intel may stay on."""
+    if target == "nvme-bridge":
+        return ["IOMMU:DISK:PORTS:CHECKED", "USB:SUPPORT:U10", "IOMMU:DISK:CONTAINED"]
+    return ["USB:STARTED", "IOMMU:DISK:CONTAINED"]
 
 
 def disk_ready(serial: bytes, erase: bool, *, target: str = "virtio") -> bool:
@@ -341,7 +343,7 @@ def target_device(target: str, with_medium: bool) -> list[str]:
             args += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
             place = "bus=bridge"
         # This USB controller stands behind the same IOMMU as the disk.
-        args = ["-device", IOMMU, "-device", "qemu-xhci,id=beside,addr=0xb", *args]
+        args = [*intel_iommu_args(), "-device", "qemu-xhci,id=beside,addr=0xb", *args]
         device = f"nvme,drive=target,{place}"
     else:
         raise ValueError("unknown installer target")

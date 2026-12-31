@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Sellele kettale on kirjutanud Baryon OS-i uuem versioon. Midagi ei muudetud.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Ketast ei leitud. Failid ei saa dokumente avada ega salvestada.",
    "source": "0ad1d53b",
@@ -390,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Ei teisaldatud. Ava uuesti ja korrasta.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Ketas pole tühi. Midagi ei muudetud.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Uuem versioon. Midagi ei muudetud.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -660,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Korrasta",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -1285,7 +1295,7 @@
   },
   "organize": {
    "text": "Korrasta faile",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1390,7 +1400,7 @@
   },
   "minimized": {
    "text": "Minimeeritud",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1450,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Minimeeri",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1586,6 +1596,16 @@
   "long_months": {
    "text": "jaanuar veebruar märts aprill mai juuni juuli august september oktoober november detsember",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday}, {day}. {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday}, {day}. {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1763,6 +1783,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "Baryon OS on kahjustatud",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "See on taastekoopia. Siin ei saa sisse logida. See käivitus ei muutnud sinu faile. Uuesti proovimiseks taaskäivita arvuti. See versioon ei oska end veel ise parandada.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Välja logitud",
    "source": "80c6e7ca",
@@ -1803,6 +1833,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Sisselogimisandmed kirjutas Baryon OS-i uuem versioon. Midagi ei muudetud.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Uuendust proovitakse. Taaskäivita ja loo siis oma profiil.",
    "source": "44f6442c",
@@ -1811,6 +1846,11 @@
   "drive_silent": {
    "text": "Ketas ei reageeri.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "See arvuti ei anna turvalisi juhuarve. Proovi uuesti või taaskäivita.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2973,6 +3013,26 @@
    "source": "6f3f31dd",
    "status": "ai-verified"
   },
+  "try_nothing_kept": {
+   "text": "Pärast väljalülitamist ei säili midagi",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Säilib väljalülitamiseni.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Väljalülitamiseni",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Midagi ei säili",
+   "source": "8204768d",
+   "status": "ai-verified"
+  },
   "sign_in_warning": {
    "text": "Sisselogimine ei krüpteeri veel sinu faile",
    "source": "c078f92c",
@@ -3676,6 +3736,16 @@
   "ins_c6_why": {
    "text": "Sellel paigalduskettal pole versiooni, mida saaks siia paigaldada. See võib olla liiga vana, kahjustatud või muudetud.",
    "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_c7_do": {
+   "text": "Otsi arvuti seadetest (püsivarast) teist turvakiipi, näiteks PTT või fTPM. Kui seda pole, ei saa Baryon OS selles arvutis töötada.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Turvakiip on liiga vana. See ei suuda luua sellist võtit, mida Baryon OS vajab (P-384).",
+   "source": "cd9faad3",
    "status": "ai-verified"
   },
   "ins_d1_do": {

@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Scríobh leagan níos nuaí de Baryon OS ar an diosca seo. Níor athraíodh aon rud.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Níor aimsíodh diosca. Ní féidir le Comhaid doiciméid a oscailt ná a shábháil.",
    "source": "0ad1d53b",
@@ -390,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Níor bogadh. Athoscail agus eagraigh.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Níl an diosca folamh. Gan athrú.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Leagan níos nuaí. Gan athrú.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -660,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Eagraigh",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -1285,7 +1295,7 @@
   },
   "organize": {
    "text": "Eagraigh comhaid",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1379,7 +1389,7 @@
    "status": "ai-verified"
   },
   "short_weekdays": {
-   "text": "Luan Máirt Céad Déar Aoine Sath Domh",
+   "text": "Lu Má Cé Dé Ao Sa Do",
    "source": "b83cdf69",
    "status": "ai-verified"
   },
@@ -1390,7 +1400,7 @@
   },
   "minimized": {
    "text": "Íoslaghdaithe",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1450,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Íoslaghdaigh",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1586,6 +1596,16 @@
   "long_months": {
    "text": "Eanáir Feabhra Márta Aibreán Bealtaine Meitheamh Iúil Lúnasa Meán Fómhair Deireadh Fómhair Samhain Nollaig",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday} {day} {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday} {day} {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1763,6 +1783,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "Tá damáiste déanta do Baryon OS",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Seo í an chóip athshlánaithe. Ní féidir leat síniú isteach anseo. Níor athraigh an tosú seo do chomhaid. Atosaigh chun triail eile a bhaint as. Ní féidir leis an leagan seo é féin a dheisiú go fóill.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Sínithe amach",
    "source": "80c6e7ca",
@@ -1803,6 +1833,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Sonraí sínithe isteach ó leagan níos nuaí de Baryon OS. Gan athrú.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Tá nuashonrú á thriail. Atosaigh, ansin cruthaigh do phróifíl.",
    "source": "44f6442c",
@@ -1811,6 +1846,11 @@
   "drive_silent": {
    "text": "Níl an diosca ag freagairt.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Níl uimhreacha randamacha slána ag an ríomhaire. Triail arís nó atosaigh.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2973,6 +3013,26 @@
    "source": "6f3f31dd",
    "status": "ai-verified"
   },
+  "try_nothing_kept": {
+   "text": "Ní choinnítear aon rud tar éis múchta",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Coinnítear go dtí an múchadh.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Go dtí an múchadh",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Ní choinnítear",
+   "source": "8204768d",
+   "status": "ai-verified"
+  },
   "sign_in_warning": {
    "text": "Ní chriptíonn síniú isteach do chomhaid go fóill",
    "source": "c078f92c",
@@ -3676,6 +3736,16 @@
   "ins_c6_why": {
    "text": "Níl leagan ar an diosca suiteála seo is féidir a shuiteáil anseo. D'fhéadfadh sé a bheith róshean, damáistithe nó athraithe.",
    "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_c7_do": {
+   "text": "Lorg slis slándála eile i socruithe an ríomhaire (dochtearraí), mar shampla PTT nó fTPM. Mura bhfuil ceann ann, ní féidir Baryon OS a rith ar an ríomhaire seo.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Tá an tslis slándála róshean. Ní féidir léi an cineál eochrach atá de dhíth ar Baryon OS (P-384) a dhéanamh.",
+   "source": "cd9faad3",
    "status": "ai-verified"
   },
   "ins_d1_do": {

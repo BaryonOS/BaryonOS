@@ -679,7 +679,7 @@ the device; until that binding is demonstrably reliable, an unverifiable TPM
 halts with authenticated recovery (option B as the fail-closed fallback).
 
 - **Enrollment record** `ENROLL` on the ESP: magic `BOSENR01`, format, EK name
-  (`nameAlg ‖ SHA-256(EK public)`, TCG default EK template, U13a), enrollment
+  (`nameAlg ‖ SHA-384(EK public)`, TCG default EK template H-3, U13a), enrollment
   serial (`u32`, section 6.2), minimum floor at enrollment. It is signed with the update signature
   scheme and verified against the signer table compiled into the loader, so
   its protection is independent of the TPM, the UEFI variables and the disk

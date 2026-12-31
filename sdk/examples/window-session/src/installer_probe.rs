@@ -104,7 +104,7 @@ pub extern "C" fn _start() -> ! {
     // The size of the whole medium, and the GUID of its partition table.
     check(support::word(96) > COPY && support::word(288) != 0, 17);
     refused(native::block_describe(medium, &mut [0; DRIVE_SIZE]), 18);
-    // The token or one of the nine reasons, and never both. The token goes only to
+    // The token or one of the ten reasons, and never both. The token goes only to
     // the target, where the runner compares it with the hash in the firmware.
     let mut mark = [0u8; 512];
     mark[..16].copy_from_slice(MARK);
@@ -113,7 +113,7 @@ pub extern "C" fn _start() -> ! {
     }
     let reason = support::word(248);
     check(
-        matches!(reason, 0..=7 | 9 | 10) && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
+        matches!(reason, 0..=7 | 9..=11) && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
         12,
     );
     refused(native::block_write(medium, 0, &sectors[..512]), 20);

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "d38f83bc91346c7aa0dbb01131c1c0e9256d21dc",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Give the TPM the time of the PC Client profile (#2372)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel gave a TPM command 500 ms and a cancelled command 100 ms; the PC Client profile lets a TPM take up to 2 s for each. Every command, cancel and locality step now has 2.1 s, a request for random bytes 4.48 s, and the log names the command that was too late. In a virtual machine a TPM that needs one second for an extend fails the old kernel and passes the new one; one that never answers still ends in a reset. No physical TPM was measured."
+}

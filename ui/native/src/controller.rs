@@ -1139,6 +1139,11 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn viewport(&self) -> Viewport {
         self.viewport
     }
+    /// The window as the current page divides it.
+    #[inline(never)]
+    fn page(&self) -> Viewport {
+        self.viewport.for_screen(self.screen)
+    }
 
     pub fn toggle_high_contrast(&mut self) -> Result<(), Error> {
         self.set_high_contrast(!self.high_contrast)
@@ -1167,7 +1172,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             high_contrast: self.high_contrast,
             #[cfg(not(target_os = "none"))]
             desktop: self.desktop.as_ref(),
-            viewport: self.viewport,
+            viewport: self.page(),
             generation: self.generation,
             dirty: self.dirty,
             screen: self.screen,
@@ -1248,10 +1253,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if resized {
             self.viewport.text_percent = percent;
             self.end_press();
-            if matches!(self.screen, Screen::History | Screen::Conflict) {
-                self.compare(self.workspace.comparison.top);
-            }
-            self.ensure_caret();
+            self.reflow();
         }
         let previous = self.high_contrast;
         if self.system_contrast != Some(high_contrast) {
@@ -1354,6 +1356,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.cursor = self
             .cursor
             .filter(|(x, y)| *x < viewport.width() && *y < viewport.height());
+        self.reflow();
+        self.invalidate()
+    }
+    /// The page has other rows: another window or text size. Its place in them stays.
+    fn reflow(&mut self) {
         if matches!(self.screen, Screen::Deleted | Screen::ConfirmPurge) {
             // Keep the action target visible, even when focus is on a button.
             let focus = self.focus;
@@ -1372,7 +1379,6 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.compare(self.workspace.comparison.top);
         }
         self.ensure_caret();
-        self.invalidate()
     }
     /// The native adapter may call this only after independently obtaining and
     /// authenticating a fresh input-service epoch and fresh endpoint grants.
@@ -1917,11 +1923,22 @@ impl<'a, T: Transport> Controller<'a, T> {
             .metadata
             .map_or(0, |s| usize::from(s.collection));
         self.screen = Screen::Organize;
-        self.select_collection(current.saturating_sub(1).min(volume_core::COLLECTIONS - 1))
+        // A document without a project starts at the new one: a name typed over the
+        // first project would rename that project.
+        let current = current
+            .checked_sub(1)
+            .map(|index| index.min(volume_core::COLLECTIONS - 1))
+            .or(self.workspace.new_collection());
+        self.select_collection(current.unwrap_or(0))?;
+        if current.is_none() {
+            // Every place has a project: choose one before a name can change it.
+            self.focus = Focus::CollectionSlot(0);
+        }
+        Ok(())
     }
     pub fn select_collection(&mut self, index: usize) -> Result<(), Error> {
         self.end_press();
-        if self.screen != Screen::Organize || index >= volume_core::COLLECTIONS {
+        if self.screen != Screen::Organize || !self.workspace.offers_collection(index) {
             return Err(Error::InvalidInput);
         }
         self.workspace.selected_collection = index;
@@ -2135,7 +2152,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn compare(&mut self, top: usize) {
         let layout = self.screen_layout();
         let (stacked, rows, width) = layout.comparison();
-        let scale = self.viewport.scale();
+        let scale = self.page().scale();
         let font = layout.comparison_font();
         let current = self
             .document
@@ -2150,14 +2167,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                     &self.workspace.draft_name,
                     &self.workspace.history_name,
                 ),
-                text::Proportional::new(font, width * scale.factor()),
+                text::Proportional::new(font, width * scale),
                 stacked,
                 top,
                 rows,
             ),
             None if self.view().showing_current() => self.workspace.comparison.current(
                 current.unwrap_or(""),
-                text::Proportional::new(font, (layout.preview.width - 24) * scale.factor()),
+                text::Proportional::new(font, (layout.preview.width - 24) * scale),
                 top,
                 rows,
             ),
@@ -2475,7 +2492,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         let index = index.min(count - 1);
         self.workspace.selected_deleted = index;
-        let rows = Layout::for_screen(self.viewport, Screen::Deleted).deleted_rows();
+        let rows = Layout::for_screen(self.viewport.for_screen(Screen::Deleted), Screen::Deleted)
+            .deleted_rows();
         let scroll = &mut self.workspace.deleted_scroll;
         // A partial final page starts at the requested row. Backfilling it
         // would make Previous skip the page the user just left.
@@ -2641,7 +2659,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     #[inline(never)]
     fn visit_workspace_controls(&self, visit: &mut dyn FnMut(&crate::render::Control<'_>)) {
-        let l = Layout::for_workspace(self.viewport, self.screen, self.workspace.deleted_count);
+        let l = Layout::for_workspace(self.page(), self.screen, self.workspace.deleted_count);
         crate::render::workspace_controls(&self.view(), &l, visit);
     }
     // Inspect the same tree once without copying every node onto the input stack.
@@ -3443,7 +3461,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.caret_trailing,
             );
             (
-                layout.text_left() + (at.x_64 / 64) as u32 / self.viewport.scale().factor(),
+                layout.text_left() + (at.x_64 / 64) as u32 / self.page().scale(),
                 layout.text_top()
                     + at.row.saturating_sub(self.scroll).min(layout.rows()) as u32
                         * layout.line_height()
@@ -3452,8 +3470,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         });
         self.document_menu = Some(DocumentMenu {
             bounds: Rect {
-                x: x.clamp(8, self.viewport.logical_width() - 256),
-                y: y.clamp(8, self.viewport.logical_height() - 216),
+                x: x.clamp(8, self.page().logical_width() - 256),
+                y: y.clamp(8, self.page().logical_height() - 216),
                 width: 248,
                 height: 208,
             },
@@ -3582,7 +3600,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.caret = text::boundary(text, self.caret);
         self.anchor = text::boundary(text, self.anchor);
-        let layout = self.screen_layout();
+        // Also behind another page, which may be enlarged.
+        let layout = Layout::for_screen(self.viewport, Screen::Editor);
         let row = layout
             .text_metrics()
             .position_with_affinity(text, self.caret, self.caret_trailing)
@@ -3640,7 +3659,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     width: layout.editor.width,
                     ..layout.status
                 }
-                .physical(self.viewport.scale()),
+                .physical(self.page().scale()),
             );
         }
         // Keep the union until the whole current frame has been acknowledged.
@@ -3653,7 +3672,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     width: layout.editor.width,
                     height: (bottom - top) as u32 * layout.line_height(),
                 }
-                .physical(self.viewport.scale()),
+                .physical(self.page().scale()),
             );
         }
         self.invalidate_generation()
@@ -4239,12 +4258,18 @@ impl<'a, T: Transport> Controller<'a, T> {
             if self.screen == Screen::Organize
                 && matches!(event.key, PhysicalKey::Up | PhysicalKey::Down)
             {
-                let i = self.workspace.selected_collection;
-                return self.select_collection(if event.key == PhysicalKey::Up {
-                    (i + volume_core::COLLECTIONS - 1) % volume_core::COLLECTIONS
+                let step = if event.key == PhysicalKey::Up {
+                    volume_core::COLLECTIONS - 1
                 } else {
-                    (i + 1) % volume_core::COLLECTIONS
-                });
+                    1
+                };
+                let mut i = self.workspace.selected_collection;
+                loop {
+                    i = (i + step) % volume_core::COLLECTIONS;
+                    if self.workspace.offers_collection(i) {
+                        return self.select_collection(i);
+                    }
+                }
             }
             return self.edit_workspace_field(event, false);
         }
@@ -4391,7 +4416,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     #[inline(never)]
     fn screen_layout(&self) -> Layout {
-        Layout::for_screen(self.viewport, self.screen)
+        Layout::for_screen(self.page(), self.screen)
     }
     fn hit(&self, x: u32, y: u32) -> Option<Focus> {
         let layout = self.screen_layout();
@@ -4473,8 +4498,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Some(contents) = self.contents() {
             let layout = self.screen_layout();
             let x_64 = u64::from(x.saturating_sub(layout.text_left()))
-                * u64::from(self.viewport.scale().factor())
-                * 64;
+                * u64::from(4 * self.page().scale())
+                * 16;
             let row = y.saturating_sub(layout.text_top()) as usize / layout.line_height() as usize
                 + self.scroll;
             let next = layout
@@ -4598,8 +4623,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                     matches!(self.screen, Screen::Conflict | Screen::Kept)
                         && at.0.abs_diff(x).max(at.1.abs_diff(y)) <= 8
                 });
-                let x = x / self.viewport.scale().factor();
-                let y = y / self.viewport.scale().factor();
+                let x = x / self.page().scale();
+                let y = y / self.page().scale();
                 if let Some(menu) = self.document_menu {
                     let hit = (0..6).find(|i| menu.item(*i).contains(x, y));
                     let left = input.changed.left() && input.buttons.left();

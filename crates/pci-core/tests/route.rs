@@ -515,6 +515,58 @@ fn only_whole_switches_behind_a_root_port_keep_the_requester() {
 }
 
 #[test]
+fn only_an_intel_controller_on_bus_0_counts_as_built_in() {
+    let ask = |bridges: u8, change: &dyn Fn(&mut Function)| {
+        let mut model = Model::new(bridges);
+        let usb = model.chain.last_mut().unwrap();
+        usb.registers[0] = 0xa0ed_8086;
+        usb.registers[2] = 0x0c03_3011;
+        change(usb);
+        let class = usb.registers[2].to_le_bytes();
+        let steps = vec![8; usize::from(bridges) + 1];
+        let path = PciPath::new(&steps).unwrap();
+        let route = Route::new(&mut model, bridges, &path, [class[3], class[2], class[1]]);
+        let route = route.unwrap();
+        let answer = route.built_in_usb(&mut model);
+        // No failed read gives a yes.
+        for fail_at in 1.. {
+            model.accesses = 0;
+            model.fail_at = Some(fail_at);
+            let again = route.built_in_usb(&mut model);
+            if model.accesses < fail_at {
+                break;
+            }
+            assert!(again.is_err(), "{fail_at}");
+        }
+        answer
+    };
+    assert_eq!(ask(0, &|_| ()), Ok(true));
+    assert_eq!(ask(0, &|usb| express(usb, 9)), Ok(true));
+    // The status register says that there is no list.
+    assert_eq!(ask(0, &|usb| usb.registers[COMMAND] &= 0xffff), Ok(true));
+    for kind in (0..16).filter(|kind| *kind != 9) {
+        assert_eq!(ask(0, &|usb| express(usb, kind)), Ok(false), "{kind}");
+    }
+    // A card behind a port, also one that says that it is integrated.
+    assert_eq!(ask(1, &|_| ()), Ok(false));
+    assert_eq!(ask(1, &|usb| express(usb, 9)), Ok(false));
+    // Another maker, an older kind of USB, and a disk.
+    assert_eq!(ask(0, &|usb| usb.registers[0] = 0x000d_1b36), Ok(false));
+    assert_eq!(ask(0, &|usb| usb.registers[2] = 0x0c03_2011), Ok(false));
+    assert_eq!(ask(0, &|usb| usb.registers[2] = 0x0108_0211), Ok(false));
+    // Two answers, and a list without an end.
+    let twice = |usb: &mut Function| {
+        express(usb, 9);
+        let good = usb.registers[0x80 / 4];
+        usb.registers[0x80 / 4] = good & !0xff00 | 0x9000;
+        usb.registers[0x90 / 4] = good;
+    };
+    assert_eq!(ask(0, &twice), Ok(false));
+    let endless = |usb: &mut Function| usb.registers[0x40 / 4] = 0x4005;
+    assert!(ask(0, &endless).is_err());
+}
+
+#[test]
 fn a_loop_or_a_second_capability_of_pci_express_is_no_answer() {
     for at in 0..2 {
         let mut model = Model::new(1);

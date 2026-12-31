@@ -132,6 +132,8 @@ pub trait Machine: keyring_core::EntropySource {
     /// The recovery copy runs because no installed copy can start. Only for the page
     /// that says so: nothing is refused or permitted for it.
     fn recovery_copy(&mut self) -> bool;
+    /// The kernel is the recovery environment: only a recovery key and a new password.
+    fn recovery(&mut self) -> bool;
 }
 
 /// An unlock that init has not confirmed.
@@ -373,12 +375,17 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     pub fn new(hz: u64, records: R, screen: S, session: I, mut machine: M) -> Self {
         let trial = machine.branch() == Some(Branch::Open);
         let recovery_copy = machine.recovery_copy();
+        let service = Service::new(hz, 0, false)
+            .without_keys()
+            .in_update_trial(trial)
+            .in_recovery_copy(recovery_copy);
+        let service = match machine.recovery() {
+            true => service.for_recovery(),
+            false => service,
+        };
         Self {
             desk: Desk {
-                service: Service::new(hz, 0, false)
-                    .without_keys()
-                    .in_update_trial(trial)
-                    .in_recovery_copy(recovery_copy),
+                service,
                 records,
                 screen,
                 session,
@@ -410,11 +417,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         1 + u64::from(self.nothing())
     }
 
-    /// Resumes an initial pending read once a second. Only an open update trial
-    /// also asks the random device and TPM whether the release can sign in.
+    /// Resumes an initial pending read once a second. Only an open update trial and the
+    /// recovery environment also ask the random device and the TPM whether they can work.
     fn ask_ready(&mut self, tpm: &mut impl Tpm) {
         let now = self.desk.now();
-        let trial = self.desk.machine.branch() == Some(Branch::Open);
+        let recovery = self.desk.machine.recovery();
+        let trial = recovery || self.desk.machine.branch() == Some(Branch::Open);
         if (trial || self.desk.service.store() == Store::Reading)
             && self.ready.is_err_and(|again| now >= again)
         {
@@ -424,7 +432,11 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 self.load(false).is_ok()
             };
             let ready = trial && (self.drbg.is_some() || self.seed()) && read;
-            self.ready = match ready && protector::answers(tpm) {
+            let answers = match recovery {
+                true => protector::answers_in_recovery,
+                false => protector::answers,
+            };
+            self.ready = match ready && answers(tpm) {
                 true => Ok(()),
                 false => Err(self.desk.now().saturating_add(self.desk.hz)),
             };
@@ -752,6 +764,7 @@ fn cause(error: &Error) -> Option<Cause> {
         Error::Lockout => Some(Cause::TpmLockout),
         Error::NotApproved => Some(Cause::NotApproved),
         Error::TpmChanged | Error::Records(_) => Some(Cause::Records),
+        Error::Tpm(Fault::OtherStart) => Some(Cause::NotApproved),
         Error::Tpm(Fault::Absent) => Some(Cause::NoTpm),
         Error::Tpm(_) => Some(Cause::TpmSilent),
     }

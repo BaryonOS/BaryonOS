@@ -6,6 +6,8 @@
 
 use sha2::{Digest, Sha256};
 
+pub mod zones;
+
 /// Newest supported schema. A record uses the oldest schema that can hold it.
 pub const SCHEMA_VERSION: u32 = SCHEMA_V9;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
@@ -155,30 +157,8 @@ impl Zone {
 
     /// Seconds to add to `unix` for the time on the clock.
     pub fn offset(self, unix: i64) -> i64 {
-        let winter = match self {
-            Self::None | Self::Utc => return 0,
-            Self::Azores => -1,
-            Self::Western => 0,
-            Self::Central => 1,
-            Self::Eastern => 2,
-        };
-        3600 * (winter + i64::from(summer(unix)))
+        zones::offset(self.number().into(), unix).unwrap_or(0)
     }
-}
-
-/// Summer time: from 01:00 UTC on the last Sunday of March until 01:00 UTC on the
-/// last Sunday of October (Directive 2000/84/EC; the United Kingdom has the same).
-fn summer(unix: i64) -> bool {
-    // Years that start on 1 March have their leap day at the end.
-    let day = unix.div_euclid(86_400) + 719_468;
-    let of_era = day.rem_euclid(146_097);
-    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let first_of_march = day - (of_era - (365 * year + year / 4 - year / 100));
-    let last_sunday = |after: i64| {
-        let last = first_of_march + after - 719_468;
-        (last - (last + 4).rem_euclid(7)) * 86_400 + 3600
-    };
-    (last_sunday(30)..last_sunday(244)).contains(&unix)
 }
 
 /// Two independent idle timers, stored as positions in the lists above.

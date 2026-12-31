@@ -554,6 +554,8 @@ pub enum Marker {
     /// The same hold, because the disk did not confirm that what it returns
     /// survives a power failure.
     RecoveryUnconfirmed(u64),
+    /// Somebody asked for the recovery image that this start runs.
+    RecoveryRequested,
     /// Product mode: the restricted recovery image in this recovery slot runs.
     Recovery {
         slot: u8,
@@ -620,6 +622,7 @@ impl fmt::Display for Marker {
             Marker::FailUefiFloorWrite => f.write_str("BOOT:FAIL:UEFI_FLOOR_WRITE"),
             Marker::FailTpmAnchor => f.write_str("BOOT:FAIL:TPM_ANCHOR"),
             Marker::RecoveryRequired => f.write_str("BOOT:RECOVERY:REQUIRED"),
+            Marker::RecoveryRequested => f.write_str("BOOT:RECOVERY:REQUESTED"),
             Marker::RecoveryNotInstalled(v) => write!(f, "BOOT:RECOVERY:NOT_INSTALLED:{v}"),
             Marker::RecoveryUnconfirmed(v) => write!(f, "BOOT:RECOVERY:UNCONFIRMED:{v}"),
             Marker::Recovery { slot, version } => {
@@ -1406,6 +1409,25 @@ fn gate(
         Marker::RecoveryUnconfirmed(v)
     });
     plan
+}
+
+/// A recovery start in place of the confirmed release at `floor`, for
+/// [`crate::recovery_request`]: no write, and `None` when no image qualifies.
+pub(crate) fn requested_plan(
+    floor: u64,
+    recovery: &[Option<SlotView>; 2],
+    minimum: u64,
+) -> Option<Plan> {
+    let plan = restricted(
+        None,
+        Some(Phase::Closed),
+        Marker::RecoveryRequested,
+        Halt::NoValidSlot,
+        Some(floor),
+        recovery,
+        minimum,
+    );
+    matches!(plan.outcome, Outcome::Handover(_)).then_some(plan)
 }
 
 /// A verified TPM and no release that may run: the recovery image at or above

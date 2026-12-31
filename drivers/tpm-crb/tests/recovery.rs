@@ -4,7 +4,7 @@ use nieuw_os_tpm_crb::codec::{
     self, Error, Name, NvIndex, ObjectHandle, Password, PolicySession, Request, Response,
     EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS, EPOCH_FIRST, PHASES};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS, EPOCH_FIRST, PHASES, RECOVERY};
 
 const PAK: u32 = 0x8000_0001;
 const SRK: u32 = 0x8000_0000;
@@ -516,6 +516,7 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
         (Op::EpochAdvance, &eao, vec![1]),
         (Op::Approve, &pak, vec![1]),
         (Op::Mark, &pak, vec![1]),
+        (Op::Renew, &pak, vec![1]),
         (Op::Unseal, &two, vec![1, pak.len() + 7]),
     ] {
         let at = op.request_len() - areas.len() - 1;
@@ -533,6 +534,7 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
 /// Every command of a password exchange that names an NV index, and that index. The
 /// TPM accepts everything.
 fn indices(op: Op, number: u8, areas: &[u8]) -> Vec<(u32, u32)> {
+    let phase = if op == Op::Renew { RECOVERY } else { PHASES[0] };
     let mut exchange = Exchange::new(op);
     fill(&mut exchange, areas, number);
     exchange.start().unwrap();
@@ -580,7 +582,7 @@ fn indices(op: Op, number: u8, areas: &[u8]) -> Vec<(u32, u32)> {
             0x177 | 0x15d => Answer::Refused(0x2db),
             0x17e => Answer::Decoded(Response::Pcr {
                 update_counter: 1,
-                digest: PHASES[0],
+                digest: phase,
             }),
             _ => Answer::Decoded(Response::Empty),
         };
@@ -606,6 +608,7 @@ fn an_epoch_number_names_one_of_eight_indices_in_every_command() {
         (Op::Approve, &pak, &[0x169, 0x14e]),
         (Op::Unseal, &two, &[0x149]),
         (Op::Mark, &pak, &[0x14e]),
+        (Op::Renew, &pak, &[0x169, 0x14e]),
     ] {
         for number in 0..EPOCHS {
             let index = 0x0100_B320 + u32::from(number);
@@ -624,6 +627,17 @@ fn an_epoch_number_names_one_of_eight_indices_in_every_command() {
 /// Runs a signing operation in a password exchange with these answers of the TPM.
 /// Returns the command codes, and the digests that the PAK was asked to sign.
 fn signed(op: Op, data: &[u8], pcr13: [u8; 32]) -> (Vec<u32>, Vec<String>, Exchange) {
+    asked(op, data, pcr13, 0x0102_0304_0506_0708, None)
+}
+/// The same with this counter. The TPM refuses the signature or verification with number
+/// `refused`. The digests include those that it verified.
+fn asked(
+    op: Op,
+    data: &[u8],
+    pcr13: [u8; 32],
+    counter: u64,
+    refused: Option<usize>,
+) -> (Vec<u32>, Vec<String>, Exchange) {
     let [pak, ..] = wrapped_areas();
     let mut exchange = Exchange::new(op);
     fill(&mut exchange, &pak, 2);
@@ -654,7 +668,7 @@ fn signed(op: Op, data: &[u8], pcr13: [u8; 32]) -> (Vec<u32>, Vec<String>, Excha
                 let body = [tpm2b(&area), tpm2b(&name)].concat();
                 Answer::Decoded(command.decode(&head(0x8001, &body)).unwrap())
             }
-            0x14e => Answer::Decoded(Response::Counter(0x0102_0304_0506_0708)),
+            0x14e => Answer::Decoded(Response::Counter(counter)),
             0x131 | 0x157 => {
                 handle += 1;
                 let name = name[..].try_into().unwrap();
@@ -662,6 +676,16 @@ fn signed(op: Op, data: &[u8], pcr13: [u8; 32]) -> (Vec<u32>, Vec<String>, Excha
                     handle: obj(handle - 1),
                     name,
                 })
+            }
+            0x15d | 0x177 if refused == Some(digests.len()) => {
+                digests.push("refused".into());
+                Answer::Refused(0x2db)
+            }
+            0x177 => {
+                // The digest is the first parameter, after the handle of the key.
+                digests.push(bytes[16..48].iter().map(|b| format!("{b:02x}")).collect());
+                let ticket = [&[0x80, 0x22, 0x40, 0, 0, 1][..], &tpm2b(&[0x66; 32])].concat();
+                Answer::Decoded(command.decode(&head(0x8001, &ticket)).unwrap())
             }
             0x15d => {
                 let at = bytes.windows(2).rposition(|pair| pair == [0, 32]).unwrap() + 2;
@@ -698,13 +722,86 @@ fn the_kernel_computes_what_the_pak_signs() {
     assert_eq!(exchange.outcome(), Ok(&reply[..32]));
 }
 
+/// Blob generation 3, and the mark of `the_kernel_computes_what_the_pak_signs`.
+fn renewal(generation: u32) -> Vec<u8> {
+    let state = [&42u64.to_le_bytes()[..], &6u64.to_le_bytes(), &[0x5d; 32]].concat();
+    [
+        &generation.to_le_bytes()[..],
+        &state,
+        &[0x11; 32],
+        &[0x22; 32],
+    ]
+    .concat()
+}
+
+/// The proof of the PAK, what the TPM verifies, and only then what can be stored. The
+/// digests come from Python `hashlib`.
+#[test]
+fn a_renewal_verifies_the_state_of_now_and_signs_only_the_next_one() {
+    let (codes, digests, exchange) = signed(Op::Renew, &renewal(3), RECOVERY);
+    let expected = [
+        "02fd1b179e3971be372f575208482fb7a77cf9214640a16428ff70d6a9c716b7",
+        "74584d5045c01ad9bc60924b9d7d2bded3ceb0460dc1b6aef9ba817c80ec4706",
+        "656f51757b53233a21720705bbefde7f9bc7eb2173134584dc881ac301adc962",
+        "4fc842816ae95918f721b1af06c979cf93fc90cead8083ff06395c1381c9181b",
+        "f78cdefe42bc3f3a8898e9da1a9ea5b0e42de2f3151445ad22edcc8bff053101",
+        "5e22c664dc3f9609fb88e6955c0be2ec3eb0ecde40c1f595b108b69f9b3471b8",
+        "cb3136f09ac54c8b17b21d7ad78289e34fcd59f0cdceee3a91744a490036b77c",
+    ];
+    assert_eq!(digests, expected);
+    let program = [
+        0x17e, 0x17e, 0x169, 0x14e, 0x131, 0x157, 0x15d, 0x177, 0x177, 0x15d, 0x15d, 0x15d, 0x15d,
+    ];
+    assert_eq!(codes[..13], program);
+    assert!(codes[13..].iter().all(|code| *code == 0x165));
+    // Not the first signature: that one is only the proof.
+    let reply: Vec<u8> = [4, 5, 6, 7].map(|b| [b; 32]).concat();
+    assert_eq!(exchange.outcome(), Ok(&reply[..]));
+}
+
+#[test]
+fn a_renewal_that_the_tpm_does_not_verify_signs_nothing_that_can_be_stored() {
+    const COUNTER: u64 = 5;
+    // The proof, the approval, the mark.
+    for refused in 0..3 {
+        let (codes, digests, exchange) =
+            asked(Op::Renew, &renewal(3), RECOVERY, COUNTER, Some(refused));
+        assert_eq!(digests.len(), refused + 1);
+        let signs = codes.iter().filter(|code| **code == 0x15d).count();
+        assert_eq!(signs, 1, "refused at {refused}");
+        assert_eq!(exchange.outcome(), Err(Some(0x2db)));
+        assert!(!exchange.leaked());
+    }
+    // Another start, and a generation or a counter that has no next one.
+    let nothing = |generation, pcr13, counter, codes: usize| {
+        let (sent, digests, exchange) =
+            asked(Op::Renew, &renewal(generation), pcr13, counter, None);
+        assert_eq!((sent.len(), digests.len()), (codes, 0));
+        assert_eq!(exchange.outcome(), Err(None));
+    };
+    for pcr13 in [PHASES[0], PHASES[1], PHASES[2], [0; 32]] {
+        nothing(3, pcr13, COUNTER, 2);
+    }
+    nothing(u32::MAX, RECOVERY, COUNTER, 4);
+    nothing(3, RECOVERY, u64::MAX, 4);
+}
+
+/// As the loader extends it: once, from zero.
+#[test]
+fn the_value_of_a_recovery_start_is_that_of_the_loader() {
+    use sha2::{Digest, Sha256};
+    let event = Sha256::digest(b"BARYON-RECOVERY-V1");
+    let value = Sha256::new().chain_update([0; 32]).chain_update(event);
+    assert_eq!(value.finalize()[..], RECOVERY);
+}
+
 /// A trial start, before and after its end, one without an extend and any other: the
 /// PAK is not even loaded.
 #[test]
 fn nothing_is_approved_outside_an_ordinary_start() {
     let mut nearly = PHASES[0];
     nearly[31] ^= 1;
-    for pcr13 in [PHASES[1], PHASES[2], [0; 32], [0x5a; 32], nearly] {
+    for pcr13 in [PHASES[1], PHASES[2], RECOVERY, [0; 32], [0x5a; 32], nearly] {
         let (codes, digests, exchange) = signed(Op::Approve, &[3, 0, 0, 0], pcr13);
         assert_eq!((codes, digests), (vec![0x17e, 0x17e], vec![]));
         assert_eq!(exchange.outcome(), Err(None));

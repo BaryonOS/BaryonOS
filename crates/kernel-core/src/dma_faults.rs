@@ -8,7 +8,7 @@
 pub struct Fault {
     pub requester: u16,
     pub address: u64,
-    /// The page is not there or does not have this right.
+    /// The page is not there or does not have this right, or it was an interrupt.
     pub denied: bool,
     /// None when the IOMMU does not say, as AMD for a page that is not there.
     pub write: Option<bool>,
@@ -59,10 +59,11 @@ impl<E: Copy, const N: usize> Faults<E, N> {
     }
 
     /// Keeps the first fault of a device that is followed. Others can have faults too: some
-    /// graphics units are known to record them although the IOMMU was told not to.
+    /// graphics units are known to record them although the IOMMU was told not to. A known fault
+    /// says more than a lost one, so it takes that place and `forgive_lost` cannot remove it.
     pub fn record(&mut self, fault: Fault) {
         for device in self.devices.iter_mut().flatten() {
-            if device.requester == fault.requester && matches!(device.found, Ok(None)) {
+            if device.requester == fault.requester && !matches!(device.found, Ok(Some(_))) {
                 device.found = Ok(Some(fault));
             }
         }
@@ -73,6 +74,16 @@ impl<E: Copy, const N: usize> Faults<E, N> {
         for device in self.devices.iter_mut().flatten() {
             if matches!(device.found, Ok(None)) {
                 device.found = Err(reason);
+            }
+        }
+    }
+
+    /// This device had no access to memory yet, so a fault that was lost until now took nothing
+    /// from it. A fault of its own stays.
+    pub fn forgive_lost(&mut self, requester: u16) {
+        for device in self.devices.iter_mut().flatten() {
+            if device.requester == requester && device.found.is_err() {
+                device.found = Ok(None);
             }
         }
     }
@@ -138,12 +149,25 @@ mod tests {
         faults.record(fault(1, 7));
         faults.unclear(9);
         faults.unclear(8);
-        faults.record(fault(2, 7));
         assert_eq!(faults.of(1), Some(Ok(Some(fault(1, 7)))));
         assert_eq!(faults.of(2), Some(Err(9)));
         // One that comes later did not lose anything.
         assert!(faults.follow(3));
         assert_eq!(faults.of(3), Some(Ok(None)));
+        // Nor one without access so far. A fault of its own stays, and so does a failed command.
+        for requester in 1..=2 {
+            faults.forgive_lost(requester);
+        }
+        assert_eq!(faults.of(1), Some(Ok(Some(fault(1, 7)))));
+        assert_eq!(faults.of(2), Some(Ok(None)));
+        // Its own fault also stays when it comes after the lost one.
+        faults.unclear(5);
+        faults.record(fault(3, 8));
+        faults.forgive_lost(3);
+        assert_eq!(faults.of(3), Some(Ok(Some(fault(3, 8)))));
+        faults.fail(6);
+        faults.forgive_lost(2);
+        assert_eq!(faults.of(2), Some(Err(6)));
     }
 
     #[test]

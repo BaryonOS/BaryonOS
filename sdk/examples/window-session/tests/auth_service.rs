@@ -106,6 +106,7 @@ struct World {
     entropy: Option<u64>,
     branch: Option<Branch>,
     recovery_copy: bool,
+    recovery: bool,
     /// Operations of the TPM since the start, and what happens at one of them.
     operations: usize,
     event: Option<(usize, Event)>,
@@ -293,6 +294,9 @@ impl Machine for Clock {
     fn recovery_copy(&mut self) -> bool {
         self.0.borrow().recovery_copy
     }
+    fn recovery(&mut self) -> bool {
+        self.0.borrow().recovery
+    }
 }
 
 /// A TPM that a test can restart.
@@ -416,6 +420,8 @@ impl Tpm for Model {
                     signature.copy_from_slice(&digest(&[auth, &signed]));
                 }
             }
+            // `services/auth/examples/sign_in_swtpm.rs` runs it on a TPM.
+            Op::Renew => return Err(Fault::Unavailable),
             Op::Unseal => {
                 let sealed = request.len() - 1 - wrapped(SEALED_PUBLIC);
                 let private = &request[sealed + SEALED_PUBLIC + 2..][..MAX_PRIVATE];
@@ -524,6 +530,7 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         entropy: Some(0),
         branch: Some(Branch::Closed),
         recovery_copy: false,
+        recovery: false,
         operations: 0,
         event: None,
         steps: 0,
@@ -842,6 +849,49 @@ fn the_recovery_copy_signs_nobody_in_whatever_the_kernel_says() {
     computer.restart();
     computer.tpm.phase = None;
     assert!(computer.is_whole());
+}
+
+/// The kernel of the recovery environment, or another kernel that a recovery start refuses the
+/// TPM: neither opens a session, and no password is called wrong.
+#[test]
+fn neither_kernel_signs_anybody_in_during_a_recovery_start() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    for (recovery, refused) in [
+        (true, (wire::INVALID, vec![])),
+        (false, (wire::LOCKED, vec![Cause::NotApproved as u8])),
+    ] {
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.branch, world.recovery) = (None, recovery);
+        }
+        computer.restart();
+        computer.tpm.unread = Some(Fault::OtherStart);
+        assert_eq!(computer.list(), Ok(vec![(account, NAME.to_vec())]));
+        let answer = computer.verify(account, Method::Password, PASSWORD);
+        assert_eq!((answer.status, answer.extra), refused);
+        assert_eq!(answer.seen.failures, 0);
+        let enrol = computer.enrol().status;
+        assert!(enrol != wire::GRANTED, "{enrol}");
+    }
+}
+
+/// Only with a TPM in which this is a recovery start.
+#[test]
+fn the_recovery_environment_works_only_in_a_recovery_start() {
+    for (phase, works) in [
+        (nieuw_os_tpm_crb::o2::RECOVERY, 1),
+        (Branch::Closed.pcr13(), 0),
+        ([0; 32], 0),
+    ] {
+        let mut computer = new(Model::default());
+        computer.first_use();
+        (computer.world.borrow_mut().branch, computer.tpm.phase) = (None, Some(phase));
+        computer.world.borrow_mut().recovery = true;
+        computer.restart();
+        computer.turns(3 * HZ);
+        assert_eq!(computer.service.works(), works, "{phase:x?}");
+    }
 }
 
 /// The kernel confirms an update only while this holds.

@@ -118,6 +118,53 @@ floors of C25 and C26, and C27 to C30 are not executed.
 - *The cryptography as an optional feature of `drivers/tpm-crb`:* feature
   unification could bring it into the kernel.
 
+**Amendment of 31 December 2026: the endorsement key is on P-384.** Source:
+[ADR-ECC-TRANSITION-20261231](ADR-ECC-TRANSITION-20261231.md), item 5, and #2351. Where
+the text above says otherwise, this amendment applies.
+
+- **Item 1, template.** H-3 of the TCG EK Credential Profile 2.5 (B.4.6): ECC NIST P-384,
+  name algorithm SHA-384, AES-256-CFB, the policy PolicyB (B.6.5) and an empty unique
+  field. `tools/tpm_seed.py` computes that policy from the rules in B.6, apart from the
+  Rust code, and a TPM gives both the same Name. The Name has 50 bytes and is a type of its own;
+  Names of other objects and of NV indices keep SHA-256 and 34 bytes.
+- **Item 2, library.** `p384` 0.14.0 replaces `p256` 0.14.0, from the same project. A public
+  key off the curve is refused before any calculation with it.
+- **Session.** The salt follows the name algorithm of the key: KDFe with SHA-384, 48
+  bytes. The session itself keeps SHA-256, for its HMAC, KDFa and nonces. These are
+  symmetric uses of SHA-256, which the statement on elliptic curves does not concern, and
+  every other object and policy of this design uses that hash.
+- **Item 5, entropy.** 80 bytes: 48 for the ephemeral secret and 32 for the first nonce.
+- **Item 6, `ENROLL` format 2.** 3465 bytes. The magic in the code is `BOSENR01`.
+
+  | Offset | Size | Field |
+  |---:|---:|---|
+  | 0 | 8 | magic `BOSENR01` |
+  | 8 | 4 | format, 2 |
+  | 12 | 4 | serial, not 0 |
+  | 16 | 8 | minimum release floor at enrollment, not 0 |
+  | 24 | 50 | EK Name, name algorithm SHA-384 |
+  | 74 | 2 | zero |
+  | 76 | 8 | Ed25519 key ID |
+  | 84 | 8 | ML-DSA-65 key ID |
+  | 92 | 64 | Ed25519 signature over bytes 0 to 91 |
+  | 156 | 3309 | ML-DSA-65 signature over the same bytes |
+
+- **`REGISTERED`.** The firmware variable of a registration holds the same Name. It is
+  `BOSREG02`, 104 bytes. Neither earlier format was ever in a release.
+- **Another format is refused.** An old or a newer `ENROLL` is a rejected record, so the
+  identity is `MISMATCH`. An old or a newer `REGISTERED` is a record that cannot be read, so the
+  start stops with reason 1. Neither is taken for a computer without a registration, and
+  neither is converted. The loader does not say which of the two it is.
+- **A TPM without P-384 is refused.** There is no fallback to P-256 or RSA. The installation
+  medium tries the key before it writes anything to the TPM, the firmware or a disk. If the
+  TPM refuses the fixed template itself, the installer shows support code C7: the security
+  chip is too old. A TPM that fails in another way keeps code C4, and one that is absent
+  keeps C1. At a later start such a TPM is another TPM than the registered one.
+  This was tried once against a software TPM that was built without the curve; the
+  packaged software TPM of the hosted checks cannot leave it out.
+- **Limit.** The refusal carries no HMAC. Whoever controls the connection to a separate TPM
+  chip can cause it, and gains only that the installation stops.
+
 **Rollback:** remove the `ENROLL` reader and `prove` from the product loader,
 then `crates/tpm-session`, the `enroll` module and command and the
 salted-session codecs. Without a record on the ESP the loader behaves as before,

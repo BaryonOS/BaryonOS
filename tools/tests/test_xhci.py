@@ -10,7 +10,8 @@ from run_xhci import AMD, BOOT, FEATURES, LEVELS, REFUSED, evaluate, markers
 
 def transcript(case):
     return "\n".join((*BOOT, "ACPI:UNAVAILABLE:NO_DMAR" if case in (*AMD, "no-dmar")
-                      else "ACPI:DISCOVERY:MCFG_DMAR", *LEVELS.get(case, ()), *markers(case))) + "\n"
+                      else "ACPI:DISCOVERY:MCFG_DMAR", *LEVELS.get(case, ()), *markers(case),
+                      *(["USB:STOPPED:0000000000000007"] if case in ("amd-port", "amd-switch") else ()))) + "\n"
 
 
 class XhciOracleTests(unittest.TestCase):
@@ -21,14 +22,17 @@ class XhciOracleTests(unittest.TestCase):
 
     def test_a_refusal_and_a_start_behind_a_bridge_are_different_evidence(self):
         for wanted, shown in (("port", "old-bridge"), ("old-bridge", "port"), ("beside", "switch"),
-                              ("amd-port", "port"), ("amd-port", "amd-fault"), ("old-bridge", "amd-port")):
+                              ("amd-port", "port"), ("amd-port", "amd-fault"),
+                              ("amd-port", "amd-old-bridge"),
+                              ("amd-old-bridge", "old-bridge"), ("old-bridge", "amd-port")):
             with self.subTest(wanted=wanted), self.assertRaises(ValueError):
                 evaluate(wanted, transcript(shown), 33, False)
 
     def test_only_the_bridge_cases_have_devices_above_the_controller(self):
         above = {case: len(xhci_bridges(case)[0]) // 2 for case in FEATURES}
         self.assertEqual({case: count for case, count in above.items() if count},
-                         {"port": 1, "switch": 3, "old-bridge": 2, "beside": 2, "amd-port": 1})
+                         {"port": 1, "switch": 3, "old-bridge": 2, "beside": 2, "amd-port": 1,
+                          "amd-switch": 3, "amd-old-bridge": 2})
 
     def test_a_run_without_an_iommu_does_not_substitute_for_a_fault(self):
         for case, other in (("fault", "no-dmar"), ("no-dmar", "fault")):
@@ -47,7 +51,7 @@ class XhciOracleTests(unittest.TestCase):
                 evaluate("fault", transcript("fault").replace(missing + "\n", ""), 33, False)
 
     def test_each_case_shows_its_own_depth_of_the_tables(self):
-        for change in ({"0003": "0004"}, {LEVELS["fault"][0] + "\n": ""}):
+        for change in ({"0003": "0004"}, {LEVELS["fault"][0] + "\n": ""}, {LEVELS["fault"][1] + "\n": ""}, {"CLOSED": "OPEN"}):
             (old, new), = change.items()
             with self.assertRaises(ValueError):
                 evaluate("fault", transcript("fault").replace(old, new), 33, False)

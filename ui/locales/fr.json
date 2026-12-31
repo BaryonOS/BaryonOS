@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Une version plus récente de Baryon OS a écrit sur ce disque. Rien n'a changé.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Aucun disque trouvé. Fichiers ne peut pas ouvrir ni enregistrer de documents.",
    "source": "0ad1d53b",
@@ -390,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Non déplacé. Rouvrez et organisez.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Disque non vide. Rien n'a changé.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Version plus récente. Rien de changé.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -660,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Organiser",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -1285,7 +1295,7 @@
   },
   "organize": {
    "text": "Organiser les fichiers",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1390,7 +1400,7 @@
   },
   "minimized": {
    "text": "Réduite",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1450,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Réduire",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1586,6 +1596,16 @@
   "long_months": {
    "text": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday} {day} {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday} {day} {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1763,6 +1783,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "Baryon OS est endommagé",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Ceci est la copie de récupération. Vous ne pouvez pas vous connecter ici. Ce démarrage n'a pas modifié vos fichiers. Redémarrez pour réessayer. Cette version ne peut pas encore se réparer elle-même.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Déconnecté",
    "source": "80c6e7ca",
@@ -1803,6 +1833,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Données de connexion d'un Baryon OS plus récent. Rien n'a changé.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Une mise à jour est à l'essai. Redémarrez, puis créez votre profil.",
    "source": "44f6442c",
@@ -1811,6 +1846,11 @@
   "drive_silent": {
    "text": "Le disque ne répond pas.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Pas de nombres aléatoires sûrs. Réessayez ou redémarrez l'ordinateur.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2973,6 +3013,26 @@
    "source": "6f3f31dd",
    "status": "ai-verified"
   },
+  "try_nothing_kept": {
+   "text": "Rien n'est conservé une fois l'ordinateur éteint",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Conservé jusqu'à l'extinction.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Jusqu'à l'extinction",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Rien ne reste",
+   "source": "8204768d",
+   "status": "ai-verified"
+  },
   "sign_in_warning": {
    "text": "La connexion ne chiffre pas encore vos fichiers",
    "source": "c078f92c",
@@ -3676,6 +3736,16 @@
   "ins_c6_why": {
    "text": "Ce disque d'installation ne contient aucune version installable ici. Il est peut-être trop ancien, endommagé ou modifié.",
    "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_c7_do": {
+   "text": "Cherchez dans les réglages de l'ordinateur (micrologiciel) une autre puce de sécurité, comme PTT ou fTPM. S'il n'y en a pas, Baryon OS ne peut pas fonctionner sur cet ordinateur.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "La puce de sécurité est trop ancienne. Elle ne peut pas créer le type de clé dont Baryon OS a besoin (P-384).",
+   "source": "cd9faad3",
    "status": "ai-verified"
   },
   "ins_d1_do": {

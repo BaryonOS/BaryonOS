@@ -358,6 +358,8 @@ jobs:
         run: |
           coverage combine
           coverage xml
+          # Indentation is a sixth of the report; every line and count stays, as in the Rust report.
+          sed -i 's/^[[:space:]]*//' build/coverage-raw/python/cobertura.xml
       - name: S09 R3 destination oracle cross-check (fail closed)
         # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
         # Without these variables the cross-check tests are skipped, so every direction asserts a corpus floor and no skip.
@@ -520,8 +522,8 @@ jobs:
           if-no-files-found: error
           path: build/coverage-raw/python/cobertura.xml
           required-paths: build/coverage-raw/python/cobertura.xml
-          # Keep the complete XML as the suite grows beyond the default 1 MiB.
-          max-file-bytes: '2097152'
+          # Keep the complete XML; main reached 2,096,778 bytes on 31 Dec 2026, about 36 kB more each day.
+          max-file-bytes: '4194304'
       - name: Preserve JavaScript coverage artifact
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence

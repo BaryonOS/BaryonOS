@@ -46,7 +46,7 @@ class WindowAppAdmission(unittest.TestCase):
         turns = (ROOT / 'crates/kernel-core/src/turns.rs').read_text().split('#[cfg(test)]')[0]
         harness = r'''
 use std::cell::Cell;
-const INIT:usize=0; const APPS:[usize;2]=[3,7];
+const INIT:usize=0; const APPS:[usize;2]=[3,7]; const RECOVERY:bool=false;
 #[derive(Clone,Copy,PartialEq,Debug)] enum Status {Ready,Running,Waiting,Dead,Dying}
 #[derive(Clone,Copy)] struct Process {pid:u64,status:Status,selected:u64}
 struct Quantum {allow:bool}

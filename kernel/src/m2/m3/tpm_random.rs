@@ -210,7 +210,7 @@ pub(super) fn advance(
             Err(error) => fault(error),
         };
     };
-    match r.transport.execute(&command, now, deadline, 10) {
+    match r.transport.execute(&command, now, deadline, super::LIMIT) {
         Ok(ticket) => Step::Random(ticket, Stage::Command),
         Err(error) => lost(error),
     }

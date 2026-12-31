@@ -43,6 +43,8 @@ pub const LAUNCHER: u32 = 25;
 /// Additional boot slots start after the fixed Search, Settings and Menu ids.
 pub const EXTRA_DOCK_ITEM: u32 = 26;
 pub const PANEL: u32 = 30;
+/// The rest of a description of the panel that is too long for one node.
+pub const PANEL_MORE: u32 = 31;
 /// Panel control `i` is `CONTROL + i`.
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
@@ -109,6 +111,22 @@ fn rect(r: Rect) -> Result<sem::Rect, Error> {
         width: r.width,
         height: r.height,
     })
+}
+
+/// `text` in two parts, because a description has a limit in bytes and a Bulgarian or
+/// Greek letter takes two. The first part ends with a sentence where it can.
+fn parts(text: &str) -> (&str, &str) {
+    if text.len() <= sem::MAX_DESCRIPTION {
+        return (text, "");
+    }
+    let mut end = sem::MAX_DESCRIPTION;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let start = &text[..end];
+    let end = start.rfind(". ").map(|at| at + 1).or(start.rfind(' '));
+    let (first, rest) = text.split_at(end.unwrap_or(start.len()));
+    (first, rest.trim_start())
 }
 
 struct Out<'o, 'a> {
@@ -680,6 +698,7 @@ impl Scene {
             let panel = shell.panel(self.width, self.height, s);
             let lock = shell.page() == Page::Lock;
             let detail = shell.detail();
+            let (first, more) = parts(detail);
             let quantum_status = shell.page() == Page::Launcher
                 && !detail.is_empty()
                 && detail != UI.launcher_hint();
@@ -693,10 +712,20 @@ impl Scene {
                     (true, false) => UI.lock_welcome(),
                     (false, _) => shell.heading(),
                 },
-                description: Some(detail).filter(|d| !lock && !quantum_status && !d.is_empty()),
+                description: Some(first).filter(|d| !lock && !quantum_status && !d.is_empty()),
                 bounds: rect(shell.visible_panel(panel))?,
                 ..Node::default()
             })?;
+            if !lock && !quantum_status && !more.is_empty() {
+                out.push(Node {
+                    id: PANEL_MORE,
+                    parent: PANEL,
+                    role: Role::Text,
+                    label: more,
+                    bounds: rect(shell.visible_panel(panel))?,
+                    ..Node::default()
+                })?;
+            }
             if quantum_status {
                 out.push(Node {
                     id: QUANTUM_STATUS,
@@ -865,5 +894,24 @@ impl Scene {
         let mut nodes = [Node::default(); MAX_SHELL_NODES];
         let count = self.sem1_nodes(&mut nodes)?;
         sem::encode(&nodes[..count], (self.width, self.height), out).map_err(Error::Semantics)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_description_becomes_two_parts_without_losing_a_word() {
+        assert_eq!(parts("Short. Text."), ("Short. Text.", ""));
+        let sentence = "Αυτό είναι το αντίγραφο ανάκτησης. ";
+        for text in [sentence.repeat(6), "λέξη ".repeat(40), "λ".repeat(200)] {
+            let text = text.trim_end();
+            let (first, rest) = parts(text);
+            assert!(first.len() <= sem::MAX_DESCRIPTION && rest.len() <= sem::MAX_LABEL);
+            let joined = [first, rest].concat();
+            assert_eq!(joined.replace(' ', ""), text.replace(' ', ""));
+            assert_eq!(first.ends_with('.'), text.contains('.'));
+        }
     }
 }

@@ -81,7 +81,7 @@ words! {
 const HZ: u64 = 100;
 /// How long another program may keep the source of random bytes busy, in ticks: two
 /// requests of the longest kind. The kernel bounds the request itself.
-const ENTROPY_BUSY: u64 = 400;
+const ENTROPY_BUSY: u64 = 1_024;
 
 fn handle(at: u64) -> Option<Handle> {
     Handle::from_raw(support::word(at)).ok()
@@ -257,6 +257,9 @@ impl Machine for Kernel {
     fn recovery_copy(&mut self) -> bool {
         support::word(BRANCH) == 3
     }
+    fn recovery(&mut self) -> bool {
+        support::word(BRANCH) == 4
+    }
 }
 
 pub struct O2;
@@ -276,6 +279,7 @@ impl Tpm for O2 {
                     let now = native::monotonic_ticks().map_err(|_| Fault::Unavailable)?;
                     let _ = native::ipc_wait(&[], now + 1);
                 }
+                Err(Error::Kernel(-5)) => return Err(Fault::OtherStart),
                 Err(Error::Kernel(-12)) => return Err(Fault::Absent),
                 Err(_) => return Err(Fault::Unavailable),
             }

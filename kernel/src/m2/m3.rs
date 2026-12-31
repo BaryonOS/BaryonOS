@@ -1194,8 +1194,11 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     ai_block::prepare(frames, &mut kernel);
     #[cfg(feature = "native-keyring")]
     keyring::prepare(frames, &mut kernel);
+    // The recovery environment leaves the card as it found it.
     #[cfg(feature = "native-system-net")]
-    network::prepare(frames, &mut kernel);
+    if !cfg!(feature = "native-window-session-recovery") {
+        network::prepare(frames, &mut kernel);
+    }
     // SAFETY: KERNEL held, IF=0; permanent state constructed once. The service stack
     // is the retained guarded MAIN stack; no interrupted frame is stored there.
     unsafe {

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "c372198292e5f1e2f4f03fc2b77953ac609eafd7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "USB beside an NVMe disk behind ports that check requester numbers",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel lets every port above an NVMe disk check the numbers in requests before anything gets an IOMMU entry, and asks again before each new entry. On an Intel computer the built-in USB controller then works beside that disk, as the project owner decided; every other answer keeps USB off (U10). A port that loses the check closes both until a restart. Host tests cover each condition. In QEMU both work together in both starting orders, a lost check closes both, and USB stays off for another processor, a USB card and a port without the check. QEMU has no Intel controller, so only the trial image accepts the emulated one, and QEMU does not act on the check. No physical computer; a physical disk stays held."
+}

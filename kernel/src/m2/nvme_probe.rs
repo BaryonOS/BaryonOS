@@ -9,13 +9,14 @@
 //! disk at an even place and after it at an odd one.
 use super::clock::Clock;
 use super::nvme::{self, NvmeDisk, Refused};
-use super::paging::{self, Paging, NVME_MMIO};
+use super::paging::{self, Paging, NVME_MMIO, SND_MMIO};
 use super::{iommu, xhci, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Guid, Identity, Kind, Path};
 use boot_protocol::MemoryMap;
 use core::hint::spin_loop;
+use core::sync::atomic::Ordering;
 use kernel_core::{dma_faults::Fault, Frames, Owner, PAGE};
 use nvme_driver::{Completion, Error, Operation, Page, IDENTITY_BYTES};
 
@@ -37,12 +38,13 @@ const LAST: u64 = 6144;
 const GUARD: u8 = 0x3c;
 /// Longest wait for a keyboard, in milliseconds.
 const KEYBOARD_MS: u64 = 20_000;
+/// The USB controller beside the disk.
+const USB: u16 = 9 << 3;
 
 struct Trial {
     disk: NvmeDisk,
     clock: Clock,
     requester: u16,
-    index: usize,
     guard: u64,
     /// The IOMMU before the disk, and whether USB works beside it from the start.
     iommu: Iommu,
@@ -317,10 +319,78 @@ impl Trial {
         });
     }
 
+    /// The disk sends an interrupt that names an entry of the table of the IOMMU, at the first
+    /// command of its next start. All its other accesses are to its own pages.
+    fn interrupts(&mut self) {
+        /// The form of a message that names an entry, and here the first one. QEMU lets the old
+        /// form pass whatever the kernel sets, so that form is not tried.
+        const FIRST_ENTRY: u64 = iommu::INTERRUPTS | 1 << 4;
+        if !nvme::send_interrupts(self.requester, FIRST_ENTRY) {
+            stop(b"NO_MESSAGES");
+        }
+        let now = self.now();
+        self.disk.restart(now);
+        if self.start() != Err(Error::Io) {
+            stop(b"INTERRUPT_PASSED");
+        }
+        serial::write(b"NVME:OUTSIDE:STOPPED\n");
+        self.closed_for(|fault| fault.address == iommu::INTERRUPTS && fault.write == Some(true));
+    }
+
+    /// Two other devices have their interrupts on. Each is refused and recorded in the list that
+    /// all devices share. The IOMMU of QEMU has one record, and keeps one for equal senders. So
+    /// more of one device is only a fault of that device, but when both send before the kernel
+    /// looked, a record is lost, and then the disk and USB stop too.
+    fn neighbour(&mut self) {
+        self.keyboard();
+        // SAFETY: `neighbour_interrupts` mapped this register of both test devices, which send
+        // one message at each write. No driver uses them; the trial has the only processor.
+        let send = |device: u64| unsafe {
+            ((SND_MMIO + device * PAGE + 0x60) as *mut u32).write_volatile(1)
+        };
+        send(0);
+        send(0);
+        self.holds(FIRST, 3, 1);
+        if iommu::state(self.requester) != Some((true, Ok(None)))
+            || iommu::state(USB) != Some((true, Ok(None)))
+        {
+            stop(b"NEIGHBOUR_BLAMED");
+        }
+        serial::write(b"NVME:NEIGHBOUR:REFUSED\n");
+        send(0);
+        send(1);
+        let lost = Err(iommu::Error::FaultOverflow);
+        if [self.requester, USB]
+            .iter()
+            .any(|device| iommu::state(*device).map(|(_, fault)| fault) != Some(lost))
+        {
+            stop(b"NO_OVERFLOW");
+        }
+        self.usb_stops();
+        // The disk finds it at its next request.
+        if self.request(Operation::Flush, None, &mut []).is_ok() {
+            stop(b"OPEN_WITH_FAULT");
+        }
+        self.stays_closed();
+        serial::write(b"NVME:NEIGHBOUR:STOPS_ALL\n");
+    }
+
+    fn usb_stops(&self) {
+        let end = self.clock.now() + KEYBOARD_MS;
+        while iommu::state(USB).is_some_and(|(open, _)| open) {
+            if self.now() > end {
+                stop(b"USB_OPEN");
+            }
+            spin_loop();
+        }
+        if xhci::running() {
+            stop(b"USB_RUNS");
+        }
+    }
+
     /// The unit does not confirm a command for the disk in time. It then refuses the disk, USB
     /// and one more device for good, although it answers the next command.
     fn unconfirmed(&mut self) {
-        const USB: u16 = 9 << 3;
         const NEXT: u16 = 10 << 3;
         let failed = Err(iommu::Error::Timeout);
         self.keyboard();
@@ -336,18 +406,29 @@ impl Trial {
         {
             stop(b"UNIT_FORGOT");
         }
-        let end = self.clock.now() + KEYBOARD_MS;
-        while iommu::state(USB).is_some_and(|(open, _)| open) {
-            if self.now() > end {
-                stop(b"USB_OPEN");
+        self.usb_stops();
+        self.stays_closed();
+        serial::write(b"NVME:UNIT:REFUSES_ALL\n");
+    }
+
+    /// The port above the disk loses the check that USB relied on: neither of the two gets its
+    /// entry back.
+    fn unchecked(&mut self) {
+        self.keyboard();
+        nvme::forget_ports();
+        self.disk.restart(self.now());
+        while let Ok(ready) = self.disk.poll(self.now()) {
+            if ready {
+                stop(b"OPEN_WITHOUT_CHECK");
             }
             spin_loop();
         }
-        if xhci::running() {
-            stop(b"USB_RUNS");
-        }
+        self.usb_stops();
         self.stays_closed();
-        serial::write(b"NVME:UNIT:REFUSES_ALL\n");
+        if iommu::state(USB).is_none_or(|(open, _)| open) {
+            stop(b"USB_ENTRY");
+        }
+        serial::write(b"NVME:PORTS:BOTH_CLOSED\n");
     }
 
     /// This fault closed the disk: neither a restart nor a new start opens it again.
@@ -421,7 +502,7 @@ pub fn run(
 ) {
     serial::write(b"NVME:BEGIN\n");
     let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_TSC_RATE_FROM_PIT_OR_CPUID"));
-    let path = match nvme::only_path(super::last_bus()) {
+    let path = match nvme::only_path(super::pci_root().last_bus) {
         Ok(path) => path,
         Err(Refused::Absent) => return serial::write(b"NVME:ABSENT\n"),
         Err(Refused::Multiple { skipped }) => {
@@ -444,7 +525,7 @@ pub fn run(
                 guid: Guid::new(GUID).unwrap_or_else(|| stop(b"GUID")),
             },
         };
-        let found = match nvme::find(super::last_bus(), drive) {
+        let found = match nvme::find(super::pci_root().last_bus, drive) {
             Ok(found) => found,
             Err(Refused::Absent) => stop(b"ROUTE"),
             Err(_) => stop(b"KIND"),
@@ -458,14 +539,21 @@ pub fn run(
         if (iommu::IOVA_BASE..=nvme::seen(Page::Kept)).contains(&guard) {
             stop(b"GUARD_PLACE");
         }
-        let place = nvme::place(steps);
+        let place = nvme::place(steps).unwrap_or_else(|| stop(b"PLACE"));
+        nvme::check_ports(discovery, &place, memory, frames, paging);
         let usb = |frames: &mut _, paging: &mut _| {
             xhci::start_session(discovery, Some(place), memory, frames, paging);
         };
+        for (device, pretend) in [(13, iommu::FORBIDDEN), (14, iommu::NO_ANSWER)] {
+            if nvme::marked(device) {
+                iommu::PRETEND.store(pretend, Ordering::Relaxed);
+            }
+        }
         let first = index % 2 == 0;
         if first {
             usb(frames, paging);
         }
+        nvme::neighbour_interrupts(frames, paging);
         let requester = found.requester();
         let now = clock.now();
         let opened = found.open(discovery, frames, paging, memory, now);
@@ -486,7 +574,6 @@ pub fn run(
                     disk,
                     clock,
                     requester,
-                    index,
                     guard,
                     iommu: match (iommu::absent(discovery), discovery.has_ivrs) {
                         (true, _) => Iommu::Absent,
@@ -506,6 +593,8 @@ pub fn run(
     stop(b"UNEXPECTED_PATH");
 }
 
+// Its own frame: inlined, `run` would carry it on the 32-KiB stack while it opens the disk.
+#[inline(never)]
 fn with_disk(mut trial: Trial) {
     trial.reaches(false);
     if let Err(error) = trial.start() {
@@ -587,12 +676,25 @@ fn with_disk(mut trial: Trial) {
         }
         match last {
             b'a' | b'c' => {}
+            b'p' if xhci::starting() || xhci::running() => {
+                trial.unchecked();
+                return serial::write(b"NVME:CLOSED\n");
+            }
+            // The disk is alone behind its port, so it goes on. The next start says nothing more.
+            b'p' => {
+                nvme::forget_ports();
+                trial.restart();
+                trial.restart();
+                trial.holds(FIRST, 3, 1);
+            }
             b't' => trial.outside_later(),
+            b'I' => trial.interrupts(),
+            b'N' => trial.neighbour(),
             b'x' => trial.unconfirmed(),
             _ => trial.outside(last),
         }
-        if last != b'c' {
-            if last != b'x' && (xhci::starting() || xhci::running()) {
+        if !matches!(last, b'c' | b'p') {
+            if !matches!(last, b'x' | b'N') && (xhci::starting() || xhci::running()) {
                 trial.keyboard();
             }
             return serial::write(b"NVME:CLOSED\n");
@@ -612,7 +714,9 @@ fn with_disk(mut trial: Trial) {
     trial.reaches(false);
     if trial.iommu != Iommu::Absent {
         serial::write(b"NVME:STOPPED:NO_ACCESS\n");
-        trial.keyboard();
+        if xhci::starting() || xhci::running() {
+            trial.keyboard();
+        }
     }
     serial::write(b"NVME:CLOSED\n");
 }

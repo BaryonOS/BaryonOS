@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "a6e9a35cdff6876a628386b20da3b5603614df19",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/visible-desktop",
+  "task": "Keep the desktop visible behind Menu, Search, Settings and Session",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Menu, Search, Settings and Session lie over a dimmed desktop, and a click beside the panel leads back to it. Lock, sign-in, setup, questions, recovery and high contrast still hide the desktop completely. Apps get no input behind these pages. The desktop host suite passed 941 tests. No virtual machine or installed trial yet, and no measurement of the drawing time."
+}

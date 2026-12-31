@@ -38,6 +38,8 @@ pub const FIELD_HEIGHT: u32 = component::field::HEIGHT;
 pub const ROW_HEIGHT: u32 = component::row::HEIGHT;
 /// Stacked rows and `.btn.lg` footers: the 44 px control plus `--space-1`.
 pub const ROW_PITCH: u32 = ROW_HEIGHT + SPACE;
+/// Below this height a page with one task puts its title and controls in one row.
+pub const COMPACT: u32 = 400;
 /// `.inp` text inset.
 pub const FIELD_INSET: u32 = component::field::INSET;
 /// `.btn` and `.inp` corners (`--radius-control`).

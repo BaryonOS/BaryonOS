@@ -8,12 +8,14 @@
 //! Protocol" and "Protocols - Media Access"). It reads the header of the table
 //! itself, for the GUID of the disk. That GUID is never printed.
 use super::{
-    aligned, check, serial,
+    aligned, check,
+    pci_root::{self, ROOT_BRIDGE_GUID},
+    serial,
     signed::media,
     Failure, Firmware, Result,
 };
 use boot_protocol::{
-    boot_disk::{last_bus, locate, BootDisk, Drive, Guid, Identity, Kind, DESCRIPTOR},
+    boot_disk::{locate, BootDisk, Drive, Guid, Identity, Kind},
     disk::{Range, KERNEL_SLOT, MIN_STORE_SECTORS},
     gpt,
 };
@@ -64,28 +66,6 @@ const DATA_TYPE: efi::Guid = efi::Guid::from_fields(
 );
 /// Bytes of the longest device path that is followed.
 const MAX_PATH: usize = 1024;
-/// Bytes of the longest list of resources of a root bridge that is read.
-const MAX_RESOURCES: usize = 1024;
-
-/// 2f707ebb-4a1a-11d4-9a38-0090273fc14d
-const ROOT_BRIDGE_GUID: efi::Guid = efi::Guid::from_fields(
-    0x2f70_7ebb,
-    0x4a1a,
-    0x11d4,
-    0x9a,
-    0x38,
-    &[0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d],
-);
-/// EFI_PCI_ROOT_BRIDGE_IO_PROTOCOL (UEFI 2.11, section 14.2), which `r-efi` does not have.
-#[repr(C)]
-struct RootBridge {
-    parent: efi::Handle,
-    /// PollMem up to and including SetAttributes; Mem, Io and Pci are two each.
-    others: [*mut c_void; 16],
-    configuration: extern "efiapi" fn(*mut Self, *mut *mut c_void) -> efi::Status,
-    segment: u32,
-}
-
 /// Firmware observations for the preview only. No handle or identifier crosses the handoff.
 #[derive(Default)]
 pub struct OtherStorage {
@@ -332,36 +312,7 @@ fn root_buses(fw: &Firmware, disk: efi::Handle) -> u8 {
     if status != efi::Status::SUCCESS || rest as usize != start as usize + ROOT_NODE {
         return 0;
     }
-    let Ok(bridge) = fw.protocol::<RootBridge>(handle, ROOT_BRIDGE_GUID) else {
-        return 0;
-    };
-    let mut list = ptr::null_mut();
-    // SAFETY: Live protocol of the layout that its GUID names. Bus numbers of another PCI
-    // segment say nothing about the one that the kernel uses.
-    let known = unsafe {
-        (*bridge).segment == 0
-            && ((*bridge).configuration)(bridge, &mut list) == efi::Status::SUCCESS
-    };
-    let list = list.cast::<u8>();
-    if !known || !aligned(list) {
-        return 0;
-    }
-    let mut at = 0;
-    while at + DESCRIPTOR <= MAX_RESOURCES {
-        // SAFETY: Every descriptor before `at` is complete and is not the end tag, so another
-        // one follows. The end tag has two bytes, and only its first is read here.
-        match unsafe { list.add(at).read() } {
-            // SAFETY: The two bytes after this tag are always its length.
-            0x8a if unsafe { list.add(at + 1).cast::<[u8; 2]>().read() } == [0x2b, 0] => {
-                at += DESCRIPTOR
-            }
-            // SAFETY: The descriptors before the end tag and its two bytes are one list of the
-            // firmware, which the caller does not free and nothing changes here.
-            0x79 => return last_bus(unsafe { slice::from_raw_parts(list, at + 2) }),
-            _ => return 0,
-        }
-    }
-    0
+    pci_root::buses(fw, handle)
 }
 
 /// Type and range of every partition directly on the disk with this path.

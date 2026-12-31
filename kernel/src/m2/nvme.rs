@@ -17,7 +17,7 @@
 //! Discovery without a boot record requires a single controller. For an installed disk the
 //! loader checks for copies and only the recorded path is eligible (issue 1755).
 use super::paging::{self, Paging, NVME_BYTES, NVME_MEMORY, NVME_MMIO};
-use super::{iommu, FRAME_COUNT};
+use super::{iommu, ports, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Kind};
@@ -157,13 +157,14 @@ pub fn vm_slot(last_bus: u8) -> Option<iommu::Place> {
     };
     let mut pci = config();
     match pci.read_u32(slot, 0) {
-        Ok(QEMU_NVME) => Some(place(&[5 << 3])),
+        Ok(QEMU_NVME) => place(&[5 << 3]),
         // A root port by itself is not a disk. Keep the ordinary no-target refusal.
         Ok(QEMU_ROOT_PORT) => {
             let path = PciPath::new(&[5 << 3, 0]).unwrap();
             pci_core::bridge::resolve(&mut pci, last_bus, &path, CLASS)
                 .is_ok_and(|endpoint| pci.read_u32(endpoint, 0) == Ok(QEMU_NVME))
                 .then(|| place(path.steps()))
+                .flatten()
         }
         _ => None,
     }
@@ -171,10 +172,34 @@ pub fn vm_slot(last_bus: u8) -> Option<iommu::Place> {
 
 /// Where a disk with this path is. The first step is on bus 0.
 #[cfg(any(feature = "native-window-session-net", feature = "usb-input"))]
-pub fn place(steps: &[u8]) -> iommu::Place {
-    iommu::Place {
-        root: [steps[0] >> 3, steps[0] & 7],
+pub fn place(steps: &[u8]) -> Option<iommu::Place> {
+    Some(iommu::Place {
+        root: [steps.first()? >> 3, steps[0] & 7],
         bridged: steps.len() > 1,
+        path: PciPath::new(steps)?,
+    })
+}
+
+/// Stops the DMA of the disk and lets the ports above it check the numbers in requests, before
+/// USB or the disk gets its first entry. Without a clear answer they count as not checking.
+pub fn check_ports(
+    discovery: &Discovery,
+    disk: &iommu::Place,
+    memory: &MemoryMap,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) {
+    if !disk.bridged || iommu::absent(discovery) {
+        return;
+    }
+    let mut pci = config();
+    let Ok(route) = Route::new(&mut pci, super::pci_root().last_bus, &disk.path, CLASS) else {
+        return;
+    };
+    if route.set_bus_mastering(&mut pci, false).is_ok()
+        && route.keeps_requester(&mut pci) == Ok(true)
+    {
+        ports::check(&route, &mut pci, discovery, memory, frames, paging);
     }
 }
 
@@ -293,7 +318,7 @@ fn memory_for(
         serial::write(b"IOMMU:DISK:ABSENT\n");
         return Ok((pages, None));
     }
-    if route.keeps_requester(pci) != Ok(true) {
+    if route.keeps_requester(pci) != Ok(true) || !ports::hold(Some(route), pci) {
         return Err(Refused::Isolation);
     }
     let bridge = route.root_bridge();
@@ -395,6 +420,13 @@ impl Host for Port {
             let off = self.route.set_bus_mastering(pci, false).is_ok();
             return self.deny() && off;
         }
+        #[cfg(feature = "native-nvme-probe")]
+        if FORGET_PORTS.swap(false, Ordering::Relaxed) && !ports::forget(pci) {
+            return false;
+        }
+        if !ports::hold(Some(&self.route), pci) {
+            return false;
+        }
         if let Some(domain) = &mut self.domain {
             if self.route.unchanged(pci) != Ok(true)
                 || domain.allow().is_err()
@@ -406,9 +438,11 @@ impl Host for Port {
         self.route.set_bus_mastering(pci, true).is_ok()
     }
     fn contained(&mut self) -> bool {
-        self.domain
-            .as_ref()
-            .is_none_or(|domain| domain.fault() == Ok(None))
+        !ports::lost()
+            && self
+                .domain
+                .as_ref()
+                .is_none_or(|domain| domain.fault() == Ok(None))
     }
     fn close(&mut self) -> bool {
         let closed = close(&self.route, &mut config());
@@ -451,6 +485,14 @@ pub fn astray(page: Page, address: u64) {
     ASTRAY[1].store(address, Ordering::Relaxed);
 }
 
+/// The first port above the disk loses its check at the next start.
+#[cfg(feature = "native-nvme-probe")]
+static FORGET_PORTS: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "native-nvme-probe")]
+pub fn forget_ports() {
+    FORGET_PORTS.store(true, Ordering::Relaxed);
+}
+
 /// The two pages of a read move up one place. The first is still a page of the controller, and the
 /// second is now Kept, which the controller does not get. Kept takes the place that is free.
 #[cfg(feature = "native-nvme-probe")]
@@ -466,6 +508,112 @@ fn read_pair_at(at: usize) -> usize {
         first + (at - first + 1) % (PAGES - first)
     } else {
         at
+    }
+}
+
+/// Turns on the interrupt messages of the controller, which `Route::open` turned off. Its first
+/// message then goes to `address`, at the next command that ends. False when it has none.
+#[cfg(feature = "native-nvme-probe")]
+pub fn send_interrupts(requester: u16, address: u64) -> bool {
+    const MSI_X: u32 = 0x11;
+    const ENABLE: u32 = 1 << 31;
+    const MASK_ALL: u32 = 1 << 30;
+    let pci = &mut config();
+    let function = pci_core::PciAddress {
+        segment: 0,
+        bus: (requester >> 8) as u8,
+        device: (requester >> 3) as u8 & 31,
+        function: requester as u8 & 7,
+    };
+    let mut at = pci.read_u32(function, 0x34).unwrap_or(0) as u8 & !3;
+    for _ in 0..48 {
+        let head = pci.read_u32(function, at).unwrap_or(0);
+        if at >= 0x40 && head & 255 == MSI_X {
+            // The place of the table, and in the low three bits the BAR that it is in.
+            let table = u64::from(pci.read_u32(function, at + 4).unwrap_or(u32::MAX));
+            if table & 7 != 0 || table + 16 > NVME_BYTES {
+                return false;
+            }
+            for (word, value) in [address as u32, (address >> 32) as u32, 0, 0]
+                .into_iter()
+                .enumerate()
+            {
+                // SAFETY: `map_registers` mapped this aligned word of the controller, whose
+                // table no driver uses. The trial has the only processor.
+                unsafe {
+                    ((NVME_MMIO + table) as *mut u32)
+                        .add(word)
+                        .write_volatile(value)
+                };
+            }
+            let on = head & !MASK_ALL | ENABLE;
+            return pci.write_u32(function, at, on).is_ok() && pci.read_u32(function, at) == Ok(on);
+        }
+        at = (head >> 8) as u8 & !3;
+    }
+    false
+}
+
+/// The test device `edu`, which has no driver.
+#[cfg(feature = "native-nvme-probe")]
+const EDU: u32 = 0x11e8_1234;
+
+/// Whether the machine has a test device at this place on bus 0. The host asks for a trial so.
+#[cfg(feature = "native-nvme-probe")]
+pub fn marked(device: u8) -> bool {
+    let place = pci_core::PciAddress {
+        segment: 0,
+        bus: 0,
+        device,
+        function: 0,
+    };
+    config().read_u32(place, 0) == Ok(EDU)
+}
+
+/// Lets both test devices `edu` send their interrupt messages to the first entry of the table of
+/// the IOMMU, when the machine has them. They get no memory. Their registers go where those of a
+/// sound device would be.
+#[cfg(feature = "native-nvme-probe")]
+pub fn neighbour_interrupts(frames: &mut Frames<FRAME_COUNT>, paging: &mut Paging) {
+    const FIRST_ENTRY: u32 = 0xfee0_0010;
+    let pci = &mut config();
+    for (window, device) in [(0, 11), (PAGE, 12)] {
+        let place = pci_core::PciAddress {
+            segment: 0,
+            bus: 0,
+            device,
+            function: 0,
+        };
+        let mut read = |at| pci.read_u32(place, at).expect("neighbour");
+        if read(0) != EDU {
+            return;
+        }
+        let registers = u64::from(read(0x10) & !15);
+        let at = read(0x34) as u8;
+        // One message with an address of 64 bits, so its number is in the fourth word.
+        let head = read(at);
+        assert!(head & 0x80_00ff == 0x80_0005);
+        paging
+            .map_native_device(frames, paging::SND_MMIO + window, registers)
+            .expect("neighbour");
+        for (at, value) in [
+            (4, 6),
+            (at + 4, FIRST_ENTRY),
+            (at + 8, 0),
+            (at + 12, 0),
+            (at, head | 1 << 16),
+        ] {
+            pci.write_u32(place, at, value).expect("neighbour");
+        }
+    }
+    // When USB came first, the IOMMU is on and USB waits for its reset. A record that is lost
+    // now must stop neither of the two.
+    if iommu::state(9 << 3).is_some() {
+        for device in 0..2 {
+            // SAFETY: Mapped above. The register makes the test device send its message.
+            unsafe { ((paging::SND_MMIO + device * PAGE + 0x60) as *mut u32).write_volatile(1) };
+        }
+        serial::write(b"NVME:NEIGHBOUR:EARLY\n");
     }
 }
 

@@ -348,18 +348,58 @@ impl Discovery {
                 .any(|unit| overlaps(unit.register_base, MOST_REGISTER_BYTES))
     }
 
+    /// The page with all configuration registers of this function of segment 0, for access
+    /// through memory. `None` when that is unclear: no region has the bus, the table names
+    /// another segment, or the page lies in memory, among the fixed devices below 4 GiB or in
+    /// the registers of an IOMMU. The map may
+    /// list it as reserved (0) or as device memory (11), or leave it out. The table can still
+    /// be wrong: compare the page with the usual configuration space before a write.
+    pub fn configuration_page(
+        &self,
+        map: &MemoryMap<'_>,
+        [bus, device, function]: [u8; 3],
+    ) -> Option<u64> {
+        let regions = &self.mcfg[..usize::from(self.mcfg_count)];
+        if device > 31 || function > 7 || regions.iter().any(|region| region.segment != 0) {
+            return None;
+        }
+        let region = (regions.iter()).find(|it| (it.start_bus..=it.end_bus).contains(&bus))?;
+        region.ecam_range()?;
+        let place = u64::from(bus) << 8 | u64::from(device) << 3 | u64::from(function);
+        let page = region.base + place * PAGE_SIZE;
+        let apart = |start: u64, bytes: u64| {
+            page + PAGE_SIZE <= start || start.saturating_add(bytes) <= page
+        };
+        let amd = self.ivrs.as_ref().map_or(&[][..], |table| table.units());
+        let (fixed, end) = crate::registers::PLATFORM;
+        (apart(fixed, end - fixed)
+            && (0..map.len())
+                .filter_map(|i| map.descriptor(i))
+                .all(|part| {
+                    matches!(part.memory_type, 0 | 11)
+                        || apart(part.physical_start, part.number_of_pages * PAGE_SIZE)
+                })
+            && self.dmar[..usize::from(self.dmar_count)]
+                .iter()
+                .all(|unit| apart(unit.register_base, unit.register_bytes))
+            && amd
+                .iter()
+                .all(|unit| apart(unit.register_base, MOST_REGISTER_BYTES)))
+        .then_some(page)
+    }
+
     /// ACPI discovery is only inventory; no IOMMU is enabled by this interface.
     pub const fn dma_execution_allowed(self) -> bool {
         false
     }
 
-    /// The AMD unit that can contain this function of bus 0, on a computer without the Intel
-    /// table.
-    pub fn native_amd_unit(&self, device: u8, function: u8) -> Option<&Unit> {
+    /// The AMD unit that can contain the function with this ID (bus, device and function), on a
+    /// computer without the Intel table.
+    pub fn native_amd_unit(&self, id: u16) -> Option<&Unit> {
         if self.availability != Availability::MissingDmar || !self.ivrs_placed {
             return None;
         }
-        self.ivrs.as_ref()?.unit_for(device, function)
+        self.ivrs.as_ref()?.unit_for_id(id)
     }
 
     /// Compare the registers of the IOMMUs with the memory map. The table can name any
@@ -1185,10 +1225,10 @@ mod tests {
             fixture.tables[0].1 = table(b"XSDT", &entries);
             fixture.tables.push((0x4000, ivrs.clone()));
             let mut found = discover(&handoff, &mut fixture);
-            assert!(found.has_ivrs && found.native_amd_unit(5, 0).is_none());
+            assert!(found.has_ivrs && found.native_amd_unit(5 << 3).is_none());
             place(&mut found, &[(7, 0x1000, 1)]);
             assert_eq!(found.mcfg_count, 1);
-            let unit = found.native_amd_unit(5, 0).map(|unit| unit.register_base);
+            let unit = found.native_amd_unit(5 << 3).map(|unit| unit.register_base);
             assert_eq!(unit, amd.then_some(0xfed8_0000));
             assert!(found.intel_unit(5, 0).is_err());
             found.reset(Availability::MissingDmar);
@@ -1197,14 +1237,108 @@ mod tests {
     }
 
     /// Memory type, first address and number of pages of each part of the map.
-    fn place(found: &mut Discovery, parts: &[(u32, u64, u64)]) {
+    fn memory_map(parts: &[(u32, u64, u64)]) -> Vec<u8> {
         let mut bytes = Vec::new();
         for (kind, start, pages) in parts {
             for word in [u64::from(*kind), *start, 0, *pages, 0] {
                 bytes.extend_from_slice(&word.to_le_bytes());
             }
         }
-        found.place_units(&MemoryMap::new(&bytes, 40, 1).unwrap());
+        bytes
+    }
+
+    fn place(found: &mut Discovery, parts: &[(u32, u64, u64)]) {
+        found.place_units(&MemoryMap::new(&memory_map(parts), 40, 1).unwrap());
+    }
+
+    #[test]
+    fn a_configuration_page_is_named_only_when_the_tables_leave_no_doubt() {
+        const BASE: u64 = 0xe000_0000;
+        const PORT: [u8; 3] = [2, 6, 1];
+        const PAGE: u64 = BASE + (2 << 20 | 6 << 15 | 1 << 12);
+        let page = |found: &Discovery, parts: &[(u32, u64, u64)], place| {
+            let mut bytes = memory_map(&[(7, 0x10_0000, 0x100)]);
+            bytes.extend(memory_map(parts));
+            found.configuration_page(&MemoryMap::new(&bytes, 40, 1).unwrap(), place)
+        };
+        let region = |base, segment, start_bus, end_bus| McfgRegion {
+            base,
+            segment,
+            start_bus,
+            end_bus,
+        };
+        let with = |regions: &[McfgRegion]| {
+            let mut found = Discovery::empty(Availability::DiscoveryComplete);
+            found.mcfg[..regions.len()].copy_from_slice(regions);
+            found.mcfg_count = regions.len() as u8;
+            found
+        };
+        let found = with(&[region(BASE, 0, 0, 15)]);
+        for (parts, named) in [
+            (vec![], true),
+            (vec![(0, BASE, 0x1000)], true),
+            (vec![(11, BASE, 0x1000)], true),
+            (vec![(7, PAGE - 0x1000, 1), (7, PAGE + 0x1000, 1)], true),
+            (vec![(7, PAGE, 1)], false),
+            (vec![(2, PAGE - 0x1000, 2)], false),
+        ] {
+            let expected = named.then_some(PAGE);
+            assert_eq!(page(&found, &parts, PORT), expected, "{parts:x?}");
+        }
+        assert_eq!(page(&found, &[], [15, 31, 7]), Some(BASE + 0xff_f000));
+        for place in [[16, 0, 0], [2, 32, 0], [2, 6, 8]] {
+            assert_eq!(page(&found, &[], place), None, "{place:?}");
+        }
+        // The address counts from bus 0, also when the first bus is another one.
+        let later = with(&[region(BASE, 0, 2, 2)]);
+        assert_eq!(page(&later, &[], PORT), Some(PAGE));
+        assert_eq!(page(&later, &[], [1, 6, 1]), None);
+        for regions in [
+            &[][..],
+            &[region(BASE, 1, 0, 15)],
+            &[region(BASE, 0, 0, 15), region(1 << 32, 1, 0, 15)],
+            &[region(BASE + 1, 0, 0, 15)],
+        ] {
+            assert_eq!(page(&with(regions), &[], PORT), None, "{regions:x?}");
+        }
+        let mut unit = found;
+        unit.dmar[0].register_bytes = 0x1000;
+        unit.dmar_count = 1;
+        for (base, named) in [(PAGE, false), (PAGE - 0x1000, true), (PAGE + 0x1000, true)] {
+            unit.dmar[0].register_base = base;
+            assert_eq!(page(&unit, &[], PORT), named.then_some(PAGE), "{base:x}");
+        }
+        // The registers of an AMD unit start at a multiple of 16 KiB.
+        const FIRST: u64 = PAGE - PAGE_SIZE;
+        for (base, named) in [
+            (FIRST, false),
+            (FIRST - (MOST_REGISTER_BYTES - REGISTER_BYTES), false),
+            (FIRST - MOST_REGISTER_BYTES, true),
+        ] {
+            let mut body = [0u8; 12 + 28];
+            body[1] = 48;
+            body[12..20].copy_from_slice(&[0x10, 0, 28, 0, 0x10, 0, 0x40, 0]);
+            body[20..28].copy_from_slice(&base.to_le_bytes());
+            body[36] = 1;
+            let mut unit = found;
+            unit.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
+            assert_eq!(unit.ivrs.as_ref().map(|table| table.units().len()), Some(1));
+            assert_eq!(
+                page(&unit, &[], [2, 6, 0]),
+                named.then_some(FIRST),
+                "{base:x}"
+            );
+        }
+        // The fixed devices below 4 GiB: the first and last page there, and next to it.
+        for (base, place, named) in [
+            (0xfeb0_0000, [0, 31, 7], true),
+            (0xfec0_0000, [0, 0, 0], false),
+            (0xfff0_0000, [0, 31, 7], false),
+            (1 << 32, [0, 0, 0], true),
+        ] {
+            let found = with(&[region(base, 0, 0, 0)]);
+            assert_eq!(page(&found, &[], place).is_some(), named, "{base:x}");
+        }
     }
 
     #[test]
@@ -1217,12 +1351,12 @@ mod tests {
         body[36] = 1;
         let mut found = Discovery::empty(Availability::MissingDmar);
         found.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
-        assert!(found.ivrs.is_some() && found.native_amd_unit(5, 0).is_none());
+        assert!(found.ivrs.is_some() && found.native_amd_unit(5 << 3).is_none());
         let mut named = |parts: &[_], pci: &[McfgRegion]| {
             found.mcfg[..pci.len()].copy_from_slice(pci);
             found.mcfg_count = pci.len() as u8;
             place(&mut found, parts);
-            found.native_amd_unit(5, 0).is_some()
+            found.native_amd_unit(5 << 3).is_some()
         };
         // Not in the map, reserved, device memory, and memory right next to it.
         let next = [(7, BASE - 0x1000, 1), (7, BASE + REGISTER_BYTES, 1)];
@@ -1555,6 +1689,9 @@ mod tests {
         })
         .unwrap();
         assert_eq!(ok.availability, Availability::DiscoveryComplete);
+        // Bit 0 alone says whether the kernel may use interrupt remapping.
+        assert!(ok.dmar_structures.interrupts);
+        assert!(!with(&|t| t[37] = 0b110).unwrap().dmar_structures.interrupts);
         assert_eq!(with(&|t| t[37] = 0b1000).err(), Some(Error::Dmar));
         assert_eq!(with(&|t| t[53] = 0x10).err(), Some(Error::Dmar));
         // The whole aperture, not only its first page, must stay below 2^52.

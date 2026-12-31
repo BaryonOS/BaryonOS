@@ -804,8 +804,10 @@ integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741).
 
 **Amendment of 30 December 2026: a new password in a recovery start.** Decided by the
 Builder workstream in [#1832](https://github.com/BaryonOS/BaryonOS/issues/1832#issuecomment-8232662055)
-(D1 to D4); not built. It carries out items 4, 5 and 7 for one case: the same TPM, an
-unchanged PCR 7, no operation pending, and a forgotten password.
+(D1 to D4). Built are the loader part of D1, the recovery profile of D2 and the TPM part of
+D3; no program asks for a recovery start or stores a new set yet. It carries out items 4, 5 and 7
+for one case: the same TPM, an unchanged PCR 7, no operation pending, and a forgotten
+password.
 
 - **Request (D1).** The sign-in service asks the update service to write one request in
   the update store: a magic, the store generation and a digest, in a block of 4 KiB of its
@@ -813,9 +815,10 @@ unchanged PCR 7, no operation pending, and a forgotten password.
   qualifies, then erases the request, flushes, reads back that it is gone, and starts
   recovery. When a step fails or no image qualifies, the ordinary start continues. During
   a trial, a held trial or an unfinished raise of the floor, and without a Verified TPM,
-  the request is erased and ignored, so it never starts recovery at a later moment. It changes no floor, counter, trial or slot. The block is
-  reserved in layout version 3 of the store, together with the blocks of 4096 bytes for
-  every range (#1755), because no conversion between versions exists.
+  the request is erased and ignored, so it never starts recovery at a later moment. It changes
+  no floor, counter, trial or slot. The block comes with layout version 4 of the store
+  (amendment of 31 December 2026 in ADR-B03-RECOVERY-SLOTS-20261222), before the first
+  installable image, because no conversion between versions exists.
 - **Holder (D2, C7).** In a recovery profile of the kernel the sign-in service is the one
   holder of the TPM operations, and only when the kernel itself read `P_RECOVERY` in PCR
   13. That profile has no network, no apps and no session. It makes no account and removes
@@ -839,11 +842,26 @@ unchanged PCR 7, no operation pending, and a forgotten password.
   that is neither an approval nor a mark. The signature is discarded. Only when it
   succeeds are the stored approval and mark verified, and only then is anything signed
   that can be stored.
+- **One operation (D3, 31 December 2026).** The kernel has these steps as one operation of
+  their own, `Renew`, instead of a second form of `Approve` and of `Mark`: one reading of
+  PCR 7, PCR 13, the index name and the counter, one proof of the PAK, both
+  verifications, and then the four signatures. The generation goes up by one there too, so the
+  caller names neither the next generation nor the next bound. Only the recovery profile
+  offers it. That profile offers no `Approve` and no `Mark`, because a `Mark` for the
+  counter of now would give the caller the very signature that `Renew` has to verify.
 - **Check before the write (D4).** A real unseal is impossible, because `P_RECOVERY` is
   never approved. The service checks that the new records decode and that the recovery key
   opens them, the TPM loads the new sealed object under the SRK and verifies the new
   approvals. The first real unseal is the first sign-in, and the interface says so. The
-  recovery key keeps working when that fails.
+  recovery key keeps working when that fails. The TPM part of this check has no operation
+  yet; D4 adds it.
+- **Forgotten again before the first sign-in (open, D4).** Then there are two complete sides
+  and the counter has not moved, so the newer side gives no renewal. The older side still
+  does, because its approval and mark are of the counter of now. D4 therefore keeps the older
+  side until the first sign-in, or defines another way.
+  Residual: a copy of the disk from between the two renewals opens with the first new
+  password, also after the first sign-in, because both sets have the same generation and
+  bound. It needs that copy, this TPM and a password that nobody ever signed in with.
 - A changed PCR 7, another TPM, a counter above the stored bounds or two complete sides
   give no renewal. Those states need the full check of item 3 or the resume rule of item 6.
 - Required tests: an unsigned approval for another PCR 7, one of an older generation and
@@ -872,12 +890,12 @@ unchanged PCR 7, no operation pending, and a forgotten password.
   Earlier versions were never released: they are refused and not converted, and such an
   account is reported as unreadable, never as absent. Where this file and the storage ADR
   write the earlier names, read these.
-- **Still P-256:** the salted session. It is salted to the endorsement key, not to the SRK
-  as the text above says. Someone who can break P-256 and record the traffic between the
+- **Still on a curve** (P-256 when this was written, P-384 since #2351)**:** the salted session. It is salted to the endorsement key, not to the SRK
+  as the text above says. Someone who can break that curve and record the traffic between the
   processor and a separate TPM chip can derive the session key. From an enrolment they
   could read the authValues of the PAK, the EAO and the sealed object, and from an enrolment or an
   unlock they could test guesses of the user secret without the limit of the TPM. The HMAC key does not repair this. A virtual TPM has
-  no such bus. Sign-in must not be called free of P-256 or quantum-safe.
+  no such bus. Sign-in must not be called free of elliptic curves or quantum-safe.
 
 **Second amendment of 31 December 2026: the TPM seals `U` under a mask.** Source:
 [ADR-ECC-TRANSITION-20261231](ADR-ECC-TRANSITION-20261231.md), item 5.
@@ -893,6 +911,17 @@ unchanged PCR 7, no operation pending, and a forgotten password.
   decision.
 - `O2SEAL03` replaces `O2SEAL02`, with the same layout. The earlier version was never
   released: it is refused and not converted. The stored side gets version 3.
+
+**Third amendment of 31 December 2026: C2, C6 and C7 before a physical TPM.** Source:
+[ADR-TRIAL-INSTALLATION-20261231](ADR-TRIAL-INSTALLATION-20261231.md), items 1 to 3.
+
+- **C2:** `MARK_VERIFY` is not a separate operation yet. `Renew` verifies the mark. The
+  separate operation comes with the full check after a changed PCR 7.
+- **C6:** `NV_UndefineSpace` is allowed inside `DefineEpoch` only, as described there.
+- **C7:** in an ordinary start the kernel takes the enrolment right back at the first
+  successful `Unseal`, for the rest of that start. Not built yet.
+- **Item 8** does not change. Item 5 of that file is an exception for one trial computer,
+  approved by the project owner on 31 December 2026. Every other device keeps item 8.
 
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without

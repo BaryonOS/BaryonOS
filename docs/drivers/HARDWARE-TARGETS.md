@@ -248,7 +248,8 @@ as it was. It is assumed that the page tables of the firmware map the picture at
 address, which the kernel uses until it has its own tables.
 
 A complete result shows the maker of the processor, the Secure Boot state, whether there
-is an IOMMU, the form of the TPM and its address in memory, and the address, model numbers and class of each PCI function. It shows no
+is an IOMMU, the form of the TPM and its address in memory, whether the kernel could refuse the
+interrupts of devices, and the address, model numbers and class of each PCI function. It shows no
 serial number, UUID, MAC address, disk name or memory size; the emulated cases refuse any
 line of another form. The list of models can still help to recognise a computer, so a
 photo is raw evidence and stays private (stage 2 of the table in part B). Before the kernel starts, the
@@ -265,10 +266,10 @@ QEMU reference configurations (`python3 -B tools/run_hw_inventory.py --case all`
 | Case | CPU | Devices | Expected |
 |---|---|---|---|
 | `plain` | `qemu64,vendor=AuthenticAMD,-hypervisor` | default q35 | `VENDOR=AuthenticAMD:HYPERVISOR=0`, `DMAR=ABSENT:DRHD=0`, kernel `ACPI:UNAVAILABLE:NO_DMAR` |
-| `iommu` | `qemu64,vendor=GenuineIntel` | `intel-iommu`, `pcie-root-port` at `00:06.0`, `qemu-xhci` behind it, a `TPM2` table without a TPM | `VENDOR=GenuineIntel:HYPERVISOR=1`, `DMAR=PRESENT:DRHD=1`, `TPM2=7:00000001fd210040`, kernel `ACPI:DISCOVERY:MCFG_DMAR` |
+| `iommu` | `qemu64,vendor=GenuineIntel` | `intel-iommu`, `pcie-root-port` at `00:06.0`, `qemu-xhci` behind it, a `TPM2` table without a TPM | `VENDOR=GenuineIntel:HYPERVISOR=1`, `DMAR=PRESENT:DRHD=1`, `TPM2=7:00000001fd210040`, `INTERRUPTS=CLOSABLE`, kernel `ACPI:DISCOVERY:MCFG_DMAR` |
 | `image` | as `plain` | as `plain`; boots the removable-media image as a raw virtio disk instead of the virtual FAT directory | as `plain`, and the image SHA-256 equals its record before and after the run |
 | `screen` | as `iommu` | as `iommu`, and a display of 1280x800 | as `iommu`, and the text read back from the pixels equals the serial log |
-| `screen-only` | as `iommu` | as `iommu`, a display of 1920x1080, and a COM1 that never gets ready | the serial log is empty; the text read back from the pixels has every marker, and its PCI set equals `query-pci` |
+| `screen-only` | as `iommu` | as `iommu`, a display of 1920x1080, and a COM1 that never gets ready; its IOMMU has no table for interrupts | the serial log is empty; the text read back from the pixels has every marker, and its PCI set equals `query-pci`; `INTERRUPTS=HARDWARE` |
 
 Each case passes only when the `HWINV:` PCI set equals QMP `query-pci` (address,
 vendor, device, class, subclass, including functions behind bridges), QEMU is
@@ -317,7 +318,12 @@ is. The image also shows `HWINV:ACPI:TPM2=<start method>:<control area>`, `ABSEN
 `UNCLEAR` (#2325): the form and the place that the firmware gives for the TPM. Method 6 is
 the FIFO interface and 7 the command/response buffer. The kernel driver knows only method 7
 at `00000000fed40040`. Nothing asks the TPM itself, so the line does not show that it works.
-The inventory JSON and the sanitised transcript leave it out. Version 2 of `H03-AV` starts listening before playback and requires an
+`HWINV:ACPI:INTERRUPTS=` says whether the kernel could refuse every interrupt of a device on
+this computer (#1857). `CLOSABLE`: every Intel IOMMU can. `NO_UNIT`: no such unit, as on AMD.
+`FIRMWARE`: every unit can, but the firmware does not allow it. `HARDWARE`: a unit has no table for interrupts or no queue. `IN_USE`: the
+firmware left a unit on. `UNUSABLE`: the kernel cannot use a unit at all. For this answer the
+image reads four registers of each unit, and writes none. The product looks only at the unit that it uses.
+The inventory JSON and the sanitised transcript leave both lines out. Version 2 of `H03-AV` starts listening before playback and requires an
 `HDA:PLAYBACK:START:*` marker that reports the tone duration. Version 2 of
 `R03-INSTALL` lists `nvme` or `ahci` only with that controller's own
 `INSTALL:TARGET:NVME:*` or `INSTALL:TARGET:AHCI:*` marker; until the owner
