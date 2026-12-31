@@ -345,6 +345,19 @@ pub fn capability<A: PciConfigAccess>(
     }
 }
 
+/// Whether the function is in its working power state (D0), so that its registers can answer.
+/// Memory decoding can stay on while it sleeps. Without the capability there is no other state.
+/// It writes nothing.
+pub fn awake<A: PciConfigAccess>(access: &mut A, address: PciAddress) -> Result<bool, RouteError> {
+    match capability(access, address, 1)? {
+        None => Ok(true),
+        Some(place) => {
+            let control = place.checked_add(4).ok_or(RouteError::Capabilities)?;
+            Ok(access.read_u32(address, control)? & 3 == 0)
+        }
+    }
+}
+
 /// Turns MSI and MSI-X off. `change` has already turned INTx off.
 fn no_message_interrupts<A: PciConfigAccess>(
     access: &mut A,

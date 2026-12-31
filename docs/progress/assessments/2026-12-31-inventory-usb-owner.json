@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "8f90f5af919bee253eadd2c3c0c5db42b653c49c",
+  "branch": "claude/inventory-usb-owner",
+  "task": "Who owns a USB controller, and what ports do with errors, in the read-only inventory (#1755)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The read-only inventory image also reads whether the firmware uses a USB controller and what each port does with an error. Tested in an emulator and with host tests only. No criterion changes."
+}
