@@ -63,6 +63,8 @@ COPIED_A, COPIED_B = "BOOT:SLOT:A:COPIED", "BOOT:SLOT:B:COPIED"
 EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
 LOST_A = "BOOT:SLOT:A:REJECTED:DIGEST"
 EMPTY_R0, EMPTY_R1 = ("BOOT:RECOVERY:0:REJECTED:FORMAT", "BOOT:RECOVERY:1:REJECTED:FORMAT")
+# A computer without any recovery image, and an empty inbox.
+NO_RECOVERY = (EMPTY_R0, EMPTY_R1, "BOOT:RECOVERY:NOT_RESTORED:EMPTY")
 REQUIRED = "BOOT:RECOVERY:REQUIRED"
 SEED = ("BOOT:FLOOR:0", EMPTY_B, "BOOT:SLOT:A:VERSION:1")
 FLOOR_1 = ("BOOT:FLOOR:1", "BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:A:VERSION:1")
@@ -135,12 +137,13 @@ CASES = {
                                  lines=(LOST_A, EMPTY_B, EMPTY_R1, "BOOT:TPM:FAULT", "BOOT:FAIL:NO_VALID_SLOT",
                                         "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:FAIL:TPM_EXTEND"), boots=False),
     # REL-05 section 10.5: an ENROLL record on the ESP, and the proof that this TPM is the enrolled one.
+    # It never had a recovery image, and says so.
     "enrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
-                     enroll="own", rng=True, lines=(EMPTY_B, COPIED_B, *FLOOR_1), boots=True),
+                     enroll="own", rng=True, lines=(EMPTY_B, *NO_RECOVERY, COPIED_B, *FLOOR_1), boots=True),
     # Another system took the limit on wrong attempts away, or made it too wide. The TPM proved itself, so the
     # second copy of the confirmed release is already there when the start stops.
     **{name: dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-" + name, enroll="own", rng=True,
-                  lines=(EMPTY_B, COPIED_B, "BOOT:FAIL:TPM_LIMITS"), boots=False)
+                  lines=(EMPTY_B, *NO_RECOVERY, COPIED_B, "BOOT:FAIL:TPM_LIMITS"), boots=False)
        for name in ("limits-off", "limits-wide", "limits-short")},
     # A TPM that cannot prove itself, here without entropy, still offers the sign-in: so its limits count too.
     "limits-unproven": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-limits-off",
@@ -152,7 +155,7 @@ CASES = {
                                    "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
     # Locked out by attempts at good limits: it starts, and the sign-in shows the wait.
     "locked-out": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-locked-out",
-                       enroll="own", rng=True, lines=(EMPTY_B, COPIED_B, *FLOOR_1), boots=True),
+                       enroll="own", rng=True, lines=(EMPTY_B, *NO_RECOVERY, COPIED_B, *FLOOR_1), boots=True),
     # Only a verified identity may start a trial, and not without an installed recovery image.
     "enrolled-trial-held": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                                 tpm="update-provisioned", enroll="own", rng=True,
@@ -237,6 +240,34 @@ UNWRITTEN = (None, (EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:WRITE", *FLOOR_1, "B
 UNCONFIRMED = "BOOT:RECOVERY:UNCONFIRMED:3"
 WAITS = (None, (*FLOOR_1, UNCONFIRMED), RUNS)
 IGNORED = "BOOT:RECOVERY:REQUEST:IGNORED"
+# The recovery image is gone, and an ordinary start takes the copy from the inbox (item 10 of
+# ADR-B03-RECOVERY-SLOTS-20261222). A slot that is not empty names its damage.
+GONE, LOST_R1 = (EMPTY_R0, EMPTY_R1), "BOOT:RECOVERY:1:REJECTED:DIGEST"
+RESTORED, RESTORED_1 = "BOOT:RECOVERY:0:RESTORED", "BOOT:RECOVERY:1:RESTORED"
+FINISHED = [START, "confirm", FINISH]
+NONE_AT_1 = ("BOOT:FLOOR:1", *NO_RELEASE[1:])
+# The same start makes the second copy of the release, after the recovery image, or has it already.
+RESTORE = (None, (*GONE, RESTORED, COPIED_A, *KNOWN_3), RUNS)
+RESTORE_TWICE = (None, (*GONE, RESTORED, *FROM_A), RUNS)
+FROM_RESTORED = "BOOT:MODE:RECOVERY:SLOT:0:VERSION:3"
+
+
+def not_restored(reason, *slots):
+    return (None, (*(slots or GONE), f"BOOT:RECOVERY:NOT_RESTORED:{reason}", COPIED_A, *KNOWN_3), RUNS)
+
+
+# A slot that cannot keep the image leaves the turn to the other one, in the same start.
+def in_the_other(reason):
+    return (None, (*GONE, f"BOOT:RECOVERY:NOT_RESTORED:{reason}", RESTORED_1, COPIED_A, *KNOWN_3), RUNS)
+
+
+# A disk that refuses to write makes neither copy, and the release starts.
+NEITHER = (None, (*GONE, "BOOT:RECOVERY:NOT_RESTORED:WRITE", "BOOT:SLOT:A:COPY_FAILED:WRITE", *KNOWN_3), RUNS, "A")
+# The same for a disk that refuses once the restore has begun: both slots get their turn.
+NOT_CLEARED = ("BOOT:RECOVERY:0:ERASE_FAILED", *["BOOT:RECOVERY:NOT_RESTORED:WRITE"] * 2)
+BEGUN = (None, (*GONE, *NOT_CLEARED, "BOOT:SLOT:A:COPY_FAILED:WRITE", *KNOWN_3), RUNS, "A")
+
+
 RECOVERS = (None, (EMPTY_R0, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)
 CHAINS = {
     "update": [START, "confirm", FINISH, PLAIN],
@@ -292,9 +323,51 @@ CHAINS = {
     # Without the first header the generation is not known, so nothing can match it.
     "request-header-lost": [START, "confirm", FINISH, "request", "damage-header",
                             (None, ("BOOT:HEADER:REJECTED:FORMAT", EMPTY_R0, COPIED_A, IGNORED, *KNOWN_3), RUNS)],
-    # Without a recovery image that verifies the request goes and the release starts.
-    "request-damaged": [START, "confirm", FINISH, "damage-1", "request",
-                        (None, (EMPTY_R0, "BOOT:RECOVERY:1:REJECTED:DIGEST", COPIED_A, IGNORED, *KNOWN_3), RUNS)],
+    # Without a recovery image that verifies, also in the inbox, the request goes and the release starts.
+    "request-damaged": [*FINISHED, "damage-1", "damage-inbox", "request",
+                        (None, (EMPTY_R0, LOST_R1, "BOOT:RECOVERY:NOT_RESTORED:DIGEST", COPIED_A, IGNORED, *KNOWN_3), RUNS)],
+    "restore": [*FINISHED, "lose-1", RESTORE, TWICE],
+    # A good manifest hides a damaged image until a start needs it.
+    "restore-needed": [*FINISHED, "damage-1", PLAIN, "damage-A", "damage-B",
+                       (None, (LOST_A, LOST_B, EMPTY_R0, LOST_R1, RESTORED, *NO_RELEASE, FROM_RESTORED), RUNS)],
+    "restore-request": [*FINISHED, "lose-1", "request",
+                        (None, (*GONE, RESTORED, "BOOT:RECOVERY:REQUESTED", FROM_RESTORED), RUNS), PLAIN],
+    # The old image is still there because its Retire never ran.
+    "restore-stale": [START, "confirm", ("1P", ("BOOT:CUT",), CUT), "lose-1", (None, (EMPTY_R1, *final(2)), RUNS),
+                      (None, (EMPTY_R1, RESTORED, COPIED_A, *KNOWN_3), RUNS), TWICE],
+    # 1 the old manifest goes, 2 the image, 3 the manifest. 4 begins the second copy of the release.
+    "restore-cut-1": [*FINISHED, "lose-1", ("1P", (*GONE, "BOOT:CUT"), CUT), RESTORE, TWICE],
+    "restore-cut-2": [*FINISHED, "lose-1", ("2P", (*GONE, "BOOT:CUT"), CUT), RESTORE, TWICE],
+    "restore-cut-3": [*FINISHED, "lose-1", ("3P", (*GONE, "BOOT:CUT"), CUT), PLAIN],
+    "restore-cut-4": [*FINISHED, "lose-1", ("4P", (*GONE, RESTORED, "BOOT:CUT"), CUT, "A"),
+                      (None, (EMPTY_A, COPIED_A, *KNOWN_3), RUNS), TWICE],
+    "restore-empty": [*FINISHED, "lose-1", "lose-inbox", not_restored("EMPTY")],
+    "restore-old": [*FINISHED, "lose-1", "put:recovery-inbox:r2", not_restored("DOWNGRADE")],
+    "restore-role": [*FINISHED, "lose-1", "put:recovery-inbox:m3", not_restored("FORMAT")],
+    # An inbox that nobody signed, or with a key that this loader does not know.
+    "restore-signature": [*FINISHED, "lose-1", "flip:recovery-inbox:200", not_restored("SIGNATURE")],
+    "restore-key": [*FINISHED, "lose-1", "flip:recovery-inbox:68", not_restored("UNKNOWN_KEY")],
+    # The update was given up, but its recovery image is newer than the floor and counts.
+    "restore-newer": [START, (None, trial(3, 2), RUNS), (None, trial(4, 3), RUNS),
+                      (None, ("BOOT:TRIAL:EXHAUSTED:3", "BOOT:TRIAL:REFUSED:3", *FLOOR_1), RUNS), "lose-0", "lose-1",
+                      (None, (*GONE, RESTORED, "BOOT:TRIAL:REFUSED:3", *FLOOR_1), RUNS)],
+    # An update after a restore works as before.
+    "restore-update": ["lose-B", "lose-0", "put:recovery-inbox:r2",
+                       (None, (EMPTY_B, *GONE, RESTORED, COPIED_B, *FLOOR_1), RUNS), "put:B:m3", "put:recovery-inbox:r3",
+                       *FINISHED, PLAIN],
+    # An open trial has its own rule, and without its TPM a computer restores nothing.
+    "restore-trial": [START, "lose-0", "lose-1", (None, (*GONE, "BOOT:RECOVERY:0:INSTALLED", *trial(3, 2)), RUNS)],
+    "restore-no-tpm": [*FINISHED, "lose-1", "tpm-out", (None, ("BOOT:TPM:ABSENT:ENROLLED", *KNOWN_3), RUNS), "tpm-in",
+                       RESTORE, TWICE],
+    # A start that still has to write does only that, also when no release can start. The next one restores.
+    "restore-heal": [*FINISHED, "lose-1", "uefi-rollback", (None, (*GONE, *KNOWN_3), RUNS), RESTORE, TWICE],
+    "restore-heal-halt": [*FINISHED, "lose-1", "damage-B", "uefi-rollback",
+                          (None, (LOST_B, *GONE, *NO_RELEASE, REQUIRED), HALT),
+                          (None, (LOST_B, *GONE, RESTORED, *NO_RELEASE, FROM_RESTORED), RUNS)],
+    # The record of a trial whose image got lost stays open for ever. It must not block the restore.
+    "restore-trial-lost": [START, "damage-A", "damage-B", "lose-0", "lose-1",
+                           (None, (LOST_A, LOST_B, *GONE, RESTORED, *NONE_AT_1, FROM_RESTORED), RUNS),
+                           (None, (LOST_A, LOST_B, EMPTY_R1, *NONE_AT_1, FROM_RESTORED), RUNS)],
     # A request that cannot be erased could count again and again, so it does not count yet.
     "disk-request-refused": [START, "confirm", FINISH, "request", "refuse",
                              (None, (EMPTY_R0, "BOOT:RECOVERY:REQUEST:ERASE_FAILED", *KNOWN_3), RUNS), "power-cut",
@@ -326,6 +399,44 @@ CHAINS = {
                           (None, ("BOOT:SLOT:A:COPY_FAILED:WRITE", *KNOWN_3), RUNS, "A"), "power-cut", "allow", PLAIN],
     # A confirmed trial waits as long as the disk refuses, and the old release runs.
     "disk-refused-raise": [START, "confirm", "refuse", WAITS, WAITS, "allow", FINISH, PLAIN],
+    # The disk refuses before anything is written, at the image, or loses the copy in its cache.
+    "disk-restore-refused": [*FINISHED, "lose-1", "refuse", NEITHER, "allow",
+                             (None, (EMPTY_A, *RESTORE[1]), RUNS), "power-cut", TWICE],
+    "disk-restore-cut-before": [*FINISHED, "lose-1", "refuse-image", BEGUN, "power-cut", "allow",
+                                RESTORE, TWICE],
+    # The image is on the disk, and the disk refuses to confirm its manifest.
+    "disk-restore-cut-manifest": [*FINISHED, "lose-1", "refuse-manifest", BEGUN, "power-cut", "allow",
+                                  RESTORE, TWICE],
+    # Half an image under what was a good manifest: that manifest is gone, so an ordinary start looks again.
+    "disk-restore-cut-during": [*FINISHED, "lose-1", RESTORE, "damage-0", "damage-A", "damage-B",
+                                "refuse-image",
+                                (None, (LOST_A, LOST_B, "BOOT:RECOVERY:0:REJECTED:DIGEST", EMPTY_R1,
+                                        *NOT_CLEARED, *NO_RELEASE, REQUIRED), HALT),
+                                "power-cut-half", "allow", "damage-B",
+                                (None, (LOST_A, *RESTORE[1]), RUNS), TWICE],
+    "disk-restore-read-only": [*FINISHED, "lose-1", "read_only-0", in_the_other("WRITE"), TWICE],
+    "disk-restore-read-only-both": [*FINISHED, "lose-1", "read_only-01",
+                                    (None, (*GONE, *["BOOT:RECOVERY:NOT_RESTORED:WRITE"] * 2, COPIED_A, *KNOWN_3), RUNS),
+                                    "allow", RESTORE_TWICE, TWICE],
+    "disk-restore-differs": [*FINISHED, "damage-0", "lose-1", "lost-0", in_the_other("DIGEST"), TWICE],
+    # A slot that cannot be read is unknown and stays.
+    "disk-restore-unreadable": [*FINISHED, "lose-1", "unreadable-0",
+                                (None, ("BOOT:RECOVERY:0:REJECTED:READ", EMPTY_R1, RESTORED_1, COPIED_A, *KNOWN_3), RUNS),
+                                TWICE],
+    "disk-restore-unreadable-both": [*FINISHED, "unreadable-01",
+                                     not_restored("READ", "BOOT:RECOVERY:0:REJECTED:READ",
+                                                  "BOOT:RECOVERY:1:REJECTED:READ"), "allow", TWICE],
+    "disk-restore-unreadable-inbox": [*FINISHED, "lose-1", "unreadable-inbox", not_restored("READ"), "allow", RESTORE_TWICE,
+                                      TWICE],
+    # The image of an open trial cannot be read once. The restore comes in between, and then the trial goes on.
+    "disk-restore-trial-unreadable": [START, "damage-A", "lose-0", "lose-1", "unreadable-B",
+                                      (None, (LOST_A, "BOOT:SLOT:B:REJECTED:READ", *GONE, RESTORED, *NONE_AT_1,
+                                              FROM_RESTORED), RUNS), "allow",
+                                      (None, (LOST_A, EMPTY_R1, *trial(3, 2)), RUNS), "confirm",
+                                      (None, (LOST_A, EMPTY_R1, *final(3)), RUNS),
+                                      (None, (LOST_A, COPIED_A, *KNOWN_3), RUNS), TWICE],
+    # A disk that confirms and forgets gets the same copy at each start, and each start says so.
+    "disk-restore-liar": [*FINISHED, "power-cut", "lose-1", "lies", RESTORE, "power-cut", RESTORE, "power-cut", RESTORE],
     # A refusal never stops a recovery image, also not one that is only in the write cache.
     "disk-refused-recovery": ["refuse-copy", UNWRITTEN, "damage-A",
                               (None, (LOST_A, "BOOT:FAIL:NO_VALID_SLOT", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2",
@@ -605,6 +716,9 @@ def with_copies(store: bytes, lines) -> bytes:
     return bytes(after)
 
 
+PARTS = {"0": "recovery-0", "1": "recovery-1", "A": "A", "B": "B", "inbox": "recovery-inbox"}
+
+
 def bundle(store: bytes, name: str) -> bytes:
     manifest, image = disk.REGIONS[name]
     return (disk.region(store, manifest, disk.MANIFEST_SECTORS * disk.SECTOR)
@@ -647,8 +761,24 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 for data in (store, *([drive.medium] if drive else [])):
                     data[at:at + disk.SECTOR] = disk.recovery_request(generation)
                 (state_dir / "store.img").write_bytes(store)
-            elif step in ("damage-0", "damage-1", "damage-A", "damage-B", "damage-header"):
-                region = dict(zip("01AB", ("recovery-0", "recovery-1", "A", "B"))).get(step[-1])
+            elif isinstance(step, str) and step.startswith(("lose-", "put:")):
+                region, image = step.split(":")[1:] if ":" in step else (PARTS[step[5:]], None)
+                store = bytearray((state_dir / "store.img").read_bytes())
+                for data in (store, start, *([drive.medium] if drive else [])):
+                    if image:
+                        place(data, region, image)
+                    else:
+                        at = disk.REGIONS[region][0] * disk.SECTOR
+                        data[at:at + disk.MANIFEST_SECTORS * disk.SECTOR] = bytes(disk.MANIFEST_SECTORS * disk.SECTOR)
+                (state_dir / "store.img").write_bytes(store)
+            elif isinstance(step, str) and step.startswith("flip:"):
+                region, byte = step.split(":")[1:]
+                store = bytearray((state_dir / "store.img").read_bytes())
+                for data in (store, start):
+                    ru.mutate(data, [("flip_manifest", region, int(byte))])
+                (state_dir / "store.img").write_bytes(store)
+            elif step in ("damage-0", "damage-1", "damage-A", "damage-B", "damage-inbox", "damage-header"):
+                region = PARTS.get(step[7:])
                 store = bytearray((state_dir / "store.img").read_bytes())
                 # The comparison below is about what the loader changes.
                 for data in (store, start, *([drive.medium] if drive else [])):
@@ -656,14 +786,32 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 (state_dir / "store.img").write_bytes(store)
             elif step == "refuse-copy":
                 drive.refuse_after = disk.REGIONS["recovery-1"][0] * disk.SECTOR
+            elif step == "refuse-image":
+                drive.refuse_after = disk.REGIONS["recovery-0"][1] * disk.SECTOR
+            elif step == "refuse-manifest":
+                # The first write there erases the old one.
+                drive.refuse_after, drive.refuse_skip = disk.REGIONS["recovery-0"][0] * disk.SECTOR, 1
             elif step in ("refuse", "allow"):
                 drive.refuse, drive.refuse_after = step == "refuse", None
+                drive.unreadable = drive.read_only = drive.lost = range(0)
+            elif step == "lies":
+                drive.lies = True
+            elif step in ("unreadable-0", "unreadable-01", "unreadable-inbox", "unreadable-B", "read_only-0", "read_only-01",
+                          "lost-0"):
+                fault, part = step.split("-")
+                first, last = (PARTS[part if part == "inbox" else part[at]] for at in (0, -1))
+                # A whole slot, or only the image, so that the old manifest can go.
+                drive_part = range(disk.REGIONS[first][fault != "unreadable"] * disk.SECTOR,
+                                   disk.REGIONS[last][1] * disk.SECTOR + disk.MAX_IMAGE_LEN)
+                setattr(drive, fault, drive_part)
             elif step in ("power-cut", "power-cut-half"):
                 drive.power_cut(keep=disk.SECTOR if step == "power-cut-half" else 0)
             elif step == "unenroll":
                 enrollment = None
             else:
                 cut, lines, code, *partial = step
+                store = (state_dir / "store.img").read_bytes()
+                held = [bundle(store, f"recovery-{slot}") for slot in (0, 1)]
                 result = dict(expected=list(lines), cut=cut)
                 report["boots"].append(result)
                 with run_tpm.backend(result, directory) if present else nullcontext() as control, \
@@ -698,13 +846,21 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 kept = any(disk.region(drive.medium if drive else store, *block))
                 if kept != ("BOOT:RECOVERY:REQUEST:ERASE_FAILED" in lines):
                     raise ValueError(f"the request for a recovery start is {'still there' if kept else 'gone'}")
-                if floors[0] == 1 and bundle(store, "recovery-0") != bundle(start, "recovery-0"):
+                slots = [bundle(store, f"recovery-{slot}") for slot in (0, 1)]
+                refused = any("NOT_RESTORED" in line for line in lines)
+                if refused and not (drive and (drive.refuse_after or drive.read_only or drive.lost)) and slots != held:
+                    raise ValueError("a recovery slot changed although nothing could be restored")
+                if any(line in (RESTORED, RESTORED_1) for line in lines) and (
+                        slots[RESTORED_1 in lines] != bundle(start, "recovery-inbox")):
+                    raise ValueError("the restored image is not that of the inbox")
+                if floors[0] == 1 and "restore" not in name and slots[0] != bundle(start, "recovery-0"):
                     raise ValueError("the selected recovery image changed before the commit point")
         record = bytes.fromhex(facts["floor"]["value"])
         if CHAINS[name][-1] in (PLAIN, TWICE) and (
                 floors != (3, 3) or record[32:] != digest or bytes.fromhex(facts["trial"]["value"])[8] != 0
-                or any(bundle(store, "recovery-0")[:disk.MANIFEST_SECTORS * disk.SECTOR])
-                or bundle(store, "recovery-1") != bundle(start, "recovery-inbox")):
+                # One slot holds the image of the inbox and the other one nothing.
+                or not any(one == bundle(start, "recovery-inbox") and not any(other[:disk.MANIFEST_SECTORS * disk.SECTOR])
+                           for one, other in (slots, slots[::-1]))):
             raise ValueError("the update did not end in its final state")
         report["passed"] = source_hash() == frozen
     except Exception as error:

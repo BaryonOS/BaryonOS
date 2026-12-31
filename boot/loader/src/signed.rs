@@ -770,7 +770,7 @@ fn product(
     use update_core::test_policy::verify_recovery;
     use update_core::recovery_request::requested;
     use update_core::trial::{
-        product_step, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
+        product_step, restore_target, select_recovery, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
         Write as Step,
     };
     use update_core::trial_tpm::{
@@ -855,14 +855,18 @@ fn product(
     let mut confirmed = false;
     let mut install_open = true;
     let mut copy_open = true;
+    let mut restore_open = true;
     // Asked for a recovery start; `asked` is that request after the disk lost it.
     let mut request = recovery_request(&store, scratch);
     let mut asked = None;
-    // A verified recovery manifest below the floor: a Retire is unfinished.
-    let mut retire_open = (0..2u8).any(|slot| {
-        manifest(&store, recovery_manifest_sector(slot), scratch, verify_recovery)
-            .is_ok_and(|m| m.version < uefi_floor)
+    let known = [0, 1].map(|slot| {
+        manifest(&store, recovery_manifest_sector(slot), scratch, verify_recovery).ok()
     });
+    // A verified recovery manifest below the floor: a Retire is unfinished.
+    let mut retire_open = known.iter().flatten().any(|m| m.version < uefi_floor);
+    // No recovery manifest that counts: an ordinary start also looks at the slots.
+    let missing = select_recovery(&views(&known), Some(uefi_floor), MIN_RECOVERY_VERSION).is_none();
+    let mut recovery_found = [Err(Reject::Format); 2];
     // What a new proven session reads: PCR 13 and the anchors.
     let proven = |pcr: [u8; 32], anchor: Option<Tpm>| match (tcg2, &enrollment) {
         (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, &record.ek_name, false)
@@ -903,7 +907,9 @@ fn product(
         let waits = plan.markers.iter().any(|m| matches!(m, Marker::RecoveryUnconfirmed(_)));
         let raises = plan.writes.iter().any(|w| matches!(w, Step::UefiFloor(_)));
         let halts = matches!(plan.outcome, Outcome::Halt(_));
-        if recovery.is_none() && (halts || raises || waits || retire_open || request.is_some()) {
+        let restores = |slots: &_| restore_target(&observation, &plan, slots, MIN_RECOVERY_VERSION);
+        let missing = missing && restores(&recovery_found).is_some();
+        if recovery.is_none() && (halts || raises || waits || retire_open || request.is_some() || missing) {
             // An earlier start may have left a copy only in the write cache of the disk
             // (issue #2270). So the flush comes first, and only what is read after it
             // lets the floor rise or a trial start. After a refusal a release at the
@@ -911,12 +917,46 @@ fn product(
             confirmed = store.flush();
             let mut slots = [None; 2];
             for slot in 0..2u8 {
-                match verified(&store, slot, true, scratch, file_address) {
+                let result = verified(&store, slot, true, scratch, file_address);
+                recovery_found[usize::from(slot)] = result.map(|m| update_core::trial::SlotView::of(&m));
+                match result {
                     Ok(m) => slots[usize::from(slot)] = Some(m),
                     Err(reject) => report_recovery(slot, reject, &mut recovery_printed),
                 }
             }
             recovery = Some(slots);
+            continue;
+        }
+        // Before a release that kept failing gets another turn and before a request is
+        // answered, so both can use the image that comes back.
+        if let (true, Some(target), Some(slots)) = (restore_open, restores(&recovery_found), recovery.as_mut()) {
+            restore_open = false;
+            let restored = match target {
+                Ok(slot) if confirmed => {
+                    let mut started = false;
+                    let restored = restore(&store, slots, slot, uefi_floor, scratch, file_address, &mut started);
+                    // A slot that cannot keep an image must not keep the other one from its turn.
+                    if restored.is_err() && started {
+                        recovery_found[usize::from(slot)] = Err(Reject::Read);
+                        restore_open = recovery_found != [Err(Reject::Read); 2];
+                    }
+                    restored.map(|()| slot)
+                }
+                Ok(_) => Err(b"WRITE" as &[u8]),
+                Err(reject) => Err(reject_name(reject)),
+            };
+            serial::write(b"BOOT:RECOVERY:");
+            match restored {
+                Ok(slot) => {
+                    serial::decimal(slot.into());
+                    serial::write(b":RESTORED\n");
+                }
+                Err(reason) => {
+                    serial::write(b"NOT_RESTORED:");
+                    serial::write(reason);
+                    serial::write(b"\n");
+                }
+            }
             continue;
         }
         if halts && exhausted.iter().any(Option::is_some) {
@@ -1009,6 +1049,7 @@ fn product(
                 Err(reject) => {
                     slots[usize::from(slot)] = None;
                     if from_recovery {
+                        recovery_found[usize::from(slot)] = Err(reject);
                         report_recovery(slot, reject, &mut recovery_printed);
                     } else {
                         found[usize::from(slot)] = Err(reject);
@@ -1197,19 +1238,102 @@ fn install(
         .filter(|_| m.version >= version)
         .ok_or(b"DOWNGRADE" as &[u8])?;
     image(store, RECOVERY_INBOX_IMAGE, &m, file_address).map_err(reject_name)?;
+    put_recovery(store, slots, slot, &m, scratch, file_address)?;
+    Ok(slot)
+}
+
+/// Write the image in the file buffer and the manifest in the scratch page, which both
+/// verified, to a recovery slot. The copy counts only as it reads back.
+#[cfg(feature = "product-boot-test")]
+fn put_recovery(
+    store: &Store,
+    slots: &mut [Option<Manifest>; 2],
+    slot: u8,
+    m: &Manifest,
+    scratch: u64,
+    file_address: u64,
+) -> core::result::Result<(), &'static [u8]> {
     slots[usize::from(slot)] = None;
     let sectors = image_sectors(m.image_length);
     if !store.write(recovery_image_sector(slot), sectors, file_address) {
         return Err(b"WRITE");
     }
     cut();
-    // The scratch page still holds the inbox manifest.
     if !store.write(recovery_manifest_sector(slot), MANIFEST_SECTORS, scratch) {
         return Err(b"WRITE");
     }
     cut();
-    slots[usize::from(slot)] = Some(verified(store, slot, true, scratch, file_address).map_err(reject_name)?);
-    Ok(slot)
+    read_back(store, slot, true, m, scratch, file_address)?;
+    slots[usize::from(slot)] = Some(*m);
+    Ok(())
+}
+
+/// Whether a slot that was just written holds this manifest and its image.
+#[cfg(feature = "product-boot-test")]
+fn read_back(
+    store: &Store,
+    slot: u8,
+    recovery: bool,
+    m: &Manifest,
+    scratch: u64,
+    file_address: u64,
+) -> core::result::Result<(), &'static [u8]> {
+    // A read that transfers nothing must not look like the copy.
+    // SAFETY: Our own scratch page and file buffer, which held this manifest and an image of
+    // this many bytes; no view of either exists.
+    unsafe {
+        core::ptr::write_bytes(scratch as *mut u8, 0xFF, MANIFEST_SECTORS as usize * SECTOR);
+        core::ptr::write_bytes(file_address as *mut u8, 0xFF, image_sectors(m.image_length) as usize * SECTOR);
+    }
+    let copy = verified(store, slot, recovery, scratch, file_address).map_err(reject_name)?;
+    (copy == *m).then_some(()).ok_or(b"DIGEST")
+}
+
+/// Give a slot without a usable recovery image the signed copy from the inbox
+/// (ADR-B03-RECOVERY-SLOTS-20261222, item 10). The old manifest goes first: above an
+/// image that was written in part it would look whole to an ordinary start. `started`: the
+/// inbox is good and the slot was touched, so a failure is one of the slot.
+#[cfg(feature = "product-boot-test")]
+fn restore(
+    store: &Store,
+    slots: &mut [Option<Manifest>; 2],
+    slot: u8,
+    uefi_floor: u64,
+    scratch: u64,
+    file_address: u64,
+    started: &mut bool,
+) -> core::result::Result<(), &'static [u8]> {
+    use update_core::{test_policy::verify_recovery, trial::select_recovery};
+    let inbox = || manifest(store, RECOVERY_INBOX_MANIFEST, scratch, verify_recovery);
+    let m = inbox().map_err(|reject| {
+        // SAFETY: Our own 4 KiB scratch page, just filled by the read that `Format` follows.
+        let page = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
+        match reject {
+            Reject::Format if page.iter().all(|byte| *byte == 0) => b"EMPTY" as &[u8],
+            reject => reject_name(reject),
+        }
+    })?;
+    if select_recovery(&views(&[Some(m), None]), Some(uefi_floor), MIN_RECOVERY_VERSION).is_none() {
+        return Err(b"DOWNGRADE");
+    }
+    image(store, RECOVERY_INBOX_IMAGE, &m, file_address).map_err(reject_name)?;
+    *started = true;
+    if !erase(store, recovery_manifest_sector(slot), MANIFEST_SECTORS, scratch) {
+        return Err(b"WRITE");
+    }
+    cut();
+    // The erasure used the scratch page.
+    if inbox().map_err(reject_name)? != m {
+        return Err(b"DIGEST");
+    }
+    put_recovery(store, slots, slot, &m, scratch, file_address).inspect_err(|_| {
+        // For the same reason: the next ordinary start has to look again.
+        if !erase(store, recovery_manifest_sector(slot), MANIFEST_SECTORS, scratch) {
+            serial::write(b"BOOT:RECOVERY:");
+            serial::decimal(slot.into());
+            serial::write(b":ERASE_FAILED\n");
+        }
+    })
 }
 
 /// Give the release of the other slot a second copy in `target` (issue #1845). The
@@ -1236,19 +1360,7 @@ fn second_copy(
     let m = verified(store, source, false, scratch, file_address).map_err(reject_name)?;
     write(image_sector(target), image_sectors(m.image_length), file_address)?;
     write(sector, MANIFEST_SECTORS, scratch)?;
-    // A read that transfers nothing must not look like the copy.
-    // SAFETY: Our own scratch page and file buffer, which `verified` just filled with this
-    // many bytes; no view of either exists.
-    unsafe {
-        core::ptr::write_bytes(scratch as *mut u8, 0xFF, MANIFEST_SECTORS as usize * SECTOR);
-        core::ptr::write_bytes(
-            file_address as *mut u8,
-            0xFF,
-            image_sectors(m.image_length) as usize * SECTOR,
-        );
-    }
-    let copy = verified(store, target, false, scratch, file_address).map_err(reject_name)?;
-    (copy == m).then_some(()).ok_or(b"DIGEST")
+    read_back(store, target, false, &m, scratch, file_address)
 }
 
 /// Retire (the same item): erase the verified manifest of a recovery image below
