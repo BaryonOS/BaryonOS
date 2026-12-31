@@ -152,6 +152,7 @@ jobs:
         with:
           job-status: ${{ job.status }}
           name: endurance-${{ matrix.number }}
+          full-evidence: 'false'
           # The log of two hours is about 2 MiB.
           max-file-bytes: '7340032'
           path: |
