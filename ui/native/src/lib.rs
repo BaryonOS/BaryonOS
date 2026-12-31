@@ -104,7 +104,7 @@ impl Viewport {
             if let Some(scale) = Zoom::fitting(self.scale.display(), self.text_percent, size, least)
             {
                 // What the window has no room for stays with the text itself.
-                self.text_percent = self.text_percent * 100 / scale.percent();
+                self.text_percent = (self.text_percent * 100).div_ceil(scale.percent());
                 self.scale = scale;
             }
         }

@@ -590,7 +590,9 @@ impl Layout {
     fn comparison_line(&self) -> (u32, u16) {
         let room = self.preview.height.saturating_sub(8).max(d::LINE_HEIGHT);
         let (wanted, whole) = (u32::from(self.text_percent), room * 100 / d::LINE_HEIGHT);
-        let percent = wanted.min((whole / 4).max(wanted * 3 / 4)).min(whole);
+        let percent = wanted
+            .min((whole / 4).max(wanted * 3 / 4).max(100))
+            .min(whole);
         (d::LINE_HEIGHT * percent / 100, percent as u16)
     }
     pub(crate) fn comparison_font(&self) -> Font {
@@ -1178,7 +1180,7 @@ impl<'a> Frame<'a> {
         {
             let width = frame.status_area().width;
             let scale = view.viewport.scale();
-            for &percent in &[200, 150, 125] {
+            for &percent in &[layout.text_percent, 150, 125] {
                 if percent > layout.text_percent {
                     continue;
                 }
