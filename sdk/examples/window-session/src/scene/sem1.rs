@@ -265,7 +265,7 @@ impl Scene {
             role: Role::Window,
             states: States::ENABLED,
             label: UI.product(),
-            description: crate::shell::TRY.then(|| UI.try_nothing_kept()),
+            description: crate::shell::notice().map(|[whole, _]| whole),
             bounds: rect(Rect::new(0, 0, self.width, self.height))?,
             ..Node::default()
         })?;

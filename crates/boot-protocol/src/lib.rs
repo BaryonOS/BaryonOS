@@ -20,6 +20,8 @@ pub mod graphics;
 #[path = "graphics_legacy.rs"]
 pub mod graphics;
 pub mod install;
+#[cfg(not(feature = "smp-legacy-wire"))]
+pub mod language;
 #[cfg(feature = "smp-legacy-wire")]
 mod legacy;
 #[cfg(not(feature = "smp-legacy-wire"))]

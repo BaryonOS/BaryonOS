@@ -638,7 +638,7 @@ fn live() -> Option<&'static mut Live> {
         return None;
     }
     // SAFETY: One processor uses this with interrupts off: M2 before M3 starts, and then the
-    // tick and call 0x85 with KERNEL held. No caller keeps the reference or nests another.
+    // tick and calls 0x85 and 0x96 with KERNEL held. No caller keeps the reference or nests another.
     unsafe { (*ptr::addr_of_mut!(LIVE)).as_mut() }
 }
 
@@ -680,8 +680,8 @@ impl Live {
         // One line in a tick is enough: the serial port is slow.
         match self.controller.poll(now).map_err(|_| Error::Driver)? {
             None => return Ok(false),
-            Some(Event::Input { changes, .. }) => {
-                self.queue.change(changes);
+            Some(Event::Input { changes, key, .. }) => {
+                self.queue.change(changes, key);
                 return Ok(true);
             }
             Some(Event::Ready(_)) => {
@@ -731,6 +731,11 @@ pub(super) fn tick(now: u64) {
                 serial::hex(b"USB:STOPPED:", error as u64);
                 #[cfg(feature = "usb-input")]
                 support(0);
+                if error == Error::Ports {
+                    // Another device can use its number now, so its pages close before it stops.
+                    // `close` does it again when this fails.
+                    let _ = live.domain.deny();
+                }
                 live.stop(now);
             }
         }
@@ -761,6 +766,13 @@ pub(super) fn forget() {
         live.queue.lose();
     }
 }
+/// The driver, for the call of the key service (`m3/security_key.rs`).
+#[cfg(feature = "security-key")]
+pub(super) fn keys() -> Option<&'static mut controller::Controller<impl controller::Access>> {
+    live()
+        .filter(|live| live.state == State::Run)
+        .map(|live| &mut live.controller)
+}
 /// Whether the contained controller is still being reset.
 #[cfg(feature = "usb-input")]
 pub(super) fn starting() -> bool {
@@ -770,6 +782,11 @@ pub(super) fn starting() -> bool {
 #[cfg(feature = "usb-input")]
 pub(super) fn running() -> bool {
     live().is_some_and(|live| matches!(live.state, State::Run))
+}
+/// Whether the contained controller has yet to stop.
+#[cfg(feature = "native-nvme-probe")]
+pub(super) fn stopping() -> bool {
+    live().is_some_and(|live| live.state == State::Stop)
 }
 #[cfg(feature = "usb-input")]
 pub(super) fn input_ready() -> bool {
@@ -828,6 +845,10 @@ fn start(
     }
     let prepared = prepare(discovery, last_bus, disk, map, frames, paging, event_page);
     let off = controllers_off(None);
+    #[cfg(all(feature = "trial-installation", feature = "nvme-disk"))]
+    if off.is_err() {
+        super::ports::usb_not_off();
+    }
     prepared?;
     if let Err(error) = off {
         // SAFETY: This is the sole startup attempt, before M3. Phase 1 keeps the
@@ -924,6 +945,9 @@ static mut OWNER: Option<Owner> = None;
 static MAPPED: AtomicU64 = AtomicU64::new(0);
 /// The controller has an entry of its own in the unit, or had one: it is then denied.
 static CONTAINED: AtomicBool = AtomicBool::new(false);
+/// The trial installation never starts USB: the kernel takes the controller from the firmware,
+/// stops it and leaves it like that, with or without a disk.
+const KEPT_OFF: bool = cfg!(feature = "trial-installation");
 
 fn owner() -> Option<&'static Owner> {
     // SAFETY: Only `claim` writes it, before M3, and then nobody holds a reference.
@@ -1045,6 +1069,7 @@ fn prepare(
         let result = route(address, last_bus).and_then(|route| match owner() {
             // The window belongs to the controller that `release` took.
             Some(owner) if owner.address != address => Err(Error::Registers),
+            _ if KEPT_OFF => Ok(()),
             _ => containment(discovery, disk, &route),
         });
         refusal = refusal.or(result.err());
@@ -1058,6 +1083,10 @@ fn prepare(
     let route = route(address, last_bus)?;
     let mut memory = Memory::new(bar.size());
     claim(discovery, map, frames, paging, &route, &found, &mut memory)?;
+    if KEPT_OFF {
+        serial::write(b"USB:KEPT_OFF\n");
+        return Err(Error::Disk);
+    }
     // While `discover` looked, the registers did not answer, so this asks again only now.
     containment(discovery, disk, &route)?;
     // Memory is reserved for this controller, and nothing shows that the firmware left it.
@@ -1117,7 +1146,9 @@ fn prepare(
     // SAFETY: STARTED admits this once, before M3; the slot is never written or moved again.
     let lease = unsafe { (*ptr::addr_of_mut!(LEASE)).write(lease) };
     #[cfg(feature = "nvme-disk")]
-    if disk.is_some_and(|disk| disk.bridged) && !super::ports::rely(&mut Pci) {
+    if disk
+        .is_some_and(|disk| super::ports::lost() || disk.bridged && !super::ports::rely(&mut Pci))
+    {
         return Err(Error::Disk);
     }
     let domain = iommu::establish(

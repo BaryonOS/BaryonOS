@@ -11,10 +11,10 @@
 use crate::bridge::{walk, PathError, PciPath, MAX_PATH};
 use crate::{ConfigError, PciAddress, PciConfigAccess};
 
-const COMMAND: u8 = 0x04;
+pub(crate) const COMMAND: u8 = 0x04;
 const IO: u16 = 1;
 const MEMORY: u16 = 1 << 1;
-const BUS_MASTER: u16 = 1 << 2;
+pub(crate) const BUS_MASTER: u16 = 1 << 2;
 const NO_INTERRUPT: u16 = 1 << 10;
 /// Status bit 4 in the upper half of the command register: there is a capability list.
 const CAPABILITIES: u32 = 1 << 20;
@@ -280,7 +280,7 @@ fn bus_numbers<A: PciConfigAccess>(access: &mut A, bridge: PciAddress) -> Result
 }
 
 /// Clears and sets bits of the command register, and checks that it took them.
-fn change<A: PciConfigAccess>(
+pub(crate) fn change<A: PciConfigAccess>(
     access: &mut A,
     address: PciAddress,
     clear: u16,

@@ -34,6 +34,8 @@ mod heap;
 mod memory_fixture;
 #[cfg(feature = "display-input")]
 mod ps2;
+#[cfg(feature = "security-key")]
+mod security_key;
 #[cfg(feature = "native-smp-m3-kill")]
 mod smp_lifecycle;
 #[cfg(feature = "native-smp-m3")]
@@ -157,6 +159,7 @@ mod qsim;
 mod qsim_job;
 #[cfg(feature = "native-sdk-app")]
 #[cfg_attr(feature = "native-ipc-wait", path = "m3/wait_fixture.rs")]
+#[cfg_attr(feature = "test-security-key", path = "m3/key_fixture.rs")]
 #[cfg_attr(feature = "native-task-grant", path = "m3/task_grant.rs")]
 #[cfg_attr(feature = "test-session-principal", path = "m3/session_fixture.rs")]
 #[cfg_attr(feature = "test-h03-audio-bootstrap", path = "m3/h03_audio.rs")]
@@ -2879,6 +2882,8 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
         let supervisor_call = supervisor_call || matches!(number, 0x80..=0x89);
+        #[cfg(feature = "security-key")]
+        let supervisor_call = supervisor_call || number == 0x96;
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -3013,6 +3018,12 @@ fn event(source: *const u64) -> *const u64 {
             };
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "security-key")]
+        if number == 0x96 {
+            let result = security_key::call(state, current, args);
+            state.processes[current].context[14] = result.err().unwrap_or(0) as u64;
+            state.processes[current].context[12] = result.unwrap_or(0);
         }
         #[cfg(feature = "native-system-net")]
         if matches!(number, 0x70..=0x72) || cfg!(feature = "native-net-link") && number == 0x74 {
@@ -3760,6 +3771,8 @@ fn retire_authority(_slot: usize, _pid: u64, _frames: &mut Frames<FRAME_COUNT>) 
         display::detach(_pid, _frames);
         ps2::detach(_pid);
     }
+    #[cfg(feature = "security-key")]
+    security_key::detach(_pid);
     #[cfg(feature = "milestone-m5")]
     m5::detach(_pid);
     #[cfg(feature = "native-ai-artifact-load")]

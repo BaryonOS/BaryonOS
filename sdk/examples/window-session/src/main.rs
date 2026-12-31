@@ -632,7 +632,9 @@ fn run() -> ! {
     }
     if boot.installer.is_some() {
         let scale = install::render::installer_scale(geometry.width, geometry.height, boot.scale);
-        scene.shell.connect_installer(geometry.height, scale);
+        scene
+            .shell
+            .connect_installer(geometry.width, geometry.height, scale);
     }
     let mut progress_frame = None;
     let mut installer_drawn = ((0, 0), Rect::new(0, 0, geometry.width, geometry.height));
