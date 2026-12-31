@@ -119,9 +119,9 @@ pub struct Discovery {
 /// ranges this program and the blob occupy, kept clear of the chosen UART window.
 ///
 /// Every access is bounds-checked by [`fdt`]; a malformed blob yields the fallback and never
-/// panics. The walk is finite and bounded by the blob size (at most `fdt::MAX_BLOB`, 2 MiB,
-/// scanned a fixed number of times per node), so it cannot loop; a maximal tree costs
-/// proportionally more time but cannot run forever.
+/// panics. The walk is finite: the blob is at most `fdt::MAX_BLOB` (2 MiB) and every token is
+/// visited once, so it cannot loop. It is not linear, though -- each property re-scans the
+/// string block for its name -- so a maximal adversarial tree can take noticeably longer.
 pub fn discover(blob: &[u8], image: (u64, u64), tree: (u64, u64)) -> Discovery {
     let mut memory = [(0u64, 0u64); MAX_MEMORY_RANGES];
     let mut memory_len = 0usize;
@@ -130,7 +130,7 @@ pub fn discover(blob: &[u8], image: (u64, u64), tree: (u64, u64)) -> Discovery {
     let mut candidate_len = 0usize;
     let mut hypervisor_call: Option<bool> = None;
 
-    let _ = (|| -> Result<(), fdt::Error> {
+    let parsed = (|| -> Result<(), fdt::Error> {
         let tree = fdt::Fdt::new(blob)?;
         tree.visit(|node| {
             if node.depth == 1 && node.name == b"psci" {
@@ -166,6 +166,15 @@ pub fn discover(blob: &[u8], image: (u64, u64), tree: (u64, u64)) -> Discovery {
             Ok(())
         })
     })();
+    if parsed.is_err() {
+        // The tree is refused as a whole: a walk that fails partway may have recorded a UART
+        // candidate before reaching the `/memory` nodes that would reject it, so discard every
+        // value gathered so far and fall back rather than validate against a partial view.
+        candidate_len = 0;
+        memory_len = 0;
+        overflow = false;
+        hypervisor_call = None;
+    }
 
     let guard = Guard {
         image,
@@ -438,6 +447,20 @@ mod tests {
             // Falls back to the QEMU `virt` UART; the point is only that it returns.
             assert_eq!(discover_base(&case), Some(UART_FALLBACK));
         }
+    }
+
+    #[test]
+    fn partial_parse_before_failure_is_discarded() {
+        // A valid pl011 at a non-fallback base, then a corrupted end token so the walk fails
+        // only after that node has been seen. The candidate must be discarded, not used.
+        let mut blob = Dtb::default()
+            .uart("pl011@9040000", OTHER_UART, false)
+            .build();
+        let struct_off = u32::from_be_bytes([blob[8], blob[9], blob[10], blob[11]]) as usize;
+        let struct_size = u32::from_be_bytes([blob[36], blob[37], blob[38], blob[39]]) as usize;
+        let end = struct_off + struct_size - 4; // the FDT_END token
+        blob[end..end + 4].copy_from_slice(&be32(5)); // not a valid FDT token
+        assert_eq!(discover_base(&blob), Some(UART_FALLBACK));
     }
 
     #[test]

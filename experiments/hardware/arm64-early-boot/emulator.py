@@ -12,12 +12,13 @@ Self-checks (assert-based, exit non-zero on any failure):
      whereas a stray SYSTEM_RESET would reboot and print the marker again (or hang).
   4. Fault path (EL1 hvc and EL2 smc): corrupt an instruction after the vectors are installed;
      the exception vectors must PSCI-reset (QEMU exits under -no-reboot) and no marker is printed.
-  5. Device-tree case: a crafted -dtb whose first pl011 node is disabled at a non-UART address
-     and whose second, enabled node is the real UART. The marker appears only if the reader
-     parses the tree and skips the disabled node; an enabled first node would send the output
-     to the dead address instead (verified separately). QEMU's `virt` UART is fixed at
-     0x09000000, so a pure address swap is unobservable on the emulator; host `cargo test`
-     covers address selection and RAM rejection directly.
+  5. Device-tree case: a crafted -dtb whose first pl011 node is disabled at serial0's base
+     (0x09000000) and whose second, enabled node is serial1 (0x09040000). Booted with serial0
+     to a file and serial1 to stdout, the marker reaches stdout only if the reader parses the
+     tree and skips the disabled node. Both ignoring the tree (which would use the 0x09000000
+     fallback) and failing to skip the disabled node send the marker to serial0 (the file)
+     instead, so this catches either defect. Host `cargo test` covers address validation and
+     RAM rejection of a candidate base directly.
 """
 import os
 import pathlib
@@ -36,16 +37,18 @@ MARKER = "Baryon OS AArch64 boot: OK"
 EXPECTED = MARKER + "\n"
 DSB_SY = 0xD5033F9F  # `dsb sy`, emitted in _start after the exception vectors are installed
 
-# The crafted device tree for check 5: a disabled decoy pl011 at a dead address, then the real
-# UART. 0x0c000000 is an unmapped hole on `virt`, so writing there produces no serial output.
+# The crafted device tree for check 5: the disabled decoy is serial0 (0x09000000, also the
+# fallback) and the enabled node is serial1 (0x09040000). The marker then lands on serial1 only
+# when the tree is read and the disabled node skipped; ignoring the tree or the disabled status
+# both send it to serial0 instead. `virt` exposes serial1 when QEMU is given two -serial options.
 TREE_DTS = """/dts-v1/;
 / {
     #address-cells = <2>;
     #size-cells = <2>;
     psci { compatible = "arm,psci-0.2"; method = "hvc"; };
     memory@40000000 { device_type = "memory"; reg = <0x0 0x40000000 0x0 0x10000000>; };
-    pl011@c000000 { compatible = "arm,pl011"; reg = <0x0 0x0c000000 0x0 0x1000>; status = "disabled"; };
-    pl011@9000000 { compatible = "arm,pl011"; reg = <0x0 0x09000000 0x0 0x1000>; };
+    pl011@9000000 { compatible = "arm,pl011"; reg = <0x0 0x09000000 0x0 0x1000>; status = "disabled"; };
+    pl011@9040000 { compatible = "arm,pl011"; reg = <0x0 0x09040000 0x0 0x1000>; };
 };
 """
 
@@ -54,13 +57,11 @@ def build():
     subprocess.run([sys.executable, "-B", "tools/build.py", "--aarch64"], cwd=ROOT, check=True)
 
 
-def qemu(kernel, machine="virt", no_reboot=True, timeout=20, dtb=None):
+def qemu(kernel, machine="virt", no_reboot=True, timeout=20):
     # -nographic with -serial stdio also tries to mux the monitor onto stdio ("cannot use stdio
     # by multiple character devices"); -monitor none frees it without changing the serial path.
     cmd = [QEMU, "-M", machine, "-cpu", "cortex-a57", "-m", "256",
            "-nographic", "-kernel", str(kernel), "-serial", "stdio", "-monitor", "none"]
-    if dtb is not None:
-        cmd += ["-dtb", str(dtb)]
     if no_reboot:
         cmd.append("-no-reboot")
     try:
@@ -70,6 +71,21 @@ def qemu(kernel, machine="virt", no_reboot=True, timeout=20, dtb=None):
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode("utf-8", "replace") if e.stdout else ""
         return None, out  # None return code == did not exit within the timeout (hang/reboot loop)
+
+
+def qemu_tree(kernel, dtb, s0_path, timeout=20):
+    """Boot with the crafted tree: serial0 -> file, serial1 -> stdout. Returns (rc, stdout, s0)."""
+    cmd = [QEMU, "-M", "virt", "-cpu", "cortex-a57", "-m", "256", "-display", "none",
+           "-monitor", "none", "-kernel", str(kernel), "-dtb", str(dtb),
+           "-serial", f"file:{s0_path}", "-serial", "stdio", "-no-reboot"]
+    try:
+        p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=timeout)
+        rc, out = p.returncode, p.stdout.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired as e:
+        rc, out = None, (e.stdout.decode("utf-8", "replace") if e.stdout else "")
+    s0 = pathlib.Path(s0_path)
+    return rc, out, (s0.read_text(errors="replace") if s0.exists() else "")
 
 
 def make_broken(tmp):
@@ -140,9 +156,11 @@ def main():
             results.append(report("device-tree skip-disabled", False,
                                   "dtc not found; required to build the crafted -dtb"))
         else:
-            rc, out = qemu(BIN, machine="virt", dtb=tree)
-            results.append(report("device-tree skip-disabled", rc == 0 and out == EXPECTED,
-                                  f"rc={rc} out={out!r} (marker needs tree-read + disabled-skip)"))
+            rc, out, s0 = qemu_tree(BIN, tree, tmp / "serial0.txt")
+            ok = rc == 0 and out == EXPECTED and MARKER not in s0
+            results.append(report("device-tree skip-disabled", ok,
+                                  f"rc={rc} stdout={out!r} serial0={s0!r} "
+                                  "(marker on serial1 needs tree-read + disabled-skip)"))
 
     ok = all(results)
     print(f"{sum(results)}/{len(results)} checks passed", flush=True)
