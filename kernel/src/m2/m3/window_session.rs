@@ -1342,7 +1342,21 @@ pub(super) fn assist_seen(
 ) {
     assist::seen(s, slot, number, args, rax, record);
 }
+/// The reader of the screen went away by itself: nothing else stops, and no line of the
+/// product says so (ADR-U04-ASSIST-RIGHTS C5).
+fn reader_left(s: &State, slot: usize, how: u8, code: u64) -> bool {
+    if slot != ASSIST_SLOT || !cfg!(feature = "native-sign-in") {
+        return false;
+    }
+    m4::engine().process_died(s.processes[slot].pid, how, code);
+    #[cfg(feature = "test-window-session-sign-in")]
+    serial::write(b"WINDOW:READER:ENDED\n");
+    true
+}
 pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
+    if reader_left(s, slot, PROCESS_EXITED, s.last_event.code) {
+        return;
+    }
     print_number(b"WINDOW:EXIT_SLOT:", slot as u64);
     print_number(b"WINDOW:EXIT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:EXIT_CODE:", s.last_event.code);
@@ -1406,6 +1420,9 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     }
 }
 pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64) {
+    if reader_left(s, slot, PROCESS_FAULTED, context[15]) {
+        return;
+    }
     print_number(b"WINDOW:FAULT_SLOT:", slot as u64);
     print_number(b"WINDOW:FAULT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:FAULT_VECTOR:", context[15]);
@@ -1484,7 +1501,6 @@ fn survivable_fault(slot: usize) -> bool {
         return APP_ENDS_SURVIVABLE;
     }
     slot == COMP
-        || slot == ASSIST_SLOT && cfg!(feature = "native-sign-in")
         || services::survives(slot)
         || APP_ENDS_SURVIVABLE && (APPS.contains(&slot) || matches!(slot, SOURCE | POLICY))
 }
@@ -1502,6 +1518,9 @@ fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
 /// Classify this as a general-protection failure (13) for the typed process
 /// ABI, while the distinct diagnostic identifies that no CPU exception ran.
 pub(super) fn observe_invalid_return(s: &State, slot: usize) {
+    if reader_left(s, slot, PROCESS_FAULTED, 13) {
+        return;
+    }
     print_number(b"WINDOW:INVALID_RETURN_SLOT:", slot as u64);
     print_number(b"WINDOW:INVALID_RETURN_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:INVALID_RETURN_RIP:", s.last_event.rip);
@@ -2189,10 +2208,6 @@ fn other_exit(_s: &State, _slot: usize) {
     // TEST: AUTH ends during its last operation.
     #[cfg(feature = "test-window-session-auth-tpm")]
     if _slot == AUTH_SLOT && _s.last_event.code == 0 {
-        return;
-    }
-    #[cfg(feature = "native-sign-in")]
-    if _slot == ASSIST_SLOT {
         return;
     }
     require(services::survives(_slot), b"CRITICAL_SERVICE_EXIT")

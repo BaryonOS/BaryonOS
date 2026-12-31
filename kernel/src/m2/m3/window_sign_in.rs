@@ -274,7 +274,7 @@ fn obey(s: &mut State) {
     let (slot, line) = match number & 255 {
         4 => (settings::SLOT, b"WINDOW:SIGN_IN:STORE_ENDED\n".as_slice()),
         5 => (COMP, b"WINDOW:SIGN_IN:SCREEN_ENDED\n".as_slice()),
-        13 => (ASSIST_SLOT, b"WINDOW:READER:ENDED\n".as_slice()),
+        13 => (ASSIST_SLOT, b"WINDOW:SIGN_IN:READER_FAULTS\n".as_slice()),
         _ => (AUTH_SLOT, b"WINDOW:SIGN_IN:AUTH_ENDED\n".as_slice()),
     };
     serial::write(line);

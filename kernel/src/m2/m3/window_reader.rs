@@ -26,9 +26,11 @@ pub(in crate::m2::m3) fn follow(s: &mut State) {
     unsafe { ptr::addr_of_mut!(STARTED).write(now) };
     end(s);
     if let Some(principal) = now {
-        if start(s, principal.record.key).is_err() {
-            serial::write(b"WINDOW:READER:NOT_STARTED\n");
-        }
+        let started = start(s, principal.record.key);
+        #[cfg(feature = "test-window-session-sign-in")]
+        require(started.is_ok(), b"READER_NOT_STARTED");
+        // Without it the session goes on.
+        let _ = started;
     }
 }
 
@@ -49,6 +51,12 @@ fn end(s: &mut State) {
 }
 
 fn start(s: &mut State, key: u64) -> Result<(), Error> {
+    let (init, issue) = preferences::issued();
+    if m4::engine().issued_session_record(init, issue, key)?.state
+        != capability_core::SESSION_ACTIVE
+    {
+        return Err(Error::Revoked);
+    }
     let image = user::parse(ELF).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
     if user::issue_pid(s.next_pid).is_err()
         || s.free_count() < image.pages + SPAWN_FRAME_MARGIN
@@ -58,12 +66,10 @@ fn start(s: &mut State, key: u64) -> Result<(), Error> {
     }
     s.spawn_process_from(ASSIST_SLOT, ELF);
     let pid = s.processes[ASSIST_SLOT].pid;
-    let (init, issue) = preferences::issued();
     let e = m4::engine();
-    let bound = e
-        .register_in_session(pid, init, issue, key)
-        .and_then(|()| e.create_assist(pid, ASSIST_READ));
-    match bound {
+    // Checked above, and nothing came in between.
+    e.register_in_session(pid, init, issue, key).unwrap();
+    match e.create_assist(pid, ASSIST_READ) {
         Ok(_read) => {
             #[cfg(feature = "test-window-session-sign-in")]
             verify(s, pid, _read, key);

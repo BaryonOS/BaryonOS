@@ -244,6 +244,10 @@ fn call(
     // one step.
     #[cfg(feature = "native-sign-in")]
     if used == 3 && number == SESSION_OPEN || used == 4 {
+        // Nobody else may learn here whether it knows the epoch.
+        if !issuer_slot(state, slot) {
+            return Err(Error::BadHandle);
+        }
         #[cfg(feature = "test-window-session-sign-in")]
         super::window_session::sign_in::lock_in_call(state);
         if !super::window_session::sign_in::may_open(state, args[used - 1]) {

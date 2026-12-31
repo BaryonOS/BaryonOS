@@ -2256,7 +2256,9 @@ impl State {
             window_session::sign_in::epoch(self);
         }
         #[cfg(feature = "native-sign-in")]
-        window_session::reader::follow(self);
+        if matches!(code, 0 | -8) {
+            window_session::reader::follow(self);
+        }
         code
     }
     fn cleanup(&mut self, slot: usize) {
