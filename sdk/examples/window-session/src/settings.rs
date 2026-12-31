@@ -450,6 +450,13 @@ impl Flow {
     }
 }
 /// Rows need 1.6 times their letters and each further line 1.45 times.
+/// The size that is on the screen for a stored one: the step below it.
+fn text_step(stored: record::Settings) -> u16 {
+    nieuw_os_input_core::wire::TEXT_STEPS
+        .into_iter()
+        .rfind(|&step| step <= stored.text_scale_percent())
+        .unwrap_or(100)
+}
 pub(crate) fn row_height(font: Font, scale: u32) -> u32 {
     (font.em() * 8).div_ceil(5 * scale)
 }
@@ -854,7 +861,7 @@ pub(super) struct Reset {
     rows: [Option<(bool, Line)>; RESETS.len()],
     apply: Line,
 }
-/// One line put together from translated parts. `tests/reset_proposal.rs` measures every language.
+/// One line put together from translated parts. `tests/reset_languages.rs` measures every language.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Line {
     bytes: [u8; 192],
@@ -993,7 +1000,7 @@ impl Settings {
         }
         let shown = Self {
             theme: Theme::from_record(stored.theme(), stored.contrast()),
-            text_percent: stored.text_scale_percent(),
+            text_percent: text_step(stored),
             input: Input {
                 right_primary: stored.right_primary(),
                 sticky_keys: stored.sticky_keys(),
@@ -2208,14 +2215,7 @@ impl Client {
     }
     /// The stored text size as a step: the largest that is not above it.
     pub fn text_percent(&self) -> u16 {
-        let stored = self
-            .committed
-            .map_or(100, |settings| settings.text_scale_percent());
-        let steps = nieuw_os_input_core::wire::TEXT_STEPS;
-        steps
-            .into_iter()
-            .rfind(|&step| step <= stored)
-            .unwrap_or(100)
+        self.committed.map_or(100, text_step)
     }
     pub fn region(&self) -> Region {
         self.committed.map_or(Region::DEFAULT, Region::of)

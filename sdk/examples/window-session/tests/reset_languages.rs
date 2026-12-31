@@ -52,7 +52,8 @@ fn every_row_of_the_reset_is_whole_in_every_language() {
             let go = |shell: &mut Shell, label: &str| {
                 for _ in 0..64 {
                     let row = shell.controls(d.0, d.1, d.2)[shell.focus()].unwrap();
-                    if row.label == label && row.bounds.width > 0 {
+                    assert!(row.bounds.width > 0, "{tag} {d:?}: hidden {}", row.label);
+                    if row.label == label {
                         let b = row.bounds;
                         let whole = b.y >= 0 && b.y as u32 + b.height <= d.1;
                         assert!(whole, "{tag} {d:?} {label}");

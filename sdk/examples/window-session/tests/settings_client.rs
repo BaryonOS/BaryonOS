@@ -2398,6 +2398,34 @@ fn a_reset_that_is_cancelled_or_empty_changes_nothing() {
 }
 
 #[test]
+fn a_reset_that_lands_after_the_page_was_left_is_still_called_a_reset() {
+    let before = record(RecordTheme::Light, 150, true, Contrast::Standard);
+    let mut shell = connected(COMMITTED, before);
+    click(&mut shell, UI.reset_settings());
+    click(&mut shell, &becomes(UI.light(), UI.dark()));
+    click(
+        &mut shell,
+        &UI.reset_some()
+            .replace("{chosen}", "1")
+            .replace("{all}", "2"),
+    );
+    let (set, frame) = request(&mut shell);
+    shell.open(Page::Desktop);
+    shell.open(Page::Settings);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.notice(), UI.settings_reset());
+}
+
+#[test]
+fn a_size_between_two_steps_is_in_the_reset_as_the_step_on_the_screen() {
+    let before = record(RecordTheme::Dark, 175, true, Contrast::Standard);
+    let mut shell = connected(COMMITTED, before);
+    click(&mut shell, UI.reset_settings());
+    assert!(labels(&shell).contains(&becomes(UI.text_size_150(), UI.text_size_100())));
+    assert!(shell.take_settings_request().is_none());
+}
+
+#[test]
 fn a_change_that_lands_while_the_proposal_is_open_is_shown_in_it() {
     let before = record(RecordTheme::Light, 100, true, Contrast::Standard);
     let mut shell = connected(COMMITTED, before);

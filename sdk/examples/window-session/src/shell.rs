@@ -571,6 +571,8 @@ enum Choice {
         previous: Option<Record>,
         /// The last change goes back, or comes again; otherwise a reset or its undo.
         change: bool,
+        /// A reset, which its notice says also after the page was left.
+        resets: bool,
     },
 }
 
@@ -1204,12 +1206,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         desired,
                         previous,
                         change,
+                        resets,
                     }) if self.service.as_ref().and_then(settings::Client::stored)
                         == Some(desired) =>
                     {
                         self.wanted = None;
-                        // The way back from a reset brings no earlier record.
-                        let resets = !change && previous.is_some();
                         let previous = previous.filter(|&old| old != desired);
                         (self.settings.undo, self.settings.changed) = if change {
                             (None, previous)
@@ -1467,6 +1468,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 desired,
                 previous,
                 change,
+                // The way back from a reset brings no earlier record.
+                resets: !change && previous.is_some(),
             });
             self.set_settings_notice(UI.fs_saving());
         }
