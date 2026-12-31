@@ -494,8 +494,8 @@ jobs:
           numbers=$(gh api -X GET "repos/$GITHUB_REPOSITORY/issues" -f state=open -f "creator=github-actions[bot]" -F per_page=100 \
             --jq ".[] | select(.title == \"$TITLE\") | .number")
           if [ "$(tr ' ' '\n' <<< "$RESULTS" | sort -u)" = success ]; then
-            # Only a scheduled night closes it: a run by hand can be on an older commit.
-            if [ "$EVENT" = schedule ]; then
+            # Only a new scheduled night closes it: a run by hand or again can be on an older commit.
+            if [ "$EVENT $GITHUB_RUN_ATTEMPT" = "schedule 1" ]; then
               for number in $numbers; do
                 gh issue close "$number" -R "$GITHUB_REPOSITORY" --comment "Every nightly check passed. $BODY"
               done

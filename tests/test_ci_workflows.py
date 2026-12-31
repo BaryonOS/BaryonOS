@@ -1370,6 +1370,7 @@ tar() { echo extracted; exit 99; }
         step, = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["report"]["steps"]
         good = "success success"
         for event, results, open_issues, expected in (
+            ("schedule 2", good, "7", []),
             ("schedule", "success failure", "", ["issue create"]),
             ("schedule", "success failure", "7", ["issue comment 7"]),
             ("workflow_dispatch", "cancelled success", "9\n7", ["issue comment 9"]),
@@ -1387,7 +1388,8 @@ tar() { echo extracted; exit 99; }
                 gh.chmod(0o755)
                 result = subprocess.run(
                     ["bash", "-e", "-c", step["run"]], cwd=tmp, capture_output=True, text=True, timeout=30, check=False,
-                    env={"PATH": f"{tmp}:{os.defpath}", "GITHUB_REPOSITORY": "a/b", "BODY": "run", "EVENT": event,
+                    env={"PATH": f"{tmp}:{os.defpath}", "GITHUB_REPOSITORY": "a/b", "BODY": "run", "EVENT": event.split()[0],
+                         "GITHUB_RUN_ATTEMPT": (event + " 1").split()[1],
                          "RESULTS": results, "TITLE": step["env"]["TITLE"]})
                 self.assertEqual(result.returncode, 0, result.stderr)
                 calls = (Path(tmp) / "calls").read_text(encoding="utf-8").splitlines()[1:]

@@ -8346,7 +8346,13 @@ mod profile_input_tests {
                     assert_eq!(said.lost, 0);
                     assert!(said.ink.x + said.ink.width as i32 <= 300 * s as i32);
                     let at = |t: &probe::Drawn| t.ink.y >= (h - 44 * s) as i32;
-                    if shell.shows_desktop() && texts.last().is_some_and(at) {
+                    let line = texts.last().is_some_and(at);
+                    // Larger text needs the panel over the line; the bar still says it.
+                    assert!(
+                        line || percent > 100 || !shell.shows_desktop(),
+                        "{s} {page:?}"
+                    );
+                    if shell.shows_desktop() && line {
                         // The line at the bottom covers the dimmed Orbit with a row of its own.
                         let line = texts.pop().unwrap();
                         assert_eq!(line.text, UI.try_nothing_kept());
@@ -8354,7 +8360,8 @@ mod profile_input_tests {
                             probe::faults(std::slice::from_ref(&line)).is_empty(),
                             "{line:?}"
                         );
-                        texts.retain(|t| !at(t));
+                        let orbit = Orbit::bounds(w, h, s);
+                        texts.retain(|t| !(at(t) && orbit.intersects(t.ink)));
                     }
                     assert!(probe::overlaps(&texts).is_empty(), "{s} {percent} {page:?}");
                 }
