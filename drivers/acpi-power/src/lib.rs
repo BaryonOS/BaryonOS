@@ -1148,10 +1148,28 @@ fn skip_data_object(bytes: &[u8]) -> Result<usize, Error> {
     }
 }
 
+/// An integer literal, a name, or a sum and the like of these, as firmware of physical PCs has
+/// for the address of an OperationRegion. In AML the operator comes first, so this only counts
+/// what must still follow. A name counts as one term: for a method that takes arguments the
+/// walk loses its place, and then has to end in an error or at the only `_S5_` of the table.
 fn skip_term_arg(bytes: &[u8]) -> Result<usize, Error> {
-    // The FADT-related DSDTs used by this narrow parser express OperationRegion
-    // addresses/lengths as integer literals or NameStrings.
-    skip_data_object(bytes)
+    let (mut cursor, mut left) = (0usize, 1usize);
+    while left > 0 {
+        let rest = bytes.get(cursor..).ok_or(Error::MalformedAml)?;
+        match rest.first() {
+            // Add, Subtract, Multiply, ShiftLeft, ShiftRight, And, Or, Xor: two operands and
+            // a target.
+            Some(0x72 | 0x74 | 0x77 | 0x79 | 0x7a | 0x7b | 0x7d | 0x7f) => {
+                cursor += 1;
+                left += 2;
+            }
+            _ => {
+                cursor += skip_data_object(rest)?;
+                left -= 1;
+            }
+        }
+    }
+    Ok(cursor)
 }
 
 #[derive(Clone, Copy)]
@@ -1684,6 +1702,27 @@ mod tests {
             parse(&fadt(0x604, 0), &dsdt(&aml)),
             Err(Error::MalformedAml)
         );
+    }
+
+    #[test]
+    fn passes_a_region_whose_address_is_a_sum() {
+        let fadt = fadt(0x1804, 0);
+        let region = |address: &[u8]| {
+            let mut aml = [b"\x5b\x80RGN0\x00", address, b"\x0b\x00\x10"].concat();
+            aml.extend(four_element_s5(7, 0, [0, 0]));
+            parse(&fadt, &dsdt(&aml)).map(|plan| plan.pm1a().sleep_type())
+        };
+        // Add (\\_SB_.PCI0.BASE, 0x5000), and Or (Add (BASE, 1), 2).
+        assert_eq!(region(b"\x72\\\x2f\x03_SB_PCI0BASE\x0b\x00\x50\x00"), Ok(7));
+        assert_eq!(region(b"\x7d\x72BASE\x01\x00\x0a\x02\x00"), Ok(7));
+        for operator in [0x74, 0x77, 0x79, 0x7a, 0x7b, 0x7d, 0x7f] {
+            assert_eq!(region(&[&[operator][..], b"BASE\x01\x00"].concat()), Ok(7));
+        }
+        // Not an operator that this parser knows.
+        assert_eq!(region(b"\x78BASE\x01\x00\x00"), Err(Error::MalformedAml));
+        // Only operators, up to the end of the table.
+        let endless = [&b"\x5b\x80RGN0\x00"[..], &[0x72; 4096]].concat();
+        assert_eq!(parse(&fadt, &dsdt(&endless)), Err(Error::MalformedAml));
     }
 
     #[test]
