@@ -527,13 +527,13 @@ catalog! {
     choose_category: "Choose a category or change the search.", "Kies een categorie of pas je zoekopdracht aan.";
     session_controls: "Controls for this session.", "Bediening van de huidige sessie.";
     display_scope: "Light and high contrast apply to the desktop and supported apps.", "Licht en hoog contrast gelden voor het bureaublad en ondersteunde apps.";
-    apps_scope: "Apps included in this boot image.", "Apps in de huidige opstartimage.";
-    profile_scope: "Only the account service can open profiles.", "Een profiel wordt alleen via de accountdienst geopend.";
+    apps_scope: "These apps come with Baryon OS.", "Deze apps horen bij Baryon OS.";
+    profile_scope: "A profile opens only after its owner signs in.", "A profile opens only after its owner signs in.";
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
     none_saved: "No choices are saved yet.", "Er zijn nog geen keuzes bewaard.";
-    no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
+    no_access: "This version cannot show yet which apps can use what.", "This version cannot show yet which apps can use what.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
@@ -1001,6 +1001,10 @@ catalog! {
     sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.";
     date_short: "{weekday} {day} {month}", "{weekday} {day} {month}";
     date_long: "{weekday}, {day} {month}", "{weekday} {day} {month}";
+    updates_none: "This version cannot look for updates yet.", "Deze versie kan nog niet naar updates zoeken.";
+    devices_input: "Keyboard and pointer: they work in the window you use. Other apps do not see what you type.", "Toetsenbord en aanwijzer: ze werken in het venster dat je gebruikt. Andere apps zien niet wat je typt.";
+    devices_screen: "Screen: it shows only what is on it now.", "Scherm: het toont alleen wat er nu op staat.";
+    devices_drive: "System drive: it holds Baryon OS and your files.", "Systeemschijf: hierop staan Baryon OS en je bestanden.";
 }
 
 /// The words of the current language. Read them again for every frame.
