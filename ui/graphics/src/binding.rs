@@ -204,6 +204,8 @@ pub(super) fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect, light_theme: bool
     let cover = |at: i64, size: i64, extent: i64| {
         extent * Q / 2 + (2 * at + 1 - size) * source * Q / (2 * display)
     };
+    #[cfg(feature = "text-probe")]
+    let drawn = crate::probe::Backdrop::of(screen.width, screen.height, light_theme);
     let b = canvas.bounds();
     for dy in 0..b.height {
         let y = b.y.saturating_add(dy as i32);
@@ -214,11 +216,16 @@ pub(super) fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect, light_theme: bool
                 // subsequent product independently of screen origin and size.
                 let dx = i64::from(x) - i64::from(screen.x);
                 let dy = i64::from(y) - i64::from(screen.y);
-                let color = if light_theme {
-                    dawn_pixel(cover(dx, w, bw), cover(dy, h, bh))
-                } else {
-                    pixel(dx * bw / w, dy * bh / h)
+                let color = || {
+                    if light_theme {
+                        dawn_pixel(cover(dx, w, bw), cover(dy, h, bh))
+                    } else {
+                        pixel(dx * bw / w, dy * bh / h)
+                    }
                 };
+                #[cfg(feature = "text-probe")]
+                let color = || drawn.pixel((dy * w + dx) as usize, color);
+                let color = color();
                 canvas.pixel(x, y, color);
             }
         }
