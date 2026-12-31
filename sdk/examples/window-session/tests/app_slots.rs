@@ -142,7 +142,7 @@ fn startup_refuses_unbounded_counts_duplicate_authority_and_nonzero_reserved_wor
     }
     for count in 2..=MAX_APPS {
         let valid = startup(count, false);
-        for offset in [152, 160 + count * 64, 984, 1000, 1016] {
+        for offset in [152, 160 + count * 64, 976, 1000, 1016] {
             let mut words = valid;
             words[offset / 8] = 1;
             assert!(
