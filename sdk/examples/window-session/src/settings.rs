@@ -1209,11 +1209,15 @@ impl Settings {
             return [""; 5];
         };
         let [rule, why, what, code] = crate::no_input::usb(reason);
-        if rule.is_empty() {
-            [why, what, UI.ins_code(), code, ""]
-        } else {
-            [rule, why, what, UI.ins_code(), code]
+        let texts = [rule, why, what, UI.ins_code(), code];
+        let mut lines = [""; 5];
+        for (line, text) in lines
+            .iter_mut()
+            .zip(texts.into_iter().filter(|text| !text.is_empty()))
+        {
+            *line = text;
         }
+        lines
     }
     fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
         Font::new(size, weight, scale == 2).percent(self.text_percent)

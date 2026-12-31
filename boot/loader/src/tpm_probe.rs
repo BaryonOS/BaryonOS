@@ -160,6 +160,13 @@ pub(super) fn exchange(
     bytes: &[u8],
     response: &mut [u8; MAX_RESPONSE],
 ) -> Result<usize, Fail> {
+    #[cfg(feature = "product-boot-test")]
+    if tpm_session::takes_minutes(bytes) {
+        super::screen::note(&[
+            b"Preparing the security chip. This can take a few minutes.\r\n",
+            b"Do not turn off the computer.\r\n",
+        ]);
+    }
     // SAFETY: Firmware TCG2 call before EBS. The input block is only read
     // (`IN UINT8 *`); both lengths bound live caller buffers.
     let status = unsafe {
@@ -195,8 +202,11 @@ pub(super) fn session_fail(error: tpm_session::Error<Fail>) -> Fail {
         Error::Transport(fail) => fail,
         Error::Tpm(error) => codec_fail(error),
         Error::Entropy => (b"ENTROPY", 0),
-        Error::NoTemplate => (b"NO_P384", 0),
-        Error::Curve => (b"CURVE", 0),
+        Error::NoTemplate => (b"NO_KEY", 0),
+        Error::Key => (b"KEY", 0),
+        Error::Weak => (b"WEAK", 0),
+        Error::Hidden => (b"HIDDEN", 0),
+        Error::Full => (b"FULL", 0),
         Error::OtherKey => (b"OTHER_KEY", 0),
         Error::Proof => (b"HMAC", 0),
     }
@@ -449,7 +459,7 @@ pub(super) fn classify(
         Ok(Response::Pcr { digest, .. }) if digest == [0; 32] => match enrollment {
             None => unproven(Identity::Unenrolled),
             Some(Err(_)) => unproven(Identity::Mismatch),
-            Some(Ok(record)) => match prove(fw, protocol, &record.ek_name) {
+            Some(Ok(record)) => match prove(fw, protocol, &record.ek_name, false) {
                 Ok((digest, anchor)) if digest == [0; 32] => Tpm::Ready(anchor),
                 Ok(_) => Tpm::PcrDirty,
                 Err(Error::Transport(_) | Error::Entropy) => Tpm::Fault,
@@ -486,14 +496,12 @@ const TRIAL_UPDATE: [update_core::trial_tpm::NvSpec; 4] = {
 
 #[cfg(any(feature = "product-boot-test", feature = "desktop-phase-test"))]
 impl Tpm {
-    /// Name of the endorsement key. It proves nothing before [`prove`].
+    /// Name of the endorsement key for a new record. It proves nothing before [`prove`].
     pub(super) fn endorsement(&self) -> Result<tpm_session::EkName, tpm_session::Error<Fail>> {
         let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
             exchange(self.protocol, self.submit, command, response)
         };
-        let (handle, public) = tpm_session::create_ek(&mut submit)?;
-        self.command(Request::FlushObject { handle }).map_err(tpm_session::Error::Transport)?;
-        Ok(tpm_session::ek_name(&public))
+        tpm_session::enrol(&mut submit)
     }
 }
 
@@ -781,11 +789,13 @@ const fn unproven(identity: update_core::trial::Identity) -> update_core::trial:
 }
 
 /// The EK proof: PCR 13 and the anchors, read in one session of the enrolled TPM.
+/// `new`: the key is not recorded yet, so it must be the strongest that this TPM has.
 #[cfg(feature = "product-boot-test")]
 pub(super) fn prove(
     fw: &Firmware,
     protocol: *mut Tcg2,
     ek_name: &tpm_session::EkName,
+    new: bool,
 ) -> Result<([u8; 32], update_core::trial::AnchorRead), tpm_session::Error<Fail>> {
     use tpm_session::{identify, Error, ENTROPY};
     use update_core::trial_tpm::PCR_PHASE;
@@ -798,7 +808,12 @@ pub(super) fn prove(
         exchange(protocol, submit, command, response)
     };
     // `identify` wipes the entropy.
-    identify(&mut submit, &mut bytes, ek_name, PCR_PHASE as u8, anchors)
+    identify(&mut submit, &mut bytes, ek_name, PCR_PHASE as u8, |session| {
+        if new {
+            session.strongest(ek_name)?;
+        }
+        anchors(session)
+    })
 }
 
 /// One planned write of an update index. Only the loader phase may do it:

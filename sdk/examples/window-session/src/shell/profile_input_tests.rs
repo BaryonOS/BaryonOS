@@ -20,6 +20,7 @@ struct PendingBroker {
     update_trial: bool,
     recovery_copy: bool,
     recovery_start: bool,
+    older_chip: bool,
     offers_recovery: bool,
     /// How often the page asked for a recovery start, and whether the desk was busy.
     recovery_asks: usize,
@@ -36,6 +37,9 @@ impl AuthBroker for PendingBroker {
             true => Err(AuthFailure::Unavailable),
             false => Ok(()),
         }
+    }
+    fn older_chip(&self) -> bool {
+        self.older_chip
     }
     fn recovery_start(&self) -> bool {
         self.recovery_start
@@ -2269,6 +2273,20 @@ fn super_l_locks_every_session_page_and_nothing_before_sign_in() {
 }
 
 #[test]
+fn an_older_chip_asks_for_a_long_password() {
+    for older_chip in [false, true] {
+        let broker = PendingBroker {
+            older_chip,
+            ..PendingBroker::default()
+        };
+        let mut shell = Shell::with_services(false, broker, Enrolment::default(), &[]);
+        shell.open(Page::Password);
+        assert_eq!(shell.detail() == UI.older_chip(), older_chip);
+        assert_eq!(shell.detail() == UI.choose_password(), !older_chip);
+    }
+}
+
+#[test]
 fn first_use_accepts_a_password_of_8_to_128_bytes() {
     for (typed, page, notice) in [
         (0, Page::Password, UI.set_password()),
@@ -3746,4 +3764,77 @@ fn type_first_use<B: AuthBroker, E: ProfileEnrolment>(shell: &mut Shell<B, E>, k
         720,
         1,
     );
+}
+
+#[test]
+fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
+    use crate::settings::Theme;
+    use nieuw_os_graphics::probe;
+    let wait = std::format!("{}65535", UI.sign_in_chip_wait());
+    let long = [UI.accounts_unread(), UI.storage_unconfirmed(), &wait];
+    for (w, h, s) in [
+        (800, 500, 1),
+        (1280, 720, 1),
+        (1600, 1000, 2),
+        (2560, 1440, 2),
+    ] {
+        for percent in [100, 125, 150, 175, 200] {
+            for (page, forgot) in [
+                (Page::Settings, Forgot::No),
+                (Page::Users, Forgot::No),
+                (Page::Session, Forgot::No),
+                (Page::Auth, Forgot::No),
+                (Page::Auth, Forgot::Explained),
+            ] {
+                for theme in [Theme::Dark, Theme::Light, Theme::Contrast] {
+                    for text in [UI.settings_defaulted(), UI.settings_not_saved()]
+                        .into_iter()
+                        .chain(long)
+                    {
+                        let mut shell = Shell::new(true);
+                        shell.settings.text_percent = percent;
+                        shell.settings.set_theme(theme);
+                        shell.open(page);
+                        shell.forgot = forgot;
+                        shell.notice.set(text);
+                        let place = std::format!(
+                            "{page:?} {forgot:?} {w}x{h}@{s} {percent} {theme:?} {text}"
+                        );
+                        let mut pixels = std::vec![0; (w * h) as usize];
+                        let drawn = probe::record(|| {
+                            let mut canvas =
+                                Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                            shell.render(&mut canvas, w, h, s, 0);
+                        });
+                        let at = shell.notice_bounds(shell.panel(w, h, s), s);
+                        assert!(at.y + at.height as i32 <= h as i32, "{place}: {at:?}");
+                        let size = if shell.says_above() {
+                            Size::Body
+                        } else {
+                            Size::Small
+                        };
+                        let font = shell.font(size, Weight::Regular, s);
+                        let lines: std::vec::Vec<_> =
+                            settings::wrap(text, font, at.width).collect();
+                        for line in &lines {
+                            let seen = drawn
+                                .iter()
+                                .any(|t| t.text == *line && t.lost == 0 && t.contrast >= 450);
+                            assert!(seen, "{place}: {line}");
+                        }
+                        // The space under the last letters may reach into the edge of a button.
+                        let words = Rect::new(at.x, at.y, at.width, at.height - 4 * s);
+                        for c in shell.controls(w, h, s).iter().flatten() {
+                            let end = c.bounds.y + c.bounds.height as i32;
+                            assert!(
+                                !c.bounds.intersects(words) && end <= h as i32,
+                                "{place}: {}",
+                                c.label
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

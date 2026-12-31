@@ -20,8 +20,12 @@ class TrialName(unittest.TestCase):
 
     def test_only_a_name_outside_the_repository_makes_a_trial(self):
         good = b"\0\x0c" + bytes(range(48))
-        self.assertIsNotNone(self.name(good))
-        for bad in (b"", good[:-1], good + b"\0", b"\0\x0b" + good[2:]):
+        rsa = b"\0\x0b" + bytes(range(32)) + bytes(16)
+        curve = rsa[:34] + b"\1" + bytes(15)
+        for name in (good, rsa, curve):
+            self.assertIsNotNone(self.name(name))
+        for bad in (b"", good[:-1], good + b"\0", b"\0\x0b" + good[2:], rsa[:34] + b"\2" + bytes(15),
+                    rsa[:-1] + b"\1", b"\0\x0d" + good[2:]):
             with self.assertRaises(ValueError) as caught:
                 self.name(bad)
             self.assertNotIn(tempfile.gettempdir(), str(caught.exception))

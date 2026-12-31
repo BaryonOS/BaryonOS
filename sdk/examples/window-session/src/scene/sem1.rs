@@ -716,11 +716,12 @@ impl Scene {
                     (true, false) => UI.lock_welcome(),
                     (false, _) => shell.heading(),
                 },
-                description: Some(first).filter(|d| !lock && !quantum_status && !d.is_empty()),
+                description: Some(first)
+                    .filter(|d| !lock && !quantum_status && !shell.says_above() && !d.is_empty()),
                 bounds: rect(shell.visible_panel(panel))?,
                 ..Node::default()
             })?;
-            if !lock && !quantum_status && !more.is_empty() {
+            if !lock && !quantum_status && !shell.says_above() && !more.is_empty() {
                 out.push(Node {
                     id: PANEL_MORE,
                     parent: PANEL,

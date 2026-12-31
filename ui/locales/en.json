@@ -2588,11 +2588,13 @@
   },
   "ins_accept": {
    "text": "Accept",
-   "context": "Button: agree to the licence"
+   "context": "Button: agree to the licence",
+   "critical": true
   },
   "ins_decline": {
    "text": "Decline and shut down",
-   "context": "Button: do not agree to the licence; nothing is installed"
+   "context": "Button: do not agree to the licence; nothing is installed",
+   "critical": true
   },
   "ins_page_later": {
    "text": "Next page",
@@ -2848,7 +2850,7 @@
    "context": "Installer, when nothing can be installed"
   },
   "ins_c7_why": {
-   "text": "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).",
+   "text": "The security chip makes no kind of key that Baryon OS can use (P-384 or RSA-2048), or its answers do not agree.",
    "context": "Installer, when nothing can be installed"
   },
   "ins_c8_do": {
@@ -2858,6 +2860,18 @@
   "ins_c8_why": {
    "text": "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.",
    "context": "Installer, when nothing can be installed"
+  },
+  "ins_c9_do": {
+   "text": "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c9_why": {
+   "text": "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).",
+   "context": "Installer, when nothing can be installed"
+  },
+  "older_chip": {
+   "text": "This computer has an older security chip. Choose a long password.",
+   "context": "First use, above the fields for a new password"
   },
   "ins_d1_do": {
    "text": "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.",

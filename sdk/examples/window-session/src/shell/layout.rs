@@ -30,20 +30,35 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Place of the notice in `panel`.
     pub(crate) fn notice_bounds(&self, panel: Rect, scale: u32) -> Rect {
         let s = scale as i32;
+        if self.says_above() {
+            let side = if self.entry_page() { 12 } else { 28 };
+            let room = panel.width - 2 * side * scale;
+            return Rect::new(
+                panel.x + (side * scale) as i32,
+                panel.y + (self.panel_rows(panel, scale).0 * scale) as i32,
+                room,
+                self.text_height(self.notice(), room, scale),
+            );
+        }
         let form = self.sign_in_form();
         let size = if form { Size::Body } else { Size::Small };
-        let (x, y) = if form {
-            let y = 210 + self.form_rows(scale)[3];
-            (20 + self.wide(20), (y * scale) as i32)
-        } else {
-            let up = 22 * s + (self.taller(size, scale) * scale) as i32;
-            (28, panel.height as i32 - up)
-        };
+        let x = if form { 20 + self.wide(20) } else { 28 };
         let room = panel.width - 2 * x * scale;
-        let height = if form {
-            self.text_height(self.notice(), room, scale)
+        let (y, height) = if form {
+            let y = 210 + self.form_rows(scale)[3];
+            (
+                (y * scale) as i32,
+                self.text_height(self.notice(), room, scale),
+            )
         } else {
-            self.font(size, Weight::Regular, scale).height()
+            // The last line keeps its place and the lines before it are above. The page of a
+            // damaged system has its buttons there, and nothing below it.
+            let font = self.font(size, Weight::Regular, scale);
+            let lines = settings::wrap(self.notice(), font, room).count().max(1) as u32;
+            let more = (lines - 1) * settings::line_height(font, scale) * scale;
+            let above = if self.broker.recovery_copy() { 0 } else { more };
+            let up = 22 * s + (self.taller(size, scale) * scale + above) as i32;
+            (panel.height as i32 - up, font.height() + more)
         };
         Rect::new(panel.x + (x * scale) as i32, panel.y + y, room, height)
     }
@@ -91,7 +106,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let font = self.font(Size::Body, Weight::Regular, scale);
         let one_line = !self.broker.recovery_copy()
             && self.forgot == Forgot::No
-            && self.page != Page::RecoveryKey;
+            && self.page != Page::RecoveryKey
+            && !self.says_above();
         let room = if self.text_percent() <= 100 && one_line {
             u32::MAX / 64
         } else {
@@ -493,16 +509,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let last = match self.page {
             _ if self.text_percent() <= 100 => 0,
             Page::Summary => 344,
+            Page::Session if self.says_above() => 320,
             _ => 0,
         };
         let room = (p.height / scale) as i32 - self.row(scale) as i32 - 24;
         let over = (last + down - room).max(0);
+        // A notice above the rows ends close to the first one.
+        let (give, step) = if self.says_above() { (0, 8) } else { (16, 9) };
         let mut out = [None; settings::MAX_CONTROLS];
         let mut add = |index: usize, y: i32, label, icon, action| {
             let y = if self.compact_request(p, scale, down as u32) {
                 self.notice_bounds(p, scale).y - (2 - index as i32) * (high as i32 + 8 * s)
             } else {
-                p.y + (y + down - over.min(16 + 9 * index as i32)) * s
+                p.y + (y + down - over.min(give + step * index as i32)) * s
             };
             out[index] = Some(Control {
                 bounds: if self.entry_page() {

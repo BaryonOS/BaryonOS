@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Mistieden pubbliku tal-VM · l-ebda ċavetta personali",
-   "source": "23a5584e",
+   "text": "Mistieden · l-ebda ċavetta personali",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Sessjoni pubblika ta' test tal-VM",
-   "source": "0d7836bd",
+   "text": "Sessjoni mingħajr kont",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "Mistieden tal-VM · sessjoni pubblika ta' test",
-   "source": "227f33c9",
+   "text": "Mistieden · sessjoni mingħajr kont",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Għatti l-iskrin · Preview tal-VM",
-   "source": "e4a25ef5",
+   "text": "Għatti l-iskrin · mingħajr illokkjar",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Test: mhux protett, l-ebda fajl tiegħek",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Test: perikluż",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "Il-USB jibqa' mitfi f'din l-installazzjoni tat-test.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Xejn ma jibqa'",
    "source": "8204768d",
@@ -3686,6 +3701,36 @@
   "ins_nothing_written": {
    "text": "Ma jinkiteb xejn qabel ma taqbel.",
    "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_licence": {
+   "text": "Liċenzja",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Dan huwa abbozz bl-Ingliż. It-test finali għadu mhux lest.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Aċċetta",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Irrifjuta u itfi",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Paġna li jmiss",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Paġna preċedenti",
+   "source": "1208ec01",
    "status": "ai-verified"
   },
   "ins_place": {
