@@ -1359,7 +1359,7 @@ tar() { echo extracted; exit 99; }
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
     def test_nightly_installs_the_signed_desktop_before_detached_restarts(self):
-        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["installer"]
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["signed-desktop"]
         steps = job["steps"]
         install, = (step for step in steps if "tools/run_install.py" in step.get("run", ""))
         self.assertEqual(install["env"]["NOS_QEMU_ACCEL"], "kvm")

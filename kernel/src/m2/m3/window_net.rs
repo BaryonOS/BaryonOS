@@ -224,7 +224,11 @@ const SHELL_SHOWN: u64 = 944;
 static mut SHOWN: u64 = 0;
 fn state(s: &State, r: &Report) -> u64 {
     let link_epoch = network::usable_link_epoch();
-    if matches!(s.processes[NET].status, Status::Dead | Status::Dying) || r.word(STARTED) != 1 {
+    if super::RECOVERY {
+        3 // This kernel looks for no adapter.
+    } else if matches!(s.processes[NET].status, Status::Dead | Status::Dying)
+        || r.word(STARTED) != 1
+    {
         1 + u64::from(services::off(NET))
     } else if network::link_exhausted() {
         2

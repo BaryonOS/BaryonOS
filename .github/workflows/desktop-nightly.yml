@@ -322,13 +322,59 @@ jobs:
         run: |
           python3 -B -u tools/run_installer_service.py --build --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
           python3 -B -u tools/run_installer_service.py --timeout 900 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Preserve compact evidence
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: installer-nightly-evidence
+          full-evidence: 'false'
+          path: |
+            build/i/run/installer-kernel/*.json
+            build/i/run/installer-kernel/*/*serial.txt
+
+  signed-desktop:
+    # Sign-in, updates, the trial from USB and the installed release. A job of its own: behind the installer
+    # cases these steps met the time limit of that job and did not run.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      # Short, because the socket of the security chip has a limit on its path.
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/i
+      BIOS_ROM: /usr/share/seabios/bios-256k.bin
+      VGA_ROM: /usr/share/seabios/vgabios-stdvga.bin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Require usable hosted KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
       - name: First account, sign-in and reopening the session
-        if: ${{ !cancelled() }}
         env:
           CARGO_NET_OFFLINE: 'true'
           NOS_QEMU_ACCEL: kvm
         run: |
           set -o pipefail
+          mkdir -p build
           python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen computer computer-tpm-only computer-tpm-repeats | tee build/sign-in.txt
       - name: Sign-in across signed updates and recovery
         if: ${{ !cancelled() }}
@@ -372,7 +418,7 @@ jobs:
         uses: ./.github/actions/preserve-evidence
         with:
           job-status: ${{ job.status }}
-          name: installer-nightly-evidence
+          name: signed-desktop-nightly-evidence
           full-evidence: 'false'
           required-paths: |
             build/p/run/product-boot/desktop-release.json
@@ -392,8 +438,6 @@ jobs:
             build/p/run/product-boot/vm-fr-cancel.json
             build/p/run/product-boot/vm-fr-720.json
             build/p/run/product-boot/vm-fr-1080.json
-            build/i/run/installer-kernel/*.json
-            build/i/run/installer-kernel/*/*serial.txt
 
   storage-faults:
     # Disk errors, a full disk and power cuts while several programs save (#1861). The volume gate
@@ -429,7 +473,7 @@ jobs:
           exit "$code"
 
   report:
-    needs: [desktop, apps, installer, storage-faults]
+    needs: [desktop, apps, installer, signed-desktop, storage-faults]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5

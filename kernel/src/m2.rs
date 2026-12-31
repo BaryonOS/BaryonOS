@@ -23,6 +23,8 @@ mod nvme;
 #[cfg(feature = "native-nvme-probe")]
 mod nvme_probe;
 pub(crate) mod paging;
+#[cfg(feature = "nvme-disk")]
+mod ports;
 #[cfg(any(
     feature = "native-acpi-s5",
     feature = "native-system-power",
@@ -331,7 +333,7 @@ extern "C" fn run() -> ! {
             if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
                 && nvme::fixture_path(drive.path.steps()) =>
         {
-            Some(nvme::place(drive.path.steps()))
+            nvme::place(drive.path.steps())
         }
         _ => None,
     };
@@ -367,6 +369,11 @@ extern "C" fn run() -> ! {
             let disk = nvme_disk;
             #[cfg(not(feature = "native-window-session-net"))]
             let disk = None;
+            // USB asks what the ports above the disk do, so they come first.
+            #[cfg(feature = "native-window-session-net")]
+            if let Some(disk) = &disk {
+                nvme::check_ports(_discovery, disk, &map, frames, &mut paging);
+            }
             xhci::start_session(_discovery, disk, &map, frames, &mut paging);
         }
     }

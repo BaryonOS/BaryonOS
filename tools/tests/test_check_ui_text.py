@@ -317,6 +317,14 @@ class UiTextTests(unittest.TestCase):
                 initial = messages[key]["text"][0]
                 self.assertTrue("A" <= initial <= "Z" or initial in folded, f"{path.stem} {key}: {initial}")
 
+    def test_a_translation_keeps_every_name_in_braces(self):
+        order = "{weekday} {day}"
+        english = {**ENGLISH, "date": {"text": order}}
+        for text, wrong in {"{day}., {weekday}": False, "{day}.": True, "{day} {day} {weekday}": True, "{Tag} {weekday}": True,
+                            "{day}. {weekday} {note": True}.items():
+            errors = "\n".join(self.run_check(en=english, de={"date": entry(text, order)})[0])
+            self.assertEqual("names in braces" in errors, wrong, text)
+
     def test_word_lists_keep_their_length_in_every_language(self):
         for key, count in {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}.items():
             words = " ".join(["Day"] * count)

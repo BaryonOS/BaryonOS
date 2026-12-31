@@ -3,8 +3,8 @@
 //!
 //! One unit, set up once with every device refused; devices are added while translation is on.
 //! Each has its own tables, its own number and its own faults, so it reaches only its own
-//! pages. For one behind bridges the caller has checked that its requests keep their number,
-//! and it is then the only one: nothing here makes a bridge refuse the number of another.
+//! pages. For one behind bridges the caller has checked that its requests keep their number.
+//! It is then the only one, unless `ports` made those bridges refuse the number of another.
 //! On Intel: legacy tables of three or four levels, 4-KiB pages and register invalidation.
 //! Tables and failed initialization resources are permanently retained.
 //! The kernel polls every device, so an interrupt of a device never has a purpose. AMD refuses
@@ -184,6 +184,9 @@ pub(super) struct Place {
     /// Device and function on bus 0: of the device itself, or of the bridge above it.
     pub root: [u8; 2],
     pub bridged: bool,
+    /// The whole way to it.
+    #[cfg(feature = "nvme-disk")]
+    pub path: pci_core::bridge::PciPath,
 }
 
 /// The firmware describes no IOMMU. Doubt is a no.
@@ -350,8 +353,12 @@ impl Unit {
         }
         // A device behind a bridge can send the number of another device, and only the bridge
         // can refuse that. With one device there are no pages of another to reach.
+        #[cfg(feature = "nvme-disk")]
+        let refused = super::ports::relied();
+        #[cfg(not(feature = "nvme-disk"))]
+        let refused = false;
         if self.base != base
-            || self.devices != 0 && (self.bridged || bridged)
+            || self.devices != 0 && (self.bridged || bridged) && !refused
             || !self.faults.follow(requester)
         {
             return Err(Error::Busy);

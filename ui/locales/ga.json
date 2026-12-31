@@ -395,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Níor bogadh. Athoscail agus eagraigh.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -670,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Eagraigh",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -1295,7 +1295,7 @@
   },
   "organize": {
    "text": "Eagraigh comhaid",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1389,7 +1389,7 @@
    "status": "ai-verified"
   },
   "short_weekdays": {
-   "text": "Luan Máirt Céad Déar Aoine Sath Domh",
+   "text": "Lu Má Cé Dé Ao Sa Do",
    "source": "b83cdf69",
    "status": "ai-verified"
   },
@@ -1400,7 +1400,7 @@
   },
   "minimized": {
    "text": "Íoslaghdaithe",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1460,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Íoslaghdaigh",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1596,6 +1596,16 @@
   "long_months": {
    "text": "Eanáir Feabhra Márta Aibreán Bealtaine Meitheamh Iúil Lúnasa Meán Fómhair Deireadh Fómhair Samhain Nollaig",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday} {day} {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday} {day} {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {

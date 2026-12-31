@@ -38,7 +38,7 @@ class BadRandom(unittest.TestCase):
     def test_a_computer_has_no_random_device_and_the_kernel_must_say_so(self):
         command = ["qemu", "-cpu", "qemu64", "-object", "rng-random,id=rng0,filename=x", "-device", "virtio-rng-pci,rng=rng0", "-m", "1"]
         net.as_computer(command)
-        self.assertEqual(command, ["qemu", "-cpu", f"qemu64,{net.COMPUTER}", "-m", "1"])
+        self.assertEqual(command, ["qemu", "-cpu", "qemu64,-rdrand,+rdseed,enforce", "-m", "1"])
         mark = b"WINDOW:START\r\nENTROPY:SOURCES:PROCESSOR,TPM\r\n"
         net.check_sources(mark, True)
         net.check_sources(b"WINDOW:START\r\n", False)

@@ -28,6 +28,7 @@ Proposed design:
 | Kernel | Memory, scheduling, interrupts, IPC and capability checks | As small as possible; no browser, network protocol parser or complex file parser in the kernel |
 | Initial manager | Distributes resources and authority at startup | Temporary broad permissions; split and restrict after initialisation; version the policy |
 | Drivers | Only the assigned device and buffers | Separate processes where feasible; DMA restriction before real DMA devices are trusted |
+| USB controller built into an Intel computer | Trusted to send only its own number to the IOMMU, for nothing else, so that USB can work beside an NVMe disk behind a port (project owner, 30 December 2026, issue 667) | Its memory stays limited to its own IOMMU entry. A controller of another maker, on a card, or on a computer with an AMD processor does not get this trust, and neither does a device on a USB port. If such a built-in controller is itself taken over, the isolation between USB and the disk does not hold |
 | System services | Own isolated address space | Only specific IPC endpoints and explicit transfer of resources |
 | Apps | No general access by default | Own storage; consent via system portals for additional files/devices/network |
 | Updater and key management | Highly sensitive roles | Separate responsibilities and keys; no general app permissions |

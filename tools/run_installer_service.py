@@ -289,8 +289,10 @@ def either(case, serial, evidence):
 
 
 def beside(target: str) -> list[str]:
-    """USB and the NVMe disk use one IOMMU. Behind a bridge the kernel cannot keep them apart, so USB stays off."""
-    return ["USB:SUPPORT:U10" if target == "nvme-bridge" else "USB:STARTED", "IOMMU:DISK:CONTAINED"]
+    """USB and the NVMe disk use one IOMMU. Behind a bridge only a USB controller of Intel may stay on."""
+    if target == "nvme-bridge":
+        return ["IOMMU:DISK:PORTS:CHECKED", "USB:SUPPORT:U10", "IOMMU:DISK:CONTAINED"]
+    return ["USB:STARTED", "IOMMU:DISK:CONTAINED"]
 
 
 def disk_ready(serial: bytes, erase: bool, *, target: str = "virtio") -> bool:
@@ -457,7 +459,7 @@ class Bench:
                 expected = []  # Registration or erasure stopped before the desktop.
             if [line for line in markers if line.startswith(b"NVME:")] != expected:
                 raise ValueError(f"{name}: unexpected NVMe selection")
-        net.check_sources(result["serial"], self.computer)
+        net.check_sources(result["serial"], self.computer or not random)
         passed, error = check(None, result["serial"], result["evidence"])
         if not passed or result["control_error"]:
             raise ValueError(f"{name}: {result['control_error'] or error}")

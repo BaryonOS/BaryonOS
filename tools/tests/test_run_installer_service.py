@@ -230,6 +230,26 @@ class InstalledDisk(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "disk: " + expected):
                     bench.start("disk", check, with_medium=False, tpm=False)
 
+    def test_a_start_without_the_random_device_takes_the_sources_of_a_computer(self):
+        both = b"ENTROPY:SOURCES:PROCESSOR,TPM\nWINDOW:START\n"
+        with tempfile.TemporaryDirectory() as folder:
+            bench = runner.Bench.__new__(runner.Bench)
+            bench.directory, bench.transport, bench.computer = Path(folder), "virtio", False
+            bench.env, bench.qemu, bench.timeout = {}, "qemu", 300
+            for random, lines, passes in ((True, both, False), (False, both, True), (False, both[30:], False)):
+                for filename in ("serial.txt", "stderr.txt"):
+                    (bench.directory / filename).touch()
+                result = dict(serial=lines, evidence={}, settle_completed=True, control_error="", duration_s=1)
+                with self.subTest(random=random, lines=lines), \
+                        unittest.mock.patch.object(runner.net, "stopped_boot", return_value=result):
+                    def start():
+                        bench.start("disk", lambda *_: (True, ""), with_medium=False, tpm=False, random=random)
+                    if passes:
+                        start()
+                    else:
+                        with self.assertRaisesRegex(ValueError, "other random sources"):
+                            start()
+
     def test_account_scan_inputs_must_match_the_medium(self):
         disk, medium = runner.rpb.disk, runner.medium
         with tempfile.TemporaryDirectory() as folder, \
@@ -581,8 +601,15 @@ class InstalledDisk(unittest.TestCase):
 
         on, off, contained = b"USB:STARTED", b"USB:SUPPORT:U10", b"IOMMU:DISK:CONTAINED"
         installed, captured = b"NVME:INSTALLED", b"DISK:CAPTURED"
+        ports = b"IOMMU:DISK:PORTS:CHECKED"
         for target, usb, other in (("nvme", on, off), ("nvme-bridge", off, on)):
             with self.subTest(target=target):
+                if target == "nvme-bridge":
+                    # The ports above the disk are checked before USB or the disk may do anything.
+                    for wrong in ((usb, contained), (usb, ports, contained), (usb, contained, ports),
+                                  (b"IOMMU:DISK:PORTS:UNCHECKED:1", usb, contained)):
+                        self.assertFalse(accepts(target, *wrong, installed, captured))
+                    usb, other = (b"\r\n".join((ports, event)) for event in (usb, other))
                 self.assertTrue(accepts(target, usb, contained, installed, captured))
                 for wrong in ((), (b"USB:SUPPORT:U1", contained), (other, contained), (usb,), (contained,),
                               (off, on, contained), (usb, usb, contained), (usb, b"IOMMU:DISK:ABSENT"),

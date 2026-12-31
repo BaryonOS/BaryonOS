@@ -392,6 +392,18 @@ pub enum Field<'a> {
 fn word_at(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap_or("")
 }
+/// Fills in the order and the marks of the language, such as `{month} {day}., {weekday}`.
+fn write_date(out: &mut impl core::fmt::Write, order: &str, weekday: &str, day: u32, month: &str) {
+    for piece in order.split_inclusive('}') {
+        let (marks, name) = piece.split_once('{').unwrap_or((piece, ""));
+        let _ = match name {
+            "weekday}" => write!(out, "{marks}{weekday}"),
+            "day}" => write!(out, "{marks}{day}"),
+            "month}" => write!(out, "{marks}{month}"),
+            _ => out.write_str(marks),
+        };
+    }
+}
 
 // A warning that was cut off would not be recognised, and the user could not shut down:
 // `tests/notice_texts.rs` measures every language.
@@ -672,8 +684,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     date: [u8; 10],
     /// The reading that `date` and the lines with words come from.
     unix: Option<i64>,
-    orbit_date: TextBuf<16>,
-    lock_date: TextBuf<40>,
+    // Greek and Bulgarian letters take two bytes each.
+    orbit_date: TextBuf<24>,
+    lock_date: TextBuf<64>,
     super_chord: bool,
     // Onboarding input; held only in memory until the single create call.
     name: TextBuf<32>,
@@ -2082,20 +2095,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // Monday is index zero. The Unix epoch fell on a Thursday.
                 let weekday = ((time / 86400 + 3) % 7) as usize;
                 self.orbit_date.clear();
-                let _ = write!(
-                    self.orbit_date,
-                    "{} {} {}",
+                write_date(
+                    &mut self.orbit_date,
+                    UI.date_short(),
                     word_at(UI.short_weekdays(), weekday),
                     day,
-                    word_at(UI.short_months(), (month - 1) as usize)
+                    word_at(UI.short_months(), (month - 1) as usize),
                 );
                 self.lock_date.clear();
-                let _ = write!(
-                    self.lock_date,
-                    "{}, {} {}",
+                write_date(
+                    &mut self.lock_date,
+                    UI.date_long(),
                     word_at(UI.long_weekdays(), weekday),
                     day,
-                    word_at(UI.long_months(), (month - 1) as usize)
+                    word_at(UI.long_months(), (month - 1) as usize),
                 );
             }
         } else {
