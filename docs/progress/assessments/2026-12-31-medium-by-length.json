@@ -1,6 +1,6 @@
 {
   "date": "2026-12-31",
-  "source_commit": "dfe5c99f043aec497ce527ded0b4b49d809ab207",
+  "source_commit": "ed971a90531dc224fea20dbbf8211ccec1443b2c",
   "assessment_basis": "parent_commit",
   "branch": "builder/medium-by-length",
   "task": "Copy the installation medium by the length of its images (preparation for the kept disk format, #1344 and #2418)",
