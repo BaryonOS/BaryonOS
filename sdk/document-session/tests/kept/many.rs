@@ -163,6 +163,10 @@ fn a_number_that_unsaved_text_names_is_not_free() {
     assert_eq!(add(&mut run, b"never saved"), 1);
     keep(&mut run).unwrap();
     assert_eq!(files(&restart(&host)).free_document(), Ok(Some(2)));
+    // The place in the first row tells the number by itself.
+    let host = restart(&host);
+    host.borrow_mut().unread = Some(KEPT.start + 2);
+    assert_eq!(files(&host).free_document(), Ok(Some(3)));
 }
 
 #[test]
@@ -249,15 +253,133 @@ fn the_ninth_text_has_no_place_and_the_app_can_ask_first() {
     run.discard_kept().unwrap();
     for object in [56, 48] {
         run.open(object).unwrap();
-        let ask = run.can_keep(object);
-        if object == 56 {
-            assert_eq!(ask, Ok(()));
-            type_over(&mut run, b"ninth again");
-            keep(&mut run).unwrap();
-            assert_eq!(run.can_keep(56), Ok(()));
-            run.save().unwrap();
+        assert_eq!(run.can_keep(object), Ok(()));
+        type_over(&mut run, b"again");
+        keep(&mut run).unwrap();
+        assert_eq!(run.can_keep(object), Ok(()));
+        run.save().unwrap();
+    }
+}
+
+/// Change a byte of each block on the disk that starts with a head for `object`.
+fn damage(image: &mut Image, object: u32) {
+    let start = head(1, object, 1);
+    let mut found = 0;
+    for bytes in image.values_mut().filter(|bytes| bytes.starts_with(&start)) {
+        bytes[start.len()] ^= 1;
+        found += 1;
+    }
+    assert!(found > 0);
+}
+
+#[test]
+fn a_damaged_text_hides_no_other_and_can_be_removed() {
+    let host = Host::on(filled(3));
+    for (object, text) in [(48, b"one"), (49, b"two")] {
+        let mut run = files(&host);
+        run.open(object).unwrap();
+        type_over(&mut run, text);
+        keep(&mut run).unwrap();
+    }
+    let mut image = host.borrow().disk.durable.clone();
+    damage(&mut image, 48);
+    let host = Host::on(image);
+    let mut run = files(&host);
+    assert_eq!(run.free_document(), Ok(Some(51)));
+    run.open(50).unwrap();
+    assert_eq!(run.can_keep(50), Ok(()));
+    type_over(&mut run, b"new");
+    keep(&mut run).unwrap();
+    run.discard_changes().unwrap();
+    run.forget_kept().unwrap();
+    run.find_kept().unwrap().unwrap();
+    assert!(run.kept().unwrap().missing);
+    assert_eq!(run.restore_kept(), Err(Error::Service(Status::Corrupt)));
+    run.find_kept().unwrap().unwrap();
+    run.restore_kept().unwrap();
+    assert_eq!(run.draft().unwrap().contents, b"two");
+    run.discard_changes().unwrap();
+    run.forget_kept().unwrap();
+    // The damaged one is asked about again, and then goes.
+    run.find_kept().unwrap().unwrap();
+    run.discard_kept().unwrap();
+    assert_eq!(run.find_kept(), Ok(None));
+}
+
+/// As long as the document and with its name, so the rest of the text is compared too.
+#[test]
+fn a_text_with_a_damaged_end_hides_no_other() {
+    let host = Host::on(filled(2));
+    let mut run = files(&host);
+    run.open(48).unwrap();
+    type_over(&mut run, &[b'a'; 5000]);
+    run.save().unwrap();
+    let mut text = [b'a'; 5000];
+    text[4500..4506].copy_from_slice(b"MARKER");
+    type_over(&mut run, &text);
+    keep(&mut run).unwrap();
+    let mut second = files(&host);
+    second.open(49).unwrap();
+    type_over(&mut second, b"two");
+    keep(&mut second).unwrap();
+    let mut image = host.borrow().disk.durable.clone();
+    let mut damaged = 0;
+    for bytes in image.values_mut() {
+        if let Some(at) = bytes.windows(6).position(|bytes| bytes == b"MARKER") {
+            bytes[at] ^= 1;
+            damaged += 1;
         }
     }
+    assert_eq!(damaged, 1);
+    let mut run = files(&Host::on(image));
+    assert_eq!(run.find_kept().unwrap().unwrap().length, 5024);
+    assert_eq!(find(&mut run).unwrap().text, b"two");
+}
+
+#[test]
+fn a_page_that_cannot_be_read_hides_no_other_documents() {
+    let start = filled(4);
+    let layout = volume_core::page::Layout::of(SECTORS).unwrap();
+    // Documents 0 to 4, and 45 to 49.
+    let first = vec![5, 6, 7, 48, 49, 50, 51];
+    let second = (0..8).chain([50, 51]).collect();
+    for (page, left) in [(0, first), (9, second)] {
+        let host = Host::on(start.clone());
+        {
+            let host = &mut *host.borrow_mut();
+            (host.disk.broken).extend([false, true].map(|copy| layout.sector(page, copy)));
+            *host.service = Service::new(EPOCH, Table::EMPTY, false);
+            (host.service)
+                .mount_large(&mut host.disk, SECTORS, [7; 16])
+                .unwrap();
+        }
+        let mut run = files(&host);
+        assert_eq!(numbers(&mut run, ALL), left, "page {page}");
+        assert_eq!(run.free_document(), Ok(Some(52)), "page {page}");
+    }
+}
+
+#[test]
+fn every_change_gives_a_page_another_generation() {
+    let host = Host::on(filled(2));
+    let (mut list, mut other) = (files(&host), files(&host));
+    let mut seen = vec![list.page(ALL, 0).unwrap().generation];
+    let mut changed = |list: &mut Files| {
+        let first = list.page(ALL, 0).unwrap().generation;
+        assert_eq!(list.page(ALL, FIRST_MORE).unwrap().generation, first);
+        assert!(!seen.contains(&first), "{first}");
+        seen.push(first);
+    };
+    other.open(48).unwrap();
+    type_over(&mut other, b"changed");
+    other.save().unwrap();
+    changed(&mut list);
+    add(&mut other, b"more");
+    other.save().unwrap();
+    changed(&mut list);
+    let revision = other.volume_stat(49);
+    other.delete_closed(49, revision).unwrap();
+    changed(&mut list);
 }
 
 #[test]

@@ -2763,6 +2763,10 @@ impl Service {
                 break;
             }
             let entry = if !more {
+                // It looks like a number that was never used.
+                if self.is_large(domain) && self.large.is_some_and(|large| large.unread[object]) {
+                    continue;
+                }
                 self.store.table.entries[object]
             } else if !self.format_initialized {
                 Entry::EMPTY

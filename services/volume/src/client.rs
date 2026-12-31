@@ -421,7 +421,8 @@ pub struct Page {
     count: usize,
     /// The cursor of the next page.
     pub next: u64,
-    /// The pages of one list have the same one.
+    /// The pages of one list have the same one. The service counts the first row only;
+    /// an app that goes on behind it needs the clock of `domain_stat`.
     pub generation: u64,
 }
 

@@ -21,26 +21,42 @@ impl<T: Transport> VolumeSession<T> {
         (operation, filter, query): (u16, u32, &[u8]),
         from: u64,
     ) -> Result<Page, Error> {
-        let mut h = self.header(operation, (self.domain * PER_DOMAIN) as u64)?;
+        let domain = (self.domain * PER_DOMAIN) as u64;
+        // Before the list: a change between the two makes the next page differ.
+        let clock = self.query(wire::DOMAIN_STAT, domain)?.0.aux;
+        let mut h = self.header(operation, domain)?;
         h.aux = from;
         h.count = filter;
         h.length = query.len() as u32;
         h.name_length = h.length;
         let (reply, body) = self.exchange(&h, query)?;
         let mut page = Page::of(&reply, &body);
+        // The service adds up the revisions of the first row only.
+        page.generation = clock;
         if page.next == PER_DOMAIN as u64 {
             // A smaller volume has no document behind the first row.
-            let more = self.domain == 0 && self.query(wire::SPACE, 0)?.0.count != 0;
+            let more = self.domain == 0 && self.has_more()?;
             page.next = if more { FIRST_MORE } else { wire::LIST_END };
         }
         Ok(page)
+    }
+
+    /// Whether the volume has documents behind the first row. A damaged one of format 7
+    /// does not say its space, and its other documents can still be listed.
+    fn has_more(&mut self) -> Result<bool, Error> {
+        match self.query(wire::SPACE, 0) {
+            Ok((space, _)) => Ok(space.count != 0),
+            Err(Error::Service(Status::Io)) => Ok(true),
+            Err(error) => Err(error),
+        }
     }
 }
 
 impl<T: Transport> DocumentSession<'_, T> {
     /// The documents from number `from` on, at most `LIST_MAX`: 0 for the first page, then
     /// `next` of the page before. `next` is `LIST_END` after the last page. A page can be
-    /// empty before that. Start again when `generation` changes.
+    /// empty before that. Start again when `generation` changes: every change of a document
+    /// or of kept unsaved text gives another one.
     #[inline(never)]
     pub fn page(&mut self, listing: Listing<'_>, from: u64) -> Result<Page, Error> {
         self.available()?;
@@ -72,7 +88,7 @@ impl<T: Transport> DocumentSession<'_, T> {
         }
         let mut named = [u64::MAX; 2 * PER_DOMAIN];
         // A volume without these places counts the question as refused.
-        if self.session.query(wire::SPACE, 0)?.0.count != 0 {
+        if self.session.has_more()? {
             for (place, named) in KEPT.zip(&mut named) {
                 if restored == Some(place as u8) {
                     continue;
@@ -83,7 +99,11 @@ impl<T: Transport> DocumentSession<'_, T> {
                         Err(Error::Service(Status::Io)) => {}
                         Err(error) => return Err(error),
                     },
-                    Ok(_) => *named = place - KEPT.start,
+                    // This place names its document, also when nobody can read it.
+                    Ok(_) | Err(Error::Service(Status::Io)) if !second_row(place) => {
+                        *named = place - KEPT.start;
+                    }
+                    Ok(_) => {}
                     // Nobody can read which document it names.
                     Err(Error::NotFound { .. } | Error::Service(Status::Io)) => {}
                     Err(error) => return Err(error),
@@ -116,10 +136,14 @@ impl<T: Transport> DocumentSession<'_, T> {
             return Ok(());
         }
         let place = self.place_for(object)?;
-        if self.holds(place) || self.session.stat(place.into()).is_err() {
+        if self.holds(place) {
             return Ok(());
         }
-        Err(Error::Conflict)
+        match self.session.stat(place.into()) {
+            Err(Error::NotFound { .. }) => Ok(()),
+            Ok(_) => Err(Error::Conflict),
+            Err(error) => Err(error),
+        }
     }
 
     pub(super) fn place_for(&mut self, object: u64) -> Result<u8, Error> {
@@ -152,14 +176,18 @@ impl<T: Transport> DocumentSession<'_, T> {
         free.or(own).ok_or(Error::Service(Status::Full))
     }
 
-    /// What the text in the second row names.
+    /// What the text in the second row names. A damaged text names nothing, like one with
+    /// an unknown head, so the person can still remove it.
     pub(super) fn head(&mut self, place: u64, stat: &Stat) -> Result<Option<Head>, Error> {
         if !second_row(place) || stat.length < Head::SIZE {
             return Ok(None);
         }
         let mut bytes = [0; Head::SIZE];
-        self.session.read(place, stat.revision, &mut bytes)?;
-        Ok(Head::decode(&bytes))
+        match self.session.read(place, stat.revision, &mut bytes) {
+            Ok(_) => Ok(Head::decode(&bytes)),
+            Err(Error::Service(Status::Corrupt)) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     /// The first APPEND of a text in the second row.
@@ -226,7 +254,12 @@ impl<T: Transport> DocumentSession<'_, T> {
         if stored.length + Head::SIZE != kept.length || stored.length > self.buffers.staging.len() {
             return Ok(false);
         }
-        self.read_kept(place, true)?;
+        match self.read_kept(place, true) {
+            Ok(_) => {}
+            // The person decides, and the texts behind it get their turn.
+            Err(Error::Service(Status::Io | Status::Corrupt)) => return Ok(false),
+            Err(error) => return Err(error),
+        }
         let text = &self.buffers.staging[..stored.length];
         Ok(volume_core::checksum_update(FNV_OFFSET, text) == stored.content_sum)
     }
