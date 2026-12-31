@@ -241,8 +241,7 @@ fn state() -> State {
             tss_seq: 12,
             tss_digest: [0x31; 32],
             c_m: 9,
-            r: [0x32; 32],
-            s: [0x33; 32],
+            mac: [0x32; 32],
         },
         set_digests: [[0x41; 32], [0x42; 32], [0x43; 32]],
     })
@@ -272,8 +271,7 @@ fn approval(branch: Branch, generation: u32, pcr7: u8) -> Approval {
         bound: 10,
         pcr7: [pcr7; 32],
         approved_policy: [0x71; 32],
-        r: [0x72; 32],
-        s: [0x73; 32],
+        mac: [0x72; 32],
     }
 }
 
@@ -306,8 +304,8 @@ fn records_round_trip_at_their_largest_and_fit_one_kib() {
     assert_eq!(Seal::decode(&seal_bytes), Ok(b));
     let appr_bytes = encoded(|o| a.encode(o));
     assert_eq!(Approvals::decode(&appr_bytes), Ok(a));
-    assert_eq!(appr_bytes.len(), 9 + 6 * 141);
-    assert_eq!(bytes.len(), 786);
+    assert_eq!(appr_bytes.len(), 9 + 6 * 109);
+    assert_eq!(bytes.len(), 754);
     assert_eq!(seal_bytes.len(), 926);
     for len in [bytes.len(), seal_bytes.len(), appr_bytes.len()] {
         assert!(len <= RECORD_MAX);
@@ -328,7 +326,7 @@ fn a_state_takes_every_epoch_index_of_an_account() {
     }
 }
 
-/// `O2STATE02`: the name directly follows the account number.
+/// `O2STATE03`: the name directly follows the account number.
 #[test]
 fn a_state_has_one_encoding_of_its_name_and_the_first_version_is_refused() {
     let decode = |name: &[u8], change: Option<(usize, u8)>| {
@@ -353,8 +351,9 @@ fn a_state_has_one_encoding_of_its_name_and_the_first_version_is_refused() {
         (zoe, LENGTH, 0xFF),
         (zoe, LENGTH + 1, 0xFF),
         (zoe, LENGTH + NAME_MAX, 1),
-        // `O2STATE01`.
+        // The records before: `O2STATE01`, and `O2STATE02` with a P-256 key.
         (zoe, 8, b'1'),
+        (zoe, 8, b'2'),
     ] {
         let got = decode(name, Some((at, value)));
         assert_eq!(got, Err(O2Error::Format), "{at} {value}");
@@ -467,7 +466,7 @@ fn records_refuse_field_violations() {
     let generations = [approval(Branch::Open, 1, 1), approval(Branch::Open, 2, 1)];
     assert!(Approvals::new(&generations).is_ok());
     let mut bytes = encoded(|o| approvals().encode(o));
-    assert_eq!(bytes.len(), 9 + 6 * 141);
+    assert_eq!(bytes.len(), 9 + 6 * 109);
     bytes[8] = 7;
     assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
     bytes[8] = 5; // the count disagrees with the length
@@ -476,7 +475,7 @@ fn records_refuse_field_violations() {
     bytes[9] = 3; // unknown branch
     assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
     bytes[9] = 0;
-    bytes[9 + 141] = 0; // entry 2 becomes a duplicate of entry 1
+    bytes[9 + 109] = 0; // entry 2 becomes a duplicate of entry 1
     assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
 }
 
@@ -711,7 +710,7 @@ impl Device {
         Approvals::decode(self.sides[side][2].as_deref().unwrap()).unwrap()
     }
 
-    /// A set write that changes `O2APPR01` and `O2STATE02`, then the promotion.
+    /// A set write that changes `O2APPR02` and `O2STATE03`, then the promotion.
     fn set_write(&mut self, appr: &Approvals) -> Result<(), O2Error> {
         let cur = self.select()?;
         let [_, seal, _, rcv] = self.sides[cur.side as usize].clone();
@@ -1121,10 +1120,10 @@ fn packed(set: &Side4) -> Vec<u8> {
 fn a_packed_side_holds_the_four_largest_records_and_round_trips() {
     let set = largest_set(5, 77);
     let lengths = [0, 1, 2, 3].map(|slot| set[slot].as_ref().unwrap().len());
-    assert_eq!(lengths, [786, 926, 855, 127]);
+    assert_eq!(lengths, [754, 926, 663, 127]);
     let bytes = packed(&set);
     // The maxima in `side.rs` are exactly these, without room to spare.
-    assert_eq!((bytes.len(), SIDE_MAX), (16 + 2694, 16 + 2694));
+    assert_eq!((bytes.len(), SIDE_MAX), (16 + 2470, 16 + 2470));
     assert_eq!(unpack(&bytes), Ok(slots(&set)));
     assert_eq!(unpack(&[&bytes[..], &[0; 9]].concat()), Ok(slots(&set)));
 
@@ -1141,7 +1140,7 @@ fn a_packed_side_holds_the_four_largest_records_and_round_trips() {
         assert_eq!(unpack(&vec![0; zeros]), Err(O2Error::Format));
     }
     assert_eq!(
-        unpack(b"O2SIDE\x01\0\0\0\0\0\0\0\0\0"),
+        unpack(b"O2SIDE\x02\0\0\0\0\0\0\0\0\0"),
         Err(O2Error::Format)
     );
     assert_eq!(pack(&[None; 4], &mut [0; SIDE_MAX]), Err(O2Error::Format));
@@ -1160,13 +1159,18 @@ fn a_packed_side_refuses_every_altered_header_field_and_trailing_byte() {
     let set = largest_set(5, 77);
     let bytes = packed(&set);
     let refused = |data: &[u8]| assert_eq!(unpack(data), Err(O2Error::Format));
+    // Bit 1 makes version 0 of the current one.
     for at in 0..7 {
         let mut altered = bytes.clone();
-        altered[at] ^= 1;
+        altered[at] ^= 2;
         refused(&altered);
     }
+    // The version before, with a P-256 key in its records.
+    let mut older = bytes.clone();
+    older[6] = 1;
+    refused(&older);
     // A newer version is told apart, whatever follows it.
-    for version in [2, 0x0101, u16::MAX] {
+    for version in [3, 0x0101, u16::MAX] {
         let mut newer = bytes.clone();
         newer[6..8].copy_from_slice(&version.to_le_bytes());
         newer[8..].fill(0xFF);
