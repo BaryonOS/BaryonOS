@@ -165,6 +165,54 @@ the text above says otherwise, this amendment applies.
 - **Limit.** The refusal carries no HMAC. Whoever controls the connection to a separate TPM
   chip can cause it, and gains only that the installation stops.
 
+**Second amendment of 31 December 2026: RSA-2048 for a TPM without P-384.** Source: the
+owner's requirement that Baryon OS also runs on older hardware with the strongest protection
+that it can give, and the decision note #2399. Where the text above says otherwise, this
+amendment applies.
+
+- **Which key.** A computer gets one endorsement key at its registration, and never another
+  one after that. P-384 comes first. Only when the TPM refuses that template itself, the
+  installer and the first start take template L-1 of the same profile (B.3.3): RSA-2048, name
+  algorithm SHA-256 and AES-128-CFB for what the TPM stores.
+- **No choice for an attacker.** The refusal has no HMAC, so someone on the connection can cause
+  it. The loader therefore asks for the curve P-384 again inside the session that proved the
+  RSA key. When the TPM has it, the registration stops with C7. A later start does not ask:
+  new firmware with P-384 does not lock anybody out. The recorded Name alone says which kind of
+  key it is; a later start never tries the other kind.
+- **P-384 without SHA-384** is refused with C7 as well, until that kind of key is supported.
+  Such a TPM is never given the RSA key.
+- **The key stays in the TPM.** The TPM needs seconds to minutes for an RSA key, so the loader
+  keeps it: at `0x81010001`, or at `0x8101b320` when something else is there. It removes and
+  replaces nothing of somebody else; when both places are taken the installation stops with C4.
+  The stored key is a copy. When it is gone the loader makes it again and compares the Name.
+  The kernel only reads those two places. The loader and AUTH compare the Name each time. The key can
+  stay behind after an installation that was refused; it holds no secret and gives no right.
+- **Keys that can be broken.** Firmware of one maker made RSA keys that can be factored
+  (CVE-2017-15361). The loader recognises them by the published fingerprint and refuses them
+  before it stores anything, with the new reason 13 and support code C9. The advice is new firmware
+  *before* the installation, because that changes the key.
+- **Session.** RSAES-OAEP with SHA-256 and the label `SECRET`, with a salt of 32 bytes. Everything
+  else is the same. Only the public key is used, so RUSTSEC-2023-0071, which concerns private
+  keys, does not apply. The calculation uses `crypto-bigint`, which `p384` brings already; the
+  `rsa` crate needs an allocator, which the loader and AUTH do not have. The exponent is
+  fixed at 65537, and the time does not depend on the secret.
+- **Item 5, entropy.** 96 bytes: 64 for the ephemeral secret of either kind, 32 for the nonce.
+- **`REGISTERED`.** An RSA key has its own record `BOSREG03`: 34 bytes of Name and 16 zeros in
+  the same place. `BOSREG02` stays the record of a P-384 key. Each refuses the Name of the
+  other. `ENROLL` format 2 stays for P-384 only.
+- **What it protects.** RSA-2048 has about 112 bits of strength, P-384 about 192. Someone who recorded
+  the connection to a separate chip, has the disk, and breaks that key can guess the password
+  without the limit of the TPM. The page for a new password therefore advises a long one on
+  such a computer. NIST accepts both keys through 2028 and disallows both from 2033. A
+  quantum computer breaks both.
+- **Limits.** A firmware driver that gives a command less time than the TPM needs for the key
+  makes the installation stop with C4. The text above says where the
+  tests ran; no physical TPM made either key here.
+  A key of RSA-2048 needs a place in the TPM at every start. Someone who may use the owner
+  hierarchy can remove it, and then fill both places or set an owner password. The loader
+  cannot put the key back then, and the computer starts in recovery. That person can also
+  delete the update indices, which has the same effect for both kinds; no secret is disclosed.
+
 **Rollback:** remove the `ENROLL` reader and `prove` from the product loader,
 then `crates/tpm-session`, the `enroll` module and command and the
 salted-session codecs. Without a record on the ESP the loader behaves as before,

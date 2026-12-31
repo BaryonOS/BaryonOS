@@ -2198,6 +2198,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Welcome => UI.create_here(),
             Page::Language => UI.change_language_later(),
             Page::ProfileName => UI.name_prompt(),
+            Page::Password if self.broker.older_chip() => UI.older_chip(),
             Page::Password => UI.choose_password(),
             Page::Storage => UI.no_vendor(),
             Page::Summary => UI.verify_choices(),
@@ -7304,6 +7305,7 @@ mod profile_input_tests {
         update_trial: bool,
         recovery_copy: bool,
         recovery_start: bool,
+        older_chip: bool,
         offers_recovery: bool,
         /// How often the page asked for a recovery start, and whether the desk was busy.
         recovery_asks: usize,
@@ -7320,6 +7322,9 @@ mod profile_input_tests {
                 true => Err(AuthFailure::Unavailable),
                 false => Ok(()),
             }
+        }
+        fn older_chip(&self) -> bool {
+            self.older_chip
         }
         fn recovery_start(&self) -> bool {
             self.recovery_start
@@ -9540,6 +9545,20 @@ mod profile_input_tests {
             assert_eq!(shell.flow.phase(), phase);
             // The chord neither types nor erases.
             assert_eq!(shell.held_secret_bytes() + shell.name.len, typed);
+        }
+    }
+
+    #[test]
+    fn an_older_chip_asks_for_a_long_password() {
+        for older_chip in [false, true] {
+            let broker = PendingBroker {
+                older_chip,
+                ..PendingBroker::default()
+            };
+            let mut shell = Shell::with_services(false, broker, Enrolment::default(), &[]);
+            shell.open(Page::Password);
+            assert_eq!(shell.detail() == UI.older_chip(), older_chip);
+            assert_eq!(shell.detail() == UI.choose_password(), !older_chip);
         }
     }
 

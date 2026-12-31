@@ -3,9 +3,9 @@
 //! `mac HMAC`. The EK is the one of `transcript.txt`; every secret is a public
 //! TEST value.
 use crate::{cp_hash, ek_name, salt, AuthValue, Error, Key, Role};
-use nieuw_os_tpm_crb::codec::Trailer;
+use nieuw_os_tpm_crb::codec::{EkPublic, Trailer};
 
-const SECRET: [u8; 48] = [0x42; 48];
+const SECRET: [u8; crate::SECRET] = [0x42; crate::SECRET];
 const NONCE_TPM: [u8; 32] = [0x51; 32];
 const CODE: u32 = 0x12a;
 
@@ -13,12 +13,20 @@ fn hex<const N: usize>(text: &str) -> [u8; N] {
     std::array::from_fn(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap())
 }
 
-fn ek() -> [u8; 170] {
+fn ek() -> EkPublic {
     let answer = include_str!("../tests/transcript.txt")
         .lines()
         .nth(1)
         .unwrap();
-    hex(&answer[40..])
+    EkPublic::new(&hex::<170>(&answer[40..])).unwrap()
+}
+
+/// A salt without its origin.
+fn bare() -> crate::Salt {
+    crate::Salt {
+        value: [0x42; 48].into(),
+        length: 48,
+    }
 }
 
 fn key() -> Key {
@@ -39,16 +47,18 @@ fn parameters() -> [u8; 40] {
 
 #[test]
 fn the_salt_and_the_ephemeral_point() {
-    let (salt, (x, y)) = salt::<()>(SECRET.into(), &ek(), &ek_name(&ek())).unwrap();
+    let (salt, opening) = salt::<()>(SECRET.into(), &ek(), &ek_name(&ek())).unwrap();
     assert_eq!(
-        *salt,
+        *salt.value,
         hex("74a1b816afe9a6ecf9def6e02a93d4857347ff0fd0b2ca687932ba706861f74fff2a24557fc36275b28654092348aaf6")
     );
+    let bytes = opening.bytes();
+    assert_eq!([&bytes[..2], &bytes[50..52]], [[0, 48]; 2]);
     assert_eq!(
-        (x, y),
+        (bytes[2..50].try_into().unwrap(), bytes[52..].try_into().unwrap()),
         (
-            hex("72ccde33753762245e015da92e48fa028495522dc42356c7e3df51dcf56a5e19de742acd3a19f79af372dc9705f560d8"),
-            hex("57b90511a0406ac137be61b69599ce4c86c1c5310aedcc4ff0b04abc93ae5c63d15e4a0157cf6ae7ba5fac85e7de6662")
+            hex::<48>("72ccde33753762245e015da92e48fa028495522dc42356c7e3df51dcf56a5e19de742acd3a19f79af372dc9705f560d8"),
+            hex::<48>("57b90511a0406ac137be61b69599ce4c86c1c5310aedcc4ff0b04abc93ae5c63d15e4a0157cf6ae7ba5fac85e7de6662")
         )
     );
 }
@@ -59,18 +69,19 @@ fn a_salt_goes_only_to_the_enrolled_key() {
         let mut other = ek_name(&ek());
         other[at] ^= 1;
         assert_eq!(
-            salt::<()>(SECRET.into(), &ek(), &other),
-            Err(Error::OtherKey)
+            salt::<()>(SECRET.into(), &ek(), &other).err(),
+            Some(Error::OtherKey)
         );
     }
     // No point of the curve, and no scalar of it.
-    let mut bad = ek();
+    let mut bad: [u8; 170] = ek().area().try_into().unwrap();
     bad[169] ^= 1;
+    let bad = EkPublic::new(&bad).unwrap();
     let result = salt::<()>(SECRET.into(), &bad, &ek_name(&bad));
-    assert_eq!(result, Err(Error::Curve));
-    for secret in [[0; 48], [0xff; 48]] {
+    assert_eq!(result.err(), Some(Error::Key));
+    for secret in [[0; crate::SECRET], [0xff; crate::SECRET]] {
         let result = salt::<()>(secret.into(), &ek(), &ek_name(&ek()));
-        assert_eq!(result, Err(Error::Entropy));
+        assert_eq!(result.err(), Some(Error::Entropy));
     }
 }
 
@@ -160,7 +171,7 @@ fn the_mask_of_a_parameter() {
 /// A turn that is dropped, and an answer that is refused, use up their nonce.
 #[test]
 fn a_nonce_never_comes_back() {
-    let mut session = crate::SessionKey::new(SECRET.into(), &NONCE_TPM, &[0xff; 32]);
+    let mut session = crate::SessionKey::new(bare(), &NONCE_TPM, &[0xff; 32]);
     let mut masks = std::collections::BTreeSet::new();
     let mut nonces = std::collections::BTreeSet::new();
     let auth = auth();
@@ -185,7 +196,7 @@ fn a_nonce_never_comes_back() {
 /// A secret that was not encrypted is not signed as encrypted, nor the other way round.
 #[test]
 fn a_forgotten_secret_is_not_signed() {
-    let mut session = crate::SessionKey::new(SECRET.into(), &NONCE_TPM, &[0x62; 32]);
+    let mut session = crate::SessionKey::new(bare(), &NONCE_TPM, &[0x62; 32]);
     for (attributes, encrypted) in [(0x01, false), (0x21, true), (0x41, false), (0x61, true)] {
         let plain = session.turn(Role::Audit, None);
         assert_eq!(plain.sign(&[0; 32], attributes).is_some(), !encrypted);
@@ -213,14 +224,14 @@ fn only_an_accepted_answer_is_opened() {
     let nonce_tpm = [0x52; 32];
     // The TPM's side of one answer, with the attributes and the size it states.
     let open = |attributes: u8, asked: u8, size: u8, extra: usize, flip: bool| {
-        let mut session = crate::SessionKey::new(SECRET.into(), &NONCE_TPM, &[0x62; 32]);
+        let mut session = crate::SessionKey::new(bare(), &NONCE_TPM, &[0x62; 32]);
         let auth = auth();
         let turn = session.turn(Role::Value(&auth), None);
         let caller = turn.nonce();
         let (_, sent) = turn.sign(&[0; 32], asked)?;
         let mut parameters = vec![0x33; 34 + extra];
         parameters[..2].copy_from_slice(&[0, size]);
-        let tpm = Key::new(&SECRET, &NONCE_TPM, &[0x62; 32]);
+        let tpm = Key::new(&bare(), &NONCE_TPM, &[0x62; 32]);
         tpm.obfuscate(&auth, &nonce_tpm, &caller, &mut parameters[2..34]);
         let rp_hash = crate::sha256(&[&[0; 4], &CODE.to_be_bytes(), &parameters]);
         let mut hmac = tpm.command(&auth, &rp_hash, &nonce_tpm, &caller, attributes);

@@ -33,8 +33,10 @@ CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace":
       "NV_Write": 0x137, "NV_Read": 0x14E, "NV_ReadPublic": 0x169, "PolicyCommandCode": 0x16C,
       "StartAuthSession": 0x176, "GetCapability": 0x17A, "PolicyPCR": 0x17F, "Clear": 0x126,
       "NV_Extend": 0x136, "DictionaryAttackParameters": 0x13A, "CreatePrimary": 0x131,
-      "NV_Increment": 0x134, "PolicySecret": 0x151, "PCR_Extend": 0x182,
+      "NV_Increment": 0x134, "EvictControl": 0x120, "ReadPublic": 0x173, "PolicySecret": 0x151, "PCR_Extend": 0x182,
       "Shutdown": 0x145}
+# Where the loader keeps the RSA endorsement key unless something else is there.
+RSA_EK = 0x81010001
 # TPM_PT_PERMANENT and TPM_PT_LOCKOUT_COUNTER, as the loader reads them.
 PT_PERMANENT, PT_LOCKOUT_COUNTER = 0x200, 0x20E
 # TPM_RC_AUTH_FAIL on session 1: a wrong authValue on a DA-protected entity.
@@ -182,9 +184,25 @@ class Tpm:
         r = self.ok("NV_Read", struct.pack(">II", index, index), password(), struct.pack(">HH", size, 0))
         return r[16:16 + size]
 
+    def endorsement(self, template):
+        """The public area of the endorsement key of this template, or the TPM_RC."""
+        rc, r = self.cmd("CreatePrimary", struct.pack(">I", RH_ENDORSEMENT), password(),
+                         b2(bytes(4)) + b2(template) + b2(b"") + struct.pack(">I", 0))
+        return rc or r[20:20 + int.from_bytes(r[18:20])]
+
+    def rsa_ek_name(self):
+        """Name of the RSA-2048 endorsement key (template L-1 of the same profile)."""
+        def sha(*parts):
+            return hashlib.sha256(b"".join(parts)).digest()
+        policy = sha(sha(bytes(32), struct.pack(">II", CC["PolicySecret"], RH_ENDORSEMENT)))
+        template = (struct.pack(">HHI", 0x0001, 0x000B, 0x000300B2) + b2(policy)
+                    + struct.pack(">5HI", 0x0006, 128, 0x0043, 0x0010, 2048, 0) + b2(bytes(256)))
+        return struct.pack(">H", 0x000B) + sha(self.endorsement(template)) + bytes(16)
+
     def ek_name(self):
         """Name of the ECC P-384 endorsement key (TCG EK Credential Profile 2.5, template H-3),
-        computed here from the public area and the policy rules of B.6, apart from the Rust code."""
+        computed here from the public area and the policy rules of B.6, apart from the Rust code.
+        Of a TPM that says that it has no such curve, the RSA one."""
         def sha(*parts):
             return hashlib.sha384(b"".join(parts)).digest()
         zero = bytes(48)
@@ -195,10 +213,9 @@ class Tpm:
         policy = sha(zero, struct.pack(">I", 0x171), policy_a, policy_c)
         template = (struct.pack(">HHI", 0x0023, 0x000C, 0x000300F2) + b2(policy)
                     + struct.pack(">6H", 0x0006, 256, 0x0043, 0x0010, 0x0004, 0x0010) + b2(b"") * 2)
-        r = self.ok("CreatePrimary", struct.pack(">I", RH_ENDORSEMENT), password(),
-                    b2(bytes(4)) + b2(template) + b2(b"") + struct.pack(">I", 0))
-        size, = struct.unpack(">H", r[18:20])
-        return struct.pack(">H", 0x000C) + sha(r[20:20 + size])
+        area = self.endorsement(template)
+        # A TPM_RC for parameter 2, which is the template.
+        return self.rsa_ek_name() if isinstance(area, int) and area & 0xFC0 == 0x2C0 else struct.pack(">H", 0x000C) + sha(area)
 
 
 def squat(tpm):
@@ -558,6 +575,30 @@ def confirm_trial(binary, env, directory, digest):
 def ek_name(binary, env, directory):
     with server(binary, env, directory) as tpm:
         return tpm.ek_name()
+
+
+def rsa_ek(binary, env, directory, remove=False):
+    """The Name of the RSA endorsement key and whether the TPM keeps it; `remove` takes it away, as another
+    system can."""
+    with server(binary, env, directory) as tpm:
+        name = tpm.rsa_ek_name()
+        rc, answer = tpm.cmd("ReadPublic", struct.pack(">I", RSA_EK))
+        kept = not rc and b2(name[:34]) in answer
+        if remove:
+            tpm.ok("EvictControl", struct.pack(">II", RH_OWNER, RSA_EK), password(), struct.pack(">I", RSA_EK))
+        return name, kept
+
+
+def older(binary, env, directory):
+    """The Name of the RSA endorsement key, for a registration of a TPM without P-384. Somebody else's object
+    is in the usual place of that key, so that the computer has to use the other one."""
+    with server(binary, env, directory) as tpm:
+        # A sealed text, not a key.
+        template = struct.pack(">HHI", 0x0008, 0x000B, 0x00000052) + b2(b"") + struct.pack(">H", 0x0010) + b2(b"")
+        made = tpm.ok("CreatePrimary", struct.pack(">I", RH_OWNER), password(),
+                      b2(b2(b"") + b2(b"foreign")) + b2(template) + b2(b"") + struct.pack(">I", 0))
+        tpm.ok("EvictControl", struct.pack(">I", RH_OWNER) + made[10:14], password(), struct.pack(">I", RSA_EK))
+        return tpm.rsa_ek_name()
 
 
 def snapshot(binary, env, directory):

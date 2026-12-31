@@ -726,6 +726,20 @@ class FirstWithout(Look):
         self.gone(SECRET)
 
 
+class FirstOlder(Look):
+    """A TPM without P-384. The picture shows the advice at the password; the loader made and stored the key."""
+    def at(self, *pages):
+        reached = super().at(*pages)
+        if pages != (PASSWORD,):
+            return reached
+
+        def seen():
+            if reached():
+                self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "password.ppm")})
+            return reached()
+        return seen
+
+
 class Guesses(Look):
     def steps(self):
         yield from self.form()
@@ -908,6 +922,7 @@ class NewerVolume(Look):
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
+    "older-chip": (FirstOlder, Again),
     "extend": (MoreTime, Second),
     "physical": (Physical,),
     "computer": (ComputerFirst, ComputerSecond),
@@ -943,7 +958,8 @@ def play(case, report, state, env, *machine) -> None:
     if case != "lockout":
         with tpm_seed.server(*swtpm, tpm) as server:
             tpm_seed.set_test_policy(server, (32, 600, 86400))  # what the product loader sets
-    state, volume = rsd.registered(state, tpm), "empty"
+    name = tpm_seed.older(*swtpm, tpm) if case == "older-chip" else None
+    state, volume = rsd.registered(state, tpm, name), "empty"
     report["boots"] = []
     for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}

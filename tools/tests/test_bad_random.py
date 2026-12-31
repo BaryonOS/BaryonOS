@@ -45,6 +45,20 @@ class BadRandom(unittest.TestCase):
                 self.assertEqual(slow.answer(GOOD), GOOD)
             self.assertEqual((sleep.call_count, slow.spoiled), (count, count))
 
+    def test_only_the_endorsement_keys_of_a_changed_tpm_differ(self):
+        def ask(kind):
+            return bytes.fromhex("80020000004100000131") + bytes(25) + kind.to_bytes(2) + bytes(20)
+        key = bytes.fromhex("80020000020000000000") + bytes(400)
+        for kind in run_tpm.OlderTpm.KINDS:
+            older = run_tpm.OlderTpm(kind)
+            self.assertEqual((older.request(ASK), older.answer(GOOD)), (ASK, GOOD))
+            older.request(ask(0x23))
+            self.assertEqual(older.answer(key).hex(), "80010000000a000002e6")
+            older.request(ask(1))
+            weak = key[:78] + older.MODULUS + key[334:]
+            self.assertEqual(older.answer(key), weak if kind == "weak" else key)
+            self.assertEqual((len(weak), older.spoiled, older.good), (len(key), 1, kind == "weak"))
+
     def test_a_computer_has_no_random_device_and_the_kernel_must_say_so(self):
         command = ["qemu", "-cpu", "qemu64", "-object", "rng-random,id=rng0,filename=x", "-device", "virtio-rng-pci,rng=rng0", "-m", "1"]
         net.as_computer(command)

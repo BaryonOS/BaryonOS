@@ -5,21 +5,21 @@
 //! The duties are in `docs/contracts/TPM2-CRB.md`, "Exchange authorized by the principal".
 use crate::protector::{Fault, Tpm};
 use nieuw_os_tpm_crb::codec::{
-    Error, KeyedCommand, DECRYPT, DIGEST, EAO_PUBLIC, EK_COORDINATE, EK_PUBLIC, ENCRYPT,
-    MAX_COMMAND, PAK_PUBLIC, SEALED_PUBLIC,
+    EkKind, EkPublic, Error, KeyedCommand, DECRYPT, DIGEST, EAO_PUBLIC, ENCRYPT, MAX_COMMAND,
+    PAK_PUBLIC, SEALED_PUBLIC,
 };
 pub use nieuw_os_tpm_crb::o2::Look;
-use nieuw_os_tpm_crb::o2::{wrapped, Op, EPOCH_FIRST};
+use nieuw_os_tpm_crb::o2::{wrapped, Op, ANSWER_MAX, EPOCH_FIRST};
 pub use tpm_session::ENTROPY;
-use tpm_session::{cp_hash, ek_name, name, salt, AuthValue, Name, Role, SessionKey};
+use tpm_session::{cp_hash, ek_kind, ek_name, name, salt, AuthValue, Name, Role, SessionKey};
 use zeroize::Zeroizing;
 
 const OWNER: [u8; 4] = [0x40, 0, 0, 1];
 /// The largest first parameter with a secret: the size and the value of an authValue and of `U`.
 const SENSITIVE: usize = 2 * (2 + DIGEST);
 /// The longest answer to a question: nonce, HMAC and an encrypted parameter, or the first one.
-pub const ANSWER: usize = 2 * DIGEST + SENSITIVE;
-const _: () = assert!(ANSWER >= 2 * EK_COORDINATE + DIGEST);
+pub const ANSWER: usize = ANSWER_MAX;
+const _: () = assert!(ANSWER >= 2 * DIGEST + SENSITIVE);
 
 /// The kernel's side. Nothing that passes here is secret.
 pub trait Link {
@@ -124,24 +124,26 @@ fn talk(
         return Ok(());
     }
     // The endorsement key. Only its enrolled Name makes it one: the salt goes to its holder.
-    let public: &[u8; EK_PUBLIC] = sized(look.heard(), 18)?
-        .0
-        .try_into()
-        .map_err(|_| Stop::Distrust)?;
-    let ek = ek_name(public);
-    if look.name() != ek {
+    // The Name also says which kind of key it is, so the answer of the TPM chooses nothing.
+    let enrolled = look.name().try_into().map_err(|_| Stop::Distrust)?;
+    let at = match ek_kind(enrolled).ok_or(Stop::Distrust)? {
+        EkKind::P384 => 18,
+        // The TPM has it stored, so no new handle comes first.
+        EkKind::Rsa2048 => 10,
+    };
+    let public = EkPublic::new(sized(look.heard(), at)?.0)?;
+    if ek_name(&public) != *enrolled {
         return Err(Stop::Distrust);
     }
-    let (secret, nonce) = random.split_at(EK_COORDINATE);
+    let (secret, nonce) = random.split_first_chunk().ok_or(Stop::Distrust)?;
     let nonce: &[u8; DIGEST] = nonce.try_into().map_err(|_| Stop::Distrust)?;
-    let mut ephemeral = Zeroizing::new([0; EK_COORDINATE]);
-    ephemeral.copy_from_slice(secret);
-    let (salt, (x, y)) = salt::<()>(ephemeral, public, &ek).map_err(|_| Stop::Distrust)?;
+    let secret = Zeroizing::new(*secret);
+    let (salt, opening) = salt::<()>(secret, &public, enrolled).map_err(|_| Stop::Distrust)?;
     let mut answer = [0; ANSWER];
-    answer[..EK_COORDINATE].copy_from_slice(&x);
-    answer[EK_COORDINATE..2 * EK_COORDINATE].copy_from_slice(&y);
-    answer[2 * EK_COORDINATE..][..DIGEST].copy_from_slice(nonce);
-    link.answer(look.number(), &answer[..2 * EK_COORDINATE + DIGEST])?;
+    let opening = opening.bytes();
+    answer[..opening.len()].copy_from_slice(opening);
+    answer[opening.len()..][..DIGEST].copy_from_slice(nonce);
+    link.answer(look.number(), &answer[..opening.len() + DIGEST])?;
 
     link.next(&mut look)?;
     let start = look.heard();

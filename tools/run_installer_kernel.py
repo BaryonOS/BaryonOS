@@ -73,7 +73,7 @@ def sized(expected: list[str], size: int) -> list[str]:
     return [line.replace(SEEN, f"INSTALLER:TARGET:{size // 512:020d}") for line in expected]
 
 
-SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 12: "C8", 128: "D2"}
+SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 12: "C8", 13: "C9", 128: "D2"}
 # Changes in the copied bytes, or in the separate manifest that covers them.
 STORE_START = esp_image.PART_START + install_disk.FIRMWARE
 CHANGES = {"changed-firmware": STORE_START - 1, "changed-header": STORE_START,
@@ -85,7 +85,9 @@ REASONS = {**dict.fromkeys((*CHANGES, *SIGNED_CASES, "missing-proof", "release-a
            "old-release": 7,
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
            "endorsement-password": 10,
-           **dict.fromkeys(LIMITS, 12)}
+           **dict.fromkeys(LIMITS, 12), "hidden-p384": 11, "weak-key": 13}
+# What someone between the computer and its TPM changes.
+CHANGED_TPM = {"hidden-p384": "hidden", "weak-key": "weak"}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
          "installer-on-disk": b"BOOT:RECOVERY:REQUIRED", "medium-read-error": b"BOOT:FAIL:MEDIUM_READ",
          "little-memory": b"BOOT:FAIL:MEDIUM_MEMORY"}
@@ -314,7 +316,8 @@ def pending(token: bytes = HASH, unfinished: int = 0) -> bytes:
 
 
 def registered(token: bytes = HASH, minimum: int = 2, name: bytes = b"\0\x0c" + bytes(range(48))) -> bytes:
-    return struct.pack("<8s32sQ50s6x", b"BOSREG02", token, minimum, name)
+    kind = b"BOSREG03" if name[1] == 0x0B else b"BOSREG02"
+    return struct.pack("<8s32sQ50s6x", kind, token, minimum, name)
 
 
 def firmware_records(name: str) -> bytes:
@@ -525,6 +528,7 @@ def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Pa
 
 
 def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
+    from run_window_sign_in import relay  # That module imports one that imports this one.
     identity, options, serial_number, expected = CASES[name]
     directory = OUT / f"{name}-{uuid.uuid4().hex[:8]}"
     directory.mkdir()
@@ -619,7 +623,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     if name == "long-step":
         command += table_machine(directory)
     if tpm:
-        command += tpm_args(tpm / "ctrl.sock", directory)
+        command += tpm_args(tpm / ("relay.sock" if name in CHANGED_TPM else "ctrl.sock"), directory)
     if name == "changed":
         # The probe reads its refusals; the kernel must not follow the new size.
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
@@ -689,7 +693,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = found == expected and answers >= (expected is ENDED)
         reason = REASONS.get(name)
         # Only a refused trial index or endorsement key names its step and the answer of the TPM.
-        if (reason in (9, 10, 11, 12)) != (b"BOOT:INSTALLER_TPM:" in serial):
+        if (reason in (9, 10, 11, 12, 13)) != (b"BOOT:INSTALLER_TPM:" in serial):
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
@@ -698,10 +702,14 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         if name == "long-step":
             good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
-    with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
+    older = run_tpm.OlderTpm(CHANGED_TPM[name]) if name in CHANGED_TPM else None
+    with (run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext() as control,
+          relay(control, older) if older else nullcontext()):
         result = net.stopped_boot("no-nic", command, directory, env, timeout, check,
                                   (lambda _: False) if name in SERVICES else FAILURE.search,
                                   hook=preparing(HOOKS.get(name)))
+    if older and not older.spoiled:
+        raise ValueError("nothing was changed on the way to the TPM")
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:

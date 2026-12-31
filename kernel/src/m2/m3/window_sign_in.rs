@@ -25,6 +25,8 @@ const FROM_STORE: u64 = 120;
 const TO_STORE: u64 = 128;
 const STORE_PID: u64 = 136;
 const AUTH_LINK: u64 = 144;
+/// 1 when the enrolled key is of RSA-2048. Only for the advice at a new password.
+const OLDER_CHIP: u64 = 152;
 /// Compositor words: the place of AUTH. It answers on the endpoint for all services.
 const COMP_AUTH: u64 = 896;
 /// Init words: the place of AUTH, the receive handle for its requests, the right to
@@ -470,6 +472,10 @@ fn connect(s: &State, number: u64) -> Result<(), Error> {
                 false if super::super::tpm_fixture::trial::is_damaged() => 3,
                 false => 1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
             },
+        ),
+        (
+            OLDER_CHIP,
+            u64::from(crate::m2::endorsement().starts_with(&[0, 0x0b])),
         ),
         (FROM_SCREEN, from_screen),
         (FROM_INIT, from_init),

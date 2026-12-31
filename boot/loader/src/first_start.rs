@@ -104,7 +104,7 @@ fn register(
         Ok(name) => name,
         Err(reason) => return Err(tpm_stop(b"KEY", tpm_probe::session_fail(reason))),
     };
-    let prove = || tpm_probe::prove(fw, tpm.protocol, &ek_name);
+    let prove = || tpm_probe::prove(fw, tpm.protocol, &ek_name, true);
     match prove() {
         Ok((PCR_ZERO, _)) => {}
         Ok(_) => return Err(tpm_stop(b"PROOF", (b"PCR_DIRTY", 0))),

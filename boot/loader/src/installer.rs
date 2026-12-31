@@ -78,7 +78,11 @@ pub fn start(
     let release = proof.and_then(|proof| release(&medium, &proof));
     // Even the test of available TPM space temporarily creates indices.
     match preview(fw, storage) {
-        Some(true) => serial::write(b"BOOT:INSTALLER_PREVIEW:CONTINUE\n"),
+        Some(true) => {
+            // An older TPM needs up to some minutes for its key.
+            screen::note(&[b"Checking this computer. This can take a few minutes.\r\n"]);
+            serial::write(b"BOOT:INSTALLER_PREVIEW:CONTINUE\n")
+        }
         choice => {
             if choice.is_none() {
                 screen::note(&[
@@ -358,10 +362,12 @@ fn prepare(
     tpm_probe::random(fw, b"baryon-os loader install token v1", &mut token).map_err(|_| Refusal::NoRandom)?;
     // The first start of the new disk needs both, and by then the disk is erased.
     tpm.endorsement()
-        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name))
+        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name, true))
         .map_err(|error| {
             let refusal = match error {
-                tpm_session::Error::NoTemplate => Refusal::TpmOld,
+                tpm_session::Error::NoTemplate | tpm_session::Error::Hidden => Refusal::TpmOld,
+                tpm_session::Error::Weak => Refusal::TpmWeak,
+                tpm_session::Error::Full => Refusal::TpmRefuses,
                 _ => Refusal::TpmKey,
             };
             tpm_step(tpm_probe::session_fail(error));

@@ -510,14 +510,16 @@ loader of `test-window-session-auth-tpm` enrols nothing and names the key that t
 AUTH draws the ephemeral secret and the first nonce before it submits the operation: on a
 computer without a virtual random device the generator of the kernel needs the same TPM.
 
-The kernel first creates the endorsement key and one session that is salted to it: a
+The kernel first creates the endorsement key, or reads the stored RSA key at one of its two places
+(ADR-B03-TPM-IDENTITY-20261222, second amendment), and starts one session that is salted to it: a
 policy session for `Unseal` and an HMAC session for the others (Part 1, 19.6.8 and 19.6.13; Part 3, 11.1). While `waiting` holds, `command`
 gives an error and the caller shows `question` to the principal:
 
 - the number of the question, unique over all exchanges since the start. It is no
   secret and proves nothing about who answers;
 - the complete answers since the last question that the principal needs, one after the
-  other: those of `CreatePrimary` of the endorsement key, `StartAuthSession`, the
+  other: those of `CreatePrimary`, or for a stored RSA key `ReadPublic`, of the endorsement
+  key, `StartAuthSession`, the
   `NV_ReadPublic` of the epoch index and each command that the principal authorized. The
   others, such as a flush or a load, are left out;
 - the next command, with zeros in the nonce, the HMAC and an encrypted parameter.
@@ -525,7 +527,8 @@ gives an error and the caller shows `question` to the principal:
 `answer` takes that number and exactly `answer_len` bytes. An answer to any other
 question than the open one is refused and changes nothing, so a late answer cannot
 reach or stop a newer exchange. For `StartAuthSession` these are the
-ephemeral point x and y, 48 bytes each, and the nonce, 128 bytes together. For any other command they are
+ephemeral point x and y, 48 bytes each, and the nonce, 128 bytes together. For an RSA key they are
+the 256 bytes of the ciphertext and the nonce, 288 together. For any other command they are
 the nonce, the HMAC and the parameter that the principal encrypted. Another
 length aborts the exchange; then only flushes are left. `discard` at a question
 aborts too, because no command is under way. A command that the TPM did not start (`TPM_RC_RETRY`) is sent again with
@@ -676,10 +679,12 @@ during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
 ### Salted session codecs (REL-05 step S3b)
 
 `CreateEk` recreates the ECC P-384 endorsement key (template H-3 of the TCG EK
-Credential Profile 2.5) and returns its public area, which must match the template. `StartSaltedSession` starts an unbound HMAC
+Credential Profile 2.5), or that of RSA-2048 (template L-1), and returns its public area, which
+must match the template. `StoreEk` keeps the RSA key at one of two fixed places and `ReadEk` reads it there. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
-`NV_ReadPublic` or `NV_Read` of 1..=64 B at offset 0 with the attributes
+`NV_ReadPublic`, `NV_Read` of 1..=64 B at offset 0 or the question whether the TPM has the
+curve P-384 with the attributes
 continueSession and audit. The caller supplies the command HMAC.
 
 This crate computes no HMAC. `AuditedCommand::decode` gives the caller the
@@ -690,6 +695,11 @@ result is `Error::Unauthenticated`. A TPM error has no session and stays
 commands yet; the loader exchange of the next step does. The protocol and its
 keys are in `crates/tpm-session`
 ([ADR-B03-TPM-IDENTITY-20261222](../decisions/ADR-B03-TPM-IDENTITY-20261222.md)).
+
+`NOS_SWTPM` names another software TPM for the trials. A TPM without P-384 needs swtpm and
+libtpms 0.10 with a custom profile, and a libtpms in which `src/tpm2/RuntimeAlgorithm.c` lets
+P-384 and SHA-384 be left out. The hosted checks use the packaged one, which has them; there
+the installer, the first start and `sign_in_swtpm rsa` cover the RSA key.
 
 ## Rollback, boot, updates and privacy
 

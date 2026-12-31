@@ -26,7 +26,8 @@ pub struct Pending {
 pub struct Registered {
     pub token: TokenHash,
     pub minimum: u64,
-    /// Name of the endorsement key (`nameAlg ‖ digest`).
+    /// Name of the endorsement key (`nameAlg ‖ digest`): of P-384 with SHA-384, or of
+    /// RSA-2048 with SHA-256 and zeros behind it.
     pub ek_name: [u8; EK_NAME_LEN],
 }
 
@@ -59,10 +60,22 @@ impl Registered {
     /// `BOSREG01` held the Name of a P-256 key. It is no record any more, so it is
     /// `Variable::Bad` and never an absent registration.
     const MAGIC: [u8; 8] = *b"BOSREG02";
+    /// The record of an RSA-2048 key, which a release from before that key refuses.
+    const MAGIC_RSA: [u8; 8] = *b"BOSREG03";
+
+    /// The record for this kind of key, `None` for anything else.
+    fn magic(name: &[u8; EK_NAME_LEN]) -> Option<[u8; 8]> {
+        match name {
+            [0, 0x0c, ..] => Some(Self::MAGIC),
+            [0, 0x0b, rest @ ..] if rest[32..] == [0; 16] => Some(Self::MAGIC_RSA),
+            _ => None,
+        }
+    }
 
     pub fn encode(&self) -> [u8; Self::LEN] {
         let mut b = [0; Self::LEN];
-        b[..8].copy_from_slice(&Self::MAGIC);
+        // Without a kind it is no record.
+        b[..8].copy_from_slice(&Self::magic(&self.ek_name).unwrap_or_default());
         b[8..40].copy_from_slice(&self.token);
         b[40..48].copy_from_slice(&self.minimum.to_le_bytes());
         b[48..98].copy_from_slice(&self.ek_name);
@@ -76,7 +89,8 @@ impl Registered {
             minimum: u64::from_le_bytes(b[40..48].try_into().unwrap()),
             ek_name: b[48..98].try_into().unwrap(),
         };
-        (record.minimum != 0 && record.encode() == *b).then_some(record)
+        let kind = Self::magic(&record.ek_name).is_some();
+        (kind && record.minimum != 0 && record.encode() == *b).then_some(record)
     }
 }
 
@@ -180,10 +194,12 @@ pub enum Refusal {
     /// The TPM does not make or prove its endorsement key, as with an endorsement
     /// password. The first start needs that.
     TpmKey = 10,
-    /// The TPM cannot make that key at all: it has no P-384.
+    /// The TPM can make neither kind of that key, or it hides that it has P-384.
     TpmOld = 11,
     /// The TPM is locked out, or [`Limits::hold`] is false for it.
     TpmLimits = 12,
+    /// The TPM makes keys that can be broken, and a new version of its firmware does not.
+    TpmWeak = 13,
 }
 
 /// What the TPM does with wrong attempts, which is all that limits guessing a password
@@ -408,10 +424,17 @@ mod tests {
         minimum: 4,
         unfinished: true,
     };
+    /// Of a P-384 key.
+    const NAME: [u8; EK_NAME_LEN] = {
+        let mut name = [9; EK_NAME_LEN];
+        name[0] = 0;
+        name[1] = 0x0c;
+        name
+    };
     const REGISTERED: Registered = Registered {
         token: [7; 32],
         minimum: 4,
-        ek_name: [9; EK_NAME_LEN],
+        ek_name: NAME,
     };
     const NONE: Indices = Indices {
         trial: Index::Absent,
@@ -481,11 +504,36 @@ mod tests {
             let mut b = REGISTERED.encode();
             b[at] ^= 2;
             assert_ne!(Registered::decode(&b), Some(REGISTERED), "{at}");
-            let known = (8..98).contains(&at);
+            let known = (8..98).contains(&at) && !(48..50).contains(&at);
             assert_eq!(Registered::decode(&b).is_some(), known, "{at}");
         }
         assert_eq!(Pending::decode(&[0; Pending::LEN]), None);
         assert_eq!(Registered::decode(&[0; Registered::LEN]), None);
+    }
+
+    #[test]
+    fn each_kind_of_key_has_its_own_record() {
+        let mut rsa = REGISTERED;
+        rsa.ek_name[1] = 0x0b;
+        // Something behind the 32 bytes of SHA-256.
+        assert_eq!(Registered::decode(&rsa.encode()), None);
+        rsa.ek_name[34..].fill(0);
+        let record = rsa.encode();
+        assert_eq!(Registered::decode(&record), Some(rsa));
+        assert_eq!(
+            (&record[..8], &REGISTERED.encode()[..8]),
+            (&b"BOSREG03"[..], &b"BOSREG02"[..])
+        );
+        for (mut record, magic) in [(record, b"BOSREG02"), (REGISTERED.encode(), b"BOSREG03")] {
+            record[..8].copy_from_slice(magic);
+            assert_eq!(Registered::decode(&record), None);
+        }
+        for at in 0..Registered::LEN {
+            let mut b = record;
+            b[at] ^= 2;
+            let known = (8..48).contains(&at) || (50..82).contains(&at);
+            assert_eq!(Registered::decode(&b).is_some(), known, "{at}");
+        }
     }
 
     #[test]
@@ -659,7 +707,7 @@ mod tests {
     fn states(pending: &Pending, mut found: Progress) -> std::vec::Vec<Progress> {
         let mut all = std::vec![found];
         loop {
-            match next(pending, [9; EK_NAME_LEN], &found).unwrap() {
+            match next(pending, NAME, &found).unwrap() {
                 Step::Finish(ours) => {
                     assert_eq!(ours, REGISTERED);
                     return all;
@@ -727,7 +775,7 @@ mod tests {
             let mut found = left;
             found.uefi_floor = uefi_floor;
             found.indices.floor = Index::Written(first_floor(floor).encode());
-            assert_eq!(next(&PENDING, [9; EK_NAME_LEN], &found), Err(Stop::Release));
+            assert_eq!(next(&PENDING, NAME, &found), Err(Stop::Release));
         }
     }
 
@@ -741,13 +789,10 @@ mod tests {
             indices: written(),
             ..NEW
         };
-        assert_eq!(
-            next(&unmarked, [9; EK_NAME_LEN], &found),
-            Err(Stop::TpmRecords)
-        );
-        assert!(next(&PENDING, [9; EK_NAME_LEN], &found).is_ok());
+        assert_eq!(next(&unmarked, NAME, &found), Err(Stop::TpmRecords));
+        assert!(next(&PENDING, NAME, &found).is_ok());
         found.registered = Variable::Is(REGISTERED);
-        assert!(next(&unmarked, [9; EK_NAME_LEN], &found).is_ok());
+        assert!(next(&unmarked, NAME, &found).is_ok());
         let foreign: [fn(&mut Indices); 5] = [
             |i| i.other = true,
             |i| i.generation = Index::Foreign,
@@ -758,10 +803,7 @@ mod tests {
         for change in foreign {
             let mut found = found;
             change(&mut found.indices);
-            assert_eq!(
-                next(&PENDING, [9; EK_NAME_LEN], &found),
-                Err(Stop::TpmRecords)
-            );
+            assert_eq!(next(&PENDING, NAME, &found), Err(Stop::TpmRecords));
         }
         for registered in [
             Registered {
@@ -774,13 +816,10 @@ mod tests {
             },
         ] {
             found.registered = Variable::Is(registered);
-            assert_eq!(
-                next(&PENDING, [9; EK_NAME_LEN], &found),
-                Err(Stop::Registered)
-            );
+            assert_eq!(next(&PENDING, NAME, &found), Err(Stop::Registered));
         }
         found.registered = Variable::Bad;
-        assert_eq!(next(&PENDING, [9; EK_NAME_LEN], &found), Err(Stop::Store));
+        assert_eq!(next(&PENDING, NAME, &found), Err(Stop::Store));
     }
 
     #[test]

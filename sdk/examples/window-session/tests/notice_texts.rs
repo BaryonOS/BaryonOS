@@ -73,6 +73,7 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.recovery_key_once(),
             UI.recovery_copy_why(),
             UI.reset_key_why(),
+            UI.older_chip(),
         ] {
             assert!(body.measure(text) <= 568 - 56, "{tag}");
         }

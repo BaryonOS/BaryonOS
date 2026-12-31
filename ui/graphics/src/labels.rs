@@ -963,6 +963,9 @@ catalog! {
     ins_c5_why: "The firmware did not carry out a step that the installation needs. Why is not known.", "De firmware heeft een stap niet uitgevoerd die de installatie nodig heeft. Waarom is niet bekend.";
     ins_c6_do: "Make the installation drive again with the newest version. Use another computer for this.", "Maak de installatieschijf opnieuw met de nieuwste versie. Gebruik daarvoor een andere computer.";
     ins_c6_why: "This installation drive has no version that can be installed here. It can be too old, damaged or changed.", "Op deze installatieschijf staat geen versie die hier kan worden geïnstalleerd. Hij kan te oud, beschadigd of veranderd zijn.";
+    ins_c9_do: "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.", "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.";
+    ins_c9_why: "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).", "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).";
+    older_chip: "This computer has an older security chip. Choose a long password.", "This computer has an older security chip. Choose a long password.";
     ins_d1_do: "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.", "Controleer of de schijf is aangesloten. Zet de computer uit voordat je hem opent. Mogelijk ondersteunt Baryon OS deze schijf nog niet.";
     ins_d1_why: "Baryon OS found no drive in this computer that it can use.", "Baryon OS heeft in deze computer geen schijf gevonden die het kan gebruiken.";
     text_size_100: "Text size · 100%", "Tekstgrootte · 100%";

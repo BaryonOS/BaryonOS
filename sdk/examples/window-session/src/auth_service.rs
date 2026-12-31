@@ -133,6 +133,8 @@ pub trait Machine: keyring_core::EntropySource {
     /// The recovery copy runs because no installed copy can start. Only for the page
     /// that says so: nothing is refused or permitted for it.
     fn recovery_copy(&mut self) -> bool;
+    /// The TPM has no P-384. Only for the advice at a new password.
+    fn older_chip(&mut self) -> bool;
     /// The kernel is the recovery environment: only a recovery key and a new password.
     fn recovery(&mut self) -> bool;
     /// Asks the kernel for one start of the recovery environment. `Some(true)`: the disk
@@ -401,7 +403,8 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         let service = Service::new(hz, 0, false)
             .without_keys()
             .in_update_trial(trial)
-            .in_recovery_copy(recovery_copy);
+            .in_recovery_copy(recovery_copy)
+            .on_older_chip(machine.older_chip());
         let service = match machine.recovery() {
             true => service.for_recovery(),
             false => service,

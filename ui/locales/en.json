@@ -2821,6 +2821,18 @@
    "text": "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.",
    "context": "Installer, when nothing can be installed"
   },
+  "ins_c9_do": {
+   "text": "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c9_why": {
+   "text": "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).",
+   "context": "Installer, when nothing can be installed"
+  },
+  "older_chip": {
+   "text": "This computer has an older security chip. Choose a long password.",
+   "context": "First use, above the fields for a new password"
+  },
   "ins_d1_do": {
    "text": "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.",
    "context": "Installer, when nothing can be installed"

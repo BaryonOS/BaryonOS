@@ -1114,8 +1114,14 @@ fn the_screen_hears_of_an_update_until_somebody_signed_in() {
 #[test]
 fn every_reply_of_the_recovery_copy_says_so_and_none_says_it_otherwise() {
     for recovery_copy in [false, true] {
-        let mut s = svc().in_recovery_copy(recovery_copy);
-        let told = |s: &Service| s.snapshot(0).flags & RECOVERY_COPY != 0;
+        let mut s = svc()
+            .in_recovery_copy(recovery_copy)
+            .on_older_chip(!recovery_copy);
+        let told = |s: &Service| match s.snapshot(0).flags & (RECOVERY_COPY | OLDER_CHIP) {
+            RECOVERY_COPY => true,
+            OLDER_CHIP => false,
+            _ => panic!("one of the two"),
+        };
         assert_eq!(told(&s), recovery_copy);
         assert_eq!(attempt(&mut s, 0, b"wrong").0, DENIED);
         assert_eq!(told(&s), recovery_copy);

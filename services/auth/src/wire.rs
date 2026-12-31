@@ -60,6 +60,9 @@ pub const RECOVERY_COPY: u8 = 8;
 /// Reply flag: this is a recovery start, in which the recovery key opens the way to a new
 /// password. For the pages that ask for it; it permits nothing.
 pub const RECOVERY_START: u8 = 16;
+/// Reply flag: the TPM of this computer only has the older kind of key. For the advice at a
+/// new password; it permits nothing.
+pub const OLDER_CHIP: u8 = 32;
 
 pub const MAX_SECRET: usize = 128;
 pub const TICKET: usize = 32;
