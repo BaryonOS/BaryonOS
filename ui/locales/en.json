@@ -221,6 +221,10 @@
    "text": "This disk already holds other data. Nothing changed.",
    "critical": true
   },
+  "fs_volume_newer": {
+   "text": "A newer version of Baryon OS wrote this disk. Nothing changed.",
+   "critical": true
+  },
   "fs_no_disk": {
    "text": "No disk found. Files cannot open or save documents.",
    "critical": true
@@ -362,6 +366,10 @@
   },
   "fs_foreign_device_compact": {
    "text": "Disk not empty. Nothing changed."
+  },
+  "fs_volume_newer_compact": {
+   "text": "Newer version. Nothing changed.",
+   "critical": true
   },
   "fs_no_disk_compact": {
    "text": "No disk found.",
