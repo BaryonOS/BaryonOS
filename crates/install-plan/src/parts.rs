@@ -31,7 +31,7 @@ pub enum Kind {
 /// The types as they are written, from the list of util-linux (`pt-gpt-partnames.h`).
 const KINDS: [(u128, Kind); 29] = [
     (FIRMWARE_TYPE, Kind::Start),
-    (0x2168_6148_6449_6e6f_744e_6565_6454_4649, Kind::Start), // BIOS boot
+    (0x2168_6148_6449_6e6f_744e_6565_6445_4649, Kind::Start), // BIOS boot
     (0xbc13_c2ff_59e6_4262_a352_b275_fd6f_7172, Kind::Start), // Linux extended boot
     (0x426f_6f74_0000_11aa_aa11_0030_6543_ecac, Kind::Start), // Apple boot
     (0xe3c9_e316_0b5c_4db8_817d_f92d_f002_15ae, Kind::Reserved), // Microsoft
@@ -88,10 +88,13 @@ impl Entry {
     /// The name in the table, at most 36 characters. It is the text of somebody else and
     /// decides nothing: show it as a quotation. Everything but letters, digits, the
     /// signs of ASCII and a space is a question mark, so no control character and no mark
-    /// for the direction of text comes through.
+    /// for the direction of text comes through. Letters of Hebrew and Arabic have a
+    /// direction of their own, so give the name its own line.
     pub fn name(&self) -> impl Iterator<Item = char> + '_ {
         let letters = self.name.iter().copied().take_while(|letter| *letter != 0);
         char::decode_utf16(letters).map(|letter| match letter {
+            // Letters that show nothing, or join the letter before them.
+            Ok('\u{345}' | '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}') => '?',
             Ok(c) if c.is_alphanumeric() || c.is_ascii_graphic() || c == ' ' => c,
             _ => '?',
         })
@@ -178,8 +181,8 @@ impl Parts {
             [true, true] if boot_record => {}
             _ => return Some(Table::Damaged),
         }
-        // One record that covers the disk. A second one is a table of the older kind, which
-        // another system may go by.
+        // One record of this type. Its start and length count for nothing: some programs write
+        // others. A second record is a table of the older kind, which another system may go by.
         let mut records = boot[446..510].chunks(16).map(|record| record[4]);
         let mut used = records.by_ref().filter(|kind| *kind != 0);
         if (used.next(), used.next()) != (Some(0xee), None) {

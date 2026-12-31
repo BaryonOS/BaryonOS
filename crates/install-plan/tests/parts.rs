@@ -15,7 +15,6 @@ const RESERVED: &str = "e3c9e316-0b5c-4db8-817d-f92df00215ae";
 const FILES: &str = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7";
 const RECOVERY: &str = "de94bba4-06d1-4d40-a16a-bfd50179d6ac";
 const LINUX: &str = "0fc63daf-8483-4772-8e79-3d69d8477de4";
-const LVM: &str = "e6d6d379-f507-44c2-a23c-238f2a3df928";
 const STORE: &str = "631a289b-50fb-4104-9a79-1d4ccc867fd9";
 const DATA: &str = "15348463-c8c8-4571-8db1-66969b99edfd";
 const STRANGE: &str = "00112233-4455-6677-8899-aabbccddeeff";
@@ -212,17 +211,44 @@ fn an_ordinary_table_gives_its_parts_in_order_and_the_space_between() {
 
 #[test]
 fn the_type_alone_tells_what_a_part_is_for() {
+    // Copied by a script from `pt-gpt-partnames.h` of util-linux, not from the code.
     for (kind, expected) in [
-        (LINUX, Kind::Content),
-        (LVM, Kind::Member),
+        ("c12a7328-f81f-11d2-ba4b-00a0c93ec93b", Kind::Start), // EFI System
+        ("21686148-6449-6e6f-744e-656564454649", Kind::Start), // BIOS boot
+        ("bc13c2ff-59e6-4262-a352-b275fd6f7172", Kind::Start), // Linux extended boot
+        ("426f6f74-0000-11aa-aa11-00306543ecac", Kind::Start), // Apple boot
+        ("e3c9e316-0b5c-4db8-817d-f92df00215ae", Kind::Reserved), // Microsoft reserved
+        ("8da63339-0007-60c0-c436-083ac8230908", Kind::Reserved), // Linux reserved
+        ("de94bba4-06d1-4d40-a16a-bfd50179d6ac", Kind::Recovery), // Windows recovery environment
+        ("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", Kind::Content), // Microsoft basic data
+        ("0fc63daf-8483-4772-8e79-3d69d8477de4", Kind::Content), // Linux filesystem
+        ("4f68bce3-e8cd-4db1-96e7-fbcaf984b709", Kind::Content), // Linux root (x86-64)
+        ("933ac7e1-2eb4-4f13-b844-0e14e2aef915", Kind::Content), // Linux home
+        ("3b8f8425-20e0-4f3b-907f-1a25a76f98e8", Kind::Content), // Linux server data
+        ("4d21b016-b534-45c2-a9fb-5c16e091fd2d", Kind::Content), // Linux variable data
+        ("0657fd6d-a4ab-43c4-84e5-0933c84b4f4f", Kind::Content), // Linux swap
+        ("7c3457ef-0000-11aa-aa11-00306543ecac", Kind::Content), // Apple APFS
+        ("48465300-0000-11aa-aa11-00306543ecac", Kind::Content), // Apple HFS/HFS+
+        ("ca7d7ccb-63ed-4c53-861c-1742536059cc", Kind::Member), // Linux LUKS
+        ("7ffec5c9-2d00-49b7-8941-3ea10a5586b7", Kind::Member), // Linux plain dm-crypt
+        ("e6d6d379-f507-44c2-a23c-238f2a3df928", Kind::Member), // Linux LVM
+        ("a19d880f-05fc-4d3b-a006-743f0f84911e", Kind::Member), // Linux RAID
+        ("5808c8aa-7e8f-42e0-85d2-e1e90434cfb3", Kind::Member), // Microsoft LDM metadata
+        ("af9b60a0-1431-4f62-bc68-3311714a69ad", Kind::Member), // Microsoft LDM data
+        ("e75caf8f-f680-4cee-afa3-b001e56efc2d", Kind::Member), // Microsoft Storage Spaces
+        ("53746f72-6167-11aa-aa11-00306543ecac", Kind::Member), // Apple Core storage
+        ("52414944-0000-11aa-aa11-00306543ecac", Kind::Member), // Apple RAID
+        ("52414944-5f4f-11aa-aa11-00306543ecac", Kind::Member), // Apple RAID offline
+        // The decision record of our layout, and the loader (`disk.rs`).
         (STORE, Kind::Baryon),
         (DATA, Kind::Baryon),
+        ("508d6e8c-a345-42a9-b9eb-a61f90317d6f", Kind::Baryon),
         (STRANGE, Kind::Unknown),
     ] {
         let name = "Baryon OS, empty";
         let (table, parts) = read(&mut disk(&[(0, entry(kind, 1, MIB, 2 * MIB, name))]));
         assert_eq!(table, Some(Table::Read));
-        assert_eq!(parts.entries()[0].kind, expected);
+        assert_eq!(parts.entries()[0].kind, expected, "{kind}");
     }
 }
 
@@ -233,6 +259,8 @@ fn a_name_brings_no_control_character_and_no_direction() {
         ("Café 1", "Café 1"),
         ("a\u{202e}b\nc\u{200b}\u{7}\u{feff}d\u{2066}", "a?b?c???d?"),
         ("\u{1f600}", "?"),
+        // Letters that show nothing, or join the letter before them.
+        ("a\u{3164}\u{115f}\u{1160}\u{ffa0}\u{345}", "a?????"),
         ("a\0b", "a"),
         (&long, &long),
     ] {
