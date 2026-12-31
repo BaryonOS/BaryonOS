@@ -1182,3 +1182,22 @@ fn hidden_document_names_use_schema_13_until_they_leave_both_values() {
         assert_eq!(reloaded.get(), Ok(value));
     }
 }
+
+#[test]
+fn hidden_document_names_and_the_keyboard_layout_leave_each_other_alone() {
+    let (mut media, mut store) = initialized();
+    for keyboard in [1, 5, u8::MAX] {
+        store.set_keyboard(&mut media, keyboard).unwrap();
+        for (hide, schema) in [(true, 13u32), (false, 13), (false, 12), (true, 13)] {
+            let value = original().with_hide_documents(hide);
+            store.set(&mut media, value).unwrap();
+            let newest = media.slots.iter().max_by_key(|slot| slot[16]).unwrap();
+            assert_eq!(newest[8..12], schema.to_le_bytes());
+            assert_eq!(newest[14], keyboard);
+            let mut reloaded = SettingsStore::new();
+            reloaded.recover(&mut media).unwrap();
+            assert_eq!(reloaded.get(), Ok(value));
+            assert_eq!(reloaded.keyboard(), Ok(keyboard));
+        }
+    }
+}
