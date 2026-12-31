@@ -80,7 +80,8 @@ pub extern "C" fn _start() -> ! {
     {
         const OWN_HANDLE: u64 = 1 << 32 | 1;
         const TYPE: i16 = -6;
-        if native::assist_of(OWN_HANDLE, 0).err() != Some(Error::Kernel(TYPE)) {
+        if native::assist_of(OWN_HANDLE, 0).err() != Some(nieuw_os_sdk_runtime::Error::Kernel(TYPE))
+        {
             native::exit(4);
         }
     }
