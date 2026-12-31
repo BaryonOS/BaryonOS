@@ -286,7 +286,9 @@ pub fn enrol(
 
     let sealed = policy::sealed(&pak_name, GENERATION);
     let mut request = Request::new();
-    request.put(&seal_auth[..]).put(&sealed).put(&u[..]);
+    let mut masked = u.clone();
+    o2::mask(&mut masked, &salt, secret, account)?;
+    request.put(&seal_auth[..]).put(&sealed).put(&masked[..]);
     let reply = run(tpm, Op::Seal, &request)?;
     let (blob_public, blob_private) = area::<SEALED_PUBLIC, _>(&reply)?;
     let srk_name = array(&reply[wrapped(SEALED_PUBLIC)..]);
@@ -411,15 +413,14 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
     if seal.generation != state.generation || lengths != [PAK_PUBLIC, SEALED_PUBLIC, EAO_PUBLIC] {
         return Err(O2Error::Format.into());
     }
-    let auth = o2::seal_auth(&seal.salt, secret, state.account)?;
     let first = pcrs(tpm)?;
-    let error = match attempt(tpm, &state, &seal, &approvals, &auth, first) {
+    let error = match attempt(tpm, &state, &seal, &approvals, secret, first) {
         Err(error @ (Error::NotApproved | Error::Tpm(Fault::Unavailable))) => error,
         done => return done,
     };
     match pcrs(tpm) {
         Ok(now) if (first.1, now.1) == (Branch::Open.pcr13(), Branch::Sealed.pcr13()) => {
-            attempt(tpm, &state, &seal, &approvals, &auth, now)
+            attempt(tpm, &state, &seal, &approvals, secret, now)
         }
         // Without that reading nobody knows whether the start is approved.
         Err(fault) => Err(fault.into()),
@@ -436,7 +437,7 @@ fn attempt(
     state: &State,
     seal: &Seal,
     approvals: &Approvals,
-    auth: &Secret,
+    secret: &[u8],
     (pcr7, pcr13): ([u8; 32], [u8; 32]),
 ) -> Result<Secret, Error> {
     // `State::decode` refused every index out of the range.
@@ -458,6 +459,7 @@ fn attempt(
         .filter(|a| a.approved_policy == policy::approved(&pcr7, &pcr13, &name, a.bound))
         .max_by_key(|a| a.bound)
         .ok_or(Error::NotApproved)?;
+    let auth = o2::seal_auth(&seal.salt, secret, state.account)?;
     let mut request = Request::new();
     request
         .put(&auth[..])
@@ -484,6 +486,7 @@ fn attempt(
             },
             fault => fault.into(),
         })?;
+    o2::mask(&mut u, &seal.salt, secret, state.account)?;
 
     let e = epoch::open(&seal.sealed_e, &state.enrol_salt, &u, state.account)?;
     let eao_auth = o2::eao_auth(&state.enrol_salt, &e, state.account);

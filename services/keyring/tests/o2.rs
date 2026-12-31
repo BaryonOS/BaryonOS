@@ -66,6 +66,16 @@ fn derivations_match_independent_hkdf_and_sha256() {
         *o2::seal_auth(&salt, b"correct horse", account).unwrap(),
         oracle_hkdf(&salt, b"correct horse", &[b"baryon-o2-authvalue-v1", &acct])
     );
+    let mut masked = u;
+    o2::mask(&mut masked, &salt, b"correct horse", account).unwrap();
+    let pad = oracle_hkdf(&salt, b"correct horse", &[b"baryon-o2-seal-pad-v1", &acct]);
+    assert_eq!(masked, core::array::from_fn(|i| u[i] ^ pad[i]));
+    o2::mask(&mut masked, &salt, b"correct horsf", account).unwrap();
+    assert_ne!(masked, u);
+    assert_eq!(
+        o2::mask(&mut masked, &salt, b"", account).unwrap_err(),
+        O2Error::EmptySecret
+    );
     assert_eq!(&o2::policy_ref(0x0A0B_0C0D), b"baryon-o2-u\x0d\x0c\x0b\x0a");
     let approved = [3u8; 32];
     assert_eq!(
