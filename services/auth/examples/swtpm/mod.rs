@@ -1,9 +1,10 @@
 //! A disposable local swtpm (TEST only) as the kernel drives a TPM. Also used by
 //! `sdk/examples/window-session/tests/auth_service.rs`, which needs only a part.
 #![allow(dead_code)]
+use auth_core::keyed::{Keyed, Link};
 use auth_core::protector::{Fault, Tpm};
 use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Look, Op};
 use nieuw_os_tpm_crb::orderly::{Orderly, Stop, IDLE};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -31,6 +32,15 @@ pub struct Swtpm {
     pub recovery: bool,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
+    /// The name of its endorsement key, once [`Swtpm::enrolled`] was called.
+    ek: Option<tpm_session::EkName>,
+    /// The phase register closes at the end of the running exchange.
+    sealed: bool,
+    /// Every command and answer of the operations, as on the connection of a real TPM.
+    pub traffic: Vec<u8>,
+    /// Someone on that connection: gets a command and may change its answer.
+    #[allow(clippy::type_complexity)]
+    pub change: Option<Box<dyn FnMut(&[u8], &mut Vec<u8>)>>,
 }
 /// SHA-256 of `BARYON-RECOVERY-V1`.
 const DIGEST_RECOVERY: [u8; 32] = [
@@ -103,6 +113,10 @@ impl Swtpm {
             trial: false,
             recovery: false,
             now: 0,
+            ek: None,
+            sealed: false,
+            traffic: Vec::new(),
+            change: None,
         };
         tpm.hand_over();
         tpm
@@ -243,16 +257,17 @@ impl Drop for Swtpm {
         drop(control);
     }
 }
-impl Tpm for Swtpm {
-    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
-        let mut exchange = Exchange::new(op);
-        exchange.request_mut().copy_from_slice(request);
-        exchange.start().expect("well-formed request");
+impl Swtpm {
+    /// The commands until the exchange has ended or asks the service something.
+    fn drive(&mut self, exchange: &mut Exchange) -> Result<(), Fault> {
+        let op = exchange.op();
         let mut bytes = Zeroizing::new([0; MAX_COMMAND]);
-        let mut sealed = false;
-        while let Some(command) = exchange.command(&mut bytes[..]) {
+        while !exchange.waiting() {
+            let Some(command) = exchange.command(&mut bytes[..]) else {
+                return Ok(());
+            };
             if self.confirm.take_if(|at| *at <= self.commands).is_some() {
-                sealed = true;
+                self.sealed = true;
                 if !exchange.ended() {
                     exchange.abort();
                     continue;
@@ -267,6 +282,11 @@ impl Tpm for Swtpm {
                 continue;
             };
             let mut response = self.submit(command.bytes());
+            if let Some(change) = &mut self.change {
+                change(command.bytes(), &mut response);
+            }
+            self.traffic.extend_from_slice(command.bytes());
+            self.traffic.extend_from_slice(&response);
             self.orderly.used(self.now);
             let rc = u32::from_be_bytes(response[6..10].try_into().unwrap());
             self.signs += usize::from(rc == 0 && command.bytes()[6..10] == [0, 0, 1, 0x5d]);
@@ -276,7 +296,12 @@ impl Tpm for Swtpm {
             } else if exchange.raw() {
                 Answer::Raw(&response)
             } else {
-                Answer::Decoded(command.decode(&response).unwrap_or_else(|error| {
+                let decoded = command.decode(&response);
+                if decoded.is_err() && self.change.is_some() {
+                    exchange.abort();
+                    continue;
+                }
+                Answer::Decoded(decoded.unwrap_or_else(|error| {
                     panic!(
                         "{op:?} command {:02x?}: {error:?}, {} bytes",
                         &command.bytes()[6..10],
@@ -284,17 +309,108 @@ impl Tpm for Swtpm {
                     )
                 }))
             };
-            exchange.accept(answer).expect("protocol");
+            // Only a changed answer can break the protocol here.
+            let accepted = exchange.accept(answer);
+            assert!(
+                accepted.is_ok() || self.change.is_some(),
+                "protocol: {accepted:?}"
+            );
             response[..].zeroize();
         }
-        if sealed {
+        Ok(())
+    }
+    fn end(&mut self, exchange: &Exchange) -> Result<(), Fault> {
+        if std::mem::take(&mut self.sealed) {
             self.seal_phase();
         }
-        let out = exchange
+        exchange
             .outcome()
             .map_err(|rc| rc.map_or(Fault::Unavailable, Fault::Refused))?;
-        self.orderly.succeeded(op);
-        reply.copy_from_slice(out);
+        self.orderly.succeeded(exchange.op());
         Ok(())
+    }
+    /// From now on every operation runs in a session that is salted to this TPM.
+    pub fn enrolled(&mut self) {
+        let mut submit = |command: &[u8], response: &mut [u8; codec::MAX_RESPONSE]| {
+            let answer = self.submit(command);
+            response[..answer.len()].copy_from_slice(&answer);
+            Ok::<_, ()>(answer.len())
+        };
+        let (handle, public) = tpm_session::create_ek(&mut submit).expect("P-384");
+        self.plain(Request::FlushObject { handle });
+        self.ek = Some(tpm_session::ek_name(&public));
+    }
+}
+impl Tpm for Swtpm {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        if self.ek.is_some() {
+            let mut link = Wire {
+                tpm: self,
+                exchange: Exchange::keyed(op),
+            };
+            link.tpm.traffic.clear();
+            let result = Keyed(&mut link).run(op, request, reply);
+            // What must stay between the service and the TPM. An authValue is the first part.
+            let whole = !matches!(
+                op,
+                Op::Pcrs | Op::EpochRead | Op::DefineEpoch | Op::Check | Op::Interval
+            );
+            let mut secrets = Vec::from_iter(whole.then(|| &request[..32]));
+            if op == Op::Seal {
+                secrets.push(&request[64..]);
+            } else if op == Op::Unseal && result.is_ok() {
+                secrets.push(reply);
+            }
+            for secret in secrets {
+                let mut windows = self.traffic.windows(secret.len());
+                assert!(!windows.any(|part| part == secret), "{op:?}: a secret");
+            }
+            return result;
+        }
+        let mut exchange = Exchange::new(op);
+        exchange.request_mut().copy_from_slice(request);
+        exchange.start().expect("well-formed request");
+        self.drive(&mut exchange)?;
+        self.end(&exchange)?;
+        reply.copy_from_slice(exchange.outcome().expect("just checked"));
+        Ok(())
+    }
+}
+
+/// The kernel's part of an operation in a salted session.
+struct Wire<'a> {
+    tpm: &'a mut Swtpm,
+    exchange: Exchange,
+}
+impl Link for &mut Wire<'_> {
+    fn begin(&mut self, _: Op, request: &[u8]) -> Result<(), Fault> {
+        self.exchange.request_mut().copy_from_slice(request);
+        self.exchange.start().expect("well-formed request");
+        Ok(())
+    }
+    fn next(&mut self, look: &mut Look) -> Result<(), Fault> {
+        self.tpm.drive(&mut self.exchange)?;
+        if !self.exchange.waiting() {
+            self.tpm.end(&self.exchange)?;
+        }
+        let ek = self.tpm.ek.expect("enrolled");
+        self.exchange
+            .look(&ek, &mut look.0)
+            .expect("question or end");
+        Ok(())
+    }
+    fn answer(&mut self, number: u64, bytes: &[u8]) -> Result<(), Fault> {
+        self.exchange.answer(number, bytes).expect("answer");
+        Ok(())
+    }
+    fn abandon(&mut self) {
+        self.exchange.abort();
+        let _ = self.tpm.drive(&mut self.exchange);
+    }
+    fn entropy(&mut self) -> Result<Zeroizing<[u8; tpm_session::ENTROPY]>, Fault> {
+        let mut random = Zeroizing::new([0; tpm_session::ENTROPY]);
+        let mut source = std::fs::File::open("/dev/urandom").unwrap();
+        source.read_exact(&mut random[..]).unwrap();
+        Ok(random)
     }
 }

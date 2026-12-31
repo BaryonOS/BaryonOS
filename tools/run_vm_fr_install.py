@@ -37,14 +37,14 @@ def check_frame(raw: bytes, *, full_hd: bool = False) -> None:
         raise ValueError("unexpected installer framebuffer size or uniform image")
 
 
-# The 720p layout retains its original signed desktop references (97e2aeedbfbf).
-PLAN = "d6e3f28c74d125a84404322659f84f352c0ec1946e457f7a0f9fc84707c5d017"
+# The plan with "Choose" and "Not now, shut down" (#2446), read from a signed installer.
+PLAN = "702c3e5e01ea5839b822049134041cedeb8f404dae2aa5262a0cdf21804c1f09"
 # The installer medium, empty 34 GB virtual disk, Look again and Back.
 DRIVES = "f6d6b9ea2cb3f6cf0b0f199ce0485a581133d7d245dbe92fae76d98a78ad448a"
 
 # The large layout (H63, 974a74ce8c13) doubles the panel dimensions but renders
 # its own glyphs. Compare the full content width, excluding the wallpaper.
-PLAN_HD = "1d7c63f26daebf9de57d235badd7aea61279e8589e1759d1285d99fa2b1358fd"
+PLAN_HD = "c68acdba1c93dc344c9e7996ba5b36ed168ef4bf0b0e159d62c77f558feeb4c4"
 DRIVES_HD = "11548532bfa7d7adb2938e40766d63f9fa08fbbbf68f8fe753a163f2af1c8ed2"
 
 
@@ -64,13 +64,18 @@ def panel_hash(raw: bytes, half_height: int, *, full_hd: bool = False) -> str:
 
 
 def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) -> dict:
+    def screen(name: str) -> str:
+        path = directory / name
+        machine.control.command("screendump", {"filename": path.relative_to(ROOT).as_posix()})
+        return digest(path)
+
     def capture(name: str, half_height: int, expected: str, *, frame: str | None = None) -> str:
         path = directory / name
 
         def visible():
             if b":FAIL" in machine.lines():
                 raise ValueError("guest failed during drive inspection")
-            machine.control.command("screendump", {"filename": path.relative_to(ROOT).as_posix()})
+            screen(name)
             if panel_hash(path.read_bytes(), half_height, full_hd=full_hd) != expected:
                 return False
             # The taller drive list can still be visible below the restored plan.
@@ -86,8 +91,8 @@ def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) 
     machine.pause(install.service.PAUSE_S * (3 if full_hd else 1))
     if full_hd and capture("settled.ppm", 108, plan) != initial:
         raise ValueError("installer plan changed before drive inspection")
-    machine.keys("tab")
-    machine.keys("ret")  # Choose is focused. Never press Enter in the drive list.
+    # Choose is focused; past "Next page" to "Accept". Never press Enter in the drive list.
+    install.press(machine, lambda: screen("licence.ppm"), "ret", "tab", "tab", "ret")
     listing = capture("drives.ppm", 190, drives)
     machine.pause(install.service.PAUSE_S)
     machine.keys("esc")

@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Sigurnosni čip je zaključan. Pokušajte za 10 minuta. Ne pokrećite ponovno.",
-   "source": "fbcd8fc1",
+   "text": "Sigurnosni čip je zaključan. Pokušajte kasnije. Ne pokrećite ponovno.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Sigurnosni čip je zaključan. Ne pokrećite ponovno. Minute čekanja: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Podatke za prijavu zapisala je novija verzija sustava Baryon OS. Bez promjena.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Vaš profil nije spremljen. Ponovno pokrenite, a zatim ga izradite još jednom.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Nikada nikome nemojte reći ovaj ključ za oporavak. Nitko ga ne smije tražiti od vas, čak ni ljudi iz Baryon OS-a.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Vrijeme istječe. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Poništi posljednju promjenu",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Jezik i vremenska zona ostaju. Izostavite i ostalo što treba ostati kako jest.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, postaje {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, ostaje",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Vrati {chosen} od {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Odaberite barem jednu postavku.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Smanji kretanje · Bez animacija",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {
@@ -3053,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Ovo je pretpregledna verzija sustava Baryon OS. Podrška za nju završava:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Nakon tog dana i dalje će se pokretati, a svoje datoteke i dalje ćete moći otvarati i kopirati.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Ova verzija još ne može tražiti ažuriranja.",
    "source": "e54b29cd",
@@ -3623,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Ne sada, isključi",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Ništa se ne zapisuje prije nego što pristanete.",
    "source": "e185e7f4",
@@ -3721,6 +3781,11 @@
   "ins_stop": {
    "text": "Zaustavi",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Ako zaustavite instalaciju, Baryon OS se neće pokretati s ovog diska dok ga potpuno ne instalirate.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

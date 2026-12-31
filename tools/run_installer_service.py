@@ -54,8 +54,8 @@ import run_window_session_net as net
 FEATURE = "native-window-session-net"
 SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
-# Choose a drive, the first drive, then Install, which needs a second on the screen.
-KEYS = ("ret", "tab", "ret", "tab", "ret")
+# Choose is focused; Accept, the first drive, then Install. Accept and Install need a second on the screen.
+KEYS = ("ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret")
 # The end of an installation only offers to shut down, because the medium is still there.
 SHUT_DOWN = ("tab", "ret")
 OFF = b"POWER:S5:WRITE"
@@ -128,6 +128,12 @@ class Undecided(Person):
     """The plan is on the screen, and nobody presses Install."""
 
     choice = KEYS[:-1]
+
+
+class Decline(Person):
+    """The first page of the licence, and there the control that declines and shuts down."""
+
+    choice = ("ret", "tab", "tab", "tab", "ret")
 
 
 class LeavesPlan(Person):
@@ -413,9 +419,10 @@ class Bench:
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
               random: bool = True, tpm: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0,
-              bus: str = "virtio", four_kn: bool = False) -> dict:
+              bus: str = "virtio", four_kn: bool = False, reason: bool = False) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name.
-        With `ends` it is a start of an own medium that ends in the loader with that exit code."""
+        With `ends` it is a start of an own medium that ends in the loader with that exit code, and with `reason`
+        one that the kernel ends with the reason on the screen."""
         log = log or four_kn
         own = self.directory / "medium.img"
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
@@ -438,7 +445,7 @@ class Bench:
                     initial_medium = medium.digest(own)
                 else:
                     initial_medium = medium.digest(medium.OUT / own.name)
-            source = f"file={own}" if log or ends else f"snapshot=on,file={medium.OUT / own.name}"
+            source = f"file={own}" if log or ends or reason else f"snapshot=on,file={medium.OUT / own.name}"
             command += ["-drive", f"if=none,id=medium,format=raw,{source}", *medium.medium_device(bus, "0x9", "NOS-MEDIUM")]
         if self.computer:
             net.as_computer(command, self.processor)
@@ -460,11 +467,14 @@ class Bench:
         command += self.add_sata()
         if tpm:
             command += tpm_args(self.tpm / self.control, self.directory)
-        if ends:
-            # With -no-shutdown the exit device only pauses QEMU.
-            command.remove("-no-shutdown")
+        if ends or reason:
+            if reason:  # As on a real computer, where the kernel restarts it. QEMU then waits with the picture.
+                place = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
+                command[place - 1:place + 1] = ["-no-reboot"]
+            else:  # With -no-shutdown the exit device only pauses QEMU.
+                command.remove("-no-shutdown")
             before = medium.digest(own)
-            medium.loader_ends(command, self.directory, self.env, {}, self.tpm, ends)
+            medium.loader_ends(command, self.directory, self.env, {}, self.tpm, ends, self.reason_shown if reason else None)
             self.check_sata(name)
             if medium.digest(own) != before:
                 raise ValueError(f"{name}: the medium was written")
@@ -509,6 +519,11 @@ class Bench:
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
         return evidence
+
+    def reason_shown(self, control, process, deadline: float) -> None:
+        machine = layouts.Machine(process, self.directory / "serial.txt", control, deadline)
+        layouts.reason_shown(machine)
+        layouts.quit_now(machine)
 
     def add_sata(self) -> list[str]:
         """A SATA disk beside an NVMe target: larger and empty, so it looks like the better target, or with the
@@ -1191,12 +1206,12 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
             # The target driver requires a single NVMe controller. Never guess which
             # one is the target when the installation medium adds a second one.
             shutil.copyfile(medium.OUT / "medium.img", one.directory / "medium.img")
-            unchanged("ambiguous", None, one, bus=bus, ends=35)
+            unchanged("ambiguous", None, one, bus=bus, reason=True)
             lines = (one.directory / "start-ambiguous-serial.txt").read_bytes().splitlines()
             if lines.count(b"M1:FAIL:NVME_ROUTE") != 1 or any(
                     line.startswith((b"NVME:", b"INSTALLER:WRITE_RIGHT", b"DISK:CAPTURED")) for line in lines):
                 raise ValueError("two NVMe controllers were not refused before selection")
-            return dict(refused="NVME_ROUTE", raw_qemu_exit=35)
+            return dict(refused="NVME_ROUTE", reason_on_screen=True)
         result = one.start("install", installed, bus=bus, log=True)
         layout = install_disk.check(one.target, store)
         first_starts(one, layout)
@@ -1231,6 +1246,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                  "undecided": undecided,
                  "leaves-plan": partial(leaves, "leaves-plan", LeavesPlan),
                  "leaves-chosen": partial(leaves, "leaves-chosen", LeavesChosen),
+                 "decline": partial(leaves, "decline", Decline),
                  "medium-usb": partial(other_bus, "usb"), "medium-nvme": partial(other_bus, "nvme"),
                  "content": content, "no-token": partial(early, "no-token", 2, random=False),
                  "changed-firmware": partial(early, "changed-firmware", 6, bus="usb"),
@@ -1243,7 +1259,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         cuts = [pool.submit(power, *moment) for moment in taken]
         report.update({name: job.result() for name, job in jobs.items()})
         if night is None:
-            for name in ("leaves-plan", "leaves-chosen"):
+            for name in ("leaves-plan", "leaves-chosen", "decline"):
                 if report[name]["kept"] != report["undecided"]["kept"]:
                     raise ValueError(f"{name}: leaving changed the firmware variables or the TPM")
             # Undecided stands on Install. The other left from that very page.

@@ -37,7 +37,7 @@ fn progress_waits_for_the_frame_and_controls_repaint_the_panel() {
             width: 800 * scale,
             height: 500 * scale,
         };
-        scene.shell.connect_installer(geometry.height, scale);
+        scene.shell.connect_installer(geometry.width, geometry.height, scale);
         let mut installer_drawn = ((0, 0), Rect::default());
         let mut progress_frame = None;
         let mut damage = Damage::new(geometry.width, geometry.height).unwrap();

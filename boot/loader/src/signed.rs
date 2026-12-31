@@ -23,7 +23,7 @@ use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZ
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
 #[cfg(not(feature = "smp-handoff"))]
-use boot_protocol::{medium::Medium, recovery::Reason};
+use boot_protocol::{endorsement::Endorsement, medium::Medium, recovery::Reason};
 use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
@@ -53,6 +53,9 @@ mod first_start;
 #[cfg(feature = "product-boot-test")]
 #[path = "installer.rs"]
 mod installer;
+#[cfg(feature = "trial-installation")]
+#[path = "trial_installation.rs"]
+mod trial_installation;
 
 const MAX_HANDLES: usize = 32;
 /// Vendor GUID of the non-volatile variable `BaryonOsMinVersion`.
@@ -529,6 +532,9 @@ pub struct Loaded {
     pub image: u64,
     /// Only from the product path.
     pub disk: Option<BootDisk>,
+    /// The enrolled endorsement key; only from the product path.
+    #[cfg(not(feature = "smp-handoff"))]
+    pub endorsement: Endorsement,
     /// Only from an installation medium.
     pub install: Option<Install>,
     #[cfg(not(feature = "smp-handoff"))]
@@ -550,6 +556,8 @@ extern "efiapi" fn trampoline(context: *mut Context) {
             trial: None,
             image,
             disk: None,
+            #[cfg(not(feature = "smp-handoff"))]
+            endorsement: Endorsement::NONE,
             install: None,
             #[cfg(not(feature = "smp-handoff"))]
             recovery: None,
@@ -576,6 +584,8 @@ pub fn load(
 ) -> Result<Loaded> {
     serial::init();
     serial::write(core::hint::black_box(&KIND));
+    #[cfg(feature = "trial-installation")]
+    trial_installation::mark();
     // Before the first read of a store or a request and before any write, so that nothing starts. The
     // anchors decide it, never a setting or a file. A replaced loader can leave this out; against that one the TPM stands.
     #[cfg(any(not(feature = "signed-boot-test"), feature = "secure-boot-rule-test"))]
@@ -808,6 +818,16 @@ fn product(
         #[cfg(not(feature = "enroll-file-test"))]
         None => None::<core::result::Result<_, Reject>>,
     };
+    #[cfg(feature = "trial-installation")]
+    let only = match &enrollment {
+        Some(Ok(record)) => record.min_floor,
+        // `finished` ran before this, so a trial always has its registration here.
+        _ => fail(b"TRIAL_REGISTRATION"),
+    };
+    #[cfg(feature = "trial-installation")]
+    for manifest in &mut manifests {
+        trial_installation::only_release(manifest, only);
+    }
     let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // A release that failed soon after every automatic restart: prefer the other
@@ -844,6 +864,11 @@ fn product(
         _ => false,
     };
     loop {
+        // Also after an installation from the inbox.
+        #[cfg(feature = "trial-installation")]
+        for slot in recovery.iter_mut().flatten() {
+            trial_installation::only_release(slot, only);
+        }
         let observation = Observation {
             tpm,
             uefi_floor,
@@ -1088,6 +1113,11 @@ fn product(
             recovery: reason,
             image: id,
             disk: Some(disk),
+            #[cfg(not(feature = "smp-handoff"))]
+            endorsement: match &enrollment {
+                Some(Ok(record)) => Endorsement::new(&record.ek_name).unwrap_or(Endorsement::NONE),
+                _ => Endorsement::NONE,
+            },
             install: None,
             medium: None,
             #[cfg(feature = "framebuffer")]

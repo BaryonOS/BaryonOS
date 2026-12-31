@@ -179,8 +179,7 @@ impl Firmware {
     }
 
     /// Variable services, used before ExitBootServices only (version floor,
-    /// HW-INV SecureBoot observation).
-    #[cfg(any(feature = "signed-boot", feature = "hw-inventory"))]
+    /// HW-INV SecureBoot observation, language).
     fn runtime(&self) -> &efi::RuntimeServices {
         // SAFETY: Validated at construction; the live phase ends at freeze.
         unsafe { &*self.runtime }
@@ -634,6 +633,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         recovery,
         image: image_id,
         disk,
+        endorsement,
         install,
         medium,
         #[cfg(all(feature = "product-boot-test", feature = "framebuffer"))]
@@ -697,6 +697,27 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // offset 688, after the last other one (checked there).
         unsafe {
             ((info_address + PCI_ROOT_OFFSET) as *mut [u8; PCI_ROOT_SIZE]).write(root);
+        }
+    }
+    #[cfg(all(feature = "desktop-phase-test", not(feature = "product-boot-test")))]
+    let endorsement = tpm_probe::test_endorsement(&fw);
+    #[cfg(any(feature = "signed-boot-test", feature = "desktop-phase-test"))]
+    {
+        use boot_protocol::endorsement::{ENDORSEMENT_OFFSET, ENDORSEMENT_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 88-byte extension after
+        // the last other one (checked there).
+        unsafe {
+            ((info_address + ENDORSEMENT_OFFSET) as *mut [u8; ENDORSEMENT_SIZE])
+                .write(endorsement.to_bytes());
+        }
+    }
+    {
+        use boot_protocol::language::{LANGUAGE_OFFSET, LANGUAGE_SIZE};
+        let language = platform_language(&fw).to_bytes();
+        // SAFETY: The zeroed, retained BootInfo page has room for this 16-byte extension after
+        // the last other one (checked there).
+        unsafe {
+            ((info_address + LANGUAGE_OFFSET) as *mut [u8; LANGUAGE_SIZE]).write(language);
         }
     }
     #[cfg(feature = "hw-inventory")]
@@ -889,6 +910,35 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     #[cfg(not(feature = "test-ebs-retry"))]
     let initial = None;
     fw.freeze().transfer(image, info_address, entry, initial)
+}
+
+/// The language of the firmware, from the UEFI global `PlatformLang` variable. Anything
+/// but a short, well-formed value is no language; it never stops the start.
+fn platform_language(fw: &Firmware) -> boot_protocol::language::Language {
+    use boot_protocol::language::{Language, VARIABLE_MAX};
+    let mut name = [0; 13];
+    for (to, from) in name.iter_mut().zip(b"PlatformLang") {
+        *to = efi::Char16::from(*from);
+    }
+    let mut guid = efi::GLOBAL_VARIABLE;
+    let mut attributes = 0;
+    let mut value = [0; VARIABLE_MAX];
+    let mut size = value.len();
+    // SAFETY: Live runtime services before EBS; `name` ends with a zero, all outputs are valid
+    // locals and `size` bounds the firmware's write into `value`.
+    let status = unsafe {
+        (fw.runtime().get_variable)(
+            name.as_mut_ptr(),
+            &mut guid,
+            &mut attributes,
+            &mut size,
+            value.as_mut_ptr().cast(),
+        )
+    };
+    if status != efi::Status::SUCCESS {
+        return Language::NONE;
+    }
+    value.get(..size).map_or(Language::NONE, Language::from_variable)
 }
 
 /// Reads the UEFI global `SecureBoot` variable before ExitBootServices. A value

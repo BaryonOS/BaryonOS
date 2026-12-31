@@ -12,7 +12,7 @@ installed disk is never converted. The installer also has to keep which licence 
 gives the exact places and bytes, so that one change adds them all.
 
 **Decision:** The update store gets layout version 5 with the sectors below, the EFI partition gets two
-loader files of one fixed size, and sector 40 of the disk holds the accepted licence. An image may have
+loader files of one fixed size, and the first block behind the store holds the accepted licence. An image may have
 64 MiB instead of 16. The update store therefore grows from 97 to 385 MiB and the data partition starts
 later. All numbers are little-endian and all sectors have 512 bytes.
 
@@ -38,9 +38,10 @@ its recovery slots and requests in the wrong places.
 | 655656–786743 | recovery slot 1: manifest 655656–655671, image 655672–786743 | loader |
 | 786744–786751 | second header | installer |
 
-New places are bold. The store has 786,752 sectors. In the partition of 788,480 sectors, 786,752 to 788,479
-stay zero and are reserved; no release writes them. The partition starts at sector 133,120 of the disk, as
-before, and the data partition at sector 921,600 (450 MiB).
+New places are bold. The store has 786,752 sectors. In the partition of 788,480 sectors, 786,752 to 786,759 are
+for the accepted licence (item 4), and 786,760 to 788,479 stay zero and are reserved; no release writes them.
+When the installer uses a whole disk, the partition starts at sector 133,120, as before, and the data partition
+at sector 921,600 (450 MiB). These two numbers are a choice of the installer and no part of the format: see item 9.
 
 - The grant of the update service ends at sector 524,424. It covers the policy inbox and nothing behind it.
 - Each range starts and ends on 4,096 bytes.
@@ -139,15 +140,20 @@ loader reads one of the two.
 - Each file lies in one piece and starts on 4,096 bytes of the disk. So replacing it changes no table and no
   directory, and a cut harms no other file.
 - The check of a medium refuses one that differs from this.
+- **This partition is ours alone.** The loader replaces files by their sectors. That is safe only when no other
+  system moves, checks or fills this partition.
 - **The boot entry of the second file is made by the loader**, when it first replaces a loader and before it
-  uses `BootNext`. The installation changes nothing in the firmware for it. This replaces "exist from the
+  uses `BootNext`. An installation on a whole disk changes nothing in the firmware for it. This replaces "exist from the
   start" in ADR-LOADER-REPLACEMENT-20261231 for the entry, not for the file.
 
 Signed role 5 is reserved for a loader. Its manifest is in the inbox. The manifest with the second signature
 and the file go into the image of the inbox; their order is decided with the code and needs no place of its
 own.
 
-## 4. Sector 40: the accepted licence
+## 4. The accepted licence
+
+The first sector behind the store, in the same partition: sector 786,752 of the partition in this version. The
+other seven sectors of the block are zero.
 
 | Bytes | Content |
 |---|---|
@@ -156,9 +162,14 @@ own.
 | 32–63 | SHA-256 of the text |
 | 64–511 | zero |
 
-Sectors 34 to 39 and 41 to 2047 stay zero. The six conditions of the
-[decision on #1255](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8254023486) apply. Loader and
-kernel never read this sector.
+An earlier version of this record used sector 40 of the disk, in front of the first partition. That space belongs
+to no partition. On a disk with another system it is not ours, and another partition may start there. The sectors
+34 to 2047 of a disk that we install as a whole stay zero.
+
+Conditions 2 to 5 of the [decision on #1255](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8254023486)
+apply to this place. Condition 1 stays too: on a complete installation that never started, a record with the right
+mark may have any version and hash. Of condition 6 the tests stay, and the change of the alignment is not needed.
+Loader and kernel never read this block, and no grant of the update service covers it.
 
 ## 5. What the installer copies
 
@@ -214,14 +225,45 @@ stay where they are: documents are sealed (#2292), the cost of guessing a passwo
 
 Every installation before that is a trial, and says so.
 
+## 9. Later: dual boot
+
+The standard is Baryon OS alone on the disk. The project owner also requires dual boot for a person who asks for it:
+that person keeps the present system and chooses at the start
+([#2460](https://github.com/BaryonOS/BaryonOS/issues/2460)). It is not built, and it comes after the first installation on a
+whole disk: first with a disk for each system, then in free space on one disk. This format must not stand in its way, so:
+
+1. **The format is what is inside the three partitions**, and their types. The place of a partition on the disk, their
+   order, the numbers in the table, and space or other partitions between them have no meaning. Loader, kernel
+   and update service take a place from the table only, never from a number of item 1.
+2. Each of the three partitions starts and ends on 1 MiB, on every disk.
+3. Baryon OS keeps nothing outside its own three partitions, except the partition table and what the firmware and the TPM hold.
+4. **It always has an EFI partition of its own**, also when the disk has one already. UEFI 2.11, section 13.3.3, sets no
+   limit to their number. It never writes to that of another system.
+   - Its type is the general one, so the type does not tell which is ours. Ours is on the disk of our store and holds
+     both loader files of item 3 at their paths with their exact size. With none or several of these there is no
+     replacement and no removal. A loader replaces files only in the partition that the firmware started it from.
+   - "Ours alone" is an agreement and no protection: another system can repair the partition or write to it. Just before
+     a replacement the loader therefore checks again that each file has its size, lies in one piece, starts on 4,096
+     bytes and lies wholly inside this partition. If one fails, it writes nothing and says so.
+5. Beside another system the standard path does not have to lead to Baryon OS. That installation therefore needs a
+   boot entry from the start. This changes the firmware and no byte on the disk. The same holds for two disks.
+6. A computer has one Baryon OS. The names in the firmware and the TPM are the same for each installation, and
+   a second one is refused (#2403).
+7. **The choice at the start is a page of our loader, only for a person who chose dual boot.** A variable in the firmware says
+   so; an ordinary installation has none and shows no page. For the other system it sets `BootNext` to the entry of that
+   system and restarts. It never starts the loader of another system itself, because the TPM has then already measured
+   ours. It keeps nothing on the disk, and it offers no other system while a loader is on trial.
+
+What another system on the computer can do, and what must be settled first, is in the issue.
+
 ## Order of the work
 
 1. The store, the EFI partition and the two messages of item 6: one change, by the thread for the kernel,
    after its open changes and after the image of the first trial. The new places stay zero. This is an
    exception to item 7 of ADR-B03-RECOVERY-SLOTS-20261222, which lets a place come together with its first
    reader.
-2. The licence in sector 40: a change of its own, by the thread for the issues. It may come before or after
-   the first.
+2. The licence behind the store: a change of its own, by the thread for the issues. It may come before or after
+   the first. Its place follows from the size of the store and not from a number of its own, so it moves with the store.
 3. The policy (#1344), then parts B and A of #2418, in that order. They fill the places and change none.
 
 After the first installation that is kept, none of these places or bytes changes.
@@ -238,6 +280,9 @@ After the first installation that is kept, none of these places or bytes changes
   and the TPM.
 - A medium whose loader files differ in content or length, lie in pieces or start elsewhere: refused.
 - The start of both loader files, each by itself, with Secure Boot on.
+- A disk with other partitions before, between and behind ours, and ours in another order in the table: it starts,
+  saves, and installs an update. The hash of every other partition stays the same. This test belongs to the
+  first change, because it shows that no code uses a fixed place.
 - With the code of #1344: two keys whose ranges share one version, both valid and with one of them revoked;
   each field of the policy and the record with a wrong value, a reserved byte that is
   not zero, and bytes behind the envelope.

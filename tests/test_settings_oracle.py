@@ -153,6 +153,13 @@ class RecordOracle(unittest.TestCase):
         for byte in (57, 128, 199):
             self.assertEqual(rs.decode_record(record(2, A2, A1, schema=11, patch={13: byte})), ("bad",))
 
+    def test_a_keyboard_layout_needs_schema_12_and_is_never_damage(self):
+        good = ("good", 2, value(A2), value(A1))
+        for number in (1, 31, 32, 255):
+            self.assertEqual(rs.decode_record(record(2, A2, A1, schema=12, patch={13: 4, 14: number})), good)
+            self.assertEqual(rs.decode_record(record(2, A2, A1, schema=11, patch={13: 4, 14: number})), ("bad",))
+        self.assertEqual(rs.decode_record(record(2, A2, A1, schema=12, patch={15: 1})), ("bad",))
+
     def test_motion_none_and_undo_require_schema_9(self):
         off = settings(1, 0x81 | (5 << 1), 125)
         reduced = settings(1, 1, 125)
@@ -173,7 +180,7 @@ class RecordOracle(unittest.TestCase):
                 self.assertEqual(rs.expected_recovery([older, bad]), (1, value(reduced), 0))
 
     def test_unknown_schema_with_valid_digest(self):
-        self.assertEqual(rs.decode_record(record(1, A1, None, schema=12)), ("unsupported",))
+        self.assertEqual(rs.decode_record(record(1, A1, None, schema=13)), ("unsupported",))
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=0)), ("unsupported",))
 
     def test_pointer_bytes_start_in_schema_3(self):
@@ -234,7 +241,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.expected_recovery([good1, bad]), (1, value(A1), 0))
         self.assertEqual(rs.expected_recovery([bad, rs.damaged(good1)]), (0, 0, rs.CORRUPT))
         self.assertEqual(rs.expected_recovery([good2, record(2, A1, A2)]), (0, 0, rs.CORRUPT))
-        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=12)]), (0, 0, rs.UNSUPPORTED))
+        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=13)]), (0, 0, rs.UNSUPPORTED))
         self.assertEqual(rs.expected_recovery([bytes(96), bytes(96)]), (0, 0, 3))
 
     def test_fixture_values_match_the_app_encoding(self):

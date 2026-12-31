@@ -13,6 +13,7 @@ listed with their full licence text as published.
 Historical inventory baseline: 34de89f2880a5a4f908d4731d4b15dd8627c1e4e
 Reviewed addition: cipher 0.5.3 from 1d465d07a29ac1b955e6dbe75bce5606f69acb42.
 Archive and licence provenance: docs/legal/j20-cipher-0.5.3.json in the source repository.
+Reviewed addition: p384 0.14.0 and the crates it brings, for the sealed TPM sessions of sign-in.
 
 ========================================================================
 Profile A inventory (the image SBOM identifies exact linked versions)
@@ -202,6 +203,65 @@ subtle 2.6.1
   Licence used: BSD-3-Clause (offered as: BSD-3-Clause)
   Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
   Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved.
+
+base16ct 1.0.0
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2014 Steve "Sc00bz" Thomas (steve at tobtu dot com)
+  Copyright (c) 2022-2025 The RustCrypto Project Developers
+
+const-oid 0.10.3
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2020-2026 The RustCrypto Project Developers
+
+cpubits 0.1.1
+  Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
+  Copyright (c) 2023-2026 The RustCrypto Project Developers
+
+crypto-bigint 0.7.10
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2021-2026 The RustCrypto Project Developers
+
+der 0.8.3
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2020-2026 The RustCrypto Project Developers
+
+elliptic-curve 0.14.3
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2020-2026 RustCrypto Developers
+
+ff 0.14.0
+  Licence used: Apache-2.0 (offered as: MIT/Apache-2.0)
+  Copyright (c) 2017 Sean Bowe
+
+group 0.14.0
+  Licence used: Apache-2.0 (offered as: MIT/Apache-2.0)
+  Copyrights in the "group" library are retained by their contributors.
+
+p384 0.14.0
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2020-2021 RustCrypto Developers
+
+primefield 0.14.0
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2024-2026 RustCrypto Developers
+
+primeorder 0.14.0
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2020-2023 RustCrypto Developers
+
+sec1 0.8.1
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2021-2026 The RustCrypto Project Developers
+
+wnaf 0.14.1
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2026 RustCrypto Developers
+  Copyright (c) 2018-2025 `group` crate developers
+
+num-traits 0.2.19
+  Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
+  Copyright (c) 2014 The Rust Project Developers
+
 ========================================================================
 Included only when the boot loader is built with signed boot
 ========================================================================
@@ -245,10 +305,6 @@ signature 3.0.0
 sponge-cursor 0.1.0
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
   Copyright (c) 2026 The RustCrypto Project Developers
-
-num-traits 0.2.19
-  Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
-  Copyright (c) 2014 The Rust Project Developers
 
 ========================================================================
 generic-array 0.14.7 - MIT licence text as published
