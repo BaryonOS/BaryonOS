@@ -804,8 +804,9 @@ integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741).
 
 **Amendment of 30 December 2026: a new password in a recovery start.** Decided by the
 Builder workstream in [#1832](https://github.com/BaryonOS/BaryonOS/issues/1832#issuecomment-8232662055)
-(D1 to D4); not built. It carries out items 4, 5 and 7 for one case: the same TPM, an
-unchanged PCR 7, no operation pending, and a forgotten password.
+(D1 to D4). Only the side of the loader in D1 is built. It carries out items 4, 5 and 7
+for one case: the same TPM, an unchanged PCR 7, no operation pending, and a forgotten
+password.
 
 - **Request (D1).** The sign-in service asks the update service to write one request in
   the update store: a magic, the store generation and a digest, in a block of 4 KiB of its
@@ -813,9 +814,10 @@ unchanged PCR 7, no operation pending, and a forgotten password.
   qualifies, then erases the request, flushes, reads back that it is gone, and starts
   recovery. When a step fails or no image qualifies, the ordinary start continues. During
   a trial, a held trial or an unfinished raise of the floor, and without a Verified TPM,
-  the request is erased and ignored, so it never starts recovery at a later moment. It changes no floor, counter, trial or slot. The block is
-  reserved in layout version 3 of the store, together with the blocks of 4096 bytes for
-  every range (#1755), because no conversion between versions exists.
+  the request is erased and ignored, so it never starts recovery at a later moment. It changes
+  no floor, counter, trial or slot. The block comes with layout version 4 of the store
+  (amendment of 31 December 2026 in ADR-B03-RECOVERY-SLOTS-20261222), before the first
+  installable image, because no conversion between versions exists.
 - **Holder (D2, C7).** In a recovery profile of the kernel the sign-in service is the one
   holder of the TPM operations, and only when the kernel itself read `P_RECOVERY` in PCR
   13. That profile has no network, no apps and no session. It makes no account and removes
