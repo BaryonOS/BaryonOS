@@ -20,6 +20,9 @@ each row of starts has its own copy of the disk, and three rows run at the same 
   history, and an export that is allowed saves an ordinary document with the text of the other file;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document;
+* on a computer without a random device whose TPM is slow after the start, Files says at once that
+  protected files are unavailable. Without a restart the keys then come, a new protected file is
+  saved, and the network has an address;
 * the time zone is changed in Settings, undone and changed again: the clock shows its
   hour, also after a restart;
 * the language is changed in Settings while a changed text is open. Files says in Dutch that it is
@@ -60,6 +63,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -69,14 +73,16 @@ import subprocess
 import time
 import uuid
 
-from common import BUILD, environment, sha256, source_hash
+from common import BUILD, environment, sha256, source_hash, tpm_args
 from capture_graphics import encode_png
 from run_fpu import private_path, publish, publish_json
 import run_disk_layouts
 import run_materiaal_preview as preview
 import run_settings
+import run_tpm
 import run_window_projects as projects
 import run_window_session_net as net
+from run_window_sign_in import relay
 import volume_disk as v
 
 FEATURE = "test-window-session-projects-files"
@@ -188,13 +194,18 @@ def failure_evidence(report, running, root=None):
 class Desktop:
     """One start of a disk; every step waits for the screen, never for a guessed time."""
 
-    def __init__(self, directory: Path, image: bytes, args, qemu: Path, env: dict, extra: tuple = ()):
+    def __init__(self, directory: Path, image: bytes, args, qemu: Path, env: dict, extra: tuple = (),
+                 tpm: Path | None = None):
         directory.mkdir(parents=True)
         net.stage(directory, args.bios_rom, args.vga_rom)
         publish(directory / "volume.img", image)
         self.directory, self.deadline = directory, time.monotonic() + args.timeout
         self.steps, self.remaining_s = [], []
         command = [*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"]
+        if tpm:
+            # A computer: no random device, a TPM and a network.
+            net.as_computer(command)
+            command += [*tpm_args(tpm, directory), *net.NETWORK]
         with (directory / "stderr.txt").open("xb") as stderr:
             self.process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
@@ -327,7 +338,7 @@ class Desktop:
         self.keys("end")  # the caret hides part of a letter elsewhere
         self.until("the same text", lambda: line(self.frame()) == text)
 
-    def ready(self, serving: int) -> None:
+    def ready(self, *serving: int) -> None:
         def look():
             raw = self.serial()
             seen = projects.outcome(raw)
@@ -335,7 +346,7 @@ class Desktop:
                 projects.desktop(raw)
             except ValueError:
                 return False
-            return seen["serving"] == [serving] and run_disk_layouts.files_ready(raw) is not None
+            return seen["serving"] == list(serving) and run_disk_layouts.files_ready(raw) is not None
         self.until("desktop", look)
 
     def protected(self) -> None:
@@ -602,7 +613,52 @@ def works(start, report: dict) -> None:
     # Recovery can start immediately. The searches use independent copies of
     # the saved and damaged images, so either can take the next free worker.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             recovery, damaged_keys, search, damaged_search, lambda: time_zone(start, saved), lost_change)
+             recovery, damaged_keys, search, lambda: slow_tpm(start, report), damaged_search, lambda: time_zone(start, saved), lost_change)
+
+
+SLOW_S = 5  # Longer than the four seconds in which the services repeat one request.
+
+
+def slow_tpm(start, report: dict) -> None:
+    """Both sources of a computer are required, and the TPM only answers after `SLOW_S` at least."""
+    said = report["slow_tpm"] = {}
+
+    @contextmanager
+    def slowly(name: str, image: bytes | None):
+        """From the first refusal to the list of protected files, without a restart."""
+        about, tpm, slow = said.setdefault(name, {}), run_tpm.fresh_state(), run_tpm.SlowRandom()
+        with run_tpm.backend(about, tpm) as control, relay(control, slow) as front, \
+                start(name, image, tpm=front) as files:
+            files.ready()
+            files.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
+            files.says("unavailable")
+            files.until("the end of the first requests", lambda: time.monotonic() - slow.first > SLOW_S)
+            expect("keys while the TPM is slow", projects.outcome(files.serial())["serving"], [])
+            slow.done = True
+            files.until("the keys", lambda: projects.outcome(files.serial())["serving"] == [1])
+            files.until("an address", lambda: re.search(rb"NET:STATUS:LEASES:0*[1-9]", files.serial()))
+            files.keys("f5", "shift+tab")  # Refresh; the button before it is "New document".
+            files.until("the message gone", lambda: fingerprint(files.frame(), STATUS) != SAYS["unavailable"])
+            files.settle()
+            yield files
+            serial = (files.directory / "serial.txt").read_bytes()
+            net.check_sources(serial, True)
+            if b"ENTROPY:TPM:TIMEOUT" not in serial:
+                raise ValueError("the TPM was not slow")
+            about.update(refused=slow.spoiled, answered=slow.given)
+
+    with slowly("slow-tpm", None) as files:
+        files.new("winter plan")
+        files.keys("ctrl+s")
+        text = line(files.says("saved"))
+        made = files.stop()
+    expect("revisions after a slow start", projects.objects(made), (1, 1))
+    absent(made, "winter plan")
+    # The stored keys come back late as well.
+    with slowly("slow-tpm-again", made) as files:
+        files.finds()
+        files.opens(text)
+        expect("disk after a slow start", files.stop() == made, True)
 
 
 def language(start, image: bytes) -> None:
@@ -882,8 +938,8 @@ def main() -> int:
                   starts={}, remaining_s={}, began_s={}, accelerators={}, error=None)
     started = time.monotonic()
 
-    def start(name: str, image: bytes | None, *extra: str) -> Desktop:
-        running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env, extra)
+    def start(name: str, image: bytes | None, *extra: str, tpm: Path | None = None) -> Desktop:
+        running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env, extra, tpm)
         try:
             report["accelerators"][name] = accelerator_args(running.process.args, expected)
         except ValueError:

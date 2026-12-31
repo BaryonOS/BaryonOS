@@ -29,7 +29,7 @@ class SettingsReadiness(unittest.TestCase):
             self.assertEqual(result.returncode, 0, f"{command[0]} exit {result.returncode}; see {log}")
             return result.stdout
 
-        raw = run("readiness-build.log", ["cargo", "+1.100.0", "build", "--locked", "--lib",
+        raw = run("readiness-build.log", ["cargo", "+1.101.0", "build", "--locked", "--lib",
                   "--manifest-path", str(root / "sdk/examples/settings-volume/Cargo.toml"),
                   "--features", "native", "--target-dir", str(target), "--message-format=json"])
         artifacts = {}
@@ -228,7 +228,7 @@ fn main(){scenario(0);scenario(1);scenario(2);scenario(3);transport_outcomes();d
         with tempfile.TemporaryDirectory(dir=logs) as folder:
             path = Path(folder) / "readiness.rs"
             path.write_text(program)
-            command = ["rustc", "+1.100.0", "--edition=2021", "-Cpanic=abort", str(path),
+            command = ["rustc", "+1.101.0", "--edition=2021", "-Cpanic=abort", str(path),
                        "-L", "dependency=" + str(target / "debug/deps"), "-o", str(path.with_suffix(""))]
             # Cached artifacts can live outside debug/deps; use Cargo's exact output paths.
             for directory in sorted({str(Path(value).parent) for value in artifacts.values()}):

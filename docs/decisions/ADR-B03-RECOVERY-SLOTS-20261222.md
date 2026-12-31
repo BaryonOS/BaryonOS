@@ -34,7 +34,7 @@ profiles only: no product profile, production key or real disk uses it.
    version 1 store can still start a verified slot A. Only disposable TEST stores
    of version 1 exist.
 4. **Only the loader writes recovery slots.** The block grant of the update
-   service ends at the first recovery slot (`SERVICE_SECTORS`). The service can
+   service ends before the first recovery slot (`SERVICE_SECTORS`). The service can
    place a new recovery image in the recovery inbox; the loader verifies it and
    copies it when it raises the floor. The loader finds the store by sector 0, which
    the service may write, or else by the header copy, which it may not. The service
@@ -81,6 +81,54 @@ profiles only: no product profile, production key or real disk uses it.
    `a_held_trial_start_abandons_nothing` in
    `crates/update-core/tests/trial_product.rs`.
 
+10. **The loader restores a missing recovery image** (amendment of 30 December 2026,
+    Builder workstream, [#2276](https://github.com/BaryonOS/BaryonOS/pull/2276#issuecomment-8232620097);
+    decided, not built). A disk that confirmed a write and lost it, or a slot that
+    became unreadable later, leaves a computer without recovery until its next update,
+    while a signed copy is still in the recovery inbox. The loader then installs that
+    copy. Writing, reading back and verifying are those of item 8; the choice of the slot
+    is stricter:
+    - only a role-2 image from the recovery inbox, with a version at or above the
+      recovery floor of item 6, verified as at an update. The manifest of the inbox is
+      judged before its image is read;
+    - only into a slot that was read and holds no valid image at or above that floor. A
+      slot that cannot be read is unknown, not empty, and is left alone;
+    - one flush has to succeed before the first write. The copy counts only after a flush
+      that succeeded after the writes and a new reading of the whole slot;
+    - only with an existing UEFI floor and a Verified TPM; not during a first
+      registration, a trial, a held trial or an unfinished raise of the floor, which
+      have their own rule;
+    - at an ordinary start when neither recovery manifest is valid; and when recovery is
+      needed and no slot qualifies.
+
+    The restore writes no TPM record and no floor. A failure is reported and leaves the
+    choice of the release as it was: an ordinary start continues. It checks the same
+    signature, role and floor as an update, so it gives nobody a new right.
+
+    Two known limits. A disk that confirms the writes and loses them again gets the same
+    16 MiB at each start; that is accepted, because the loader has no trusted place to
+    count, and every such start reports it. When both slots cannot be read and no release
+    can start, nothing is written and the computer stops, although the inbox may hold a
+    good copy.
+
+    Required tests: a cut after each write, a refused flush before and after the writes,
+    an unreadable slot, an inbox below the recovery floor, a wrong role, and no write at
+    all when one slot is valid.
+
+11. **A flush that the firmware only reports** (amendment of 30 December 2026,
+    [#2285](https://github.com/BaryonOS/BaryonOS/issues/2285); decided, not built).
+    EDK2 returns success for a flush on SATA and SCSI without sending it. Before the
+    product supports such a disk:
+    - the kernel sends one flush through its own driver after each start, and writes
+      `CONFIRM` only when the disk confirmed it. That flush also covers what the loader
+      wrote before in the same start;
+    - the loader does not raise the floor in a start in which it wrote a recovery slot.
+      The raise waits for the next start, after a flush of the kernel. Otherwise no real
+      flush lies between the new copy, the higher floor and the erasure of the old copy.
+
+    Until then installation on such a disk stays refused. The first registration has no
+    kernel before it; item 10 covers a recovery image that is lost there.
+
 **Not decided or built here:**
 
 - The recovery environment. The TEST recovery image is the ordinary M1 test
@@ -94,3 +142,64 @@ must sign a recovery image of its own version with every release.
 **Rollback:** revert the change. The version 1 update service refuses a version 2
 header. The version 1 loader rejects that header too, but still starts a verified
 slot A of at most 2 MiB. No user data is stored in this area.
+
+## Amendment of 24 December 2026: store layout version 3
+
+Source: Builder's answer on
+[issue #1755](https://github.com/BaryonOS/BaryonOS/issues/1755#issuecomment-8028175208).
+It replaces the version, the sector counts and the size in item 2. The six
+regions, their order, the image size and the header copy stay as decided.
+
+- The header version is 3 and the magic is `BOSSLOT1` instead of `NOSSLOT1`.
+- Each header has 8 sectors instead of 1; only the first has content.
+- Each manifest has 8 sectors instead of 7; the first 7 have content. An image
+  keeps 32768 sectors.
+- The store has 196672 sectors instead of 196652, still about 96 MiB.
+
+**Reason.** Many disks report sectors of 512 bytes and write 4096 bytes at a
+time. In version 2 the first header shared such a block with the first manifest,
+and each slot shared one with the next. A power cut during a write to one could
+then damage the other. This follows from the layout; it was not observed. In
+version 3 every region starts and ends on 4096 bytes, counted from the start of
+the store. That protects the neighbours on a disk that our installer made, where
+the store starts on 4096 bytes. The loader also accepts a store from sector 34 on,
+and there it does not hold. No power cut was tried on a disk with blocks of 4096 bytes.
+
+**Unused bytes.** In the store of an installed disk, sectors 1 to 7 of a header and
+bytes 3500 to 4095 of a manifest are neither signed nor checked, and nothing interprets
+them. On the installation medium the signed copy covers both headers and both inboxes in
+full.
+
+**No conversion.** A store with the older magic is no store: the loader does not
+find it, and there is no separate message for it. The layout changes before
+the first image that people install.
+
+**Rollback:** revert the change and make the store again. A version 2 loader does
+not find a version 3 store. The installer does not recognise a version 2 disk either:
+it must be erased with another tool first.
+
+## Amendment of 31 December 2026: store layout version 4
+
+Source: decision D1 of the Builder on
+[issue #1832](https://github.com/BaryonOS/BaryonOS/issues/1832#issuecomment-8232662055) and the
+[answer of the owner of the loader](https://github.com/BaryonOS/BaryonOS/issues/1832#issuecomment-8234860763).
+It replaces the version and the sector counts of version 3.
+
+- One block of 8 sectors follows the recovery inbox: the request for one recovery start.
+  Only its first sector has content. The table of the header does not name it, because the
+  header version fixes its place.
+- The write grant of the update service still ends at sector 131111, before that block, because
+  the kernel will write the request
+  ([decision](https://github.com/BaryonOS/BaryonOS/issues/1832#issuecomment-8245122206)). The
+  recovery slots and the header copy move by 8 sectors, and the store has 196680 sectors.
+- Item 5 gets one more case: with a request in the block, the loader reads the recovery
+  images also in a start that would otherwise be ordinary.
+- Item 7 holds: the block comes together with its first reader, the loader. The kernel call
+  that writes it comes with the recovery profile that can use such a start. Until then only
+  the tests write it.
+
+The bytes, the conditions and the messages are in B03-SIGNED-UPDATES.md, section 3.
+
+**No conversion**, as in item 3. No release with an older store was published.
+
+**Rollback:** revert the change. A store of version 4 is then refused like every other version.

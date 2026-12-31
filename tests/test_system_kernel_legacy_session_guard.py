@@ -26,7 +26,7 @@ class LegacySessionGuardTests(unittest.TestCase):
     def check(self, features: str) -> subprocess.CompletedProcess:
         environment = {**os.environ, "CARGO_TARGET_DIR": os.environ.get(
             "NOS_LEGACY_GUARD_TARGET", str(ROOT / "target/kernel-legacy-session-guard"))}
-        command = ["cargo", "+1.100.0", "check", "--locked", "-p", "os-kernel",
+        command = ["cargo", "+1.101.0", "check", "--locked", "-p", "os-kernel",
                    "--target", "x86_64-unknown-none", "--features", features]
         return subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True,
                               check=False, timeout=1800)

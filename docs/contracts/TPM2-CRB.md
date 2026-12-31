@@ -136,9 +136,14 @@ adapter. Without ACK there is no implicit release.
 
 The separate codec encodes only Startup(Clear/State), SelfTest(full),
 GetCapability(TPM_PROPERTIES, at most 16), NV_ReadPublic, NV_DefineSpace for
-one 8 B counter, NV_Read of exactly those 8 B and NV_Increment. No Clear,
-UndefineSpace, hierarchy change, general raw command interface, RNG
-alternative, new crypto primitive or silent provisioning password.
+one 8 B counter, NV_Read of exactly those 8 B, NV_Increment and GetRandom of 1 to 32
+bytes. No Clear, UndefineSpace, hierarchy change, general raw command interface, new
+crypto primitive or silent provisioning password.
+
+GetRandom serves the entropy broker and the loader on a machine without virtio-rng
+([ADR-ENTROPY-SOURCES-20261230](../decisions/ADR-ENTROPY-SOURCES-20261230.md)). Its answer
+crosses the bus in the clear and may be shorter than asked. It is never the only source of
+a secret, it reaches a caller only through its own decoder, and both buffers are erased.
 
 Commands are at most `MAX_COMMAND` = 512 B, responses at most `MAX_RESPONSE` = 1024 B (raised from 128 B/512 B for O2 sealing, B #564 c7581921528). Tag, big-endian length,
 command code, count, order, fixed nvIndex, name algorithm, counter type,
@@ -401,7 +406,7 @@ without a sign-in, including the rule that the update trial goes before AUTH:
 for name in $(grep -rhoE 'env!\("NOS_[A-Z0-9_]+_ELF"\)' kernel/src | cut -d'"' -f2 | sort -u); do
   export "$name=/dev/null"
 done
-cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
+cargo +1.101.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
   --features native-window-session-net,native-auth-tpm
 ```
 
@@ -559,9 +564,9 @@ send none: they give the TPM back after one query and use no such key.
 ### O2 recovery codecs (B, #1060 c7583190128)
 
 The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK
-(ECDSA-SHA256, NULL hashcheck ticket) decoded to `EcdsaP256` (r and s of
-1..=32 B, left-padded; other schemes, hashes or sizes are `Protocol`);
-`VerifySignature` (ECDSA-SHA256) decoded to an opaque `VerifiedTicket`
+(HMAC-SHA-256, NULL hashcheck ticket) decoded to a 32 B MAC (other schemes and
+hashes are `Protocol`);
+`VerifySignature` (HMAC-SHA-256, no authValue needed) decoded to an opaque `VerifiedTicket`
 (TPM_ST_VERIFIED, 32..=64 B digest, no digest in `Debug`);
 `PolicyAuthorize` with a 0..=32 B `policyRef`, a SHA-256 `Name` and that
 ticket; `PolicyNvCounterAtMost`, a `PolicyNV` whose authHandle and nvIndex
@@ -570,10 +575,10 @@ with TPM_EO_UNSIGNED_LE; `PolicySecretObject`, a `PolicySecret` authorized by
 a loaded object; `NvDefineEpoch`, the owner-authorized (empty ownerAuth) 8 B
 counter with `EPOCH_ATTRIBUTES` = 0x0204_0018 (B's NO_DA amendment, K GO
 #1080 c7584774170 on condition that the index authValue stays empty and
-writes stay policy-only; the encoder always sends an empty index auth); `CreatePak` with the fixed K C4 template (ECC P-256, ECDSA-SHA256,
+writes stay policy-only; the encoder always sends an empty index auth); `CreatePak` with the fixed K C4 template (keyedHash, HMAC-SHA-256,
 sign, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA),
 whose response decodes only through `Command::decode_pak` into caller-owned
-buffers (`pak_point` gives the public point) and through `Transport::poll_raw`;
+buffers and through `Transport::poll_raw`;
 and `LoadPak`, which checks the public area against the template before
 submission. `CreateEao` and `LoadEao` do the same for the epoch authority
 object (#1060 @b9b7b9f4): a keyedHash data object with fixedTPM |

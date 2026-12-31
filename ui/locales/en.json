@@ -221,6 +221,10 @@
    "text": "This disk already holds other data. Nothing changed.",
    "critical": true
   },
+  "fs_volume_newer": {
+   "text": "A newer version of Baryon OS wrote this disk. Nothing changed.",
+   "critical": true
+  },
   "fs_no_disk": {
    "text": "No disk found. Files cannot open or save documents.",
    "critical": true
@@ -264,7 +268,7 @@
    "text": "Save first, or keep editing."
   },
   "fs_assignment_failed_compact": {
-   "text": "Not moved. Reopen and organize.",
+   "text": "Not moved. Reopen and organise.",
    "critical": true
   },
   "fs_compared_again_compact": {
@@ -363,6 +367,10 @@
   "fs_foreign_device_compact": {
    "text": "Disk not empty. Nothing changed."
   },
+  "fs_volume_newer_compact": {
+   "text": "Newer version. Nothing changed.",
+   "critical": true
+  },
   "fs_no_disk_compact": {
    "text": "No disk found.",
    "critical": true
@@ -449,7 +457,7 @@
    "text": "Rename"
   },
   "editor_organize": {
-   "text": "Organize"
+   "text": "Organise"
   },
   "editor_history": {
    "text": "History"
@@ -884,7 +892,7 @@
    "text": "Choose a project or name a new one."
   },
   "organize": {
-   "text": "Organize files"
+   "text": "Organise files"
   },
   "browse": {
    "text": "View all files, unassigned documents or a project."
@@ -949,7 +957,7 @@
    "context": "Twelve words separated by spaces, January first"
   },
   "minimized": {
-   "text": "Minimized"
+   "text": "Minimised"
   },
   "not_installed": {
    "text": "This app is not in this image."
@@ -985,7 +993,7 @@
    "text": "Tab to select · Delete to dismiss · Esc to close"
   },
   "minimize_window": {
-   "text": "Minimize"
+   "text": "Minimise"
   },
   "arrange_windows": {
    "text": "Arrange windows"
@@ -1069,6 +1077,14 @@
   "long_months": {
    "text": "January February March April May June July August September October November December",
    "context": "Twelve words separated by spaces, January first"
+  },
+  "date_short": {
+   "text": "{weekday} {day} {month}",
+   "context": "Order of the date beside the clock, for example Wed 31 Dec; keep the three names in braces, add marks and small words of the language"
+  },
+  "date_long": {
+   "text": "{weekday}, {day} {month}",
+   "context": "Order of the date on the lock screen, for example Wednesday, 31 December; keep the three names in braces, add marks and small words of the language"
   },
   "select_user": {
    "text": "Who is signing in?"
@@ -1244,6 +1260,11 @@
    "context": "For this account; another account may still work",
    "critical": true
   },
+  "sign_in_newer": {
+   "text": "A newer version of Baryon OS wrote the sign-in data. Nothing changed.",
+   "context": "After the return to an older version; sign-in and first use are not possible",
+   "critical": true
+  },
   "setup_after_restart": {
    "text": "An update is being tried. Restart, then create your profile.",
    "context": "First use is refused for now",
@@ -1251,6 +1272,11 @@
   },
   "drive_silent": {
    "text": "The drive does not respond.",
+   "context": "Sign-in and first use are not possible",
+   "critical": true
+  },
+  "no_random": {
+   "text": "This computer gives no safe random numbers. Try again or restart.",
    "context": "Sign-in and first use are not possible",
    "critical": true
   },
@@ -1996,6 +2022,26 @@
    "text": "VM preview · Screen controls do not secure an account",
    "critical": true
   },
+  "try_nothing_kept": {
+   "text": "Nothing is kept after you turn off",
+   "context": "Data loss: always in the bar at the top while the desktop runs from a USB drive to try it. Files are only in memory",
+   "critical": true
+  },
+  "try_saved": {
+   "text": "Kept until you turn off.",
+   "context": "After a save, in the desktop that runs from a USB drive to try it. The document is only in memory",
+   "critical": true
+  },
+  "try_place": {
+   "text": "Until you turn off",
+   "context": "Place of a document or of the storage in that desktop, where the installed system says On this device",
+   "critical": true
+  },
+  "try_nothing_kept_short": {
+   "text": "Nothing is kept",
+   "context": "As try_nothing_kept, on a narrow screen or with large text",
+   "critical": true
+  },
   "sign_in_warning": {
    "text": "Signing in does not encrypt your files yet",
    "context": "Security: small line below the sign-in page. It must not promise that files are protected on the disk",
@@ -2182,16 +2228,16 @@
    "context": "Why the Sheets history command is unavailable"
   },
   "sheets_pin": {
-    "text": "Pin",
-    "context": "Pin this Sheets command to the window title"
+   "text": "Pin",
+   "context": "Pin this Sheets command to the window title"
   },
   "sheets_unpin": {
-    "text": "Unpin",
-    "context": "Remove this Sheets command from the window title"
+   "text": "Unpin",
+   "context": "Remove this Sheets command from the window title"
   },
   "sheets_pins_full": {
-    "text": "3 pinned",
-    "context": "All three Sheets command slots are occupied"
+   "text": "3 pinned",
+   "context": "All three Sheets command slots are occupied"
   },
   "sheets_keep": {
    "text": "Keep my text open",

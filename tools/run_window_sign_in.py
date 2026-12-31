@@ -28,6 +28,7 @@ import run_signed_desktop as rsd
 import run_tpm
 import run_window_session_net as net
 import tpm_seed
+import volume_disk
 
 FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
@@ -43,7 +44,7 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
 THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
-TRIAL_START, NO_TPM, TPM_SILENT, TPM_LOCKOUT, DISK = 1, 2, 3, 5, 7  # `Cause` there
+TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE = range(1, 10)  # orders to the kernel; with 256 * operation: while AUTH handles that request
@@ -587,7 +588,7 @@ ANSWERS.set()
 
 
 @contextlib.contextmanager
-def relay(control):
+def relay(control, random=None):
     """A control socket in front of that of swtpm. Stopping swtpm itself would not do: QEMU then
     waits for the answer to its own cancel, and the whole guest stands still."""
     path = control.with_name("relay.sock")
@@ -595,12 +596,12 @@ def relay(control):
     listener.bind(os.path.relpath(path))
     listener.listen(1)
 
-    def pump(source, target, held=False):
+    def pump(source, target, held=False, change=bytes):
         try:
             while data := source.recv(4096):
                 if held:
                     ANSWERS.wait()
-                target.sendall(data)
+                target.sendall(change(data))
         except OSError:
             pass  # One of the two ended.
         finally:
@@ -628,8 +629,8 @@ def relay(control):
             ours, theirs = socket.socketpair()
             socket.send_fds(tpm, [data], [theirs.fileno()])
             theirs.close()
-            start(requests, ours, True)
-            start(ours, requests)
+            start(requests, ours, True, random.request if random else bytes)
+            start(ours, requests, False, random.answer if random else bytes)
 
     threading.Thread(target=serve, daemon=True).start()
     try:
@@ -749,6 +750,9 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
+    if processor := getattr(person, "processor", None):
+        # The sources of a computer: no random device, and the instructions of the processor.
+        net.as_computer(command, processor)
 
     def check(_case, serial, evidence):
         return bool(evidence) and evidence["done"], "the steps did not finish"
@@ -779,6 +783,7 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     for side in (b"FROM_AUTH", b"OF_OTHERS"):
         if not re.search(rb"SIGN_IN:MARKS_%s:0*[1-9]\d*\r?\n" % side, result["serial"]):
             raise ValueError(f"no message left a mark on the kernel stack: {side.decode()}")
+    net.check_sources(kernel, processor is not None)
     report["stack"] = max(int(used) for used in re.findall(rb"SIGN_IN:STACK:(\d+)", result["serial"]))
     if report["stack"] > STACK:
         raise ValueError(f"AUTH used {report['stack']} bytes of its stack")
@@ -791,11 +796,81 @@ class Physical:
     tpm = True
 
 
+class ComputerFirst(First):
+    """No random device: the processor and the TPM together make every seed. """
+    processor = net.COMPUTER
+
+
+class ComputerSecond(Second):
+    processor = net.COMPUTER
+
+
+class NoProcessorSource(Look):
+    """One source is not enough, here the TPM: no recovery key and no account."""
+    processor = "+rdrand,-rdseed,enforce"
+
+    def steps(self):
+        yield from self.fill()
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:REQUEST:%020d" % ENROL in self.serial and self.waited(5)
+        self.note(f"first use with one source: page {self.page}")
+        if self.key() is not None:
+            raise RuntimeError("a recovery key was made from one source")
+        self.told(ENROL, UNAVAILABLE, NO_RANDOM)
+        self.gone(SECRET)
+
+
+class RepeatedTpm(NoProcessorSource):
+    """The processor alone is not enough either: the TPM gives the same bytes every time."""
+    processor = net.COMPUTER
+    random = run_tpm.BadRandom("repeated")
+
+
+class NewerVolume(Look):
+    """A newer version wrote the volume. That is no damage: nothing is offered and nothing is written."""
+    @staticmethod
+    def prepare(volume):
+        sectors, sealed = bytearray(volume), 0
+        for copy in range(2):
+            start = (volume_disk.FIRST + volume_disk.address(copy, 0)) * volume_disk.SECTOR
+            header = sectors[start:start + volume_disk.SECTOR]
+            if volume_disk.classify(copy, 0, bytes(header))[0] == "valid":
+                header[8:10] = (99).to_bytes(2, "little")
+                header[504:] = volume_disk.sector_sum(copy, 0, bytes(header)).to_bytes(8, "little")
+                sectors[start:start + volume_disk.SECTOR] = header
+                sealed += 1
+        if not sealed:
+            raise RuntimeError("no table copy has a sealed header")
+        return bytes(sectors)
+
+    def lists(self):
+        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
+        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
+
+    def steps(self):
+        yield self.at(LOCK, USERS)
+        if self.page == LOCK:
+            self.press("ret")
+        yield self.at(USERS)
+        yield from self.look("a volume of a newer version")
+        self.told(LIST, UNAVAILABLE, NEWER)
+        lists = self.lists()
+        self.press("ret")  # Read again, the only choice beside Back.
+        yield lambda: self.lists() > lists
+        yield from self.look("a volume of a newer version read again")
+        self.told(LIST, UNAVAILABLE, NEWER)
+        if self.page != USERS:
+            raise RuntimeError(f"page {self.page} for a volume of a newer version")
+
+
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
     "extend": (MoreTime, Second),
     "physical": (Physical,),
+    "computer": (ComputerFirst, ComputerSecond),
+    "computer-tpm-only": (NoProcessorSource,),
+    "computer-tpm-repeats": (RepeatedTpm,),
     "reopen": (First, Reopen),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),
@@ -813,6 +888,7 @@ CASES = {
     "tpm-silent": (First, Silent, Again),
     "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),
+    "newer": (First, NewerVolume),
     "lockout": (First, LockedOut, StillLockedOut),
 }
 
@@ -828,9 +904,13 @@ def play(case, report, state, env, *machine) -> None:
     for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
         report["boots"].append(result)
-        with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control) as control:
+        if prepare := getattr(person, "prepare", None):
+            volume = before = prepare(volume)
+        with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control, getattr(person, "random", None)) as control:
             state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result,
                                  control if person.tpm else None)
+        if prepare and volume != before:
+            raise ValueError("the start changed the volume")
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
     if case == "goal" and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
         raise ValueError("the TPM did not count exactly the one wrong password")

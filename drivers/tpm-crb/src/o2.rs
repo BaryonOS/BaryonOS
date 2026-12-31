@@ -12,9 +12,9 @@
 //! ([`Exchange::question`], [`Exchange::answer`]): the principal sees each command
 //! and each answer, and fills only fixed fields of it.
 use crate::codec::{
-    self, Auth, Command, EcdsaP256, Error, HmacSession, Keyed, Name, NvIndex, ObjectHandle,
-    Password, PolicySession, Request, Response, VerifiedTicket, AUDIT_SESSION, CONTINUE, DECRYPT,
-    DIGEST, EAO_PUBLIC, ENCRYPT, MAX_PRIVATE, MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
+    self, Auth, Command, Error, HmacSession, Keyed, Name, NvIndex, ObjectHandle, Password,
+    PolicySession, Request, Response, VerifiedTicket, AUDIT_SESSION, CONTINUE, DECRYPT, DIGEST,
+    EAO_PUBLIC, ENCRYPT, MAX_PRIVATE, MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
 use core::ops::Range;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -33,7 +33,7 @@ pub const fn wrapped(public: usize) -> usize {
 }
 const APPROVE_PAK: usize = DIGEST + 4;
 const MARK_PAK: usize = 2 * DIGEST + 2 * 8;
-const UNSEAL_PAK: usize = 5 * DIGEST + 8 + REFERENCE;
+const UNSEAL_PAK: usize = 4 * DIGEST + 8 + REFERENCE;
 const UNSEAL_ITEM: usize = UNSEAL_PAK + wrapped(PAK_PUBLIC);
 pub const REQUEST_MAX: usize = UNSEAL_ITEM + wrapped(SEALED_PUBLIC) + 1;
 const NAME: usize = 34;
@@ -47,6 +47,12 @@ const SENSITIVE: usize = 2 + DIGEST + 2;
 /// `TPM_PT_NV_COUNTERS_AVAIL` (Part 2, 6.13).
 const COUNTERS_LEFT: u32 = 0x20b;
 
+/// PCR 13 in a recovery start: `SHA-256(0³² ‖ SHA-256(EVENT_RECOVERY))`, the value of
+/// `P_RECOVERY` in `update-core`. Never one of [`PHASES`].
+pub const RECOVERY: [u8; DIGEST] = [
+    0xcb, 0xaa, 0xe2, 0x2f, 0xe0, 0x88, 0x23, 0x17, 0xab, 0xaf, 0x46, 0x17, 0xc3, 0x7b, 0xc3, 0x16,
+    0x26, 0x74, 0x49, 0xf9, 0x06, 0x00, 0x37, 0x2b, 0x3e, 0x2c, 0xcf, 0xa5, 0xed, 0x6a, 0xdc, 0x49,
+];
 /// The values of PCR 13 for which [`Op::Approve`] signs, always all of them: an
 /// ordinary start, a trial start, and the rest of that start after the kernel ended
 /// the window of the trial. `services/auth` compares them with `Branch::pcr13`.
@@ -100,7 +106,7 @@ const RETRIES: u8 = 100;
 const FORMAT_ONE: u32 = 1 << 7;
 
 /// Request and reply are concatenations in the order given. Digests,
-/// authValues, `U` and signature halves have 32 bytes; integers are LE.
+/// authValues, `U` and signatures (MACs of the PAK) have 32 bytes; integers are LE.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Op {
@@ -122,16 +128,16 @@ pub enum Op {
     /// Sealed-object authValue, authPolicy, `U` → wrapped sealed object, name
     /// of the SRK.
     Seal,
-    /// PAK authValue, blob generation u32, wrapped PAK, epoch number → r, s for each
+    /// PAK authValue, blob generation u32, wrapped PAK, epoch number → signature for each
     /// of [`PHASES`]. What the PAK signs is computed here, from PCR 7 and the epoch
     /// counter as they are now, so the caller cannot have another state or a later
     /// bound approved. Nothing is signed outside an ordinary start.
     Approve,
-    /// Sealed-object authValue, approvedPolicy, aHash, r, s, bound u64,
+    /// Sealed-object authValue, approvedPolicy, aHash, signature, bound u64,
     /// policyRef, wrapped PAK, wrapped sealed object, epoch number → `U`.
     Unseal,
     /// PAK authValue, account u64, trust-state sequence u64, digest of the trust
-    /// state, wrapped PAK, epoch number → r, s for the mark at the counter of now.
+    /// state, wrapped PAK, epoch number → signature for the mark at the counter of now.
     Mark,
 }
 impl Op {
@@ -167,8 +173,9 @@ impl Op {
     pub const fn reply_len(self) -> usize {
         match self {
             Self::DefineEpoch | Self::EpochAdvance => 0,
-            Self::Pcrs | Self::Mark => 2 * DIGEST,
-            Self::Approve => PHASES.len() * 2 * DIGEST,
+            Self::Pcrs => 2 * DIGEST,
+            Self::Mark => DIGEST,
+            Self::Approve => PHASES.len() * DIGEST,
             Self::CreatePak => wrapped(PAK_PUBLIC),
             Self::CreateEao => wrapped(EAO_PUBLIC),
             Self::EpochRead => 8 + NAME,
@@ -428,7 +435,6 @@ pub struct Exchange {
     op: Op,
     input: Zeroizing<[u8; REQUEST_MAX]>,
     reply: Zeroizing<[u8; REPLY_MAX]>,
-    signature: EcdsaP256,
     running: Running,
     /// What the PAK signs.
     digests: [[u8; DIGEST]; PHASES.len()],
@@ -464,10 +470,6 @@ impl Exchange {
             op,
             input: Zeroizing::new([0; REQUEST_MAX]),
             reply: Zeroizing::new([0; REPLY_MAX]),
-            signature: EcdsaP256 {
-                r: [0; DIGEST],
-                s: [0; DIGEST],
-            },
             running: Running {
                 pcr7: [0; DIGEST],
                 pcr13: [0; DIGEST],
@@ -610,8 +612,6 @@ impl Exchange {
             Op::Approve => codec::check_pak_public(self.area::<PAK_PUBLIC>(APPROVE_PAK)?.0),
             Op::Mark => codec::check_pak_public(self.area::<PAK_PUBLIC>(MARK_PAK)?.0),
             Op::Unseal => {
-                self.signature.r = *self.array(3 * DIGEST);
-                self.signature.s = *self.array(4 * DIGEST);
                 codec::check_pak_public(self.area::<PAK_PUBLIC>(UNSEAL_PAK)?.0)?;
                 codec::check_sealed_public(self.area::<SEALED_PUBLIC>(UNSEAL_ITEM)?.0)
             }
@@ -733,8 +733,6 @@ impl Exchange {
         self.given = None;
         self.heard.zeroize();
         self.heard_len = 0;
-        self.signature.r.zeroize();
-        self.signature.s.zeroize();
         self.key = None;
         self.ticket = None;
     }
@@ -931,17 +929,17 @@ impl Exchange {
             Do::Bound => Request::PolicyNvCounterAtMost {
                 session: session()?,
                 index: self.epoch()?,
-                bound: u64::from_le_bytes(*self.array(5 * DIGEST)),
+                bound: u64::from_le_bytes(*self.array(4 * DIGEST)),
             },
             Do::Verify => Request::VerifySignature {
                 key: self.object(KEY)?,
                 digest: self.array(2 * DIGEST),
-                signature: &self.signature,
+                signature: self.array(3 * DIGEST),
             },
             Do::Authorize => Request::PolicyAuthorize {
                 session: session()?,
                 approved_policy: self.array(DIGEST),
-                policy_ref: self.array::<REFERENCE>(5 * DIGEST + 8),
+                policy_ref: self.array::<REFERENCE>(4 * DIGEST + 8),
                 key_sign: self.key.as_ref().ok_or(Error::Input)?,
                 ticket: self.ticket.as_ref().ok_or(Error::Input)?,
             },
@@ -1026,10 +1024,8 @@ impl Exchange {
                 self.running.counter = value;
                 self.ran(step);
             }
-            (Do::Sign(at), Response::Signature(EcdsaP256 { r, s })) => {
-                let reply = &mut self.reply[2 * DIGEST * at..];
-                reply[..DIGEST].copy_from_slice(&r);
-                reply[DIGEST..2 * DIGEST].copy_from_slice(&s);
+            (Do::Sign(at), Response::Signature(mac)) => {
+                self.reply[DIGEST * at..][..DIGEST].copy_from_slice(&mac);
             }
             (Do::FlushEk, Response::Empty) => self.objects[EK] = None,
             (Do::Verify, Response::Verified(ticket)) => self.ticket = Some(ticket),
@@ -1186,13 +1182,10 @@ mod tests {
     use super::*;
 
     fn wiped(exchange: &Exchange) -> bool {
-        let EcdsaP256 { r, s } = &exchange.signature;
         exchange
             .input
             .iter()
             .chain(&exchange.reply[..])
-            .chain(r)
-            .chain(s)
             .all(|byte| *byte == 0)
             && exchange.key.is_none()
     }
@@ -1201,8 +1194,6 @@ mod tests {
         let mut exchange = Exchange::new(op);
         exchange.input.fill(0x5a);
         exchange.reply.fill(0x5a);
-        exchange.signature.r.fill(0x5a);
-        exchange.signature.s.fill(0x5a);
         let mut name = [0x5a; NAME];
         name[..2].copy_from_slice(&[0, 0x0b]);
         exchange.key = Some(Name::new(name).unwrap());

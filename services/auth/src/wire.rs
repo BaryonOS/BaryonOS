@@ -95,6 +95,10 @@ pub enum Cause {
     Records = 6,
     /// The disk does not answer.
     Disk = 7,
+    /// The computer does not give the random bytes that a key needs.
+    NoRandom = 8,
+    /// A newer version wrote the records or their disk.
+    Newer = 9,
 }
 impl Cause {
     pub fn read(extra: &[u8]) -> Option<Self> {
@@ -106,6 +110,8 @@ impl Cause {
             [5] => Some(Self::TpmLockout),
             [6] => Some(Self::Records),
             [7] => Some(Self::Disk),
+            [8] => Some(Self::NoRandom),
+            [9] => Some(Self::Newer),
             _ => None,
         }
     }

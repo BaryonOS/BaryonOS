@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "263964c928bf4ba9c4aebe96bbb6cdeedaa746a3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-1stg5l",
+  "task": "Let the update store hold one request for a recovery start (#1832, D1)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In virtual machines the product loader answers a request once and drops one that is stale or comes at a moment when it may not count. No program writes a request yet, and a password cannot be renewed yet. No criterion gained formal acceptance."
+}

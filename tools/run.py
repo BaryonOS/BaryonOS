@@ -12,7 +12,7 @@ import stat
 import subprocess
 import time
 import uuid
-from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash, tpm_args
+from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command
 from gate_contract import (
     FAIL_MARKERS as BASE_FAIL_MARKERS,
@@ -45,10 +45,23 @@ SESSION_XHCI_SLOT = 0x9
 SESSION_SND_SLOT = 0x8
 
 
+def intel_iommu(levels: int = 3, interrupts: bool = True) -> str:
+    """An Intel IOMMU as most computers have it: with a table for interrupts. KVM then needs
+    `kernel-irqchip=split` on the machine."""
+    return (f"intel-iommu,caching-mode=on,intremap={'on' if interrupts else 'off'},device-iotlb=off,"
+            f"aw-bits={levels * 9 + 12}")
+
+
+def intel_iommu_args() -> list[str]:
+    """The same for a machine that also runs with KVM. QEMU merges the options of a second -machine."""
+    split = ["-machine", "kernel-irqchip=split"] if qemu_accel() == "kvm" else []
+    return [*split, "-device", intel_iommu()]
+
+
 def session_av_devices(rel):
     """USB keyboard/mouse behind xHCI plus virtio-snd into `rel`/out.wav (FR-H01/FR-H02)."""
     from run_virtio_snd import audiodev
-    return ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
+    return ["-device", intel_iommu(),
             "-device", f"qemu-xhci,id=xhci,bus=pcie.0,addr={SESSION_XHCI_SLOT:#x},p2=2,p3=0",
             "-device", "usb-kbd,id=hid-kbd,bus=xhci.0,port=1,usb_version=1",
             "-device", "usb-mouse,id=hid-mouse,bus=xhci.0,port=2,usb_version=1",
@@ -334,8 +347,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             if xhci_case.startswith("amd-"):
                 args += ["-device", "amd-iommu,dma-remap=on"]
             elif xhci_case != "no-dmar":
-                args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits="
-                         + ("48" if xhci_case == "readonly" else "39")]
+                args += ["-device", intel_iommu(4 if xhci_case == "readonly" else 3)]
             above, place = xhci_bridges(xhci_case)
             args += [*above, "-device", f"qemu-xhci,id=xhci,{place},p2=2,p3=0",
                      "-device", "usb-kbd,bus=xhci.0,port=1,usb_version=1"]
@@ -345,7 +357,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                 # Disposable, zeroed and private to this run; never a host disk.
                 (run_dir / "usb-storage.img").write_bytes(bytes(1 << 20))
             args += ["-device", "amd-iommu,dma-remap=on" if usb_hid_case.startswith("amd-")
-                     else "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
+                     else intel_iommu(),
                      "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x5,p2=2,p3=0",
                      *devices(usb_hid_case, f"{run_rel}/usb-storage.img")]
         if seeded_volume is not None:

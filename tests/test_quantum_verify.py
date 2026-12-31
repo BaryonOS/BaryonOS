@@ -19,15 +19,15 @@ class RecordedArgvTests(unittest.TestCase):
         spec.loader.exec_module(cls.verify)
 
     def test_posix_install_path_is_reduced_to_tool_name(self) -> None:
-        argv = ["/opt/tools/cargo/bin/cargo", "+1.100.0", "test", "--locked"]
-        self.assertEqual(self.verify.recorded_argv(argv), ["cargo", "+1.100.0", "test", "--locked"])
+        argv = ["/opt/tools/cargo/bin/cargo", "+1.101.0", "test", "--locked"]
+        self.assertEqual(self.verify.recorded_argv(argv), ["cargo", "+1.101.0", "test", "--locked"])
 
     def test_windows_install_path_is_reduced_on_any_host(self) -> None:
-        argv = ["C:\\Tools\\cargo\\bin\\rustc.exe", "+1.100.0", "-vV"]
-        self.assertEqual(self.verify.recorded_argv(argv), ["rustc.exe", "+1.100.0", "-vV"])
+        argv = ["C:\\Tools\\cargo\\bin\\rustc.exe", "+1.101.0", "-vV"]
+        self.assertEqual(self.verify.recorded_argv(argv), ["rustc.exe", "+1.101.0", "-vV"])
 
     def test_bare_tool_name_and_arguments_are_unchanged(self) -> None:
-        argv = ["rustc", "+1.100.0", "-vV"]
+        argv = ["rustc", "+1.101.0", "-vV"]
         self.assertEqual(self.verify.recorded_argv(argv), argv)
 
     def test_only_argv0_is_rewritten(self) -> None:

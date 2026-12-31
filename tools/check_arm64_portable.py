@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLCHAIN = "+1.100.0"
+TOOLCHAIN = "+1.101.0"
 TARGET = "aarch64-unknown-none"
 ROOTS = ("crates", "drivers", "services", "sdk", "ui")
 # x86 port access to the PCI configuration space.

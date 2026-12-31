@@ -3179,6 +3179,8 @@ fn status_labels(status: Status) -> [Key; 2] {
         // #1209: the device holds a partition table or file system that is
         // not ours; the user has permission, so the copy names the disk.
         V::Foreign => [Key::fs_foreign_device, Key::fs_foreign_device_compact],
+        // Not damage: an older release after a fallback (#1766).
+        V::Newer => [Key::fs_volume_newer, Key::fs_volume_newer_compact],
         V::NoDevice => [Key::fs_no_disk, Key::fs_no_disk_compact],
         // Also a damaged document, so the copy does not blame the whole disk.
         V::Corrupt => [Key::fs_damaged, Key::fs_damaged_compact],

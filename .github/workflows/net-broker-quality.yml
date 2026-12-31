@@ -78,22 +78,26 @@ jobs:
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '262144'
           GIT_HTTP_LOW_SPEED_TIME: '120'
-      - name: Rust 1.100.0
+      - name: Rust 1.101.0
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none
       - name: Broker and transport host gates
         run: |
           for crate in net-broker net-stack network-service; do
-            cargo +1.100.0 test --locked --manifest-path "services/$crate/Cargo.toml"
-            cargo +1.100.0 clippy --locked --manifest-path "services/$crate/Cargo.toml" --all-targets -- -D warnings
-            cargo +1.100.0 fmt --manifest-path "services/$crate/Cargo.toml" --all -- --check
+            cargo +1.101.0 test --locked --manifest-path "services/$crate/Cargo.toml"
+            cargo +1.101.0 clippy --locked --manifest-path "services/$crate/Cargo.toml" --all-targets -- -D warnings
+            cargo +1.101.0 fmt --manifest-path "services/$crate/Cargo.toml" --all -- --check
           done
       - name: Allocator-free baremetal library
         run: |
-          cargo +1.100.0 build --locked --manifest-path services/net-broker/Cargo.toml --release --target x86_64-unknown-none
-          cargo +1.100.0 build --locked --manifest-path services/network-service/Cargo.toml --release --target x86_64-unknown-none
+          # The vendored TCP stack draws its numbers from ChaCha20 and refuses the vector backend here.
+          # --config appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
+          for crate in net-broker network-service; do
+            cargo +1.101.0 build --locked --manifest-path "services/$crate/Cargo.toml" --release --target x86_64-unknown-none \
+              --config 'target.x86_64-unknown-none.rustflags=["--cfg", "chacha20_backend=\"soft\""]'
+          done
       - name: Check that this job built no part its pull request filter skips
         run: python3 -B tools/ci_impact.py built --workflow-ref "$GITHUB_WORKFLOW_REF" --require services
       - name: No generated source changes
@@ -124,10 +128,10 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned kernel and service compilers
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Ubuntu emulator package diagnostics
@@ -138,7 +142,7 @@ jobs:
           test -f "$OS_OVMF_VARS"
       - name: Fetch locked inputs before offline native builders
         run: |
-          cargo +1.100.0 fetch --locked
+          cargo +1.101.0 fetch --locked
           for manifest in \
             sdk/Cargo.toml \
             sdk/examples/system/Cargo.toml \
@@ -147,13 +151,13 @@ jobs:
             services/network-service/protocol/Cargo.toml \
             sdk/net-client/Cargo.toml
           do
-            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+            cargo +1.101.0 fetch --locked --manifest-path "$manifest"
           done
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/network-service/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/network-service/Cargo.toml
       - name: Wire protocol, client and controlled peer counterexamples
         run: |
-          cargo +1.100.0 test --offline --locked --manifest-path services/network-service/protocol/Cargo.toml
-          cargo +1.100.0 test --offline --locked --manifest-path sdk/net-client/Cargo.toml
+          cargo +1.101.0 test --offline --locked --manifest-path services/network-service/protocol/Cargo.toml
+          cargo +1.101.0 test --offline --locked --manifest-path sdk/net-client/Cargo.toml
           python3 -B -m unittest discover -s tools -p test_network_service_peer.py
           python3 -B -m unittest discover -s tools/tests -p test_net_baseline.py
       - name: Native packets lifetimes helper isolation revocation reset and exhaustion
@@ -238,13 +242,13 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned kernel and service compilers
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Fetch locked inputs before offline native builders
         run: |
-          cargo +1.100.0 fetch --locked
+          cargo +1.101.0 fetch --locked
           for manifest in \
             sdk/Cargo.toml \
             sdk/examples/system/Cargo.toml \
@@ -254,7 +258,7 @@ jobs:
             sdk/net-client/Cargo.toml \
             sdk/examples/network-service/Cargo.toml
           do
-            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+            cargo +1.101.0 fetch --locked --manifest-path "$manifest"
           done
       - name: DHCP DNS link route and sweep counterexamples
         run: |
@@ -336,13 +340,13 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned kernel and service compilers
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Fetch locked inputs before offline native builders
         run: |
-          cargo +1.100.0 fetch --locked
+          cargo +1.101.0 fetch --locked
           for manifest in \
             sdk/Cargo.toml \
             sdk/examples/system/Cargo.toml \
@@ -352,7 +356,7 @@ jobs:
             sdk/net-client/Cargo.toml \
             sdk/examples/network-service/Cargo.toml
           do
-            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+            cargo +1.101.0 fetch --locked --manifest-path "$manifest"
           done
       - name: libslirp oracle and pcap counterexamples
         run: python3 -B -m unittest discover -s tools/tests -p test_network_slirp_oracle.py
@@ -413,8 +417,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned kernel and service compilers
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Namespace prerequisites (ephemeral GitHub-hosted runner only)
@@ -452,7 +456,7 @@ jobs:
           dnsmasq --version
       - name: Fetch locked inputs before offline native builders
         run: |
-          cargo +1.100.0 fetch --locked
+          cargo +1.101.0 fetch --locked
           for manifest in \
             sdk/Cargo.toml \
             sdk/examples/system/Cargo.toml \
@@ -462,7 +466,7 @@ jobs:
             sdk/net-client/Cargo.toml \
             sdk/examples/network-service/Cargo.toml
           do
-            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+            cargo +1.101.0 fetch --locked --manifest-path "$manifest"
           done
       - name: libslirp oracle and pcap counterexamples
         run: python3 -B -m unittest discover -s tools/tests -p test_network_slirp_oracle.py
@@ -571,8 +575,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned kernel and service compilers
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Namespace prerequisites (ephemeral GitHub-hosted runner only)
@@ -583,7 +587,7 @@ jobs:
           command -v ip nft iptables
       - name: Fetch locked inputs before offline native builders
         run: |
-          cargo +1.100.0 fetch --locked
+          cargo +1.101.0 fetch --locked
           for manifest in \
             sdk/Cargo.toml \
             sdk/examples/system/Cargo.toml \
@@ -593,7 +597,7 @@ jobs:
             sdk/net-client/Cargo.toml \
             sdk/examples/network-service/Cargo.toml
           do
-            cargo +1.100.0 fetch --locked --manifest-path "$manifest"
+            cargo +1.101.0 fetch --locked --manifest-path "$manifest"
           done
       - name: libslirp oracle and pcap counterexamples
         run: python3 -B -m unittest discover -s tools/tests -p test_network_slirp_oracle.py

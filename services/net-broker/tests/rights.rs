@@ -37,7 +37,7 @@ fn with_broker(test: impl FnOnce(&mut Broker<'_>)) {
             mac: [2, 0, 0, 0, 0, 7],
             ipv4: [192, 0, 2, 2],
             prefix_len: 24,
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         Buffers {
             storage: &mut storage,
@@ -656,7 +656,7 @@ fn conversation(case: Conversation) {
         let mut config = IfaceConfig::new(HardwareAddress::Ethernet(EthernetAddress([
             2, 0, 0, 0, 0, 1,
         ])));
-        config.random_seed = 1;
+        config.random_seed = [1; 32];
         let mut peer = Interface::new(config, &mut device, Instant::ZERO);
         peer.update_ip_addrs(|addresses| {
             addresses

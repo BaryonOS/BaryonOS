@@ -8,7 +8,7 @@ taken), reads QEMU's own PCI view through QMP `query-pci` and quits.
 
 Oracles per case: the CPUID vendor and hypervisor bit the runner configured,
 the presence of the emulated VT-d unit (DMAR with one DRHD) and the kernel's
-own ACPI marker, and set equality of the PCI functions with `query-pci`
+own ACPI marker, the TPM2 table that the runner gave (a table only, no TPM), and set equality of the PCI functions with `query-pci`
 (address, vendor, device, class, subclass). The converted inventory must agree
 with the log under `hw_evidence.pci_log_problem` and must be rejected by
 `hw_evidence` as a virtual capture. QEMU evidence only; not physical hardware.
@@ -47,26 +47,33 @@ from hw_evidence import EvidenceError, _inventory, pci_log_problem
 from hw_inventory_image import write_image
 from hw_inventory import FAILURES, InventoryLogError, hwinv_lines, inventory_from_log
 from inventory_screen import screen_text
+from run import intel_iommu
 from run_graphics import open_paused_qmp as open_qmp, run_reference
 
-IOMMU = "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39"
+# A command/response buffer where many computers have it, and not where QEMU puts its own TPM.
+TPM_TABLE = bytes(4) + (0x1_FD21_0040).to_bytes(8, "little") + (7).to_bytes(4, "little")
 CASES = {
     # No VT-d unit, hypervisor bit cleared, AMD vendor string.
     "plain": dict(cpu="qemu64,vendor=AuthenticAMD,-hypervisor", vendor="AuthenticAMD", hypervisor="0",
-                  devices=[], dmar="HWINV:ACPI:DMAR=ABSENT:DRHD=0", acpi="ACPI:UNAVAILABLE:NO_DMAR"),
+                  devices=[], dmar="HWINV:ACPI:DMAR=ABSENT:DRHD=0", tpm="HWINV:ACPI:TPM2=ABSENT", interrupts="HWINV:ACPI:INTERRUPTS=NO_UNIT",
+                  acpi="ACPI:UNAVAILABLE:NO_DMAR"),
     # One VT-d unit, hypervisor bit set, Intel vendor string, and an xHCI
     # function behind a PCIe root port (bus 1, bridge header type 1).
     "iommu": dict(cpu="qemu64,vendor=GenuineIntel", vendor="GenuineIntel", hypervisor="1",
-                  devices=["-device", IOMMU,
+                  devices=["-device", intel_iommu(),
                            "-device", "pcie-root-port,id=rp1,bus=pcie.0,chassis=1,addr=0x6",
-                           "-device", "qemu-xhci,id=inv-xhci,bus=rp1"],
+                           "-device", "qemu-xhci,id=inv-xhci,bus=rp1",
+                           "-acpitable", "sig=TPM2,rev=4,data=tpm2.bin"],
+                  tpm="HWINV:ACPI:TPM2=7:00000001fd210040", interrupts="HWINV:ACPI:INTERRUPTS=CLOSABLE",
                   dmar="HWINV:ACPI:DMAR=PRESENT:DRHD=1", acpi="ACPI:DISCOVERY:MCFG_DMAR"),
 }
 CASES["image"] = CASES["plain"]  # same machine; only the boot medium differs
 DISPLAY = ["-device", "VGA,id=picture"]
 CASES["screen"] = CASES["iommu"] | dict(devices=[*CASES["iommu"]["devices"], *DISPLAY])
+# Its IOMMU has no table for interrupts.
 CASES["screen-only"] = CASES["screen"] | dict(
-    devices=[*CASES["iommu"]["devices"], *DISPLAY[:-1], "VGA,id=picture,xres=1920,yres=1080",
+    interrupts="HWINV:ACPI:INTERRUPTS=HARDWARE",
+    devices=["-device", intel_iommu(interrupts=False), *CASES["iommu"]["devices"][2:], *DISPLAY[:-1], "VGA,id=picture,xres=1920,yres=1080",
              # The line status register of COM1 always reads zero: the port never gets ready.
              "-chardev", "null,id=stuck", "-device", "isa-debugcon,iobase=0x3fd,readback=0,chardev=stuck"],
     serial="none")
@@ -94,6 +101,8 @@ SCREEN_LINES = re.compile(
     r"BOOT:EBS_OK|KERNEL:ENTRY|BOOTINFO:OK|KS-0[123]:PASS|ACPI:DISCOVERY:[A-Z_]+|"
     r"DEVICE-EXECUTION:BLOCKED:[A-Z_]+|M[12]:PASS|HWINV:(BEGIN|PASS)|HWINV:CPUID:VENDOR=[A-Z]{12}:HYPERVISOR=[01]|"
     r"HWINV:SECUREBOOT=(0|1|ABSENT)|HWINV:ACPI:DMAR=[A-Z]+:DRHD=[0-9]+|HWINV:PCI:COUNT=[0-9]+|"
+    r"HWINV:ACPI:TPM2=(ABSENT|UNCLEAR|[0-9]+:[0-9A-F]{16})|"
+    r"HWINV:ACPI:INTERRUPTS=(CLOSABLE|NO_UNIT|FIRMWARE|HARDWARE|IN_USE|UNUSABLE)|"
     r"HWINV:PCI:0000:[0-9A-F]{2}:[0-9A-F]{2}\.[0-7](:[0-9A-F]{4}){2}(:[0-9A-F]{2}){4}")
 TIMEOUT_S = 120  # protocol HW-INV step S4
 
@@ -140,6 +149,8 @@ def evaluate(text: str, case: str, qmp_pci: set | None, alive_at_pass: bool) -> 
         f"HWINV:CPUID:VENDOR={spec['vendor']}:HYPERVISOR={spec['hypervisor']}")
     checks["secure_boot_not_claimed"] = inventory["secure_boot"] in ("disabled", "unknown")
     checks["dmar_matches_configuration"] = block[3] == spec["dmar"]
+    checks["tpm_matches_configuration"] = block[4] == spec["tpm"]
+    checks["interrupts_match_configuration"] = block[5] == spec["interrupts"]
     checks["log_binding"] = pci_log_problem(lines, inventory["pci"], required=True) is None
     ours = {(f["address"], f["vendor"], f["device"], f["class"], f["subclass"]) for f in inventory["pci"]}
     checks["pci_equals_qmp_query_pci"] = qmp_pci is not None and ours == qmp_pci
@@ -205,12 +216,13 @@ def evaluate_screen(shown: tuple | None, text: str, status: str, qmp_pci: set | 
         # Nothing else checks this block when the serial log is empty.
         block = log[log.index("HWINV:BEGIN"):] if "HWINV:BEGIN" in log else []
         checks["screen_inventory_complete"] = (
-            len(block) > 6
+            len(block) > 8
             and block[1] == f"HWINV:CPUID:VENDOR={spec['vendor']}:HYPERVISOR={spec['hypervisor']}".upper()
             and block[2] in ("HWINV:SECUREBOOT=0", "HWINV:SECUREBOOT=ABSENT")
-            and block[3] == spec["dmar"]
-            and all(line.startswith("HWINV:PCI:0") for line in block[4:-2])
-            and block[-2] == f"HWINV:PCI:COUNT={len(block) - 6}" and block[-1] == "HWINV:PASS")
+            and block[3] == spec["dmar"] and block[4] == spec["tpm"].upper()
+            and block[5] == spec["interrupts"]
+            and all(line.startswith("HWINV:PCI:0") for line in block[6:-2])
+            and block[-2] == f"HWINV:PCI:COUNT={len(block) - 8}" and block[-1] == "HWINV:PASS")
     if qmp_pci is not None:
         found = [line.removeprefix("HWINV:PCI:") for line in log if line.startswith("HWINV:PCI:0")]
         wanted = {":".join(function).upper() for function in qmp_pci}
@@ -257,6 +269,7 @@ def run_case(case: str, *, build_directory: Path = BUILD, run_root: Path | None 
             or sha256(directory / "esp/EFI/BOOT/BOOTX64.EFI") != manifest["loader"]["sha256"]):
         raise ValueError("HW-INV build artifacts changed")
     medium = "fat:esp"
+    (directory / "tpm2.bin").write_bytes(TPM_TABLE)
     image = None
     if case == "image":
         image = write_image(build_directory, directory / "hw-inventory.img")

@@ -1474,7 +1474,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                     };
                     self.status = self.idle_status;
                 } else if !self.document.is_dirty()
-                    && matches!(self.status, Status::Failed(Error::Storage(e)) if unusable(e))
+                    && matches!(self.status, Status::Failed(Error::Storage(e))
+                        if unusable(e) || e == StorageError::ProjectsUnavailable)
                 {
                     self.status = self.idle_status;
                 }
@@ -2235,6 +2236,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Ok(());
         }
         self.finish_restore(stat.revision, selector)
+    }
+    /// The answer goes to the project service, so only `advance_question` finds it.
+    pub const fn is_asking(&self) -> bool {
+        self.asking.is_some()
     }
     /// Look once for the answer of the user. Leaving the screen, choosing
     /// another version, or typing gives the question up.

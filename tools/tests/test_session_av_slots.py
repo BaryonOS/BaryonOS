@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run
@@ -77,6 +78,11 @@ class SessionSlotPlan(unittest.TestCase):
         source = (REPOSITORY / "kernel/src/m2/snd.rs").read_text()
         fixture = re.search(r"const FIXTURE: PciAddress = PciAddress \{[^}]*device: (\d+),", source)
         self.assertEqual(int(fixture.group(1)), run.SESSION_SND_SLOT)
+
+    def test_kvm_gets_the_split_that_the_table_for_interrupts_needs(self):
+        for accel, split in (("kvm", ["-machine", "kernel-irqchip=split"]), ("tcg,thread=single", [])):
+            with self.subTest(accel), patch.object(run, "qemu_accel", return_value=accel):
+                self.assertEqual(run.intel_iommu_args(), [*split, "-device", run.intel_iommu()])
 
     def test_usb_devices_hang_off_the_session_xhci(self):
         args = run.session_av_devices("run")

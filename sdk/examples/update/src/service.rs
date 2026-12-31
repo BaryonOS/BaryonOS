@@ -19,9 +19,9 @@ use nieuw_os_sdk_runtime::{
     native, BlockDevice, Error, Handle,
 };
 use update_core::{
-    decide, header_after_install, image_sector, image_sectors, manifest_sector, Decision, Header,
-    ImageDigest, Manifest, Reject, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MANIFEST_SECTORS,
-    SECTOR,
+    decide, header_after_install, image_sector, image_sectors, manifest_part, manifest_sector,
+    Decision, Header, ImageDigest, Manifest, Reject, INBOX_IMAGE, INBOX_MANIFEST,
+    MANIFEST_CONTENT_SECTORS, MANIFEST_LEN, SECTOR,
 };
 
 #[cfg(feature = "test-signing-anchors")]
@@ -157,21 +157,20 @@ impl Disk {
     }
     fn read_manifest(&mut self, first: u32, out: &mut [u8; MANIFEST_LEN]) -> Result<(), i64> {
         let mut sector = [0u8; SECTOR];
-        for index in 0..MANIFEST_SECTORS {
+        for index in 0..MANIFEST_CONTENT_SECTORS {
             self.read(first + index, &mut sector)?;
-            let start = index as usize * SECTOR;
-            let end = (start + SECTOR).min(MANIFEST_LEN);
-            out[start..end].copy_from_slice(&sector[..end - start]);
+            let part = manifest_part(index);
+            let bytes = &mut out[part];
+            bytes.copy_from_slice(&sector[..bytes.len()]);
         }
         Ok(())
     }
     fn write_manifest(&mut self, first: u32, bytes: &[u8; MANIFEST_LEN]) -> Result<(), i64> {
         let mut sector = [0u8; SECTOR];
-        for index in 0..MANIFEST_SECTORS {
-            let start = index as usize * SECTOR;
-            let end = (start + SECTOR).min(MANIFEST_LEN);
+        for index in 0..MANIFEST_CONTENT_SECTORS {
+            let part = manifest_part(index);
             sector.fill(0);
-            sector[..end - start].copy_from_slice(&bytes[start..end]);
+            sector[..part.len()].copy_from_slice(&bytes[part]);
             self.write(first + index, &sector)?;
         }
         Ok(())

@@ -7,9 +7,9 @@
 //! one `STEP` line per command with the TPM response code, `CHECK` lines for
 //! the asserted outcomes, then `O2:PASS`, or `O2:FAIL:` and exit status 1.
 use nieuw_os_tpm_crb::codec::{
-    self, pak_point, refusal, Auth, Error, Name, NvDefinition, NvIndex, ObjectHandle, Password,
-    PolicySession, Refusal, Request, Response, Startup, VerifiedTicket, DIGEST, EAO_PUBLIC,
-    MAX_COMMAND, MAX_PRIVATE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
+    self, refusal, Auth, Error, Name, NvDefinition, NvIndex, ObjectHandle, Password, PolicySession,
+    Refusal, Request, Response, Startup, VerifiedTicket, DIGEST, EAO_PUBLIC, MAX_COMMAND,
+    MAX_PRIVATE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -695,11 +695,7 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
             c.decode_pak(r, &mut private, &mut public)
         })?
         .map_err(|e| format!("Create(PAK): {e:?}"))?;
-    let (x, y) = pak_point(&public);
-    if x == [0; DIGEST] || y == [0; DIGEST] {
-        return Err("PAK point is zero".into());
-    }
-    println!("CHECK Create(PAK) returned a {len} B private area and the K C4 public area");
+    println!("CHECK Create(PAK) returned a {len} B private area and the HMAC public area");
     let load = Request::LoadPak {
         parent: srk,
         private: &private[..len],
@@ -823,6 +819,51 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
     // swtpm holds three transient objects (SRK, the O2 item and one more)
     // and Create needs a free one.
     tpm.ok("FlushContext(PAK)", Request::FlushObject { handle: pak })?;
+    // Another key with the same template and authValue: the TPM drew its bits.
+    let (mut other_private, mut other_public) = ([0u8; MAX_PRIVATE], [0u8; PAK_PUBLIC]);
+    let create = Request::CreatePak {
+        parent: srk,
+        auth_value: pak_pw(),
+    };
+    let n = tpm
+        .run("Create(other PAK)", create, |c, r| {
+            c.decode_pak(r, &mut other_private, &mut other_public)
+        })?
+        .map_err(|e| format!("Create(other PAK): {e:?}"))?;
+    let load = Request::LoadPak {
+        parent: srk,
+        private: &other_private[..n],
+        public: &other_public,
+    };
+    let foreign = match tpm.ok("Load(other PAK)", load)? {
+        Response::Object { handle, .. } => handle,
+        other => return Err(format!("Load(other PAK): {other:?}")),
+    };
+    let verify = Request::VerifySignature {
+        key: foreign,
+        digest: &a_hash,
+        signature: &signature,
+    };
+    match tpm.run("VerifySignature(other PAK)", verify, |c, r| c.decode(r))? {
+        Err(Error::Tpm(rc)) => {
+            println!("CHECK another key does not accept the signature rc=0x{rc:03X}")
+        }
+        other => return Err(format!("VerifySignature(other PAK): {other:?}")),
+    }
+    tpm.ok(
+        "FlushContext(other PAK)",
+        Request::FlushObject { handle: foreign },
+    )?;
+    // The private area of one key with the public area of the other.
+    let load = Request::LoadPak {
+        parent: srk,
+        private: &other_private[..n],
+        public: &public,
+    };
+    match tpm.run("Load(mixed PAK)", load, |c, r| c.decode(r))? {
+        Err(Error::Tpm(rc)) => println!("CHECK a mixed PAK does not load rc=0x{rc:03X}"),
+        other => return Err(format!("Load(mixed PAK): {other:?}")),
+    }
     let (mut sealed_private, mut sealed_public) = ([0u8; MAX_PRIVATE], [0u8; SEALED_PUBLIC]);
     let create = Request::CreateSealed {
         parent: srk,

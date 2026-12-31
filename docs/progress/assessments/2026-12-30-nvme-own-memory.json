@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "7318d54ea7c4afa04cd389a91a991a2e0dc94fdf",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/nvme-own-domain",
+  "task": "Give the NVMe disk only its own memory and let USB work beside it",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel adds the USB controller and the NVMe disk to one IOMMU, each with its own pages. All 46 cases of run_nvme.py passed locally with QEMU 11.2 under TCG, among them 33 behind an Intel or AMD IOMMU, with USB started before and after the disk, with a disk that reaches for memory of the kernel and of USB, and with a unit that does not confirm a command and then refuses every device. The signed desktop was installed on an NVMe disk on bus 0, started from it twice and survived eight power cuts (run_installer_service.py --target nvme --night 0). Virtual evidence only: no hardware, no physical disk and no criterion accepted."
+}

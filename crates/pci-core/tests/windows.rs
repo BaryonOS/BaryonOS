@@ -1,5 +1,5 @@
 //! Which addresses PCI functions use, on configuration spaces made by hand.
-use pci_core::windows::in_use;
+use pci_core::windows::{in_use, pages_free};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
 use std::collections::HashMap;
 
@@ -212,4 +212,23 @@ fn all_ranges_are_searched_and_doubt_is_in_use() {
     }
     s.fail = true;
     assert!(in_use(&mut s, [free]).is_err());
+}
+
+#[test]
+fn a_page_inside_the_range_of_a_device_is_refused_at_every_place() {
+    const FREE: u64 = 0xe000_0000;
+    const USED: u64 = 0xfea0_1000;
+    let mut s = one(function(3, 0, &[(0x10, 0xfea0_0000)]));
+    for (pages, free) in [
+        ([Some(FREE), None, None], true),
+        ([Some(FREE), Some(FREE + 0x1000), Some(FREE + 0x8000)], true),
+        ([Some(USED), None, None], false),
+        ([Some(FREE), Some(USED), None], false),
+        ([Some(FREE), Some(FREE + 0x1000), Some(USED)], false),
+        ([None; 3], false),
+    ] {
+        assert_eq!(pages_free(&mut s, pages), free, "{pages:x?}");
+    }
+    s.fail = true;
+    assert!(!pages_free(&mut s, [Some(FREE)]));
 }

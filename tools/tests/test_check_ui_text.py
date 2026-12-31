@@ -249,7 +249,7 @@ class UiTextTests(unittest.TestCase):
         room |= dict.fromkeys(["recovery_making", "recovery_no_u", "accounts_unread"], (488, 0, 5))
         room |= dict.fromkeys(["recovery_key_why", "recovery_key_once", "recovery_copy_why"], (512, 1, 6))
         # Why a sign-in or a first use is refused: the notice line of the panel.
-        room |= dict.fromkeys(["sign_in_chip_locked", "sign_in_start_changed", "sign_in_damaged", "drive_silent",
+        room |= dict.fromkeys(["sign_in_chip_locked", "sign_in_start_changed", "sign_in_damaged", "sign_in_newer", "drive_silent",
                                "sign_in_no_chip", "setup_after_restart"],
                               (488, 0, 5))
         # Files: the button that erases all, and half a row of the document menu. A wait and more time
@@ -316,6 +316,14 @@ class UiTextTests(unittest.TestCase):
             for key in keys:
                 initial = messages[key]["text"][0]
                 self.assertTrue("A" <= initial <= "Z" or initial in folded, f"{path.stem} {key}: {initial}")
+
+    def test_a_translation_keeps_every_name_in_braces(self):
+        order = "{weekday} {day}"
+        english = {**ENGLISH, "date": {"text": order}}
+        for text, wrong in {"{day}., {weekday}": False, "{day}.": True, "{day} {day} {weekday}": True, "{Tag} {weekday}": True,
+                            "{day}. {weekday} {note": True}.items():
+            errors = "\n".join(self.run_check(en=english, de={"date": entry(text, order)})[0])
+            self.assertEqual("names in braces" in errors, wrong, text)
 
     def test_word_lists_keep_their_length_in_every_language(self):
         for key, count in {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}.items():
