@@ -1,6 +1,6 @@
 {
   "date": "2026-12-31",
-  "source_commit": "b3d45ee871bf2e68b6b4411609098222252b652f",
+  "source_commit": "3b2ce0f0915206ddc73f6ec8fd1d38f73cfc970f",
   "branch": "claude/power-table-size",
   "task": "Power off on a computer with a large DSDT (H05)",
   "assessment_basis": "parent_commit",

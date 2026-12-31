@@ -1507,6 +1507,16 @@ mod tests {
                 Err(Error::UnsupportedAml)
             );
         }
+        // The same inside a root scope, and for an Else alone.
+        let inside = [other(b"ABCD"), root_s5(5, 0)].concat();
+        let plan = parse(&fadt(0x604, 0), &dsdt(&root_scope(&inside))).unwrap();
+        assert_eq!(plan.pm1a().sleep_type(), 5);
+        let aml = [root_s5(5, 0), other(b"_S5_").split_off(9)].concat();
+        assert_eq!(aml[root_s5(5, 0).len()], 0xa1);
+        assert_eq!(
+            parse(&fadt(0x604, 0), &dsdt(&aml)),
+            Err(Error::UnsupportedAml)
+        );
         // A block that ends behind the table.
         let aml = [root_s5(5, 0), vec![0xa0, 9, 0x00]].concat();
         assert_eq!(
