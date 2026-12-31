@@ -34,7 +34,7 @@ import volume_disk
 from capture_graphics import encode_png
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
-from run_hw_inventory import IOMMU
+from run import intel_iommu_args
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
 from soak_check import check_commits, soak_check
 from update_disk import HEADER_COPY
@@ -201,7 +201,7 @@ CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:
 
 
 # USB behind a PCI Express switch, and no PS/2 controller: every key of the case comes this way.
-USB_SWITCH = ["-device", IOMMU, "-device", "pcie-root-port,id=above,chassis=2,addr=0xa",
+USB_SWITCH = [*intel_iommu_args(), "-device", "pcie-root-port,id=above,chassis=2,addr=0xa",
               "-device", "x3130-upstream,id=up,bus=above", "-device", "xio3130-downstream,id=down,bus=up,chassis=3",
               "-device", "qemu-xhci,id=xhci,bus=down", "-device", "usb-kbd,bus=xhci.0"]
 

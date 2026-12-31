@@ -12,7 +12,7 @@ import stat
 import subprocess
 import time
 import uuid
-from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash, tpm_args
+from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command
 from gate_contract import (
     FAIL_MARKERS as BASE_FAIL_MARKERS,
@@ -50,6 +50,12 @@ def intel_iommu(levels: int = 3, interrupts: bool = True) -> str:
     `kernel-irqchip=split` on the machine."""
     return (f"intel-iommu,caching-mode=on,intremap={'on' if interrupts else 'off'},device-iotlb=off,"
             f"aw-bits={levels * 9 + 12}")
+
+
+def intel_iommu_args() -> list[str]:
+    """The same for a machine that also runs with KVM. QEMU merges the options of a second -machine."""
+    split = ["-machine", "kernel-irqchip=split"] if qemu_accel() == "kvm" else []
+    return [*split, "-device", intel_iommu()]
 
 
 def session_av_devices(rel):

@@ -710,7 +710,8 @@ impl Domain<'_> {
         let unit = unit().ok_or(Error::Status)?;
         let requester = number(self.requester);
         let found = unit.fault(requester);
-        if !self.new || found.is_ok() {
+        // After a lost record the log of an AMD unit stands still, so nothing after it is seen.
+        if !self.new || found.is_ok() || matches!(unit.hardware, Hardware::Amd(_)) {
             return found;
         }
         // Other devices can have filled the records since the unit is on.
