@@ -25,7 +25,7 @@ The hold goes in a change of its own. The project owner approves it for one name
 3. Memory that the firmware reserved for another device behind the same unit has an agreed answer: see "Memory that the firmware reserved for USB" in ADR-NVME-IOMMU-20261230. It exists since 31 December 2026, for the built-in USB controller only.
 4. The picture does not need the unit of the disk, or the disk stays closed. This check exists since 31 December 2026.
 5. An orderly shutdown of the controller at power-off and restart, with a report when it fails. It exists since 31 December 2026: see "Stopping the disk".
-6. Time limits that fit real controllers. They exist since 31 December 2026: see "Time limits". No physical disk was measured.
+6. Time limits that fit real controllers. They exist since 31 December 2026: see "Time limits". Two things are open: no physical disk was measured, and a disk may need up to 60 s for its first start after a loss of power, where the kernel stops at 30 s. Before the hold goes that is decided, or the disk of that computer reports a shorter time.
 7. The trials with a SATA disk beside the target, which exist since this change, also with a copy of an installed disk on SATA and for an update.
 8. A read-only inventory of that computer that gives the same answer as the rules above, and shows that its SATA controller hides no NVMe disk.
 
@@ -50,20 +50,25 @@ At power-off and at a restart that a person asks for, the kernel first ends ever
 
 ## Time limits
 
-A limit that is too short makes a healthy disk fail. The measure is what the [Datacenter NVMe SSD Specification 2.8](https://www.opencompute.org/wp-content/uploads/2026/12/Datacenter-NVMe-SSD-Specification-v2.8-FINAL.pdf) of the Open Compute Project lets a disk take. That is a demand of large buyers and no promise about a disk for consumers. Linux waits 30 s for a request.
+A limit that is too short makes a healthy disk fail. The measure is what the [Datacenter NVMe SSD Specification 2.8](https://www.opencompute.org/wp-content/uploads/2026/12/Datacenter-NVMe-SSD-Specification-v2.8-FINAL.pdf) of the Open Compute Project lets a disk take. That is a demand of large buyers and no promise about a disk for consumers. It makes exceptions: CTO-3 holds for one command at a time on a disk that is ready, and some models may need longer than TTR-1 and TTR-2. Linux waits 30 s for a request.
 
 | Wait | A disk may take | The kernel waits |
 |---|---|---|
 | Controller becomes ready, or stops | what the controller reports (`CAP.TO`, `CRTO`) | that long, within the whole start |
 | One command of the start | 10 s (CTO-1) | 30 s, within the whole start |
 | The whole start, also after a reset | 20 s until its contents can be read (TTR-2) | 30 s |
-| One read or write | 8 s (CTO-3) | 10 s |
+| The start after a loss of power, some models | 60 s (DP-CFG-8 and DP-CFG-9, setting B) | 30 s: too short, see below |
+| One read or write | 8 s for each command (CTO-3) | 10 s |
 | One flush | 8 s (CTO-3) | 30 s |
 | Shutdown | what the controller reports | see "Stopping the disk" |
 
 Before this change a read or write had 5 s and the start after a reset 0.1 s, both taken from the emulated virtio disk. That disk keeps them. A read or write that runs out of time resets the disk; with 0.1 s a disk that needs longer to come back stayed closed until the next start of the computer. A save waits long enough for all its flushes and one slow read or write (`tests/test_volume_flush_limit.py`).
 
-A controller that needs more than 30 s for its start is refused with `NVME_START_TIME`, also when it reports a longer time. During a reset the volume service holds its next request back. The apps do not count a reset in their own waiting time: a save that arrives during a long one can end there without a known result. A power-off waits for the reset too.
+A write of a part of a sector of 4,096 bytes takes up to four commands one after the other, and all of them share the 10 s. One slow command fits, two do not. Then the write fails and the disk is reset.
+
+A controller that needs more than 30 s for its start is refused with `NVME_START_TIME`, also when it reports a longer time. So a healthy disk that needs 60 s after a loss of power does not start the first time. Nothing is written then, and the person sees that the disk did not answer in time.
+
+During a reset the volume service holds its next request back. The apps do not count a reset in their own waiting time: a save that arrives during a long one can end there without a known result. The installer waits 10 s for a busy disk and the update service does not wait, so an installation or an update stops with a failure during a long reset. A power-off waits for the reset too, so together with "Stopping the disk" it can take longer than the minute that the page names.
 
 ## When the disk does not start
 
