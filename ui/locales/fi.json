@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Ei ole tyhjä, tai osaa ei voi lukea. Sille ei kirjoiteta mitään.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Mitä siinä on",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Tämän levyn taulukkoa luetaan.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Näin levyn taulukossa sanotaan. Baryon OS ei tarkista, mitä siellä todella on, ei myöskään osien ulkopuolisessa tilassa.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Tämä levy ei vastaa tai ei ole enää sama. Palaa takaisin ja katso uudelleen.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Osien taulukkoa ei löytynyt. Tällä levyllä voi silti olla jotain.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS ei ymmärrä tämän levyn taulukkoa. Levyllä voi silti olla jotain.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Tämän levyn taulukko on vaurioitunut tai puutteellinen. Levyllä voi silti olla jotain.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Järjestelmän käynnistävät tiedostot",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Järjestelmän varaama",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Järjestelmän palautus",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Tiedostoja tai järjestelmä",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Lukittu tai osa jotain suurempaa",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Näyttää Baryon OS:ltä",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Tuntematon osa",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Tila osien ulkopuolella",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Edelliset osat",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Lisää osia",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Tämä levy ei vastaa. Sille ei kirjoiteta mitään.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Tätä levyä ei voi erottaa toisesta.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Tämä levy tarkistetaan vielä kerran",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Levyn numeron loppu on",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Levy ei ilmoita numeroa.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtuaalinen",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Tämä levy antaa vääriä vastauksia. Sille ei kirjoiteta mitään.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Tämä levy käyttää sektorikokoa, jota Baryon OS ei vielä tue.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Tämän levyn yhteyttä ei voi suojata, joten levyä ei avattu.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS ei vielä tue tällaista levyä.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {

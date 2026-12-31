@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Non è vuoto o è in parte illeggibile. Non vi viene scritto nulla.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Che cosa contiene",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Lettura della tabella di questo disco.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Questo è ciò che dice la tabella del disco. Baryon OS non controlla che cosa c'è davvero, nemmeno nello spazio fuori dalle parti.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Questo disco non risponde o non è più lo stesso. Torna indietro e guarda di nuovo.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Nessuna tabella delle parti trovata. Su questo disco può comunque esserci qualcosa.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS non capisce la tabella di questo disco. Sul disco può comunque esserci qualcosa.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "La tabella di questo disco è danneggiata o incompleta. Sul disco può comunque esserci qualcosa.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "File che avviano un sistema",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Riservato da un sistema",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Ripristino di un sistema",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "File o un sistema",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Bloccato o parte di qualcosa di più grande",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Sembra Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Parte sconosciuta",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Spazio fuori dalle parti",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Parti precedenti",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Altre parti",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Questo disco non risponde. Non vi viene scritto nulla.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Questo disco non si può distinguere da un altro.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Nuovo controllo di questo disco",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Il numero del disco termina con",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Il disco non indica alcun numero.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtuale",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Questo disco dà risposte errate. Non vi viene scritto nulla.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Questo disco usa una dimensione di settore che Baryon OS non supporta ancora.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Il collegamento di questo disco non può essere reso sicuro, quindi il disco non è stato aperto.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS non supporta ancora questo tipo di disco.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {

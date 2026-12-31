@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Nicht leer oder teils unlesbar. Es wird nichts darauf geschrieben.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Was darauf ist",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Die Tabelle dieses Datenträgers wird gelesen.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Das steht in der Tabelle des Datenträgers. Baryon OS prüft nicht, was wirklich dort ist, auch nicht außerhalb der Bereiche.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Dieser Datenträger antwortet nicht oder ist nicht mehr derselbe. Geh zurück und sieh erneut nach.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Es wurde keine Tabelle mit Bereichen gefunden. Auf diesem Datenträger kann trotzdem etwas sein.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS versteht die Tabelle dieses Datenträgers nicht. Es kann trotzdem etwas darauf sein.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Die Tabelle dieses Datenträgers ist beschädigt oder unvollständig. Es kann trotzdem etwas darauf sein.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Dateien, die ein System starten",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Von einem System reserviert",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Wiederherstellung eines Systems",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Dateien oder ein System",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Gesperrt oder Teil von etwas Größerem",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Sieht aus wie Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Unbekannter Bereich",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Platz außerhalb der Bereiche",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Vorherige Bereiche",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Weitere Bereiche",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Dieser Datenträger antwortet nicht. Es wird nichts darauf geschrieben.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Dieser Datenträger lässt sich nicht von einem anderen unterscheiden.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Dieser Datenträger wird noch einmal geprüft",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Die Nummer des Datenträgers endet auf",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Der Datenträger nennt keine Nummer.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtuell",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Dieser Datenträger gibt falsche Antworten. Es wird nichts darauf geschrieben.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Dieser Datenträger nutzt eine Sektorgröße, die Baryon OS noch nicht unterstützt.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Die Verbindung dieses Datenträgers lässt sich nicht absichern, daher wurde er nicht geöffnet.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS unterstützt diese Art von Datenträger noch nicht.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
