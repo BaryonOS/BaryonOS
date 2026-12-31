@@ -2,11 +2,13 @@
 //! settings service, the clock, the random device and the TPM.
 //!
 //! The startup words are those of `kernel/src/m2/m3/window_sign_in.rs`.
+use crate::auth_tpm::{Entropy, Line};
 use crate::support;
+use auth_core::keyed::Keyed;
 use auth_core::protector::{self, Fault, Op, Tpm};
 use auth_core::wire::{self, Cause};
 use keyring_core::o2::records::Branch;
-use keyring_core::{Status, SECOND_ENTROPY};
+use keyring_core::{Drbg, Status, SECOND_ENTROPY};
 use nieuw_os_sdk_runtime::{native, EntropySource, Error, Handle, Outgoing, ReceiveEndpoint};
 use nieuw_os_sdk_runtime::{peer::Peer, SendEndpoint};
 use nieuw_os_settings_volume_example::records;
@@ -279,27 +281,38 @@ impl Machine for Kernel {
 pub struct O2;
 impl Tpm for O2 {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
-        // After a lock the keys of the lost operation are still being flushed.
-        while native::auth_tpm_submit(op as u64, request) == Err(Error::Kernel(-7)) {
-            native::yield_now().map_err(|_| Fault::Unavailable)?;
+        let result = Keyed(Line::new(entropy)).run(op, request, reply);
+        if matches!(result, Ok(()) | Err(Fault::Refused(_))) {
+            count(TPM_ANSWERS, op as u64);
         }
-        loop {
-            match native::auth_tpm_collect(op as u64, reply) {
-                Ok(result) => {
-                    count(TPM_ANSWERS, op as u64);
-                    return result.map_err(Fault::Refused);
-                }
-                Err(error) if error.is_again() => {
-                    let now = native::monotonic_ticks().map_err(|_| Fault::Unavailable)?;
-                    let _ = native::ipc_wait(&[], now + 1);
-                }
-                Err(Error::Kernel(-5)) => return Err(Fault::OtherStart),
-                Err(Error::Kernel(-13)) => return Err(Fault::SignedIn),
-                Err(Error::Kernel(-12)) => return Err(Fault::Absent),
-                Err(_) => return Err(Fault::Unavailable),
-            }
-        }
+        result
     }
+}
+
+/// The generator for the sessions with the TPM.
+struct Sessions {
+    drbg: Option<Drbg>,
+    /// The source failed its test, so nothing more of it is used until the next start.
+    stuck: bool,
+}
+static mut SESSIONS: Sessions = Sessions {
+    drbg: None,
+    stuck: false,
+};
+
+/// One seed is enough: every draw replaces the state of the generator.
+fn entropy() -> Result<Entropy, Fault> {
+    use keyring_core::HealthFailure::{Proportion, Repetition, SecondRepetition};
+    // SAFETY: the only access, in a process with one thread, and it ends with this call.
+    let sessions = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
+    if sessions.drbg.is_none() && !sessions.stuck {
+        let seeded = keyring_core::seed(&mut Kernel::default(), &mut sessions.drbg);
+        sessions.stuck = matches!(seeded, Err(Repetition | Proportion | SecondRepetition));
+    }
+    let drbg = sessions.drbg.as_mut().ok_or(Fault::NoRandom)?;
+    let mut out = Entropy::new([0; auth_core::keyed::ENTROPY]);
+    drbg.fill(&mut out[..]);
+    Ok(out)
 }
 
 type Service = AuthService<Store<StoreLink>, ScreenLink, InitLink, Kernel>;

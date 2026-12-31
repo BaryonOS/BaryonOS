@@ -44,7 +44,10 @@ pub enum Denied {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lengths {
     pub request: usize,
+    /// A question or the end of the operation, always the whole form.
     pub reply: usize,
+    /// The longest answer to a question.
+    pub answer: usize,
 }
 
 /// What the kernel must copy, in full or not at all.
@@ -52,6 +55,8 @@ pub struct Lengths {
 pub enum Copy {
     Request,
     Reply,
+    /// AUTH answers the question with this number.
+    Answer(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +71,8 @@ pub enum Outcome {
 enum Stage {
     Queued,
     Running,
+    /// Runs, and waits for the answer of AUTH. No command is under way.
+    Asking,
     Done(Outcome),
 }
 
@@ -174,9 +181,12 @@ impl AuthTpm {
     ) -> Result<i64, Denied> {
         // First: another process gets one answer, whatever it passes.
         let holder = holder.ok_or(Denied::Access)?;
-        let [number, _, length, 0, phase @ (0 | 1), 0] = args else {
+        let [number, _, length, question, phase @ 0..=2, 0] = args else {
             return Err(Denied::Invalid);
         };
+        if question != 0 && phase != 2 {
+            return Err(Denied::Invalid);
+        }
         let lengths = lengths.ok_or(Denied::Invalid)?;
         let offered = if self.recovery {
             in_recovery(number)
@@ -189,17 +199,20 @@ impl AuthTpm {
         if enrols(number) && self.signed_in {
             return Err(Denied::SignedIn);
         }
-        let runs = matches!(self.stage(), Some(Stage::Queued | Stage::Running));
+        let runs = matches!(
+            self.stage(),
+            Some(Stage::Queued | Stage::Running | Stage::Asking)
+        );
         if self.fits == Some(false) && !runs {
             self.operation = None;
             return Err(Denied::Access);
         }
-        let expected = if phase == 0 {
-            lengths.request
-        } else {
-            lengths.reply
+        let fits = match phase {
+            0 => length == lengths.request as u64,
+            1 => length == lengths.reply as u64,
+            _ => length <= lengths.answer as u64,
         };
-        if length != expected as u64 {
+        if !fits {
             return Err(Denied::Length);
         }
         if phase == 0 {
@@ -220,8 +233,20 @@ impl AuthTpm {
             .operation
             .filter(|o| o.holder == Some(holder) && o.number == number)
             .ok_or(Denied::Nothing)?;
+        if phase == 2 {
+            if operation.stage != Stage::Asking || operation.stop {
+                return Err(Denied::Nothing);
+            }
+            copy(Copy::Answer(question))?;
+            self.begin();
+            return Ok(0);
+        }
         let result = match operation.stage {
             Stage::Queued | Stage::Running => return Err(Denied::Again),
+            // The end of the operation comes, and only that one may be collected.
+            Stage::Asking if operation.stop => return Err(Denied::Again),
+            // The question stays open: only an answer or the end closes it.
+            Stage::Asking => return copy(Copy::Reply).map(|()| 0),
             Stage::Done(Outcome::Reply) => copy(Copy::Reply).map(|()| 0)?,
             Stage::Done(Outcome::Refused(code)) => i64::from(code),
             Stage::Done(Outcome::Unavailable) => Denied::Unavailable as i64,
@@ -245,7 +270,7 @@ impl AuthTpm {
             return;
         }
         operation.stop = true;
-        if operation.stage != Stage::Running {
+        if !matches!(operation.stage, Stage::Running | Stage::Asking) {
             self.finish(Outcome::Unavailable);
         }
     }
@@ -259,6 +284,13 @@ impl AuthTpm {
     pub fn begin(&mut self) {
         if let Some(operation) = &mut self.operation {
             operation.stage = Stage::Running;
+        }
+    }
+
+    /// The running operation waits for an answer of AUTH.
+    pub fn asks(&mut self) {
+        if let Some(operation) = &mut self.operation {
+            operation.stage = Stage::Asking;
         }
     }
 
@@ -300,7 +332,7 @@ impl AuthTpm {
     pub fn needs_data(&self) -> bool {
         matches!(
             self.stage(),
-            Some(Stage::Queued | Stage::Running | Stage::Done(Outcome::Reply))
+            Some(Stage::Queued | Stage::Running | Stage::Asking | Stage::Done(Outcome::Reply))
         )
     }
 
@@ -355,7 +387,11 @@ mod tests {
                 UNSEAL => Some((866, 32)),
                 _ => None,
             }
-            .map(|(request, reply)| Lengths { request, reply });
+            .map(|(request, reply)| Lengths {
+                request,
+                reply,
+                answer: 100,
+            });
             let (copies, fault) = (&mut self.copies, self.fault);
             let holder = self.signal.held_by(caller);
             self.tpm.call(holder, args, lengths, now, |copy| {
@@ -401,6 +437,61 @@ mod tests {
     }
 
     #[test]
+    fn a_question_waits_for_its_answer_and_no_longer_than_the_operation() {
+        let answer = |m: &mut Machine, caller, length, now| {
+            m.call(caller, [UNSEAL, 4096, length, 5, 2, 0], now)
+        };
+        let mut m = Machine::running();
+        // The TPM works, so there is nothing to answer.
+        assert_eq!(answer(&mut m, AUTH, 64, 1), Denied::Nothing as i64);
+        m.tpm.asks();
+        assert_eq!(m.submit(1), Denied::Busy as i64);
+        assert_eq!(answer(&mut m, NEXT, 64, 1), Denied::Access as i64);
+        assert_eq!(answer(&mut m, AUTH, 101, 1), Denied::Length as i64);
+        // Looking again changes nothing, and a failed copy leaves the question open.
+        assert_eq!([m.collect(AUTH, 1), m.collect(AUTH, 1)], [0, 0]);
+        m.fault = true;
+        assert_eq!(answer(&mut m, AUTH, 64, 1), Denied::Fault as i64);
+        m.fault = false;
+        assert!(m.tpm.needs_data());
+        assert_eq!(answer(&mut m, AUTH, 64, 1), 0);
+        assert_eq!(
+            m.copies,
+            [Copy::Request, Copy::Reply, Copy::Reply, Copy::Answer(5)]
+        );
+        assert_eq!(m.collect(AUTH, 2), Denied::Again as i64);
+        m.tpm.finish(Outcome::Reply);
+        assert_eq!(answer(&mut m, AUTH, 64, 3), Denied::Nothing as i64);
+        assert_eq!(m.collect(AUTH, 3), 0);
+        // Only an answer names a question.
+        for phase in [0, 1, 3] {
+            let args = [UNSEAL, 4096, 32, 5, phase, 0];
+            assert_eq!(m.call(AUTH, args, 4), Denied::Invalid as i64);
+        }
+
+        // Without an answer the end comes as for a TPM that does not answer.
+        let mut m = Machine::running();
+        m.tpm.asks();
+        m.supervise(1);
+        assert!(!m.tpm.stop());
+        let late = m.tpm.deadline();
+        m.supervise(late);
+        assert!(m.tpm.stop());
+        assert_eq!(answer(&mut m, AUTH, 64, late), Denied::Nothing as i64);
+        // The end is still collected, or every later operation would be busy.
+        assert_eq!(m.collect(AUTH, late), Denied::Again as i64);
+        m.tpm.finish(Outcome::Unavailable);
+        assert_eq!(m.submit(late), Denied::Busy as i64);
+        assert_eq!(m.collect(AUTH, late), Denied::Unavailable as i64);
+        assert_eq!(m.submit(late), 0);
+        // Nor does the question stay for the next instance.
+        let mut m = Machine::running();
+        m.tpm.asks();
+        m.tpm.supervise(None, 1);
+        assert!(m.tpm.stop());
+    }
+
+    #[test]
     fn only_the_live_auth_instance_may_call() {
         let others = [
             Caller {
@@ -443,7 +534,7 @@ mod tests {
             ([10, 4096, 0, 0, 0, 0], Denied::Invalid),
             ([u64::MAX, 4096, 0, 0, 0, 0], Denied::Invalid),
             ([UNSEAL, 4096, 866, 1, 0, 0], Denied::Invalid),
-            ([UNSEAL, 4096, 866, 0, 2, 0], Denied::Invalid),
+            ([UNSEAL, 4096, 866, 0, 3, 0], Denied::Invalid),
             ([UNSEAL, 4096, 866, 0, 0, 1], Denied::Invalid),
             ([UNSEAL, 4096, 865, 0, 0, 0], Denied::Length),
             ([UNSEAL, 4096, 867, 0, 0, 0], Denied::Length),
@@ -637,6 +728,7 @@ mod tests {
         let lengths = Some(Lengths {
             request: 0,
             reply: 0,
+            answer: 0,
         });
         let holder = m.signal.held_by(AUTH);
         for recovery in [true, false] {

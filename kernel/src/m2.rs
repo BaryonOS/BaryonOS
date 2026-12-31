@@ -47,6 +47,8 @@ mod snd;
 #[cfg(feature = "native-xhci-probe")]
 mod xhci;
 use crate::serial;
+#[cfg(feature = "native-auth-tpm")]
+use boot_protocol::endorsement::{Endorsement, ENDORSEMENT_OFFSET, ENDORSEMENT_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
 #[cfg(feature = "native-window-session-installer")]
@@ -73,6 +75,8 @@ static mut DISK: BootDisk = BootDisk::Rejected;
 static mut VOLUME_ID: [u8; 16] = [0; 16];
 #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
 static mut PCI_ROOT: PciRoot = PciRoot::NONE;
+#[cfg(feature = "native-auth-tpm")]
+static mut ENDORSEMENT: Endorsement = Endorsement::NONE;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
@@ -120,6 +124,12 @@ pub fn start(info: BootInfo, map: &[u8]) -> ! {
         // stack is 16-KiB and both guards will be absent under the new CR3.
         asm!("mov rsp, {stack}","xor rbp,rbp","call {entry}",stack=in(reg) stack,entry=sym run,options(noreturn));
     }
+}
+/// The Name of the endorsement key that the loader proved or enrolled; empty without one.
+#[cfg(feature = "native-auth-tpm")]
+fn endorsement() -> &'static [u8] {
+    // SAFETY: Nothing writes this value after the start of `run`.
+    unsafe { &*ptr::addr_of!(ENDORSEMENT) }.name()
 }
 #[cfg(feature = "native-window-session")]
 fn disk() -> BootDisk {
@@ -248,6 +258,13 @@ extern "C" fn run() -> ! {
         all[..5].copy_from_slice(&retained);
         all
     };
+    #[cfg(feature = "native-auth-tpm")]
+    // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
+    // this is the only write of ENDORSEMENT.
+    unsafe {
+        let bytes = (info.bootinfo_start + ENDORSEMENT_OFFSET) as *const [u8; ENDORSEMENT_SIZE];
+        ENDORSEMENT = Endorsement::decode(&bytes.read());
+    }
     #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
     // this is the only write of PCI_ROOT.

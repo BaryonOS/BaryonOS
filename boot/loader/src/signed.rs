@@ -23,7 +23,7 @@ use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZ
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
 #[cfg(not(feature = "smp-handoff"))]
-use boot_protocol::medium::Medium;
+use boot_protocol::{endorsement::Endorsement, medium::Medium};
 use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
@@ -518,6 +518,9 @@ pub struct Loaded {
     pub image: u64,
     /// Only from the product path.
     pub disk: Option<BootDisk>,
+    /// The enrolled endorsement key; only from the product path.
+    #[cfg(not(feature = "smp-handoff"))]
+    pub endorsement: Endorsement,
     /// Only from an installation medium.
     pub install: Option<Install>,
     #[cfg(not(feature = "smp-handoff"))]
@@ -539,6 +542,8 @@ extern "efiapi" fn trampoline(context: *mut Context) {
             trial: None,
             image,
             disk: None,
+            #[cfg(not(feature = "smp-handoff"))]
+            endorsement: Endorsement::NONE,
             install: None,
             #[cfg(not(feature = "smp-handoff"))]
             medium: None,
@@ -1028,6 +1033,11 @@ fn product(
             trial,
             image: id,
             disk: Some(disk),
+            #[cfg(not(feature = "smp-handoff"))]
+            endorsement: match &enrollment {
+                Some(Ok(record)) => Endorsement::new(&record.ek_name).unwrap_or(Endorsement::NONE),
+                _ => Endorsement::NONE,
+            },
             install: None,
             medium: None,
             #[cfg(feature = "framebuffer")]

@@ -2580,12 +2580,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
 
 def run_auth_tpm(**options) -> dict:
     import tpm_seed  # only this path needs swtpm
-    from run_tpm import backend, fresh_state, swtpm
+    from run_tpm import backend, exposed, fresh_state, swtpm
     directory, record, counts = fresh_state(), {}, []
     with tpm_seed.server(*swtpm(), directory) as tpm:
         tpm_seed.set_test_policy(tpm, AUTH_TPM_POLICY)
     for boot in range(AUTH_TPM_CUTS + 1):
-        with backend(record, directory) as control:
+        with backend(record, directory, traffic=True) as control:
             report = run(smoke=True, tpm=control, tpm_cut=boot < AUTH_TPM_CUTS, **options)
         counts.append(tpm_seed.snapshot(*swtpm(), directory)["lockout_counter"])
         if not report["passed"]:
@@ -2593,6 +2593,9 @@ def run_auth_tpm(**options) -> dict:
     report["tpm"], report["tpm_failed_attempts"] = record["backend"], counts
     if report["passed"] and counts != [0] * AUTH_TPM_CUTS + [3]:
         report.update(passed=False, error=f"Two wrong secrets and a stop in the last boot, but the TPM counted {counts}")
+    faults = exposed((directory / "traffic.log").read_text())
+    if report["passed"] and faults:
+        report.update(passed=False, error=f"The connection with the TPM shows {faults[:3]}")
     # `run` wrote both before the counter was read.
     publish_json(BUILD / "run" / Path(report["run_directory"]).name / "result.json", report)
     publish_json(BUILD / "window-session-report.json", report)

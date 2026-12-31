@@ -633,6 +633,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         trial,
         image: image_id,
         disk,
+        endorsement,
         install,
         medium,
         #[cfg(all(feature = "product-boot-test", feature = "framebuffer"))]
@@ -696,6 +697,18 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // offset 688, after the last other one (checked there).
         unsafe {
             ((info_address + PCI_ROOT_OFFSET) as *mut [u8; PCI_ROOT_SIZE]).write(root);
+        }
+    }
+    #[cfg(all(feature = "desktop-phase-test", not(feature = "product-boot-test")))]
+    let endorsement = tpm_probe::test_endorsement(&fw);
+    #[cfg(any(feature = "signed-boot-test", feature = "desktop-phase-test"))]
+    {
+        use boot_protocol::endorsement::{ENDORSEMENT_OFFSET, ENDORSEMENT_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 88-byte extension after
+        // the last other one (checked there).
+        unsafe {
+            ((info_address + ENDORSEMENT_OFFSET) as *mut [u8; ENDORSEMENT_SIZE])
+                .write(endorsement.to_bytes());
         }
     }
     #[cfg(feature = "hw-inventory")]

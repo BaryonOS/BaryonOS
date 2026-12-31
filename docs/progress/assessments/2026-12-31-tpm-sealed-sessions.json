@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "98c3b1fb1413c15e9028384c12d1200f52015576",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Run every TPM operation of the sign-in service in a session with the enrolled TPM, and end the enrolment right at the first sign-in (#2380, #1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The sign-in service signs each TPM command itself in a session that is salted to the enrolled endorsement key, so no password value and no root key crosses the TPM interface in clear, and a changed answer is refused. The kernel sends the commands and holds no secret of them. The loader hands the Name of the enrolled key to the kernel. The right to make an account ends at the first sign-in of a start. Host tests, a software TPM and virtual machine trials ran; no physical TPM was used and its timing was not measured. A reading by AI is no human audit. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

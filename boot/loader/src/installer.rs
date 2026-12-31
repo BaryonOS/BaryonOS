@@ -11,6 +11,7 @@ use super::{
 };
 use boot_protocol::{
     boot_disk::BootDisk,
+    endorsement::Endorsement,
     install::Install,
     medium::{Medium, MEDIUM_SECTORS},
     session::image_name,
@@ -139,6 +140,7 @@ pub fn start(
         trial: None,
         image: image_name(&installer.image_sha256, true),
         disk: Some(disk),
+        endorsement: Endorsement::NONE,
         install: Some(Install(token.map_err(|reason| reason as u64))),
         medium: Some(medium),
         #[cfg(feature = "framebuffer")]

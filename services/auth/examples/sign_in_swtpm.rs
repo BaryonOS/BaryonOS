@@ -1,6 +1,7 @@
 //! Enrolment and unlock against a disposable local swtpm (TEST only).
 //!
-//! Usage: `cargo run --example sign_in_swtpm -- <swtpm binary> <empty state dir>`.
+//! Usage: `cargo run --example sign_in_swtpm -- <swtpm binary> <empty state dir> [keyed]`.
+//! With `keyed` every operation runs in a session that is salted to the endorsement key.
 //! Every TPM command comes from `nieuw_os_tpm_crb::o2::Exchange`, the code that
 //! the kernel drives, and `orderly::Orderly` decides here as in the kernel when
 //! `TPM2_Shutdown` follows. No secret is printed. Output: `CHECK` lines, then
@@ -37,6 +38,25 @@ impl Tpm for Stuck<'_> {
             reply[0] -= 1;
         }
         Ok(())
+    }
+}
+
+/// Someone who also reaches the TPM puts a counter with an EAO of its own at the number of
+/// a new account, before the enrolment reads it.
+struct Swapped<'a>(&'a mut Swtpm);
+impl Tpm for Swapped<'_> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        if op == Op::EpochRead {
+            let auth = [9; 32];
+            let mut eao = [0; Op::CreateEao.reply_len()];
+            self.0.run(Op::CreateEao, &auth, &mut eao)?;
+            let write = policy::epoch_write(&policy::name(&eao[..codec::EAO_PUBLIC]));
+            let define = [&write[..], request].concat();
+            self.0.run(Op::DefineEpoch, &define, &mut [])?;
+            let advance = [&auth[..], &eao, request].concat();
+            self.0.run(Op::EpochAdvance, &advance, &mut [])?;
+        }
+        self.0.run(op, request, reply)
     }
 }
 
@@ -299,6 +319,10 @@ fn main() {
         args.next().expect("state dir"),
     );
     let mut tpm = Swtpm::start(&binary, Path::new(&dir));
+    let keyed = args.next().is_some_and(|word| word == "keyed");
+    if keyed {
+        tpm.enrolled();
+    }
     let mut drbg = Drbg::from_entropy(b"public TEST entropy, never a product seed");
     let rk = RecoveryKey::generate(&mut drbg);
     let mut add = |tpm: &mut Swtpm, number: u64, secret: &[u8], taken: &[u32]| {
@@ -414,13 +438,15 @@ fn main() {
     let total = tpm.commands - start;
     // The restart after the wrong secret above counted too.
     tpm.forget_tries();
+    // The commands that read the PCRs.
+    let reading = if keyed { 4 } else { 2 };
     for at in 0..total {
         tpm.rest_and_cut();
         tpm.confirm = Some(tpm.commands + at);
         let out = unlock(&mut tpm, &set.slots(), SECRET);
         assert_eq!(tpm.confirm, None, "at {at}");
-        if at < 2 {
-            // The two reads of the PCRs: what PCR 13 was is not known.
+        if at < reading {
+            // What PCR 13 was is not known.
             assert_eq!(refused(out), Error::Tpm(Fault::Unavailable), "at {at}");
         } else {
             assert!(*out.unwrap_or_else(|error| panic!("at {at}: {error:?}")) == *u);
@@ -431,7 +457,7 @@ fn main() {
         tpm.rest_and_cut();
         tpm.confirm = Some(tpm.commands + at);
         let out = refused(unlock(&mut tpm, &set.slots(), b"wrong"));
-        let (error, tries) = if at < 2 {
+        let (error, tries) = if at < reading {
             (Error::Tpm(Fault::Unavailable), 0)
         } else {
             (Error::WrongSecret, 1)
@@ -569,11 +595,33 @@ fn main() {
     unlock(&mut tpm, &second.slots(), SECRET).expect("unlock of the second set");
     println!("CHECK a replaced enrolment no longer opens");
 
+    let mut drbg = Drbg::from_entropy(b"public TEST entropy of a swapped counter");
+    let account = Account {
+        number: 9,
+        name: Name::new(b"Ada").unwrap(),
+        taken: &[State::decode(second.slots()[0].unwrap())
+            .unwrap()
+            .epoch_index],
+    };
+    let error = enrol(
+        &mut Swapped(&mut tpm),
+        &mut drbg,
+        &account,
+        SECRET,
+        (1, &rk),
+    )
+    .err();
+    assert_eq!(error, Some(Error::TpmChanged));
+    println!("CHECK a counter of someone else at the right number makes no account");
+
     // D3 of issue 1832, with two accounts of their own on a TPM of their own.
     {
         let dir = Path::new(&dir).join("forgotten");
         std::fs::create_dir(&dir).expect("an empty directory");
         let mut tpm = Swtpm::start(&binary, &dir);
+        if keyed {
+            tpm.enrolled();
+        }
         let (set, _) = add(&mut tpm, ACCOUNT, SECRET, &[]).expect("enrolment");
         let taken = [State::decode(set.slots()[0].unwrap()).unwrap().epoch_index];
         let (other, u) = add(&mut tpm, 8, b"another TEST passphrase", &taken).expect("another");
@@ -712,5 +760,48 @@ fn main() {
     assert_eq!((told, seconds), (Ok(()), tpm.limits()[2]));
     assert_ne!(seconds, 0);
     println!("CHECK a TPM that is locked out tells the {seconds} seconds of one attempt");
+    if keyed {
+        tpm.forget_tries();
+        meddle(&mut tpm, &guest, other, &new_u);
+    }
     println!("SIGNIN:PASS");
+}
+
+/// Someone on the connection to the TPM changes one byte of one answer to an unlock. That
+/// can stop it. It cannot open with another key.
+fn meddle(tpm: &mut Swtpm, set: &Set, secret: &[u8], right: &[u8; 32]) {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    let sizes = Rc::new(RefCell::new(Vec::new()));
+    let seen = sizes.clone();
+    tpm.change = Some(Box::new(move |_, answer| {
+        seen.borrow_mut().push(answer.len())
+    }));
+    unlock(tpm, &set.slots(), secret).expect("unlock");
+    let (mut total, mut harmless) = (0, 0);
+    for (target, size) in sizes.take().into_iter().enumerate() {
+        // The size field and the response code belong to the transport.
+        for byte in (10..size).step_by(7) {
+            let at = Cell::new(0);
+            tpm.change = Some(Box::new(move |_, answer| {
+                if at.replace(at.get() + 1) == target {
+                    // After a refusal it can be a shorter one.
+                    let last = answer.len() - 1;
+                    answer[byte.min(last)] ^= 1;
+                }
+            }));
+            total += 1;
+            if let Ok(opened) = unlock(tpm, &set.slots(), secret) {
+                assert!(*opened == *right, "answer {target}, byte {byte}");
+                harmless += 1;
+            }
+            tpm.change = None;
+            // The change can hide a handle from the kernel, which then gives the TPM up.
+            tpm.power_cut(codec::Startup::Clear);
+            tpm.forget_tries();
+        }
+    }
+    println!(
+        "CHECK {total} changed answers never open with another key, {harmless} change nothing"
+    );
 }

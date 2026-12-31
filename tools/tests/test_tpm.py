@@ -30,6 +30,32 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             self.assertEqual(list(retained.parent.iterdir()), [retained])
             self.assertEqual(sentinel.read_bytes(), b"fixture")
 
+    def test_a_secret_in_clear_on_the_connection_is_found(self):
+        def command(code, session, attributes, auth=b"", nonce=bytes(32)):
+            body = (code.to_bytes(4) + bytes(8) + session.to_bytes(4) + len(nonce).to_bytes(2) + nonce
+                    + bytes([attributes]) + len(auth).to_bytes(2) + auth)
+            return b"\x80\x02" + (len(body) + 6).to_bytes(4) + body
+
+        def log(*commands):
+            lines = []
+            for data in commands:
+                lines.append(f" SWTPM_IO_Read: length {len(data)}")
+                lines += [" " + data[at:at + 16].hex(" ").upper() + " " for at in range(0, len(data), 16)]
+                lines += [" SWTPM_IO_Write: length 2", " 40 00 "]
+            return "\n".join(lines) + "\n"
+
+        create, unseal, password = 0x153, 0x15e, 0x40000009
+        good = [command(create, 0x2000000, 0x21, bytes(32)), command(unseal, 0x3000000, 0x41, bytes(32)),
+                command(0x131, password, 1, nonce=b"")]
+        self.assertEqual(list(probe.commands(log(*good))), good)
+        self.assertEqual(probe.exposed(log(*good)), [])
+        for bad, fault in ((command(0x151, password, 1, b"secret", b""), "a password in command 0x151"),
+                           (command(create, 0x2000000, 1, bytes(32)), "command 0x153 without encryption"),
+                           (command(unseal, 0x3000000, 1, bytes(32)), "command 0x15e without encryption")):
+            self.assertEqual(probe.exposed(log(*good, bad)), [fault])
+        self.assertEqual(probe.exposed(log(command(unseal, password, 1, b"secret", b"")))[0], "a password in command 0x15e")
+        self.assertEqual(probe.exposed(""), ["no command 0x153", "no command 0x15e"])
+
     LOADER = ("LOADER-TPM:TCG2:PRESENT\nLOADER-TPM:BANKS:000000000000000f\n"
               "LOADER-TPM:PERMANENT:0000000000000400\nLOADER-TPM:PCR13:ZERO\n"
               "LOADER-TPM:PASS\nLOADER-TPM:RNG:ABSENT\n")
