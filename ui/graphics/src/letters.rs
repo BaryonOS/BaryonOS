@@ -205,6 +205,7 @@ impl<'a> LetterSet<'a> {
         self.position(character).is_some()
     }
     fn position(&self, character: char) -> Option<usize> {
+        read(character as usize);
         let (mut low, mut high) = (0, self.chars.len() / 4);
         while low < high {
             let middle = low + (high - low) / 2;
@@ -229,6 +230,7 @@ impl<'a> LetterSet<'a> {
         self.glyph(size, self.position(character).unwrap_or(last))
     }
     pub(crate) fn rows(&self) -> &'a [u8] {
+        read(usize::MAX);
         self.rows
     }
     /// The glyph of the character at `position` in one of the `SIZES`.
@@ -236,6 +238,12 @@ impl<'a> LetterSet<'a> {
         let at = (size * (self.chars.len() / 4) + position) * 12;
         glyph(&self.glyphs[at..at + 12])
     }
+}
+
+/// Tests count every look in a shared set; an image has no trace of this.
+fn read(_what: usize) {
+    #[cfg(any(test, feature = "text-probe"))]
+    crate::probe::letter_read(_what);
 }
 
 fn glyph(record: &[u8]) -> Glyph {

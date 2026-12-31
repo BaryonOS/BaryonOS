@@ -79,6 +79,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
         Font::new(size, weight, scale == 2).percent(self.text_percent())
     }
+    /// The letters for a line of a page. A secret gets private ones: other processes can
+    /// measure which letters of the language file were read. It is found by where it is kept,
+    /// so it does not matter which page shows it. A new secret on the screen is added here.
+    pub(super) fn body_for(&self, text: &str, scale: u32) -> Font {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let at = text.as_ptr();
+        let within = |kept: &[u8]| kept.as_ptr_range().contains(&at);
+        if within(self.flow.password_to_show().as_bytes())
+            || within(&self.recovery_key.bytes)
+            || self.recovery_copy.iter().any(|group| within(&group.bytes))
+        {
+            font.private()
+        } else {
+            font
+        }
+    }
     /// A width that holds the same text at the chosen size.
     pub(crate) fn wide(&self, length: u32) -> u32 {
         length * u32::from(self.text_percent().clamp(100, 200)) / 100
@@ -103,7 +119,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         room: u32,
         scale: u32,
     ) -> impl Iterator<Item = &'a str> {
-        let font = self.font(Size::Body, Weight::Regular, scale);
+        let font = self.body_for(text, scale);
         let one_line = !self.broker.recovery_copy()
             && self.forgot == Forgot::No
             && self.page != Page::RecoveryKey

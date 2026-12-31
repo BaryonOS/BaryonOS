@@ -537,9 +537,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let typed = self.recovery_copy[usize::from(control.action - GROUP)].as_str();
                 let typed_x = b.x + 12 * s + (self.wide(22) * scale) as i32;
                 c.text(b.x + 12 * s, text_y, control.label, body, pal.muted);
-                c.text(typed_x, text_y, typed, body, pal.text);
+                let secret = self.body_for(typed, scale);
+                c.text(typed_x, text_y, typed, secret, pal.text);
                 if i == self.focus && enabled {
-                    let caret = typed_x + 2 * s + body.measure(typed) as i32;
+                    let caret = typed_x + 2 * s + secret.measure(typed) as i32;
                     c.line(caret, caret_y.0, caret, caret_y.1, scale, pal.text);
                 }
                 continue;
@@ -990,7 +991,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let ink = if enabled { pal.text } else { pal.muted };
             let text_y = b.y + (b.height as i32 - body.height() as i32) / 2;
             match i {
-                0 => self.draw_password(c, b, text_y, body, scale, pal),
+                0 => self.draw_password(c, b, text_y, scale, pal),
                 1 => {
                     let symbol = if self.revealed {
                         Symbol::Hidden
@@ -1061,7 +1062,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         c: &mut Canvas<'_>,
         b: Rect,
         text_y: i32,
-        font: Font,
         scale: u32,
         pal: Palette,
     ) {
@@ -1070,6 +1070,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let left = b.x + 12 * s;
         let end = if self.revealed {
             let mut text = self.flow.password_to_show();
+            let font = self.body_for(text, scale);
             while font.measure(text) > available {
                 text = &text[text.chars().next().map_or(0, char::len_utf8)..];
             }
@@ -1095,7 +1096,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let body = self.font(Size::Body, Weight::Regular, scale);
         let line = self.text_step(body, scale) as i32;
         for (n, text) in self.wrapped(text, at.width, scale).enumerate() {
-            c.text(at.x, at.y + n as i32 * line, text, body, ink);
+            let font = self.body_for(text, scale);
+            c.text(at.x, at.y + n as i32 * line, text, font, ink);
         }
     }
     /// Where a person really signs in, the line names what that does not do yet.
