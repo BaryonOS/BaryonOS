@@ -226,7 +226,8 @@ class NoAnswer(Text):
     def __call__(self, serial, process):
         path = self.run_dir / "serial.txt"
         while self.held.answers.is_set() and not self.actions and process.poll() is None and time.monotonic() < self.deadline:
-            if SETTING_UP in path.read_bytes():
+            # QEMU makes the file, and it can start later than this.
+            if path.exists() and SETTING_UP in path.read_bytes():
                 self.held.answers.clear()
             time.sleep(0.001)
         if not self.actions and GAVE_UP in serial:

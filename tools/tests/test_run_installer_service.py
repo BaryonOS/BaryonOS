@@ -3,6 +3,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+import threading
 import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -32,6 +33,20 @@ class Target(unittest.TestCase):
                       b"TEST:INSTALLER_GRANT_ANSWERED\n", b"WINDOW:FAIL:OTHER\n", b"KERNEL:PANIC\n"):
             with self.subTest(extra=extra):
                 self.assertFalse(refused(token + exit_boot + extra + stop))
+
+    def test_a_tpm_is_held_also_when_qemu_makes_its_serial_file_late(self):
+        with tempfile.TemporaryDirectory() as directory:
+            held, process = unittest.mock.Mock(answers=threading.Event()), unittest.mock.Mock()
+            held.answers.set()
+            starts = iter((None, None))
+
+            def poll():
+                if next(starts, "made") == "made":
+                    (Path(directory) / "serial.txt").write_bytes(runner.SETTING_UP)
+
+            process.poll.side_effect = poll
+            runner.NoAnswer(held, Path(directory), float("inf"), None)(b"", process)
+            self.assertFalse(held.answers.is_set())
 
     def test_preview_waits_for_the_prompt_and_never_repeats_a_key(self):
         qmp = unittest.mock.Mock()
