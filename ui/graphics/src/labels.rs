@@ -695,6 +695,14 @@ catalog! {
     ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "Deze schijf reageert niet. Er wordt niets op geschreven.";
     ins_why_small: "This drive is too small. Needed:", "Deze schijf is te klein. Nodig:";
     ins_why_twice: "This drive cannot be told apart from another one.", "Deze schijf is niet van een andere te onderscheiden.";
+    ins_opening: "Looking at this drive once more", "Looking at this drive once more";
+    ins_number_ends: "The number of the drive ends in", "The number of the drive ends in";
+    ins_no_number: "The drive gives no number.", "The drive gives no number.";
+    ins_virtual: "Virtual", "Virtual";
+    ins_why_wrong: "This drive gives wrong answers. Nothing is written to it.", "This drive gives wrong answers. Nothing is written to it.";
+    ins_why_sectors: "This drive uses a sector size that Baryon OS does not support yet.", "This drive uses a sector size that Baryon OS does not support yet.";
+    ins_why_unprotected: "The connection of this drive cannot be made safe, so it was not opened.", "The connection of this drive cannot be made safe, so it was not opened.";
+    ins_why_form: "Baryon OS does not support this kind of drive yet.", "Baryon OS does not support this kind of drive yet.";
     ins_part_scan: "Read the whole drive", "De hele schijf lezen";
     ins_part_write: "Write the system", "Het systeem schrijven";
     ins_part_check: "Check what was written", "Controleren wat is geschreven";

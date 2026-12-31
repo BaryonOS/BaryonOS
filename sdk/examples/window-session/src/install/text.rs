@@ -1,6 +1,6 @@
 //! The sentences of the installer that depend on what happened, and lines put
 //! together without an allocator. The words are in `ui/locales`.
-use super::{Cannot, Failure, NoRows, Reason, Stage, Why};
+use super::{Cannot, Drive, Failure, NoRows, Port, Reason, Stage, Unusable, Why};
 use core::fmt::{self, Write};
 use install_plan::parts::{Kind, Row};
 use nieuw_os_graphics::text::labels::UI;
@@ -16,6 +16,11 @@ pub fn why(why: Why) -> Line {
             return Line::of(format_args!("{} {need} MB", UI.ins_why_small()));
         }
         Why::Twice => UI.ins_why_twice(),
+        Why::Kernel(Unusable::Silent) => UI.ins_why_unreadable(),
+        Why::Kernel(Unusable::WrongAnswer) => UI.ins_why_wrong(),
+        Why::Kernel(Unusable::SectorSize) => UI.ins_why_sectors(),
+        Why::Kernel(Unusable::Unprotected) => UI.ins_why_unprotected(),
+        Why::Kernel(Unusable::Form) => UI.ins_why_form(),
     };
     Line::of(format_args!("{text}"))
 }
@@ -187,6 +192,22 @@ pub fn install_on(drive: &str, again: bool) -> Line {
         UI.ins_install_on()
     };
     Line::of(format_args!("{act} {drive}"))
+}
+/// How the drive is connected and the end of its number, to compare with its label.
+/// `None` when the kernel does not say it.
+pub fn connection(drive: &Drive, tail: Option<&str>) -> Option<Line> {
+    let port = match drive.port {
+        Port::Unknown => return None,
+        Port::Nvme => "NVMe",
+        Port::Sata => "SATA",
+        Port::Virtual => UI.ins_virtual(),
+    };
+    Some(match tail {
+        Some(tail) => Line::of(format_args!("{port}. {} {tail}", UI.ins_number_ends())),
+        // Perhaps nobody asked it.
+        None if drive.unusable.is_some() => Line::of(format_args!("{port}")),
+        None => Line::of(format_args!("{port}. {}", UI.ins_no_number())),
+    })
 }
 /// How far a part of the work is, for assistive technology.
 pub fn step(at: core::cmp::Ordering) -> &'static str {
