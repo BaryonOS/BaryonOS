@@ -49,9 +49,14 @@ yet; they still use `us_character`.
   and an unknown number gives US English.
 - A held `Accent` belongs to the caller, who clears it together with the field, at a
   change of focus, layout or account, and when the screen locks. `Layout::finish` gives
-  its sign before Enter or Tab leaves the field, so a password that ends in `'` is whole.
+  its sign before Enter or Tab leaves the field and before a password is shown, so a
+  password that ends in `'` is whole.
+- In a secret field the accent and the buffer of `text` hold a piece of the secret: the
+  caller erases both after use. A field takes the whole text or nothing.
+- Only right Alt is AltGr. A chord with Control, Super or left Alt never gives text, so
+  Ctrl+Alt+Delete and Super+L stay free on every layout.
 - Greek and Bulgarian have no Latin letters (`latin` is false). A password field and a
-  shortcut use layout 0 there. Every other layout can type all of ASCII, and so every
+  shortcut use layout 0 there, and the page names that layout. Every other layout can type all of ASCII, and so every
   sign of a recovery key; a test covers this. On some layouts `<`, `>`, `|` or `\` is
   only on the key beside the left Shift, which a keyboard of the American form lacks.
 - On US International the accents of `'`, `"`, `` ` ``, `^` and `~` join only the letters

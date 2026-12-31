@@ -12,10 +12,10 @@ const ACUTE: u16 = 0x301;
 const DIAERESIS: u16 = 0x308;
 
 /// An accent that waits for the next key. In a secret field it is part of the secret:
-/// the caller clears it together with the field.
+/// the caller erases it together with the field, and it has no `Debug` and no `Copy`.
 /// Backspace takes away a held accent and nothing else; before Enter or Tab leaves a
-/// field, `Layout::finish` gives the sign that is still missing from the text.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// field and before a password is shown, `Layout::finish` gives the sign that is still missing from the text.
+#[derive(PartialEq, Eq)]
 pub struct Accent(u16);
 
 /// Settings store the position in `LAYOUTS`, which never changes.
@@ -43,6 +43,9 @@ impl Layout {
     /// Before a letter that cannot carry it, and before a space, it stands as a sign.
     /// Right Alt is AltGr here: a caller that looks for shortcuts asks this first, as
     /// `KeyboardModifiers::alt` counts it as Alt.
+    /// `out` has room for every answer, always whole signs. A field without room for all
+    /// of it takes nothing; the held accent is then gone too. In a secret field the
+    /// caller erases `out` after use.
     pub fn text<'a>(
         &self,
         held: &mut Option<Accent>,
@@ -150,8 +153,17 @@ mod tests {
 
     /// Every key of a keyboard, by its scan code.
     fn keys() -> Vec<PhysicalKey> {
-        let one = |scan| Some(Set1Keyboard::new().feed(scan).ok()??.key);
-        (1..0x59).filter_map(one).collect()
+        let one = |extended: bool, scan| {
+            let mut keyboard = Set1Keyboard::new();
+            if extended {
+                keyboard.feed(0xe0).ok()?;
+            }
+            Some(keyboard.feed(scan).ok()??.key)
+        };
+        let plain = (1..0x59).filter_map(|scan| one(false, scan));
+        plain
+            .chain((1..0x59).filter_map(|scan| one(true, scan)))
+            .collect()
     }
     fn state(bits: usize) -> KeyboardModifiers {
         KeyboardModifiers {
@@ -376,6 +388,39 @@ mod tests {
             LAYOUTS[0].text(&mut held, PhysicalKey::E, state(2), &mut out),
             None
         );
+    }
+
+    #[test]
+    fn no_layout_turns_a_system_chord_into_text() {
+        // Every key, so also Ctrl+Alt+Delete with either Alt, and Super+L.
+        let keys = keys();
+        assert!(keys.contains(&PhysicalKey::Delete) && keys.contains(&PhysicalKey::L));
+        for (layout, &key) in LAYOUTS
+            .iter()
+            .flat_map(|l| keys.iter().map(move |k| (l, k)))
+        {
+            for bits in 0..8 {
+                let state = state(bits);
+                for chord in [
+                    KeyboardModifiers {
+                        left_control: true,
+                        ..state
+                    },
+                    KeyboardModifiers {
+                        left_alt: true,
+                        ..state
+                    },
+                    KeyboardModifiers {
+                        left_super: true,
+                        ..state
+                    },
+                ] {
+                    let mut held = Some(Accent(ACUTE));
+                    assert_eq!(layout.text(&mut held, key, chord, &mut [0; 6]), None);
+                    assert!(held == Some(Accent(ACUTE)));
+                }
+            }
+        }
     }
 
     #[test]
