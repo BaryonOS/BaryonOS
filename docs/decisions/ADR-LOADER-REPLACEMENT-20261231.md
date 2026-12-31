@@ -136,8 +136,9 @@ one.
 
 The store and the records are never converted. So the root number exists in the first policy and in both its
 records. And these exist from the start, in one change of the layout with the places for
-the policy: the confirmation block, the second loader file with its boot entry, and the fixed size of the
-loader file.
+the policy: the confirmation block, the second loader file, and the fixed size of the loader file.
+[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) gives the exact places. The running loader makes
+the boot entry of the second file in step 2 of item 12.
 
 ## Limits that stay
 
