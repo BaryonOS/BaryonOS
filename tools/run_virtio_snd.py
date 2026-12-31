@@ -126,6 +126,7 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
             "-drive", f"if=pflash,unit=1,format=raw,file={rel}/OVMF_VARS.fd",
             "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{rel}/esp",
             "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+            "-qmp", f"unix:{rel}/qmp.sock,server=on,wait=off",
             *audiodev(rel), *device(case)]
 
 
@@ -373,7 +374,38 @@ def check_output_bound(stdout: bytes, stderr: bytes) -> None:
             raise ValueError(f"QEMU {name} has {len(data)} bytes, exceeding the {MAX_OUTPUT}-byte bound")
 
 
-def run_bounded(args: list[str], env: dict, *, timeout: float) -> tuple[int | None, bytes, bytes, bool, dict]:
+LOOKS = ("info status", "info registers", "x /64xb $pc", "x /64xg RSP", "info pic", "info lapic", "i /w 0x608")
+
+
+def guest_state(run_dir: Path, process) -> dict:
+    """Where a guest that ran out of time stands (#2312), read twice, a second apart: does it move, and does its clock,
+    the ACPI timer at port 0x608? QEMU's own CPU time tells a busy emulator from a waiting one."""
+    from run_graphics import Qmp
+    looks, qmp = [], None
+    state: dict = {"looks": looks}
+    # A socket path may have 107 bytes; /proc keeps it short.
+    directory = os.open(run_dir, os.O_PATH | os.O_DIRECTORY)
+    try:
+        for _ in range(2):
+            fields = Path(f"/proc/{process.pid}/stat").read_text().rsplit(") ", 1)[1].split()
+            look = {"qemu_state": fields[0], "qemu_cpu_ticks": int(fields[11]) + int(fields[12])}
+            looks.append(look)
+            qmp = qmp or Qmp(f"/proc/self/fd/{directory}/qmp.sock", time.monotonic() + 20, process)
+            for line in LOOKS:
+                if line.endswith("RSP"):  # The monitor knows no name for this register.
+                    line = line.replace("RSP", "0x" + re.search(r"RSP=(\w+)", "\n".join(look["info registers"]))[1])
+                look[line] = qmp.command("human-monitor-command", {"command-line": line}).splitlines()
+            time.sleep(1)
+    except Exception as error:  # The timeout stays the result; an unanswered look says something too.
+        state["error"] = f"{type(error).__name__}: {error}"
+    finally:
+        if qmp:
+            qmp.close()
+        os.close(directory)
+    return state
+
+
+def run_bounded(args: list[str], env: dict, *, timeout: float, look=None) -> tuple[int | None, bytes, bytes, bool, dict]:
     """Run QEMU, draining stdout and stderr concurrently and retaining at most MAX_OUTPUT + 1 bytes of each.
 
     The first byte beyond the bound kills QEMU while it runs, so check_output_bound() then fails the run with
@@ -381,6 +413,7 @@ def run_bounded(args: list[str], env: dict, *, timeout: float) -> tuple[int | No
     depends on the deadline alone and stats holds the total bytes drained per stream (retained plus discarded)
     and output_overflow_killed (the harness killed a still-running QEMU for overflow). An exception in a drain
     thread kills QEMU and is re-raised, so partial output is never returned as a complete capture.
+    look(process) is called for a guest that ran out of time, before the kill; its answer is stats["guest_state"].
     """
     process = subprocess.Popen(args, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     buffers, drained, overflow, errors = (bytearray(), bytearray()), [0, 0], threading.Event(), []
@@ -399,6 +432,7 @@ def run_bounded(args: list[str], env: dict, *, timeout: float) -> tuple[int | No
     threads = [threading.Thread(target=drain, args=(index, pipe, kept), daemon=True)
                for index, (pipe, kept) in enumerate(zip((process.stdout, process.stderr), buffers))]
     deadline, timed_out, overflowed, killed = time.monotonic() + timeout, False, False, False
+    seen = {}
     try:
         for thread in threads:  # inside the try: a failed start still kills QEMU
             thread.start()
@@ -406,6 +440,8 @@ def run_bounded(args: list[str], env: dict, *, timeout: float) -> tuple[int | No
             remaining = deadline - time.monotonic()
             if remaining <= 0 or overflow.is_set() or errors:
                 timed_out, overflowed = remaining <= 0, overflow.is_set()
+                if timed_out and look:
+                    seen["guest_state"] = look(process)
                 break
             try:
                 process.wait(timeout=min(0.05, remaining))
@@ -426,7 +462,7 @@ def run_bounded(args: list[str], env: dict, *, timeout: float) -> tuple[int | No
     if any(thread.is_alive() for thread in threads):
         raise RuntimeError("QEMU output pipes did not close after the process ended")
     stats = dict(stdout_drained_bytes=drained[0], stderr_drained_bytes=drained[1],
-                 output_overflow_killed=killed and overflowed)
+                 output_overflow_killed=killed and overflowed, **seen)
     return (None if timed_out else process.returncode), bytes(buffers[0]), bytes(buffers[1]), timed_out, stats
 
 
@@ -499,7 +535,7 @@ def run_fixture(case: str, timeout: int, *, broker_case=None, check_broker=None)
     args = qemu_arguments(case, qemu, rel, machine)
     started = datetime.now(timezone.utc).isoformat()
     start = time.monotonic()
-    rc, out, err, timed_out, stats = run_bounded(args, env, timeout=timeout)
+    rc, out, err, timed_out, stats = run_bounded(args, env, timeout=timeout, look=lambda process: guest_state(run_dir, process))
     duration = time.monotonic() - start
     stdout, stderr = bounded(out), bounded(err)
     (run_dir / "serial.txt").write_text(stdout, encoding="utf-8")
