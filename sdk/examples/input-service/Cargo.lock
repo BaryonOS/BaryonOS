@@ -7,6 +7,10 @@ name = "capability-core"
 version = "0.1.0"
 
 [[package]]
+name = "kernel-core"
+version = "0.1.0"
+
+[[package]]
 name = "nieuw-os-display-client"
 version = "0.1.0"
 dependencies = [
@@ -26,6 +30,7 @@ name = "nieuw-os-native-input-service"
 version = "0.1.0"
 dependencies = [
  "capability-core",
+ "kernel-core",
  "nieuw-os-display-client",
  "nieuw-os-input-core",
  "nieuw-os-sdk-runtime",

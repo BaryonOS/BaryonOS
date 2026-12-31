@@ -41,6 +41,7 @@ impl Queue {
     /// Drops what waits: input was lost, stopped, or was meant for another reader.
     pub fn lose(&mut self) {
         // Keep physical counts. A second device must not revive an old hold.
+        self.records.fill([0; 4]);
         self.count = 0;
         self.lost = true;
     }
@@ -59,7 +60,8 @@ impl Queue {
         if self.count == 0 {
             return None;
         }
-        let record = self.records[self.first];
+        // Can be a key of a password.
+        let record = core::mem::take(&mut self.records[self.first]);
         self.first = (self.first + 1) % self.records.len();
         self.count -= 1;
         Some(record)

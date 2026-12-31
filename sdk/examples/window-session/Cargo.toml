@@ -34,6 +34,9 @@ project-keys = ["native", "dep:keyring-core", "dep:volume-core"]
 # TEST only: init asks for the right to write a known test disk, and `installer-probe`
 # takes the place of the installer.
 installer-test = ["native"]
+# TEST only until the sign-in page is a process of its own (#1717): the desktop has the screen
+# and the keyboard in turns with `window-entry`.
+console = ["native"]
 # Init ends the rights of document apps that ended, and closes the volume.
 document-apps = ["native", "dep:volume-core"]
 # TEST only: init closes the volume while a document app still runs.
@@ -103,6 +106,13 @@ bench = false
 name = "window-assist"
 path = "src/assist.rs"
 required-features = ["assist"]
+test = false
+bench = false
+
+[[bin]]
+name = "window-entry"
+path = "src/entry_probe.rs"
+required-features = ["console"]
 test = false
 bench = false
 
