@@ -89,8 +89,8 @@ class Cut:
                 file.write(raw)
 
 
-def personal(read, sectors: int) -> dict[int, dict]:
-    """The records of the newest complete root. One torn root is what a power cut may leave."""
+def newest(read, sectors: int, *, roots_needed: int = 1, power_cut: bool = True) -> tuple[tuple, dict, bytes]:
+    """The pages, the table and the header of the newest complete root. One torn root is what a power cut may leave."""
     fixed = read(0, v.VOLUME_SECTORS_V5)
     roots = []
     for slot in range(2):
@@ -104,10 +104,14 @@ def personal(read, sectors: int) -> dict[int, dict]:
                           table[0][v.PROJECT_CLOCK_END:v.PROJECT_CLOCK_END + 36], table[2:18]))
         except ValueError:
             continue
-    if not roots:
-        raise ValueError("no complete root")
+    if len(roots) < roots_needed:
+        raise ValueError(f"{len(roots)} complete roots, not {roots_needed}")
     current, header, root = max(roots, key=lambda row: row[0]["generation"])
-    pages = volume_pages.pages(read, sectors, current["generation"], header, root, power_cut=True)
+    return volume_pages.pages(read, sectors, current["generation"], header, root, power_cut=power_cut), current, header
+
+
+def personal(read, sectors: int) -> dict[int, dict]:
+    pages, current, header = newest(read, sectors)
     return volume_records.documents(read, *pages, current["clocks"][0], header[:16])
 
 

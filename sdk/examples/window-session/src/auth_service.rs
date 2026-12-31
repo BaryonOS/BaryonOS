@@ -597,6 +597,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Stores records in which `secret` is the new password. `Ok`: they are stored. An error:
     /// they are certainly not, and the old password still counts.
+    #[inline(never)]
     fn renew(
         &mut self,
         tpm: &mut impl Tpm,
@@ -735,6 +736,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     /// `U` when the secret opens the records just read, of `account`. The work is the same for an
     /// account that does not exist: `Service` refuses that one. `WrongSecret` for every
     /// guess that was found wrong; only that one counts.
+    #[inline(never)]
     fn check(
         &mut self,
         tpm: &mut impl Tpm,
@@ -767,6 +769,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// The new account, once its records are stored and read back. An error: it was not
     /// made, or nobody can tell; the list is then read again before it is answered.
+    #[inline(never)]
     fn create(
         &mut self,
         tpm: &mut impl Tpm,
@@ -789,6 +792,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Makes the records of a new account in `record`; returns its number and their
     /// length. Both ways in were tried with them.
+    #[inline(never)]
     fn make(
         &mut self,
         tpm: &mut impl Tpm,
@@ -908,6 +912,7 @@ fn cause(error: &Error) -> Option<Cause> {
         Error::Tpm(Fault::OtherStart) => Some(Cause::NotApproved),
         Error::Tpm(Fault::SignedIn) => Some(Cause::SignedIn),
         Error::Tpm(Fault::Absent) => Some(Cause::NoTpm),
+        Error::Tpm(Fault::NoRandom) => Some(Cause::NoRandom),
         Error::Tpm(_) => Some(Cause::TpmSilent),
     }
 }

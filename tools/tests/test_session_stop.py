@@ -32,11 +32,19 @@ class SessionStopTest(unittest.TestCase):
         absent, refusing = (stop.command_for(case, Path("qemu")) for case in ("no-disk", "write-fail"))
         self.assertTrue(any("drive=volume" in item for item in normal))
         self.assertFalse(any("volume" in item for item in absent))
+        self.assertIn("-no-shutdown", absent)
+        self.assertNotIn("-no-shutdown", refusing)
         without = stop.command_for("no-random", Path("qemu"))
         self.assertTrue(any("rng" in item for item in normal))
         self.assertFalse(any("rng" in item for item in without))
         self.assertTrue(any("drive=volume" in item for item in without))
         self.assertEqual([a for a, b in zip(normal, refusing) if a != b], [stop.DRIVE])
+
+    def test_table_size(self):
+        table = bytearray(b"DSDT" + (100).to_bytes(4, "little") + bytes(92))
+        table[9] = -sum(table) % 256
+        self.assertEqual(stop.dsdt_size(b"DSDT\x24\0\0\0" + bytes(9) + table + b"DSDT"), 100)
+        self.assertEqual(stop.dsdt_size(b"none"), 0)
 
     def test_no_clock(self):
         command = stop.command_for("no-clock", Path("qemu"))

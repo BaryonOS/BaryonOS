@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Tá an tslis slándála faoi ghlas. Triail arís i gceann 10 nóiméad. Ná hatosaigh.",
-   "source": "fbcd8fc1",
+   "text": "Tá an tslis slándála faoi ghlas. Triail arís ar ball. Ná hatosaigh.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Tá an tslis slándála faoi ghlas. Ná hatosaigh. Nóiméid le fanacht: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Sonraí sínithe isteach ó leagan níos nuaí de Baryon OS. Gan athrú.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Níor sábháladh do phróifíl. Atosaigh, ansin cruthaigh arís í.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Ná hinis an eochair seo d'éinne choíche. Níl cead ag éinne í a iarraidh, ná ag muintir Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Am beagnach istigh. F3: +10 nóim",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Cealaigh an t-athrú deireanach",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Fanfaidh do theanga agus do chrios ama. Fág ar lár aon rud eile ba chóir fanacht mar atá.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, luach nua: {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, fanfaidh",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Athchóirigh {chosen} as {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Roghnaigh socrú amháin ar a laghad.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Laghdaigh gluaiseacht · Gan beochan",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {
@@ -3053,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Is réamhleagan de Baryon OS é seo. Críochnaíonn an tacaíocht dó ar:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Tar éis an lae sin leanfaidh sé de bheith ag tosú, agus beidh tú fós in ann do chomhaid a oscailt agus a chóipeáil.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Ní féidir leis an leagan seo nuashonruithe a lorg go fóill.",
    "source": "e54b29cd",
@@ -3623,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Ní anois, múch",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Ní scríobhtar aon rud sula n-aontaíonn tú.",
    "source": "e185e7f4",
@@ -3721,6 +3781,11 @@
   "ins_stop": {
    "text": "Stop",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Má stopann tú, ní thosóidh Baryon OS ón diosca seo go dtí go suiteálfaidh tú ina iomláine é.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

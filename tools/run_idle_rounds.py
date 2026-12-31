@@ -12,7 +12,7 @@ round before:
 - no more memory in use.
 
 One page or one handle more is enough to fail, and so is a round without its save or its three themes.
-These lines do not show a leak inside the memory that a process already has, or in the fixed tables of
+The page tables that the kernel keeps do not count. These lines do not show a leak inside the memory that a process already has, or in the fixed tables of
 the kernel when no handle belongs to it. This is one start in an emulator without faults; it is no
 endurance series (#1629) and no measurement of speed.
 """
@@ -36,7 +36,7 @@ import run_window_session_net as net
 import volume_disk as v
 
 FEATURE = "native-window-session-net"
-# Ticks : free pages : pages in use : slot : process : processor ticks : handles.
+# Ticks : free pages : pages in use without the page tables of the kernel : slot : process : processor ticks : handles.
 LINE = re.compile(rb"^RES:(\d+):(\d+):(\d+):(\d+):(\d+):(\d+):(\d+)\r?\n", re.M)
 
 
