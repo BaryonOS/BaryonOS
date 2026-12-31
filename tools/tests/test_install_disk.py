@@ -15,6 +15,18 @@ SIZE = 256 * 1024 * 1024
 TOTAL = SIZE // 512
 
 
+class LicenceTextTests(unittest.TestCase):
+    def test_the_installer_shows_the_words_of_the_draft(self):
+        """From the title of the agreement to the first annex, without the marks of Markdown."""
+        root = Path(__file__).resolve().parents[2]
+        draft = (root / "docs/legal/j70-public-preview-licence-draft.md").read_text(encoding="utf-8")
+        shown = (root / "crates/install-plan/licence/public-preview.txt").read_text(encoding="utf-8")
+        draft = draft[draft.index("## BARYON OS PUBLIC"):draft.index("\n---\n\n## Annex A")]
+        for text in (draft, shown):
+            self.assertGreater(len(text.split()), 500)
+        self.assertEqual(*(text.replace("*", "").replace("#", "").split() for text in (shown, draft)))
+
+
 class InstallDiskTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

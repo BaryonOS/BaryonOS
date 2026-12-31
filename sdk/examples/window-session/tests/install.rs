@@ -1293,7 +1293,7 @@ fn licence(drives: &[Drive]) -> Installer {
 }
 
 #[test]
-fn the_licence_on_the_pages_is_the_whole_text_and_the_draft_it_was_made_from() {
+fn the_licence_on_the_pages_is_the_whole_text() {
     for (width, height, scale) in [
         (600, 440, 1),
         (800, 600, 1),
@@ -1326,17 +1326,6 @@ fn the_licence_on_the_pages_is_the_whole_text_and_the_draft_it_was_made_from() {
             .collect();
         assert_eq!(shown.replace(&draft, ""), whole, "{width}x{height}");
     }
-    // The same words as the document, from the title of the agreement to its first annex.
-    let words = |text: &str| -> Vec<String> {
-        text.replace(['*', '#'], "")
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect()
-    };
-    let draft = include_str!("../../../../docs/legal/j70-public-preview-licence-draft.md");
-    let begin = draft.find("## BARYON OS PUBLIC").unwrap();
-    let end = draft.find("\n---\n\n## Annex A").unwrap();
-    assert_eq!(words(LICENCE), words(&draft[begin..end]));
 }
 
 #[test]
