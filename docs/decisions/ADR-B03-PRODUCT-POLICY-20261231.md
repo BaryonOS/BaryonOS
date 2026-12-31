@@ -56,7 +56,9 @@ After a replaced TPM or motherboard, no running system can write these records: 
 after the start of the kernel, and PCR 13 closes the TPM records of the loader. The loader writes them at
 the first start after the authenticated enrolment in the recovery environment, under the policy that the
 recovery start used and never with a lower version than a record that is still there. Until then the
-registration is unfinished, and not `ANCHOR_LOST`.
+registration is unfinished, and not `ANCHOR_LOST`. Only an authenticated enrolment can make this state,
+and the loader accepts it only with proof of that enrolment. A missing record, a cleared variable or a
+changed disk never makes it; then it is `ANCHOR_LOST`. The form of that proof is designed with the code.
 
 The separate route for security updates without a working TPM, which the project owner required on
 17 December 2026, is not designed here. Until it exists such a computer receives no new policy.
@@ -147,6 +149,8 @@ signed. A lost root key means that no policy can be made again without a new loa
   floor: refused.
 - A replaced TPM, and a replaced motherboard without any record: the recovery key still works, and the
   loader writes both records at the next start. A cut before and between them starts that step again.
+- Only the policy index removed from the TPM, an old disk put back and the variable cleared: no record is
+  written.
 - A medium with a lower, an equal and a higher policy; one unreadable place; both releases damaged
   directly after a new policy.
 

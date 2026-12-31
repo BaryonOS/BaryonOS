@@ -25,7 +25,9 @@ the size of a slot and checked in full before it is offered.
 
 The list is judged under the policy in force. The computer remembers the highest list number for each
 signing key, and a list from the key with the higher range of versions goes before one from a lower
-range. When a key is revoked, its lists, numbers and dates no longer count. A new policy is fetched and
+range. When a key is revoked, its lists, numbers and dates no longer count.
+From the moment the update service has a policy with valid root signatures that revokes a key, also a
+postponed one, it uses no list and no image of that key. A new policy is fetched and
 offered to the loader also when there is no valid list, so a thief who signs a list with the highest
 number and a date far ahead cannot hold back the revocation.
 
@@ -33,7 +35,9 @@ number and a date far ahead cannot hold back the revocation.
 against older versions keeps working without a change of format. A security update raises only the
 correction and brings no new functions; a new line is a feature update. The first release of a reserve key
 starts a new line without new functions. For each version the signed list therefore names the lowest
-version from which it counts as a security update; the number alone does not decide. This starts with the
+version from which it counts as a security update; the number alone does not decide. Every
+later correction in that line names the same lowest version, so a computer that missed the first release
+of the line does not take the next one for a feature update. This starts with the
 first public release.
 
 **One supported line.** The first public release supports one line at a time. Once a new line is out,
@@ -93,6 +97,9 @@ first public release; then the fetch process against a local test server; then t
   after 7 days postponing ends; with unsaved work no restart follows.
 - A list from a stolen key with the highest number and a late date: the policy that revokes the key is
   still fetched and accepted, and a list from the next key counts.
+- A postponed policy that revokes a key: nothing that this key signed is offered or installed any more.
+- A computer that missed the first release of the reserve key takes the next correction as a security
+  update.
 - On an older line: the page says that fixes have stopped, and nothing of the new line installs by itself.
 - Refused: a changed list, an older list of the same key, one missing signature, a file that is too large, a cut
   connection at every stage, another address.
