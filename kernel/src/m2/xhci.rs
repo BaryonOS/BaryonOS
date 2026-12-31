@@ -945,9 +945,12 @@ static mut OWNER: Option<Owner> = None;
 static MAPPED: AtomicU64 = AtomicU64::new(0);
 /// The controller has an entry of its own in the unit, or had one: it is then denied.
 static CONTAINED: AtomicBool = AtomicBool::new(false);
-/// The trial installation never starts USB: the kernel takes the controller from the firmware,
+/// The trial installation, and the try desktop that tests this, never start USB: the kernel takes the controller from the firmware,
 /// stops it and leaves it like that, with or without a disk.
-const KEPT_OFF: bool = cfg!(feature = "trial-installation");
+const KEPT_OFF: bool = cfg!(any(
+    feature = "trial-installation",
+    feature = "native-window-session-try-usb-off"
+));
 
 fn owner() -> Option<&'static Owner> {
     // SAFETY: Only `claim` writes it, before M3, and then nobody holds a reference.

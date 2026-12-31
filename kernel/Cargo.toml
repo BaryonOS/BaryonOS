@@ -436,6 +436,8 @@ native-window-session-recovery = ["native-window-session-product"]
 # The desktop to try, from a USB drive (#667, row 6): the volume lies in memory. The kernel
 # looks for no disk and sends the TPM nothing. It is no installer and has no sign-in.
 native-window-session-try = ["native-window-session-net"]
+# The same, and USB stays off as in a trial installation: does the built-in input work without it?
+native-window-session-try-usb-off = ["native-window-session-try"]
 # The trial installation on one computer (issue #2398), beside the net, product or recovery
 # profile. It opens no network card. `tools/build.py` adds it with the name of that computer.
 trial-installation = []
