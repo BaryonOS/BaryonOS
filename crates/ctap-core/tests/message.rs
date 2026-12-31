@@ -317,6 +317,26 @@ fn an_answer_with_the_secret() {
         ),
         Err(Error::Value)
     );
+    let flags = |flags: &str| {
+        let answer = changed(ASSERTED, "8500000008", &format!("{flags}00000008"));
+        Asserted::read(&answer, &credential(), Some(48)).map(|asserted| asserted.data.copyable)
+    };
+    assert_eq!(flags("85"), Ok(false));
+    assert_eq!(flags("8d"), Ok(true));
+    assert_eq!(flags("9d"), Ok(true));
+    // Copied, and yet not to be copied.
+    assert_eq!(flags("95"), Err(Error::Value));
+    // A new credential, which only a registration gives.
+    assert_eq!(flags("c5"), Err(Error::Value));
+    // Another type, or no id.
+    for (from, to) in [
+        ("6b6579025864", "6b6578025864"),
+        ("a262696458", "a262696558"),
+    ] {
+        let answer = changed(ASSERTED, from, to);
+        let read = Asserted::read(&answer, &credential(), Some(48));
+        assert_eq!(read.map(drop), Err(Error::Value));
+    }
 }
 
 #[test]

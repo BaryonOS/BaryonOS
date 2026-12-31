@@ -135,6 +135,7 @@ pub struct Receiver {
     received: usize,
     /// The next sequence number. `None` until the first packet came.
     next: Option<u8>,
+    failed: Option<Error>,
 }
 
 impl Receiver {
@@ -146,6 +147,7 @@ impl Receiver {
             length: 0,
             received: 0,
             next: None,
+            failed: None,
         }
     }
 
@@ -159,8 +161,16 @@ impl Receiver {
         Self::new(BROADCAST, Command::Init)
     }
 
-    /// After an error the message is lost, and only a new channel helps.
+    /// After an error the message is lost: every later packet gives the same error.
     pub fn push(&mut self, packet: &[u8; PACKET]) -> Result<Progress, Error> {
+        if let Some(error) = self.failed {
+            return Err(error);
+        }
+        self.take(packet)
+            .inspect_err(|error| self.failed = Some(*error))
+    }
+
+    fn take(&mut self, packet: &[u8; PACKET]) -> Result<Progress, Error> {
         if packet[..4] != self.channel.to_be_bytes() {
             return Ok(Progress::Other);
         }
@@ -209,7 +219,8 @@ impl Receiver {
 
     /// The complete message.
     pub fn message(&self) -> Option<&[u8]> {
-        (self.next.is_some() && self.received == self.length).then(|| &self.buffer[..self.length])
+        (self.failed.is_none() && self.next.is_some() && self.received == self.length)
+            .then(|| &self.buffer[..self.length])
     }
 
     /// The channel in the answer to [`open`]. Nothing when the answer is for another nonce.

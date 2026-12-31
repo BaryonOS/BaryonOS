@@ -474,10 +474,14 @@ pub struct Data<'a> {
     pub name_hash: &'a [u8; 32],
     pub touched: bool,
     pub verified: bool,
+    /// The credential may be copied to another device, so having it does not show that this key is here.
+    pub copyable: bool,
 }
 
 const TOUCHED: u8 = 0x01;
 const VERIFIED: u8 = 0x04;
+const COPYABLE: u8 = 0x08;
+const COPIED: u8 = 0x10;
 const CREDENTIAL: u8 = 0x40;
 const EXTENSIONS: u8 = 0x80;
 
@@ -485,11 +489,16 @@ fn read_data(raw: &[u8]) -> Result<(Data<'_>, u8, &[u8]), Error> {
     let (name_hash, rest) = raw.split_first_chunk::<32>().ok_or(Error::Value)?;
     // One byte of flags and a counter of four bytes, which many keys keep at zero.
     let (&[flags, ..], rest) = rest.split_first_chunk::<5>().ok_or(Error::Value)?;
+    // WebAuthn, 7.1: "If the BE bit of the flags in authData is not set, verify that the BS bit is not set."
+    if flags & (COPYABLE | COPIED) == COPIED {
+        return Err(Error::Value);
+    }
     let data = Data {
         raw,
         name_hash,
         touched: flags & TOUCHED != 0,
         verified: flags & VERIFIED != 0,
+        copyable: flags & COPYABLE != 0,
     };
     Ok((data, flags, rest))
 }
@@ -576,15 +585,16 @@ impl<'a> Asserted<'a> {
             match key {
                 1 => {
                     // A key may leave this out when it was asked for one credential.
+                    let (mut id, mut kind) = (false, false);
                     for _ in 0..reader.map()? {
                         match reader.item()? {
-                            Item::Text("id") => {
-                                if reader.bytes()? != credential {
-                                    return Err(Error::Value);
-                                }
-                            }
+                            Item::Text("id") => id = reader.bytes()? == credential,
+                            Item::Text("type") => kind = reader.text()? == "public-key",
                             _ => reader.skip()?,
                         }
+                    }
+                    if !id || !kind {
+                        return Err(Error::Value);
                     }
                 }
                 2 => raw = Some(reader.bytes()?),

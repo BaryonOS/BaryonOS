@@ -1,7 +1,8 @@
 # Coverage-guided fuzzing of the security key messages, 31 December 2026
 
 **Level:** host only. No native, QEMU or hardware evidence, and no human audit.
-**Source:** `crates/ctap-core/src` in the commit that adds this file.
+**Source:** `crates/ctap-core/src` in 53237d633 for the long run and the planted faults, and with the
+corrections after the independent reading for the short run.
 
 ## What each input does
 
@@ -17,6 +18,7 @@ A panic, an arithmetic overflow or a broken expectation counts as a failure.
 | Run | Inputs | Result |
 |---|---|---|
 | Final target, 15 minutes | 190,111,083 | No failure, 349 covered edges |
+| The same target after the corrections, 80 seconds | 16,138,033 | No failure |
 | Planted fault: no limit on the length of an answer | Stopped at the first failure | Found within 40 seconds |
 | Planted fault: no limit on the length of a credential id | One minute | Not found. A unit test with ids of 255 and 256 bytes finds it |
 

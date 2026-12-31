@@ -111,6 +111,13 @@ fn false_packets_end_the_message() {
         }
         receiver.push(last)
     };
+    // The right packet after an error does not save the message.
+    let mut receiver = Receiver::answer(channel());
+    for packet in [first[0], first[2], first[1], first[2], first[3]] {
+        let _ = receiver.push(&packet);
+    }
+    assert_eq!(receiver.push(&first[0]), Err(Error::Sequence));
+    assert_eq!(receiver.message(), None);
     let one = |head: &[u8], data: &[u8]| after(&[packet(0x0102_0304, head, data)]);
     // Skipped, repeated, and a new start in the middle.
     assert_eq!(after(&[first[0], first[2]]), Err(Error::Sequence));
