@@ -1573,8 +1573,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// Panel subtitle of the current page.
+    /// Large letters leave no room below the buttons of these pages, so the notice takes the
+    /// place of the line above them.
+    pub(crate) fn says_above(&self) -> bool {
+        let page = match self.page {
+            Page::Users | Page::Session => true,
+            // Two pages say above what happened to the computer or the password.
+            Page::Auth => {
+                !self.sign_in_form() && !self.broker.recovery_copy() && self.reset != Reset::Done
+            }
+            _ => false,
+        };
+        page && !self.notice().is_empty()
+    }
     pub fn detail(&self) -> &str {
         match self.page {
+            _ if self.says_above() => self.notice(),
             Page::Users => UI.pick_local_profile(),
             Page::Auth if self.broker.recovery_copy() => UI.system_damaged_why(),
             Page::Auth if self.reset == Reset::Done => UI.reset_done_why(),
