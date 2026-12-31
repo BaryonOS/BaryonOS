@@ -192,7 +192,7 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// last part of a write. 5 ends the screen. The others stop the whole machine at once, for a
 /// power cut at that place: 6 as 3, 7 when `op` is the last operation that the TPM did for
 /// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it. 9: from now
-/// on the kernel does not see that the screen drew a page.
+/// on the kernel does not see that the screen drew a page. 12: it sees that again.
 #[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
 struct Order {
@@ -226,7 +226,7 @@ fn obey(s: &mut State) {
     .map(|at| word(s, AUTH_SLOT, at));
     let (op, busy) = (number >> 8, asked != answered);
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=9)
+        || !matches!(number & 255, 1..=9 | 12)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
         || number & 255 == 8
@@ -249,6 +249,10 @@ fn obey(s: &mut State) {
         linked().drew = 0;
         linked().blank = true;
         return serial::write(b"WINDOW:SIGN_IN:NO_PAGE\n");
+    }
+    if number & 255 == 12 {
+        linked().blank = false;
+        return serial::write(b"WINDOW:SIGN_IN:LATE_PAGE\n");
     }
     if number & 255 >= 6 {
         serial::write(b"WINDOW:SIGN_IN:CUT\n");

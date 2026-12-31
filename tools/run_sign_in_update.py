@@ -30,6 +30,8 @@ variables and the TPM of that start:
   the TPM. The kernel then does not confirm the release.
 - `no-page`: everything works, but the kernel never sees that a page was drawn. It does not confirm the release and
   restarts by itself. After three such starts release 1 is back and the password opens.
+- `late-page`: everything works, but the kernel sees the page only a minute later, as on a slow computer. Until then the
+  release does not wait for a sign-in. Afterwards it does, and a sign-in confirms it.
 - `no-account`: a trial start without an account makes none and shows no recovery key. Nobody can sign in, so the
   machine alone counts. The start after it makes the account.
 
@@ -342,6 +344,21 @@ class NoPage(rsi.Person):
         self.note("no page")
 
 
+class LatePage(Confirms):
+    """The page comes long after the services work, and before the 120 seconds of the kernel are over."""
+
+    def steps(self):
+        yield self.at(rsi.LOCK)
+        rsi.guest_memory(self.pid, rsi.NO_PAGE)
+        yield lambda: b"WINDOW:SIGN_IN:NO_PAGE" in self.serial
+        yield lambda: self.waited(60)
+        if WAITING in self.serial:
+            raise RuntimeError("the release waited for a sign-in before its page was there")
+        self.note("no page for a minute")
+        rsi.guest_memory(self.pid, rsi.LATE_PAGE)
+        yield from super().steps()
+
+
 class Unreadable(rsi.Person):
     def steps(self):
         yield self.at(rsi.LOCK)
@@ -530,6 +547,14 @@ def usb_keyboard(computer: Computer) -> None:
     expect("the version floor", rpb.live_floor(computer.state[1]), 3)
 
 
+def late_page(computer: Computer) -> None:
+    computer.update()
+    result = computer.boot(LatePage, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS, "CONFIRMED"))
+    expect("the confirmation in the TPM", result["confirmed"], True)
+    computer.boot(SignIn, [rpb.RETIRED, *rpb.final(2)])
+    expect("the version floor", rpb.live_floor(computer.state[1]), 3)
+
+
 def confirms(computer: Computer) -> None:
     """The second start of the update, after a first one that did not confirm it."""
     result = computer.boot(Confirms, rpb.trial(3, 2), attempt(2, WAITS, "CONFIRMED"))
@@ -645,7 +670,7 @@ def without_accounts(volume: bytes) -> bytes:
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "recovery": recovery, "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
-         "no-page": no_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
+         "no-page": no_page, "late-page": late_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
          "no-keyboard": no_keyboard, "usb-keyboard": usb_keyboard}
 
 
