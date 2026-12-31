@@ -2227,6 +2227,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.finish_restore(stat.revision, selector)
     }
+    /// The answer goes to the project service, so only `advance_question` finds it.
+    pub const fn is_asking(&self) -> bool {
+        self.asking.is_some()
+    }
     /// Look once for the answer of the user. Leaving the screen, choosing
     /// another version, or typing gives the question up.
     pub fn advance_question(&mut self) -> Result<(), Error> {
