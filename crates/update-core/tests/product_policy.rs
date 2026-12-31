@@ -181,7 +181,7 @@ fn eight_keys_fit_and_an_unsorted_table_is_refused() {
         .map(|at| signer(0x11 + 2 * at, 1, 9, at > 1))
         .collect();
     let full = place(7, 3, &keys);
-    assert_eq!(check(&full).unwrap().signer(7).is_some(), true);
+    assert!(check(&full).unwrap().signer(7).is_some());
     let mut sorted = keys;
     sorted.sort_by_key(|signer| signer.anchors.ed25519);
     sorted.swap(0, 1);
