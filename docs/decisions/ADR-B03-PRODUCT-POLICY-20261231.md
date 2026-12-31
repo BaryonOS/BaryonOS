@@ -49,7 +49,7 @@ policy with valid root signatures and exactly that digest.
 | One higher, policy found | uses it and, with a verified TPM, repairs the lower one. The TPM record goes up only under the checks of item 8 of ADR-LOADER-REPLACEMENT-20261231 |
 | UEFI variable missing, TPM verified, policy found | uses it and repairs the variable |
 | TPM verified and registered, its policy record missing | as `ANCHOR_LOST`; repairs nothing |
-| Same version, different digest | starts no image and changes no record |
+| Same root number and version, different digest | starts no image and changes no record |
 | TPM absent, faulty, replaced or not proven; variable and policy present | uses it and starts what the class of ADR-B03-PRODUCT-TPM-20261217 allows. Absent or faulty: accepts a policy only as in item 7 of ADR-LOADER-REPLACEMENT-20261231. Replaced or not proven: accepts none |
 | The same, variable missing | starts no release. A recovery image may start under the highest valid policy that the loader finds, at or above the minimum of item 4; the loader writes nothing. A first registration follows item 7 |
 

@@ -45,12 +45,12 @@ next update, but no longer starts by itself. The loader then raises the UEFI flo
 Only security updates take this route.
 
 **7. A policy** is accepted here by the same steps, without the one that writes the TPM. Otherwise a
-computer without a TPM would keep trusting a stolen key. It holds for
-an absent or faulty TPM only.
+computer without a TPM would keep trusting a stolen key. It holds for an absent or faulty TPM only.
 
 **8. When the TPM works again.** Today a UEFI floor above the TPM floor gives `ANCHOR_BEHIND`, which allows
-only recovery. With a proven TPM the loader instead brings the TPM up to the UEFI values, only when
-every check holds. All checks come before the first write:
+only recovery. With a proven TPM the loader instead brings the TPM up to the UEFI values. Checks 1 to 4 are
+for the floor and all of them must hold; check 5 is for the policy. With equal floors only check 5 applies,
+and the policy waits while a trial is open in the TPM. All checks come before the first write:
 
 1. No trial above the UEFI floor is open in the TPM. When one is, that trial wins: only an open trial in the
    variable is dropped, and the ordinary rules decide about the image in the slot.
@@ -60,12 +60,11 @@ every check holds. All checks come before the first write:
 3. A release with exactly that version is in a slot and valid under the policy in force.
 4. A recovery image at or above that version verifies.
 5. The policy record goes up only when the loader has the policy with exactly that digest, and when the
-   release at the floor and a recovery image may both start under it. This also holds when only the policy is
-   higher and the floors are equal.
+   release at the floor and a recovery image may both start under it.
 
 Then the loader writes `FLOOR`, with the digest of the release in the slot, and after it `TRIAL`: a trial at
-or below the UEFI floor closes as finished (`Idle`), not as refused. When a check fails, nothing in the TPM
-changes and `ANCHOR_BEHIND` stays.
+or below the UEFI floor closes as finished (`Idle`), not as refused. When a check for the floor fails, nothing in the TPM
+changes and `ANCHOR_BEHIND` stays. When only check 5 fails, the policy record in the TPM stays as it is.
 
 The highest refused version in the variable always stays and counts beside the one in the TPM. It is never
 copied into the TPM, because the variable is not authenticated. For the same version and digest the higher
@@ -90,9 +89,12 @@ loaders.
 
 **A new root.** The policy and both its records carry a **root number** that only rises and is compared before
 the version (ADR-B03-PRODUCT-POLICY-20261231, item 3). A loader with a new root has the next number. It
-accepts a policy with that number only from the new root. The policy in force, which the old root signed, it
-accepts only by the exact digest in the record, until a policy of the new root replaces it. So it can start
-its trial, and a policy of the old root never wins from one of the new root, whatever its version.
+accepts a policy with that number only from the new root, and only after step 6 of item 12: until then
+firmware that ignores the boot order can start the old loader, which does not know that root and would start
+nothing. The new loader carries the digests of all genuine policies of the old root. It accepts a policy of
+the old root only when its digest is in that list and in the record, until a policy of the new root replaces
+it. So it can start its trial, and a policy that a thief of the old root makes counts nowhere, whatever its
+version and whatever the variable says. Once such a loader is built, the old root signs nothing more.
 
 **11. A person confirms it on the page of the loader.** No loader is installed by itself. The running loader
 asks on its own page, with a key, without a time limit and after earlier keys are discarded. So a program
@@ -192,6 +194,11 @@ the firmware of each computer.
 - A loader on trial with a newer policy and a newer release in the inbox: it writes neither.
 - A new root through a new loader: before and after its first policy, and against a policy of the old root
   with the highest version. A policy of the old root with the new root number is refused.
+- A policy that a thief signed with the old root, its digest written into the variable by hand, with and
+  without a TPM, before the first policy of the new root: refused, and the TPM is unchanged.
+- A confirmed loader with a new root on firmware that ignores the boot order, with a policy of the new root
+  in the inbox: the old loader still starts the system.
+- A refused update, then a policy that is higher only in the variable: the TPM record goes up.
 
 ## Order
 
