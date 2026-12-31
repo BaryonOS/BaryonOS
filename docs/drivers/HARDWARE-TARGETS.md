@@ -320,7 +320,7 @@ protocol has been executed; all eight are **blocked**:
 | Protocol | Criterion / rows | Concrete blocking reasons |
 |---|---|---|
 | `HW-INV` v3 | H06 / FR-H03, FR-R03 | `native-hw-inventory` profile present and QEMU-tested (H06-T3); every terminal path halts without `0xF4` (H06-T5, QEMU fixtures); removable-media image built and QEMU-booted (H06-T6) and started once on one physical computer ([first start](#first-start-on-a-physical-computer)), which is no signed record; result also on the screen (issue #2286); owner decisions |
-| `H05-S5` v1 | H05 / FR-S04 | no physical image; rejection paths exit through `0xF4`; no `SMI_CMD`/`ACPI_ENABLE`, `_PTS`/`_TTS`; owner decisions |
+| `H05-S5` v1 | H05 / FR-S04 | no physical image; rejection paths exit through `0xF4`; `SMI_CMD`/`ACPI_ENABLE` tried only in QEMU, no `_PTS`/`_TTS`; owner decisions |
 | `H05-S3` v1 | H05 / FR-S05 | QEMU-native S3 entry/resume exists (`native-acpi-s3`, [h05-native-s3-20261119](../verification/h05-native-s3-20261119/README.md)) but is woken only by QMP `system_wakeup` under the QEMU/OVMF `Edk2Version0Extended` vector policy; physical firmware path (FACS version, real-mode or extended vector, `_PTS`/`_WAK`) unverified; no physical wake source (`OD-HW-POWER`); protocol markers not yet emitted in the specified form; must not rely on `0xF4`; owner decisions |
 | `H02-USB` v3 | H02 / FR-H01 | QEMU evidence only; a controller on PCI bus 0 or behind PCI Express ports, and only behind an IOMMU whose firmware tables the kernel understands, which is unknown for a target until `HW-INV` has run; polling, no interrupts; `0xF4` exit |
 | `H03-AV` v2 | H03 / FR-H02 | no HD Audio driver; GOP evidence is QEMU-only; GPU scope undefined; `0xF4` exit |

@@ -902,6 +902,18 @@ impl Default for Settings {
         Self::new()
     }
 }
+/// The day on which the support of this preview ends, as year-month-day (D-8). `None` until
+/// the project owner names the day of a release. Only About shows it: nothing may compare it
+/// with the clock, because a preview keeps starting and keeps the files open after that day.
+const PREVIEW_END: Option<&str> = None;
+
+pub fn preview(end: Option<&'static str>) -> [&'static str; 4] {
+    match end {
+        Some(end) => [UI.preview_end(), end, UI.preview_after(), ""],
+        None => [""; 4],
+    }
+}
+
 impl Settings {
     pub const fn new() -> Self {
         Self {
@@ -1186,6 +1198,9 @@ impl Settings {
                 UI.devices_drive()
             };
             return [UI.devices_screen(), drive, "", ""];
+        }
+        if self.category == CATEGORIES && query.is_empty() {
+            return preview(PREVIEW_END);
         }
         [self.note(query, kept), "", "", ""]
     }

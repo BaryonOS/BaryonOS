@@ -389,27 +389,35 @@ needs an amendment of that condition first.
 `services/auth/examples/sign_in_swtpm.rs` runs enrolment and unlock on it
 against a disposable swtpm (TEST evidence, no hosted job yet).
 
-Syscall `0x94 AUTH_TPM(op, pointer, length, 0, phase, 0)` runs one operation
+Syscall `0x94 AUTH_TPM(op, pointer, length, question, phase, 0)` runs one operation
 for the kernel-pinned AUTH process, in profiles with `native-auth-tpm`;
-`native-window-session-net` has none. Phase 0 submits the request and phase 1 collects the reply,
-both with the fixed length of the operation. The result is 0, the positive
+`native-window-session-net` has none. Every operation is an exchange authorized by AUTH (below);
+there is no way without the session. Phase 0 submits the part of the request that is no secret
+(`Op::keyed_request`). Phase 1 looks: 1624 bytes (`o2::Look`) with the number of the open
+question, the enrolled Name of the endorsement key, the answers of the TPM and the command to
+sign. Without a command this is the end of the operation, which is delivered once; a question
+can be looked at again. Phase 2 answers the question with that number. An answer of a wrong
+length, also an empty one, ends the operation, and its end must still be looked at before the
+next one. `question` is 0 in the other phases. The result is 0, the positive
 response code of a TPM that refused, or a negative kernel error: -1 no such
-operation, phase or argument, or a request that no TPM can take, -3 a buffer that
+operation, phase, argument or open question with that number, or a request that no TPM can take, -3 a buffer that
 the caller may not use, -4 nothing
-to collect, -5 not AUTH or no enrolment right, -7 busy, -8 not finished, -9 TPM
+to collect or to answer, -5 not AUTH or no enrolment right, -7 busy, -8 not finished, -9 TPM
 unavailable, 10 s over (the operation can have taken effect) or an update trial
 that goes first, -11 length, -12 this computer started without a TPM (nothing was
-sent). The end of the AUTH process
+sent), -13 the enrolment right ended with a sign-in in this start (nothing was sent). The end of the AUTH process
 or a LOCK discards the operation. The kernel wipes its own copy of the request and
 the reply at once. The bytes of a command that is under way stay in the shared
 buffer until the TPM has answered or the command is cancelled. After a hang they
 stay there, and a TPM that finishes later can still add its answer, for Unseal
-the secret itself. Nothing in this session wipes that; the driver clears the
+the secret in encrypted form. Nothing in this session wipes that; the driver clears the
 buffer before its first command after the next start. That command can still take
 effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
-the profiles with `native-sign-in` and in the TEST profile `test-window-session-auth-tpm`. The 11 cases
+the profiles with `native-sign-in` and in the TEST profile `test-window-session-auth-tpm`. The
+right ends for the rest of the start at the first `Unseal` that the TPM does not refuse, also when it
+was discarded or too late and the answer is unknown; an AUTH that starts again does not get it back. The 11 cases
 of the latter run on GitHub in
 `b03-product-boot`, against a disposable swtpm.
 
@@ -425,15 +433,11 @@ the counter or use up an attempt: the TPM refuses its signature.
 `native-window-session-product` has `native-auth-tpm`, for a virtual TPM only: its kernel
 stops without a hypervisor (`WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE`). Before it supports a real computer it needs the following:
 
-- **Encrypted and salted sessions.** Today every authValue, `U` and the unsealed
-  `U` cross the TPM interface in clear, in password sessions. That is allowed for
-  a virtual TPM under TEST only (item 8 of the O2 decision). The kernel
-  has to move to the keyed exchange below, which no profile uses yet.
 - **Condition C2.** The operations have no `MARK_VERIFY`.
 - **Condition C7.** The kernel pins the AUTH slot only. There is no recovery
   principal that is the one holder, with the enrolment right, in a boot that the
-  loader marked with `P_RECOVERY`. AUTH now has that right at every start, not only in
-  the first setup of a device.
+  loader marked with `P_RECOVERY`. AUTH now has that right at every start until
+  the first sign-in, not only in the first setup of a device.
 - **Amendment of condition C6** for `NV_UndefineSpace` (above).
 - **Time limits.** The kernel gives every command outside AUTH, every cancel and every request or
   release of the locality 2.1 s (`orderly::COMMAND`). The PC Client Platform TPM Profile
@@ -481,8 +485,30 @@ Three more limits must be resolved before a release uses these operations:
 
 The same operations, `Interval` without a session, but the kernel holds no authValue and no `U`. The
 principal computes them with `crates/tpm-session`; the kernel keeps the fixed
-program, templates and handles. No product code and no kernel profile uses this
-yet: the system call is a later change.
+program, templates and handles. AUTH does this for every operation of syscall 0x94
+(`services/auth/src/keyed.rs`), so no authValue and no `U` crosses the TPM interface in
+clear, and AUTH uses no value that the enrolled TPM did not sign, except `Interval`, for a
+text. One answer it does not
+see: that `Check` could load the sealed object. Its bytes come from a checked `Create`. The kernel's own
+reading of PCR 13 has no session: whoever changes it can stop a sign-in or have the wrong
+list of operations offered, and the policies in the TPM still decide.
+
+On a computer without a virtual random device the random numbers of the TPM cross the same
+connection in clear. Against somebody who listens there only those of the processor count,
+which are always joined with them (ADR-ENTROPY-SOURCES-20261230).
+
+The trust in this TPM rests on that Name, which the loader takes from the firmware variable
+`REGISTERED` (boot services only). Whoever can rewrite it, through a fault in the firmware or
+with a programmer on the flash chip, can name another TPM, and AUTH then gives that one the
+values made from the password. The session protects the connection, not that variable.
+
+The loader hands the Name of the endorsement key that it proved, or enrolled, to the kernel
+in the BootInfo record `boot_protocol::endorsement`. The kernel gives it to AUTH with every
+question. Without one every operation ends as unavailable (`TPMCRB:SIGN_IN:NO_KEY`). The
+loader of `test-window-session-auth-tpm` enrols nothing and names the key that the TPM has.
+
+AUTH draws the ephemeral secret and the first nonce before it submits the operation: on a
+computer without a virtual random device the generator of the kernel needs the same TPM.
 
 The kernel first creates the endorsement key and one session that is salted to it: a
 policy session for `Unseal` and an HMAC session for the others (Part 1, 19.6.8 and 19.6.13; Part 3, 11.1). While `waiting` holds, `command`
@@ -527,15 +553,18 @@ A changed or invented answer can stop an operation; it cannot make a principal
 that follows these duties accept a wrong value. The one exception is `Interval`: it has
 no question and no session, and its answer is only a text for the screen.
 
-Duties of the kernel, for the system call that will use this:
+Duties of the kernel:
 
 - take an answer only from the process that owns the exchange, and check that
   before the number;
 - keep the TPM step busy while a question waits: no other operation and no
   `TPM2_Shutdown(CLEAR)` goes in between;
 - when it has to stop while a question waits, call `abort` at once, send the
-  flushes and send no `CLEAR` for the operation that did not end. The change that
-  adds the system call has to test this, and an answer from another process.
+  flushes and count the operation as not ended. That holds back no `CLEAR`: the question
+  of `Unseal` comes before the only command that can cost an attempt;
+- keep the end of a stopped operation until AUTH has collected it.
+
+The time that AUTH needs counts in the 10 s of the operation.
 
 ### Orderly stop (`src/orderly.rs`)
 

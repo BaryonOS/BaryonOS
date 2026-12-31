@@ -22,6 +22,13 @@ use nvme_driver::{Completion, Error, Operation, Page, IDENTITY_BYTES};
 use pci_core::storage::{only_nvme, NoTarget};
 
 const DISK_BYTES: u64 = 64 << 20;
+/// A test device at one of these places on bus 0: memory is reserved for the USB controller, and
+/// this is how its firmware behaves.
+pub const RESERVED: [(u8, u8); 3] = [
+    (15, xhci::firmware::ANSWERS),
+    (16, xhci::firmware::SILENT),
+    (17, xhci::firmware::ABSENT),
+];
 const GUID: [u8; 16] = *b"synthetic-disk-1";
 /// Steps to each disk and its sector size: on bus 0, and behind a root port.
 const PLACES: [(&[u8], u32); 4] = [
@@ -430,10 +437,30 @@ impl Trial {
 
     /// The port above the disk loses the check that USB relied on: neither of the two gets its
     /// entry back.
-    fn unchecked(&mut self) {
+    fn unchecked(&mut self, lose: fn(), closed: &[u8]) {
         self.keyboard();
-        nvme::forget_ports();
+        lose();
         self.disk.restart(self.now());
+        self.both_close(closed);
+    }
+
+    /// The disk has nothing to do and no restart, and it closes too.
+    fn unchecked_idle(&mut self, lose: fn(), closed: &[u8]) {
+        if xhci::starting() || xhci::running() {
+            self.keyboard();
+        }
+        if self.disk.poll(self.now()) != Ok(true) {
+            stop(b"NOT_IDLE");
+        }
+        lose();
+        // What the disk broker asks at every tick.
+        if self.disk.device().is_some() {
+            stop(b"OPEN_WITHOUT_CHECK");
+        }
+        self.both_close(closed);
+    }
+
+    fn both_close(&mut self, closed: &[u8]) {
         while let Ok(ready) = self.disk.poll(self.now()) {
             if ready {
                 stop(b"OPEN_WITHOUT_CHECK");
@@ -442,10 +469,10 @@ impl Trial {
         }
         self.usb_stops();
         self.stays_closed();
-        if iommu::state(USB).is_none_or(|(open, _)| open) {
+        if iommu::state(USB).map_or(self.usb, |(open, _)| open) {
             stop(b"USB_ENTRY");
         }
-        serial::write(b"NVME:PORTS:BOTH_CLOSED\n");
+        serial::write(closed);
     }
 
     /// This fault closed the disk: neither a restart nor a new start opens it again.
@@ -557,6 +584,12 @@ pub fn run(
             stop(b"GUARD_PLACE");
         }
         let place = nvme::place(steps).unwrap_or_else(|| stop(b"PLACE"));
+        for (device, kind) in RESERVED {
+            if nvme::marked(device) {
+                xhci::firmware::KIND.store(kind, Ordering::Relaxed);
+            }
+        }
+        xhci::firmware::IN_RESET.store(nvme::marked(18), Ordering::Relaxed);
         nvme::check_ports(discovery, &place, memory, frames, paging);
         let usb = |frames: &mut _, paging: &mut _| {
             xhci::start_session(discovery, Some(place), memory, frames, paging);
@@ -694,7 +727,7 @@ fn with_disk(mut trial: Trial) {
         match last {
             b'a' | b'c' => {}
             b'p' if xhci::starting() || xhci::running() => {
-                trial.unchecked();
+                trial.unchecked(nvme::forget_ports, b"NVME:PORTS:BOTH_CLOSED\n");
                 return serial::write(b"NVME:CLOSED\n");
             }
             // The disk is alone behind its port, so it goes on. The next start says nothing more.
@@ -703,6 +736,21 @@ fn with_disk(mut trial: Trial) {
                 trial.restart();
                 trial.restart();
                 trial.holds(FIRST, 3, 1);
+            }
+            b'b' => {
+                trial.unchecked(xhci::firmware::takes_back, b"NVME:FIRMWARE:BOTH_CLOSED\n");
+                return serial::write(b"NVME:CLOSED\n");
+            }
+            b'i' => {
+                trial.unchecked_idle(xhci::firmware::interrupts, b"NVME:FIRMWARE:BOTH_CLOSED\n");
+                return serial::write(b"NVME:CLOSED\n");
+            }
+            b'm' => {
+                trial.unchecked_idle(
+                    xhci::firmware::reaches_memory,
+                    b"NVME:FIRMWARE:BOTH_CLOSED\n",
+                );
+                return serial::write(b"NVME:CLOSED\n");
             }
             b't' => trial.outside_later(),
             b'I' => trial.interrupts(),

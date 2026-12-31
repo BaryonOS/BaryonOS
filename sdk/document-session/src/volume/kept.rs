@@ -1,7 +1,9 @@
 //! Unsaved text of an ordinary document, kept on the volume for after a power cut, a
 //! crash or a restart (#2258).
 //!
-//! The kept text of document `n` is record `KEPT.start + n`. Name and text are one COMMIT.
+//! The kept text of document `n` below 8 is record `KEPT.start + n`. That of a document
+//! from `FIRST_MORE` is in one of the eight records behind those, and starts with a `Head`
+//! that names the document. Name, head and text are one COMMIT.
 //! Nothing here writes the document or one of its earlier versions. A protected project is
 //! never kept: its text may not reach the disk unencrypted.
 use super::*;
@@ -13,13 +15,65 @@ const LOOK: u64 = 100;
 const KEEP: u64 = 1000;
 /// Ticks to wait after the volume refused something for lack of access.
 const REFUSED: u64 = 6000;
+/// The places that this app knows, counted from `KEPT.start`.
+const PLACES: u64 = if MANY { 16 } else { 8 };
+
+/// What comes before a text in the second row: a mark, its version, and the document with
+/// the revision that the text changes (ADR-VOLUME-PARTITION-20261227).
+#[derive(Clone, Copy)]
+pub(super) struct Head {
+    pub(super) object: u64,
+    revision: u64,
+}
+
+impl Head {
+    pub(super) const SIZE: usize = 24;
+}
+
+#[cfg(feature = "many-documents")]
+impl Head {
+    const MARK: [u8; 8] = *b"KEPTTEXT";
+    const VERSION: u32 = 1;
+
+    pub(super) fn encode(self) -> [u8; Self::SIZE] {
+        let mut out = [0; Self::SIZE];
+        out[..8].copy_from_slice(&Self::MARK);
+        out[8..12].copy_from_slice(&Self::VERSION.to_le_bytes());
+        out[12..16].copy_from_slice(&(self.object as u32).to_le_bytes());
+        out[16..].copy_from_slice(&self.revision.to_le_bytes());
+        out
+    }
+
+    /// `None`: a text without a document, also when a newer version wrote it.
+    pub(super) fn decode(bytes: &[u8; Self::SIZE]) -> Option<Self> {
+        let object = u64::from(volume_core::get32(bytes, 12));
+        let known = bytes[..8] == Self::MARK
+            && volume_core::get32(bytes, 8) == Self::VERSION
+            && object >= volume_core::FIRST_MORE
+            && is_document(object);
+        known.then(|| Self {
+            object,
+            revision: volume_core::get64(bytes, 16),
+        })
+    }
+}
+
+/// The text in this place starts with a `Head`.
+pub(super) fn second_row(place: u64) -> bool {
+    MANY && place >= KEPT.start + PER_DOMAIN as u64
+}
+
+/// Whether the text of this document is in the second row.
+fn is_more(object: u64) -> bool {
+    MANY && object >= PER_DOMAIN as u64
+}
 
 /// What this session keeps, and the text of an earlier run.
 #[derive(Default)]
 pub(super) struct Keeper {
     held: Option<Held>,
     /// One bit for each place that this session wrote and no longer needs.
-    old: u8,
+    old: u16,
     /// Where the next question starts, so that a text that cannot be read hides no other.
     next: u64,
     found: Option<Kept>,
@@ -31,13 +85,13 @@ struct Held {
     place: u8,
     /// The open document with this text. It is another one than that of the place after
     /// the text of a missing document was restored.
-    object: u8,
+    object: u16,
     /// Checksum of the kept text. 0: write it again.
     sum: u64,
 }
 
-fn bit(place: u8) -> u8 {
-    1 << (place % 8)
+fn bit(place: u8) -> u16 {
+    1 << (place % 16)
 }
 
 impl Keeper {
@@ -47,12 +101,20 @@ impl Keeper {
             held.sum = 0;
         }
     }
+
+    #[cfg(feature = "many-documents")]
+    pub(super) fn holds_text_of(&self, object: u64) -> bool {
+        self.held
+            .is_some_and(|held| u64::from(held.object) == object)
+    }
 }
 
 /// Text that an earlier run of the app left behind. Small: an app keeps it on its stack.
 #[derive(Clone, Copy)]
 pub struct Kept {
     place: u8,
+    /// The document that the text names.
+    object: Option<u16>,
     /// The document itself is no longer there, or was never saved.
     pub missing: bool,
     /// The document was changed after this text was kept.
@@ -100,8 +162,15 @@ impl<T: Transport> DocumentSession<'_, T> {
     #[inline(never)]
     pub fn keep(&mut self) -> Result<bool, Error> {
         self.writable()?;
-        let (Some(sum), Some(&Loaded { object, length, .. })) =
-            (self.unsaved_sum(), self.loaded.as_ref())
+        let (
+            Some(sum),
+            Some(&Loaded {
+                object,
+                length,
+                revision: _changes,
+                ..
+            }),
+        ) = (self.unsaved_sum(), self.loaded.as_ref())
         else {
             return self.forget_kept().map(|()| false);
         };
@@ -113,7 +182,12 @@ impl<T: Transport> DocumentSession<'_, T> {
         if held.is_some_and(|held| held.sum == sum) {
             return self.forget_old();
         }
-        let place = held.map_or(KEPT.start as u8 + object as u8, |held| held.place);
+        // A text that was restored into a document of the other row moves with it.
+        let held = held.filter(|held| second_row(held.place.into()) == is_more(object));
+        let place = match held {
+            Some(held) => held.place,
+            None => self.place_for(object)?,
+        };
         if held.is_none() && self.holds(place) {
             self.forget_kept()?;
         }
@@ -124,14 +198,24 @@ impl<T: Transport> DocumentSession<'_, T> {
             Ok(_) => return Err(Error::Conflict),
             Err(error) => return Err(error),
         };
-        let mut upload = self.begin_upload(place.into(), revision)?;
+        let head = if is_more(object) { Head::SIZE } else { 0 };
+        let mut upload = self.begin_upload(place.into(), revision, head)?;
+        let length = head + length;
+        #[cfg(feature = "many-documents")]
+        if head != 0 {
+            let head = Head {
+                object,
+                revision: _changes,
+            };
+            self.send_head(place.into(), revision, &mut upload, head)?;
+        }
         while upload.offset < length {
             (_, upload.offset) = self.upload_next(place.into(), revision, &upload, length)?;
         }
         // Without an answer, only the volume knows what it holds.
         let next = Held {
             place,
-            object: object as u8,
+            object: object as u16,
             sum: 0,
         };
         if let Some(before) = self.keeper.held.replace(next) {
@@ -146,7 +230,13 @@ impl<T: Transport> DocumentSession<'_, T> {
         self.forget_old()
     }
 
-    fn holds(&self, place: u8) -> bool {
+    /// The place for the text of a document of which this session keeps none yet.
+    #[cfg(not(feature = "many-documents"))]
+    fn place_for(&mut self, object: u64) -> Result<u8, Error> {
+        Ok((KEPT.start + object) as u8)
+    }
+
+    pub(super) fn holds(&self, place: u8) -> bool {
         self.keeper.old & bit(place) != 0
             || self.keeper.held.is_some_and(|held| held.place == place)
     }
@@ -212,23 +302,46 @@ impl<T: Transport> DocumentSession<'_, T> {
             return Ok(None);
         }
         let mut last = Ok(None);
-        for step in 0..8 {
-            let place = KEPT.start + (self.keeper.next + step) % 8;
+        for step in 0..PLACES {
+            let place = KEPT.start + (self.keeper.next + step) % PLACES;
             if self.holds(place as u8) {
                 continue;
             }
             match self.session.stat(place) {
                 Ok(stat) => {
-                    let (missing, changed) = match self.session.stat(place - KEPT.start) {
+                    let head = match self.head(place, &stat) {
+                        Ok(head) => head,
+                        Err(error @ Error::Service(Status::Io)) => {
+                            last = Err(error);
+                            continue;
+                        }
+                        Err(error) => return Err(error),
+                    };
+                    let object = match head {
+                        Some(head) => Some(head.object),
+                        None if second_row(place) => None,
+                        None => Some(place - KEPT.start),
+                    };
+                    let stored = match object {
+                        Some(object) => self.session.stat(object),
+                        None => Err(Error::NotLoaded),
+                    };
+                    let (missing, changed) = match stored {
                         Ok(stored)
-                            if stored.content_sum == stat.content_sum
-                                && stored.length == stat.length
-                                && stored.name == stat.name =>
+                            if stored.name == stat.name
+                                && self.is_stored(place, &stat, head.is_some(), &stored)? =>
                         {
                             let _ = self.remove_kept(place);
                             continue;
                         }
-                        Ok(stored) => (false, stored.modified > stat.modified),
+                        Ok(stored) => (
+                            false,
+                            match head {
+                                Some(head) => stored.revision != head.revision,
+                                None => stored.modified > stat.modified,
+                            },
+                        ),
+                        Err(Error::NotLoaded) => (true, false),
                         // The text is all that is left of a document that cannot be read.
                         Err(Error::NotFound { .. } | Error::Service(Status::Io)) => (true, false),
                         Err(error) => return Err(error),
@@ -236,6 +349,7 @@ impl<T: Transport> DocumentSession<'_, T> {
                     self.keeper.next = place + 1;
                     self.keeper.found = Some(Kept {
                         place: place as u8,
+                        object: object.map(|object| object as u16),
                         missing,
                         changed,
                     });
@@ -261,7 +375,11 @@ impl<T: Transport> DocumentSession<'_, T> {
     pub fn restore_kept(&mut self) -> Result<(), Error> {
         let kept = self.keeper.found.take().ok_or(Error::NotLoaded)?;
         let place = kept.place.into();
-        if kept.missing || self.open(place - KEPT.start).is_err() {
+        let document = kept.object.filter(|_| !kept.missing);
+        if document.is_none_or(|object| self.open(object.into()).is_err()) {
+            #[cfg(feature = "many-documents")]
+            let free = self.free_document_but(Some(kept.place))?;
+            #[cfg(not(feature = "many-documents"))]
             let free = self.first_free_object()?;
             let object = free.ok_or(Error::Service(Status::Full))?;
             // The kept name follows below.
@@ -270,7 +388,7 @@ impl<T: Transport> DocumentSession<'_, T> {
         // Of a text that was restored before and then given up.
         let stat = self
             .forget_kept()
-            .and_then(|()| self.read_stored(place, None))
+            .and_then(|()| self.read_kept(place, kept.object.is_some()))
             .inspect_err(|_| self.unload())?;
         self.buffers.draft[stat.length..].fill(0);
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
@@ -280,11 +398,27 @@ impl<T: Transport> DocumentSession<'_, T> {
             loaded.name_length = stat.name_length;
             self.keeper.held = Some(Held {
                 place: kept.place,
-                object: loaded.object as u8,
+                object: loaded.object as u16,
                 sum: 0,
             });
         }
         Ok(())
+    }
+
+    #[cfg(not(feature = "many-documents"))]
+    fn head(&mut self, _: u64, _: &Stat) -> Result<Option<Head>, Error> {
+        Ok(None)
+    }
+
+    /// Whether the document is what this place keeps.
+    #[cfg(not(feature = "many-documents"))]
+    fn is_stored(&mut self, _: u64, kept: &Stat, _: bool, stored: &Stat) -> Result<bool, Error> {
+        Ok(stored.content_sum == kept.content_sum && stored.length == kept.length)
+    }
+
+    #[cfg(not(feature = "many-documents"))]
+    fn read_kept(&mut self, place: u64, _: bool) -> Result<Stat, Error> {
+        self.read_stored(place, None)
     }
 
     /// The person gives the kept text up.

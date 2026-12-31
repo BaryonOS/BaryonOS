@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4314cae7afbdc1b667cb258afc3b918fdee7adba",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "The disk works beside a USB controller for which the firmware reserved memory (#1755)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel accepts an NVMe disk behind the same IOMMU as a USB controller with reserved memory, once the controller itself shows that the firmware left it. Tried in QEMU with a test device that stands for the firmware; no computer with such memory was used. Physical disks stay refused."
+}

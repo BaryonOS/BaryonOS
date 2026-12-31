@@ -1,0 +1,26 @@
+[package]
+name = "arm64-early-boot"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Standalone, deliberately NOT a member of the root workspace: it builds for a different
+# target with its own linker script, and must stay out of the x86 source fingerprint, so it
+# lives under experiments/hardware/ (which tools/common.py source_hash does not walk).
+[workspace]
+
+# The parsing and UART-validation logic is a library so host `cargo test` can exercise it; the
+# bare-metal image is the binary. Both carry the same name; the binary is the flat boot image.
+[lib]
+name = "arm64_early_boot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "arm64_early_boot"
+path = "src/main.rs"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+codegen-units = 1
+lto = true

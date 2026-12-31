@@ -30,6 +30,40 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             self.assertEqual(list(retained.parent.iterdir()), [retained])
             self.assertEqual(sentinel.read_bytes(), b"fixture")
 
+    def test_a_secret_in_clear_on_the_connection_is_found(self):
+        def command(code, session, attributes, auth=b"", nonce=bytes(32)):
+            body = (code.to_bytes(4) + bytes(8) + session.to_bytes(4) + len(nonce).to_bytes(2) + nonce
+                    + bytes([attributes]) + len(auth).to_bytes(2) + auth)
+            return b"\x80\x02" + (len(body) + 6).to_bytes(4) + body
+
+        def log(*commands):
+            lines = []
+            for data in commands:
+                lines.append(f" SWTPM_IO_Read: length {len(data)}")
+                lines += [" " + data[at:at + 16].hex(" ").upper() + " " for at in range(0, len(data), 16)]
+                lines += [" SWTPM_IO_Write: length 2", " 40 00 "]
+            return "\n".join(lines) + "\n"
+
+        def start(key, kind, algorithm):
+            body = (b"\0\0\1\x76" + key.to_bytes(4) + b"\x40\0\0\7" + b"\0\x10" + bytes(16) + bytes(2)
+                    + bytes([kind]) + algorithm.to_bytes(2) + b"\0\x0b")
+            return b"\x80\x01" + (len(body) + 6).to_bytes(4) + body
+
+        create, unseal, password, null = 0x153, 0x15e, 0x40000009, 0x40000007
+        good = [command(create, 0x2000000, 0x21, bytes(32)), command(unseal, 0x3000000, 0x41, bytes(32)),
+                command(0x131, password, 1, nonce=b""), start(0x80000000, 0, 0x0a), start(null, 1, 0x10)]
+        self.assertEqual(list(probe.commands(log(*good))), good)
+        self.assertEqual(probe.exposed(log(*good)), [])
+        for bad, fault in ((command(0x151, password, 1, b"secret", b""), "a password in command 0x151"),
+                           (command(create, 0x2000000, 1, bytes(32)), "command 0x153 without encryption"),
+                           (command(unseal, 0x3000000, 1, bytes(32)), "command 0x15e without encryption"),
+                           (start(null, 0, 0x10), "a session without a salt"),
+                           (start(null, 1, 0x0a), "a session without a salt"),
+                           (b"\x80\1\0\0\0\x0e\0\0\1\x8c\3\0\0\0", "PolicyPassword, so a password in a policy session")):
+            self.assertEqual(probe.exposed(log(*good, bad)), [fault])
+        self.assertEqual(probe.exposed(log(command(unseal, password, 1, b"secret", b"")))[0], "a password in command 0x15e")
+        self.assertEqual(probe.exposed(""), ["no command 0x153", "no command 0x15e"])
+
     LOADER = ("LOADER-TPM:TCG2:PRESENT\nLOADER-TPM:BANKS:000000000000000f\n"
               "LOADER-TPM:PERMANENT:0000000000000400\nLOADER-TPM:PCR13:ZERO\n"
               "LOADER-TPM:PASS\nLOADER-TPM:RNG:ABSENT\n")

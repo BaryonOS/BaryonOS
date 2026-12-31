@@ -33,6 +33,7 @@ dependencies = [
  "keyring-core",
  "nieuw-os-tpm-crb",
  "subtle",
+ "tpm-session",
  "zeroize",
 ]
 

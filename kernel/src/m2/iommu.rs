@@ -207,10 +207,14 @@ pub(super) fn establish<'a>(
     if requester.segment() != 0 || (requester.bus() != 0) != root_bridge.is_some() {
         return Err(Error::Inventory);
     }
+    #[cfg(feature = "native-xhci-probe")]
+    let released = super::xhci::released();
+    #[cfg(not(feature = "native-xhci-probe"))]
+    let released = None;
     // At most one of the two exists.
     let intel = match root_bridge {
-        Some(bridge) => discovery.intel_unit_behind(bridge),
-        None => discovery.intel_unit(requester.device(), requester.function()),
+        Some(bridge) => discovery.intel_unit_behind(bridge, released),
+        None => discovery.intel_unit(requester.device(), requester.function(), released),
     }
     .ok();
     let amd = discovery.native_amd_unit(number(requester));

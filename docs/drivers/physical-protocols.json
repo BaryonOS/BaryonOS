@@ -156,7 +156,7 @@
       "status": "blocked",
       "blocking_reasons": [
         "No physical boot image exists: tools/build.py exports an ESP directory for QEMU's virtual FAT backend and tools/repro_check.py compares only that ESP payload manifest.",
-        "ACPI mode enable through SMI_CMD/ACPI_ENABLE is not implemented; the path assumes firmware already set SCI_EN=1, verified only on q35/OVMF. _PTS/_TTS are not executed; only the _S5_ package subset is parsed.",
+        "ACPI mode is switched on through SMI_CMD/ACPI_ENABLE at the power-off when SCI_EN is clear, tried only on q35/OVMF. _PTS/_TTS are not executed; only the _S5_ package subset is parsed.",
         "The HW-FR target, signer and capture route are undecided (OD-HW-TARGETS, OD-HW-SIGNERS, OD-HW-CAPTURE)."
       ],
       "markers_implemented": true,

@@ -244,13 +244,21 @@ pub(super) fn firmware_random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail>
 }
 
 /// The firmware TPM and its command entry.
-#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-hauth-verify-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 pub(super) struct Tpm {
     pub(super) protocol: *mut Tcg2,
     pub(super) submit: Submit,
 }
 
-#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-hauth-verify-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 impl Tpm {
     pub(super) fn locate(fw: &Firmware) -> Result<Option<Self>, Fail> {
         let Some(protocol) = locate::<Tcg2>(fw, TCG2_GUID)? else {
@@ -288,6 +296,7 @@ impl Tpm {
         let _ = self.command(Request::FlushContext { session });
     }
 
+    #[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
     pub(super) fn session(&self, fw: &Firmware) -> Result<nieuw_os_tpm_crb::codec::PolicySession, Fail> {
         let mut nonce = [0u8; 16];
         random(fw, b"baryon-os loader policy nonce v1", &mut nonce)?;
@@ -299,6 +308,7 @@ impl Tpm {
         }
     }
 
+    #[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
     /// `PolicyPCR(13)` with the current value plus `PolicyCommandCode(code)`.
     pub(super) fn policy(&self, fw: &Firmware, code: u32) -> Result<nieuw_os_tpm_crb::codec::PolicySession, Fail> {
         let handle = self.session(fw)?;
@@ -388,6 +398,16 @@ pub(super) fn close_phase(fw: &Firmware) {
     }
 }
 
+/// TEST only: this loader enrols nothing, so it names the key that the TPM has now.
+#[cfg(all(feature = "desktop-phase-test", not(feature = "product-boot-test")))]
+pub(super) fn test_endorsement(fw: &Firmware) -> boot_protocol::endorsement::Endorsement {
+    use boot_protocol::endorsement::Endorsement;
+    let tpm = Tpm::locate(fw).ok().flatten();
+    let name = tpm.and_then(|tpm| tpm.endorsement().ok());
+    name.and_then(|name| Endorsement::new(&name))
+        .unwrap_or(Endorsement::NONE)
+}
+
 /// REL-05 §10.1 detection for the product loader (ADR-B03-PRODUCT-TPM-20261217
 /// item 2), read-only, plus the TCG2 instance for the PCR 13 extend:
 /// - no TCG2 and an ACPI root without `TPM2`: `Absent`;
@@ -456,6 +476,19 @@ fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
     }
 }
 
+#[cfg(any(feature = "product-boot-test", feature = "desktop-phase-test"))]
+impl Tpm {
+    /// Name of the endorsement key. It proves nothing before [`prove`].
+    pub(super) fn endorsement(&self) -> Result<tpm_session::EkName, tpm_session::Error<Fail>> {
+        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
+            exchange(self.protocol, self.submit, command, response)
+        };
+        let (handle, public) = tpm_session::create_ek(&mut submit)?;
+        self.command(Request::FlushObject { handle }).map_err(tpm_session::Error::Transport)?;
+        Ok(tpm_session::ek_name(&public))
+    }
+}
+
 /// What the start of an installation medium does with a TPM. Its identity is
 /// not proven here: that is part of the registration.
 #[cfg(feature = "product-boot-test")]
@@ -518,17 +551,6 @@ impl Tpm {
             generation: self.index(&NV_GEN)?,
             other,
         })
-    }
-
-    /// Name of the endorsement key. It proves nothing before [`prove`].
-    pub(super) fn endorsement(&self) -> Result<tpm_session::EkName, tpm_session::Error<Fail>> {
-        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
-            exchange(self.protocol, self.submit, command, response)
-        };
-        let (handle, public) =
-            tpm_session::create_ek(&mut submit)?;
-        self.command(Request::FlushObject { handle }).map_err(tpm_session::Error::Transport)?;
-        Ok(tpm_session::ek_name(&public))
     }
 
     /// One update index, with the empty owner password of a new TPM.

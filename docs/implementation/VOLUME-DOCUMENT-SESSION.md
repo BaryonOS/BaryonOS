@@ -37,6 +37,9 @@ the existing volume and remains an open product limit for the full test release.
 | `reconnect(session)` | Continues over a new endpoint pair and closes the old one. The draft stays, and so does an unknown save result. |
 | `settle()` | Reads the stored document again and compares it with the draft; writes nothing. Stored bytes equal to the draft: clean at that revision. Loaded revision still current with the loaded bytes: not saved, the draft stays dirty. Anything else: `Conflict`. Only for the lost result of a save, not of a delete or restore. |
 | `metadata()` | Returns current STAT including type, labels, collection and version history. Never silently replaces the loaded CAS baseline. |
+| `page(listing, from)` | Feature `many-documents`, not in a released screen yet (#1658). At most three documents, deleted documents or search hits from number `from` on; `next` is where the next page starts. The app starts again when `generation` changes; every change of a document, and of kept unsaved text, changes it. Covers all documents of a version 7 volume, so nothing has to hold them all. |
+| `free_document()` | Same feature. A number for a new document that no deleted document and no unsaved text of an earlier run has. |
+| `can_keep(object)` | Same feature. Whether unsaved text of this document has a place, to ask before a person types. |
 | `list(out)` | Paged LIST of own domain. Only a complete list with the same domain clock is published into `out`. |
 | `discard_changes()` | Restores only the last loaded/confirmed local baseline; a new unsaved object is released locally. Does not silently resolve uncertainty or conflict. |
 | `open_in_app(app, object, revision, write)` | GRANT: gives document app `app` the right to one stored document. Files only. Without an answer the right may exist; the session then sends END_GRANT and closes. |

@@ -1,0 +1,174 @@
+name: Endurance series
+
+# Ten runs of at most four hours in a row on one image (ADR-ENDURANCE-SERIES-20261222, #1629). Started by hand and
+# never a check on a pull request. Each run starts from the disk, firmware and TPM that the run before it left. Only
+# when GitHub reports that it lost the machine, "Re-run failed jobs" repeats that run and goes on from there. After an
+# error the series starts again with a new workflow run: a run that ended by itself or by its time limit cannot be
+# repeated. The report names the attempt.
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes of rounds in each run; the series itself has 120
+        default: '120'
+      starts:
+        description: Cold starts in each run; the series itself has 10
+        default: '10'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: endurance-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NOS_QEMU_ACCEL: kvm
+  NOS_QEMU_MACHINE: pc-q35-8.2
+  OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+  OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+  # Short, because the socket of the security chip has a limit on its path.
+  NOS_BUILD_DIR: ${{ github.workspace }}/build/e
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Require usable hosted KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Install the image with a TEST account
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          BIOS_ROM: /usr/share/seabios/bios-256k.bin
+          VGA_ROM: /usr/share/seabios/vgabios-stdvga.bin
+        run: |
+          python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --build
+          python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          python3 -B tools/run_endurance.py --prepare --state "$NOS_BUILD_DIR/state"
+          tar --sparse --zstd -cf state.tar.zst -C "$NOS_BUILD_DIR" state
+      - name: Keep the state for run 1
+        # A cache, because D1 pauses the upload of large archives. The next run starts at once and needs it only then.
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state.tar.zst
+          key: endurance-${{ github.run_id }}-0
+
+  run:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 260
+    strategy:
+      # One machine at a time, in this order. The runner refuses any other order.
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        number: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Require usable hosted KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm
+      - name: Look for an earlier attempt that ended with an error
+        id: error
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: error.txt
+          key: endurance-${{ github.run_id }}-error
+      - name: An error ends the series
+        if: ${{ steps.error.outputs.cache-hit == 'true' }}
+        run: |
+          cat error.txt
+          exit 1
+      - name: Name the run before this one
+        id: before
+        env:
+          NUMBER: ${{ matrix.number }}
+        run: echo "number=$((NUMBER - 1))" >> "$GITHUB_OUTPUT"
+      - name: Fetch what the run before this one left
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state.tar.zst
+          key: endurance-${{ github.run_id }}-${{ steps.before.outputs.number }}
+          fail-on-cache-miss: true
+      - name: Work, start cold and check the disk
+        id: work
+        env:
+          NUMBER: ${{ matrix.number }}
+          MINUTES: ${{ inputs.minutes }}
+          STARTS: ${{ inputs.starts }}
+        run: |
+          mkdir -p "$NOS_BUILD_DIR"
+          tar --zstd -xf state.tar.zst -C "$NOS_BUILD_DIR"
+          rm state.tar.zst
+          python3 -B -u tools/run_endurance.py --state "$NOS_BUILD_DIR/state" --run "$NUMBER" --minutes "$MINUTES" --starts "$STARTS"
+          tar --sparse --zstd -cf state.tar.zst -C "$NOS_BUILD_DIR" state
+          df -h "$NOS_BUILD_DIR"
+      - name: Note that the series ended
+        if: ${{ always() && contains(fromJSON('["failure", "cancelled"]'), steps.work.outcome) }}
+        env:
+          NUMBER: ${{ matrix.number }}
+        run: echo "Run $NUMBER ended with an error. Start a new series." > error.txt
+      - name: Keep that note for a repeat
+        if: ${{ always() && contains(fromJSON('["failure", "cancelled"]'), steps.work.outcome) }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: error.txt
+          key: endurance-${{ github.run_id }}-error
+      - name: Keep the report, and the logs of a failed run
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: endurance-${{ matrix.number }}
+          full-evidence: 'false'
+          # The log of two hours is about 2 MiB.
+          max-file-bytes: '7340032'
+          path: |
+            build/e/endurance-*.json
+            build/e/state-run-*/serial-*.txt
+            build/e/state-run-*/stderr-*.txt
+            build/e/state-run-*/failed-screen.png
+      - name: Keep the state for the next run, as the last act
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state.tar.zst
+          key: endurance-${{ github.run_id }}-${{ matrix.number }}
+      - name: The next run can find it
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state.tar.zst
+          key: endurance-${{ github.run_id }}-${{ matrix.number }}
+          lookup-only: true
+          fail-on-cache-miss: true

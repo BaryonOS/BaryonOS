@@ -23,7 +23,7 @@ use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZ
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
 #[cfg(not(feature = "smp-handoff"))]
-use boot_protocol::{medium::Medium, recovery::Reason};
+use boot_protocol::{endorsement::Endorsement, medium::Medium, recovery::Reason};
 use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
@@ -64,6 +64,14 @@ const FLOOR_GUID: efi::Guid = efi::Guid::from_fields(
     0x75,
     &[0xdc, 0xd7, 0x9c, 0xd0, 0xa6, 0x03],
 );
+/// The release check reads this in the file: it wants the second text and refuses the first. A static that is
+/// printed through `black_box` stays in one piece; the compiler splits a plain text into single characters.
+#[used]
+static KIND: [u8; 20] = *if cfg!(feature = "signed-boot-test") {
+    b"TEST:LOADER_ANCHORS\n"
+} else {
+    b"RULE:SECURE_BOOT_ON\n"
+};
 const FLOOR_NAME: [u16; 19] = utf16(b"BaryonOsMinVersion\0");
 /// The only attributes a trusted floor or anchor variable may carry: firmware
 /// writes it, nothing after ExitBootServices can (no runtime access).
@@ -521,6 +529,9 @@ pub struct Loaded {
     pub image: u64,
     /// Only from the product path.
     pub disk: Option<BootDisk>,
+    /// The enrolled endorsement key; only from the product path.
+    #[cfg(not(feature = "smp-handoff"))]
+    pub endorsement: Endorsement,
     /// Only from an installation medium.
     pub install: Option<Install>,
     #[cfg(not(feature = "smp-handoff"))]
@@ -542,6 +553,8 @@ extern "efiapi" fn trampoline(context: *mut Context) {
             trial: None,
             image,
             disk: None,
+            #[cfg(not(feature = "smp-handoff"))]
+            endorsement: Endorsement::NONE,
             install: None,
             #[cfg(not(feature = "smp-handoff"))]
             recovery: None,
@@ -566,6 +579,14 @@ pub fn load(
     file_address: u64,
     _session: &Option<Session>,
 ) -> Result<Loaded> {
+    serial::init();
+    serial::write(core::hint::black_box(&KIND));
+    // Before the first read of a store or a request and before any write, so that nothing starts. The
+    // anchors decide it, never a setting or a file. A replaced loader can leave this out; against that one the TPM stands.
+    #[cfg(any(not(feature = "signed-boot-test"), feature = "secure-boot-rule-test"))]
+    if super::capture_secure_boot(fw) != boot_protocol::firmware::SecureBoot::Enabled {
+        fail(b"SECURE_BOOT");
+    }
     let scratch = fw.pages(1, efi::LOADER_DATA, None)?;
     let stack = fw.pages(STACK_PAGES, efi::LOADER_DATA, None)?;
     let mut context = Context {
@@ -1072,6 +1093,11 @@ fn product(
             recovery: reason,
             image: id,
             disk: Some(disk),
+            #[cfg(not(feature = "smp-handoff"))]
+            endorsement: match &enrollment {
+                Some(Ok(record)) => Endorsement::new(&record.ek_name).unwrap_or(Endorsement::NONE),
+                _ => Endorsement::NONE,
+            },
             install: None,
             medium: None,
             #[cfg(feature = "framebuffer")]

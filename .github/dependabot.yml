@@ -108,6 +108,7 @@ updates:
       - /experiments/byuf/archive/prototype/baryon-format
       - /experiments/byuf/guest/fixture
       - /experiments/byuf/host
+      - /experiments/hardware/arm64-early-boot
       - /experiments/quantum/job-protocol
       - /experiments/quantum/native
       - /experiments/quantum/native/job
@@ -172,9 +173,12 @@ updates:
       - /ui/native
       - /ui/surface-protocol
     ignore:
-      # Does not check any PNG checksum: a damaged file becomes a wrong picture without an error (#2340).
+      # These accept a PNG with a wrong checksum: a damaged file opens without an error (#2340, #2410).
       - dependency-name: zune-png
-        versions: ["= 0.5.4"]  # A bare version means ^0.5.4 here.
+        versions: ["= 0.5.3", "= 0.5.4"]  # A bare version means ^0.5.4 here.
+      # Only the vendored smoltcp still uses 1.x, and its manifest must stay as recorded (#2456).
+      - dependency-name: bitflags
+        update-types: ["version-update:semver-major"]
     schedule:
       interval: monthly
       time: "06:00"
