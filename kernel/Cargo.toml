@@ -423,11 +423,16 @@ native-sign-in = ["native-window-session-auth", "native-auth-tpm"]
 # The release that the installation medium puts on the disk; the installer itself runs from
 # `native-window-session-net`.
 native-window-session-product = ["native-window-session-net", "native-sign-in"]
+# The recovery image: the sign-in page to set a new password, and nothing else (issue #1832,
+# step D2). It is the product kernel that leaves out the network, the apps and every session.
+native-window-session-recovery = ["native-window-session-product"]
 # The desktop to try, from a USB drive (#667, row 6): the volume lies in memory. The kernel
 # looks for no disk and sends the TPM nothing. It is no installer and has no sign-in.
 native-window-session-try = ["native-window-session-net"]
 # TEST only: that release with the orders of the runner and the reports to it.
 test-window-session-sign-in = ["native-window-session-product"]
+# TEST only: the recovery image with the same orders and reports.
+test-window-session-recovery = ["native-window-session-recovery", "test-window-session-sign-in"]
 # The two gates of an unlock (window_keys.rs): the Key Service and the project
 # service run only between an unlock and the next LOCK. TEST only while the project
 # profile is: its key state still has a public secret.

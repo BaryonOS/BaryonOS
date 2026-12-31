@@ -257,6 +257,9 @@ impl Machine for Kernel {
     fn recovery_copy(&mut self) -> bool {
         support::word(BRANCH) == 3
     }
+    fn recovery(&mut self) -> bool {
+        support::word(BRANCH) == 4
+    }
 }
 
 pub struct O2;
@@ -276,6 +279,7 @@ impl Tpm for O2 {
                     let now = native::monotonic_ticks().map_err(|_| Fault::Unavailable)?;
                     let _ = native::ipc_wait(&[], now + 1);
                 }
+                Err(Error::Kernel(-5)) => return Err(Fault::OtherStart),
                 Err(Error::Kernel(-12)) => return Err(Fault::Absent),
                 Err(_) => return Err(Fault::Unavailable),
             }

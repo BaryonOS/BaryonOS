@@ -526,8 +526,12 @@ pub(super) use start::{can_relink, ended, installing, link, manifest, poll, unli
 #[cfg(feature = "native-window-session-installer")]
 pub(in super::super) use start::{grant, looked};
 
-/// The processes of this start.
+/// The processes of this start. A recovery environment has no network, no Key Service and
+/// no app that runs (`end_apps`).
 pub(in super::super) fn starts(slot: usize) -> bool {
+    if RECOVERY {
+        return slot < SLOTS && slot != KEY && !(slot > CALC && slot < AUTH_SLOT);
+    }
     !installing()
         || matches!(
             slot,
@@ -536,7 +540,7 @@ pub(in super::super) fn starts(slot: usize) -> bool {
 }
 /// The screen and init want at least two.
 pub(super) fn app_count() -> usize {
-    if installing() {
+    if installing() || RECOVERY {
         2
     } else {
         APP_COUNT
