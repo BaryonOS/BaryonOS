@@ -34,6 +34,7 @@ layouts, medium = service.layouts, service.medium
 rpb, regions = medium.rpb, medium.rpb.disk
 SETTING = "BARYON_TRIAL_EK_NAME"
 SECTOR = regions.SECTOR
+OWN_KEY = 0x8101B320  # The place of Baryon OS for the key of a TPM without P-384.
 COMPUTER = ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom")
 T = b"BOOT:TRIAL_INSTALLATION:"
 MARK = T + b"NOT_A_RELEASE"
@@ -313,6 +314,66 @@ def case_owner_password(trial: Trial) -> None:
     computer.from_medium(KEPT, T + b"ENDING")
     trial.check("an owner password stops the end before it begins", computer.facts() == before)
     trial.check("and that disk still starts", DESKTOP in computer.from_disk(DESKTOP, T + b"ENDING"))
+
+
+def case_left_key(trial: Trial) -> None:
+    """The installer refuses before it makes a key. Where the power goes off after it, the medium takes the key away."""
+    def owner(computer: Computer) -> Computer:
+        with tpm_seed.server(*run_tpm.swtpm(), computer.tpm) as tpm:
+            tpm_seed.foreign_owner(tpm)
+        return computer
+
+    ended = ended_trial(trial, "left-ended")
+    computer = owner(Computer(trial, "left-refused", like=ended))
+    raw = computer.from_medium(b"INSTALLER:START")
+    trial.check("the installer refuses a TPM with an owner password", b"BOOT:INSTALLER:NO_TOKEN:9" in raw.splitlines())
+    trial.check("and leaves no key", nothing_left(computer.facts()))
+
+    computer = Computer(trial, "left-limits", like=ended)
+    with tpm_seed.server(*run_tpm.swtpm(), computer.tpm) as tpm:
+        tpm_seed.set_test_policy(tpm, tpm_seed.LIMITS["limits-wide"])
+    raw = computer.from_medium(b"INSTALLER:START")
+    trial.check("nor for a TPM with other limits", b"BOOT:INSTALLER:NO_TOKEN:12" in raw.splitlines()
+                and nothing_left(computer.facts()))
+
+    computer = Computer(trial, "left-measurement", like=ended)
+    with tpm_seed.server(*run_tpm.swtpm(), computer.tpm) as tpm:
+        # The last thing that a measurement of the TPM takes away.
+        tpm.define(tpm_seed.RH_OWNER, 0x0100B3F8, tpm_seed.AUTHWRITE | tpm_seed.AUTHREAD | tpm_seed.NO_DA, size=8)
+    before = computer.facts()
+    raw = computer.from_medium(b"INSTALLER:START")
+    trial.check("nor where a measurement did not end", b"BOOT:INSTALLER:TOKEN" not in raw.splitlines()
+                and b"BOOT:INSTALLER:NO_TOKEN:" in raw and computer.facts() == before)
+
+    left = Computer(trial, "left", like=ended)
+    efi = loader("cut", f"{SIGNED_DESKTOP_LOADER},trial-installation,product-cut-test", dict(os.environ))
+    esp, whole = with_loader(efi, rpb.OUT / f"esp-trial-left-{trial.base.name}"), trial.medium
+    (esp / "CUT").write_bytes(b"1P")
+    trial.medium = trial.base / "medium-left.img"
+    # The installer goes on only with a proof of exactly these files.
+    proof = rpb.OUT / "copy-account.bin"
+    kept = proof.read_bytes()
+    medium.prepare_proof(dict(os.environ), esp.name.removeprefix("esp-"), "account")
+    medium.write_medium(trial.medium, "account", esp.name.removeprefix("esp-"))
+    proof.write_bytes(kept)
+    raw = left.from_medium(b"BOOT:CUT", b"INSTALLER:START")
+    trial.medium = whole
+    if b"BOOT:CUT" not in raw:
+        raise RuntimeError("the power did not go off")
+    names, _, variables = left.registration()
+    stored = hex(OWN_KEY) in names
+    trial.check("a power cut before the record leaves no variable", not any(variables))
+    if not stored:
+        return trial.check("nor a key on a TPM with P-384", not any(name.startswith("0x81") for name in names))
+    blocked = owner(Computer(trial, "left-owner", like=left))
+    before = blocked.facts()
+    raw = blocked.from_medium(KEPT, b"INSTALLER:START")
+    trial.check("an owner password keeps the key, and the page says so",
+                b"BOOT:TRIAL_END:REFUSED:OWNER_PASSWORD" in raw and KEPT in raw and blocked.facts() == before)
+    raw = Computer(trial, "left-goes-on", like=left).from_medium(b"INSTALLER:START", keys=["esc"])
+    trial.check("Esc goes on to the installer with a token", b"BOOT:INSTALLER:TOKEN" in raw.splitlines())
+    left.from_medium(ENDED, UNFINISHED, KEPT, keys=["f9"])
+    trial.check("the medium takes the key away without any record", nothing_left(left.facts()))
 
 
 def case_other_version(trial: Trial) -> None:
