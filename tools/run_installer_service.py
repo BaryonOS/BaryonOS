@@ -52,7 +52,7 @@ import tpm_seed
 import run_window_session_net as net
 
 FEATURE = "native-window-session-net"
-SIZE = 256 * 1024 * 1024
+SIZE = 640 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
 # Choose is focused; Accept, the first drive, then Install. Accept and Install need a second on the screen.
 KEYS = ("ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret")
@@ -634,7 +634,7 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
     product = rpb.OUT if product is None else product
     disk, esp = rpb.disk, medium.esp_image
     with path.open("rb") as source:
-        image = memoryview(esp.build_image(product / "esp-installer"))
+        image = memoryview(esp.installation_image(product / "esp-installer"))
         start = esp.PART_START * disk.SECTOR
         source.seek(start)
         end = (esp.PART_END + 1) * disk.SECTOR

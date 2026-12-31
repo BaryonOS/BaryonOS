@@ -293,10 +293,10 @@ def digest(path: Path, skip: int | None = None) -> str:
     return result.hexdigest()
 
 
-def record(name: bytes, data: bytes, attributes: int = 3) -> bytes:
+def record(name: bytes, data: bytes, attributes: int = 3, guid: bytes = rpb.FLOOR_GUID) -> bytes:
     """An edk2 AUTHENTICATED_VARIABLE_HEADER (NV and boot services), the name and the data."""
     header = struct.pack("<HBBIQ16sIII", 0x55AA, rpb.VAR_ADDED, 0, attributes, 0, bytes(16), 0, len(name), len(data))
-    return (header + rpb.FLOOR_GUID + name + data).ljust(rpb.VAR_HEADER + len(name) + len(data) + 3 & ~3, b"\xff")
+    return (header + guid + name + data).ljust(rpb.VAR_HEADER + len(name) + len(data) + 3 & ~3, b"\xff")
 
 
 def posed(variables: bytes, records: bytes) -> bytes:
@@ -421,7 +421,7 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int, whole: bo
 def prepare_proof(env: dict, esp: str, case: str = "") -> None:
     store = inbox_store(case)
     version = 3 if case == "wrong-proof-version" else 2
-    sign_copy(env, store, esp_image.build_image(rpb.OUT / f"esp-{esp}"), version, whole=case == "whole-places")
+    sign_copy(env, store, esp_image.installation_image(rpb.OUT / f"esp-{esp}"), version, whole=case == "whole-places")
     start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
     (rpb.OUT / f"copy-{case or esp}.bin").write_bytes(store[start:start + rpb.disk.MANIFEST_LEN])
 
@@ -442,7 +442,7 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
         proof = name if name in (*SIGNED_CASES, "account") else esp
         store[start:start + rpb.disk.MANIFEST_LEN] = (rpb.OUT / f"copy-{proof}.bin").read_bytes()
     path.unlink(missing_ok=True)
-    install_disk.write(path, bytes(store), esp_image.build_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
+    install_disk.write(path, bytes(store), esp_image.installation_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
                        medium=not normal)
 
 
@@ -493,7 +493,7 @@ def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
     # A system that starts by itself, but not from a disk that is only the target.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i1")
-    install_disk.write(OUT / "installed.img", bytes(store), esp_image.build_image(rpb.OUT / "esp-installer"), SIZE)
+    install_disk.write(OUT / "installed.img", bytes(store), esp_image.installation_image(rpb.OUT / "esp-installer"), SIZE)
     save_json(OUT / "build.json", dict(source_sha256=source_hash(), kernel_feature=FEATURE,
                                           release_feature=RELEASE_FEATURE if account else FEATURE))
 

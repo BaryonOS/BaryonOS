@@ -20,9 +20,11 @@ use nieuw_os_sdk_runtime::{
 };
 use update_core::{
     decide, header_after_install, image_sector, image_sectors, manifest_part, manifest_sector,
-    Decision, Header, ImageDigest, Manifest, Reject, INBOX_IMAGE, INBOX_MANIFEST,
-    MANIFEST_CONTENT_SECTORS, MANIFEST_LEN, SECTOR,
+    Decision, Header, ImageDigest, Manifest, Reject, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN,
+    MANIFEST_SECTORS, SECTOR,
 };
+#[cfg(feature = "test-policy-envelope-probe")]
+use update_core::{POLICY_INBOX, POLICY_SECTORS};
 
 #[cfg(feature = "test-signing-anchors")]
 use update_core::test_policy::verify_manifest;
@@ -155,19 +157,30 @@ impl Disk {
         self.flushes += 1;
         Ok(())
     }
-    fn read_manifest(&mut self, first: u32, out: &mut [u8; MANIFEST_LEN]) -> Result<(), i64> {
+    /// Verified, as the loader does it: the rest of its place is zero.
+    fn read_manifest(
+        &mut self,
+        first: u32,
+        out: &mut [u8; MANIFEST_LEN],
+    ) -> Result<Result<Manifest, Reject>, i64> {
         let mut sector = [0u8; SECTOR];
-        for index in 0..MANIFEST_CONTENT_SECTORS {
+        let mut zero = true;
+        for index in 0..MANIFEST_SECTORS {
             self.read(first + index, &mut sector)?;
             let part = manifest_part(index);
-            let bytes = &mut out[part];
-            bytes.copy_from_slice(&sector[..bytes.len()]);
+            let (bytes, rest) = sector.split_at(part.len());
+            out[part].copy_from_slice(bytes);
+            zero &= rest.iter().all(|byte| *byte == 0);
         }
-        Ok(())
+        Ok(if zero {
+            verify_manifest(out)
+        } else {
+            Err(Reject::Format)
+        })
     }
     fn write_manifest(&mut self, first: u32, bytes: &[u8; MANIFEST_LEN]) -> Result<(), i64> {
         let mut sector = [0u8; SECTOR];
-        for index in 0..MANIFEST_CONTENT_SECTORS {
+        for index in 0..MANIFEST_SECTORS {
             let part = manifest_part(index);
             sector.fill(0);
             sector[..part.len()].copy_from_slice(&bytes[part]);
@@ -195,8 +208,7 @@ fn done(disk: &Disk, result: u64) -> ! {
 /// The release in this slot verifies, image included.
 fn intact(disk: &mut Disk, slot: u8) -> Result<bool, i64> {
     let mut bytes = [0u8; MANIFEST_LEN];
-    disk.read_manifest(manifest_sector(slot), &mut bytes)?;
-    let Ok(manifest) = verify_manifest(&bytes) else {
+    let Ok(manifest) = disk.read_manifest(manifest_sector(slot), &mut bytes)? else {
         return Ok(false);
     };
     let mut digest = ImageDigest::new(&manifest);
@@ -291,6 +303,17 @@ pub extern "C" fn _start() -> ! {
         flushes: 0,
     };
     let mut sector = [0u8; SECTOR];
+    #[cfg(feature = "test-policy-envelope-probe")]
+    {
+        // The grant ends with the policy inbox: its last sector is written, the next is refused.
+        let last = POLICY_INBOX + POLICY_SECTORS - 1;
+        disk.write(last, &[0x5a; SECTOR])
+            .unwrap_or_else(|code| fail(18, code));
+        match disk.write(last + 1, &[0x5a; SECTOR]) {
+            Ok(()) => fail(19, 0),
+            Err(code) => support::put(424, code as u64),
+        }
+    }
     support::put(STEP, 2);
     disk.read(0, &mut sector)
         .unwrap_or_else(|code| fail(2, code));
@@ -311,9 +334,8 @@ pub extern "C" fn _start() -> ! {
         ),
     ] {
         support::put(STEP, 4);
-        disk.read_manifest(manifest_sector(slot), &mut manifest_bytes)
-            .unwrap_or_else(|code| fail(4, code));
-        match verify_manifest(&manifest_bytes) {
+        let read = disk.read_manifest(manifest_sector(slot), &mut manifest_bytes);
+        match read.unwrap_or_else(|code| fail(4, code)) {
             Ok(manifest) => {
                 versions[usize::from(slot)] = Some(manifest.version);
                 support::put(version_word, manifest.version);
@@ -335,13 +357,13 @@ pub extern "C" fn _start() -> ! {
         generation: header.generation,
     };
     support::put(STEP, 5);
-    disk.read_manifest(INBOX_MANIFEST, &mut manifest_bytes)
+    let inbox = disk
+        .read_manifest(INBOX_MANIFEST, &mut manifest_bytes)
         .unwrap_or_else(|code| fail(5, code));
     if manifest_bytes.iter().all(|byte| *byte == 0) {
         done(&disk, RESULT_NO_BUNDLE);
     }
     support::put(STEP, 6);
-    let inbox = verify_manifest(&manifest_bytes);
     if let Ok(manifest) = inbox {
         support::put(INBOX_VERSION, manifest.version);
     }

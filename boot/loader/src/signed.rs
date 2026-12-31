@@ -1,5 +1,5 @@
 //! B03 signed boot (ADR-049). Before ExitBootServices the loader looks for a
-//! `BOSSLOT1` store on a Block I/O device, verifies each slot manifest with
+//! `BOSSLOT2` store on a Block I/O device, verifies each slot manifest with
 //! BOTH pinned anchors (Ed25519 and ML-DSA-65), applies the firmware-held
 //! version floor, reads and hashes the chosen image into the caller's file
 //! buffer, raises the floor and only then returns the image length to the
@@ -7,7 +7,8 @@
 //! authority; a failing slot falls back to the other; two failing slots stop
 //! the boot with `BOOT:FAIL:NO_VALID_SLOT`; no store at all stops it with
 //! `BOOT:FAIL:NO_STORE`, and one on sectors of another size than 512 bytes with
-//! `BOOT:FAIL:SECTOR_SIZE`. A `signed-boot` loader never falls back to the
+//! `BOOT:FAIL:SECTOR_SIZE`. A store of an older version on the start disk stops with
+//! `BOOT:FAIL:OLD_STORE`. A `signed-boot` loader never falls back to the
 //! unsigned ESP kernel of the other profiles.
 //! With `policy-ingress-test` (B04, TEST only) the signer table comes from a
 //! root-signed `\policy.bin` on the ESP instead of the compiled-in TEST table.
@@ -42,9 +43,9 @@ use update_core::{
     RECOVERY_REQUEST, REQUEST_SECTORS,
 };
 use update_core::{
-    image_sector, image_sectors, manifest_sector, verify_image,
+    image_sector, image_sectors, manifest_in, manifest_sector, verify_image,
     Header, Manifest, Reject, SlotResult, HEADER_COPY_SECTOR, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
-    STORE_MAGIC, STORE_SECTORS,
+    OLD_STORE_MAGIC, STORE_MAGIC, STORE_SECTORS,
 };
 
 #[cfg(feature = "product-boot-test")]
@@ -305,12 +306,7 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
         if own && media.media_present && media.block_size != SECTOR as u32 && is_store(fw, handle) {
             fail(b"SECTOR_SIZE");
         }
-        if !media.media_present
-            || media.block_size != SECTOR as u32
-            || media.last_block < u64::from(STORE_SECTORS) - 1
-            // Only the product loader tells the kernel about partitions.
-            || (cfg!(not(feature = "product-boot-test")) && media.logical_partition)
-        {
+        if !media.media_present || media.block_size != SECTOR as u32 {
             continue;
         }
         let store = Store {
@@ -321,12 +317,22 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
             #[cfg(feature = "product-boot-test")]
             writable: false,
         };
-        if store.read(sector, 1, scratch).is_err() {
+        let starts_with = |magic: [u8; 8]| {
+            store.read(sector, 1, scratch).is_ok()
+                // SAFETY: The firmware wrote one sector into our scratch pages.
+                && unsafe { core::slice::from_raw_parts(scratch as *const u8, 8) } == magic
+        };
+        // An older store is also smaller, so this comes before the size.
+        if own && sector == HEADER_SECTOR && is_store(fw, handle) && starts_with(OLD_STORE_MAGIC) {
+            fail(b"OLD_STORE");
+        }
+        if media.last_block < u64::from(STORE_SECTORS) - 1
+            // Only the product loader tells the kernel about partitions.
+            || (cfg!(not(feature = "product-boot-test")) && media.logical_partition)
+        {
             continue;
         }
-        // SAFETY: The firmware wrote one sector into our scratch page.
-        let magic = unsafe { core::slice::from_raw_parts(scratch as *const u8, 8) };
-        if magic == STORE_MAGIC {
+        if starts_with(STORE_MAGIC) {
             found = Some(store);
             break;
         }
@@ -433,8 +439,10 @@ fn manifest(
     store.read(sector, MANIFEST_SECTORS, scratch)?;
     // SAFETY: `SCRATCH_PAGES` has room for two manifests with their padding, and the firmware
     // wrote one of them here.
-    let bytes = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
-    verify(bytes)
+    let bytes = unsafe {
+        core::slice::from_raw_parts(scratch as *const u8, MANIFEST_SECTORS as usize * SECTOR)
+    };
+    verify(manifest_in(bytes)?)
 }
 
 fn image(
@@ -1228,7 +1236,7 @@ fn second_copy(
     };
     let source = target ^ 1;
     let sector = manifest_sector(target);
-    // SAFETY: Our own 4 KiB scratch page; the view ends before the next read into it.
+    // SAFETY: Our own scratch pages; the view ends before the next read into it.
     unsafe { core::ptr::write_bytes(scratch as *mut u8, 0, MANIFEST_SECTORS as usize * SECTOR) };
     write(sector, MANIFEST_SECTORS, scratch)?;
     // This leaves the image in the file buffer and the manifest in the scratch page.
@@ -1303,15 +1311,15 @@ fn erase_request(store: &Store, scratch: u64) -> bool {
     erased
 }
 
-/// Writes zeros over at most 4 KiB of the store and reads them back.
+/// Writes zeros over a part of the store, at most the scratch pages long, and reads them back.
 #[cfg(feature = "product-boot-test")]
 fn erase(store: &Store, sector: u32, sectors: u32, scratch: u64) -> bool {
     let len = sectors as usize * SECTOR;
-    if len > 4096 {
+    if len > SCRATCH_PAGES * 4096 {
         return false;
     }
     let page = scratch as *mut u8;
-    // SAFETY: At most our own 4 KiB scratch page, and no view of it exists.
+    // SAFETY: At most our own scratch pages, and no view of them exists.
     unsafe { page.write_bytes(0, len) };
     if !store.write(sector, sectors, scratch) {
         return false;
@@ -1675,9 +1683,12 @@ fn bound(
     store
         .read(manifest_sector(slot), MANIFEST_SECTORS, scratch)
         .map_err(|reject| Some(reject.into()))?;
-    // SAFETY: Eight sectors (4096 bytes) were just written into our 4 KiB
-    // scratch page; nothing else reads it until this check returns.
-    let manifest = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
+    // SAFETY: These sectors were just written into our scratch pages; nothing else
+    // reads them until this check returns.
+    let manifest = unsafe {
+        core::slice::from_raw_parts(scratch as *const u8, MANIFEST_SECTORS as usize * SECTOR)
+    };
+    let manifest = manifest_in(manifest).map_err(|reject| Some(reject.into()))?;
     // SAFETY: `image` is the verified image `image()` left in the dedicated
     // file buffer (address, length); no other view of it is live.
     let bytes = unsafe { core::slice::from_raw_parts(image.0 as *const u8, image.1) };

@@ -289,7 +289,7 @@ class InstalledDisk(unittest.TestCase):
         disk, medium = runner.rpb.disk, runner.medium
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
-                unittest.mock.patch.object(medium.esp_image, "build_image", return_value=b"x" * 512), \
+                unittest.mock.patch.object(medium.esp_image, "installation_image", return_value=b"x" * 512), \
                 unittest.mock.patch.object(medium.esp_image, "PART_START", 0), \
                 unittest.mock.patch.object(medium, "STORE_START", 3), \
                 unittest.mock.patch.object(medium.esp_image, "PART_END", 0):

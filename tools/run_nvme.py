@@ -44,7 +44,7 @@ from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, bounded, check_fir
 
 FEATURE = "native-nvme-probe"
 NO_INTEL, INTEL = "ACPI:UNAVAILABLE:NO_DMAR", "ACPI:DISCOVERY:MCFG_DMAR"
-DISK_BYTES = 64 << 20
+DISK_BYTES = 192 << 20
 GUID = b"synthetic-disk-1"
 FIRST = 4096
 # Only an inbox sector, not an installed system. First 512 bytes of a 4096-byte sector.
