@@ -1252,6 +1252,11 @@
    "context": "For this account; another account may still work",
    "critical": true
   },
+  "sign_in_newer": {
+   "text": "A newer version of Baryon OS wrote the sign-in data. Nothing changed.",
+   "context": "After the return to an older version; sign-in and first use are not possible",
+   "critical": true
+  },
   "setup_after_restart": {
    "text": "An update is being tried. Restart, then create your profile.",
    "context": "First use is refused for now",

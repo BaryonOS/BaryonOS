@@ -96,6 +96,8 @@ struct World {
     /// The first answer after a silence: what the disk had when that began.
     late: Option<Stored>,
     failing: bool,
+    /// A newer version wrote the whole disk.
+    newer: bool,
     write: Write,
     answer: Option<Result<(), StoreError>>,
     writes: usize,
@@ -169,6 +171,9 @@ impl Records for Disk {
         }
         if world.failing {
             return Some(Err(StoreError::Failed));
+        }
+        if world.newer {
+            return Some(Err(StoreError::Newer));
         }
         if world.now < world.pending_until {
             return Some(Err(StoreError::Pending));
@@ -512,6 +517,7 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         pending_until: 0,
         late: None,
         failing: false,
+        newer: false,
         write: Write::Normal,
         answer: None,
         writes: 0,
@@ -1437,6 +1443,80 @@ fn only_an_empty_disk_leads_to_first_use() {
     computer.world.borrow_mut().failing = false;
     assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
     assert_eq!(computer.list().unwrap().len(), 1);
+}
+
+/// Nothing is damaged after the return to an older version, so nothing is offered either.
+#[test]
+fn records_of_a_newer_version_are_named_and_stay_as_they_are() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let good = computer.world.borrow().disk[0].clone();
+    let (_, mut record) = good.clone().unwrap();
+    record[6] += 1;
+    let newer = Some((2, record.clone()));
+    // Longer or shorter: another version has other lengths.
+    record.truncate(40);
+    let short = Some((2, record));
+    let mut broken = good.clone();
+    broken.as_mut().unwrap().1[0] ^= 1;
+    let mut check = |disk: Stored, damaged, whole_disk, cause: Cause| {
+        // The list was read before: the sign-in itself meets the records.
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.disk, world.damaged) = ([good.clone(), None], [false; 2]);
+            world.newer = false;
+        }
+        computer.restart();
+        computer.list().unwrap();
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.disk, world.damaged) = (disk.clone(), damaged);
+            world.newer = whole_disk;
+        }
+        let answer = computer.verify(account, Method::Password, PASSWORD);
+        assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+        assert_eq!(answer.extra, [cause as u8]);
+        // And after a start with them there is no list and no first use.
+        computer.restart();
+        let answer = loop {
+            let id = computer.next_id();
+            let answer = computer.ask(wire::request(wire::LIST, id, &[0; 8]));
+            if answer.status != wire::BUSY {
+                break answer;
+            }
+        };
+        assert_eq!(answer.status, wire::UNAVAILABLE);
+        assert_eq!(answer.extra, [cause as u8]);
+        assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+        let world = computer.world.borrow();
+        assert_eq!((world.writes, &world.disk), (1, &disk));
+    };
+    for side in [&newer, &short] {
+        for other in [&None, &good, &broken] {
+            check(
+                [side.clone(), other.clone()],
+                [false; 2],
+                false,
+                Cause::Newer,
+            );
+            check(
+                [other.clone(), side.clone()],
+                [false; 2],
+                false,
+                Cause::Newer,
+            );
+        }
+        check(
+            [good.clone(), side.clone()],
+            [true, false],
+            false,
+            Cause::Newer,
+        );
+    }
+    check([good.clone(), None], [false; 2], true, Cause::Newer);
+    // Damage stays damage.
+    check([broken.clone(), None], [false; 2], false, Cause::Records);
+    check([good.clone(), None], [true, false], false, Cause::Records);
 }
 
 #[test]

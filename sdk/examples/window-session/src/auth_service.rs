@@ -74,6 +74,8 @@ pub enum StoreError {
     Pending,
     /// A load read nothing, or a save certainly stored nothing.
     Failed,
+    /// A newer version wrote the disk or a place. Only a load gives this.
+    Newer,
     /// The answer to a save was lost: only a load tells what is stored. Never while the
     /// disk can still carry the save out, because then there is no answer yet.
     Unknown,
@@ -444,14 +446,11 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 self.desk.unsealed = false;
                 let missing = if !(self.drbg.is_some() || self.seed()) {
                     Some(Some(Cause::NoRandom))
-                } else if self
-                    .load_by(self.desk.now() + CHECK_SECS * self.desk.hz, true)
-                    .is_err()
-                {
-                    Some(Some(Cause::Disk))
                 } else {
-                    let damaged = current(&self.places).is_err();
-                    damaged.then_some(Some(Cause::Records))
+                    let until = self.desk.now() + CHECK_SECS * self.desk.hz;
+                    let read = self.load_by(until, true);
+                    let unread = read.is_err() || current(&self.places).is_err();
+                    unread.then(|| Some(self.fault(&read)))
                 };
                 if let Some(cause) = missing {
                     secret.wipe();
@@ -639,8 +638,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         }
         if read.is_err() || !self.empty() {
             self.desk.service.set_store(self.unreadable(&read));
-            let damaged = read.is_ok();
-            return Err(Some(if damaged { Cause::Records } else { Cause::Disk }));
+            return Err(Some(self.fault(&read)));
         }
         if !self.seed() {
             return Err(Some(Cause::NoRandom));
@@ -704,8 +702,22 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     /// Why the places just read are no list. Empty ones are: a save without an answer can
     /// still come, so the disk is to blame.
     fn unreadable(&self, read: &Result<(), StoreError>) -> Store {
-        let damaged = read.is_ok() && !self.empty();
-        Store::Unreadable(if damaged { Cause::Records } else { Cause::Disk })
+        Store::Unreadable(if read.is_ok() && self.empty() {
+            Cause::Disk
+        } else {
+            self.fault(read)
+        })
+    }
+
+    /// Why the places just read cannot be used. One place of a newer version is enough:
+    /// the other one can be old or damaged, and neither says what is stored now.
+    fn fault(&self, read: &Result<(), StoreError>) -> Cause {
+        match read {
+            Ok(()) if self.places.iter().any(newer) => Cause::Newer,
+            Ok(()) => Cause::Records,
+            Err(StoreError::Newer) => Cause::Newer,
+            Err(_) => Cause::Disk,
+        }
     }
 
     /// The disk just read has no account and gets none: an empty place proves nothing
@@ -713,6 +725,14 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     fn nothing(&self) -> bool {
         self.empty() && !self.unanswered
     }
+}
+
+fn newer(place: &Place) -> bool {
+    let Presence::Present(length) = place.presence else {
+        return false;
+    };
+    let side = place.bytes.get(..length).map(side::unpack);
+    matches!(side, Some(Err(O2Error::Newer)))
 }
 
 /// What the screen can tell about a failure. The caller tells another one once the TPM has
