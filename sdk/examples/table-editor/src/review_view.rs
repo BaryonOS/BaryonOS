@@ -140,7 +140,7 @@ impl<'a> Panel<'a> {
         }
         let panel = panel.unwrap_or_else(|| unreachable!("five forms were tried"));
         if let Some(review) = panel.review {
-            review.top.set(panel.rows.0);
+            review.top.set((panel.rows.0, Some((size, scale))));
         }
         panel
     }
@@ -290,7 +290,13 @@ impl<'a> Panel<'a> {
         let visible = (1 + (left / panel.row) as usize).min(changes);
         let first = review.map_or(0, |review| {
             let last = (review.at() + 1).saturating_sub(visible);
-            review.top.get().min(review.at()).max(last)
+            let (mut top, seen) = review.top.get();
+            // A window that grew shows the changes above as well. In the same window
+            // words can come and go after a click, and then no line may move.
+            if seen != Some(((width, height), scale)) {
+                top = top.min(changes - visible);
+            }
+            top.min(review.at()).max(last)
         });
 
         let mut y = top + pad;

@@ -2,6 +2,7 @@
 use crate::editor::Editor;
 use alloc::vec::Vec;
 use core::cell::Cell;
+use nieuw_os_graphics::scale::Scale;
 
 /// A cell that is not the same in the newer version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +38,8 @@ pub struct Review {
     at: usize,
     /// The first change in view. It stays while the focus is in view, so that no line
     /// moves under the pointer.
-    pub(crate) top: Cell<usize>,
+    /// With it the size of the window and of the text that it was found for.
+    pub(crate) top: Cell<(usize, Option<((u32, u32), Scale)>)>,
     pub again: Option<Again>,
 }
 
@@ -68,7 +70,7 @@ impl Review {
             stored,
             changes,
             at: 0,
-            top: Cell::new(0),
+            top: Cell::new((0, None)),
             again: None,
         })
     }

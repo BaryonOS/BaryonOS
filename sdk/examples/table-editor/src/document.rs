@@ -1171,6 +1171,8 @@ impl<'a, T: Transport> Document<'a, T> {
                 if let Some(review) = &mut self.review {
                     review.again = again;
                 }
+                // It could be read, so an older reason why not is over.
+                self.notice = Some(Notice::Conflict);
                 if again.is_some() {
                     self.focus = Action::Again;
                 }
@@ -1187,10 +1189,8 @@ impl<'a, T: Transport> Document<'a, T> {
                     self.sent = self.cells.edits();
                     self.saved();
                 }
-                Some(false) => {
-                    drop(same);
-                    self.ask_which(again);
-                }
+                // It changed once more. The next save asks again.
+                Some(false) => self.notice = Some(Notice::Conflict),
                 None => {}
             }
         }
@@ -1225,8 +1225,9 @@ impl<'a, T: Transport> Document<'a, T> {
         let (taken, all) = review.count();
         let shown = core::mem::take(&mut review.bytes);
         let Ok(mut merged) = review.merged(&self.cells) else {
+            drop(shown);
             self.ask_which(None);
-            if self.ask == Some(Ask::Conflict) {
+            if self.review.is_some() {
                 self.notice = Some(Notice::TooLarge);
             }
             return;

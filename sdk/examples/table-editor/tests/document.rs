@@ -677,6 +677,42 @@ fn a_choice_that_does_not_fit_leaves_both_tables_and_the_conflict() {
     assert_eq!(host.borrow_mut().stored(), newer.as_bytes());
     sheets.choose(Action::Keep);
     assert!(sheets.is_unsaved() && !sheets.can_save());
+    // The reason belonged to that choice, not to the next question.
+    start_save(&mut sheets);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    assert_eq!(sheets.notice(), Some(Notice::Conflict));
+}
+
+#[test]
+fn a_window_that_grows_shows_the_changes_above_as_well() {
+    let many = |cell: &str| format!("{cell},{cell}\n").repeat(4);
+    let (_, mut sheets) = differing(many("own").as_bytes(), many("new").as_bytes());
+    let lines = |sheets: &Sheets, height: u32| {
+        let view = View::new(sheets, 640, height, 1);
+        let mut found: Vec<usize> = (0..height)
+            .filter_map(|y| match view.hit(320, y) {
+                Some(Target::Change(line)) => Some(line),
+                _ => None,
+            })
+            .collect();
+        found.dedup();
+        found
+    };
+    keys(&mut sheets, &[PhysicalKey::Tab, PhysicalKey::End]);
+    let low = lines(&sheets, 400);
+    assert!(low.len() < 8 && low.last() == Some(&7), "{low:?}");
+    assert_eq!(lines(&sheets, 900), (0..8).collect::<Vec<_>>());
+}
+
+#[test]
+fn equal_cells_in_other_bytes_need_no_question_and_no_save() {
+    let (host, mut sheets) = differing(OWN, NEWER);
+    let other = content(&sheets).replace("\r\n", "\n");
+    assert_ne!(other, content(&sheets));
+    host.borrow_mut().save(FILE, other.as_bytes());
+    sheets.choose(Action::ReadNew);
+    assert_eq!((sheets.ask(), sheets.is_unsaved()), (None, false));
+    assert_eq!(host.borrow_mut().stored(), other.as_bytes());
 }
 
 #[test]
