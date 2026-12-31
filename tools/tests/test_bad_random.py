@@ -27,6 +27,14 @@ class BadRandom(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_tpm.BadRandom("other")
 
+    def test_a_slow_tpm_is_testing_itself_first_and_answers_after_that(self):
+        slow = run_tpm.SlowRandom()
+        self.assertEqual(slow.answer(GOOD), GOOD)  # another command
+        for slow.done, expected in ((False, "80010000000a0000090a"),) * 2 + ((True, GOOD.hex()),):
+            slow.request(ASK)
+            self.assertEqual(slow.answer(GOOD).hex(), expected)
+        self.assertEqual((slow.spoiled, slow.given), (2, 1))
+
     def test_a_computer_has_no_random_device_and_the_kernel_must_say_so(self):
         command = ["qemu", "-cpu", "qemu64", "-object", "rng-random,id=rng0,filename=x", "-device", "virtio-rng-pci,rng=rng0", "-m", "1"]
         net.as_computer(command)

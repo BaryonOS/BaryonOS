@@ -1469,7 +1469,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                     };
                     self.status = self.idle_status;
                 } else if !self.document.is_dirty()
-                    && matches!(self.status, Status::Failed(Error::Storage(e)) if unusable(e))
+                    && matches!(self.status, Status::Failed(Error::Storage(e))
+                        if unusable(e) || e == StorageError::ProjectsUnavailable)
                 {
                     self.status = self.idle_status;
                 }

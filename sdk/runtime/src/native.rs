@@ -610,6 +610,13 @@ pub fn entropy_read(
     }
 }
 
+/// Whether a request for a seed failed only because a source of a computer was too slow or in
+/// use. The device of a virtual machine gets no new attempt.
+pub fn seed_late(source: EntropySource, error: Error) -> bool {
+    (error.is_again() || error.is_timeout())
+        && entropy_sources(source) == Ok(EntropySources::ProcessorAndTpm)
+}
+
 /// The share of the first source in a seed.
 pub fn seed_first(source: EntropySource, out: &mut [u8], busy_ticks: u64) -> Result<(), Error> {
     entropy_read(source, entropy_sources(source)?.first(), out, busy_ticks)

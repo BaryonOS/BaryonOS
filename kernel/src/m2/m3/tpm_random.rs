@@ -3,17 +3,23 @@
 //! and are wiped here; no log line holds one.
 use super::{fault, Runtime, Step};
 use core::ptr;
-use kernel_core::entropy::Gather;
+use kernel_core::entropy::{Fault as Bad, Gather};
 use nieuw_os_tpm_crb::{
     codec::{self, Request, MAX_COMMAND, MAX_RANDOM, MAX_RESPONSE},
     transport::{Failure, Fault, RawPoll, Ticket},
     zeroize::Zeroizing,
 };
 
+/// Between two commands to a TPM that is not ready for one yet, for example because it is
+/// still testing itself. The time limit of the broker bounds how often it is asked.
+const PAUSE: u64 = 10;
+
 #[derive(Clone, Copy)]
 pub enum Stage {
     Acquire,
     Command,
+    /// Until this tick, because the TPM asked for that.
+    Pause(u64),
     Release,
 }
 
@@ -29,6 +35,8 @@ enum Work {
 static mut WORK: Work = Work::Idle;
 /// The answers stay in this one place, so that erasing them leaves no moved copy.
 static mut GATHER: Option<Gather> = None;
+/// The TPM repeated itself. As for RDSEED, nobody gets its bytes before the next start.
+static mut STUCK: bool = false;
 
 fn work() -> &'static mut Work {
     // SAFETY: Used only by the broker calls and the selection hook, each with KERNEL held
@@ -39,6 +47,11 @@ fn work() -> &'static mut Work {
 fn gather() -> &'static mut Option<Gather> {
     // SAFETY: As for `work`.
     unsafe { &mut *ptr::addr_of_mut!(GATHER) }
+}
+
+pub(in crate::m2::m3) fn stuck() -> bool {
+    // SAFETY: As for `work`; a copy, no borrow.
+    unsafe { STUCK }
 }
 
 fn wipe() {
@@ -138,6 +151,8 @@ pub(super) fn advance(
                 Err(error) => fault(error),
             }
         }
+        Stage::Pause(until) if now < until => return again,
+        Stage::Pause(_) => {}
         Stage::Acquire => match r.transport.poll_ready(ticket, now) {
             Ok(true) => {}
             Ok(false) => return again,
@@ -159,10 +174,10 @@ pub(super) fn advance(
                     fault: Fault::Tpm(code),
                     ..
                 }) => {
-                    // The rounds bound how often it may ask for that.
-                    if !codec::asks_again(code) {
-                        finish(Err(-12));
+                    if codec::asks_again(code) {
+                        return Step::Random(ticket, Stage::Pause(now + PAUSE));
                     }
+                    finish(Err(-12));
                     &[]
                 }
                 Err(error) if error.fault == Fault::Timeout && !r.transport.is_quarantined() => {
@@ -175,7 +190,14 @@ pub(super) fn advance(
                 match gather.answer(bytes) {
                     Ok(false) => {}
                     Ok(true) => finish(Ok(())),
-                    Err(_) => finish(Err(-12)),
+                    Err(bad) => {
+                        // A few equal bytes are chance; 16 or more are a fault of the TPM.
+                        if bad == Bad::Stuck && gather.ask(16) == 16 {
+                            // SAFETY: As for `work`.
+                            unsafe { STUCK = true };
+                        }
+                        finish(Err(-12));
+                    }
                 }
             }
         }

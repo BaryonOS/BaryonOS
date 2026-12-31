@@ -354,6 +354,8 @@ impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, 
 pub struct AuthService<R, S, I, M> {
     desk: Desk<R, S, I, M>,
     drbg: Option<Drbg>,
+    /// A source repeated itself. That is a fault, so it is not asked again before a restart.
+    stuck: bool,
     places: [Place; 2],
     /// A load that took too long can still be answered. That answer is too old.
     late: bool,
@@ -389,6 +391,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 unsealed: false,
             },
             drbg: None,
+            stuck: false,
             places: [const { Place::EMPTY }; 2],
             late: false,
             unanswered: false,
@@ -523,7 +526,13 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Mixes new entropy in. `false`: there is none.
     fn seed(&mut self) -> bool {
-        keyring_core::seed(&mut self.desk.machine, &mut self.drbg).is_ok()
+        use keyring_core::HealthFailure::{Proportion, Repetition, SecondRepetition};
+        if self.stuck {
+            return false;
+        }
+        let seeded = keyring_core::seed(&mut self.desk.machine, &mut self.drbg);
+        self.stuck = matches!(seeded, Err(Repetition | Proportion | SecondRepetition));
+        seeded.is_ok()
     }
 
     /// Reads both places as they are now. With `withdraw` it ends as soon as nobody
