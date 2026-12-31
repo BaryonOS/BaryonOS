@@ -1016,6 +1016,7 @@ catalog! {
     try_nothing_kept_short: "Nothing is kept", "Bewaart niets";
     trial_notice: "Trial: unprotected, no own files", "Trial: unprotected, no own files";
     trial_notice_short: "Trial: not safe", "Trial: not safe";
+    usb_trial_why: "USB stays off in this trial.", "USB stays off in this trial.";
     try_saved: "Kept until you turn off.", "Bewaard tot het uitzetten.";
     try_place: "Until you turn off", "Tot het uitzetten";
     after_update: "Started after an update", "Gestart na een update";
@@ -1054,6 +1055,12 @@ catalog! {
     ins_c7_why: "The security chip makes no kind of key that Baryon OS can use (P-384 or RSA-2048), or its answers do not agree.", "The security chip makes no kind of key that Baryon OS can use (P-384 or RSA-2048), or its answers do not agree.";
     ins_c8_do: "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.", "Misschien heeft een ander systeem de limieten van de chip veranderd: herstel ze daar. Heb je foute wachtwoorden geprobeerd, laat de computer dan eerst een paar uur aanstaan.";
     ins_c8_why: "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.", "De beveiligingschip (TPM) is geblokkeerd na foute pogingen, of hij beperkt foute pogingen niet genoeg.";
+    ins_licence: "Licence", "Licence";
+    ins_licence_draft: "This is a draft in English. The final text is not ready yet.", "This is a draft in English. The final text is not ready yet.";
+    ins_accept: "Accept", "Accept";
+    ins_decline: "Decline and shut down", "Decline and shut down";
+    ins_page_later: "Next page", "Next page";
+    ins_page_earlier: "Previous page", "Previous page";
     sign_in_chip_wait: "The security chip is locked. Do not restart. Minutes to wait: ", "Beveiligingschip geblokkeerd. Niet herstarten. Wachttijd in minuten: ";
     setup_restart_first: "Your profile was not saved. Restart, then create it again.", "Je profiel is niet opgeslagen. Start opnieuw op en maak het dan nog eens.";
     recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Vertel deze herstelsleutel nooit aan iemand. Niemand mag erom vragen, ook niet iemand van Baryon OS.";

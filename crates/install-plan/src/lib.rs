@@ -18,6 +18,16 @@ pub use layout::{
 };
 pub use write::{install, Failure, Left, Progress, Stage, Stopped, WritableTarget};
 
+/// The licence that a person accepts before a disk is chosen: one paragraph on each line,
+/// `# ` before a heading. The installed disk names it by its version and SHA-256.
+pub const LICENCE: &str = include_str!("../licence/public-preview.txt");
+pub(crate) const LICENCE_VERSION: &str = "0.1-draft";
+pub(crate) const LICENCE_SHA256: [u8; 32] = [
+    0x42, 0xc2, 0xdb, 0xa6, 0x1d, 0x77, 0x12, 0x42, 0x71, 0x12, 0xfb, 0x0c, 0x25, 0x42, 0x07, 0x7a,
+    0xc4, 0xb4, 0xf8, 0x8c, 0x02, 0x78, 0xf7, 0x9e, 0xb5, 0x20, 0x31, 0xb5, 0x9d, 0x0d, 0x2d, 0x9a,
+];
+const _: () = assert!(LICENCE_VERSION.len() <= 16);
+
 pub const SECTOR: usize = 512;
 /// Most sectors in one WRITE or medium READ; also the default target READ.
 pub const CHUNK: usize = 8;

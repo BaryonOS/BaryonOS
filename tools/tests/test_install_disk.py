@@ -15,6 +15,18 @@ SIZE = 256 * 1024 * 1024
 TOTAL = SIZE // 512
 
 
+class LicenceTextTests(unittest.TestCase):
+    def test_the_installer_shows_the_words_of_the_draft(self):
+        """From the title of the agreement to the first annex, without the marks of Markdown."""
+        root = Path(__file__).resolve().parents[2]
+        draft = (root / "docs/legal/j70-public-preview-licence-draft.md").read_text(encoding="utf-8")
+        shown = (root / "crates/install-plan/licence/public-preview.txt").read_text(encoding="utf-8")
+        draft = draft[draft.index("## BARYON OS PUBLIC"):draft.index("\n---\n\n## Annex A")]
+        for text in (draft, shown):
+            self.assertGreater(len(text.split()), 500)
+        self.assertEqual(*(text.replace("*", "").replace("#", "").split() for text in (shown, draft)))
+
+
 class InstallDiskTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -191,9 +203,14 @@ class InstallDiskTests(unittest.TestCase):
             ("backup header", {backup: b"X"}, f"sector {TOTAL - 1} is wrong"),
             ("backup entries", {backup - 512 * disk.TABLE: b"X"}, f"sector {TOTAL - 1} has a wrong checksum"),
             ("no tables, as after a cut", {0: bytes(34 * 512)}, "protective"),
+            ("behind the table", {34 * 512: b"X"}, "before the firmware volume"),
+            ("before the firmware volume", {2048 * 512 - 1: b"X"}, "before the firmware volume"),
             ("firmware volume", {2048 * 512 + 82: b"X"}, "FAT32"),
             ("first byte of the store", {133120 * 512: b"X"}, "not the one of the medium"),
             ("last byte of the store", {(133120 + disk.STORE_SECTORS) * 512 - 1: b"X"}, "not the one of the medium"),
+            ("no licence", {(133120 + disk.STORE_SECTORS) * 512: bytes(64)}, "accepted licence"),
+            ("another licence", {(133120 + disk.STORE_SECTORS) * 512 + 63: b"X"}, "accepted licence"),
+            ("space behind the licence", {331776 * 512 - 1: b"X"}, "accepted licence"),
             ("data volume in use", {331776 * 512: b"X"}, "in use"),
             ("old volume", {(331776 + 4) * 512: b"X"}, "in use"),
             ("end of an old volume", {(331776 + 4 + volume_disk.VOLUME_SECTORS_V5) * 512 - 1: b"X"}, "in use"),

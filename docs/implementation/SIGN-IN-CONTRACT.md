@@ -17,7 +17,7 @@ Acceptance: FR-S01 and FR-S02 in [FULL-TEST-RELEASE](../FULL-TEST-RELEASE.md).
 
 | Part | Process | Exists | To build | Writer |
 |---|---|---|---|---|
-| Screen: pages and their flow | compositor shell | `SessionFlow` and `AuthBroker` in `ui/native/src/session.rs`; pages Lock, Users, Auth (password entry at sign-in) and Unlocking in `sdk/examples/window-session/src/shell.rs`; `Page::Password` there is the choice of a password at first use; `Page::Login` in `ui/native` | Orbital v2 presentation of every state in section 3, first use (section 4), a list of up to 8 accounts (the Users page shows 3 today), accessibility | UI workstream |
+| Screen: pages and their flow | compositor shell | `SessionFlow` and `AuthBroker` in `ui/native/src/session.rs`; pages Lock, Users, Auth (password entry at sign-in) and Unlocking in `sdk/examples/window-session/src/shell.rs` and its directory `shell/`; `Page::Password` there is the choice of a password at first use; `Page::Login` in `ui/native` | Orbital v2 presentation of every state in section 3, first use (section 4), a list of up to 8 accounts (the Users page shows 3 today), accessibility | UI workstream |
 | Broker adapter: `AuthBroker` over AUTH1 | compositor shell | `UnavailableBroker`; `PrincipalBroker`, a test-profile broker that wraps a fixture and binds a kernel session inside `activate` | the adapter | Builder |
 | Authentication service | `window-auth` | sans-IO core and AUTH1 wire in `services/auth`; the service loop in `sdk/examples/window-session/src/auth_service.rs`, tested on the host only; a process that only queries the lock epoch, in one opt-in profile | the adapters of the loop: its endpoints, the record store, init, the clock and the TPM call; the kernel signal | Builder |
 | Verifier | inside `window-auth` | `protector.rs` on a draft branch: enrolment and unlock through the TPM, which compares, counts and locks out | one typed system call for its TPM operations, held by this service only | Builder |
@@ -26,7 +26,7 @@ Acceptance: FR-S01 and FR-S02 in [FULL-TEST-RELEASE](../FULL-TEST-RELEASE.md).
 | Session management | init | lock revokes input, queues and clipboard of every app; init is the only holder of the right to issue a kernel session, in a test profile | start at the screen instead of the desktop; bind the session on the word of the authentication service; lock and unlock as one counted transition | Builder |
 
 One writer per file. The UI workstream writes `ui/native/src/session.rs`, the
-login pages of `ui/native`, and the pages in `shell.rs`. Builder writes
+login pages of `ui/native`, and the pages in `shell.rs` and `shell/`. Builder writes
 `services/auth`, the adapter, `principal.rs`, `auth.rs`, init, the kernel and the
 Key Service. A change that crosses this line goes to the other writer as a
 request, not as a commit.
