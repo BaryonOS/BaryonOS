@@ -120,6 +120,13 @@ crate does not know the list: a number from a later system stays stored, and
 `Layout::numbered` gives US English for it. A damaged record would instead count as
 absent, and the next save would write over it.
 
+**Fixed for every later schema:** the magic, the schema version, the generation, the
+checksum and the keyboard layout keep their place and meaning. After a return to an older
+version of the system, that version refuses the newer record, but a person must still type
+the password on the same keys. `later_keyboard` therefore reads byte 14, and nothing else,
+from a whole record that `recover` refused for its version. The newer record stays as it is:
+the older system does not write over it.
+
 `Zone::offset` takes its rule from `zones`, a generated table of the IANA Time Zone
 Database. The numbers 1–5 are also the first five places of that table. To take a new
 release, follow the text at the top of `tools/gen_time_zones.py`.

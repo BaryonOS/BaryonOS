@@ -14,7 +14,7 @@
 //! anyone else gets no reply and changes no state; the drop is only counted.
 
 use nieuw_os_settings_core::{
-    Correction, Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme,
+    later_keyboard, Correction, Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme,
 };
 
 use crate::encode;
@@ -144,8 +144,8 @@ pub fn correction(reply: &[u8]) -> Correction {
 }
 
 /// The number of the keyboard layout in a reply that `parse_reply` accepted. It may be one
-/// that this system does not know. Without a readable record it is 0: a choice of
-/// the person with COMMITTED, only the default with DEFAULTED.
+/// that this system does not know. With DEFAULTED it is 0, or what the
+/// record of a later system tells: the person then keeps the own keys after a step back.
 pub fn keyboard(reply: &[u8]) -> u8 {
     reply.get(42).copied().unwrap_or_default()
 }
@@ -154,7 +154,8 @@ pub fn keyboard(reply: &[u8]) -> u8 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum View {
     Committed(Settings, Correction, u8),
-    Defaulted,
+    /// With the keyboard layout that a record of a later system still tells.
+    Defaulted(u8),
     Unavailable,
 }
 
@@ -237,7 +238,8 @@ impl<M: SettingsMedia> Service<M> {
             Err(Error::Media(MediaError::Io | MediaError::Full) | Error::ReadbackMismatch) => {
                 View::Unavailable
             }
-            Err(_) => View::Defaulted,
+            Err(Error::UnsupportedVersion) => View::Defaulted(later_keyboard(&mut self.media)),
+            Err(_) => View::Defaulted(0),
         };
     }
 
@@ -258,7 +260,7 @@ impl<M: SettingsMedia> Service<M> {
     fn report(&self) -> (u64, u64) {
         match self.view {
             View::Committed(settings, ..) => (COMMITTED, encode(settings)),
-            View::Defaulted => (DEFAULTED, encode(defaults())),
+            View::Defaulted(_) => (DEFAULTED, encode(defaults())),
             View::Unavailable => (UNAVAILABLE, 0),
         }
     }
@@ -349,9 +351,13 @@ impl<M: SettingsMedia> Service<M> {
         self.served += 1;
         let mut reply = frame(request.op | REPLY, request.id, request.epoch, status, value);
         reply[40] = u8::from(self.change_lost);
-        if let View::Committed(_, correction, keyboard) = self.view {
-            reply[41] = correction.quarters() as u8;
-            reply[42] = keyboard;
+        match self.view {
+            View::Committed(_, correction, keyboard) => {
+                reply[41] = correction.quarters() as u8;
+                reply[42] = keyboard;
+            }
+            View::Defaulted(keyboard) => reply[42] = keyboard,
+            View::Unavailable => {}
         }
         Some(reply)
     }

@@ -1,7 +1,7 @@
 use nieuw_os_settings_core::{
-    zones, Contrast, Correction, Error, Language, MediaError, Motion, PointerSize, Settings,
-    SettingsMedia, SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES,
-    MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
+    later_keyboard, zones, Contrast, Correction, Error, Language, MediaError, Motion, PointerSize,
+    Settings, SettingsMedia, SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES,
+    LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
 
@@ -527,6 +527,36 @@ fn a_keyboard_layout_in_an_older_schema_is_refused() {
         media.slots[0][14] = 5;
         rechecksum(&mut media.slots[0]);
         assert_eq!(store.recover(&mut media).is_ok(), good, "{version}");
+    }
+}
+
+#[test]
+fn the_keyboard_layout_of_a_later_system_is_read_only_from_a_whole_record() {
+    // (schema, generation, layout) of both slots, and what an older system answers.
+    for (slots, layout) in [
+        ([(13, 9, 5), (12, 8, 3)], 5),
+        ([(12, 8, 3), (13, 9, 5)], 5),
+        ([(13, 8, 5), (12, 9, 3)], 3),
+        ([(13, 8, 5), (11, 9, 0)], 0),
+        ([(13, 9, 5), (13, 9, 3)], 0),
+        ([(13, 9, 255), (13, 8, 3)], 255),
+        ([(13, 0, 5), (13, 0, 3)], 0),
+    ] {
+        let (mut media, mut store) = updated();
+        for (slot, (schema, generation, layout)) in media.slots.iter_mut().zip(slots) {
+            slot[8] = schema;
+            slot[14] = layout;
+            slot[16] = generation;
+            slot[50] = u8::from(schema == 13); // A later schema may use the other bytes.
+            rechecksum(slot);
+        }
+        assert_eq!(store.recover(&mut media), Err(Error::UnsupportedVersion));
+        assert_eq!(later_keyboard(&mut media), layout, "{slots:?}");
+        // One wrong bit: that slot counts no more.
+        for slot in &mut media.slots {
+            slot[14] ^= 1;
+        }
+        assert_eq!(later_keyboard(&mut media), 0);
     }
 }
 

@@ -133,8 +133,8 @@ version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),
 value at 32..40, remaining bytes zero, except three bytes of a reply: byte 40 is 1 when the
 volume may miss the last saved change, byte 41 is the correction of the clock in
 quarter hours (signed, −56 to 56), and byte 42 is the number of the keyboard layout. Without
-a readable record bytes 41 and 42 are 0: with COMMITTED that is what is stored, with DEFAULTED
-only the default. `value` is the full `Settings` report-word
+a readable record both are 0, with one exception: when the record is whole but of a later
+schema, byte 42 still has its keyboard layout, with DEFAULTED. `value` is the full `Settings` report-word
 encoding (theme bits 0–7, reduced motion bit 8, time zone 9–14, no motion
 bit 15, text scale 16–31, contrast bit 32, the high bits of the time zone 33–35, pointer size 40–47, keep-visible
 bit 48, right primary button bit 49, blank timer 50–52, lock timer 53–55,

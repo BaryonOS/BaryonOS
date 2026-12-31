@@ -153,6 +153,8 @@ zone, no lock, permission or certificate uses it.
 **Keyboard layout.** Schema 12 can hold the number of the keyboard layout, from the list in
 `crates/ui-core`. It describes the computer, so Undo leaves it alone. A number that this
 system does not know stays stored and gives US English; it never makes the record damaged.
+Every later schema keeps it in the same place, so after a return to an older version of the
+system the service still answers the layout, with the defaults for all else.
 The settings service stores it and sends it with each answer; the desktop does not ask for
 it or use it yet.
 
