@@ -2371,6 +2371,15 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                             break
                 self.assertCountEqual(Path(tmp, "records").read_text(encoding="utf-8").splitlines(), expected)
 
+    def test_io_uring_is_off_before_any_guest_starts(self):
+        """#2312: with io_uring the main loop of QEMU can sleep on, whichever QEMU the gate uses."""
+        action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
+        step, = (step for step in action["runs"]["steps"] if "io_uring_disabled" in step.get("run", ""))
+        self.assertNotIn("if", step)
+        self.assertEqual(step["run"].splitlines(), [
+            "set -euo pipefail", "sudo sysctl -w kernel.io_uring_disabled=2",
+            'test "$(cat /proc/sys/kernel/io_uring_disabled)" = 2'])
+
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))

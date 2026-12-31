@@ -374,12 +374,13 @@ def check_output_bound(stdout: bytes, stderr: bytes) -> None:
             raise ValueError(f"QEMU {name} has {len(data)} bytes, exceeding the {MAX_OUTPUT}-byte bound")
 
 
-LOOKS = ("info status", "info registers", "x /64xb $pc", "x /64xg RSP", "info pic", "info lapic", "i /w 0x608")
+LOOKS = ("info status", "info registers", "x /64xb $pc", "x /64xg RSP", "info lapic", "i /w 0x608")
 
 
 def guest_state(run_dir: Path, process) -> dict:
     """Where a guest that ran out of time stands (#2312), read twice, a second apart: does it move, and does its clock,
-    the ACPI timer at port 0x608? QEMU's own CPU time tells a busy emulator from a waiting one."""
+    the ACPI timer at port 0x608? QEMU's own CPU time tells a busy emulator from a waiting one. Asking can itself wake
+    a main loop of QEMU that slept on: a guest that stood still at the first look and moves at the second shows that."""
     from run_graphics import Qmp
     looks, qmp = [], None
     state: dict = {"looks": looks}
