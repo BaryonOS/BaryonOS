@@ -8,6 +8,7 @@
 
 pub mod app_control;
 pub mod block;
+pub mod console;
 mod message;
 pub mod process;
 pub use block::BlockDevice;

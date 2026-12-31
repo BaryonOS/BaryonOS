@@ -422,6 +422,9 @@ native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
 # `window-assist` broker with a manifest ASSIST_READ; the compositor is the
 # single SESSION_OBSERVE holder and checks the broker with 0xD5 assist_of.
 test-window-session-assist = ["native-window-session-keylock"]
+# TEST only until the sign-in page is a process of its own (#1717, ADR-SECRET-ENTRY-20261231):
+# the kernel decides whether `window-entry` or the compositor has the screen and the keyboard.
+test-window-session-console = ["native-window-session-keylock", "usb-input", "capability-core/entry-display"]
 # TEST only: AUTH is launched with the enrolment right of syscall 0x94.
 test-window-session-auth-tpm = ["native-window-session-auth", "native-auth-tpm"]
 # The desktop behind a sign-in. AUTH has the enrolment right, so that it can make the first

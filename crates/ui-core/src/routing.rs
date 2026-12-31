@@ -120,6 +120,24 @@ impl InputRouter {
     pub fn reset_input(&mut self) -> Result<Option<FocusToken>, FocusError> {
         self.set_focus(self.focus)
     }
+    /// Another process gets the input. Like a change of focus, and nothing here says any more
+    /// which keys were used: an old token would. What is still held reaches nobody until it
+    /// is released. The next generation comes after `floor`, so it tells nothing about how much
+    /// happened before.
+    pub fn forget(&mut self, owner: Option<FocusOwner>, floor: u64) -> Result<(), FocusError> {
+        self.generation = self.generation.max(floor);
+        let blank = Some(FocusToken {
+            owner: FocusOwner(u64::MAX),
+            generation: 0,
+        });
+        self.keys.fill(blank);
+        self.buttons.fill(blank);
+        // Without this the compiler may leave out what nobody reads.
+        core::hint::black_box((&self.keys, &self.buttons));
+        self.keys.fill(None);
+        self.buttons.fill(None);
+        self.set_focus(owner).map(|_| ())
+    }
     pub fn route_key(&mut self, mut event: KeyboardEvent) -> Option<Routed<KeyboardEvent>> {
         let slot = event.key as usize;
         let token = match event.action {

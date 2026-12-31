@@ -109,6 +109,9 @@ pub struct Bootstrap {
     pub init_pid: u64,
     pub self_pid: u64,
     pub scale: u32,
+    /// The size of the screen, which does not answer before it is the turn of the desktop.
+    #[cfg(feature = "console")]
+    pub screen: [u32; 2],
     /// Only the first `app_count` records belong to this boot manifest.
     pub apps: [App; MAX_APPS],
     pub app_count: usize,
@@ -159,7 +162,7 @@ impl Bootstrap {
             || w(40) == 0
             || w(88) == 0
             || !matches!(w(136), 1 | 2)
-            || w(152) != 0
+            || (w(152) == 0) == cfg!(feature = "console")
             || (0..app_count).any(|i| w(160 + i * 64 + 56) != 0)
             || words[(160 + app_count * 64) / 8..SETTINGS_AT / 8]
                 .iter()
@@ -267,6 +270,8 @@ impl Bootstrap {
             init_pid: w(120),
             self_pid: w(128),
             scale: w(136) as u32,
+            #[cfg(feature = "console")]
+            screen: [(w(152) >> 32) as u32, w(152) as u32],
             apps,
             app_count,
             settings,

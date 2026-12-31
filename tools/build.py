@@ -130,6 +130,9 @@ WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
 # U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
 WINDOW_FEATURES += ("test-window-session-assist",)
+# TEST leaf (#1717): the kernel decides whether `window-entry` or the desktop has the console.
+WINDOW_CONSOLE_FEATURE = "test-window-session-console"
+WINDOW_FEATURES += (WINDOW_CONSOLE_FEATURE,)
 # TEST leaf: the AUTH process enrols and unlocks over a disposable virtual TPM.
 WINDOW_AUTH_FEATURES = ("native-window-session-auth", "test-window-session-auth-tpm")
 WINDOW_FEATURES += WINDOW_AUTH_FEATURES[1:]
@@ -599,6 +602,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth=kernel_feature in WINDOW_AUTH_FEATURES,
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
+            console=kernel_feature == WINDOW_CONSOLE_FEATURE,
             sign_in=kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, WINDOW_SIGN_IN_FEATURE,
                                        WINDOW_RECOVERY_TEST_FEATURE),
             try_session=kernel_feature in WINDOW_TRY_FEATURES,

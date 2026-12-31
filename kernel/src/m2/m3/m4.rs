@@ -423,6 +423,13 @@ pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (
     // lease. Buffered IPC retains no sender user mapping for the receiver.
     #[cfg(feature = "native-smp-m3")]
     let _address = super::ASPACE[slot].lock_irqsave();
+    // Before anything that depends on the queue, which would tell the rhythm of typing.
+    #[cfg(feature = "test-window-session-console")]
+    if matches!(number, 0x20 | 0x21)
+        && super::window_session::console::withheld(state, slot, args[0])
+    {
+        return (Error::Again.code(), 0);
+    }
     let fast_again = empty_receive_will_again(state, slot, number, args);
     let proven_again = fast_again.is_some();
     let proven_success = !proven_again && capless_ipc_will_succeed(state, slot, number, args);
