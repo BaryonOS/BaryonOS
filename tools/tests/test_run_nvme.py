@@ -138,12 +138,10 @@ mod m2 {
  thread_local! {pub static DISK: std::cell::Cell<BootDisk> = const {std::cell::Cell::new(BootDisk::Rejected)};}
  pub fn disk()->BootDisk {DISK.with(|v|v.get())}
 }
-// Hardware access is deliberately absent; the production selector still has to call vm_slot.
 mod nvme {
  use super::*;
- pub fn vm_slot(last_bus:u8)->Option<()> {(last_bus!=255).then_some(())}
  pub fn find(_:u8,_:Drive)->Result<(),()> {Ok(())}
- pub fn target(_:u8)->Result<(),()> {Ok(())}
+ pub fn target(_:u8,_:&())->Result<(),()> {Ok(())}
 }
 mod serial {pub fn fail(_: &[u8])->! {panic!("fixture refused")}}
 struct Disk {sector_bytes:u32,capacity:u64,write_protected:bool}
@@ -167,39 +165,29 @@ fn header(capacity:u64,guid:[u8;16])->[u8;512] {
  for byte in &b[..92] {crc^=u32::from(*byte); for _ in 0..8 {crc=(crc>>1)^if crc&1!=0 {0xedb88320}else{0};}}
  b[16..20].copy_from_slice(&(!crc).to_le_bytes()); b
 }
-#[test] fn unselected_accepts_only_the_three_approved_sizes() {
+// The installer refuses a disk that is too small, with a reason on the screen.
+#[test] fn unselected_accepts_every_size() {
  let mut p=Port{drive:None};
- for cap in [131_072,524_288,67_108_864] {assert!(p.expected(&live(cap),1,&[]),"{cap}");}
-}
-#[test] fn unselected_rejects_adjacent_and_other_capacities() {
- let mut p=Port{drive:None};
- for cap in [0,131_071,131_073,524_287,524_289,67_108_863,67_108_865,u64::MAX] {
- assert!(!p.expected(&live(cap),1,&[]),"{cap}");}
+ for cap in [1,131_072,614_408,67_108_864,1_000_215_216,7_814_037_168] {assert!(p.expected(&live(cap),1,&[]),"{cap}");}
 }
 #[test] fn unselected_keeps_namespace_sector_and_write_protection_checks() {
  let mut p=Port{drive:None};
- for cap in [131_072,524_288,67_108_864] {
+ for cap in [131_072,614_408] {
   for ns in [0,2,u32::MAX] {assert!(!p.expected(&live(cap),ns,&[]));}
   for size in [0,1024,4096] {let mut d=live(cap);d.sector_bytes=size;assert!(!p.expected(&d,1,&[]));}
   let mut d=live(cap);d.write_protected=true;assert!(!p.expected(&d,1,&[]));
  }
 }
-#[test] fn captured_accepts_256m_and_32g_but_not_64m_or_neighbors() {
- for cap in [524_288,67_108_864] {assert!(captured(drive(cap),1,0),"{cap}");}
- for cap in [0,131_072,524_287,524_289,67_108_863,67_108_865,u64::MAX] {
-  assert!(!captured(drive(cap),1,0),"{cap}");
- }
-}
 #[test] fn captured_keeps_kind_sector_nonempty_data_and_route_checks() {
- for cap in [524_288,67_108_864] {
+ for cap in [524_288,1_000_215_216] {
   let mut d=drive(cap);d.kind=Kind::Nvme{namespace:2};assert!(!captured(d,1,0));
   d.kind=Kind::Virtio;assert!(!captured(d,1,0));
   d=drive(cap);d.identity.sector_bytes=4096;assert!(!captured(d,1,0));
-  assert!(!captured(drive(cap),0,0));assert!(!captured(drive(cap),1,255));
+  assert!(!captured(drive(cap),0,0));assert!(captured(drive(cap),1,255));
  }
 }
 #[test] fn recorded_drive_still_checks_actual_gpt_identity_and_geometry() {
- for cap in [524_288,67_108_864] {
+ for cap in [524_288,1_000_215_216] {
   let mut p=Port{drive:Some(drive(cap))};let good=header(cap,[1;16]);
   assert!(p.expected(&live(cap),1,&good));
   assert!(!p.expected(&live(cap),2,&good));
@@ -213,7 +201,7 @@ fn header(capacity:u64,guid:[u8;16])->[u8;512] {
 #[test] fn installer_selection_remains_without_a_recorded_drive() {
  m2::DISK.with(|v|v.set(BootDisk::Installer{last_bus:0}));assert!(selected().is_none());
 }
-''' + "impl Port {" + expected + "}\nfn selected()->Option<Drive> { let (_found, drive) = " + selected + "; drive }\n"
+''' + "impl Port {" + expected + "}\nfn selected()->Option<Drive> { let path = &(); let (_found, drive) = " + selected + "; drive }\n"
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             tool = ["rustup", "run", "1.101.0", "rustc", "--edition=2021"]

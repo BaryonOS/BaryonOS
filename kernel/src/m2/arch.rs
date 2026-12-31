@@ -920,7 +920,8 @@ const M3_RESCHED_OFFSET: usize = 0;
 #[cfg(any(
     feature = "native-hw-inventory",
     feature = "native-sign-in",
-    feature = "native-keyring"
+    feature = "native-keyring",
+    feature = "native-window-session-net"
 ))]
 pub(super) fn hypervisor_bit() -> bool {
     let leaf = core::arch::x86_64::__cpuid(1);

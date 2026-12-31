@@ -42,7 +42,7 @@ from update_disk import HEADER_COPY
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 SCOPE = volume_disk.scope_for(desktop.FEATURE)
 VOLUME_SLOT = 5  # the PCI device that the kernel uses for its volume
-KERNEL_LINES = ("DISK:", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "INSTALLER:START", "POWER:S5:WRITE")
+KERNEL_LINES = ("DISK:", "NVME:", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "INSTALLER:START", "POWER:S5:WRITE")
 
 
 def retable(path: Path, change) -> None:
@@ -206,6 +206,30 @@ USB_SWITCH = [*intel_iommu_args(), "-device", "pcie-root-port,id=above,chassis=2
               "-device", "qemu-xhci,id=xhci,bus=down", "-device", "usb-kbd,bus=xhci.0"]
 
 
+HELD = "nvme-held"
+TRACED = ("serial_write", "pci_cfg_write", "pci_nvme_mmio_read", "pci_nvme_mmio_write", "pci_nvme_admin_cmd",
+          "pci_nvme_io_cmd")
+
+
+def physical() -> list[str]:
+    """A processor that does not call itself virtual, and a record of everything that reaches the disk controller."""
+    machine = desktop.net.machine_args("default")
+    return ["-cpu", machine[machine.index("-cpu") + 1] + ",-hypervisor", "-D", "trace.txt",
+            *(word for event in TRACED for word in ("-trace", event))]
+
+
+def untouched(trace: str) -> None:
+    """The firmware used the controller. From the moment that the loader accepted the kernel, nobody did."""
+    printed, seen = bytearray(), {"before": 0, "after": 0}
+    for line in trace.splitlines():
+        if byte := re.search(r"serial_write write addr 0x0*0 val 0x([0-9a-f]+)", line):
+            printed.append(int(byte[1], 16))
+        elif "pci_nvme_" in line or re.search(r"pci_cfg_write nvme\b", line):
+            seen["after" if desktop.SIGNED in printed else "before"] += 1
+    if desktop.SIGNED not in printed or not seen["before"] or seen["after"]:
+        raise ValueError(f"the controller was used on a machine that is held: {seen}")
+
+
 def data_deleted(rows) -> None:
     rows[2] = [bytes(16), bytes(16), 0, 0, 0, bytes(72)]
 
@@ -235,9 +259,11 @@ CASES = {
     "data-over-store": ([("disk", VOLUME_SLOT, 0, installed(data_over_store))], "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
     "other-over-data": refused(other_over_data, "DATA_COUNT"),
     "bridge": ([("disk", "bridge", 0, installed())], "SLOT", [REJECTED], None),
-    # The loader records an NVMe disk. The volume has no driver for it yet, so no process gets the disk.
-    "nvme": ([("disk", "nvme", 0, installed())], "", [MISMATCH], None),
-    "nvme-bridge": ([("disk", "nvme-bridge", 0, installed())], "", [MISMATCH], None),
+    # An NVMe disk at any place, here on a machine without an IOMMU.
+    "nvme": ([("disk", "nvme", 0, installed())], "", ["NVME:INSTALLED", CAPTURED], "disk"),
+    "nvme-bridge": ([("disk", "nvme-bridge", 0, installed())], "", ["NVME:INSTALLED", CAPTURED], "disk"),
+    # Without the sign of a virtual machine the kernel leaves the controller alone (`untouched`).
+    HELD: ([("disk", "nvme", 0, installed())], "", ["NVME:HELD:NOT_A_VIRTUAL_MACHINE", MISMATCH], None),
     # The parts of the store share sectors of 4,096 bytes, so nothing starts from them.
     "large-sectors": ([("disk", "nvme-4096", 0, large_sectors)], "SECTOR_SIZE", ["BOOT:FAIL:SECTOR_SIZE"], None),
     # Nothing tells two copies of one disk apart. The firmware does not start from the copy, so it may
@@ -262,7 +288,7 @@ def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     changed and the drives that QEMU counted a write for."""
     _, reason, marks, target = CASES[case]
     stopped = reason in STOPS
-    ends = [] if stopped else ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
+    ends = [] if stopped or case == HELD else ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
     writes = [target] if target else []
     expected = dict(
         refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and not stopped else [], kernel=marks + ends,
@@ -642,20 +668,26 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
                   "image.file.driver=file,image.file.filename=other.img" + faults}
     usb = case == "usb-switch"
-    with started(directory, number, drives, qemu, timeout, images=images, devices=USB_SWITCH if usb else (),
+    devices = USB_SWITCH if usb else physical() if case == HELD else ()
+    with started(directory, number, drives, qemu, timeout, images=images, devices=devices,
                  ps2=not usb) as machine:
         machine.layout_diagnostics = True
         if reason in STOPS:
             machine.phase = "loader refusal"
             machine.until(lambda: f"BOOT:FAIL:{reason}".encode() in machine.lines())
+        elif case == HELD:  # Outside a virtual machine the session needs a TPM, which this case does not have.
+            machine.phase = "the refusal of the kernel"
+            machine.until(lambda: MISMATCH.encode() in machine.lines())
         else:
             machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
-        if reason not in STOPS:
+        if reason not in STOPS and case != HELD:
             result["acks"], result["status"] = machine.save_and_shutdown(number, bool(target))
         machine.phase = "write counters and quit"
         result["written"] = written(machine, drives)
         quit_now(machine)
+    if case == HELD:
+        untouched((directory / "trace.txt").read_text(encoding="ascii"))
     raw = (directory / f"serial-{number}.txt").read_bytes()
     result["loader"] = desktop.split(raw)[0]
     if reason in STOPS:
