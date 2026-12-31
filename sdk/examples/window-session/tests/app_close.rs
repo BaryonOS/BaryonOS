@@ -868,3 +868,43 @@ fn an_app_that_asks_comes_to_the_front_only_in_place_of_files() {
     let other = 3 - scene.focused;
     assert_eq!(show(&mut scene, &mut damage, other).0, other);
 }
+
+#[test]
+fn a_document_from_the_desktop_brings_files_to_the_front_but_never_over_a_cover() {
+    use nieuw_os_window_session::{clipboard::Broker, input::Queue};
+    for (locked, moving, front) in [(false, false, 0), (true, false, 1), (false, true, 1)] {
+        let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3]).unwrap();
+        scene.select(1).unwrap();
+        if locked {
+            scene.shell.lock();
+        }
+        if moving {
+            let mut damage = Damage::new(1280, 720).unwrap();
+            for action in [KeyAction::Press, KeyAction::Release] {
+                route(&mut scene, &mut damage, PhysicalKey::F7, action, true);
+            }
+            assert!(scene.keyboard_move_is_active());
+        }
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let mut queues = [1, 2, 3].map(|i| Queue::new(i + 9, i, 1).unwrap());
+        let (mut capture, mut hover) = (Some(1), Some(1));
+        let left = queues[1].generation();
+        let owners = [&mut capture, &mut hover];
+        scene
+            .show_files(&mut damage, owners, &mut queues, &mut Broker::new())
+            .unwrap();
+        let moved = front == 0;
+        assert_eq!(scene.focused, front);
+        assert_eq!(damage.has_pending(), moved);
+        // The app that was in front loses its input.
+        assert_eq!(
+            (capture, hover),
+            if moved {
+                (None, None)
+            } else {
+                (Some(1), Some(1))
+            }
+        );
+        assert_eq!(queues[1].generation() != left, moved);
+    }
+}

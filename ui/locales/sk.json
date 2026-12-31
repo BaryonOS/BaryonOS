@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Zabudli ste heslo?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Nové heslo nastavíte v Obnovení pomocou svojho kľúča na obnovu. Zariadenie sa reštartuje. Bez kľúča tento účet otvorí iba vaše súčasné heslo.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Spustiť Obnovenie",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Žiada sa o Obnovenie. Môže to chvíľu trvať.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "O Obnovenie sa požiadalo",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Zariadenie sa reštartuje. Ak sa Obnovenie neotvorí, skúste to znova z prihlasovacej stránky.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "O Obnovenie sa nepodarilo požiadať. Reštartujte zariadenie a skúste to znova.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Iný používateľ",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Toto je kópia na obnovenie. Tu sa nemôžete prihlásiť. Toto spustenie vaše súbory nezmenilo. Ak to chcete skúsiť znova, reštartujte počítač. Táto verzia sa zatiaľ nevie sama opraviť.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Pomocou neho si môžete zvoliť nové heslo.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Skontrolovať kľúč",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "V kľúči je preklep. Porovnajte ho so svojím papierom.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Tento kľúč neotvára žiadny účet v tomto počítači.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Vaše nové heslo",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Nastaviť nové heslo",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Vaše nové heslo je nastavené",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Reštartujte počítač a prihláste sa novým heslom.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Nové heslo nebolo nastavené. Skúste to znova.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Nie je známe, ktoré heslo platí. Reštartujte a najprv skúste nové.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Aplikácie v tomto zavádzacom obraze.",
-   "source": "8a88b375",
+   "text": "Tieto aplikácie sú súčasťou Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Profily môže otvoriť iba služba účtov.",
-   "source": "be881c81",
+   "text": "Profil sa otvorí až po tom, ako sa jeho vlastník prihlási.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Informácie o prístupe nie sú dostupné.",
-   "source": "70028601",
+   "text": "Táto verzia zatiaľ nevie ukázať, ktoré aplikácie môžu čo používať.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Tieto nastavenia nie sú dostupné.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Táto verzia zatiaľ nevie vyhľadávať aktualizácie.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Klávesnica a ukazovateľ: fungujú v okne, ktoré používate. Ostatné aplikácie nevidia, čo píšete.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Obrazovka: aplikácie nevidia, čo zobrazujú iné okná.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Systémový disk: je na ňom Baryon OS a vaše súbory.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Bezpečnostný čip je príliš starý. Nevie vytvoriť druh kľúča, ktorý Baryon OS potrebuje (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Limity čipu mohol zmeniť iný systém: obnovte ich tam. Ak ste skúšali nesprávne heslá, nechajte najprv počítač niekoľko hodín zapnutý.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Bezpečnostný čip (TPM) je po chybných pokusoch zablokovaný alebo chybné pokusy dostatočne neobmedzuje.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

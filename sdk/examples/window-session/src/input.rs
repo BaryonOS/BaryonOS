@@ -85,6 +85,8 @@ pub struct Queue {
     items: [Option<Item>; CAPACITY],
     head: usize,
     length: usize,
+    /// See [`Queue::lost_documents`].
+    lost_documents: bool,
 }
 impl Queue {
     /// Last issued event sequence, including queued events not offered yet.
@@ -147,6 +149,7 @@ impl Queue {
             offered: None,
             peek: None,
             sleeps: None,
+            lost_documents: false,
             items: [None; CAPACITY],
             head: 0,
             length: 0,
@@ -235,6 +238,7 @@ impl Queue {
                 }
                 kept[1] = Some((event, extra));
             }
+            self.lost_documents |= matches!(event, Event::Documents { .. });
         }
         self.next
             .checked_add(1 + kept.iter().flatten().count() as u64)
@@ -334,6 +338,36 @@ impl Queue {
             });
             let _ = self.push(event);
         }
+    }
+    /// Only for the queue of Files (`recent_documents.rs`).
+    pub fn ask_documents(&mut self, list: u64, line: u8) -> Result<(), Error> {
+        if self.length == CAPACITY {
+            // It is no reason to drop what the person typed.
+            self.lost_documents = true;
+            return Ok(());
+        }
+        self.push(Event::Documents { list, line })
+    }
+    /// What the app has not seen yet of `ask_documents` becomes an event without a meaning,
+    /// so every other event keeps its number.
+    pub fn forget_documents(&mut self) {
+        let offered = self.offered;
+        for item in self.items.iter_mut().flatten() {
+            if matches!(item.event, Event::Documents { .. }) && offered != Some(item.sequence) {
+                item.event = Event::PointerLeave;
+            }
+        }
+    }
+    /// Whether an `ask_documents` got lost since the last call: an end of the input took it,
+    /// or there was no room.
+    pub fn lost_documents(&mut self) -> bool {
+        core::mem::take(&mut self.lost_documents)
+    }
+    #[cfg(test)]
+    pub fn waiting(&self) -> impl Iterator<Item = Event> + '_ {
+        (0..self.length)
+            .filter_map(|n| self.items[(self.head + n) % CAPACITY])
+            .map(|item| item.event)
     }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
         self.push_with(event, Look::default())

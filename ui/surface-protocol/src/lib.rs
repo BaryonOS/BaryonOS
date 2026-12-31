@@ -40,6 +40,88 @@ pub enum Operation {
     SolidBegin = 6,
     /// ADR-CURSOR-APP-ROLE-20261217: `arg0` is a cursor wire code.
     Cursor = 7,
+    /// ADR-DESKTOP-RECENT-DOCUMENTS-20261230: `frame` is the number of the list that the
+    /// compositor asked for, `arg0` the number of names and `arg1` the bytes of the body.
+    Documents = 8,
+    /// `frame` is the list, `tile` the line from 1, and `arg0` an `Opened` value.
+    DocumentOpened = 9,
+}
+impl Operation {
+    /// Outside every tile transaction: one message and one reply of `HEADER` bytes.
+    fn stands_alone(self) -> bool {
+        matches!(self, Self::Cursor | Self::Documents | Self::DocumentOpened)
+    }
+}
+/// Names in one list.
+pub const MAX_DOCUMENTS: usize = 6;
+/// Bytes of one name, as in the volume service.
+pub const MAX_DOCUMENT_NAME: usize = 32;
+const DOCUMENTS_BODY: usize = MAX_DOCUMENTS * (1 + MAX_DOCUMENT_NAME);
+const _: () = assert!(DOCUMENTS_BODY <= CHUNK);
+
+/// At most six names of documents, and nothing else about them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Documents {
+    count: usize,
+    length: usize,
+    /// For each name its length in one byte and then the name.
+    body: [u8; DOCUMENTS_BODY],
+}
+impl Documents {
+    pub const EMPTY: Self = Self {
+        count: 0,
+        length: 0,
+        body: [0; DOCUMENTS_BODY],
+    };
+    /// False, and nothing changes, for a name that no list may hold and for a seventh one.
+    pub fn push(&mut self, name: &str) -> bool {
+        let end = self.length + 1 + name.len();
+        if self.count == MAX_DOCUMENTS || !valid_name(name) {
+            return false;
+        }
+        self.body[self.length] = name.len() as u8;
+        self.body[self.length + 1..end].copy_from_slice(name.as_bytes());
+        (self.count, self.length) = (self.count + 1, end);
+        true
+    }
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        let mut rest = &self.body[..self.length];
+        core::iter::from_fn(move || {
+            let (length, after) = rest.split_first()?;
+            let (name, after) = after.split_at_checked(usize::from(*length))?;
+            rest = after;
+            core::str::from_utf8(name).ok()
+        })
+    }
+    fn decode(count: u32, mut bytes: &[u8]) -> Option<Self> {
+        let mut list = Self::EMPTY;
+        while let Some((length, after)) = bytes.split_first() {
+            let (name, after) = after.split_at_checked(usize::from(*length))?;
+            if !list.push(core::str::from_utf8(name).ok()?) {
+                return None;
+            }
+            bytes = after;
+        }
+        (list.count == count as usize).then_some(list)
+    }
+}
+fn valid_name(name: &str) -> bool {
+    // No line breaks, and nothing that turns the direction of the text around it.
+    let changes = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    (1..=MAX_DOCUMENT_NAME).contains(&name.len()) && !name.contains(changes)
+}
+
+/// What Files did with the line that the person chose.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Opened {
+    Opened = 0,
+    /// Files shows why.
+    Refused = 1,
+    Gone = 2,
 }
 /// Cursor wire codes only the compositor may show (busy, background-progress).
 pub const CURSOR_COMPOSITOR_OWNED: [u32; 2] = [14, 15];
@@ -128,6 +210,8 @@ impl Header {
             5 => Operation::Retain,
             6 => Operation::SolidBegin,
             7 => Operation::Cursor,
+            8 => Operation::Documents,
+            9 => Operation::DocumentOpened,
             _ => return Err(Error::Malformed),
         };
         let header = Self {
@@ -169,6 +253,21 @@ impl Header {
             }
             Operation::Cursor => {
                 bytes.len() == HEADER && header.frame == 0 && header.tile == 0 && header.arg1 == 0
+            }
+            // The body is checked where it is read.
+            Operation::Documents => {
+                header.frame != 0
+                    && header.tile == 0
+                    && header.arg0 as usize <= MAX_DOCUMENTS
+                    && header.arg1 as usize <= DOCUMENTS_BODY
+                    && bytes.len() == HEADER + header.arg1 as usize
+            }
+            Operation::DocumentOpened => {
+                bytes.len() == HEADER
+                    && header.frame != 0
+                    && (1..=MAX_DOCUMENTS as u64).contains(&header.tile)
+                    && header.arg0 <= Opened::Gone as u32
+                    && header.arg1 == 0
             }
             Operation::Commit => {
                 bytes.len() == HEADER
@@ -278,8 +377,9 @@ impl Reply {
     pub fn decode_version(bytes: &[u8], expected: Header, version: u16) -> Result<Self, Error> {
         if !matches!(
             expected.operation,
-            Operation::Info | Operation::Commit | Operation::Retain | Operation::Cursor
-        ) {
+            Operation::Info | Operation::Commit | Operation::Retain
+        ) && !expected.operation.stands_alone()
+        {
             return Err(Error::Malformed);
         }
         let (length, version) = if expected.operation == Operation::Info {
@@ -299,7 +399,7 @@ impl Reply {
             return Err(Error::Malformed);
         }
         let status = u32at(bytes, 40);
-        if status > 14 || (expected.operation == Operation::Cursor && u32at(bytes, 44) != 0) {
+        if status > 14 || (expected.operation.stands_alone() && u32at(bytes, 44) != 0) {
             return Err(Error::Malformed);
         }
         if status != 0 && (u32at(bytes, 44) != 0 || bytes[HEADER..].iter().any(|b| *b != 0)) {
@@ -437,6 +537,8 @@ pub struct CommitReady {
     /// Decided from the validated header in `accept`, never re-derived.
     deferred: bool,
 }
+// One at a time, on the stack of the receiver.
+#[allow(clippy::large_enum_variant)]
 pub enum Action {
     Staged,
     Info(Reply),
@@ -446,6 +548,11 @@ pub enum Action {
     /// An accepted cursor wire code (never compositor-owned) and its reply.
     /// The compositor stores it; what it means and when it shows is its policy.
     Cursor(u32, Reply),
+    /// The number of the list that these names answer. Whether it is still wanted is for
+    /// the compositor to say.
+    Documents(u64, Documents, Reply),
+    /// List, line from 1, and what Files did.
+    DocumentOpened(u64, usize, Opened, Reply),
 }
 pub struct Receiver {
     peer: u64,
@@ -472,6 +579,8 @@ pub struct Receiver {
     batch: bool,
     /// Accepts `Cursor` (ADR-CURSOR-APP-ROLE-20261217); off by default.
     cursor: bool,
+    /// Accepts `Documents` and `DocumentOpened`; off by default, and only on for Files.
+    documents: bool,
     /// The epoch's version, fixed by the first accepted Begin/SolidBegin/Retain; 0 = open.
     version: u16,
     /// Deferred tiles of the open batch (at most `BATCH_MAX_TILES - 1`).
@@ -506,6 +615,7 @@ impl Receiver {
             frame_has_retain: false,
             batch: false,
             cursor: false,
+            documents: false,
             version: 0,
             deferred: 0,
             batch_pixels: 0,
@@ -534,6 +644,10 @@ impl Receiver {
     pub fn enable_cursor(&mut self) {
         self.cursor = true;
     }
+    /// As `enable_cursor`, for the names of documents.
+    pub fn enable_documents(&mut self) {
+        self.documents = true;
+    }
     pub fn is_closed(&self) -> bool {
         self.closed
     }
@@ -544,6 +658,10 @@ impl Receiver {
             Header::decode_inner(bytes, if self.batch { BATCH_VERSION } else { VERSION })?;
         if (self.version == VERSION && version == BATCH_VERSION)
             || (header.operation == Operation::Cursor && !self.cursor)
+            || (matches!(
+                header.operation,
+                Operation::Documents | Operation::DocumentOpened
+            ) && !self.documents)
         {
             return Err(Error::Malformed);
         }
@@ -682,9 +800,9 @@ impl Receiver {
         if self.stage.is_none() && header.request <= self.last_request {
             return None;
         }
-        // Cursor is never part of a tile transaction (ADR-CURSOR-APP-ROLE, item 2).
+        // Never part of a tile transaction (ADR-CURSOR-APP-ROLE, item 2).
         if self.stage.is_some_and(|stage| {
-            header.operation == Operation::Cursor || stage.header.request != header.request
+            header.operation.stands_alone() || stage.header.request != header.request
         }) {
             return None;
         }
@@ -692,10 +810,9 @@ impl Receiver {
         self.last_request = self.last_request.max(header.request);
         self.invalidate_retained();
         self.clear();
-        if !matches!(
-            header.operation,
-            Operation::Info | Operation::Retain | Operation::Cursor
-        ) {
+        if !matches!(header.operation, Operation::Info | Operation::Retain)
+            && !header.operation.stands_alone()
+        {
             header.operation = Operation::Commit;
             header.arg0 = 0;
             header.arg1 = 0;
@@ -714,12 +831,12 @@ impl Receiver {
         let result = self.accept_inner(sender, now, bytes);
         if result.is_err() && sender == self.peer && !self.closed {
             if let Ok((header, _)) = self.decode(bytes) {
-                // Busy Cursor requests receive no reply during staging and
-                // have no effect on the in-flight tile or its retained base.
-                let ignored_cursor = header.operation == Operation::Cursor
+                // Such a busy request receives no reply during staging and
+                // has no effect on the in-flight tile or its retained base.
+                let ignored = header.operation.stands_alone()
                     && self.stage.is_some()
                     && matches!(result, Err(Error::Busy));
-                if header.epoch == self.geometry.epoch && !ignored_cursor {
+                if header.epoch == self.geometry.epoch && !ignored {
                     self.invalidate_retained();
                 }
             }
@@ -752,7 +869,7 @@ impl Receiver {
             return Err(Error::Malformed);
         }
         match header.operation {
-            Operation::Cursor => {
+            Operation::Cursor | Operation::Documents | Operation::DocumentOpened => {
                 // Like Info: never inside a staged tile or an open batch, and it
                 // does not fix the epoch's version.
                 if self.stage.is_some() || self.deferred != 0 {
@@ -761,19 +878,36 @@ impl Receiver {
                 if header.request <= self.last_request {
                     return Err(Error::Replay);
                 }
-                if CURSOR_COMPOSITOR_OWNED.contains(&header.arg0) {
+                if header.operation == Operation::Cursor
+                    && CURSOR_COMPOSITOR_OWNED.contains(&header.arg0)
+                {
                     return Err(Error::Access);
                 }
+                let names = match header.operation {
+                    Operation::Documents => {
+                        Documents::decode(header.arg0, &bytes[HEADER..]).ok_or(Error::Malformed)?
+                    }
+                    _ => Documents::EMPTY,
+                };
                 self.last_request = header.request;
                 let version = if self.version == 0 {
                     version
                 } else {
                     self.version
                 };
-                Ok(Action::Cursor(
-                    header.arg0,
-                    reply(header, version, Ok(0), None),
-                ))
+                let reply = reply(header, version, Ok(0), None);
+                Ok(match header.operation {
+                    Operation::Documents => Action::Documents(header.frame, names, reply),
+                    Operation::DocumentOpened => {
+                        let opened = match header.arg0 {
+                            0 => Opened::Opened,
+                            1 => Opened::Refused,
+                            _ => Opened::Gone,
+                        };
+                        Action::DocumentOpened(header.frame, header.tile as usize, opened, reply)
+                    }
+                    _ => Action::Cursor(header.arg0, reply),
+                })
             }
             Operation::Info | Operation::Begin | Operation::SolidBegin | Operation::Retain => {
                 if self.stage.is_some() {

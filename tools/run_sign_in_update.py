@@ -82,13 +82,16 @@ READ = 3  # `OP_READ` in sdk/examples/settings-volume/src/records.rs
 RENEW, RECOVER = 10, 11  # services/auth/src/wire.rs
 INVALID, REFUSES, AGAIN = 1, 5, 8  # the answers of ASK_RECOVERY in the kernel, without their sign
 NEW = "public test words 3"  # TEST password of this runner only
-RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
+# The first start makes the second copy of the release, so later ones find two good slots.
+FIRST = [rpb.EMPTY_B, rpb.COPIED_B, *rpb.FLOOR_1]
+RELEASE = [*rpb.FLOOR_1]
+SECOND = [rpb.LOST_A, rpb.COPIED_A, *rpb.FLOOR_1[:2], "BOOT:SLOT:B:VERSION:1"]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
 REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
-ENVIRONMENT = [rpb.EMPTY_B, rpb.EMPTY_R1, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
+ENVIRONMENT = [rpb.EMPTY_R1, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
 RECOVERS = [rpb.LOST_A, rpb.LOST_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
             "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
-DAMAGED = ["BOOT:SLOT:B:REJECTED:DIGEST", *rpb.FLOOR_1]
+DAMAGED = [rpb.LOST_B, rpb.COPIED_B, *rpb.FLOOR_1]
 
 
 class First(rsi.First):
@@ -883,6 +886,18 @@ def damaged(computer: Computer) -> None:
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
 
 
+def second_copy(computer: Computer) -> None:
+    """The second copy opens the same account on the same TPM, and repairs the damaged first one."""
+    whole = computer.state[0]
+    store = bytearray(whole)
+    rpb.ru.mutate(store, [("flip_image", "A", 1000)])
+    computer.state = bytes(store), computer.state[1]
+    for lines in (SECOND, RELEASE):
+        result = computer.boot(SignIn, lines)
+        expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
+        expect("changed sectors of the update store", changes(whole, computer.state[0]), [])
+
+
 def both_damaged(computer: Computer) -> None:
     whole = computer.state[0]
     store = bytearray(whole)
@@ -933,7 +948,7 @@ def recovery(computer: Computer) -> None:
 
 
 def forgotten(computer: OneDisk) -> None:
-    computer.boot(OwnFirst, RELEASE)
+    computer.boot(OwnFirst, FIRST)
     settled, request = computer.state[0], rpb.disk.RECOVERY_REQUEST
     for person in (SignedIn, DamagedHeader, RefusedWrite, RefusedFlush, CutAsking, Forgets):
         result = computer.boot(person, RELEASE, runs=person is SignedIn)
@@ -999,7 +1014,9 @@ def without_accounts(volume: bytes) -> bytes:
     return bytes(changed)
 
 
-CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "recovery": recovery, "forgotten": forgotten, "unsigned": unsigned, "no-account": no_account,
+CASES = {"update": update, "fallback": fallback, "damaged": damaged, "second-copy": second_copy,
+         "both-damaged": both_damaged, "recovery": recovery, "forgotten": forgotten,
+         "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
          "no-page": no_page, "late-page": late_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
          "no-keyboard": no_keyboard, "usb-keyboard": usb_keyboard}
@@ -1062,7 +1079,7 @@ def main() -> int:
             print(f"sign-in update {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
             return computer if report["passed"] else None
 
-        first = run("first", lambda computer: computer.boot(First, RELEASE), new)
+        first = run("first", lambda computer: computer.boot(First, FIRST), new)
         if first is None:
             return 1
         old = first.state, first.volume, first.tpm

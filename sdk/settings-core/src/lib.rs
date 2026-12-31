@@ -30,6 +30,10 @@ const SCHEMA_V8: u32 = 8;
 const SCHEMA_V9: u32 = 9;
 /// Schema 10 adds places after the first five, with three more bits in the contrast byte.
 const SCHEMA_V10: u32 = 10;
+/// The last place that schema 10 may hold. A longer table needs a new schema with a limit of its
+/// own: an older system must see an unknown schema, not a damaged record that it writes over.
+const LAST_PLACE_V10: u16 = 419;
+const _: () = assert!(zones::COUNT == LAST_PLACE_V10 as usize);
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -589,7 +593,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     let last = if version < SCHEMA_V10 {
         Zone::Eastern.0
     } else {
-        zones::COUNT as u16
+        LAST_PLACE_V10
     };
     if zone.0 > last {
         return None;

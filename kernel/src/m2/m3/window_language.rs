@@ -14,16 +14,19 @@ const PAGES: usize = SOURCE.len() / PAGE as usize;
 /// The length without the zeros, from the header (tools/language_resource.py).
 const LENGTH: usize = u32::from_le_bytes([SOURCE[8], SOURCE[9], SOURCE[10], SOURCE[11]]) as usize;
 const _: () = assert!(LENGTH > 0 && SOURCE.len() == LENGTH.next_multiple_of(PAGE as usize));
-// shortcut: one page table holds 2 MiB; a larger file needs a second one.
-const _: () = assert!(PAGES <= 512);
+/// One page table holds 2 MiB.
+const TABLE_PAGES: usize = 512;
+/// Nothing else is mapped in the 4 MiB from `ADDRESS` on.
+const TABLES: usize = 2;
+const _: () = assert!(PAGES <= TABLES * TABLE_PAGES);
 
 /// sdk/examples/system/src/support.rs reads both.
 const ADDRESS: u64 = 0x5000_0000;
 const LENGTH_WORD: u64 = 992;
 
-/// The one page table that all readers share. The first process that starts makes it, and
-/// it is never freed: no process owns it.
-static TABLE: AtomicU64 = AtomicU64::new(0);
+/// The page tables that all readers share. The first process that starts makes them, and
+/// they are never freed: no process owns them.
+static SHARED: [AtomicU64; TABLES] = [const { AtomicU64::new(0) }; TABLES];
 /// The process in each slot whose refusal is not logged yet.
 static READERS: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 
@@ -31,36 +34,53 @@ static READERS: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 fn reads(slot: usize) -> bool {
     slot == COMP || APPS.contains(&slot)
 }
-fn first_page() -> u64 {
-    ptr::addr_of!(FILE) as u64
+/// Each table with its address in a process, its first page and its number of pages. A small
+/// file has no pages in the second one: then that is never made, and nobody may have it.
+fn tables() -> impl Iterator<Item = (&'static AtomicU64, u64, u64, usize)> {
+    SHARED.iter().enumerate().map(|(index, table)| {
+        let skipped = index * TABLE_PAGES;
+        let start = skipped as u64 * PAGE;
+        let first = ptr::addr_of!(FILE) as u64 + start;
+        (
+            table,
+            ADDRESS + start,
+            first,
+            PAGES.saturating_sub(skipped).min(TABLE_PAGES),
+        )
+    })
 }
 /// For every new process, before it runs for the first time.
 pub(in super::super) fn link(frames: &mut Frames<FRAME_COUNT>, slot: usize, p: &mut Process) {
     if !reads(slot) {
         return;
     }
-    if TABLE.load(Relaxed) == 0 {
-        let table = paging::build_shared_table(frames, first_page(), PAGES);
-        TABLE.store(table, Relaxed);
-    }
     let paging = p.paging.as_mut().unwrap();
-    paging.link_shared_table(ADDRESS, TABLE.load(Relaxed));
+    for (table, address, first, count) in tables().filter(|(_, _, _, count)| *count > 0) {
+        if table.load(Relaxed) == 0 {
+            table.store(paging::build_shared_table(frames, first, count), Relaxed);
+        }
+        paging.link_shared_table(address, table.load(Relaxed));
+    }
     write_word(p.physical(DATA + LENGTH_WORD), LENGTH as u64);
     READERS[slot].store(p.pid, Relaxed);
 }
 pub(in super::super) fn audit(frames: &Frames<FRAME_COUNT>) {
-    let table = TABLE.load(Relaxed);
-    if table != 0 {
-        paging::audit_shared_table(frames, table, first_page(), PAGES);
+    for (table, _, first, count) in tables() {
+        let table = table.load(Relaxed);
+        if table != 0 {
+            paging::audit_shared_table(frames, table, first, count);
+        }
     }
 }
-/// A process has either exactly the shared table in this place, or nothing.
+/// A process has either exactly the shared tables in this place, or nothing.
 pub(in super::super) fn audit_process(slot: usize, paging: &Paging) {
-    let table = if reads(slot) { TABLE.load(Relaxed) } else { 0 };
-    assert!(
-        paging.has_shared_table(ADDRESS, table),
-        "language file window"
-    );
+    for (table, address, _, _) in tables() {
+        let table = if reads(slot) { table.load(Relaxed) } else { 0 };
+        assert!(
+            paging.has_shared_table(address, table),
+            "language file window"
+        );
+    }
 }
 /// The tick of the last look at every reader; between two ticks only the process that just
 /// ran can have changed its own page.

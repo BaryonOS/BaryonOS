@@ -159,6 +159,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
         for name in ("THIRD-PARTY.md", "README.md", "licenses/Apache-2.0.txt",
                      "licenses/OFL-Inter.txt"):
             (graphics / name).write_text("synthetic license fixture")
+        (repo / "ui/locales").mkdir()
+        (repo / "ui/locales/LICENSE-Unicode-3.0.txt").write_text("synthetic license fixture")
         native = repo / "ui/native"
         (native / "licenses").mkdir(parents=True)
         for name in ("THIRD-PARTY.md", "licenses/NotoSansMono-OFL.txt",
@@ -396,6 +398,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
             # Each path named in the packaged Open Sans/Inter notice must exist.
             ("ui/graphics/licenses/Apache-2.0.txt", "licenses/OpenSans-Apache-2.0.txt"),
             ("ui/graphics/licenses/OFL-Inter.txt", "licenses/OFL-Inter.txt"),
+            ("ui/locales/LICENSE-Unicode-3.0.txt", "licenses/CLDR-Unicode-3.0.txt"),
         )
         for profile in (package.PROFILE, package.WINDOW_PROFILE):
             with self.subTest(profile=profile):
