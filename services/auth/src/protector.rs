@@ -15,7 +15,7 @@ use keyring_core::o2::records::{
 };
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::Slots;
-use keyring_core::o2::transition::{raise_counter, Booted, EpochCounter};
+use keyring_core::o2::transition::{raise_counter, settled, Booted, EpochCounter};
 use keyring_core::o2::{self, epoch, policy, recovery, O2Error};
 use keyring_core::{Drbg, KEY_BYTES};
 use nieuw_os_tpm_crb::codec::{
@@ -423,7 +423,10 @@ pub fn renew(
     }
     let (state, seal) = (State::decode(state)?, Seal::decode(seal)?);
     let approvals = Approvals::decode(approvals)?;
-    let whole = state.pak_public.as_slice().len() == PAK_PUBLIC && rcv.len() <= RECORD_MAX;
+    // The new record names the digests of the new set, so a mixed set would become a whole one.
+    let whole = state.completes(slots[1].unwrap_or(&[]), slots[2].unwrap_or(&[]), rcv)
+        && state.pak_public.as_slice().len() == PAK_PUBLIC
+        && rcv.len() <= RECORD_MAX;
     if seal.generation != state.generation || !whole {
         return Err(O2Error::Format.into());
     }
@@ -440,6 +443,8 @@ pub fn renew(
     if epoch_name != state.epoch_name {
         return Err(Error::TpmChanged);
     }
+    // Item 4: an approval of a later epoch would outlive the first new sign-in.
+    settled(&approvals, counter).map_err(|_| Error::NotApproved)?;
     // The TPM decides; this only finds what it has to verify.
     let stored = approvals
         .entries()

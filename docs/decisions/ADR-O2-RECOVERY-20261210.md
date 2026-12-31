@@ -804,7 +804,8 @@ integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741).
 
 **Amendment of 30 December 2026: a new password in a recovery start.** Decided by the
 Builder workstream in [#1832](https://github.com/BaryonOS/BaryonOS/issues/1832#issuecomment-8232662055)
-(D1 to D4). Only the side of the loader in D1 is built. It carries out items 4, 5 and 7
+(D1 to D4). Built are the loader part of D1, the recovery profile of D2 and the TPM part of
+D3; no program asks for a recovery start or stores a new set yet. It carries out items 4, 5 and 7
 for one case: the same TPM, an unchanged PCR 7, no operation pending, and a forgotten
 password.
 
@@ -852,7 +853,13 @@ password.
   never approved. The service checks that the new records decode and that the recovery key
   opens them, the TPM loads the new sealed object under the SRK and verifies the new
   approvals. The first real unseal is the first sign-in, and the interface says so. The
-  recovery key keeps working when that fails.
+  recovery key keeps working when that fails. The TPM part of this check has no operation
+  yet; D4 adds it.
+- **Forgotten again before the first sign-in (open, D4).** Then there are two complete sides
+  and the counter has not moved, so the newer side gives no renewal. The older side still
+  does, because its approval and mark are of the counter of now. D4 therefore keeps the older
+  side until the first sign-in, or defines another way. A copy of the disk from between
+  the two renewals would open with the first new password, which nobody signed in with.
 - A changed PCR 7, another TPM, a counter above the stored bounds or two complete sides
   give no renewal. Those states need the full check of item 3 or the resume rule of item 6.
 - Required tests: an unsigned approval for another PCR 7, one of an older generation and

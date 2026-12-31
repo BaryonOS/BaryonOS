@@ -339,7 +339,10 @@ The caller cannot name a value of PCR 13, a PCR 7, an index name or a bound. An 
 for a later PCR 7, or for a later epoch in an ordinary start, has no operation yet. The exchange does not check that
 the generation is that of a stored blob. In an exchange authorized by the principal, the
 principal must compute the digest of each `Sign` itself and compare it before it
-authorizes it. Nothing does this yet: the change that adds the system call has to.
+authorizes it. For `Renew` it also compares the digest and the signature in both
+`VerifySignature` commands with the stored records, and authorizes the first `Sign` after
+them only when the HMAC of both answers is right. Nothing does this yet: the change that
+adds the system call has to.
 
 An object or session that nothing can flush would stay loaded until a TPM reset,
 and three of them end the service. The caller therefore gives the TPM up when a

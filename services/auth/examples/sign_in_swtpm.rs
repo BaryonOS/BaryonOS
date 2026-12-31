@@ -9,7 +9,7 @@ use auth_core::protector::{
     enrol, recover, renew, unlock, Account, Error, Fault, Secret, Set, Tpm,
 };
 use auth_core::Name;
-use keyring_core::o2::records::{Approval, Approvals, Blob, Seal, State, RECORD_MAX};
+use keyring_core::o2::records::{set_digests, Approval, Approvals, Blob, Seal, State, RECORD_MAX};
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::{select, Pending, Side};
 use keyring_core::o2::{self, policy, recovery, O2Error};
@@ -184,6 +184,35 @@ fn forgotten(
         "another PCR 7: only the proof"
     );
     not_approved(renew(tpm, drbg, &old, &u, NEW));
+    start(tpm, true);
+    // An update prepared an approval for the next epoch.
+    let mut later = Approvals::decode(old[2].unwrap())
+        .unwrap()
+        .entries()
+        .to_vec();
+    later.push(Approval {
+        bound: approval.bound + 1,
+        ..approval
+    });
+    let (mut approvals, mut named) = ([0; RECORD_MAX], [0; RECORD_MAX]);
+    let length = Approvals::new(&later).unwrap().encode(&mut approvals);
+    let mut slots = old;
+    slots[2] = Some(&approvals[..length]);
+    // Without the new digests in the first record this is a mixed set.
+    let mixed = renew(tpm, drbg, &slots, &u, NEW).err();
+    assert_eq!(mixed, Some(Error::Records(O2Error::Format)));
+    let whole = State {
+        set_digests: set_digests(old[1].unwrap(), &approvals[..length], old[3].unwrap()),
+        ..state
+    };
+    let length = whole.encode(&mut named);
+    slots[0] = Some(&named[..length]);
+    let before = tpm.signs;
+    not_approved(renew(tpm, drbg, &slots, &u, NEW));
+    assert_eq!(
+        tpm.signs, before,
+        "nothing is signed beside a pending approval"
+    );
     kept(tpm);
     println!("CHECK nothing is renewed without the records, the PCR 7 and the start of now");
 
@@ -221,6 +250,34 @@ fn forgotten(
     for secret in [SECRET, NEW] {
         assert_eq!(unlock(tpm, &old, secret).err(), Some(Error::NotApproved));
     }
+    // `unlock` sees that itself. The TPM refuses it as well: `TPM_RC_POLICY` of `PolicyNV`.
+    let seal = Seal::decode(old[1].unwrap()).unwrap();
+    let private = |bytes: &[u8]| {
+        let mut out = (bytes.len() as u16).to_le_bytes().to_vec();
+        out.extend(bytes);
+        out.resize(2 + codec::MAX_PRIVATE, 0);
+        out
+    };
+    let unseal = [
+        &o2::seal_auth(&seal.salt, SECRET, ACCOUNT).unwrap()[..],
+        &approval.approved_policy,
+        &o2::a_hash(&approval.approved_policy, state.generation),
+        &approval.mac,
+        &approval.bound.to_le_bytes(),
+        &o2::policy_ref(state.generation),
+        state.pak_public.as_slice(),
+        &private(state.pak_private.as_slice()),
+        seal.blob_public.as_slice(),
+        &private(seal.blob_private.as_slice()),
+        &[(state.epoch_index - EPOCH_FIRST) as u8],
+    ]
+    .concat();
+    let out = tpm.run(Op::Unseal, &unseal, &mut [0; 32]);
+    assert_eq!(
+        out,
+        Err(Fault::Refused(0x126)),
+        "the old password and approval"
+    );
     tpm.trial = true;
     start(tpm, false);
     assert!(*unlock(tpm, &new, NEW).expect("a trial start") == *u);
