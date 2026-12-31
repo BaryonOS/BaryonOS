@@ -13,7 +13,7 @@ use keyring_core::o2::records::{
     set_digests, Approval, Approvals, Blob, Branch, Mark, Name, Seal, State, EPOCH_INDICES,
     NAME_BYTES, PRIVATE_MAX, PUBLIC_MAX, RECORD_MAX,
 };
-use keyring_core::o2::rk::RecoveryKey;
+use keyring_core::o2::rk::{RecoveryKey, RK_BYTES};
 use keyring_core::o2::sets::Slots;
 use keyring_core::o2::transition::{raise_counter, settled, Booted, EpochCounter};
 use keyring_core::o2::{self, epoch, policy, recovery, O2Error};
@@ -526,7 +526,56 @@ pub fn renew(
         ..state
     })?;
     set.put(0, |out| state.encode(out));
+    check(tpm, &set, u, number)?;
     Ok(set)
+}
+
+/// A renewed set as it will be stored, before it is. No start of now can open it, so this is
+/// all that can be tried: it is whole, `u` opens the epoch secret in it, and the TPM loads
+/// the sealed object and finds its own signatures right.
+fn check(tpm: &mut impl Tpm, set: &Set, u: &Secret, number: u8) -> Result<(), Error> {
+    let [state, seal, approvals, rcv] = set.slots().map(|slot| slot.expect("encoded"));
+    let (state, whole) = (State::decode(state)?, (seal, approvals, rcv));
+    if !state.completes(whole.0, whole.1, whole.2) {
+        return Err(O2Error::Format.into());
+    }
+    let (seal, approvals) = (Seal::decode(seal)?, Approvals::decode(approvals)?);
+    epoch::open(&seal.sealed_e, &state.enrol_salt, u, state.account)?;
+    let mut request = Request::new();
+    request.put(&state.generation.to_le_bytes());
+    for branch in Branch::ALL {
+        let mut entries = approvals.entries().iter();
+        let approval = entries
+            .find(|a| a.branch == branch)
+            .ok_or(O2Error::Format)?;
+        request.put(&approval.mac);
+    }
+    request
+        .wrapped(state.pak_public.as_slice(), state.pak_private.as_slice())
+        .wrapped(seal.blob_public.as_slice(), seal.blob_private.as_slice())
+        .put(&[number]);
+    run(tpm, Op::Check, &request)?;
+    Ok(())
+}
+
+/// `U` when `typed` is the recovery key of these records. Every other outcome is
+/// `WrongSecret`, after the same work with the key: also without records, with records that
+/// cannot be read, and for text that is no key at all.
+pub fn check_key(slots: Option<&Slots>, typed: &[u8]) -> Result<Secret, Error> {
+    let key = RecoveryKey::decode(typed);
+    let known = key.is_ok();
+    let key = key.unwrap_or_else(|_| RecoveryKey::from_bytes([0; RK_BYTES]));
+    let found = slots.map(|slots| recover(slots, &key));
+    // Without a record that a key can be tried on, one that no key opens.
+    if !matches!(found, Some(Ok(_) | Err(Error::Records(O2Error::Auth)))) {
+        let mut decoy = [0; recovery::RCV_BYTES];
+        decoy[..recovery::MAGIC.len()].copy_from_slice(recovery::MAGIC);
+        let _ = recovery::open(&decoy, 0, &key);
+    }
+    match found {
+        Some(Ok(u)) if known => Ok(u),
+        _ => Err(Error::WrongSecret),
+    }
 }
 
 /// `U` under `secret` in a new sealed object of this blob generation, and the name of the

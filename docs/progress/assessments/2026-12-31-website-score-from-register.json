@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "08e03d256221c8a63530cbb264e54bfdc60372cd",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/project-thread-jupmd5",
+  "task": "Let the website read the roadmap score from docs/progress.json",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The home page repeated the score by hand in five languages. The site builder now fills in the number from docs/progress.json, and the site test refuses a typed one. No criterion is affected."
+}

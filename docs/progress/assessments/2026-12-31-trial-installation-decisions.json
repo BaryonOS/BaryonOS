@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "e8cf2236c19e01db0bec1eee27ca9a87ee22d54f",
+  "branch": "claude/project-thread-1vd4ul",
+  "task": "Decide the open conditions for sign-in on a physical TPM and the limits of a first trial installation (#1741)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Decisions only: C2, C6 and C7 of the sign-in in the TPM, what the system does with the passwords and limits of a TPM, and an exception for one trial computer without Secure Boot, approved by the project owner for that trial only. Nothing is built or tested, and the stop outside a virtual machine stays. No criterion is accepted."
+}

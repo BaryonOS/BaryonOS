@@ -5,8 +5,8 @@
 //! ended, a load fails, and a save whose last part was sent has no answer any more.
 use crate::auth_service::{Place, Presence, Records, StoreError, PLACE_MAX};
 use nieuw_os_settings_volume_example::records::{
-    parse_reply, Message, DAMAGED, DATA, DONE, FAILED, NEWER, OP_READ, OP_WRITE, PENDING, SIZE,
-    TAKEN, UNCERTAIN,
+    parse_reply, Message, DAMAGED, DATA, DONE, FAILED, NEWER, OP_DELETE, OP_READ, OP_WRITE,
+    PENDING, SIZE, TAKEN, UNCERTAIN,
 };
 
 /// The two queues between this process and the settings service.
@@ -92,7 +92,11 @@ impl<Q: Queue> Store<Q> {
         into: Option<&mut [u8; PLACE_MAX]>,
     ) -> Outcome {
         let request = Message {
-            op: if data.is_some() { OP_WRITE } else { OP_READ },
+            op: match data {
+                None => OP_READ,
+                Some(_) if now.total == 0 => OP_DELETE,
+                Some(_) => OP_WRITE,
+            },
             id: now.id,
             epoch,
             status: 0,
@@ -253,7 +257,7 @@ impl<Q: Queue> Records for Store<Q> {
     fn save(&mut self, place: usize, revision: u64, record: &[u8]) {
         self.saved = None;
         let mut bytes = [0; PLACE_MAX];
-        // `side::pack` never makes a longer one; an empty record is refused.
+        // `side::pack` never makes a longer one. An empty one deletes the place.
         let length = record.len().min(PLACE_MAX);
         bytes[..length].copy_from_slice(&record[..length]);
         self.load = None;

@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Kompiuterio nustatymuose (programinėje aparatinėje įrangoje) paieškokite kito saugos lusto, pavyzdžiui, PTT arba fTPM. Jei jo nėra, „Baryon OS“ šiame kompiuteryje veikti negali.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Saugos lustas per senas. Jis negali sukurti tokio rakto, kokio reikia „Baryon OS“ (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Patikrinkite, ar diskas prijungtas. Prieš atidarydami kompiuterį jį išjunkite. Gali būti, kad „Baryon OS“ šio disko dar nepalaiko.",
    "source": "1e93da05",

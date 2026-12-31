@@ -17,8 +17,8 @@ const TIMEOUT: u64 = 64;
 /// A caller must consume a completed answer within the same bounded interval.
 const COMPLETED_LEASE: u64 = TIMEOUT;
 const RESET_TIMEOUT: u64 = 10;
-/// The TPM takes a tick or more for each command and may be at work for sign-in.
-const TPM_TIMEOUT: u64 = 2 * TIMEOUT;
+/// A seed takes two commands, and the TPM may need 2 s for each (`orderly::COMMAND`).
+const TPM_TIMEOUT: u64 = 7 * TIMEOUT;
 /// Whole-run budget in ticks; the host also bounds wall time.
 const RUN_TICKS: u64 = 6000;
 const SERVICE_SLOTS: [usize; 2] = [0, 1];

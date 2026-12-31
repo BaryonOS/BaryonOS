@@ -108,13 +108,13 @@ fn drawn_label<'a>(
 fn check_no_clipped_labels(ui: &Controller<'_, Port>, name: &str) {
     let view = ui.view();
     let viewport = view.viewport;
-    assert_eq!(viewport.scale(), Scale::Percent200);
+    assert_eq!(viewport.scale(), Scale::Percent200.into());
     let frame = Frame::new(view);
     let mut tile = [0; TILE_PIXELS];
     for rect in frame.tiles() {
         frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
     }
-    let factor = viewport.scale().factor();
+    let factor = viewport.scale().display();
     let button = Font::new(Size::Body, Weight::Semibold, true);
     let small = Font::new(Size::Small, Weight::Regular, true);
     let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];

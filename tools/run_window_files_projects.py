@@ -139,6 +139,7 @@ OLDER = "26edb64f4d9f8830"  # orchard notes
 TYPED = "05f98c7f98e32bce"  # orchard notes, as `line` reads it in the editor
 ZONE = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d+)\r?$", re.M)
 HOURS = (1190, 690, 1206, 712)  # both hour digits, excluding colon and minutes
+UTC_HOURS = (1159, 690, 1175, 712)  # the same digits, moved to the left by the name " UTC" after the clock
 # shortcut: fixed 1280x720 Inter 100% RTC fixture; update these producer-bound masks if it changes.
 UTC_HOUR = "6122ee12b769e78e"  # 09, from the native fixed-RTC capture
 ATHENS_HOUR = "47c3cc74740cc841"  # 12, including the summer offset
@@ -616,7 +617,7 @@ def works(start, report: dict) -> None:
              recovery, damaged_keys, search, lambda: slow_tpm(start, report), damaged_search, lambda: time_zone(start, saved), lost_change)
 
 
-SLOW_S = 5  # Longer than the four seconds in which the services repeat one request.
+SLOW_S = 11  # Longer than the ten seconds in which the services repeat one request.
 
 
 def slow_tpm(start, report: dict) -> None:
@@ -693,9 +694,9 @@ def time_zone(start, image: bytes) -> None:
     """The clock at the bottom follows the chosen zone, and still does after the next start."""
     def hours(files) -> str | None:
         frame = files.frame()
-        current = fingerprint(frame, HOURS)
         # A covered or partial clock must not become the persisted-hour reference.
-        return current if current in (UTC_HOUR, ATHENS_HOUR) else None
+        places = (UTC_HOURS, UTC_HOUR), (HOURS, ATHENS_HOUR)
+        return next((hour for box, hour in places if fingerprint(frame, box) == hour), None)
 
     def zone(files) -> int | None:
         """The zone in the last record that the service stored and the desktop shows."""

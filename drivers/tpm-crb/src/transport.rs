@@ -87,6 +87,8 @@ pub enum Phase {
     Ready,
     Executing,
     Cancelling,
+    /// The command is over; the TPM goes through Idle back to Ready.
+    Finishing,
     Idling,
     Releasing,
     Released,
@@ -105,6 +107,13 @@ pub enum RawPoll {
     Pending,
     Complete(usize),
 }
+/// The way to an empty buffer in the Ready state, one write at a time.
+#[derive(Clone, Copy)]
+enum Prepare {
+    Idle,
+    Ready,
+    Wiped,
+}
 pub struct Transport<I: Io> {
     io: Option<I>,
     phase: Phase,
@@ -115,11 +124,21 @@ pub struct Transport<I: Io> {
     deadline: u64,
     cancel_ticks: u64,
     cancel_fault: Fault,
+    prepare: Prepare,
+    /// What a finished command gives once the TPM is Ready: the length of its response, or
+    /// the reason that the response was dropped.
+    outcome: Result<usize, Fault>,
+    /// The checked bits of the interface and the size of the buffer, as first seen.
+    seen: Option<u32>,
+    size: Option<usize>,
     expect: Option<(Expectation, codec::Tail, bool)>,
     effect: Effect,
     response: [u8; MAX_RESPONSE],
     /// The leading bytes of the device buffer that can differ from zero.
     used: usize,
+    /// The TPM_CC of the last command; 0 while the locality is requested or given back.
+    code: u32,
+    late: Option<u32>,
 }
 impl<I: Io> Transport<I> {
     pub fn new(io: I) -> Self {
@@ -133,11 +152,22 @@ impl<I: Io> Transport<I> {
             deadline: 0,
             cancel_ticks: 0,
             cancel_fault: Fault::Cancelled,
+            prepare: Prepare::Idle,
+            outcome: Ok(0),
+            seen: None,
+            size: None,
             expect: None,
             effect: Effect::NotStarted,
             response: [0; MAX_RESPONSE],
             used: 0,
+            code: 0,
+            late: None,
         }
+    }
+    /// Once for each time limit that passed: the TPM_CC that waited too long, or 0 for a
+    /// request or a release of the locality. A cancel that the caller asked for has none.
+    pub fn take_late(&mut self) -> Option<u32> {
+        self.late.take()
     }
     pub const fn phase(&self) -> Phase {
         self.phase
@@ -154,6 +184,10 @@ impl<I: Io> Transport<I> {
         let io = self.io.take().ok_or(self.failure(Fault::State))?;
         self.phase = Phase::Detached;
         Ok(io)
+    }
+    fn timeout(&mut self) -> Fault {
+        self.late = Some(self.code);
+        Fault::Timeout
     }
     fn failure(&self, fault: Fault) -> Failure {
         Failure {
@@ -194,9 +228,12 @@ impl<I: Io> Transport<I> {
                         .all(|register| io.read32(register) == Ok(0))
                 {
                     let zeros = [0; IO_CHUNK];
-                    let _ = (0..BUFFER_SIZE).step_by(IO_CHUNK).try_for_each(|at| {
-                        io.write_buffer(at, &zeros[..IO_CHUNK.min(BUFFER_SIZE - at)])
-                    });
+                    let size = self.size.unwrap_or(BUFFER_SIZE);
+                    let _ = (0..size)
+                        .step_by(IO_CHUNK)
+                        .try_for_each(|at| io.write_buffer(at, &zeros[..IO_CHUNK.min(size - at)]));
+                    // A TPM without the idle bypass ignores those zeros after a command.
+                    let _ = io.write32(Register::ControlRequest, 2);
                 }
                 io.quarantine();
             }
@@ -274,14 +311,23 @@ impl<I: Io> Transport<I> {
         self.used = 0;
         Ok(())
     }
-    fn profile(&mut self) -> Result<(), Failure> {
-        let id = self.read(Register::InterfaceId)?;
-        // Active CRB/version1, locality0-only, no idle bypass, CRB supported and
-        // selected. Vendor/revision and documented transfer-size bits are irrelevant.
-        let mask = 0xf | 0xf0 | 0x100 | 0x200 | 0x4000 | 0x60000;
-        if id & mask != 0x24011 {
+    /// The interface register reads right in every state, the others only for the owner of
+    /// the locality (PTP 1.06, table 48).
+    fn interface(&mut self) -> Result<(), Failure> {
+        // Active CRB of version 1 or 2 (table 21), supported and selected. The number of
+        // localities and the idle bypass may be either: this driver uses neither.
+        const CRB: u32 = 0xf | 0x4000 | 0x60000;
+        let id = self.read(Register::InterfaceId)? & (CRB | 0xf0 | 0x100 | 0x200);
+        if id & CRB != 0x24001
+            || !matches!(id & 0xf0, 0x10 | 0x20)
+            || *self.seen.get_or_insert(id) != id
+        {
             return Err(self.quarantine(Fault::Unsupported));
         }
+        Ok(())
+    }
+    /// Only while the locality is ours.
+    fn buffers(&mut self) -> Result<(), Failure> {
         let command = self.read(Register::CommandAddressLow)? as u64
             | ((self.read(Register::CommandAddressHigh)? as u64) << 32);
         let response = self.read(Register::ResponseAddressLow)? as u64
@@ -290,14 +336,54 @@ impl<I: Io> Transport<I> {
         let rsize = self.read(Register::ResponseSize)? as usize;
         if command != BASE + BUFFER_OFFSET as u64
             || response != command
-            || csize != BUFFER_SIZE
-            || rsize != BUFFER_SIZE
+            || rsize != csize
+            || !(MAX_RESPONSE..=BUFFER_SIZE).contains(&csize)
+            || *self.size.get_or_insert(csize) != csize
         {
             return Err(self.quarantine(Fault::Buffer));
         }
         Ok(())
     }
-    fn locality(&mut self, owned: bool) -> Result<bool, Failure> {
+    /// Toward Ready with an empty buffer. A TPM without the idle bypass takes a command only
+    /// after Idle and Ready, and there `goIdle` also ends an old response (6.5.3.3).
+    fn begin_prepare(&mut self) -> Result<(), Failure> {
+        self.prepare = Prepare::Idle;
+        if self.status()? & 2 == 0 {
+            self.write(Register::ControlRequest, 2)?;
+        }
+        Ok(())
+    }
+    /// At most three steps and no wait: false means that the TPM has not answered yet.
+    fn prepared(&mut self) -> Result<bool, Failure> {
+        loop {
+            let request = self.read(Register::ControlRequest)?;
+            let asked = match self.prepare {
+                Prepare::Idle => 2,
+                Prepare::Ready | Prepare::Wiped => 1,
+            };
+            if request & !asked != 0 {
+                return Err(self.quarantine(Fault::Protocol));
+            }
+            let idle = self.status()? & 2 != 0;
+            if request != 0 || idle != matches!(self.prepare, Prepare::Idle) {
+                return Ok(false);
+            }
+            self.prepare = match self.prepare {
+                Prepare::Idle => Prepare::Ready,
+                Prepare::Ready => {
+                    // The TPM need not clear what it discards. The request after this ends
+                    // the reception that these zeros began (table 41, row 15).
+                    self.wipe()?;
+                    Prepare::Wiped
+                }
+                Prepare::Wiped => return Ok(true),
+            };
+            self.write(Register::ControlRequest, 1)?;
+        }
+    }
+    /// Assigned and granted. The TPM changes both when it gives or takes the locality, but
+    /// two reads can fall on either side of that moment.
+    fn locality(&mut self) -> Result<(bool, bool), Failure> {
         let state = self.read(Register::LocalityState)?;
         let status = self.read(Register::LocalityStatus)?;
         if state & 0x80 == 0
@@ -308,15 +394,7 @@ impl<I: Io> Transport<I> {
         {
             return Err(self.quarantine(Fault::Locality));
         }
-        let assigned = state & 2 != 0;
-        let granted = status & 1 != 0;
-        if assigned != granted {
-            return Err(self.quarantine(Fault::Locality));
-        }
-        if owned && !assigned {
-            return Err(self.quarantine(Fault::Locality));
-        }
-        Ok(assigned)
+        Ok((state & 2 != 0, status & 1 != 0))
     }
     fn status(&mut self) -> Result<u32, Failure> {
         let status = self.read(Register::ControlStatus)?;
@@ -332,9 +410,15 @@ impl<I: Io> Transport<I> {
         }
         Ok(start != 0)
     }
+    fn owned(&mut self) -> Result<(), Failure> {
+        self.interface()?;
+        if self.locality()? != (true, true) {
+            return Err(self.quarantine(Fault::Locality));
+        }
+        self.buffers()
+    }
     fn owned_ready(&mut self) -> Result<(), Failure> {
-        self.profile()?;
-        self.locality(true)?;
+        self.owned()?;
         if self.status()? != 0 {
             return Err(self.quarantine(Fault::State));
         }
@@ -349,14 +433,14 @@ impl<I: Io> Transport<I> {
         }
         self.clock(now)?;
         self.effect = Effect::NotStarted;
-        self.profile()?;
-        self.locality(false)?;
-        self.status()?;
-        if self.start()? {
-            return Err(self.quarantine(Fault::Busy));
+        self.interface()?;
+        let (assigned, granted) = self.locality()?;
+        if assigned != granted {
+            return Err(self.quarantine(Fault::Locality));
         }
         let ticket = self.ticket()?;
         self.deadline = deadline;
+        self.code = 0;
         self.phase = Phase::Acquiring;
         self.write(Register::LocalityControl, 1)?;
         Ok(ticket)
@@ -371,31 +455,27 @@ impl<I: Io> Transport<I> {
         }
         self.clock(now)?;
         if now >= self.deadline {
-            return Err(self.quarantine(Fault::Timeout));
+            let fault = self.timeout();
+            return Err(self.quarantine(fault));
         }
-        self.profile()?;
-        let assigned = self.locality(false)?;
-        if !assigned {
+        self.interface()?;
+        if self.locality()? != (true, true) {
             return Ok(false);
         }
+        self.buffers()?;
         if self.start()? {
             return Err(self.quarantine(Fault::Busy));
         }
         if self.phase == Phase::Acquiring {
+            // An earlier owner can have left anything.
+            self.used = self.size.unwrap_or(BUFFER_SIZE);
             self.phase = Phase::Preparing;
-            self.write(Register::ControlRequest, 1)?;
-            return Ok(false);
+            self.begin_prepare()?;
         }
-        let req = self.read(Register::ControlRequest)?;
-        if req & !1 != 0 {
-            return Err(self.quarantine(Fault::Protocol));
-        }
-        if req & 1 != 0 || self.status()? & 2 != 0 {
+        if !self.prepared()? {
             return Ok(false);
         }
         self.phase = Phase::Ready;
-        // An earlier owner can have left anything.
-        self.used = BUFFER_SIZE;
         Ok(true)
     }
     pub fn execute(
@@ -428,13 +508,13 @@ impl<I: Io> Transport<I> {
         if self.read(Register::Cancel)? != 0 {
             return Err(self.quarantine(Fault::State));
         }
-        self.wipe()?;
         self.used = command.bytes().len();
         for (i, chunk) in command.bytes().chunks(IO_CHUNK).enumerate() {
             self.write_buffer(i * IO_CHUNK, chunk)?;
         }
         self.expect = Some((command.expect, command.sessions, command.raw));
         self.deadline = deadline;
+        self.code = command.code();
         self.cancel_ticks = cancel_ticks;
         self.phase = Phase::Executing;
         // A failing START write can already have reached hardware. Never replay it.
@@ -453,6 +533,11 @@ impl<I: Io> Transport<I> {
     pub fn cancel(&mut self, ticket: Ticket, now: u64) -> Result<(), Failure> {
         self.matches(ticket)?;
         if self.phase == Phase::Cancelling {
+            return Ok(());
+        }
+        if self.phase == Phase::Finishing {
+            self.outcome = self.outcome.and(Err(Fault::Cancelled));
+            self.response.fill(0);
             return Ok(());
         }
         if self.phase != Phase::Executing {
@@ -478,22 +563,23 @@ impl<I: Io> Transport<I> {
         }
         Ok(())
     }
-    fn finish_without_output<T>(&mut self, fault: Fault) -> Result<T, Failure> {
+    /// The command is over. Its outcome waits until the TPM can take the next one.
+    fn finish(&mut self, now: u64, outcome: Result<usize, Fault>) -> Result<(), Failure> {
+        self.deadline = now
+            .checked_add(self.cancel_ticks)
+            .ok_or_else(|| self.quarantine(Fault::Clock))?;
+        self.outcome = outcome;
+        self.phase = Phase::Finishing;
+        self.begin_prepare()
+    }
+    fn finish_without_output(&mut self, now: u64, fault: Fault) -> Result<(), Failure> {
         self.write(Register::Cancel, 0)?;
         if self.read(Register::Cancel)? != 0 {
             return Err(self.quarantine(Fault::Protocol));
         }
         // The dropped answer has an unknown length.
-        self.used = BUFFER_SIZE;
-        self.wipe()?;
-        self.expect = None;
-        self.response.fill(0);
-        self.phase = Phase::Ready;
-        self.effect = Effect::NotStarted;
-        Err(Failure {
-            fault,
-            effect: Effect::Unknown,
-        })
+        self.used = self.size.unwrap_or(BUFFER_SIZE);
+        self.finish(now, Err(fault))
     }
     /// Completes every command except CreateSealed, Unseal and GetRandom, which are
     /// rejected here (state unchanged) and complete through [`Self::poll_raw`].
@@ -509,7 +595,6 @@ impl<I: Io> Transport<I> {
         ) {
             return Err(self.quarantine(Fault::Protocol));
         }
-        self.wipe()?;
         self.idle();
         match result {
             Ok(response) => Ok(Poll::Complete(response)),
@@ -519,7 +604,7 @@ impl<I: Io> Transport<I> {
     }
     /// Completes CreateSealed, Unseal and GetRandom only. The response gets every check
     /// of `decode_create`/`decode_unsealed`/`decode_random` (a malformed one quarantines);
-    /// the device buffer is wiped, then the response is copied into `out`,
+    /// the device buffer is wiped already; the response is copied into `out`,
     /// the rest of `out` is zeroed and the internal copy is wiped. `out` is
     /// untouched on any error. The caller decodes with the same `Command` and
     /// wipes `out`.
@@ -540,7 +625,6 @@ impl<I: Io> Transport<I> {
         ) {
             return Err(self.quarantine(Fault::Protocol));
         }
-        self.wipe()?;
         if result.is_ok() {
             out[..length].copy_from_slice(&self.response[..length]);
             out[length..].fill(0);
@@ -558,7 +642,7 @@ impl<I: Io> Transport<I> {
             effect: Effect::Completed,
         }
     }
-    /// After the device buffer is wiped: drop the internal copy, back to Ready.
+    /// The TPM is Ready and its buffer wiped: drop the internal copy.
     fn idle(&mut self) {
         self.response.fill(0);
         self.expect = None;
@@ -570,44 +654,73 @@ impl<I: Io> Transport<I> {
     /// before any access.
     fn collect(&mut self, ticket: Ticket, now: u64, raw: bool) -> Result<Option<usize>, Failure> {
         self.matches(ticket)?;
-        if !matches!(self.phase, Phase::Executing | Phase::Cancelling)
-            || self.expect.is_some_and(|(_, _, r)| r != raw)
+        if !matches!(
+            self.phase,
+            Phase::Executing | Phase::Cancelling | Phase::Finishing
+        ) || self.expect.is_some_and(|(_, _, r)| r != raw)
         {
             return Err(Self::rejected(Fault::State));
         }
         self.clock(now)?;
+        if self.phase != Phase::Finishing && !self.completed(now)? {
+            return Ok(None);
+        }
+        self.owned()?;
+        if self.start()? {
+            return Err(self.quarantine(Fault::Busy));
+        }
+        if !self.prepared()? {
+            if now >= self.deadline {
+                let fault = self.timeout();
+                return Err(self.quarantine(fault));
+            }
+            return Ok(None);
+        }
+        match self.outcome {
+            Ok(length) => Ok(Some(length)),
+            Err(fault) => {
+                self.idle();
+                Err(Failure {
+                    fault,
+                    effect: Effect::Unknown,
+                })
+            }
+        }
+    }
+    /// True once the TPM ended the command and `outcome` is known.
+    fn completed(&mut self, now: u64) -> Result<bool, Failure> {
         self.owned_ready()?;
-        let running = self.start()?;
-        if running {
+        if self.start()? {
             if now >= self.deadline {
                 if self.phase == Phase::Cancelling {
                     return Err(self.quarantine(Fault::CancelTimeout));
                 }
-                self.begin_cancel(now, Fault::Timeout)?;
+                let fault = self.timeout();
+                self.begin_cancel(now, fault)?;
             }
-            return Ok(None);
+            return Ok(false);
         }
         if self.phase == Phase::Cancelling {
-            return self.finish_without_output(self.cancel_fault);
+            self.finish_without_output(now, self.cancel_fault)?;
+            return Ok(true);
         }
         if now >= self.deadline {
-            return self.finish_without_output(Fault::Timeout);
+            let fault = self.timeout();
+            self.finish_without_output(now, fault)?;
+            return Ok(true);
         }
         self.read_response(10)?;
         let mut header = [0; 10];
         header.copy_from_slice(&self.response[..10]);
-        let length = codec::response_size(&header, BUFFER_SIZE)
+        let length = codec::response_size(&header, self.size.unwrap_or(0))
             .map_err(|_| self.quarantine(Fault::Protocol))?;
         self.used = self.used.max(length);
         self.read_response(length)?;
         if self.response[..10] != header {
             return Err(self.quarantine(Fault::Protocol));
         }
-        self.owned_ready()?;
-        if self.start()? {
-            return Err(self.quarantine(Fault::Busy));
-        }
-        Ok(Some(length))
+        self.finish(now, Ok(length))?;
+        Ok(true)
     }
     pub fn release(&mut self, now: u64, deadline: u64) -> Result<Ticket, Failure> {
         if self.phase != Phase::Ready {
@@ -622,8 +735,8 @@ impl<I: Io> Transport<I> {
             return Err(self.quarantine(Fault::Busy));
         }
         let ticket = self.ticket()?;
-        self.wipe()?;
         self.deadline = deadline;
+        self.code = 0;
         self.phase = Phase::Idling;
         self.write(Register::ControlRequest, 2)?;
         Ok(ticket)
@@ -638,14 +751,14 @@ impl<I: Io> Transport<I> {
         }
         self.clock(now)?;
         if now >= self.deadline {
-            return Err(self.quarantine(Fault::Timeout));
-        }
-        self.profile()?;
-        if self.start()? {
-            return Err(self.quarantine(Fault::Busy));
+            let fault = self.timeout();
+            return Err(self.quarantine(fault));
         }
         if self.phase == Phase::Idling {
-            self.locality(true)?;
+            self.owned()?;
+            if self.start()? {
+                return Err(self.quarantine(Fault::Busy));
+            }
             let req = self.read(Register::ControlRequest)?;
             if req & !2 != 0 {
                 return Err(self.quarantine(Fault::Protocol));
@@ -657,11 +770,10 @@ impl<I: Io> Transport<I> {
             self.write(Register::LocalityControl, 2)?;
             return Ok(false);
         }
-        if self.locality(false)? {
+        // The locality is on its way out, so only the registers of table 48 that read right.
+        self.interface()?;
+        if self.locality()? != (false, false) {
             return Ok(false);
-        }
-        if self.status()? != 2 {
-            return Err(self.quarantine(Fault::State));
         }
         self.phase = Phase::Released;
         Ok(true)
@@ -673,6 +785,46 @@ impl<I: Io> Drop for Transport<I> {
             && !matches!(self.phase, Phase::Fresh | Phase::Released | Phase::Detached)
         {
             self.quarantine(Fault::Quarantined);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Gone;
+    impl Io for Gone {
+        fn read32(&mut self, _: Register) -> Result<u32, IoError> {
+            Err(IoError)
+        }
+        fn write32(&mut self, _: Register, _: u32) -> Result<(), IoError> {
+            Err(IoError)
+        }
+        fn read_buffer(&mut self, _: usize, _: &mut [u8]) -> Result<(), IoError> {
+            Err(IoError)
+        }
+        fn write_buffer(&mut self, _: usize, _: &[u8]) -> Result<(), IoError> {
+            Err(IoError)
+        }
+        fn quarantine(&mut self) {}
+    }
+
+    /// The copy can hold an unsealed secret while the TPM goes back to Ready.
+    #[test]
+    fn every_end_of_a_command_erases_the_copy_of_its_answer() {
+        let ends: [fn(&mut Transport<Gone>); 3] = [
+            |t| t.idle(),
+            |t| assert_eq!(t.quarantine(Fault::Timeout).fault, Fault::Timeout),
+            |t| t.cancel(Ticket(7), 0).unwrap(),
+        ];
+        for end in ends {
+            let mut t = Transport::new(Gone);
+            t.phase = Phase::Finishing;
+            t.current = Ticket(7);
+            t.response = [0xee; MAX_RESPONSE];
+            end(&mut t);
+            assert!(t.response.iter().all(|byte| *byte == 0));
         }
     }
 }

@@ -104,6 +104,10 @@ timer, else 4 for right as primary, else 3. Restoring
 a default does not guarantee a safe downgrade. Older readers reject recovery
 while either slot contains a checksum-valid record of a newer schema.
 
+`Zone::offset` takes its rule from `zones`, a generated table of the IANA Time Zone
+Database. The numbers 1–5 are also the first five places of that table. To take a new
+release, follow the text at the top of `tools/gen_time_zones.py`.
+
 SHA-256 detects ordinary corruption and incomplete writes; it is **not a MAC,
 authentication, encryption or rollback protection**. An attacker can replace or
 recompute records, including an older complete image. A malicious/incorrect

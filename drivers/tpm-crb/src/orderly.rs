@@ -27,9 +27,11 @@ pub const FREE: u8 = 16;
 pub const RETRY: u64 = 100;
 /// So many refusals in a row; after them only a use or a stop leads to a new one.
 pub const REFUSALS: u8 = 3;
-/// For the command itself, which writes non-volatile memory. The PC Client
-/// profile has no time for it; 2 s is the most that it gives other such ones.
-pub const COMMAND: u64 = 200;
+/// For every command outside AUTH, for every cancel, and for the locality. 2 s is the longest that
+/// the PC Client profile 1.06 gives a TPM for a command that this kernel sends (table 22,
+/// `TPM2_GetRandom`) and for a cancel (table 23, `TIMEOUT_B`); it names no time for
+/// `Create`, `NV_Write` or `Shutdown`. The rest is for the start and the end within a tick.
+pub const COMMAND: u64 = 210;
 /// The longest that a power-off or a restart waits for the TPM.
 pub const STOP: u64 = 300;
 /// TPM_RC_CANCELED: no answer to the command itself.

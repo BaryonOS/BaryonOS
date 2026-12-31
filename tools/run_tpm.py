@@ -429,6 +429,26 @@ class SlowRandom(BadRandom):
         return bytes.fromhex("80010000000a0000090a")  # TPM_RC_TESTING
 
 
+class SlowExtend(BadRandom):
+    """A TPM that needs `SECONDS` for an extend of PCR 13, which the loader and the kernel use. The profile gives it
+    750 ms; the kernel allows every command 2 s (#2372)."""
+    COMMAND = bytes.fromhex("000001820000000d")
+    SECONDS = 1.0
+
+    def __init__(self):
+        super().__init__("refused")
+
+    def request(self, data: bytes) -> bytes:
+        self.asked = data[6:14] == self.COMMAND
+        return data
+
+    def answer(self, data: bytes) -> bytes:
+        if self.asked:
+            self.asked, self.spoiled = False, self.spoiled + 1
+            time.sleep(self.SECONDS)
+        return data
+
+
 @contextmanager
 def backend(report, directory=None, tpm2=True, *, base_env=None):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.

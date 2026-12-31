@@ -31,7 +31,7 @@ use nieuw_os_sdk_runtime::{
 const POLL_LIMIT: usize = 200_000;
 /// Longer than one request of another holder may take, in 100 Hz ticks. Images
 /// without a clock count polls.
-const BUSY_TICKS: u64 = 400;
+const BUSY_TICKS: u64 = 1_024;
 
 // Evidence words read by the kernel (see kernel keyring.rs SERVICE_WORDS).
 const EV_STATE: u64 = 192;

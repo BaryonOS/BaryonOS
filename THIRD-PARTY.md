@@ -15,6 +15,7 @@ Third-party code and fonts retain their own license terms. The licence terms for
 | Noto Sans Mono bitmap data | OFL-1.1 for the font data, MIT for the Rust crate code; full notices are included in [native/THIRD-PARTY.md](ui/native/THIRD-PARTY.md) and [compositor/THIRD-PARTY.md](sdk/examples/compositor/THIRD-PARTY.md), together with their `licenses/` directories |
 | SplitMix64 algorithm | Public-domain statement by Sebastiano Vigna; source attribution is preserved in `experiments/quantum/qsim-core/src/sampler.rs` and [quantum/THIRD-PARTY.md](experiments/quantum/THIRD-PARTY.md) |
 | `days_from_civil` calendar calculation | Public-domain statement by Howard Hinnant; source attribution is preserved in `drivers/rtc/src/lib.rs` |
+| IANA Time Zone Database 2026f, as the generated table `sdk/settings-core/src/zone_table.rs` | Public domain (`LICENSE` in the release). Source: `https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz`, SHA-256 `01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d`; its signature was checked against the key of the maintainer. No upstream file and no time zone code is included; `tools/gen_time_zones.py` makes the table |
 | Contributor Covenant 3.0 adaptation in `CODE_OF_CONDUCT.md` | CC BY-SA 4.0; the source, steward, adaptation, and licence are identified in the file's attribution section |
 
 ## Registered dependencies
