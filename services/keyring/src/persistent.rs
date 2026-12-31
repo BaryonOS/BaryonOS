@@ -39,9 +39,9 @@ pub struct Owner {
 
 /// Object and name of the key state for the account at this place, the index of its
 /// TPM counter, in init's domain of the volume. Only this function knows the number.
-/// A place without an object is refused: the domain has no room for a second state
-/// until volume format v7 (#1658). The name only shows a wrong object early; the
-/// account in the header is the proof.
+/// Place `n` has object `8 + n` with name `key-state-n`; 9 to 15 are reserved and refused
+/// here until a second account is built (#1765). The name only shows a wrong object early;
+/// the account in the header is the proof.
 pub const fn stored_object(place: u8) -> Option<(u64, &'static [u8])> {
     match place {
         0 => Some((8, b"key-state-0")),
