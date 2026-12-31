@@ -131,13 +131,11 @@ CASES = {
                                         "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:FAIL:TPM_EXTEND"), boots=False),
     # REL-05 section 10.5: an ENROLL record on the ESP, and the proof that this TPM is the enrolled one.
     "enrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
-<<<<<<< HEAD
                      enroll="own", rng=True, lines=(EMPTY_B, COPIED_B, *FLOOR_1), boots=True),
-=======
-                     enroll="own", rng=True, lines=(EMPTY_B, *FLOOR_1), boots=True),
-    # Another system took the limit on wrong attempts away, or made it too wide.
+    # Another system took the limit on wrong attempts away, or made it too wide. The TPM proved itself, so the
+    # second copy of the confirmed release is already there when the start stops.
     **{name: dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-" + name, enroll="own", rng=True,
-                  lines=(EMPTY_B, "BOOT:FAIL:TPM_LIMITS"), boots=False)
+                  lines=(EMPTY_B, COPIED_B, "BOOT:FAIL:TPM_LIMITS"), boots=False)
        for name in ("limits-off", "limits-wide", "limits-short")},
     # A TPM that cannot prove itself, here without entropy, still offers the sign-in: so its limits count too.
     "limits-unproven": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-limits-off",
@@ -149,8 +147,7 @@ CASES = {
                                    "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
     # Locked out by attempts at good limits: it starts, and the sign-in shows the wait.
     "locked-out": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-locked-out",
-                       enroll="own", rng=True, lines=(EMPTY_B, *FLOOR_1), boots=True),
->>>>>>> origin/main
+                       enroll="own", rng=True, lines=(EMPTY_B, COPIED_B, *FLOOR_1), boots=True),
     # Only a verified identity may start a trial, and not without an installed recovery image.
     "enrolled-trial-held": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                                 tpm="update-provisioned", enroll="own", rng=True,
