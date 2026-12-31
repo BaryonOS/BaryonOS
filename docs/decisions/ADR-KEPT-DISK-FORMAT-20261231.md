@@ -127,9 +127,9 @@ own.
 | Bytes | Content |
 |---|---|
 | 0–15 | `BARYON-LICENCE-1` |
-| 16–23 | version of the licence |
-| 24–55 | SHA-256 of its text |
-| 56–511 | zero |
+| 16–31 | version of the text, filled with zero bytes |
+| 32–63 | SHA-256 of the text |
+| 64–511 | zero |
 
 Sectors 34 to 39 and 41 to 2047 stay zero. The six conditions of the
 [decision on #1255](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8254023486) apply. Loader and
