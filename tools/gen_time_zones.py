@@ -14,6 +14,10 @@ existing table gives the order, and new places go at the end.
 Usage: ``python3 -B tools/gen_time_zones.py tzdata2026f.tar.gz --check`` (default) or
 ``--write``. ``--reference`` prints clock times from Python's own reader of the same
 files, for the ignored test in sdk/settings-core/tests/zones.rs.
+
+No workflow runs that test, because it needs the downloaded release. Run it by hand: it
+must pass before a new table lands, and the pull request says that it did. More places than
+``LAST_PLACE_V10`` in sdk/settings-core/src/lib.rs need a new settings schema.
 """
 
 from __future__ import annotations
@@ -37,6 +41,9 @@ SINCE = int(datetime(2026, 10, 28, tzinfo=timezone.utc).timestamp())
 SOURCES = "africa antarctica asia australasia europe northamerica southamerica etcetera backward".split()
 # Settings stored these five before the table existed.
 FIRST = ("Etc/UTC", "Atlantic/Azores", "Europe/Lisbon", "Europe/Berlin", "Europe/Athens")
+# zone.tab lists the first place of these countries for another reason than its size.
+MAIN = {"AU": "Australia/Sydney", "BR": "America/Sao_Paulo", "CA": "America/Toronto", "RU": "Europe/Moscow",
+        "UA": "Europe/Kyiv", "UZ": "Asia/Tashkent"}
 FOOTER = re.compile(r"(<[^>]+>|[A-Za-z]+)([-+\d:]+)(?:(<[^>]+>|[A-Za-z]+)([-+\d:]+)?,(.+),(.+))?")
 
 
@@ -91,9 +98,17 @@ def rule(data: bytes) -> str:
     return f"Rule {{ until: &[{dated}], offset: {minutes(standard)}, summer: {summer} }}"
 
 
+def numbers(name: str, values: list[int]) -> list[str]:
+    lines = (f"    {', '.join(map(str, values[at:at + 20]))}," for at in range(0, len(values), 20))
+    return [f"pub(super) static {name}: [u8; {len(values)}] = [", *lines, "];"]
+
+
 def generate(source: Path, zones: Path) -> str:
-    listed = sorted(line.split("\t")[2].strip() for line in (source / "zone.tab").read_text().splitlines()
-                    if line and not line.startswith("#"))
+    rows = [line.split("\t") for line in (source / "zone.tab").read_text().splitlines() if not line.startswith("#")]
+    listed = sorted(row[2] for row in rows)
+    main = {row[0]: row[2] for row in reversed(rows)} | MAIN
+    codes = sorted(main)
+    country = {row[2]: codes.index(row[0]) for row in rows}
     kept = re.findall(r'^    "([^"]+)",$', OUTPUT.read_text(), re.M) if OUTPUT.exists() else list(FIRST)
     names = kept + [name for name in listed if name not in kept]
     values = [rule((zones / name).read_bytes()) for name in names]
@@ -111,8 +126,14 @@ def generate(source: Path, zones: Path) -> str:
         "",
         "/// The position of the rule of each place. Apart, so that a program that shows no",
         "/// names does not hold them.",
-        f"pub(super) static RULE_OF: [u8; {len(names)}] = [",
-        *(f"    {', '.join(str(rules.index(value)) for value in values[at:at + 20])}," for at in range(0, len(values), 20)),
+        *numbers("RULE_OF", [rules.index(value) for value in values]),
+        "",
+        "/// The country of each place, by its position in `COUNTRIES`; 255 is none.",
+        *numbers("COUNTRY_OF", [country.get(name, 255) for name in names]),
+        "",
+        "/// ISO 3166 codes, with the number of the place that comes first for the country.",
+        f"pub(super) const COUNTRIES: [(&str, u16); {len(codes)}] = [",
+        *(f'    ("{code}", {names.index(main[code]) + 1}),' for code in codes),
         "];",
         "",
         f"pub(super) static RULES: [Rule; {len(rules)}] = [",

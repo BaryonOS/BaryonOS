@@ -4,8 +4,8 @@
 use crate::{
     compare, design,
     render::{
-        is_workspace, Error as RenderError, Frame, Layout, SemanticActions, SemanticId,
-        MAX_SEMANTIC_NODES,
+        controls, is_workspace, Control, Error as RenderError, Frame, Layout, Role,
+        SemanticActions, SemanticId, MAX_SEMANTIC_NODES,
     },
     text::{self, VisualPosition},
     undo::{Direction, History, Journal, BYTES},
@@ -292,6 +292,21 @@ impl View<'_> {
     pub(crate) fn can_keep_mine(&self) -> bool {
         self.can_use_stored() && self.revision != 0
     }
+    /// The document menu in reading order: Delete sits left of Cancel on the last row.
+    pub(crate) fn menu_items(&self) -> [(usize, SemanticId); 6] {
+        let mut items = [
+            (0, SemanticId::SelectAll),
+            (1, SemanticId::DocumentTool),
+            (2, SemanticId::Save),
+            (5, SemanticId::DuplicateDocument),
+            (4, SemanticId::DeleteDocument),
+            (3, SemanticId::CancelDocumentMenu),
+        ];
+        if self.opens_in_sheets() {
+            items[1].1 = SemanticId::OpenInSheets;
+        }
+        items
+    }
     pub(crate) fn menu_enabled(&self, index: usize) -> bool {
         match index {
             2 => self.can_save,
@@ -446,37 +461,6 @@ fn menu_initial(label: &str) -> char {
     }
     initial
 }
-/// The controls that need no index or state to find the one from the other.
-const CONTROLS: &[(SemanticId, Focus)] = &[
-    (SemanticId::NewDocument, Focus::New),
-    (SemanticId::Refresh, Focus::Refresh),
-    (SemanticId::PreviousPage, Focus::Previous),
-    (SemanticId::NextPage, Focus::Next),
-    (SemanticId::Back, Focus::Back),
-    (SemanticId::Save, Focus::Save),
-    (SemanticId::SaveAndBack, Focus::SaveAndBack),
-    (SemanticId::KeepEditing, Focus::KeepEditing),
-    (SemanticId::Discard, Focus::Discard),
-    (SemanticId::LibrarySearch, Focus::Search),
-    (SemanticId::Documents, Focus::Documents),
-    (SemanticId::CollectionFilter, Focus::Filter),
-    (SemanticId::Rename, Focus::Rename),
-    (SemanticId::Organize, Focus::Organize),
-    (SemanticId::History, Focus::History),
-    (SemanticId::FormInput, Focus::FormInput),
-    (SemanticId::FormConfirm, Focus::FormConfirm),
-    (SemanticId::FormCancel, Focus::FormCancel),
-    (SemanticId::RestoreHistory, Focus::RestoreHistory),
-    (SemanticId::DuplicateDocument, Focus::CopyHistory),
-    (SemanticId::KeepMine, Focus::KeepMine),
-    (SemanticId::UseStored, Focus::UseStored),
-    (SemanticId::DocumentTool, Focus::Tool),
-    (SemanticId::DocumentMenu, Focus::ContextMenu),
-    (SemanticId::RecentlyDeleted, Focus::RecentlyDeleted),
-    (SemanticId::RestoreDeleted, Focus::RestoreDeleted),
-    (SemanticId::PurgeAll, Focus::PurgeAll),
-];
-
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PaintDamage {
     content: Option<Rect>,
@@ -1929,12 +1913,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             .checked_sub(1)
             .map(|index| index.min(volume_core::COLLECTIONS - 1))
             .or(self.workspace.new_collection());
-        self.select_collection(current.unwrap_or(0))?;
-        if current.is_none() {
-            // Every place has a project: choose one before a name can change it.
-            self.focus = Focus::CollectionSlot(0);
+        if let Some(current) = current {
+            return self.select_collection(current);
         }
-        Ok(())
+        // Every place has a project: choose one before a name can change it.
+        self.end_press();
+        self.workspace.selected_collection = volume_core::COLLECTIONS;
+        self.workspace.fill_form(b"");
+        self.focus = Focus::CollectionSlot(0);
+        self.invalidate()
     }
     pub fn select_collection(&mut self, index: usize) -> Result<(), Error> {
         self.end_press();
@@ -1969,7 +1956,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             Screen::Organize => {
                 let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
                 let index = self.workspace.selected_collection;
-                let collection = self.workspace.collections[index];
+                let collection = self.workspace.collections.get(index);
+                let collection = *collection.ok_or(Error::InvalidInput)?;
                 let form = self.workspace.form;
                 let name = &form[..self.workspace.form_len];
                 let mut collection_changed = false;
@@ -2655,12 +2643,13 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.refresh()
     }
     pub fn workspace_controls(&self, mut visit: impl FnMut(Focus, crate::Rect, bool)) {
-        self.visit_workspace_controls(&mut |c| visit(c.focus, c.bounds, c.enabled));
+        self.controls(false, &mut |c| visit(c.focus, c.bounds, c.enabled));
     }
+    /// See [`controls`].
     #[inline(never)]
-    fn visit_workspace_controls(&self, visit: &mut dyn FnMut(&crate::render::Control<'_>)) {
+    fn controls(&self, all: bool, visit: &mut dyn FnMut(&Control<'_>)) {
         let l = Layout::for_workspace(self.page(), self.screen, self.workspace.deleted_count);
-        crate::render::workspace_controls(&self.view(), &l, visit);
+        controls(&self.view(), &l, all, visit);
     }
     // Inspect the same tree once without copying every node onto the input stack.
     #[inline(never)]
@@ -2693,68 +2682,44 @@ impl<'a, T: Transport> Controller<'a, T> {
         id: SemanticId,
         expected_generation: u64,
     ) -> Result<(), Error> {
-        let (enabled, actions) = self.semantic_actions(id, expected_generation)?;
-        if !enabled || !actions.activate {
-            return Err(Error::InvalidInput);
+        if expected_generation != self.generation {
+            return Err(Error::StaleInput);
         }
         if self.document_menu.is_some() {
-            let index = match id {
-                SemanticId::SelectAll => 0,
-                SemanticId::DocumentTool | SemanticId::OpenInSheets => 1,
-                SemanticId::Save => 2,
-                SemanticId::CancelDocumentMenu => 3,
-                SemanticId::DeleteDocument => 4,
-                SemanticId::DuplicateDocument => 5,
-                _ => return Err(Error::InvalidInput),
-            };
+            let mut items = self.view().menu_items().into_iter();
+            let (index, _) = items.find(|item| item.1 == id).ok_or(Error::InvalidInput)?;
             return self.activate_menu_item(index);
         }
         #[cfg(not(target_os = "none"))]
-        if let SemanticId::Desktop(target) = id {
+        if self
+            .desktop
+            .as_ref()
+            .is_some_and(|desktop| desktop.overlay())
+        {
+            let (enabled, actions) = self.semantic_actions(id, expected_generation)?;
+            let SemanticId::Desktop(target) = id else {
+                return Err(Error::InvalidInput);
+            };
+            if !enabled || !actions.activate {
+                return Err(Error::InvalidInput);
+            }
             let desktop = self.desktop.as_mut().ok_or(Error::InvalidInput)?;
             let action = desktop.activate(target);
             return self.desktop_action(action);
         }
-        let focus = match id {
-            SemanticId::Object(object) => Focus::Object(
-                self.objects[..self.object_count]
-                    .iter()
-                    .position(|entry| entry.object == object)
-                    .ok_or(Error::InvalidInput)?,
-            ),
-            SemanticId::Save if self.document.is_saving() => Focus::CancelSave,
-            SemanticId::History | SemanticId::OpenDocument | SemanticId::DocumentTool
-                if self.screen == Screen::Material =>
-            {
-                let [versions, open, read] = self
-                    .file_actions(&self.list_layout())
-                    .ok_or(Error::InvalidInput)?;
-                if id == SemanticId::DocumentTool {
-                    read.focus
-                } else if id == SemanticId::OpenDocument {
-                    open.focus
-                } else {
-                    versions.focus
-                }
+        self.activate_control(|control| control.id == id)
+    }
+
+    /// Activate the control of this page that `is` it. What the page does not show,
+    /// or does not offer now, has no action; neither has a text field.
+    fn activate_control(&mut self, is: impl Fn(&Control<'_>) -> bool) -> Result<(), Error> {
+        let mut found = None;
+        self.controls(false, &mut |control| {
+            if control.enabled && control.role() != Role::TextEditor && is(control) {
+                found = Some(control.focus);
             }
-            SemanticId::CollectionSlot(i) => Focus::CollectionSlot(i),
-            SemanticId::FilterSlot(i) => Focus::FilterSlot(i),
-            SemanticId::HistoryVersion(i) => Focus::HistoryVersion(i),
-            SemanticId::DeletedItem(object) => Focus::DeletedItem(
-                self.workspace
-                    .deleted()
-                    .iter()
-                    .position(|entry| entry.object == object)
-                    .ok_or(Error::InvalidInput)?,
-            ),
-            _ => {
-                CONTROLS
-                    .iter()
-                    .find(|control| control.0 == id)
-                    .ok_or(Error::InvalidInput)?
-                    .1
-            }
-        };
+        });
+        let focus = found.ok_or(Error::InvalidInput)?;
         // An accepted semantic action may replace the screen or object list;
         // a pending pointer press/drag is bound to the old context.
         self.end_press();
@@ -2763,38 +2728,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
 
     fn activate_focus_semantically(&mut self, focus: Focus) -> Result<(), Error> {
-        let id = match focus {
-            Focus::Object(index) => SemanticId::Object(
-                self.objects
-                    .get(index)
-                    .filter(|_| index < self.object_count)
-                    .map(|entry| entry.object)
-                    .ok_or(Error::InvalidInput)?,
-            ),
-            Focus::CancelSave => SemanticId::Save,
-            Focus::FileVersions(_) => SemanticId::History,
-            Focus::FileOpen(_) => SemanticId::OpenDocument,
-            Focus::FileRead(_) => SemanticId::DocumentTool,
-            Focus::CollectionSlot(i) => SemanticId::CollectionSlot(i),
-            Focus::FilterSlot(i) => SemanticId::FilterSlot(i),
-            Focus::HistoryVersion(i) => SemanticId::HistoryVersion(i),
-            Focus::DeletedItem(index) => SemanticId::DeletedItem(
-                self.workspace
-                    .deleted()
-                    .get(index)
-                    .map(|entry| entry.object)
-                    .ok_or(Error::InvalidInput)?,
-            ),
-            // The document itself has no action.
-            _ => {
-                CONTROLS
-                    .iter()
-                    .find(|control| control.1 == focus)
-                    .ok_or(Error::InvalidInput)?
-                    .0
-            }
-        };
-        self.activate_semantic(id, self.generation)
+        self.activate_control(|control| control.focus == focus)
     }
 
     /// Replace the current text-editor value only when the live semantic tree
@@ -3932,61 +3866,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             stops: [Focus::New; PER_DOMAIN + 12],
             count: 0,
         };
-        // Every list below is the screen's visual reading order (row by row,
-        // left to right) and equals the enabled controls of its semantic tree.
-        match self.screen {
-            Screen::Material => {
-                let layout = self.list_layout();
-                stops.add(Focus::Documents, self.workspace.can_return_to_documents());
-                stops.add(Focus::Previous, self.list_scroll > 0);
-                stops.add(
-                    Focus::Next,
-                    self.list_scroll + layout.list_rows() < self.object_count,
-                );
-                stops.add(Focus::New, self.editable);
-                stops.add(Focus::Refresh, true);
-                stops.add(Focus::Search, true);
-                stops.add(Focus::Filter, true);
-                let actions = self.file_actions(&layout);
-                for i in 0..self.object_count {
-                    stops.add(Focus::Object(i), true);
-                    for action in actions.as_slice().as_flattened() {
-                        stops.add(action.focus, action.after == i);
-                    }
-                }
-                // After the rows and paging, as the coordinator's FR-O03 order requires.
-                stops.add(Focus::RecentlyDeleted, true);
-            }
-            Screen::Editor => {
-                let view = self.view();
-                self.screen_layout()
-                    .editor_buttons(&view, &mut |button, _, enabled| {
-                        stops.add(button.focus(), enabled);
-                    });
-                stops.add(Focus::Document, !view.saving);
-            }
-            Screen::ConfirmClose | Screen::Kept => {
-                stops.add(Focus::SaveAndBack, self.can_save());
-                stops.add(Focus::KeepEditing, self.screen == Screen::ConfirmClose);
-                stops.add(Focus::Discard, true);
-            }
-            _ => {
-                // All deleted rows, also those of the other pages.
-                if self.screen == Screen::Deleted {
-                    stops.add(
-                        Focus::PurgeAll,
-                        self.editable && self.workspace.deleted_count > 0,
-                    );
-                    for i in 0..self.workspace.deleted_count {
-                        stops.add(Focus::DeletedItem(i), true);
-                    }
-                }
-                self.workspace_controls(|focus, _, enabled| {
-                    let skip = matches!(focus, Focus::DeletedItem(_) | Focus::PurgeAll);
-                    stops.add(focus, enabled && !skip);
-                });
-            }
-        }
+        // The visual reading order (row by row, left to right), which equals the enabled
+        // controls of the semantic tree, with the rows of the other pages of a list.
+        self.controls(true, &mut |c| stops.add(c.focus, c.enabled));
         let TabStops {
             stops: choices,
             count,
@@ -4134,6 +4016,19 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::Previous);
             }
         }
+        let plain = !(shift || control || alt || logo);
+        if let (Focus::DeletedItem(index), true) = (self.focus, plain) {
+            let next = match event.key {
+                PhysicalKey::Down => index + 1,
+                PhysicalKey::Up => index.wrapping_sub(1),
+                _ => usize::MAX,
+            };
+            if next < self.workspace.deleted_count {
+                self.end_press();
+                self.focus = Focus::DeletedItem(next);
+                return self.reveal_focus();
+            }
+        }
         if press && self.screen == Screen::Material {
             if control && event.key == PhysicalKey::F {
                 self.pressed = None;
@@ -4146,6 +4041,13 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
             }
             if event.key == PhysicalKey::H && alt && !control && !logo {
+                // A window without the side pane shows no button for it.
+                if let Focus::Object(index) = self.focus {
+                    let known = !self.workspace.detail_needs_refresh;
+                    if known && !matches!(self.objects[index].revision, 0 | u64::MAX) {
+                        return self.activate(Focus::FileVersions(index));
+                    }
+                }
                 if let Some([versions, ..]) = self.file_actions(&self.list_layout()) {
                     return self.activate_focus_semantically(versions.focus);
                 }
@@ -4419,80 +4321,16 @@ impl<'a, T: Transport> Controller<'a, T> {
         Layout::for_screen(self.page(), self.screen)
     }
     fn hit(&self, x: u32, y: u32) -> Option<Focus> {
-        let layout = self.screen_layout();
-        if is_workspace(self.screen) {
-            let mut hit = None;
-            self.workspace_controls(|focus, bounds, enabled| {
-                if enabled && bounds.contains(x, y) {
-                    hit = Some(focus);
-                }
-            });
-            return hit;
-        }
-        let first = |controls: &[(&Rect, Focus, bool)]| {
-            controls
-                .iter()
-                .find(|(bounds, _, enabled)| *enabled && bounds.contains(x, y))
-                .map(|(_, focus, _)| *focus)
-        };
-        match self.screen {
-            Screen::Material => {
-                let more = self.list_scroll + layout.list_rows() < self.object_count;
-                first(&[
-                    (
-                        &layout.documents,
-                        Focus::Documents,
-                        self.workspace.can_return_to_documents(),
-                    ),
-                    (&layout.search, Focus::Search, true),
-                    (&layout.filter, Focus::Filter, true),
-                    (&layout.recently_deleted, Focus::RecentlyDeleted, true),
-                ])
-                .or_else(|| {
-                    for action in self.file_actions(&layout).as_slice().as_flattened() {
-                        if action.bounds.contains(x, y) {
-                            return Some(action.focus);
-                        }
-                    }
-                    None
-                })
-                .or_else(|| {
-                    first(&[
-                        (&layout.new, Focus::New, self.editable),
-                        (&layout.refresh, Focus::Refresh, true),
-                        (&layout.list_previous, Focus::Previous, self.list_scroll > 0),
-                        (&layout.list_next, Focus::Next, more),
-                    ])
-                })
-                .or_else(|| {
-                    (self.list_scroll..self.object_count)
-                        .find(|index| {
-                            let rect = layout.object(index - self.list_scroll);
-                            rect.y + rect.height <= layout.list_bottom && rect.contains(x, y)
-                        })
-                        .map(Focus::Object)
-                })
+        let mut hit = None;
+        self.controls(false, &mut |c| {
+            // The text also takes a place in it during a save. In a very small window it
+            // lies partly under the buttons.
+            let under = c.focus == Focus::Document && hit.is_some();
+            if (c.enabled || c.focus == Focus::Document) && !under && c.bounds.contains(x, y) {
+                hit = Some(c.focus);
             }
-            Screen::Editor => {
-                let view = self.view();
-                let mut hit = None;
-                layout.editor_buttons(&view, &mut |button, bounds, enabled| {
-                    if enabled && bounds.contains(x, y) {
-                        hit = Some(button.focus());
-                    }
-                });
-                hit.or_else(|| layout.editor.contains(x, y).then_some(Focus::Document))
-            }
-            _ => first(&[
-                (&layout.modal_save, Focus::SaveAndBack, self.can_save()),
-                (
-                    &layout.modal_cancel,
-                    Focus::KeepEditing,
-                    self.screen == Screen::ConfirmClose,
-                ),
-                (&layout.modal_discard, Focus::Discard, true),
-            ]),
-        }
+        });
+        hit
     }
     fn point_caret(&mut self, x: u32, y: u32, extend: bool) {
         if let Some(contents) = self.contents() {
@@ -4595,7 +4433,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         match envelope.event {
             Event::PointerLeave => self.cancel_pointer(),
-            Event::Appearance { .. } => Ok(()),
+            Event::Appearance { .. } | Event::Documents { .. } => Ok(()),
             #[cfg(not(target_os = "none"))]
             event if self.desktop_overlay() => {
                 self.dismiss_document_menu();

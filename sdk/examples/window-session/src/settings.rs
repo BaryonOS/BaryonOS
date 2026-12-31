@@ -6,6 +6,7 @@
 //! surface until a trusted settings service is connected.
 use crate::apps::window_slot;
 use crate::shell::entry_label;
+use core::fmt::Write as _;
 use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::{Key, Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
@@ -197,6 +198,10 @@ pub enum Target {
     TimeZone,
     Reset,
     UndoReset,
+    /// One setting of `RESETS` that would go back to its default.
+    Proposed(usize),
+    ApplyReset,
+    KeepSettings,
     UndoChange,
     Lock,
     Users,
@@ -237,6 +242,9 @@ impl Target {
             Self::StickyKeys => 94,
             Self::TimeZone => 95,
             Self::UndoChange => 96,
+            Self::Proposed(i) => 112 + i as u8,
+            Self::ApplyReset => 121,
+            Self::KeepSettings => 122,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -269,6 +277,9 @@ impl Target {
             94 => Self::StickyKeys,
             95 => Self::TimeZone,
             96 => Self::UndoChange,
+            112..=120 => Self::Proposed((action - 112) as usize),
+            121 => Self::ApplyReset,
+            122 => Self::KeepSettings,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -309,7 +320,9 @@ impl Target {
             Self::LockTimer => UI.lock_5(),
             Self::Language => UI.language(),
             Self::TimeZone => UI.zone_utc(),
-            Self::Reset => UI.reset_settings(),
+            Self::Reset | Self::ApplyReset => UI.reset_settings(),
+            Self::Proposed(i) => RESETS[i].label(theme, reduced_motion, pointer),
+            Self::KeepSettings => UI.editor_cancel(),
             Self::UndoReset => UI.undo_reset(),
             Self::UndoChange => UI.undo_change(),
             Self::Lock => UI.lock(),
@@ -341,7 +354,12 @@ impl Target {
             | Self::LockTimer
             | Self::Language
             | Self::TimeZone => Icon::Settings,
-            Self::Reset | Self::UndoReset | Self::UndoChange => Icon::Settings,
+            Self::Reset
+            | Self::UndoReset
+            | Self::UndoChange
+            | Self::Proposed(_)
+            | Self::ApplyReset => Icon::Settings,
+            Self::KeepSettings => Icon::Close,
             Self::Lock => Icon::Lock,
             Self::Users => Icon::User,
             Self::OpenApp(i) => window_slot(i).map_or(Icon::Apps, |a| a.icon),
@@ -356,10 +374,10 @@ impl Target {
 }
 
 #[derive(Clone, Copy)]
-pub struct Entry {
+pub struct Entry<'a> {
     pub target: Target,
     pub bounds: Rect,
-    pub label: &'static str,
+    pub label: &'a str,
     pub icon: Icon,
 }
 #[derive(Clone, Copy)]
@@ -432,6 +450,13 @@ impl Flow {
     }
 }
 /// Rows need 1.6 times their letters and each further line 1.45 times.
+/// The size that is on the screen for a stored one: the step below it.
+fn text_step(stored: record::Settings) -> u16 {
+    nieuw_os_input_core::wire::TEXT_STEPS
+        .into_iter()
+        .rfind(|&step| step <= stored.text_scale_percent())
+        .unwrap_or(100)
+}
 pub(crate) fn row_height(font: Font, scale: u32) -> u32 {
     (font.em() * 8).div_ceil(5 * scale)
 }
@@ -814,6 +839,63 @@ pub struct Settings {
     pub(super) undo: Option<record::Settings>,
     /// What was stored before the last change, while Settings stays open.
     pub(super) changed: Option<record::Settings>,
+    /// What "Restore defaults" would change, before it does.
+    pub(super) reset: Option<Reset>,
+}
+
+/// The settings that "Restore defaults" can put back. Language and time zone stay.
+const RESETS: [Target; 9] = [
+    Target::Theme,
+    Target::TextSize,
+    Target::Motion,
+    Target::PointerSize,
+    Target::KeepPointer,
+    Target::PrimaryButton,
+    Target::StickyKeys,
+    Target::BlankTimer,
+    Target::LockTimer,
+];
+/// The proposal of "Restore defaults": each setting that differs, with whether it goes back.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Reset {
+    rows: [Option<(bool, Line)>; RESETS.len()],
+    apply: Line,
+    texts: Texts,
+}
+/// Where one line is in `Texts`.
+type Line = (usize, usize);
+/// The lines put together from translated parts, in one room for all: a room for each makes
+/// the stack of this program too deep. `tests/reset_languages.rs` measures every language.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Texts {
+    bytes: [u8; 1024],
+    len: usize,
+}
+impl Texts {
+    /// `pattern` has the order and the words of the language, such as `{now}, becomes {new}`.
+    fn line(&mut self, pattern: &str, values: &[(&str, &dyn core::fmt::Display)]) -> Line {
+        let start = self.len;
+        for piece in pattern.split_inclusive('}') {
+            let (words, name) = piece.split_once('{').unwrap_or((piece, ""));
+            let _ = self.write_str(words);
+            if let Some((_, value)) = values.iter().find(|v| Some(v.0) == name.strip_suffix('}')) {
+                let _ = write!(self, "{value}");
+            }
+        }
+        (start, self.len)
+    }
+    fn get(&self, line: Line) -> &str {
+        core::str::from_utf8(&self.bytes[line.0..line.1]).unwrap_or("")
+    }
+}
+impl core::fmt::Write for Texts {
+    fn write_str(&mut self, text: &str) -> core::fmt::Result {
+        let end = self.len + text.len();
+        let room = self.bytes.get_mut(self.len..end).ok_or(core::fmt::Error)?;
+        room.copy_from_slice(text.as_bytes());
+        self.len = end;
+        Ok(())
+    }
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -840,6 +922,7 @@ impl Settings {
             list: false,
             undo: None,
             changed: None,
+            reset: None,
         }
     }
     pub const fn theme(&self) -> Theme {
@@ -911,11 +994,118 @@ impl Settings {
         }
         self.show_start();
     }
+    /// How a setting reads when `stored` is in force.
+    fn stored_label(&self, target: Target, stored: record::Settings) -> &'static str {
+        if target == Target::Motion && stored.motion() == record::Motion::None {
+            return UI.reduce_stopped();
+        }
+        let shown = Self {
+            theme: Theme::from_record(stored.theme(), stored.contrast()),
+            text_percent: text_step(stored),
+            input: Input {
+                right_primary: stored.right_primary(),
+                sticky_keys: stored.sticky_keys(),
+            },
+            timers: stored.timers(),
+            motion_stopped: false,
+            ..*self
+        };
+        shown.value_label(
+            target,
+            View {
+                query: "",
+                focus: 0,
+                reduced_motion: stored.reduced_motion(),
+                pointer: (stored.pointer_size(), stored.keep_pointer_visible()),
+                app_count: 0,
+                network_detail: "",
+                persistent: true,
+                kept: "",
+            },
+        )
+    }
+    /// Shows what `usual` would change in `current`. A setting that was left out stays
+    /// left out. False when nothing that a person can see differs.
+    pub(super) fn propose(&mut self, current: record::Settings, usual: record::Settings) -> bool {
+        let old = self.reset.take();
+        let mut rows = [None; RESETS.len()];
+        let mut texts = Texts {
+            bytes: [0; 1024],
+            len: 0,
+        };
+        let (mut chosen, mut all) = (0, 0);
+        for (i, target) in RESETS.into_iter().enumerate() {
+            let now = self.stored_label(target, current);
+            let new = self.stored_label(target, usual);
+            if now == new {
+                continue;
+            }
+            let goes = old.and_then(|old| old.rows[i]).is_none_or(|row| row.0);
+            let new = new.rsplit_once(VALUE).map_or(new, |(_, value)| value);
+            let pattern = if goes {
+                UI.reset_becomes()
+            } else {
+                UI.reset_stays()
+            };
+            rows[i] = Some((goes, texts.line(pattern, &[("now", &now), ("new", &new)])));
+            all += 1;
+            chosen += usize::from(goes);
+        }
+        if all == 0 {
+            return false;
+        }
+        let pattern = if chosen == all {
+            UI.reset_settings()
+        } else {
+            UI.reset_some()
+        };
+        let apply = texts.line(pattern, &[("chosen", &chosen), ("all", &all)]);
+        self.reset = Some(Reset { rows, apply, texts });
+        true
+    }
+    /// Takes one setting out of the proposal, or back in. Call `propose` after it.
+    pub(super) fn turn_proposed(&mut self, index: usize) {
+        if let Some((goes, _)) = self.reset.as_mut().and_then(|r| r.rows[index].as_mut()) {
+            *goes = !*goes;
+        }
+    }
+    /// What the proposal stores, or None when every setting was left out.
+    pub(super) fn proposed(
+        &self,
+        current: record::Settings,
+        usual: record::Settings,
+    ) -> Option<record::Settings> {
+        let rows = self.reset?.rows;
+        rows.iter().flatten().find(|row| row.0)?;
+        // What nobody could see differ takes the default too.
+        let [theme, text, motion, size, keep, button, sticky, blank, lock] = rows.map(|row| {
+            if row.is_none_or(|row| row.0) {
+                usual
+            } else {
+                current
+            }
+        });
+        const BLANK: u8 = 7;
+        let timers = blank.timers().bits() & BLANK | lock.timers().bits() & !BLANK;
+        Some(
+            record::Settings::new(theme.theme(), text.text_scale_percent(), true)
+                .ok()?
+                .with_contrast(theme.contrast())
+                .with_motion(motion.motion())
+                .with_pointer(size.pointer_size(), keep.keep_pointer_visible())
+                .with_right_primary(button.right_primary())
+                .with_sticky_keys(sticky.sticky_keys())
+                .with_timers(Timers::from_bits(timers)?)
+                .with_language(current.language())
+                .with_zone(current.zone()),
+        )
+    }
     pub fn select(&mut self, category: usize) {
         if category <= CATEGORIES {
             // The button with the name of the page opens the list.
             self.list = self.compact && category == self.category && !self.list;
             self.quick = Quick::Closed;
+            self.reset = None;
             self.category = category;
             self.first = 0;
         }
@@ -931,6 +1121,8 @@ impl Settings {
             UI.find_settings()
         } else if self.quick != Quick::Closed {
             UI.quick_controls()
+        } else if self.reset.is_some() {
+            UI.reset_settings()
         } else if self.category == CATEGORIES {
             UI.about()
         } else {
@@ -1093,7 +1285,13 @@ impl Settings {
             detail: if beside {
                 (bar + 36 + title.height().div_ceil(scale)).max(bar + 64)
             } else {
-                nav_top + row.max(44) + 4
+                // The proposal takes the place of the button with the list of pages.
+                nav_top
+                    + if self.proposes(view) {
+                        0
+                    } else {
+                        row.max(44) + 4
+                    }
             },
             end: height - (small.height().div_ceil(scale) + 12).max(28),
             row,
@@ -1137,6 +1335,7 @@ impl Settings {
         let waits = !list
             && view.query.is_empty()
             && self.can_undo_change()
+            && self.reset.is_none()
             && view.persistent
             && self.changed.is_none();
         let rows = self.items(list, view).count();
@@ -1144,6 +1343,7 @@ impl Settings {
         // the last two preferences and the reset actions can each share a row.
         let half = flow.width.saturating_sub(12) / 2;
         let paired = self.category == ACCESSIBILITY
+            && self.reset.is_none()
             && flow.l.nav != 0
             && view.query.is_empty()
             && view.persistent
@@ -1343,7 +1543,10 @@ impl Settings {
     /// Skip pending controls and hidden pages in a closed list.
     pub fn skips(&self, target: Target) -> bool {
         self.loading(target)
-            || (self.compact && !self.list && target.is_navigation() && target != self.page())
+            || (self.compact
+                && !self.list
+                && target.is_navigation()
+                && (target != self.page() || self.reset.is_some()))
     }
     /// The entry of the page that is open.
     fn page(&self) -> Target {
@@ -1353,7 +1556,13 @@ impl Settings {
             Target::Category(self.category)
         }
     }
+    fn proposes(&self, view: View<'_>) -> bool {
+        self.reset.is_some() && view.query.is_empty()
+    }
     fn texts<'a>(&self, view: View<'a>) -> [&'a str; 5] {
+        if self.proposes(view) {
+            return [UI.reset_lead(), "", "", "", ""];
+        }
         let detail = if self.category == 2 && view.query.is_empty() {
             view.network_detail
         } else {
@@ -1434,6 +1643,15 @@ impl Settings {
             }
             return out;
         }
+        if let Some(reset) = &self.reset {
+            let rows = reset.rows.iter().enumerate();
+            let rows = rows.filter_map(|(i, row)| row.map(|_| Target::Proposed(i)));
+            let ends = [Target::ApplyReset, Target::KeepSettings];
+            for (slot, target) in out.iter_mut().zip(rows.chain(ends)) {
+                *slot = Some(target);
+            }
+            return out;
+        }
         let items: &[Target] = match self.category {
             0 => &[
                 Target::Lock,
@@ -1495,12 +1713,22 @@ impl Settings {
         self.quick == Quick::Controls
             || matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
     }
-    pub(super) fn label(&self, target: Target, view: View<'_>) -> &'static str {
+    pub(super) fn label(&self, target: Target, view: View<'_>) -> &str {
+        match (target, &self.reset) {
+            (Target::ApplyReset, Some(reset)) => reset.texts.get(reset.apply),
+            (Target::Proposed(i), Some(reset)) => {
+                reset.rows[i].map_or("", |row| reset.texts.get(row.1))
+            }
+            _ => self.value_label(target, view),
+        }
+    }
+    /// The same words for what no proposal can hold, such as a result of Search.
+    pub(super) fn value_label(&self, target: Target, view: View<'_>) -> &'static str {
         match target {
             _ if self.loading(target) => UI.pins_loading(),
             Target::EditPins if self.pin_state == PinState::Failed => UI.pins_reload(),
             Target::EditPins if self.quick == Quick::Editing => UI.finish_pins(),
-            Target::Pin(i) => self.label(PINNABLE[i], view),
+            Target::Pin(i) => self.value_label(PINNABLE[i], view),
             Target::PrimaryButton if self.input.right_primary => UI.primary_right(),
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on(),
             Target::Motion if self.motion_stopped => UI.motion_normal(),
@@ -1511,6 +1739,8 @@ impl Settings {
                 Zone::Western => UI.zone_western(),
                 Zone::Central => UI.zone_central(),
                 Zone::Eastern => UI.zone_eastern(),
+                // shortcut: no name for another place, until Settings has the page to choose one
+                _ => UI.time_language(),
             },
             Target::TextSize => match self.text_percent {
                 125 => UI.text_size_125(),
@@ -1541,7 +1771,7 @@ impl Settings {
         area: Rect,
         scale: u32,
         view: View<'_>,
-    ) -> [Option<Entry>; MAX_CONTROLS] {
+    ) -> [Option<Entry<'_>>; MAX_CONTROLS] {
         let flow = self.flow(area, scale, view);
         let hidden = Rect::new(0, 0, 0, 0);
         let mut out = [None; MAX_CONTROLS];
@@ -1567,6 +1797,13 @@ impl Settings {
                     Target::Pin(i) if self.pins().contains(&PINNABLE[i].action()) => Icon::Check,
                     Target::Motion if view.reduced_motion && !self.motion_stopped => Icon::Check,
                     Target::StopMotion if self.motion_stopped => Icon::Check,
+                    Target::Proposed(i)
+                        if self
+                            .reset
+                            .is_some_and(|r| r.rows[i].is_some_and(|row| row.0)) =>
+                    {
+                        Icon::Check
+                    }
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
                     Target::StickyKeys if self.input.sticky_keys => Icon::Check,
                     _ => target.icon(),
@@ -1578,7 +1815,7 @@ impl Settings {
         for (row, target) in navigation_targets(view.query).enumerate() {
             let bounds = if flow.list {
                 flow.rows[row]
-            } else if flow.l.nav == 0 && target != self.page() {
+            } else if flow.l.nav == 0 && (target != self.page() || self.proposes(view)) {
                 hidden
             } else {
                 flow.l.bounds(target, row)
@@ -1741,7 +1978,8 @@ impl Settings {
                 Target::Language => Symbol::Internet,
                 Target::BlankTimer => Symbol::Desktop,
                 Target::LockTimer => Symbol::Lock,
-                Target::Reset => Symbol::Versions,
+                Target::Reset | Target::ApplyReset => Symbol::Versions,
+                Target::Proposed(_) => Symbol::Add,
                 Target::UndoChange | Target::UndoReset => Symbol::Back,
                 Target::Category(1) => Symbol::Device,
                 Target::Category(3) => Symbol::Desktop,
@@ -1984,14 +2222,7 @@ impl Client {
     }
     /// The stored text size as a step: the largest that is not above it.
     pub fn text_percent(&self) -> u16 {
-        let stored = self
-            .committed
-            .map_or(100, |settings| settings.text_scale_percent());
-        let steps = nieuw_os_input_core::wire::TEXT_STEPS;
-        steps
-            .into_iter()
-            .rfind(|&step| step <= stored)
-            .unwrap_or(100)
+        self.committed.map_or(100, text_step)
     }
     pub fn region(&self) -> Region {
         self.committed.map_or(Region::DEFAULT, Region::of)

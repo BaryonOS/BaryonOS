@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -57,7 +58,8 @@ PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-er
 # or stops in order (c). With t it starts well, and only the second page of a read is not its own:
 # then nothing but the fault that the IOMMU recorded can close the disk. With I it reaches only its own pages, but
 # sends an interrupt that names an entry of the table. QEMU lets interrupts of the old form pass, whatever the
-# kernel sets, so those are not tried here. With N two other devices send interrupts, which ends the disk and USB when
+# kernel sets, so those are not tried here. The AMD unit of QEMU does refuse the old form, without a record for the
+# kernel: the disk goes on, and QEMU itself says that it refused each kind of interrupt. With N two other devices send interrupts, which ends the disk and USB when
 # a record of them is lost. With x the unit does not
 # confirm a command for the disk in time, which ends the disk, USB and every later device. With p the port above the
 # disk loses its check of the numbers before a restart. That ends the disk and USB, or changes nothing for a disk
@@ -79,7 +81,9 @@ ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
          "intel-bus-512-interrupt": (0, "I"),
          "intel-port-512-interrupt": (2, "I"), "intel-bus-512-neighbour": (0, "N"),
          "intel-bus-4096-neighbour": (1, "N"), "intel-bus-512-forbidden": (0, "c"),
-         "intel-bus-4096-forbidden": (1, "c"), "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a")}
+         "intel-bus-4096-forbidden": (1, "c"), "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a"),
+         "amd-bus-512-interrupt": (0, "I"), "amd-bus-4096-interrupt": (1, "I")}
+KINDS = ("data 0x0", "data 0x400", "data 0x500", "data 0x700")  # ordinary, NMI, INIT, old controller
 # Here the IOMMU has no table for interrupts. The disk and USB still work, and the start reports it.
 OPEN_INTERRUPTS = "intel-bus-4096-stop"
 IOMMU = {case: at for case, (at, _) in ENDS.items()}
@@ -196,6 +200,9 @@ def expected_lines(case: str) -> list[str]:
         if ENDS[case][1] == "N":
             return [*lines, "NVME:USB_BESIDE:OK", "NVME:NEIGHBOUR:REFUSED", "USB:STOPPED:0000000000000006",
                     "USB:SUPPORT:U0", "USB:OFF", "NVME:NEIGHBOUR:STOPS_ALL", "NVME:CLOSED"]
+        if case.endswith("-interrupt") and case.startswith("amd-"):
+            lines += [*["NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"] * len(KINDS), "NVME:INTERRUPT:SENT", "NVME:STOPPED:NO_ACCESS"]
+            return [*lines, "NVME:USB_BESIDE:OK", "NVME:CLOSED"]
         lines.append({"a": "NVME:WITHHELD:STOPPED", "c": "NVME:STOPPED:NO_ACCESS", "p": "NVME:STOPPED:NO_ACCESS"}.get(
             ENDS[case][1], "NVME:OUTSIDE:STOPPED"))
         lines += ["NVME:USB_BESIDE:OK"] * keyboard(case)
@@ -235,6 +242,17 @@ def start(case: str) -> list[str]:
     # Two other devices sent interrupts while USB waited for its reset and before the disk had its pages.
     early = ["NVME:NEIGHBOUR:EARLY"] * (case == "intel-bus-512-neighbour")
     return [*before, *disk, *usb] if place(case) % 2 else [*before, *usb, *early, *disk]
+
+
+def check_refused(trace: str, sender: int) -> None:
+    """The disk sent every kind of interrupt, and QEMU let none of them through."""
+    sent = [part for part in trace.split("amdvi_ir_remap_msi_req ")[1:] if re.search(rf"devid {sender:#x}\b", part)]
+    for kind in KINDS:
+        if not any(re.search(rf"{kind}\b", part) for part in sent):
+            raise ValueError(f"the disk sent no interrupt with {kind}")
+    for part in sent:
+        if "->" in part or not re.search("amdvi_ir_(target_abort|err) ", part):
+            raise ValueError("QEMU did not refuse an interrupt of the disk")
 
 
 def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
@@ -278,6 +296,7 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
                  "-device", f"qemu-xhci,id=xhci,{'bus=card' if case == NOT_TRUSTED[1] else 'addr=0x9'},p2=2,p3=0", "-device", "usb-kbd,bus=xhci.0,port=1,usb_version=1"]
         if ENDS.get(case, (0, ""))[1] == "N":
             args += ["-device", "edu,addr=0xb", "-device", "edu,addr=0xc"]
+        args += ["-trace", "amdvi_ir_*"] * (case.startswith("amd-") and case.endswith("-interrupt"))
         # The kernel of the trial reads these places: firmware that forbids the table, a queue without an answer.
         args += [item for name, at in (("forbidden", 13), ("no-answer", 14)) if case.endswith(name)
                  for item in ("-device", f"edu,addr={at:#x}")]
@@ -379,6 +398,8 @@ def run_case(case: str, timeout: int) -> dict:
             if other.read_bytes() != before:
                 raise ValueError("the second disk changed without a unique target")
         check_serial(case, stdout, rc, timed_out)
+        if "-trace" in args:
+            check_refused(stderr, PLACES[place(case)][0] << 3)
         if case != "no-device" and disk.read_bytes() != expected_image(case, before):
             raise ValueError("the image does not hold exactly the expected sectors")
         if source_hash() != frozen or sha256(manifest_path) != manifest_hash:

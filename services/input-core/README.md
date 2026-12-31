@@ -28,6 +28,9 @@ status in arg0 and the bound client ID in arg1. Status 0=Ok, 1=Empty,
 or cancel watermark at 56, pointer X/Y at 64/68. Bytes 72–95 remain zero.
 A PEEK without an event has a zero-filled event body. All request bytes from
 40 onward are zero; unused arguments are likewise zero.
+Event kind 6 goes only from the display service to Files: byte 41 is 0 to ask for
+the document names or a line from 1 to 6 to open, and bytes 64 to 71 are the
+number of the list (ADR-DESKTOP-RECENT-DOCUMENTS-20261230).
 
 ## Boot-HID source profile
 

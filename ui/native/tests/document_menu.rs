@@ -1970,6 +1970,80 @@ fn with_every_project_in_use_a_choice_comes_before_a_name() {
         ui.open(4).unwrap();
         ui.begin_organize().unwrap();
         assert_eq!(ui.view().focus, Focus::CollectionSlot(0));
+        let enabled = |ui: &Controller<'_, Port>, control| {
+            let mut found = None;
+            ui.workspace_controls(|focus, _, enabled| {
+                if focus == control {
+                    found = Some(enabled);
+                }
+            });
+            found
+        };
+        // No project is chosen, so there is no name to change and nothing to save.
+        assert_eq!(ui.view().workspace.form(), "");
+        assert_eq!(enabled(ui, Focus::FormInput), Some(false));
+        assert_eq!(enabled(ui, Focus::FormConfirm), Some(false));
+        let mut sequence = 0;
+        for _ in 0..12 {
+            send(ui, &mut sequence, key(PhysicalKey::Tab, false, false));
+            assert_ne!(ui.view().focus, Focus::FormInput);
+        }
+        assert!(ui.confirm_form().is_err());
+        ui.set_form_value("Vijf").unwrap();
+        assert!(ui.confirm_form().is_err());
+        activate(ui, SemanticId::CollectionSlot(1));
+        assert_eq!(ui.view().workspace.form(), "Twee");
+        assert_eq!(enabled(ui, Focus::FormInput), Some(true));
+        ui.confirm_form().unwrap();
+        assert_eq!(ui.view().screen, Screen::Editor);
+    });
+}
+
+#[test]
+fn alt_h_on_a_row_shows_its_versions_in_half_a_screen_too() {
+    for width in [640, 1280] {
+        scenario(EditMode::ReadWrite, move |_, ui| {
+            ui.request_back().unwrap();
+            ui.resize(Viewport::new(width, 676, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            let mut sequence = 0;
+            for _ in 0..8 {
+                if ui.view().focus == Focus::Object(0) {
+                    break;
+                }
+                send(ui, &mut sequence, key(PhysicalKey::Tab, false, false));
+            }
+            send(
+                ui,
+                &mut sequence,
+                Event::Key(KeyboardEvent {
+                    key: PhysicalKey::H,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers {
+                        left_alt: true,
+                        ..Default::default()
+                    },
+                }),
+            );
+            assert_eq!(ui.view().screen, Screen::History, "{width}");
+        });
+    }
+}
+
+#[test]
+fn a_new_name_that_is_not_saved_is_why_no_project_can_be_chosen() {
+    scenario(EditMode::ReadWrite, |_, ui| {
+        let mut sequence = 0;
+        ui.begin_rename().unwrap();
+        ui.set_form_value("Nieuwe naam").unwrap();
+        ui.confirm_form().unwrap();
+        send(ui, &mut sequence, key(PhysicalKey::G, false, true));
+        let view = ui.view();
+        assert_eq!(
+            (view.screen, view.status),
+            (Screen::Editor, Status::NeedsSave)
+        );
+        assert!(Frame::new(view).displayed_status_text().starts_with("Save"));
     });
 }
 

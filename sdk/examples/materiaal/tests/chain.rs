@@ -489,6 +489,9 @@ impl Host {
                 };
                 match action {
                     surface::Action::Staged => None,
+                    surface::Action::Documents(..) | surface::Action::DocumentOpened(..) => {
+                        unreachable!("no receiver here takes document names")
+                    }
                     surface::Action::Info(reply) | surface::Action::Cursor(_, reply) => {
                         Some(reply.bytes().to_vec())
                     }

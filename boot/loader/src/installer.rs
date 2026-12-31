@@ -138,6 +138,7 @@ pub fn start(
     Ok(Loaded {
         length,
         trial: None,
+        recovery: None,
         image: image_name(&installer.image_sha256, true),
         disk: Some(disk),
         endorsement: Endorsement::NONE,

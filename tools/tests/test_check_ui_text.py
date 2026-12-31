@@ -230,8 +230,8 @@ class UiTextTests(unittest.TestCase):
         # Letter-set records: Body regular at 100 % and 200 %, then Body semibold.
         room = {pair[-1]: (272, 1, 6) for pair in pairs} | {"conflict_compact": (264, 2, 7),
                                                                 "fs_recent_short": (88, 2, 7)}
-        # Sheets in a window of 320 points: two buttons, one with a symbol, and the line below the table.
-        room |= {"sheets_keep": (202, 2, 7), "sheets_read_new": (228, 2, 7)}
+        # Sheets in a window of 320 points: buttons without a symbol, and the line below the table.
+        room |= dict.fromkeys(["sheets_use_newer", "sheets_use_version", "sheets_save_mine", "not_now"], (228, 2, 7))
         # In a low window two choices stand beside each other; a long word takes the room of its symbol.
         room |= dict.fromkeys(["editor_save", "editor_cancel"], (102, 2, 7))
         lines = ["sheets_no_undo", "sheets_add_row", "sheets_too_wide", "sheets_out_of_memory"]

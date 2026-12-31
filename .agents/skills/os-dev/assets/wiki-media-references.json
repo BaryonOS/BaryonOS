@@ -80,16 +80,6 @@
     "binary_in_xml": false
   },
   {
-    "source_id": "W003391",
-    "file_reference": "Drama.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003393",
-    "file_reference": "{{{image}}}",
-    "binary_in_xml": false
-  },
-  {
     "source_id": "W003408",
     "file_reference": "compilers1.png",
     "binary_in_xml": false
@@ -105,17 +95,7 @@
     "binary_in_xml": false
   },
   {
-    "source_id": "W003640",
-    "file_reference": "LFHSDevsHSHubHSPortIncorrect.gif",
-    "binary_in_xml": false
-  },
-  {
     "source_id": "W003678",
-    "file_reference": "Under_Construction.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003699",
     "file_reference": "Under_Construction.png",
     "binary_in_xml": false
   },
@@ -127,66 +107,6 @@
   {
     "source_id": "W003733",
     "file_reference": "NullTerminator.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "ghost-ui-preview.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "GloireJWM.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "Managarm-demo.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "MikeOS.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "SerenityOS-8ea4375.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "skiftOS.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "Sortix.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "symbos.gif",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "TempleOS.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "Toaruos_screenshot.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "Visopsys.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W003874",
-    "file_reference": "VanadiumOS.png",
     "binary_in_xml": false
   },
   {
@@ -350,51 +270,6 @@
     "binary_in_xml": false
   },
   {
-    "source_id": "W004538",
-    "file_reference": "9front.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004538",
-    "file_reference": "Aros.jpg",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004538",
-    "file_reference": "FreeDOS.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004538",
-    "file_reference": "KolibriOS.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004538",
-    "file_reference": "Haiku.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004538",
-    "file_reference": "HelenOS.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004538",
-    "file_reference": "Minix.jpg",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004538",
-    "file_reference": "ReactOS.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004538",
-    "file_reference": "SerenityOS.png",
-    "binary_in_xml": false
-  },
-  {
     "source_id": "W004566",
     "file_reference": "LongModePagingVirtualAddressExample.png",
     "binary_in_xml": false
@@ -420,16 +295,6 @@
     "binary_in_xml": false
   },
   {
-    "source_id": "W004637",
-    "file_reference": "Toaruos_screenshot.png",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004637",
-    "file_reference": "Toaruos_screenshot.png",
-    "binary_in_xml": false
-  },
-  {
     "source_id": "W004680",
     "file_reference": "HistoricalCuriosity.png",
     "binary_in_xml": false
@@ -437,11 +302,6 @@
   {
     "source_id": "W004745",
     "file_reference": "USBSystem.gif",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W004754",
-    "file_reference": "Difficulty {{{1",
     "binary_in_xml": false
   },
   {

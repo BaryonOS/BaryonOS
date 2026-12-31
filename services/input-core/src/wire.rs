@@ -7,6 +7,8 @@ pub const TAG: u64 = 0x4e49_4e50_5554_0001;
 /// app may get one that it no longer needs.
 pub const WAKE_TAG: u64 = 0x4e49_4e50_5554_0002;
 pub const VERSION: u16 = 1;
+/// Lines in one list of `Event::Documents`.
+pub const MAX_DOCUMENTS: u8 = 6;
 pub const REPLY: u16 = 0x8000;
 /// SYNC: from here on only changes of USB devices. The PS/2 controller is still being reset.
 pub const USB_PROFILE: u64 = 0;
@@ -299,6 +301,11 @@ pub fn response(request: Request, client: u64, event: Option<(u64, u64, Event)>)
             Event::Appearance { high_contrast } => {
                 bytes[40] = 5;
                 bytes[41] = u8::from(high_contrast);
+            }
+            Event::Documents { list, line } => {
+                bytes[40] = 6;
+                bytes[41] = line;
+                put64(&mut bytes, 64, list);
             }
         }
     }

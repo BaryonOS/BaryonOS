@@ -71,6 +71,7 @@ $requiredFiles = @(
     "OVMF_CODE.fd", "OVMF_VARS.template.fd",
     "licenses/OVMF-COPYRIGHT", "licenses/OVMF-edk2-License.txt", "licenses/OVMF-OpenSSL-LICENSE.txt",
     "licenses/THIRD-PARTY-CRATES.txt", "licenses/THIRD-PARTY-NOTICES.txt", "licenses/OFL-Inter.txt",
+    "licenses/CLDR-Unicode-3.0.txt",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
     "licenses/Native-graphics-README.md", "licenses/OpenSans-font-provenance.json",
     "licenses/NotoSansMono-NOTICE.md", "licenses/NotoSansMono-OFL.txt",

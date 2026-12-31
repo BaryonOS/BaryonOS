@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Aizmirsāt paroli?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Jaunu paroli iestatīsiet atkopšanas vidē ar savu atkopšanas atslēgu. Ierīce tiks restartēta. Bez atslēgas šo kontu atver tikai jūsu pašreizējā parole.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Sākt atkopšanu",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Tiek pieprasīta atkopšana. Tas var aizņemt brīdi.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Atkopšana ir pieprasīta",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Ierīce tiek restartēta. Ja atkopšana neatveras, mēģiniet vēlreiz no pierakstīšanās lapas.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Atkopšanu neizdevās pieprasīt. Restartējiet ierīci un mēģiniet vēlreiz.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Cits lietotājs",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Šī ir atkopšanas kopija. Šeit nevar pierakstīties. Šī startēšana nemainīja jūsu failus. Lai mēģinātu vēlreiz, restartējiet datoru. Šī versija vēl nevar pati sevi salabot.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Ar to varat izvēlēties jaunu paroli.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Pārbaudīt atslēgu",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Atslēgā ir drukas kļūda. Salīdziniet to ar savu papīru.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Šī atslēga neatver nevienu kontu šajā datorā.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Jūsu jaunā parole",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Iestatīt jauno paroli",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Jūsu jaunā parole ir iestatīta",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Restartējiet un pierakstieties ar jauno paroli.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Jaunā parole netika iestatīta. Mēģiniet vēlreiz.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Nav zināms, kura parole ir spēkā. Restartējiet un vispirms izmēģiniet jauno.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Šajā sāknēšanas attēlā iekļautās lietotnes.",
-   "source": "8a88b375",
+   "text": "Šīs lietotnes ir iekļautas Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Profilus var atvērt tikai kontu pakalpojums.",
-   "source": "be881c81",
+   "text": "Profils tiek atvērts tikai pēc tam, kad tā īpašnieks ir pierakstījies.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Piekļuves informācija nav pieejama.",
-   "source": "70028601",
+   "text": "Šī versija vēl nevar parādīt, kuras lietotnes ko var izmantot.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Šie iestatījumi nav pieejami.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Šī versija vēl nevar meklēt atjauninājumus.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tastatūra un rādītājs: tie darbojas logā, kuru izmantojat. Citas lietotnes neredz, ko rakstāt.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Ekrāns: lietotnes neredz, ko rāda citi logi.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Sistēmas disks: tajā ir Baryon OS un jūsu faili.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3278,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Atstāt manu tekstu atvērtu",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Šim failam ir jaunāka versija",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Izlaidiet to, kam jāpaliek, kā ir.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Pārējās jūsu šūnas paliek, kā ir. “Atsaukt” atgriež jūsu vērtības.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Izmantot jaunākās vērtības",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Izmantot {chosen} no {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Izvēlieties vismaz vienu izmaiņu.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Saglabāt manu kā jaunāko",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Ja saglabāsiet savu, otra versija paliks lietotnē “Faili”, sadaļā “Versiju vēsture”. “Faili” glabā pēdējās divas.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Tas mainījās, kamēr lasījāt. Nekas netika aizstāts. Vēlreiz apskatiet, kas tagad atšķiras.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Tas mainījās, kamēr lasījāt. Nekas netika saglabāts. Vēlreiz apskatiet, kas tagad atšķiras.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Abām versijām ir atšķirīgs izmērs, tāpēc to šūnas nevar salīdzināt pa vienai. Izmantojot jaunāko, tiek aizstāta visa jūsu tabula. “Atsaukt” atgriež jūsējo.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Rindas: jūsu {own}, jaunākā {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Kolonnas: jūsu {own}, jaunākā {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Izmantot jaunāko versiju",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Ne tagad",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3436,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Dzēst kolonnu",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Atmest un lasīt jauno versiju",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -3746,6 +3916,16 @@
   "ins_c7_why": {
    "text": "Drošības mikroshēma ir pārāk veca. Tā nevar izveidot tāda veida atslēgu, kāda vajadzīga Baryon OS (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Mikroshēmas ierobežojumus, iespējams, mainīja cita sistēma: atjaunojiet tos tur. Ja mēģinājāt nepareizas paroles, vispirms atstājiet datoru ieslēgtu dažas stundas.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Drošības mikroshēma (TPM) ir bloķēta pēc kļūdainiem mēģinājumiem vai arī neierobežo kļūdainus mēģinājumus pietiekami.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4706,6 +4886,16 @@
   "quota_left": {
    "text": "Atlikusī kvota",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Tas aizstāj visu jūsu tabulu.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Jaunākā versija nav CSV tabula. Jūsējā paliek atvērta.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

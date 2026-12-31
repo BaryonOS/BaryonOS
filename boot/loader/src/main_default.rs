@@ -61,8 +61,8 @@ use r_efi::{
 const KERNEL_PATH: [u16; 12] = [92, 107, 101, 114, 110, 101, 108, 46, 101, 108, 102, 0];
 const _: () = assert!(KERNEL_PATH[KERNEL_PATH.len() - 1] == 0);
 
-// A returning kernel ends with QEMU exit 0x11, except in the hw-inventory loader,
-// which may boot physical PCs and only halts (H06-T5).
+// A returning kernel ends with QEMU exit 0x11 in a virtual machine. On a physical PC, and in
+// the hw-inventory loader, it only halts (H06-T5).
 global_asm!(
     include_str!("handoff.S"),
     halt_only = const cfg!(feature = "hw-inventory") as u8
@@ -631,6 +631,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     let signed::Loaded {
         length: file_length,
         trial,
+        recovery,
         image: image_id,
         disk,
         endorsement,
@@ -737,6 +738,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 352, clear of every other one (checked there).
         unsafe {
             ((info_address + TRIAL_OFFSET) as *mut [u8; TRIAL_SIZE]).write(trial.to_bytes());
+        }
+    }
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(reason) = recovery {
+        use boot_protocol::recovery::{RECOVERY_OFFSET, RECOVERY_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this record after
+        // every other one (checked there).
+        unsafe {
+            ((info_address + RECOVERY_OFFSET) as *mut [u8; RECOVERY_SIZE]).write(reason.to_bytes());
         }
     }
     #[cfg(feature = "signed-boot-test")]

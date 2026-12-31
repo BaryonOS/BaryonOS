@@ -44,5 +44,3 @@ The selection below was generated automatically from page titles and categories;
 - [UDI Metalanguages](../corpus/wiki-09.md#w003374) [W003374]
 - [Undefined Behavior Sanitization](../corpus/wiki-11.md#w004038) [W004038]
 - [Using UEFI Runtime Services in your Kernel](../corpus/wiki-13.md#w004545) [W004545]
-- [Visual C++ Runtime](../corpus/wiki-07.md#w002992) [W002992]
-- [Zig Bare Bones](../corpus/wiki-14.md#w004677) [W004677]

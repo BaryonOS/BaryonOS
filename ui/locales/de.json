@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Passwort vergessen?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Für ein neues Passwort brauchst du deinen Wiederherstellungsschlüssel. Das Gerät startet neu. Ohne ihn gilt nur dein aktuelles Passwort.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Wiederherstellung starten",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Die Wiederherstellung wird angefordert. Das kann einen Moment dauern.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Wiederherstellung angefordert",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Das Gerät startet neu. Wenn sich die Wiederherstellung nicht öffnet, versuche es auf der Anmeldeseite noch einmal.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Die Wiederherstellung konnte nicht angefordert werden. Starte das Gerät neu und versuche es erneut.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Anderer Benutzer",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Das ist die Wiederherstellungskopie. Anmelden geht hier nicht. Dieser Start hat deine Dateien nicht verändert. Starte neu für einen neuen Versuch. Diese Version kann sich noch nicht selbst reparieren.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Damit kannst du ein neues Passwort wählen.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Schlüssel prüfen",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Der Schlüssel enthält einen Tippfehler. Vergleiche ihn mit deinem Papier.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Dieser Schlüssel öffnet kein Konto auf diesem Computer.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Dein neues Passwort",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Neues Passwort festlegen",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Dein neues Passwort ist festgelegt",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Starte neu und melde dich mit deinem neuen Passwort an.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Das neue Passwort wurde nicht festgelegt. Versuche es noch einmal.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Unklar, welches Passwort gilt. Starte neu und versuche zuerst das neue.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Apps in diesem Boot-Image.",
-   "source": "8a88b375",
+   "text": "Diese Apps gehören zu Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Nur der Kontodienst kann Profile öffnen.",
-   "source": "be881c81",
+   "text": "Ein Profil öffnet sich erst, wenn sich sein Besitzer anmeldet.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Zugriffsinformationen sind nicht verfügbar.",
-   "source": "70028601",
+   "text": "Diese Version kann noch nicht zeigen, welche Apps was verwenden können.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Diese Einstellungen sind nicht verfügbar.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Diese Version kann noch nicht nach Updates suchen.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tastatur und Zeiger: Sie wirken in dem Fenster, das du verwendest. Andere Apps sehen nicht, was du tippst.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Bildschirm: Apps sehen nicht, was andere Fenster zeigen.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Systemlaufwerk: Darauf sind Baryon OS und deine Dateien.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3278,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Meinen Text offen lassen",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Diese Datei hat eine neuere Version",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Lass weg, was so bleiben soll, wie es ist.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Deine anderen Zellen bleiben, wie sie sind. „Rückgängig“ bringt deine Werte zurück.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Neuere Werte verwenden",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "{chosen} von {all} verwenden",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Wähle mindestens eine Änderung.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Meine als neueste speichern",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Wenn du deine speicherst, bleibt die andere Version in „Dateien“ unter „Versionsverlauf“. „Dateien“ behält die letzten zwei.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Das hat sich beim Lesen geändert. Nichts wurde ersetzt. Sieh noch einmal nach, was jetzt anders ist.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Das hat sich beim Lesen geändert. Nichts wurde gespeichert. Sieh noch einmal nach, was jetzt anders ist.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Die beiden Versionen sind verschieden groß, daher lassen sich ihre Zellen nicht einzeln vergleichen. Die neuere zu verwenden, ersetzt deine ganze Tabelle. „Rückgängig“ bringt deine zurück.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Zeilen: deine {own}, neuere {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Spalten: deine {own}, neuere {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Neuere Version verwenden",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Nicht jetzt",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3436,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Spalte löschen",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Verwerfen, zur neuen Version",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -3746,6 +3916,16 @@
   "ins_c7_why": {
    "text": "Der Sicherheitschip ist zu alt. Er kann die Art von Schlüssel, die Baryon OS braucht (P-384), nicht erstellen.",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Vielleicht hat ein anderes System die Grenzwerte des Chips geändert: Stelle sie dort wieder her. Wenn du falsche Passwörter probiert hast, lass den Computer zuerst einige Stunden an.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Der Sicherheitschip (TPM) ist nach falschen Versuchen gesperrt oder begrenzt falsche Versuche nicht genug.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4706,6 +4886,16 @@
   "quota_left": {
    "text": "Kontingent frei",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Das ersetzt deine ganze Tabelle.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Die neuere Version ist keine CSV-Tabelle. Deine bleibt offen.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

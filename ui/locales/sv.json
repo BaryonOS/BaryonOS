@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Har du glömt ditt lösenord?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Ange ett nytt lösenord med din återställningsnyckel. Enheten startar om. Utan nyckeln öppnar bara ditt nuvarande lösenord det här kontot.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Starta Återställning",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Begär Återställning. Det kan ta en stund.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Återställning har begärts",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Enheten startar om. Om Återställning inte öppnas, försök igen från inloggningssidan.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Det gick inte att begära Återställning. Starta om enheten och försök igen.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Annan användare",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Det här är återställningskopian. Du kan inte logga in här. Den här starten ändrade inte dina filer. Starta om för att försöka igen. Den här versionen kan inte reparera sig själv än.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Med den kan du välja ett nytt lösenord.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Kontrollera nyckeln",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Nyckeln innehåller ett skrivfel. Jämför den med ditt papper.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Den här nyckeln öppnar inget konto på den här datorn.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Ditt nya lösenord",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Ange det nya lösenordet",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Ditt nya lösenord är angivet",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Starta om och logga in med ditt nya lösenord.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Det nya lösenordet angavs inte. Försök igen.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Det är okänt vilket lösenord som gäller. Starta om och prova det nya först.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Appar som ingår i den här startavbilden.",
-   "source": "8a88b375",
+   "text": "De här apparna ingår i Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Endast kontotjänsten kan öppna profiler.",
-   "source": "be881c81",
+   "text": "En profil öppnas först när ägaren loggar in.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Åtkomstinformationen är inte tillgänglig.",
-   "source": "70028601",
+   "text": "Den här versionen kan inte visa än vilka appar som kan använda vad.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Inställningarna är inte tillgängliga.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Den här versionen kan inte söka efter uppdateringar än.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tangentbord och pekare: de fungerar i det fönster du använder. Andra appar ser inte vad du skriver.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Skärm: appar ser inte vad andra fönster visar.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Systemdisk: den innehåller Baryon OS och dina filer.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3278,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Behåll min text öppen",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Den här filen har en nyare version",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Välj bort det som ska vara kvar som det är.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Dina andra celler förblir som de är. Ångra tar tillbaka dina värden.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Använd de nyare värdena",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Använd {chosen} av {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Välj minst en ändring.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Spara min som nyast",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Om du sparar din finns den andra versionen kvar i Filer, under Versionshistorik. Filer behåller de två senaste.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Det här ändrades medan du läste. Inget ersattes. Titta igen på vad som skiljer sig nu.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Det här ändrades medan du läste. Inget sparades. Titta igen på vad som skiljer sig nu.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "De två versionerna har olika storlek, så deras celler kan inte jämföras en för en. Om du använder den nyare ersätts hela din tabell. Ångra tar tillbaka din.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Rader: dina {own}, nyare {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Kolumner: dina {own}, nyare {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Använd den nyare versionen",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Inte nu",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3436,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Ta bort kolumn",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Förkasta och läs ny version",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -3746,6 +3916,16 @@
   "ins_c7_why": {
    "text": "Säkerhetschippet är för gammalt. Det kan inte skapa den typ av nyckel som Baryon OS behöver (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Ett annat system kan ha ändrat chippets gränser: återställ dem där. Om du har provat fel lösenord, låt först datorn vara på i några timmar.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Säkerhetschippet (TPM) är låst efter felaktiga försök, eller så begränsar det inte felaktiga försök tillräckligt.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4706,6 +4886,16 @@
   "quota_left": {
    "text": "Kvot kvar",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Det här ersätter hela din tabell.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Den nyare versionen är inte en CSV-tabell. Din förblir öppen.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

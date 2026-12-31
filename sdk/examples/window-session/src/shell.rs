@@ -651,6 +651,8 @@ enum Choice {
         previous: Option<Record>,
         /// The last change goes back, or comes again; otherwise a reset or its undo.
         change: bool,
+        /// A reset, which its notice says also after the page was left.
+        resets: bool,
     },
 }
 
@@ -1033,6 +1035,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn connect_settings(&mut self, pid: u64, epoch: u64, timeout: u64, now: u64) {
         self.settings.undo = None;
         self.settings.changed = None;
+        self.settings.reset = None;
         self.before_edit = None;
         self.wanted = None;
         self.declined = false;
@@ -1295,12 +1298,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if stored.is_some() && stored != self.before_edit {
                     self.settings.changed = self.before_edit.take().or(self.settings.changed);
                 }
+                if let Some(stored) = stored.filter(|_| self.settings.reset.is_some()) {
+                    self.propose_reset(stored);
+                }
                 // Only a stored record equal to the user's choice settles it.
                 let notice = match self.wanted {
                     Some(Choice::Restore {
                         desired,
                         previous,
                         change,
+                        resets,
                     }) if self.service.as_ref().and_then(settings::Client::stored)
                         == Some(desired) =>
                     {
@@ -1313,7 +1320,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         };
                         if self.page != Page::Settings {
                             ""
-                        } else if !change && desired == region.put(proto::defaults()) {
+                        } else if resets || !change && desired == region.put(proto::defaults()) {
                             UI.settings_reset()
                         } else {
                             UI.settings_restored()
@@ -1474,15 +1481,57 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let Some(current) = self.service.as_ref().and_then(settings::Client::stored) else {
             return;
         };
-        let (desired, previous) = match self.settings.undo {
-            Some(original) => (original, None),
-            // The language stays: a reset must not make the screen unreadable.
-            None => (
-                settings::Region::of(current).put(proto::defaults()),
-                Some(current),
-            ),
+        if let Some(original) = self.settings.undo {
+            self.store_record(current, original, None, false);
+        } else if self.propose_reset(current) {
+            self.settings.show_start();
+            self.set_settings_notice("");
+        } else {
+            // Nothing to choose, but a refused change may still need its write.
+            self.store_record(current, Self::usual(current), Some(current), false);
+        }
+    }
+    /// The defaults for this person. The language and the time zone stay: a reset must
+    /// not make the screen unreadable.
+    fn usual(current: Record) -> Record {
+        settings::Region::of(current).put(proto::defaults())
+    }
+    /// Shows what a reset would change, with the focus where it was or on the first
+    /// setting. False, and back to the page, when nothing differs.
+    fn propose_reset(&mut self, current: Record) -> bool {
+        let was = self.settings.targets(self.settings_view()).nth(self.focus);
+        let open = self.settings.propose(current, Self::usual(current));
+        let view = self.settings_view();
+        let same = was.and_then(|target| self.settings.control_focus(target, view));
+        let first = |target| matches!(target, SettingTarget::Proposed(_) | SettingTarget::Reset);
+        self.focus = same
+            .or_else(|| self.settings.targets(view).position(first))
+            .unwrap_or(0);
+        open
+    }
+    fn close_reset(&mut self) {
+        self.settings.reset = None;
+        self.settings.show_start();
+        self.focus = self
+            .settings
+            .control_focus(SettingTarget::Reset, self.settings_view())
+            .unwrap_or(0);
+    }
+    fn apply_reset(&mut self) {
+        let Some(client) = self.service.as_ref() else {
+            return;
         };
-        self.store_record(current, desired, previous, false);
+        let Some(current) = client.stored() else {
+            return;
+        };
+        if client.busy() {
+            self.set_settings_notice(UI.fs_saving());
+        } else if let Some(desired) = self.settings.proposed(current, Self::usual(current)) {
+            self.close_reset();
+            self.store_record(current, desired, Some(current), false);
+        } else {
+            self.set_settings_notice(UI.reset_none());
+        }
     }
     /// Puts the last change back. The same row then brings it again.
     fn undo_change(&mut self) {
@@ -1520,6 +1569,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 desired,
                 previous,
                 change,
+                // The way back from a reset brings no earlier record.
+                resets: !change && previous.is_some(),
             });
             self.set_settings_notice(UI.fs_saving());
         }
@@ -2420,6 +2471,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             );
             self.settings.undo = None;
             self.settings.changed = None;
+            self.settings.reset = None;
             self.before_edit = None;
             if let Some(Choice::Restore { previous, .. }) = &mut self.wanted {
                 *previous = None;
@@ -4172,7 +4224,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some((current, blank::proposed(self.query(), current)?))
     }
 
-    fn authenticated_session(&self) -> bool {
+    pub(crate) fn authenticated_session(&self) -> bool {
         matches!(
             self.flow.identity(),
             Some(SessionIdentity::Authenticated(_))
@@ -4320,7 +4372,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .zip(settings::search_targets(self.query()))
             {
                 *row = Some((
-                    self.settings.label(target, view),
+                    self.settings.value_label(target, view),
                     target.icon(),
                     target.action(),
                 ));
@@ -4477,7 +4529,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=111 => return self.activate_setting(action),
+            64..=122 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -4681,6 +4733,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::Reset | SettingTarget::UndoReset => self.restore_settings(),
+            SettingTarget::Proposed(index) => {
+                self.settings.turn_proposed(index);
+                if let Some(current) = self.service.as_ref().and_then(settings::Client::stored) {
+                    self.propose_reset(current);
+                }
+                self.set_settings_notice("");
+            }
+            SettingTarget::ApplyReset => self.apply_reset(),
+            SettingTarget::KeepSettings => self.close_reset(),
             SettingTarget::UndoChange => self.undo_change(),
             SettingTarget::PointerSize => {
                 let size = match self.pointer.0 {
@@ -4936,6 +4997,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.withdraw();
                     }
                     self.lock();
+                }
+                // Escape closes only what is on top.
+                Page::Settings if self.settings.reset.is_some() && self.query().is_empty() => {
+                    self.close_reset();
                 }
                 // Apps may never deliver a complete frame; Escape must cancel.
                 Page::Unlocking => self.lock(),
@@ -8834,7 +8899,7 @@ mod profile_input_tests {
                     shell.open(page);
                     let (w, h) = (800 * s, 500 * s);
                     let mut pixels = std::vec![0; (w*h) as usize];
-                    let texts = probe::record(|| {
+                    let mut texts = probe::record(|| {
                         let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
                         shell.render(&mut canvas, w, h, s, 0);
                     });
@@ -8846,6 +8911,24 @@ mod profile_input_tests {
                     let said = said.unwrap_or_else(|| panic!("{s} {percent} {page:?}: {texts:?}"));
                     assert_eq!(said.lost, 0);
                     assert!(said.ink.x + said.ink.width as i32 <= 300 * s as i32);
+                    let at = |t: &probe::Drawn| t.ink.y >= (h - 44 * s) as i32;
+                    let line = texts.last().is_some_and(at);
+                    // Larger text needs the panel over the line; the bar still says it.
+                    assert!(
+                        line || percent > 100 || !shell.shows_desktop(),
+                        "{s} {page:?}"
+                    );
+                    if shell.shows_desktop() && line {
+                        // The line at the bottom covers the dimmed Orbit with a row of its own.
+                        let line = texts.pop().unwrap();
+                        assert_eq!(line.text, UI.try_nothing_kept());
+                        assert!(
+                            probe::faults(std::slice::from_ref(&line)).is_empty(),
+                            "{line:?}"
+                        );
+                        let orbit = Orbit::bounds(w, h, s);
+                        texts.retain(|t| !(at(t) && orbit.intersects(t.ink)));
+                    }
                     assert!(probe::overlaps(&texts).is_empty(), "{s} {percent} {page:?}");
                 }
             }

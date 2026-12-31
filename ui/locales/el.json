@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Ξεχάσατε τον κωδικό;",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Ορίστε νέο κωδικό με το κλειδί αποκατάστασης. Η συσκευή θα επανεκκινηθεί. Χωρίς το κλειδί, μόνο ο τρέχων κωδικός ανοίγει τον λογαριασμό.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Έναρξη Ανάκτησης",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Ζητείται η Ανάκτηση. Αυτό μπορεί να διαρκέσει λίγο.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Η Ανάκτηση ζητήθηκε",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Η συσκευή επανεκκινείται. Αν δεν ανοίξει η Ανάκτηση, δοκιμάστε ξανά από τη σελίδα σύνδεσης.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Δεν ήταν δυνατό να ζητηθεί η Ανάκτηση. Επανεκκινήστε τη συσκευή και δοκιμάστε ξανά.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Άλλος χρήστης",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Αυτό είναι το αντίγραφο ανάκτησης. Δεν μπορείτε να συνδεθείτε εδώ. Η εκκίνηση δεν άλλαξε τα αρχεία σας. Επανεκκινήστε για νέα προσπάθεια. Αυτή η έκδοση δεν επιδιορθώνεται ακόμη μόνη της.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Με αυτό μπορείτε να επιλέξετε νέο κωδικό πρόσβασης.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Έλεγχος κλειδιού",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Το κλειδί έχει λάθος πληκτρολόγησης. Συγκρίνετέ το με το χαρτί σας.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Αυτό το κλειδί δεν ανοίγει λογαριασμό σε αυτόν τον υπολογιστή.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Ο νέος κωδικός πρόσβασής σας",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Ορισμός νέου κωδικού",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Ο νέος κωδικός πρόσβασης ορίστηκε",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Επανεκκινήστε και συνδεθείτε με τον νέο κωδικό πρόσβασης.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Ο νέος κωδικός πρόσβασης δεν ορίστηκε. Δοκιμάστε ξανά.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Άγνωστο ποιος κωδικός ισχύει. Επανεκκινήστε και δοκιμάστε πρώτα τον νέο.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Εφαρμογές σε αυτό το είδωλο εκκίνησης.",
-   "source": "8a88b375",
+   "text": "Αυτές οι εφαρμογές περιλαμβάνονται στο Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Μόνο η υπηρεσία λογαριασμών μπορεί να ανοίξει προφίλ.",
-   "source": "be881c81",
+   "text": "Ένα προφίλ ανοίγει μόνο αφού συνδεθεί ο κάτοχός του.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Δεν υπάρχουν διαθέσιμα στοιχεία πρόσβασης.",
-   "source": "70028601",
+   "text": "Αυτή η έκδοση δεν μπορεί ακόμη να δείξει ποιες εφαρμογές μπορούν να χρησιμοποιούν τι.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Αυτές οι ρυθμίσεις δεν είναι διαθέσιμες.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Αυτή η έκδοση δεν μπορεί ακόμη να αναζητήσει ενημερώσεις.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Πληκτρολόγιο και δείκτης: λειτουργούν στο παράθυρο που χρησιμοποιείτε. Οι άλλες εφαρμογές δεν βλέπουν τι πληκτρολογείτε.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Οθόνη: οι εφαρμογές δεν βλέπουν τι δείχνουν τα άλλα παράθυρα.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Δίσκος συστήματος: περιέχει το Baryon OS και τα αρχεία σας.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3278,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Να μείνει το κείμενό μου",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Υπάρχει νεότερη έκδοση του αρχείου",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Εξαιρέστε ό,τι πρέπει να μείνει ως έχει.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Τα άλλα κελιά σας μένουν ως έχουν. Η «Αναίρεση» επαναφέρει τις τιμές σας.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Χρήση των νεότερων τιμών",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Χρήση {chosen} από {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Επιλέξτε τουλάχιστον μία αλλαγή.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Αποθήκευση ως νεότερης",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Αν αποθηκεύσετε τη δική σας, η άλλη έκδοση μένει στα «Αρχεία», στο «Ιστορικό εκδόσεων». Τα «Αρχεία» κρατούν τις δύο τελευταίες.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Αυτό άλλαξε ενώ διαβάζατε. Δεν αντικαταστάθηκε τίποτα. Δείτε ξανά τι διαφέρει τώρα.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Αυτό άλλαξε ενώ διαβάζατε. Δεν αποθηκεύτηκε τίποτα. Δείτε ξανά τι διαφέρει τώρα.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Οι δύο εκδόσεις έχουν διαφορετικό μέγεθος, οπότε τα κελιά τους δεν συγκρίνονται ένα προς ένα. Η χρήση της νεότερης αντικαθιστά όλον τον πίνακά σας. Η «Αναίρεση» επαναφέρει τον δικό σας.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Γραμμές: δικές σας {own}, νεότερη {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Στήλες: δικές σας {own}, νεότερη {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Χρήση της νεότερης έκδοσης",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Όχι τώρα",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3436,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Σβήσιμο στήλης",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Απόρριψη, δείτε νέα έκδοση",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -3746,6 +3916,16 @@
   "ins_c7_why": {
    "text": "Το τσιπ ασφαλείας είναι υπερβολικά παλιό. Δεν μπορεί να δημιουργήσει το είδος κλειδιού που χρειάζεται το Baryon OS (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Ίσως άλλο σύστημα άλλαξε τα όρια του τσιπ: επαναφέρετέ τα εκεί. Αν δοκιμάσατε λανθασμένους κωδικούς πρόσβασης, αφήστε πρώτα τον υπολογιστή ανοιχτό για μερικές ώρες.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Το τσιπ ασφαλείας (TPM) είναι κλειδωμένο μετά από λανθασμένες προσπάθειες ή δεν τις περιορίζει αρκετά.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4706,6 +4886,16 @@
   "quota_left": {
    "text": "Απομένει όριο",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Αντικαθιστά όλον τον πίνακά σας.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Η νεότερη έκδοση δεν είναι πίνακας CSV. Ο δικός σας μένει ανοιχτός.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

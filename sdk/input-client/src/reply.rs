@@ -1,7 +1,7 @@
 //! Canonical INP1 application replies. No unsafe enum casts or hardware decode.
 use super::{Binding, Offer, ProtocolError, Reply, ServiceError};
 use nieuw_os_input_core::{
-    wire::{Look, Operation, REPLY, SIZE, TAG, VERSION, WAKE_TAG},
+    wire::{Look, Operation, MAX_DOCUMENTS, REPLY, SIZE, TAG, VERSION, WAKE_TAG},
     CancelReason, Event,
 };
 use nieuw_os_sdk_runtime::Received;
@@ -343,6 +343,13 @@ pub(super) fn decode(
             Event::Appearance {
                 high_contrast: b[41] == 1,
             }
+        }
+        6 => {
+            let list = u64at(b, 64);
+            if list == 0 || b[41] > MAX_DOCUMENTS || !zeros(&b[42..48]) {
+                return Err(ProtocolError::Body);
+            }
+            Event::Documents { list, line: b[41] }
         }
         _ => return Err(ProtocolError::Event),
     };
@@ -717,6 +724,33 @@ mod tests {
         assert_eq!(plain.transport.sent[0].arg0, wire::ANY_FOCUS);
     }
     #[test]
+    fn a_question_about_documents_names_a_list_and_at_most_one_line() {
+        let request = Request {
+            operation: Operation::Peek,
+            id: 1,
+            epoch: 7,
+            arg0: 0,
+            arg1: 0,
+        };
+        for line in 0..=u8::MAX {
+            let mut message = response();
+            let event = Event::Documents { list: 9, line };
+            let encoded = wire::response(request, 4, Some((2, 3, event)));
+            message.data[..SIZE].copy_from_slice(&encoded);
+            match parse(&message) {
+                Ok(Reply::Event(offer)) => assert!(line <= 6 && offer.event() == event),
+                _ => assert!(line > 6),
+            }
+            for offset in (42..48).chain(72..SIZE) {
+                let mut malformed = message;
+                malformed.data[offset] = 1;
+                assert!(parse(&malformed).is_err(), "Accepted payload byte {offset}");
+            }
+            message.data[64..72].fill(0);
+            assert!(parse(&message).is_err());
+        }
+    }
+    #[test]
     fn appearance_carries_only_the_contrast_bit() {
         for high_contrast in [false, true] {
             let mut message = response();
@@ -760,7 +794,7 @@ mod tests {
         message.data[8] = 2;
         assert!(parse(&message).is_err());
         message = response();
-        message.data[40] = 6;
+        message.data[40] = 7;
         assert!(matches!(parse(&message), Err(ProtocolError::Event)));
     }
 }

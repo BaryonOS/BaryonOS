@@ -294,6 +294,11 @@ def set_test_policy(tpm, policy):
         raise RuntimeError("DA policy readback differs before lockoutAuth change")
 
 
+def few_attempts(tpm):
+    """A TPM that locks out after two failures and takes one attempt again after two hours."""
+    set_test_policy(tpm, (2, 7200, 86400))
+
+
 # maxTries, recoveryTime, lockoutRecovery. Off: nothing counts. Wide: one too many. None: always locked.
 LIMITS = {"limits-off": (32, 0, 86400), "limits-wide": (33, 600, 86400), "limits-short": (32, 599, 86400),
           "limits-none": (0, 600, 86400)}
@@ -305,11 +310,6 @@ def locked_out(tpm):
     da_counted(tpm)
     if not tpm.property(PT_PERMANENT) & 1 << 9:
         raise RuntimeError("the TPM is not locked out")
-
-
-def few_attempts(tpm):
-    """A TPM that locks out after two failures and takes one attempt again after two hours."""
-    set_test_policy(tpm, (2, 7200, 86400))
 
 
 def da_cut(tpm):

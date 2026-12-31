@@ -349,12 +349,12 @@ extern "C" fn run() -> ! {
     let nvme_disk = match disk() {
         BootDisk::Installer {
             route, last_bus, ..
-        } if choosing && !route.is_some_and(|(path, _)| nvme::fixture_path(path.steps())) => {
-            nvme::vm_slot(last_bus)
+        } if choosing && !nvme::held() => {
+            nvme::target_place(last_bus, route.as_ref().map(|(path, _)| path.steps()))
         }
         BootDisk::Captured { drive, .. }
             if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
-                && nvme::fixture_path(drive.path.steps()) =>
+                && !nvme::held() =>
         {
             nvme::place(drive.path.steps())
         }
@@ -413,9 +413,9 @@ extern "C" fn run() -> ! {
         nvme_probe::run(_discovery, frames, &mut paging, &map);
     }
     #[cfg(feature = "native-window-session-net")]
-    if nvme_disk.is_some() {
+    if let Some(disk) = &nvme_disk {
         paging.begin_scratch(frames);
-        m3::open_nvme(_discovery, frames, &mut paging, &map);
+        m3::open_nvme(_discovery, &disk.path, frames, &mut paging, &map);
     }
     paging.audit(frames);
     assert_eq!(paging.leaf(text_start()) & (2 | (1 << 63)), 0);
@@ -493,7 +493,7 @@ extern "C" fn run() -> ! {
         power::off();
         // Halts instead of using the isa-debug-exit port (undefined on physical PCs).
         #[cfg(feature = "native-hw-inventory")]
-        hw_inventory::run(info, _discovery, frames, &mut paging);
+        hw_inventory::run(info, _discovery, &map, frames, &mut paging);
         #[cfg(not(feature = "native-hw-inventory"))]
         serial::exit(0x10)
     }

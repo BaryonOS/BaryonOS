@@ -1,5 +1,12 @@
 # Changes
 
+## 2.0.4 — 31 December 2026
+
+- Excluded 51 class A records: 14 from the weeks between the two licence dates of
+  the wiki, 34 that repeat text of excluded records, and 3 that name a source
+  under other terms. The other 62 flagged records were read and stay. Evidence:
+  `docs/verification/osdev-class-a-review-20261231/`. 1,759 wiki records remain.
+
 ## 2.0.3 — 19 November 2026
 
 - Excluded five records that embed third-party text with unknown terms

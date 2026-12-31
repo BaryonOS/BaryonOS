@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Zaboravili ste lozinku?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Novu lozinku postavite svojim ključem za oporavak. Uređaj će se ponovno pokrenuti. Bez ključa ovaj račun otvara samo vaša trenutačna lozinka.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Pokreni Oporavak",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Traži se Oporavak. To može malo potrajati.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Oporavak je zatražen",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Uređaj se ponovno pokreće. Ako se Oporavak ne otvori, pokušajte ponovno sa stranice za prijavu.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Oporavak se nije mogao zatražiti. Ponovno pokrenite uređaj i pokušajte opet.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Drugi korisnik",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Ovo je kopija za oporavak. Ovdje se ne možete prijaviti. Ovo pokretanje nije promijenilo vaše datoteke. Za novi pokušaj ponovno pokrenite računalo. Ova se verzija još ne može sama popraviti.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Njime možete odabrati novu lozinku.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Provjeri ključ",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "U ključu je zatipak. Usporedite ga sa svojim papirom.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Ovaj ključ ne otvara nijedan račun na ovom računalu.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Vaša nova lozinka",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Postavi novu lozinku",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Vaša nova lozinka je postavljena",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Ponovno pokrenite i prijavite se novom lozinkom.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Nova lozinka nije postavljena. Pokušajte ponovno.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Ne zna se koja lozinka vrijedi. Ponovno pokrenite i prvo isprobajte novu.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Aplikacije uključene u ovu sliku sustava.",
-   "source": "8a88b375",
+   "text": "Ove aplikacije dolaze sa sustavom Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Profile može otvoriti samo servis za račune.",
-   "source": "be881c81",
+   "text": "Profil se otvara tek nakon što se njegov vlasnik prijavi.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Podaci o pristupu nisu dostupni.",
-   "source": "70028601",
+   "text": "Ova verzija još ne može pokazati koje aplikacije što mogu koristiti.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Ove postavke nisu dostupne.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Ova verzija još ne može tražiti ažuriranja.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tipkovnica i pokazivač: rade u prozoru koji koristite. Druge aplikacije ne vide što tipkate.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Zaslon: aplikacije ne vide što prikazuju drugi prozori.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Sistemski disk: na njemu su sustav Baryon OS i vaše datoteke.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3278,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Ostavi moj tekst otvoren",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Postoji novija verzija ove datoteke",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Izostavite ono što treba ostati kako jest.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Vaše druge ćelije ostaju kakve jesu. Poništi vraća vaše vrijednosti.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Upotrijebi novije vrijednosti",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Upotrijebi {chosen} od {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Odaberite barem jednu promjenu.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Spremi moju kao najnoviju",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Ako spremite svoju, druga verzija ostaje u Datotekama, pod Povijest verzija. Datoteke čuvaju posljednje dvije.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Ovo se promijenilo dok ste čitali. Ništa nije zamijenjeno. Pogledajte ponovno što se sada razlikuje.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Ovo se promijenilo dok ste čitali. Ništa nije spremljeno. Pogledajte ponovno što se sada razlikuje.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Dvije se verzije razlikuju po veličini pa se njihove ćelije ne mogu usporediti jedna po jedna. Upotreba novije zamjenjuje cijelu vašu tablicu. Poništi vraća vašu.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Redci: vaši {own}, noviji {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Stupci: vaši {own}, noviji {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Upotrijebi noviju verziju",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Ne sada",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3436,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Izbriši stupac",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Odbaci i učitaj novu verziju",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -3746,6 +3916,16 @@
   "ins_c7_why": {
    "text": "Sigurnosni čip je prestar. Ne može izraditi vrstu ključa koja je potrebna sustavu Baryon OS (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Drugi je sustav možda promijenio ograničenja čipa: vratite ih ondje. Ako ste pokušavali s pogrešnim lozinkama, najprije ostavite računalo uključeno nekoliko sati.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Sigurnosni čip (TPM) zaključan je nakon pogrešnih pokušaja ili ih ne ograničava dovoljno.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4706,6 +4886,16 @@
   "quota_left": {
    "text": "Preostala kvota",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Ovo zamjenjuje cijelu vašu tablicu.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Novija verzija nije CSV tablica. Vaša ostaje otvorena.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

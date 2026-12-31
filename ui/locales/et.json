@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Kas unustasid parooli?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Uue parooli määramiseks kasuta taastes oma taastevõtit. Seade taaskäivitub. Ilma võtmeta avab selle konto ainult sinu praegune parool.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Käivita taaste",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Taastet taotletakse. See võib veidi aega võtta.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Taastet on taotletud",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Seade taaskäivitub. Kui taaste ei avane, proovi sisselogimislehelt uuesti.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Taastet ei saanud taotleda. Taaskäivita seade ja proovi uuesti.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Teine kasutaja",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "See on taastekoopia. Siin ei saa sisse logida. See käivitus ei muutnud sinu faile. Uuesti proovimiseks taaskäivita arvuti. See versioon ei oska end veel ise parandada.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Sellega saad valida uue parooli.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Kontrolli võtit",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Võtmes on trükiviga. Võrdle seda oma paberiga.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "See võti ei ava selles arvutis ühtegi kontot.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Sinu uus parool",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Määra uus parool",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Sinu uus parool on määratud",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Taaskäivita ja logi sisse uue parooliga.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Uut parooli ei määratud. Proovi uuesti.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Pole teada, kumb parool kehtib. Taaskäivita ja proovi esmalt uut.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Selle käivitustõmmise rakendused.",
-   "source": "8a88b375",
+   "text": "Need rakendused kuuluvad Baryon OS-i juurde.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Profiile saab avada ainult kontoteenus.",
-   "source": "be881c81",
+   "text": "Profiil avaneb alles siis, kui selle omanik sisse logib.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Juurdepääsuteave pole saadaval.",
-   "source": "70028601",
+   "text": "See versioon ei oska veel näidata, millised rakendused mida kasutada saavad.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Need sätted pole saadaval.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "See versioon ei oska veel uuendusi otsida.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Klaviatuur ja kursor: need töötavad aknas, mida kasutad. Teised rakendused ei näe, mida sa kirjutad.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Ekraan: rakendused ei näe, mida teised aknad näitavad.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Süsteemiketas: sellel on Baryon OS ja sinu failid.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3278,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Hoia minu tekst avatuna",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Failil on uuem versioon",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Jäta välja see, mis peab jääma nii, nagu on.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Sinu teised lahtrid jäävad nii, nagu on. „Võta tagasi“ toob sinu väärtused tagasi.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Kasuta uuemaid väärtusi",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Kasuta {chosen}/{all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Vali vähemalt üks muudatus.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Salvesta minu oma uusimana",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Kui salvestad enda oma, jääb teine versioon rakendusse Failid, jaotisse Versiooniajalugu. Failid säilitab kaks viimast.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "See muutus lugemise ajal. Midagi ei asendatud. Vaata uuesti, mis nüüd erineb.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "See muutus lugemise ajal. Midagi ei salvestatud. Vaata uuesti, mis nüüd erineb.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Need kaks versiooni on eri suurusega, seega ei saa nende lahtreid ükshaaval võrrelda. Uuema kasutamine asendab kogu sinu tabeli. „Võta tagasi“ toob sinu oma tagasi.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Read: sinul {own}, uuemas {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Veerud: sinul {own}, uuemas {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Kasuta uuemat versiooni",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Mitte praegu",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3436,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Kustuta veerg",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Hülga ja loe uus versioon",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -3746,6 +3916,16 @@
   "ins_c7_why": {
    "text": "Turvakiip on liiga vana. See ei suuda luua sellist võtit, mida Baryon OS vajab (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Mõni teine süsteem võib olla kiibi piiranguid muutnud: taasta need seal. Kui proovisid valesid paroole, jäta arvuti kõigepealt mõneks tunniks sisse.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Turvakiip (TPM) on pärast valesid katseid lukustatud või ei piira valesid katseid piisavalt.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4706,6 +4886,16 @@
   "quota_left": {
    "text": "Kvooti alles",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "See asendab kogu sinu tabeli.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Uuem versioon ei ole CSV-tabel. Sinu oma jääb avatuks.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

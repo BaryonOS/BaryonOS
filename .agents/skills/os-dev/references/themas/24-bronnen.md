@@ -15,7 +15,6 @@ The selection below was generated automatically from page titles and categories;
 
 - [Abandoned Projects](../corpus/wiki-12.md#w004233) [W004233]
 - [Academic Papers](../corpus/wiki-11.md#w003903) [W003903]
-- [Advanced Projects](../corpus/wiki-13.md#w004538) [W004538]
 - [Binary Notation](../corpus/wiki-07.md#w003137) [W003137]
 - [C Library](../corpus/wiki-08.md#w003192) [W003192]
 - [CompilerDev/Bare Bones Compiler](../corpus/wiki-10.md#w003643) [W003643]
@@ -29,7 +28,6 @@ The selection below was generated automatically from page titles and categories;
 - [Intel Advanced Encryption Standard New Instructions](../corpus/wiki-12.md#w004064) [W004064]
 - [Making a Compiler](../corpus/wiki-09.md#w003408) [W003408]
 - [MP Specification](../corpus/wiki-10.md#w003591) [W003591]
-- [Notable Projects](../corpus/wiki-11.md#w003874) [W003874]
 - [NVMe](../corpus/wiki-13.md#w004432) [W004432]
 - [Portability](../corpus/wiki-09.md#w003402) [W003402]
 - [Porting Rust standard library](../corpus/wiki-14.md#w004698) [W004698]

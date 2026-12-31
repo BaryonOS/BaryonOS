@@ -28,7 +28,7 @@ fn the_numbers_in_stored_settings_keep_their_place() {
         (4, Zone::Central, "Europe/Berlin"),
         (5, Zone::Eastern, "Europe/Athens"),
     ] {
-        assert_eq!(u16::from(zone.number()), number);
+        assert_eq!(zone.number(), number);
         assert_eq!(zones::name(number), Some(name));
     }
     // The first 419 names in order. New places go after them: leave this as it is.

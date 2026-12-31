@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Har du glemt din adgangskode?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Vælg ny adgangskode med din genoprettelsesnøgle. Enheden genstarter. Uden nøglen åbner kun den nuværende adgangskode kontoen.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Start Gendannelse",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Beder om Gendannelse. Det kan tage et øjeblik.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Der er bedt om Gendannelse",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Enheden genstarter. Hvis Gendannelse ikke åbner, så prøv igen fra login-siden.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Der kunne ikke bedes om Gendannelse. Genstart enheden, og prøv igen.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Anden bruger",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Dette er gendannelseskopien. Du kan ikke logge ind her. Denne start har ikke ændret dine filer. Genstart for at prøve igen. Denne version kan ikke reparere sig selv endnu.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Med den kan du vælge en ny adgangskode.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Kontrollér nøglen",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Der er en tastefejl i nøglen. Sammenlign den med dit papir.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Denne nøgle åbner ikke en konto på denne computer.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Din nye adgangskode",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Angiv den nye adgangskode",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Din nye adgangskode er angivet",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Genstart, og log ind med din nye adgangskode.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Den nye adgangskode blev ikke angivet. Prøv igen.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Uvist, hvilken adgangskode der gælder. Genstart, og prøv den nye først.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Apps, der er med i dette systembillede.",
-   "source": "8a88b375",
+   "text": "Disse apps følger med Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Kun kontotjenesten kan åbne profiler.",
-   "source": "be881c81",
+   "text": "En profil åbnes først, når dens ejer logger ind.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Adgangsoplysninger er ikke tilgængelige.",
-   "source": "70028601",
+   "text": "Denne version kan endnu ikke vise, hvilke apps der kan bruge hvad.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Disse indstillinger er ikke tilgængelige.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Denne version kan ikke søge efter opdateringer endnu.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tastatur og markør: De virker i det vindue, du bruger. Andre apps ser ikke, hvad du skriver.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Skærm: Apps ser ikke, hvad andre vinduer viser.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Systemdrev: Det indeholder Baryon OS og dine filer.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3278,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Hold min tekst åben",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Der er en nyere version af filen",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Udelad det, der skal blive, som det er.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Dine andre celler bliver, som de er. Fortryd bringer dine værdier tilbage.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Brug de nyere værdier",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Brug {chosen} af {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Vælg mindst én ændring.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Gem min som den nyeste",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Hvis du gemmer din, bliver den anden version i Filer under Versionshistorik. Filer beholder de seneste to.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Dette blev ændret, mens du læste. Intet blev erstattet. Se igen, hvad der nu er forskelligt.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Dette blev ændret, mens du læste. Intet blev gemt. Se igen, hvad der nu er forskelligt.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "De to versioner har forskellig størrelse, så deres celler kan ikke sammenlignes én for én. Hvis du bruger den nyere, erstattes hele din tabel. Fortryd bringer din tilbage.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Rækker: dine {own}, nyere {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Kolonner: dine {own}, nyere {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Brug den nyere version",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Ikke nu",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3436,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Slet kolonne",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Kassér, og læs ny version",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -3746,6 +3916,16 @@
   "ins_c7_why": {
    "text": "Sikkerhedschippen er for gammel. Den kan ikke lave den type nøgle, som Baryon OS har brug for (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Et andet system kan have ændret chippens grænser: Gendan dem dér. Hvis du har prøvet forkerte adgangskoder, så lad først computeren være tændt i nogle timer.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Sikkerhedschippen (TPM) er låst efter forkerte forsøg, eller den begrænser ikke forkerte forsøg nok.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4706,6 +4886,16 @@
   "quota_left": {
    "text": "Kvote tilbage",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Dette erstatter hele din tabel.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Den nyere version er ikke en CSV-tabel. Din forbliver åben.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

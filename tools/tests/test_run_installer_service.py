@@ -101,6 +101,26 @@ class Target(unittest.TestCase):
                     self.assertEqual(start.call_args.kwargs["env"], options.get("base_env", {}))
             discover.assert_called_once_with()
 
+    def test_a_request_to_the_sata_disk_is_found(self):
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(runner, "SIZE", 1 << 20):
+            bench = object.__new__(runner.Bench)
+            bench.directory, bench.transport = Path(folder), "virtio"
+            self.assertEqual(bench.add_sata(), [])
+            bench.check_sata("none")
+            bench.transport = "nvme-bridge"
+            self.assertIn("ide-hd,drive=sata,bus=ide.0", bench.add_sata())
+            bench.check_sata("quiet")
+            bench.add_sata()
+            (bench.directory / "sata.log").write_bytes(b"a flush")
+            with self.assertRaises(ValueError):
+                bench.check_sata("flushed")
+            (bench.directory / "sata.log").unlink()
+            bench.add_sata()
+            with (bench.directory / "sata.img").open("r+b") as disk:
+                disk.write(b"x")
+            with self.assertRaises(ValueError):
+                bench.check_sata("written")
+
     def test_only_the_disk_alone_gets_boot_priority(self):
         for target in ("virtio", "nvme", "nvme-bridge"):
             install = runner.target_device(target, True)
@@ -110,7 +130,7 @@ class Target(unittest.TestCase):
             self.assertTrue(install[-1].startswith("virtio-blk-pci," if target == "virtio" else "nvme,"))
             self.assertIn("drive=target", install[-1])
             self.assertEqual("intel-iommu" in " ".join(install), target != "virtio")
-            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5", install[-1])
+            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5" if target == "virtio" else "addr=0x7", install[-1])
             self.assertEqual("pcie-root-port" in " ".join(install), target == "nvme-bridge")
         with self.assertRaises(ValueError):
             runner.target_device("other", True)
@@ -420,6 +440,7 @@ class InstalledDisk(unittest.TestCase):
                 unittest.mock.patch.object(disk, "IMAGE_CAPACITY_SECTORS", 2), \
                 unittest.mock.patch.object(disk, "MANIFEST_SECTORS", 7), \
                 unittest.mock.patch.object(disk, "SLOT_A_MANIFEST", 1), \
+                unittest.mock.patch.object(disk, "SLOT_B_MANIFEST", 40), \
                 unittest.mock.patch.object(disk, "RECOVERY_INBOX_MANIFEST", 15), \
                 unittest.mock.patch.object(disk, "RECOVERY_0_MANIFEST", 30), \
                 unittest.mock.patch.object(runner.shutil, "copyfile", side_effect=AssertionError("disk clone")):
@@ -427,7 +448,7 @@ class InstalledDisk(unittest.TestCase):
             one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
 
             def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True, prefix="",
-                       account=False, different=False, missing_settings=None, missing_log=None):
+                       account=False, different=False, missing_settings=None, missing_log=None, copy=True):
                 content = bytearray(60 * 512)
                 content[13 * 512] = token
                 release = bytearray(manifest)
@@ -463,6 +484,11 @@ class InstalledDisk(unittest.TestCase):
                         if name == prefix + "disk" and install:
                             file.seek(31 * 512)
                             file.write(expected)
+                        if copy:
+                            file.seek(2 * 512)
+                            release = file.read(9 * 512)
+                            file.seek(41 * 512)
+                            file.write(release)
                         if change is not None and name == on:
                             file.seek(change)
                             file.write(b"x")
@@ -505,6 +531,8 @@ class InstalledDisk(unittest.TestCase):
                         starts(position, name)
             with self.assertRaises(ValueError):
                 starts(install=False)
+            with self.assertRaisesRegex(ValueError, "second copy"):
+                starts(copy=False)
             for at in (12, 20, disk.MANIFEST_LEN, 7 * 512, len(expected) - 1):
                 changed = bytearray(expected)
                 changed[at] ^= 1
@@ -643,7 +671,7 @@ class RecoveryRefusal(unittest.TestCase):
         for slot in (0, 1):
             reasons = ["FORMAT", "FORMAT"]
             reasons[slot] = "DIGEST"
-            lines = ["BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:SLOT:B:REJECTED:FORMAT",
+            lines = ["BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:SLOT:B:REJECTED:DIGEST",
                      f"BOOT:RECOVERY:0:REJECTED:{reasons[0]}", f"BOOT:RECOVERY:1:REJECTED:{reasons[1]}",
                      "BOOT:FLOOR:2", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", "BOOT:RECOVERY:REQUIRED"]
             raw = ("\n".join(lines) + "\n").encode()
