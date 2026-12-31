@@ -183,6 +183,28 @@ pub fn find<A: PciConfigAccess>(
     }
 }
 
+/// Every function of segment 0, whatever root it belongs to: its class, and whether it is a
+/// kind of header that `find` can judge. Only for counting; it gives no way to a function.
+pub(crate) fn every<A: PciConfigAccess>(
+    access: &mut A,
+    mut visit: impl FnMut([u8; 3], bool),
+) -> Result<(), ConfigError> {
+    for bus in 0..=u8::MAX {
+        for device in 0..32 {
+            // Most places are empty: one read each.
+            if Function::read(access, bus, device << 3)?.is_none() {
+                continue;
+            }
+            for number in 0..8 {
+                if let Some(function) = Function::read(access, bus, device << 3 | number)? {
+                    visit(function.class, function.header == 0 || function.is_bridge());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The part of a function's header that the search uses.
 struct Function {
     address: PciAddress,

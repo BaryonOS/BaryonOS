@@ -1,6 +1,6 @@
 # ADR-VM-NVME-CAPACITY-20261228 — Exact 32 GiB NVMe fixture
 
-**Status:** Proposed for disposable QEMU fixtures; native acceptance pending. Physical use remains held.
+**Status:** Proposed for disposable QEMU fixtures; native acceptance pending. Physical use remains held. The fixture conditions (exact sizes, virtual selectors, synthetic name) are replaced by [ADR-NVME-ANY-PLACE-20261231](ADR-NVME-ANY-PLACE-20261231.md); the verification reads remain.
 
 ## Context
 

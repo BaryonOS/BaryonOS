@@ -101,6 +101,26 @@ class Target(unittest.TestCase):
                     self.assertEqual(start.call_args.kwargs["env"], options.get("base_env", {}))
             discover.assert_called_once_with()
 
+    def test_a_request_to_the_sata_disk_is_found(self):
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(runner, "SIZE", 1 << 20):
+            bench = object.__new__(runner.Bench)
+            bench.directory, bench.transport = Path(folder), "virtio"
+            self.assertEqual(bench.add_sata(), [])
+            bench.check_sata("none")
+            bench.transport = "nvme-bridge"
+            self.assertIn("ide-hd,drive=sata,bus=ide.0", bench.add_sata())
+            bench.check_sata("quiet")
+            bench.add_sata()
+            (bench.directory / "sata.log").write_bytes(b"a flush")
+            with self.assertRaises(ValueError):
+                bench.check_sata("flushed")
+            (bench.directory / "sata.log").unlink()
+            bench.add_sata()
+            with (bench.directory / "sata.img").open("r+b") as disk:
+                disk.write(b"x")
+            with self.assertRaises(ValueError):
+                bench.check_sata("written")
+
     def test_only_the_disk_alone_gets_boot_priority(self):
         for target in ("virtio", "nvme", "nvme-bridge"):
             install = runner.target_device(target, True)
@@ -110,7 +130,7 @@ class Target(unittest.TestCase):
             self.assertTrue(install[-1].startswith("virtio-blk-pci," if target == "virtio" else "nvme,"))
             self.assertIn("drive=target", install[-1])
             self.assertEqual("intel-iommu" in " ".join(install), target != "virtio")
-            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5", install[-1])
+            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5" if target == "virtio" else "addr=0x7", install[-1])
             self.assertEqual("pcie-root-port" in " ".join(install), target == "nvme-bridge")
         with self.assertRaises(ValueError):
             runner.target_device("other", True)

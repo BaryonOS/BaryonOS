@@ -1,5 +1,6 @@
 //! The search behind bridges, on a model that routes each read through the bridges.
 use pci_core::bridge::{find, resolve, PathError, PciPath, MAX_PATH};
+use pci_core::storage::{only_nvme, NoTarget};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
 use std::cell::Cell;
 
@@ -567,4 +568,86 @@ fn bridges_that_change_their_buses_do_not_multiply_the_search() {
     }
     let mut turning = Turning(Default::default(), 0);
     assert!(find(&mut turning, 255, DISK, |_, _| panic!("no disk")).unwrap() > 1000);
+}
+
+#[test]
+fn only_one_visible_nvme_controller_is_a_target() {
+    let other = |step, class| Node {
+        class,
+        ..disk(step)
+    };
+    let sata = || other(0xb8, [1, 6, 1]);
+    let behind = |step, bus, below| bridge(step, [bus, bus], below);
+    let only = |root: Vec<Node>| only_nvme(&mut Model::new(root), 255);
+    // Any place, and other storage beside it changes nothing.
+    assert_eq!(only(vec![disk(0x48), sata()]), Ok(path(&[0x48])));
+    let port = behind(0xe0, 1, vec![disk(0)]);
+    assert_eq!(only(vec![sata(), port.clone()]), Ok(path(&[0xe0, 0])));
+    // SATA and virtio alone are no target.
+    assert_eq!(only(vec![]), Err(NoTarget::Absent));
+    assert_eq!(
+        only(vec![sata(), other(0x28, [1, 0, 0])]),
+        Err(NoTarget::Absent)
+    );
+    assert_eq!(
+        only(vec![disk(0x48), port.clone()]),
+        Err(NoTarget::Several(0))
+    );
+    // Also behind a bridge, a RAID controller can hide a disk.
+    let raid = other(0, [1, 4, 0]);
+    assert_eq!(
+        only(vec![port.clone(), behind(0xe8, 2, vec![raid])]),
+        Err(NoTarget::Raid)
+    );
+    let closed = bridge(0xe8, [0, 0], vec![]);
+    assert_eq!(only(vec![closed.clone()]), Err(NoTarget::Absent));
+    assert_eq!(
+        only(vec![port.clone(), closed]),
+        Err(NoTarget::Unvisited(1))
+    );
+    // A bus above those of root bus 0 belongs to another root.
+    let far = |root| only_nvme(&mut Model::new(root), 1);
+    let other_root = behind(0xe8, 2, vec![disk(0)]);
+    assert_eq!(
+        far(vec![disk(0x48), other_root.clone()]),
+        Err(NoTarget::Several(1))
+    );
+    assert_eq!(far(vec![other_root]), Err(NoTarget::Unvisited(1)));
+    // A bridge of another kind, such as CardBus, can hide a disk.
+    let mut card = behind(0xe8, 2, vec![]);
+    card.class = [6, 7, 0];
+    assert_eq!(only(vec![disk(0x48), card]), Err(NoTarget::Unvisited(1)));
+    // A failed read at any moment is never a target. Most places are empty and alike.
+    let mut whole = Model::new(vec![port.clone()]);
+    only_nvme(&mut whole, 255).unwrap();
+    for read in (1..=1000).chain([whole.reads]) {
+        let mut model = Model::new(vec![port.clone()]);
+        model.fail_at = Some(read);
+        let error = Err(NoTarget::Config(ConfigError::InvalidOffset));
+        assert_eq!(only_nvme(&mut model, 255), error, "{read}");
+    }
+}
+
+/// A disk on bus 9 that no bridge names, as behind a second root of the computer.
+struct SecondRoot(Model);
+impl PciConfigAccess for SecondRoot {
+    fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
+        if (address.bus, address.device, address.function) != (9, 0, 0) {
+            return self.0.read_u32(address, offset);
+        }
+        Model::new(vec![disk(0)]).read_u32(PciAddress { bus: 0, ..address }, offset)
+    }
+    fn write_u16(&mut self, _: PciAddress, _: u8, _: u16) -> Result<(), ConfigError> {
+        panic!("nothing is written")
+    }
+    fn write_u32(&mut self, _: PciAddress, _: u8, _: u32) -> Result<(), ConfigError> {
+        panic!("nothing is written")
+    }
+}
+
+#[test]
+fn a_disk_of_another_root_is_counted_and_never_chosen() {
+    let with = |root| only_nvme(&mut SecondRoot(Model::new(root)), 255);
+    assert_eq!(with(vec![]), Err(NoTarget::Elsewhere));
+    assert_eq!(with(vec![disk(0x48)]), Err(NoTarget::Several(0)));
 }
