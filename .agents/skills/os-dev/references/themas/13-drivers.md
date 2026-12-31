@@ -21,7 +21,6 @@ The selection below was generated automatically from page titles and categories;
 - [AMD-Vi IOMMU](../corpus/wiki-14.md#w004987) [W004987]
 - [ARM TargetingMultipleDevices](../corpus/wiki-09.md#w003450) [W003450]
 - [Busy loop](../corpus/wiki-13.md#w004518) [W004518]
-- [Common Driver Interface](../corpus/wiki-11.md#w003842) [W003842]
 - [Devicetree](../corpus/wiki-13.md#w004422) [W004422]
 - [Ensoniq AudioPCI](../corpus/wiki-11.md#w003840) [W003840]
 - [HPET](../corpus/wiki-09.md#w003378) [W003378]
