@@ -18,14 +18,13 @@ Usage: ``python3 -B tools/gen_keyboard_layouts.py xkeyboard-config-2.48.tar.xz -
 from __future__ import annotations
 
 import argparse
-import ctypes
 import hashlib
 import json
 import sys
 import tarfile
 import tempfile
 import unicodedata
-from ctypes import c_char_p, c_int, c_size_t, c_uint32, c_void_p
+from ctypes import CDLL, c_char_p, c_int, c_size_t, c_uint32, c_void_p, create_string_buffer
 from pathlib import Path
 
 OUTPUT = Path(__file__).resolve().parents[1] / "crates/ui-core/src/layout_table.rs"
@@ -81,8 +80,8 @@ GREEK_BOTH = 0x344  # the two dots with the stroke, typed as two accents
 DEAD, CAPS = 0x8000, 0x4000
 
 
-def xkbcommon() -> ctypes.CDLL:
-    lib = ctypes.CDLL("libxkbcommon.so.0")
+def xkbcommon() -> CDLL:
+    lib = CDLL("libxkbcommon.so.0")
     for name, result, *arguments in (
         ("context_new", c_void_p, c_int),
         ("context_include_path_append", c_int, c_void_p, c_char_p),
@@ -100,7 +99,7 @@ def xkbcommon() -> ctypes.CDLL:
     return lib
 
 
-def read(lib: ctypes.CDLL, context: int, symbols: str) -> list[list[int]]:
+def read(lib: CDLL, context: int, symbols: str) -> list[list[int]]:
     """For each key the value with Shift (1), the third level (2) and Caps Lock (4)."""
     text = ('xkb_keymap { xkb_keycodes { include "evdev" }; xkb_types { include "complete" };'
             f' xkb_compat {{ include "complete" }}; xkb_symbols {{ include "pc+{symbols}" }}; }};')
@@ -115,7 +114,7 @@ def read(lib: ctypes.CDLL, context: int, symbols: str) -> list[list[int]]:
             return 0
         lib.xkb_state_update_mask(state, sum(mask for bit, mask in enumerate(masks) if held >> bit & 1), 0, 0, 0, 0, 0)
         symbol = lib.xkb_state_key_get_one_sym(state, key)
-        name = ctypes.create_string_buffer(64)
+        name = create_string_buffer(64)
         lib.xkb_keysym_get_name(symbol, name, 64)
         if accent := ACCENTS.get(name.value.decode()):
             return DEAD | ord(accent[0])

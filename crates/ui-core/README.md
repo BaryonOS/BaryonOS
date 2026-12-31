@@ -54,8 +54,8 @@ yet; they still use `us_character`.
   shortcut use layout 0 there. Every other layout can type all of ASCII, and so every
   sign of a recovery key; a test covers this. On some layouts `<`, `>`, `|` or `\` is
   only on the key beside the left Shift, which a keyboard of the American form lacks.
-- On US International the accents of `'`, `"`, `` ` ``, `^` and `~` join only the letters that people know from that
-  layout, so `'s` and `"T` stay as typed, and `'c` gives ç.
+- On US International the accents of `'`, `"`, `` ` ``, `^` and `~` join only the letters
+  that people know from that layout, so `'s` and `"T` stay as typed, and `'c` gives ç.
 - The number pad gives no text here.
 
 `tools/gen_keyboard_layouts.py` makes `layout_table.rs`; its first lines tell how to
