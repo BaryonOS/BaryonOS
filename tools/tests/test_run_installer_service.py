@@ -98,6 +98,9 @@ class Target(unittest.TestCase):
             self.assertEqual(child["PATH"], "selected")
             self.assertNotEqual(child["LD_LIBRARY_PATH"], base["LD_LIBRARY_PATH"])
             self.assertEqual(base["LD_LIBRARY_PATH"], "original")
+            self.assertEqual(tpm.swtpm(base | {"BARYON_SWTPM": __file__})[0], Path(__file__))
+            with self.assertRaisesRegex(RuntimeError, "BARYON_SWTPM"):
+                tpm.swtpm(base | {"BARYON_SWTPM": str(binary) + "-missing"})
 
 
     def test_installer_memory_replaces_only_the_default_size(self):
@@ -145,7 +148,7 @@ class Target(unittest.TestCase):
             self.assertTrue(install[-1].startswith("virtio-blk-pci," if target == "virtio" else "nvme,"))
             self.assertIn("drive=target", install[-1])
             self.assertEqual("intel-iommu" in " ".join(install), target != "virtio")
-            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5" if target == "virtio" else "addr=0x7", install[-1])
+            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5" if target == "virtio" else "addr=0x8", install[-1])
             self.assertEqual("pcie-root-port" in " ".join(install), target == "nvme-bridge")
         with self.assertRaises(ValueError):
             runner.target_device("other", True)

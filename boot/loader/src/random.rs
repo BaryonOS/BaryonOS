@@ -11,7 +11,7 @@ use super::{
 use crate::serial;
 use kernel_core::entropy::{processor, Gather};
 use keyring_core::{seed, EntropySource, HealthFailure, Status, SECOND_ENTROPY};
-use nieuw_os_tpm_crb::codec::{asks_again, encode, Error, Request, MAX_COMMAND, MAX_RANDOM, MAX_RESPONSE};
+use nieuw_os_tpm_crb::codec::{encode, Request, MAX_COMMAND, MAX_RANDOM, MAX_RESPONSE};
 
 /// CPUID.1:ECX[31], set by hypervisors for their guests.
 fn hypervisor() -> bool {
@@ -53,8 +53,6 @@ fn from_tpm(tpm: &Tpm, out: &mut [u8; SECOND_ENTROPY]) -> Result<(), Fail> {
         let size = exchange(tpm.protocol, tpm.submit, command.bytes(), &mut response.0)?;
         let bytes = match command.decode_random(&response.0[..size]) {
             Ok(bytes) => bytes,
-            // The rounds bound how often it may ask for that.
-            Err(Error::Tpm(code)) if asks_again(code) => &[],
             Err(_) => return Err(FAILED),
         };
         if gather.answer(bytes).map_err(|_| FAILED)? {

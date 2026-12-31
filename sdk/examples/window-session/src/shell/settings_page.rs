@@ -41,10 +41,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.wanted = None;
         self.declined = false;
         self.unsaved = false;
+        let layout = self.key_layout(true);
         let mut client = settings::Client::new(pid, epoch, timeout);
         self.service_now = now;
         self.service_out = client.get(now);
         self.service = Some(client);
+        self.layout_changed_from(layout);
+    }
+    /// What was typed on another layout goes, and the page names the present one.
+    fn layout_changed_from(&mut self, before: &'static ui_core::Layout) {
+        if !core::ptr::eq(before, self.key_layout(true)) {
+            self.clear_secrets();
+        }
+        self.name_layout();
     }
     /// The `settings::REPORT` word; 0 without a service.
     pub fn settings_report(&self) -> u64 {
@@ -72,10 +81,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let focused = (self.page == Page::Settings).then(|| self.control_id(self.focus));
         let closing = focused == Some(id(SettingTarget::Back));
         let undoing = focused == Some(id(SettingTarget::UndoChange));
+        let layout = self.key_layout(true);
         let outcome = self
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
+        self.layout_changed_from(layout);
         self.lost_set &= outcome.is_none();
         let changed = self.settings_outcome(outcome);
         if changed && (closing || undoing) {
@@ -112,7 +123,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && (self.service.as_ref()).is_some_and(|c| c.slow_save(self.service_now))
         {
             self.set_settings_notice(UI.fs_saving());
-            changed = !self.notice.as_str().is_empty();
+            changed |= !self.notice.as_str().is_empty();
         }
         // The service answers only once the volume has mounted, which can
         // outlast one deadline at boot: ask again until a record is confirmed.
@@ -326,6 +337,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // These lines were put together from words of the previous language.
         self.date = [b'-'; 10];
         self.set_clock(self.unix);
+        self.name_layout();
         self.network_detail.clear();
         let network = core::mem::take(&mut self.network);
         self.set_network_status(network);

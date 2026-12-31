@@ -389,8 +389,8 @@ of each prerequisite exists with the same target, `source_sha256`,
 Common to every protocol:
 
 - The image is a **removable-media** image whose SHA-256 is recorded and
-  re-read from the medium. `tools/hw_inventory_image.py` builds one only for
-  `HW-INV`: a fixed 64 MiB raw GPT disk with one FAT32 EFI system partition
+  re-read from the medium. `tools/hw_inventory_image.py` builds one for
+  `HW-INV` (and, only with `--look`, one with other names for the first look at a disk): a fixed 64 MiB raw GPT disk with one FAT32 EFI system partition
   (8.3 upper-case names, timestamps fixed at 1980-01-01, GUIDs and volume
   serial derived from the payload), so the same ESP payload yields the same
   bytes. It writes a regular file in the build directory and records

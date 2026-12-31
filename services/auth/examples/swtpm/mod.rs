@@ -34,6 +34,8 @@ pub struct Swtpm {
     now: u64,
     /// The name of its endorsement key, once [`Swtpm::enrolled`] was called.
     ek: Option<tpm_session::EkName>,
+    /// Somebody else's object is in the first place for a stored endorsement key.
+    pub occupied: bool,
     /// The phase register closes at the end of the running exchange.
     sealed: bool,
     /// Every command and answer of the operations, as on the connection of a real TPM.
@@ -114,6 +116,7 @@ impl Swtpm {
             recovery: false,
             now: 0,
             ek: None,
+            occupied: false,
             sealed: false,
             traffic: Vec::new(),
             change: None,
@@ -294,6 +297,12 @@ impl Swtpm {
                 self.orderly.failed(Some(op), Some(rc));
                 Answer::Refused(rc)
             } else if exchange.raw() {
+                // What the transport of the kernel does; there a refusal gives the TPM up.
+                let checked = command.check(&response);
+                assert!(
+                    checked.is_ok() || self.change.is_some(),
+                    "{op:?}: {checked:?}"
+                );
                 Answer::Raw(&response)
             } else {
                 let decoded = command.decode(&response);
@@ -330,23 +339,66 @@ impl Swtpm {
         Ok(())
     }
     /// From now on every operation runs in a session that is salted to this TPM.
-    pub fn enrolled(&mut self) {
+    pub fn enrolled(&mut self, kind: codec::EkKind) {
         let mut submit = |command: &[u8], response: &mut [u8; codec::MAX_RESPONSE]| {
             let answer = self.submit(command);
             response[..answer.len()].copy_from_slice(&answer);
             Ok::<_, ()>(answer.len())
         };
-        let (handle, public) = tpm_session::create_ek(&mut submit).expect("P-384");
+        // Somebody else's object in the first place for a stored key: it stays, and the key of
+        // this TPM goes to the second. A TPM without P-384 uses the first place.
+        if kind == codec::EkKind::Rsa2048 {
+            if let Ok((key, _)) = tpm_session::create_ek(&mut submit, codec::EkKind::P384) {
+                let place = codec::EkPlace::Common;
+                self.plain(Request::StoreEk { key, place });
+                self.plain(Request::FlushObject { handle: key });
+                self.occupied = true;
+            }
+        }
+        let mut submit = |command: &[u8], response: &mut [u8; codec::MAX_RESPONSE]| {
+            let answer = self.submit(command);
+            response[..answer.len()].copy_from_slice(&answer);
+            Ok::<_, ()>(answer.len())
+        };
+        let (handle, public) = tpm_session::create_ek(&mut submit, kind).expect("endorsement key");
+        let ek = tpm_session::ek_name(&public);
+        // The first proof stores an RSA key, as the loader does.
+        let mut entropy = [0x42; tpm_session::ENTROPY];
         self.plain(Request::FlushObject { handle });
-        self.ek = Some(tpm_session::ek_name(&public));
+        let mut submit = |command: &[u8], response: &mut [u8; codec::MAX_RESPONSE]| {
+            let answer = self.submit(command);
+            response[..answer.len()].copy_from_slice(&answer);
+            Ok::<_, ()>(answer.len())
+        };
+        tpm_session::identify(&mut submit, &mut entropy, &ek, 13, |_| Ok(())).expect("proof");
+        self.ek = Some(ek);
+    }
+    /// The end of a trial installation takes the key away, and only that one.
+    pub fn removed(&mut self) {
+        let ek = self.ek.take().expect("enrolled");
+        let mut submit = |command: &[u8], response: &mut [u8; codec::MAX_RESPONSE]| {
+            let answer = self.submit(command);
+            response[..answer.len()].copy_from_slice(&answer);
+            Ok::<_, ()>(answer.len())
+        };
+        tpm_session::remove(&mut submit, &ek).expect("removed");
+        let mut there = |place: codec::EkPlace| {
+            let handle = place.raw().to_be_bytes();
+            let read = [&[0x80, 1, 0, 0, 0, 14, 0, 0, 1, 0x73][..], &handle].concat();
+            self.submit(&read)[6..10] == [0; 4]
+        };
+        assert!(!there(codec::EkPlace::Own), "our own place is empty");
+        // Without P-384 the key went to the first place, which other systems use too.
+        assert!(there(codec::EkPlace::Common), "the other place stays");
+        println!("CHECK the end of a trial removes only the key at our own place");
     }
 }
 impl Tpm for Swtpm {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
-        if self.ek.is_some() {
+        if let Some(ek) = self.ek {
             let mut link = Wire {
                 tpm: self,
-                exchange: Exchange::keyed(op),
+                exchange: Exchange::keyed(op, &ek),
             };
             link.tpm.traffic.clear();
             let result = Keyed(&mut link).run(op, request, reply);

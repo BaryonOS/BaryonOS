@@ -36,8 +36,8 @@ still installed first, because only this medium removes its registration.
    **USB is never started**, with or without a disk, in the installer and in the installed system. The
    kernel takes the first USB controller from the firmware and stops it, and turns the access to memory
    of every xHCI controller off and reads that back. Where one stays on, the NVMe disk stays closed.
-   This is asked once; firmware that turns it on later is noticed only for a controller with reserved
-   memory. An older kind of USB controller is not changed. The IOMMU has no entry for any of them.
+   Later the kernel watches only the controller that it took: when that one runs again, gets access to
+   memory or says that the firmware has it again, the disk closes. An older kind of USB controller is not changed. The IOMMU has no entry for any of them.
    So only a keyboard outside USB works, such as one that is built into a laptop. Without one the
    installer says so and waits, and the disk stays as it was. The code on the screen is U10, or the one that
    says why the controller could not be taken over.
@@ -52,11 +52,13 @@ still installed first, because only this medium removes its registration.
    version floor other than that of the trial, and no owner password on the TPM. Everything unclear is
    refused before the first write.
 8. **What it removes** is a closed list: the pending record of an installation that did not finish, the
-   eight counters of the accounts, the four update indices, the version floor and the registration, in
+   eight counters of the accounts, the four update indices, the RSA-2048 key that the trial stored in a
+   TPM without P-384, the version floor and the registration, in
    that order, each read back. It uses the empty owner password and never a TPM clear. The registration
    first gets the state "ending". With that state the disk does not start, and the medium only offers
    to finish. The disk is not erased.
-9. **An installation that never started** has only the pending record. The medium offers to end it, or
+9. **An installation that never started** has only the pending record and the stored key. The end removes
+   the key first, so that after a power cut the record still offers the end. The medium offers to end it, or
    to go on with the installation. When the first start of the disk was cut after its registration
    began, and the medium then prepared a second installation, the TPM already has indices without a
    finished registration. The end is refused then; completing that installation makes it possible again.
@@ -69,7 +71,57 @@ still installed first, because only this medium removes its registration.
   TPM clear is left, which needs an approval of its own. The same holds when another system set an
   owner password that nobody knows. So the firmware is not updated or reset during a trial.
 - The profile is removed when the first image with a real signature exists (item 5.6 of the limits).
-- A TPM without P-384 is refused until the RSA-2048 link key of
-  [#2399](https://github.com/BaryonOS/BaryonOS/issues/2399) is available.
-- A physical TPM may ask to repeat a command. The loader does not do that yet, so an end can stop
-  halfway there; starting the medium again goes on. This is repaired before a physical start.
+- On a TPM without P-384 the medium makes the RSA-2048 key of
+  [#2399](https://github.com/BaryonOS/BaryonOS/issues/2399), which can take minutes, and the TPM keeps it.
+  An ordinary installation may put it where other systems keep the same key, and then nobody can tell
+  who stored it. A trial uses only the place of Baryon OS, so its end removes exactly that key, after a
+  look at its Name. A key that an earlier ordinary installation of Baryon OS stored there is the same one
+  and goes too; a loader that needs it makes it again. The same key at the place of other systems is
+  used and stays. A TPM with another key than the image names keeps nothing. Who starts the medium and stops before the installation has
+  finished keeps the key until a trial there has ended. It is the standard key of that TPM and holds
+  nothing of a person. Starting the medium again after the end also stores the key again, so the page
+  says to remove the drive.
+- A physical TPM may ask to repeat a command (`YIELDED`, `TESTING`, `NV_RATE`, `RETRY`). The loader sends
+  it again at most 100 times with 50 ms between them, and then stops. Host tests show the repeat and its
+  limit; the virtual TPM never asks for it, so it was not seen in a started system.
+
+## How it is tried
+
+`tools/run_trial_installation.py` builds the image for a new virtual TPM, installs it and tries its limits
+in one run; `desktop-nightly.yml` starts it every night. A trial kernel stops at its first failure instead of
+starting again, prints the same mark as the loader, and a medium with a loader of one kind and a kernel of
+the other is refused. A trial build with a wrong or empty setting stops, because it would make an ordinary
+loader without a word.
+
+The end is refused without a change when the firmware has switched the owner hierarchy of the TPM off for
+this start: the TPM then hides every index, so nothing would show that some are left. The sign-in repeats
+the same four TPM codes as the loader, 50 ms apart and within its own limit of ten seconds.
+
+With two NVMe disks the installation stops with the reason on the screen, does not restart and writes
+nothing ([ADR-NVME-ANY-PLACE-20261231](ADR-NVME-ANY-PLACE-20261231.md)).
+
+## A disk that is not empty (proposal, for the project owner)
+
+The installer refuses a disk with anything on it, and that stays. A trial image gets no function that empties
+a disk or removes a partition; issue #2460 decides that for other images. Such a function would be one wrong
+choice away from the loss of somebody's files, and the refusal is the last protection when a wrong disk is chosen.
+
+| Question | Proposal |
+| --- | --- |
+| How | With the erase function in the firmware menu of the computer. Without one, with an existing rescue medium that sends the erase command of the disk itself. Not by writing zeros: that is slow and leaves spare blocks. |
+| By whom | By the project owner in person, at the computer. No program or assistant of this project starts it. |
+| Before | What must be kept is copied, and that copy is opened on another computer. The recovery key of an encrypted system is at hand. |
+| Which disk | The person compares maker, model, size and the last characters of the serial number in three places: the read-only start of this project, the erase tool and the page of the installer. When one differs or cannot be read, nothing is erased. |
+| Other disks | Every disk that need not be there is taken out first. A disk that stays in is named in the approval as one that must not change. |
+
+The hold on physical disks then goes for one disk only. As with the name of the TPM, the build gets the
+identity of that disk (model, serial number and size) from a file outside the repository, and nothing
+prints it. The kernel compares it after the identification and before the first read of the contents or
+the first write; every other disk stays refused. So the approval, the image and the disk name the same
+thing, and a mistake by the person at the erase step ends in a refusal and not in an installation on
+the wrong disk. It cannot undo an erase of the wrong disk; only the comparison and the copy protect
+against that.
+
+Order: approval of the erase; erase; a read-only start that shows an empty disk; two readings of the image that
+lifts the hold for that one disk; the owner's own approval of that image; installation. This section
+gives none of these approvals.

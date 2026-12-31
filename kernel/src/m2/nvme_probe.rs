@@ -659,6 +659,11 @@ pub fn run(
 #[inline(never)]
 fn with_disk(mut trial: Trial) {
     trial.reaches(false);
+    // The kernel sees the new owner only after the reset, and a fast disk can be ready before that.
+    while xhci::firmware::IN_RESET.load(Ordering::Relaxed) && xhci::resetting() {
+        trial.now();
+        spin_loop();
+    }
     if let Err(error) = trial.start() {
         serial::write(match error {
             Error::Invalid => b"NVME:REFUSED:OTHER_DISK\n",

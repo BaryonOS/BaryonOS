@@ -14,7 +14,7 @@ use kernel_core::{
     user::CopyPlan,
 };
 use nieuw_os_tpm_crb::{
-    codec::{MAX_COMMAND, MAX_RESPONSE},
+    codec::{self, MAX_COMMAND, MAX_RESPONSE},
     o2::{Answer, Exchange, Op, ANSWER_MAX, LOOK, RECOVERY as RECOVERY_START, REQUEST_MAX},
     transport::{Failure, Fault, Poll, RawPoll, Ticket},
     zeroize::Zeroizing,
@@ -187,7 +187,7 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
                 let op = op.ok_or(Denied::Invalid)?;
                 let plans = plans(state, slot, args[1], op.keyed_request().len(), false)?;
                 // Never without the session: no authValue and no `U` comes here.
-                let exchange = exchange.insert(Exchange::keyed(op));
+                let exchange = exchange.insert(Exchange::keyed(op, crate::m2::endorsement()));
                 let blocks = exchange.request_mut().chunks_mut(BLOCK);
                 for (bytes, plan) in blocks.zip(plans.iter().flatten()) {
                     m4::read_plan_into(plan, bytes);
@@ -337,6 +337,7 @@ pub(super) fn advance(
     let Some(exchange) = service.start.as_mut().or(service.exchange.as_mut()) else {
         return refuse(b"STATE");
     };
+    let again = matches!(answer, Some(Answer::Refused(code)) if codec::did_nothing(code));
     if let Some(answer) = answer {
         // An error aborts the exchange by itself.
         if exchange.accept(answer).is_err() {
@@ -348,6 +349,11 @@ pub(super) fn advance(
             service.finish(Outcome::Unavailable);
             return refuse(b"FLUSH");
         }
+    }
+    if again {
+        // No command is under way during the pause. A stop ends it.
+        service.core.pause(now);
+        return Step::Auth(ticket, Stage::Asked);
     }
     let stop = service.core.stop() || service.unanswered;
     // The trial confirmation goes first, but not before the flushes of a program that is

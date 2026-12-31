@@ -27,10 +27,12 @@ explicitly selected existing evidence and performs the following steps:
 
 The collector limits the preserved collection to 8 MiB and 500 files,
 including its own receipt; an individual report defaults to at most 1 MiB.
-The Rust Cobertura report in `ci.yml` explicitly uses `max-file-bytes: '4194304'`
-(4 MiB) and is a required exact path. Run `43594581854` generated a
-2,349,735-byte report that exceeded the default. This allowance preserves the
-complete XML; it does not truncate the report or change coverage measurements.
+The Rust Cobertura report in `ci.yml` explicitly uses `max-file-bytes: '6291456'`
+(6 MiB) and is a required exact path. Run `43594581854` generated a
+2,349,735-byte report that exceeded the default; by 30 December 2026 the report had
+reached 5,751,769 bytes. Since then the step drops the indentation and the entry of
+each method, which leaves about 2.0 million bytes. The lines of a method are also in
+its class, so only the count per function is lost; line coverage does not change.
 The Python Cobertura caller also requires its exact path and explicitly permits
 4 MiB. Run `45311246616` produced a 1,057,659-byte report; its tests passed, but
 the first allowance of 1 MiB correctly failed to preserve the required evidence.

@@ -24,10 +24,29 @@ The hold goes in a change of its own. The project owner approves it for one name
 2. Every port on bus 0 that is not above the disk is closed, and the ports above it check numbers. The first part exists since 31 December 2026 ("The other ports" in ADR-NVME-IOMMU-20261230). When the ports above the disk do not check, only USB stays off today.
 3. Memory that the firmware reserved for another device behind the same unit has an agreed answer: see "Memory that the firmware reserved for USB" in ADR-NVME-IOMMU-20261230. It exists since 31 December 2026, for the built-in USB controller only.
 4. The picture does not need the unit of the disk, or the disk stays closed. This check exists since 31 December 2026.
-5. An orderly shutdown of the controller at power-off and restart, with a report when it fails.
+5. An orderly shutdown of the controller at power-off and restart, with a report when it fails. It exists since 31 December 2026: see "Stopping the disk".
 6. Time limits that fit real controllers.
 7. The trials with a SATA disk beside the target, which exist since this change, also with a copy of an installed disk on SATA and for an update.
 8. A read-only inventory of that computer that gives the same answer as the rules above, and shows that its SATA controller hides no NVMe disk.
+
+## A first look at one disk
+
+The kernel feature `native-nvme-look` has no hold. It is a kernel of its own, with no product, service or installer in it, and it answers whether the rules above fit one computer before anything is planned that writes. Building it starts nothing: each start on a physical computer needs the approval of the project owner for that exact image.
+
+- **It sends no command that writes.** The driver is built with `look-only`. Then only two commands can be made, Identify and Get Features, and no queue exists that a read or a write could use. No sector is read. Commands such as Format also go through the queue that does exist, so the missing commands carry this rule, and not the missing queue. This is no promise that the disk cannot change: another device inside the computer that is faulty or hacked can replace a command while the disk fetches it, and that can cost all contents. The kernel cannot exclude that, and the project owner has to know it before the first start.
+- **One computer.** The build setting `BARYON_LOOK_TARGET` names the place, the vendor and the device number of the port above the disk, of the disk and of the USB controller. The build refuses without it. When one of them differs the kernel stops before its first change. This guards against a mistake and is no protection: another computer of the same model passes. The medium therefore stays with the one computer and is erased afterwards, and `tools/hw_inventory_image.py --look` gives the image names of its own. The values of a real computer stay out of the repository, its logs and public images. Two builds with another setting differ in those bytes only.
+- **Look first.** Step 1 only reads: exactly one NVMe disk and one USB controller, both as in the setting, a unit for the disk, and a picture that does not need that unit. Then the kernel takes USB from the firmware, closes the other ports, sets the port above the disk, gives the disk its own pages, starts it, asks what it is, stops it in order and closes it. A failure after the start of the disk still stops and closes it. Not covered: a failure before that leaves a disk that the firmware switched on as it is, and a fault of the kernel itself only halts, without the notice to the disk. USB gets no entry, so a port that does not check does not end this start.
+- **What a person sees.** Each step is on the screen before it begins, with its longest time. The last line is `LOOK:COMPLETE` or `LOOK:STOPPED:STEP=n:` with a code: one of those below, `OTHER_COMPUTER`, `PICTURE`, `NO_CLOCK` or `USB_NOT_RELEASED`. The page stays until the person turns the computer off. The model name and the serial number are not shown.
+
+`tools/run_nvme_look.py` tries it with emulated devices. It cannot show a disk that is silent for a long time, a firmware that keeps USB, or memory that is reserved for USB: host tests and `run_nvme.py` do that, with other builds.
+
+## Stopping the disk
+
+At power-off and at a restart that a person asks for, the kernel first ends every process. Then it ends the queues of the disk, at most one second for each of the two, tells the disk that the power goes off and waits for its answer: 5 seconds, or twice what the disk itself says it needs. Together this takes at most 60 seconds. The notice also goes out when the disk does not answer about its queues or still has a request. The page then says `P0 STOPPING THE DISK` and asks the person to wait one minute, also at a restart. After the answer it takes the registers and the memory away from the disk. The log says `NVME:STOPPED`, or `NVME:NOT_STOPPED` with the reason.
+
+- Without an answer the computer goes on, and the disk is not reset, because it can still be saving its own tables. What was saved had its flush before; the disk counts a loss of power.
+- The USB controller stops too, at most one second, and then loses its access to memory. Before, it lost that access while it still worked.
+- A restart after a failure of the kernel does none of this: the kernel can no longer rely on its own state then. The disk sees a loss of power and the USB controller loses its access to memory at once, both as before.
 
 ## When the disk does not start
 

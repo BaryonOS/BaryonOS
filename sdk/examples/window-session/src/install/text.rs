@@ -100,6 +100,11 @@ pub fn cannot(why: Cannot) -> ([&'static str; 2], [&'static str; 2], Option<&'st
             [UI.ins_c8_why(), UI.ins_chip_why()],
             mind,
         ),
+        Cannot::ChipWeak => (
+            [UI.ins_c9_do(), UI.ins_ask_help()],
+            [UI.ins_c9_why(), UI.ins_chip_why()],
+            None,
+        ),
         Cannot::SectorSize => ([UI.ins_d2_do(), ""], [UI.ins_d2_why(), ""], None),
         Cannot::MatchingMedia => ([UI.ins_d3_do(), ""], [UI.ins_d3_why(), ""], None),
         Cannot::NoDrive => ([UI.ins_d1_do(), ""], [UI.ins_d1_why(), ""], None),

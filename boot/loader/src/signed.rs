@@ -859,7 +859,7 @@ fn product(
     });
     // What a new proven session reads: PCR 13 and the anchors.
     let proven = |pcr: [u8; 32], anchor: Option<Tpm>| match (tcg2, &enrollment) {
-        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, &record.ek_name)
+        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, &record.ek_name, false)
             .is_ok_and(|(d, a)| d == pcr && anchor.is_none_or(|expected| Tpm::Ready(a) == expected)),
         _ => false,
     };

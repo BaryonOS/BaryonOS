@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Aoi poiblí VM · gan eochracha pearsanta",
-   "source": "23a5584e",
+   "text": "Aoi · gan eochracha pearsanta",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Seisiún tástála poiblí VM",
-   "source": "0d7836bd",
+   "text": "Seisiún gan chuntas",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "Aoi VM · seisiún tástála poiblí",
-   "source": "227f33c9",
+   "text": "Aoi · seisiún gan chuntas",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Clúdaigh an scáileán · réamhamharc VM",
-   "source": "e4a25ef5",
+   "text": "Clúdaigh an scáileán · gan ghlas",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Triail: gan chosaint, ná cuir do chomhaid anseo",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Triail: baolach",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "Fanann USB múchta sa tsuiteáil trialach seo.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Ní choinnítear",
    "source": "8204768d",
@@ -3688,6 +3703,36 @@
    "source": "e185e7f4",
    "status": "ai-verified"
   },
+  "ins_licence": {
+   "text": "Ceadúnas",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Is dréacht i mBéarla é seo. Níl an téacs deiridh réidh fós.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Glac leis",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Diúltaigh agus múch",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "An chéad leathanach eile",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "An leathanach roimhe",
+   "source": "1208ec01",
+   "status": "ai-verified"
+  },
   "ins_place": {
    "text": "Cá háit",
    "source": "1daaa38f",
@@ -3979,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Tá an tslis slándála róshean. Ní féidir léi an cineál eochrach atá de dhíth ar Baryon OS (P-384) a dhéanamh.",
-   "source": "cd9faad3",
+   "text": "Ní dhéanann an tslis slándála aon chineál eochrach is féidir le Baryon OS a úsáid (P-384 nó RSA-2048), nó ní thagann a freagraí le chéile.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -3991,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Tá an tslis slándála (TPM) faoi ghlas tar éis iarrachtaí míchearta, nó ní chuireann sí dóthain teorann le hiarrachtaí míchearta.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Suiteáil na dochtearraí is nuaí don tslis slándála (TPM) ó dhéantóir an ríomhaire seo, leis an gcóras atá air anois. Ansin tosaigh an ríomhaire arís ón diosca seo.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Déanann an tslis slándála (TPM) eochracha ar féidir iad a bhriseadh. Is locht aitheanta é seo a dheisíonn dochtearraí níos nuaí (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Tá slis slándála níos sine sa ríomhaire seo. Roghnaigh pasfhocal fada.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

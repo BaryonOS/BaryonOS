@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Convidado público de VM · sem chaves pessoais",
-   "source": "23a5584e",
+   "text": "Convidado · sem chaves pessoais",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Sessão de teste pública de VM",
-   "source": "0d7836bd",
+   "text": "Sessão sem conta",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "Convidado de VM · sessão de teste pública",
-   "source": "227f33c9",
+   "text": "Convidado · sessão sem conta",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Ocultar ecrã · Pré-visualização em VM",
-   "source": "e4a25ef5",
+   "text": "Ocultar ecrã · sem bloqueio",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Teste: sem proteção, sem ficheiros próprios",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Teste: inseguro",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "O USB permanece desligado nesta instalação de teste.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Nada é mantido",
    "source": "8204768d",
@@ -3688,6 +3703,36 @@
    "source": "e185e7f4",
    "status": "ai-verified"
   },
+  "ins_licence": {
+   "text": "Licença",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Isto é um rascunho em inglês. O texto final ainda não está pronto.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Aceitar",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Recusar e encerrar",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Página seguinte",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Página anterior",
+   "source": "1208ec01",
+   "status": "ai-verified"
+  },
   "ins_place": {
    "text": "Onde",
    "source": "1daaa38f",
@@ -3979,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "O chip de segurança é demasiado antigo. Não consegue criar o tipo de chave de que o Baryon OS precisa (P-384).",
-   "source": "cd9faad3",
+   "text": "O chip de segurança não cria nenhum tipo de chave que o Baryon OS possa usar (P-384 ou RSA-2048), ou as suas respostas não coincidem.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -3991,6 +4036,21 @@
   "ins_c8_why": {
    "text": "O chip de segurança (TPM) está bloqueado após tentativas erradas, ou não limita o suficiente as tentativas erradas.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Instale o firmware mais recente do chip de segurança (TPM) do fabricante deste computador, com o sistema que está nele agora. Depois, arranque novamente o computador a partir deste disco.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "O chip de segurança (TPM) cria chaves que podem ser quebradas. É uma falha conhecida que um firmware mais recente corrige (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "O chip de segurança é mais antigo. Escolha uma palavra-passe longa.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

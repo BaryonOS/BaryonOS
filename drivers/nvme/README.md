@@ -30,7 +30,7 @@ No function waits. Each step gets the time in milliseconds and has a limit:
 |---|---|
 | Controller becomes ready, or stops | reported by the controller, from 0.5 s for each |
 | One command | 30 s |
-| Shutdown | twice the reported typical time, 5 to 60 s |
+| Shutdown | 1 s for each of the two queues, then twice the reported typical time, 5 to 58 s |
 
 The older field for the first limit ends at 127.5 s; the newer one allows about 9 hours.
 The kernel may give up earlier: it can begin a reset at any time.
