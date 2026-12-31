@@ -196,6 +196,14 @@ mod tests {
                 assert_eq!(read(&other, &all), None, "byte {at}");
             }
         }
+        // A length is a whole number of pages of the image: its three lowest bits are zero.
+        for at in [16, 20] {
+            for bit in 0..3 {
+                let mut other = bytes;
+                other[at] ^= 1 << bit;
+                assert_eq!(read(&other, &all), None, "byte {at}");
+            }
+        }
         for start in [0, 1, START + 512, u64::MAX, !(PAGE_SIZE - 1)] {
             assert_eq!(Medium::new(start, IMAGES), None, "{start:x}");
         }
