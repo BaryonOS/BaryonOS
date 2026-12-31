@@ -33,6 +33,7 @@ const _: () = assert!(
         && !enrols(Op::Mark as u64)
         && !enrols(Op::Renew as u64)
         && !enrols(Op::Check as u64)
+        && !enrols(Op::Interval as u64)
         && in_recovery(Op::Check as u64)
         && in_recovery(Op::Pcrs as u64)
         && in_recovery(Op::EpochRead as u64)
@@ -41,6 +42,7 @@ const _: () = assert!(
         && !in_recovery(Op::Approve as u64)
         && !in_recovery(Op::Mark as u64)
         && !in_recovery(Op::Unseal as u64)
+        && !in_recovery(Op::Interval as u64)
 );
 /// Only a profile that makes accounts launches AUTH with the enrolment right.
 const ENROL: bool = cfg!(any(

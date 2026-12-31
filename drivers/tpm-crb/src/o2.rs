@@ -54,6 +54,8 @@ pub const ANSWER_MAX: usize = 2 * DIGEST + SENSITIVE + DIGEST;
 const SENSITIVE: usize = 2 + DIGEST + 2;
 /// `TPM_PT_NV_COUNTERS_AVAIL` (Part 2, 6.13).
 const COUNTERS_LEFT: u32 = 0x20b;
+/// `TPM_PT_LOCKOUT_INTERVAL` (same table).
+const LOCKOUT_INTERVAL: u32 = 0x210;
 
 /// PCR 13 in a recovery start: `SHA-256(0³² ‖ SHA-256(EVENT_RECOVERY))`, the value of
 /// `P_RECOVERY` in `update-core`. Never one of [`PHASES`].
@@ -175,6 +177,10 @@ pub enum Op {
     /// sealed object and verifies its approvals, for the next value of the epoch counter.
     /// It opens nothing, because no approval names a recovery start. Only in such a start.
     Check,
+    /// Nothing → the seconds after which a TPM that is locked out takes one attempt again,
+    /// u32. Nobody signs the answer, so it is for a text and never for a decision. Zero:
+    /// the TPM counts no failures.
+    Interval,
 }
 impl Op {
     pub fn from_raw(value: u64) -> Option<Self> {
@@ -191,13 +197,14 @@ impl Op {
             Self::Mark,
             Self::Renew,
             Self::Check,
+            Self::Interval,
         ]
         .into_iter()
         .find(|op| *op as u64 == value)
     }
     pub const fn request_len(self) -> usize {
         match self {
-            Self::Pcrs => 0,
+            Self::Pcrs | Self::Interval => 0,
             Self::EpochRead => 1,
             Self::CreatePak | Self::CreateEao => DIGEST,
             Self::DefineEpoch => DIGEST + 1,
@@ -214,6 +221,7 @@ impl Op {
         match self {
             Self::DefineEpoch | Self::EpochAdvance | Self::Check => 0,
             Self::Pcrs => 2 * DIGEST,
+            Self::Interval => 4,
             Self::Mark => DIGEST,
             Self::Approve => PHASES.len() * DIGEST,
             Self::Renew => RENEWED * DIGEST,
@@ -228,7 +236,7 @@ impl Op {
     /// authValues and `U`, which never leave the principal in clear.
     const fn keyed_request(self) -> Range<usize> {
         match self {
-            Self::Pcrs | Self::CreatePak | Self::CreateEao => 0..0,
+            Self::Pcrs | Self::CreatePak | Self::CreateEao | Self::Interval => 0..0,
             Self::DefineEpoch | Self::EpochRead | Self::Check => 0..self.request_len(),
             Self::Seal => DIGEST..2 * DIGEST,
             Self::EpochAdvance | Self::Approve | Self::Unseal | Self::Mark | Self::Renew => {
@@ -240,6 +248,8 @@ impl Op {
     const fn keyed_program(self) -> &'static [Do] {
         match self {
             Self::Pcrs => &[Do::Ek, Do::Start, Do::FlushEk, Do::PcrPair],
+            // No session: whoever changes the answer changes a text.
+            Self::Interval => &[Do::Interval],
             Self::EpochRead => &[
                 Do::Ek,
                 Do::Start,
@@ -361,6 +371,7 @@ impl Op {
     const fn program(self) -> &'static [Do] {
         match self {
             Self::Pcrs => &[Do::Pcr(7), Do::Pcr(13)],
+            Self::Interval => &[Do::Interval],
             Self::CreatePak => &[Do::Srk, Do::CreatePak],
             Self::CreateEao => &[Do::Srk, Do::CreateEao],
             Self::DefineEpoch => &[Do::Undefine, Do::Define],
@@ -457,6 +468,7 @@ enum Do {
     Authorize,
     Password,
     Unseal,
+    Interval,
     /// Only in a keyed program.
     Ek,
     Start,
@@ -636,7 +648,7 @@ impl Exchange {
     /// Whether the principal needs the raw answer to `step`.
     fn hears(&self, step: Do) -> bool {
         self.keyed
-            && (matches!(step, Do::Ek | Do::Start | Do::EpochName)
+            && (matches!(step, Do::Ek | Do::Start | Do::EpochName | Do::Interval)
                 || self.attributes(step).is_some())
     }
 
@@ -1097,6 +1109,10 @@ impl Exchange {
                 first: COUNTERS_LEFT,
                 count: 1,
             },
+            Do::Interval => Request::Properties {
+                first: LOCKOUT_INTERVAL,
+                count: 1,
+            },
             Do::Present => Request::NvIndexPresent {
                 index: self.epoch()?,
             },
@@ -1159,6 +1175,9 @@ impl Exchange {
             (Do::Sign(PROVES), Response::Signature(_)) | (Do::Check(_), Response::Verified(_)) => {}
             (Do::Sign(at), Response::Signature(mac)) => {
                 self.reply[DIGEST * at..][..DIGEST].copy_from_slice(&mac);
+            }
+            (Do::Interval, response) => {
+                self.reply[..4].copy_from_slice(&interval(&response)?.to_le_bytes());
             }
             (Do::FlushEk, Response::Empty) => self.objects[EK] = None,
             (Do::Verify, Response::Verified(ticket)) => self.ticket = Some(ticket),
@@ -1268,6 +1287,9 @@ impl Exchange {
                     self.running.counter = value;
                     self.ran(step);
                 }
+                (Do::Interval, response) => {
+                    interval(&response)?;
+                }
                 _ => {}
             }
         }
@@ -1294,6 +1316,16 @@ impl Exchange {
             self.session = None;
         }
         Ok(())
+    }
+}
+
+/// Without that property a TPM answers with the next one.
+fn interval(response: &Response) -> Result<u32, Error> {
+    match response {
+        Response::Properties {
+            count: 1, values, ..
+        } if values[0].property == LOCKOUT_INTERVAL => Ok(values[0].value),
+        _ => Err(Error::Protocol),
     }
 }
 
