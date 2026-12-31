@@ -509,6 +509,8 @@ impl Do {
     }
 }
 
+// No allocator: one at a time, on the stack of the caller.
+#[allow(clippy::large_enum_variant)]
 pub enum Answer<'a> {
     Decoded(Response),
     /// The raw response of a command for which [`Exchange::raw`] holds.
