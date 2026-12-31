@@ -150,7 +150,10 @@ def decode_record(raw: bytes):
     return ("good", generation, current, previous)
 
 
-def encode_record(generation: int, current: int, previous: int | None, schema: int | None = None) -> bytes:
+def encode_record(generation: int, current: int, previous: int | None, schema: int | None = None,
+                  keyboard: int = 0) -> bytes:
+    if schema is None and keyboard:
+        schema = SCHEMA
     if schema is None:
         used = current | (previous or 0)
         place = max((value >> 9 & 0x3f) | (value >> 33 & 7) << 6 for value in (current, previous or 0))
@@ -165,6 +168,7 @@ def encode_record(generation: int, current: int, previous: int | None, schema: i
     body = bytearray(BODY_LEN)
     body[:8] = MAGIC
     struct.pack_into("<IB", body, 8, schema, int(previous is not None))
+    body[14] = keyboard
     struct.pack_into("<QQQ", body, 16, generation, current, previous or 0)
     return bytes(body) + hashlib.sha256(body).digest()
 

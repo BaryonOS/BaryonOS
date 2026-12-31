@@ -155,8 +155,17 @@ zone, no lock, permission or certificate uses it.
 system does not know stays stored and gives US English; it never makes the record damaged.
 Every later schema keeps it in the same place, so after a return to an older version of the
 system the service still answers the layout, with the defaults for all else.
-The settings service stores it and sends it with each answer; the desktop does not ask for
-it or use it yet.
+The settings service stores it and sends it with each answer. Search and the fields for
+a name, a password and a recovery key type with it; the apps still read keys as US
+English. While the settings cannot be read the layout is unknown, which is not the same
+as US English: the keys type US English. The sign-in form names the layout that its
+password is typed with; the pages of the setup and the recovery key do not name it yet.
+An answer that brings another layout clears a typed password, and asks a chosen one
+again, without a message. The text of a key that has a sign outside ASCII is not taken
+in a name or a password, also without a message, and an accent and its letter are one
+text. The built-in font of an English or Dutch desktop lacks some letters of the names,
+such as Č and ų. No page chooses a layout yet, so in practice every system still types
+US English.
 
 **Undo in Settings.** Display, Time and language, and Accessibility end with "Undo
 last change" once a change is stored. The row puts the whole record of before that

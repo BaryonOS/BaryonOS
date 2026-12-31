@@ -126,7 +126,8 @@ class SerialProductTests(unittest.TestCase):
                                "REQUIRE", "serial::require();" if "native-hw-inventory" in features else "")
                            + "\nmod serial {\n" + source + "\n}\n")
             args = [str(RUSTC), "--edition=2021", "-Awarnings", str(src), "-o", str(path / "probe")]
-            for feature in features:
+            # In Cargo.toml the inventory brings the text on the picture.
+            for feature in [*features, *["firmware-screen"] * ("native-hw-inventory" in features)]:
                 args += ["--cfg", f'feature="{feature}"']
             compiled = subprocess.run(args, capture_output=True, text=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)

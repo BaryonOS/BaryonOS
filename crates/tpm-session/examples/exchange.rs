@@ -5,14 +5,15 @@
 //! Prints one `CHECK` line per outcome, then `EXCHANGE:PASS`; exits 1 on the
 //! first difference. Every key, nonce and secret is a public TEST value.
 use nieuw_os_tpm_crb::codec::{
-    KeyedCommand, EAO_PUBLIC, EK_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_RESPONSE, PAK_PUBLIC,
-    SEALED_PUBLIC,
+    encode, EkKind, EkPublic, KeyedCommand, Request, EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND,
+    MAX_RESPONSE, PAK_PUBLIC, SEALED_PUBLIC,
 };
 use nieuw_os_tpm_crb::o2::{wrapped, Answer, Exchange, Op, EPOCH_FIRST, PHASES};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::process::ExitCode;
-use tpm_session::{cp_hash, ek_name, name, salt, AuthValue, EkName, Name, Role, Sent, SessionKey};
+use tpm_session::{cp_hash, create_ek, ek_kind, ek_name, identify, name, salt};
+use tpm_session::{AuthValue, EkName, Error, Name, Role, Sent, SessionKey, ENTROPY, SECRET};
 
 mod common;
 use common::Tpm;
@@ -83,7 +84,7 @@ impl Principal<'_> {
     /// The parameters of the last answer, or of every signature, or `U`. `stop` ends the operation at
     /// that question, as a power-off or the end of the process does.
     fn run(&self, tpm: &mut Tpm, stop: usize, bus: &mut Bus) -> Result<Vec<u8>, String> {
-        let mut exchange = Exchange::keyed(self.op);
+        let mut exchange = Exchange::keyed(self.op, &self.ek);
         exchange.request_mut().copy_from_slice(self.request);
         exchange.start().map_err(|e| format!("{e:?}"))?;
         let mut at = 0;
@@ -100,7 +101,8 @@ impl Principal<'_> {
                 let answer = if rc != 0 {
                     Ok(Answer::Refused(rc))
                 } else if exchange.raw() {
-                    Ok(Answer::Raw(&answer))
+                    // The transport of the kernel does this check.
+                    command.check(&answer).map(|()| Answer::Raw(&answer))
                 } else {
                     command.decode(&answer).map(Answer::Decoded)
                 };
@@ -138,14 +140,20 @@ impl Principal<'_> {
             .question(&mut buffer)
             .ok_or("no first question")?
             .map_err(|e| format!("{e:?}"))?;
-        let public: &[u8; EK_PUBLIC] = sized(heard, 18)?.try_into().map_err(|_| "EK size")?;
-        let (salt, (x, y)) =
-            salt::<()>([0x42; 48].into(), public, &self.ek).map_err(|e| format!("{e:?}"))?;
+        // `ReadPublic` of a stored RSA key names no handle before it.
+        let at = if ek_kind(&self.ek) != Some(EkKind::Rsa2048) {
+            18
+        } else {
+            10
+        };
+        let public = EkPublic::new(sized(heard, at)?).map_err(|e| format!("{e:?}"))?;
+        let (salt, opening) =
+            salt::<()>([0x42; SECRET].into(), &public, &self.ek).map_err(|e| format!("{e:?}"))?;
         if stop == 0 {
             return Err("stopped".into());
         }
         exchange
-            .answer(number, &[&x[..], &y, &first_nonce].concat())
+            .answer(number, &[opening.bytes(), &first_nonce].concat())
             .map_err(|e| format!("{e:?}"))?;
         turn(tpm, exchange)?;
 
@@ -327,13 +335,44 @@ fn wrap(parameters: &[u8], public: usize) -> Result<Vec<u8>, String> {
         .ok_or("public size".into())
 }
 
-fn all(binary: &str, dir: &Path) -> Result<(), String> {
+/// The Name of the endorsement key, after a proof that also stores an RSA key in the TPM.
+fn enrol(
+    submit: &mut impl FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, String>,
+    kind: EkKind,
+) -> Result<EkName, String> {
+    let (handle, public) = create_ek(submit, kind).map_err(|e| format!("{e:?}"))?;
+    let mut buffer = [0; MAX_COMMAND];
+    let flush = encode(Request::FlushObject { handle }, &mut buffer).unwrap();
+    submit(flush.bytes(), &mut [0; MAX_RESPONSE])?;
+    let ek = ek_name(&public);
+    let p384 = create_ek(submit, EkKind::P384).map(|(handle, _)| handle);
+    if let Ok(handle) = p384 {
+        let flush = encode(Request::FlushObject { handle }, &mut buffer).unwrap();
+        submit(flush.bytes(), &mut [0; MAX_RESPONSE])?;
+    }
+    let proof = identify(submit, &mut [0x42; ENTROPY], &ek, 13, |session| {
+        // The weaker kind is only for a TPM that says in the session that it has no P-384.
+        match session.strongest(&ek) {
+            Err(Error::Hidden) if kind == EkKind::Rsa2048 && p384.is_ok() => Ok(true),
+            Ok(()) => Ok(kind != EkKind::Rsa2048 || p384.is_err()),
+            other => other.map(|()| false),
+        }
+    });
+    let (_, right) = proof.map_err(|e| format!("{e:?}"))?;
+    check(
+        "the TPM names its strongest key in the session",
+        right,
+        &kind,
+    )?;
+    Ok(ek)
+}
+
+fn all(binary: &str, dir: &Path, kind: EkKind) -> Result<(), String> {
     let mut tpm = Tpm::start(binary, dir)?;
     let tpm = &mut tpm;
     let ek = {
         let mut submit = |c: &[u8], r: &mut [u8; MAX_RESPONSE]| tpm.submit(c, r);
-        let (_, public) = tpm_session::create_ek(&mut submit).map_err(|e| format!("{e:?}"))?;
-        ek_name(&public)
+        enrol(&mut submit, kind)?
     };
     flush_all(tpm);
     // Each authValue ends in zeros, which a TPM leaves out (Part 1, 19.6.5).
@@ -528,7 +567,11 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     let got = other.run(tpm, ON, &mut direct);
     check(
         "another endorsement key",
-        got == Err("OtherKey".into()),
+        // A stored key with another Name is not even used by the kernel.
+        got == Err(match kind {
+            EkKind::P384 | EkKind::P384Sha256 => "OtherKey".into(),
+            EkKind::Rsa2048 => "no first question".into(),
+        }),
         &got,
     )?;
 
@@ -681,13 +724,12 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
 
 /// `Op::Renew` (ADR-O2-RECOVERY, D3): an account, a restart into recovery, and what
 /// someone between the processor and the TPM can do there.
-fn renewal(binary: &str, dir: &Path) -> Result<(), String> {
+fn renewal(binary: &str, dir: &Path, kind: EkKind) -> Result<(), String> {
     const ON: usize = usize::MAX;
     let mut tpm = Tpm::start(binary, dir)?;
     let ek = {
         let mut submit = |c: &[u8], r: &mut [u8; MAX_RESPONSE]| tpm.submit(c, r);
-        let (_, public) = tpm_session::create_ek(&mut submit).map_err(|e| format!("{e:?}"))?;
-        ek_name(&public)
+        enrol(&mut submit, kind)?
     };
     flush_all(&mut tpm);
     let plain = |op, request, auth, name| Principal {
@@ -844,7 +886,19 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let dir = Path::new(dir);
-    match all(binary, dir).and_then(|()| renewal(binary, &dir.join("renewal"))) {
+    let done = [
+        (EkKind::P384, "p384"),
+        (EkKind::P384Sha256, "sha256"),
+        (EkKind::Rsa2048, "rsa"),
+    ]
+    .into_iter()
+    .try_for_each(|(kind, name)| {
+        println!("KEY {name}");
+        let dir = dir.join(name);
+        all(binary, &dir.join("all"), kind)?;
+        renewal(binary, &dir.join("renewal"), kind)
+    });
+    match done {
         Ok(()) => {
             println!("EXCHANGE:PASS");
             ExitCode::SUCCESS

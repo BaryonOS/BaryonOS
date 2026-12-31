@@ -158,6 +158,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .find(|p| Some(p.id) == self.local_account())
             .map_or(UI.local_profile(), |p| p.name.as_str())
     }
+    /// What was typed on another keyboard layout is not what the keys say now.
+    pub(super) fn clear_secrets(&mut self) {
+        self.accent = None;
+        match self.page {
+            // Chosen, but not in use yet: the person types it again.
+            Page::Storage | Page::Summary if self.recovery == Recovery::None => {
+                self.open(Page::Password);
+            }
+            Page::Password | Page::RecoveryCopy if !self.enabled(0) => {}
+            Page::Password => {
+                self.secret.clear();
+                self.confirm.clear();
+                self.focus = 0;
+            }
+            Page::RecoveryCopy => {
+                self.recovery_copy.iter_mut().for_each(TextBuf::clear);
+                self.focus = 0;
+            }
+            Page::Auth if self.sign_in_form() && self.enabled(0) => {
+                self.flow.clear_password();
+                self.focus = 0;
+            }
+            _ => {}
+        }
+    }
     pub fn lock(&mut self) {
         if self.reset == Reset::Storing {
             // Only the answer tells which password counts, and no secret is on the screen.
@@ -312,6 +337,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     pub(super) fn show_failure(&mut self, error: FlowError) {
+        self.accent = None;
         self.countdown = false;
         // The service does not know that the screen gave up on its request.
         if matches!(
@@ -549,6 +575,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Back to the typed key. A new password needs the key again.
     pub(super) fn reset_again(&mut self, notice: &str) {
+        self.accent = None;
         self.reset = Reset::Key;
         if self.page != Page::RecoveryCopy {
             self.open(Page::RecoveryCopy);
@@ -644,6 +671,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub(super) fn wrong_group(&mut self, index: usize) {
+        self.accent = None;
         self.focus = index;
         self.wrong_copy = Some(index);
         self.notice.clear();

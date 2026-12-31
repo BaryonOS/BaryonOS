@@ -193,8 +193,9 @@ def said(case: str, lines: list[str]) -> list[str]:
     if case == "usb-nvme" and [line for line in lines if line.startswith(
             ("USB:SUPPORT:", "USB:STARTED", "IOMMU:DISK:"))] != service.beside("nvme"):
         raise ValueError("USB and the NVMe target did not work together behind one IOMMU")
-    if case == "usb-nvme" and [line for line in lines if line.startswith("NVME:")] != ["NVME:TARGET"]:
-        raise ValueError("the USB installation did not select the NVMe target exactly once")
+    if case == "usb-nvme" and [line for line in lines if line.startswith("NVME:")] != [
+            "NVME:TARGET", *["NVME:STOPPED"] * ("POWER:S5:WRITE" in lines)]:
+        raise ValueError("the USB installation did not select the NVMe target once and stop it at the end")
     marks = [line for line in lines if line.startswith("INSTALLER:")]
     # install-plan wire::Message::Stopped distinguishes an occupied disk
     # (NotBlank) from an injected target I/O failure (Disk).

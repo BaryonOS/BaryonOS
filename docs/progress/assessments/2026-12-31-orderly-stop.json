@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "7becae96cec84fe627e8b7b4a9a76440540dd192",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "Tell an NVMe disk that the power goes off (#1755)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. At power-off and restart the kernel stops the NVMe disk and the USB controller in order and waits at most a minute. Installation, power cuts and restarts were tried in QEMU, where the disk answers at once. No physical disk was tested."
+}

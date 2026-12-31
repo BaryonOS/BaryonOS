@@ -318,6 +318,9 @@ impl Machine for Clock {
     fn recovery_copy(&mut self) -> bool {
         self.0.borrow().recovery_copy
     }
+    fn older_chip(&mut self) -> bool {
+        false
+    }
     fn recovery(&mut self) -> bool {
         self.0.borrow().recovery
     }

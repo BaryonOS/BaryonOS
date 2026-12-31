@@ -1226,11 +1226,15 @@ impl Settings {
             return [""; 5];
         };
         let [rule, why, what, code] = crate::no_input::usb(reason);
-        if rule.is_empty() {
-            [why, what, UI.ins_code(), code, ""]
-        } else {
-            [rule, why, what, UI.ins_code(), code]
+        let texts = [rule, why, what, UI.ins_code(), code];
+        let mut lines = [""; 5];
+        for (line, text) in lines
+            .iter_mut()
+            .zip(texts.into_iter().filter(|text| !text.is_empty()))
+        {
+            *line = text;
         }
+        lines
     }
     fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
         Font::new(size, weight, scale == 2).percent(self.text_percent)
@@ -2182,6 +2186,8 @@ pub struct Client {
     change_lost: bool,
     /// Defaults stand in for choices that cannot be read.
     damaged: bool,
+    /// The number of the keyboard layout, once a reply with settings gave it.
+    keyboard: Option<u8>,
 }
 
 impl Client {
@@ -2198,6 +2204,7 @@ impl Client {
             shown: 0,
             change_lost: false,
             damaged: false,
+            keyboard: None,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -2263,6 +2270,11 @@ impl Client {
     /// The stored text size as a step: the largest that is not above it.
     pub fn text_percent(&self) -> u16 {
         self.committed.map_or(100, text_step)
+    }
+    /// `None` while the stored layout is not known. That is not layout 0: a page with a
+    /// secret field then has to name the layout it uses.
+    pub const fn keyboard(&self) -> Option<u8> {
+        self.keyboard
     }
     pub fn region(&self) -> Region {
         let mut region = self.committed.map_or(Region::DEFAULT, Region::of);
@@ -2379,6 +2391,7 @@ impl Client {
         };
         self.committed = Some(settings);
         self.damaged = proto::damaged(payload);
+        self.keyboard = Some(proto::keyboard(payload));
         let defaulted = if status == proto::DEFAULTED {
             SHOWN_DEFAULTED
         } else {

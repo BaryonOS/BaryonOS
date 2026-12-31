@@ -826,8 +826,9 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
 }
 
 /// The keyboard layout after `recover` gave `UnsupportedVersion`. The computer went back to this
-/// version, and a password has to be typed on the keys that the person had. Only this byte of a
-/// whole record is used; without one, or when it is not clear which is the last, it is 0.
+/// version, and a password has to be typed on the keys that the person had. Only this byte of the
+/// last whole record is used, as in ordinary recovery: a damaged slot does not count. Without a
+/// whole record, or with two of the same generation, it is 0.
 pub fn later_keyboard<M: SettingsMedia>(media: &mut M) -> u8 {
     let mut last = (0, 0);
     for slot in 0..2 {
