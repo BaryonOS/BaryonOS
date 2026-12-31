@@ -1539,14 +1539,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn last_changed(&mut self, take: &mut dyn FnMut(&ListEntry) -> bool) -> Result<(), Error> {
         let mut all = [ListEntry::EMPTY; PER_DOMAIN];
         let count = self.list(&mut all)?;
-        let mut found = [(0, 0); PER_DOMAIN];
+        let mut found = [(None, 0); PER_DOMAIN];
         for (at, entry) in all[..count].iter().enumerate() {
-            found[at] = (self.session.changed_at(entry).unwrap_or(0), at);
+            found[at] = (self.session.changed_at(entry).ok(), at);
         }
         found[..count].sort_unstable_by(|a, b| b.cmp(a));
         for (when, at) in &found[..count] {
             let entry = &all[*at];
-            if *when == 0 {
+            if when.is_none() {
                 break;
             }
             let ordinary = self.session.refuse_project(entry.object, entry.revision, 0);
