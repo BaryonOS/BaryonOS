@@ -4075,7 +4075,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::Previous);
             }
         }
-        let plain = press && !(shift || control || alt || logo);
+        let plain = !(shift || control || alt || logo);
         if let (Focus::DeletedItem(index), true) = (self.focus, plain) {
             let next = match event.key {
                 PhysicalKey::Down => index + 1,
@@ -4102,7 +4102,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             if event.key == PhysicalKey::H && alt && !control && !logo {
                 // A window without the side pane shows no button for it.
                 if let Focus::Object(index) = self.focus {
-                    if !matches!(self.objects[index].revision, 0 | u64::MAX) {
+                    let known = !self.workspace.detail_needs_refresh;
+                    if known && !matches!(self.objects[index].revision, 0 | u64::MAX) {
                         return self.activate(Focus::FileVersions(index));
                     }
                 }
