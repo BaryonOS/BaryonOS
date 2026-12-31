@@ -4,6 +4,6 @@
   "branch": "claude/project-thread-7eyi5o",
   "task": "Forward a signal that arrives just before the launcher of a manual session waits",
   "previous_score": 49,
-  "summary": "49/100 unchanged. manual-run of tools/roadmap_runner.py keeps the relayed signals blocked and takes them in its wait loop, so none is missed between the last check and the wait. A test makes both calls without a bytecode between them: the old launcher never ends, the new one forwards the signal. Developer tool only, no product change.",
+  "summary": "49/100 unchanged. manual-run of tools/roadmap_runner.py keeps the relayed signals blocked and takes them in its wait loop, so none is missed between the last check and the wait. A test makes both calls without a bytecode between them: the old launcher does not end until the session does, the new one forwards the signal. Developer tool only, no product change.",
   "assessment_basis": "tested_commit"
 }
