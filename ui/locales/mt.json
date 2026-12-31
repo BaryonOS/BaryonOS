@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Fittex ċippa oħra tas-sigurtà fl-issettjar tal-kompjuter (firmware), bħal PTT jew fTPM. Jekk ma hemmx, dan il-kompjuter ma jistax iħaddem Baryon OS.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Iċ-ċippa tas-sigurtà hija antika wisq. Ma tistax toħloq it-tip ta' ċavetta li jeħtieġ Baryon OS (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Iċċekkja li d-disk huwa mqabbad. Itfi l-kompjuter qabel ma tiftħu. Baryon OS jista' jkun li għadu ma jappoġġjax dan id-disk.",
    "source": "1e93da05",

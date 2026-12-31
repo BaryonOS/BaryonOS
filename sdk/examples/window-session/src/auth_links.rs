@@ -81,7 +81,7 @@ words! {
 const HZ: u64 = 100;
 /// How long another program may keep the source of random bytes busy, in ticks: two
 /// requests of the longest kind. The kernel bounds the request itself.
-const ENTROPY_BUSY: u64 = 400;
+const ENTROPY_BUSY: u64 = 1_024;
 
 fn handle(at: u64) -> Option<Handle> {
     Handle::from_raw(support::word(at)).ok()

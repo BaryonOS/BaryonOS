@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Pohľadajte v nastaveniach počítača (firmvéri) iný bezpečnostný čip, napríklad PTT alebo fTPM. Ak tam žiadny nie je, Baryon OS na tomto počítači nemôže fungovať.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Bezpečnostný čip je príliš starý. Nevie vytvoriť druh kľúča, ktorý Baryon OS potrebuje (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Skontrolujte, či je disk pripojený. Pred otvorením počítač vypnite. Baryon OS možno tento disk ešte nepodporuje.",
    "source": "1e93da05",
