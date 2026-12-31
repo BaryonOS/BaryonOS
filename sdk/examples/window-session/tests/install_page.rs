@@ -42,7 +42,10 @@ impl Start {
         self.scene.shell.set_time(self.now);
     }
     fn service(&mut self, message: Message) {
-        self.installer().receive(false, TAG, &message.encode());
+        let wish = self.installer().receive(false, TAG, &message.encode());
+        if wish.is_some() {
+            *self.scene.shell.wish() = wish;
+        }
         self.seen();
     }
     fn press(&mut self, key: PhysicalKey, modifiers: KeyboardModifiers) -> Effect {
@@ -92,6 +95,9 @@ impl Start {
                 capacity_sectors: 1 << 30,
                 medium: false,
                 entry: Some(entry),
+                port: install_plan::wire::Port::Unknown,
+                tail: None,
+                unusable: None,
             },
         ));
     }
@@ -111,6 +117,10 @@ impl Start {
                 start.seen();
             }
         }
+        let Some(Request::Again(list, index)) = start.wish() else {
+            panic!("the drive is not opened again");
+        };
+        start.service(Message::Again { list, index });
         start
     }
 }
@@ -167,6 +177,7 @@ fn the_start_asks_for_the_drives_and_the_consent_names_the_drive() {
 fn a_consent_that_could_not_be_sent_in_time_is_void() {
     let mut start = Start::agreed();
     let now = start.now;
+    start.scene.shell.tick_installer(now);
     start.scene.shell.tick_installer(now + 4 * SECOND);
     assert!(start.scene.shell.wish().is_some());
     start.scene.shell.tick_installer(now + 5 * SECOND);
@@ -224,14 +235,13 @@ fn only_init_says_that_the_right_was_not_given() {
     let refused = Message::Refused.encode();
     let mut start = Start::agreed();
     let working = start.installer().screen();
-    start.installer().receive(false, TAG, &refused);
-    start.installer().receive(true, TAG + 1, &refused);
-    start.installer().receive(true, TAG, &refused[1..]);
-    start
-        .installer()
-        .receive(true, TAG, &Message::Complete.encode());
+    let _ = start.installer().receive(false, TAG, &refused);
+    let _ = start.installer().receive(true, TAG + 1, &refused);
+    let _ = start.installer().receive(true, TAG, &refused[1..]);
+    let complete = Message::Complete.encode();
+    let _ = start.installer().receive(true, TAG, &complete);
     assert_eq!(start.installer().screen(), working);
-    start.installer().receive(true, TAG, &refused);
+    let _ = start.installer().receive(true, TAG, &refused);
     assert_eq!(
         start.installer().screen(),
         Screen::Stopped {

@@ -2844,6 +2844,41 @@
    "context": "Why a drive cannot be chosen",
    "critical": true
   },
+  "ins_opening": {
+   "text": "Looking at this drive once more",
+   "context": "Installer, title while the chosen drive is opened again, before anything is written"
+  },
+  "ins_number_ends": {
+   "text": "The number of the drive ends in",
+   "context": "Installer; the last characters of the serial number follow, to compare with the label on the drive",
+   "critical": true
+  },
+  "ins_no_number": {
+   "text": "The drive gives no number.",
+   "context": "Installer, when a drive has no serial number"
+  },
+  "ins_virtual": {
+   "text": "Virtual",
+   "context": "Installer, how a drive is connected: a drive of a virtual machine"
+  },
+  "ins_why_wrong": {
+   "text": "This drive gives wrong answers. Nothing is written to it.",
+   "context": "Why a drive cannot be chosen",
+   "critical": true
+  },
+  "ins_why_sectors": {
+   "text": "This drive uses a sector size that Baryon OS does not support yet.",
+   "context": "Why a drive cannot be chosen"
+  },
+  "ins_why_unprotected": {
+   "text": "The connection of this drive cannot be made safe, so it was not opened.",
+   "context": "Why a drive cannot be chosen: its access to memory cannot be limited",
+   "critical": true
+  },
+  "ins_why_form": {
+   "text": "Baryon OS does not support this kind of drive yet.",
+   "context": "Why a drive cannot be chosen"
+  },
   "ins_cannot": {
    "text": "Baryon OS cannot be installed now",
    "context": "Installer, when nothing can be installed"

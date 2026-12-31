@@ -1,11 +1,12 @@
 //! The installer against disks in memory of the real size.
-use baryon_os_installer_service::{Host, Installer, Target};
+use baryon_os_installer_service::{Disks, Host, Installer};
 use install_plan::{
     parts::{Kind, Parts},
     scan,
     wire::Message,
     wire::Name,
     wire::NoRows,
+    wire::{Drive, Port, Unusable},
     Classification, DiskIdentity, Failure, Ids, Left, Medium, Part, ReadOnlyTarget, Stage, Stopped,
     WritableTarget, FIRMWARE_SECTORS, INBOX, MIN_TARGET_SECTORS, RECOVERY_INBOX, SECTOR,
     TOKEN_MAGIC,
@@ -23,6 +24,7 @@ struct Disk {
     sectors: HashMap<u64, [u8; SECTOR]>,
     identity: &'static [u8],
     gone: bool,
+    open: bool,
     broken_read: Option<u64>,
     /// The disk goes away after this many writes.
     writes_left: u64,
@@ -35,7 +37,7 @@ struct Handle(Rc<RefCell<Disk>>);
 impl ReadOnlyTarget for Handle {
     fn binding(&self) -> Option<(DiskIdentity, u64)> {
         let disk = self.0.borrow();
-        if disk.gone {
+        if disk.gone || !disk.open {
             return None;
         }
         Some((DiskIdentity::new(disk.identity)?, CAPACITY))
@@ -44,7 +46,7 @@ impl ReadOnlyTarget for Handle {
         let disk = self.0.borrow();
         assert!(!disk.identity.is_empty(), "sector read without a binding");
         for (at, out) in (first..).zip(out.as_chunks_mut::<SECTOR>().0) {
-            if disk.gone || disk.broken_read == Some(at) {
+            if disk.gone || !disk.open || disk.broken_read == Some(at) {
                 return None;
             }
             out.copy_from_slice(disk.sectors.get(&at).unwrap_or(&[0; SECTOR]));
@@ -56,7 +58,7 @@ impl ReadOnlyTarget for Handle {
 impl WritableTarget for Handle {
     fn write(&mut self, first: u64, bytes: &[u8]) -> Option<()> {
         let mut disk = self.0.borrow_mut();
-        if disk.gone {
+        if disk.gone || !disk.open {
             return None;
         }
         disk.written += 1;
@@ -72,13 +74,38 @@ impl WritableTarget for Handle {
         Some(())
     }
     fn flush(&mut self) -> Option<()> {
-        (!self.0.borrow().gone).then_some(())
+        {
+            let disk = self.0.borrow();
+            (disk.open && !disk.gone).then_some(())
+        }
     }
 }
 
-impl Target for Handle {
-    fn name(&self) -> Option<(Name, u64)> {
-        (!self.0.borrow().gone).then_some((Name::new("Test disk").unwrap(), CAPACITY))
+/// The disks of the computer. Only the one that was opened last answers.
+struct Bus {
+    disks: Vec<(Handle, Option<Unusable>)>,
+}
+impl Disks for Bus {
+    type Disk = Handle;
+    fn open(&mut self, place: u8) -> Option<(Drive, Option<Handle>)> {
+        for (disk, _) in &self.disks {
+            disk.0.borrow_mut().open = false;
+        }
+        let (disk, unusable) = self.disks.get(usize::from(place))?.clone();
+        if disk.0.borrow().gone {
+            return None;
+        }
+        disk.0.borrow_mut().open = true;
+        let drive = Drive {
+            name: Name::new("Test disk").unwrap(),
+            capacity_sectors: CAPACITY,
+            medium: false,
+            entry: None,
+            port: Port::Nvme,
+            tail: None,
+            unusable,
+        };
+        Some((drive, unusable.is_none().then_some(disk)))
     }
 }
 
@@ -145,35 +172,65 @@ impl Host for Screen {
     }
 }
 
-fn setup() -> (Handle, Installer<Handle, Stick>, Screen) {
+fn disk(identity: &'static [u8]) -> Handle {
+    Handle(Rc::new(RefCell::new(Disk {
+        sectors: HashMap::new(),
+        identity,
+        gone: false,
+        open: false,
+        broken_read: None,
+        writes_left: u64::MAX,
+        written: 0,
+    })))
+}
+
+fn setup() -> (Handle, Installer<Bus, Stick>, Screen) {
     let random = std::array::from_fn(|i| i as u8);
     setup_with(Ok(Ids::from_random(random, [9; 32]).unwrap()))
 }
 
-fn setup_with(ids: Result<Ids, u8>) -> (Handle, Installer<Handle, Stick>, Screen) {
-    let disk = Handle(Rc::new(RefCell::new(Disk {
-        sectors: HashMap::new(),
-        identity: b"disk-1",
-        gone: false,
-        broken_read: None,
-        writes_left: u64::MAX,
-        written: 0,
-    })));
-    let installer = Installer::new(
-        Some(disk.clone()),
+fn setup_with(ids: Result<Ids, u8>) -> (Handle, Installer<Bus, Stick>, Screen) {
+    let disk = disk(b"disk-1");
+    let installer = installer(vec![(disk.clone(), None)], ids);
+    (disk, installer, Screen::default())
+}
+
+fn installer(
+    disks: Vec<(Handle, Option<Unusable>)>,
+    ids: Result<Ids, u8>,
+) -> Installer<Bus, Stick> {
+    Installer::new(
+        Bus { disks },
         Box::leak(Box::new(Parts::new())),
         Stick,
         Name::new("Stick").unwrap(),
         400_000,
         MEDIUM,
         ids,
-    );
-    (disk, installer, Screen::default())
+    )
 }
 
-fn look(installer: &mut Installer<Handle, Stick>, screen: &mut Screen) {
+fn look(installer: &mut Installer<Bus, Stick>, screen: &mut Screen) {
     screen.inbox.push_back(Message::Look);
     installer.poll(screen);
+}
+
+/// The list, and the disk at `index` opened again.
+fn agree(installer: &mut Installer<Bus, Stick>, screen: &mut Screen, index: u8) -> Vec<Message> {
+    look(installer, screen);
+    let list = last_list(screen);
+    let before = screen.seen.len();
+    screen.inbox.push_back(Message::Again { list, index });
+    installer.poll(screen);
+    screen.seen.split_off(before)
+}
+fn last_list(screen: &Screen) -> u32 {
+    (screen.seen.iter().rev())
+        .find_map(|message| match message {
+            Message::Drive(place, _) => Some(place.list),
+            _ => None,
+        })
+        .unwrap()
 }
 
 fn confirmed() -> DiskIdentity {
@@ -263,6 +320,15 @@ fn an_empty_disk_is_shown_and_installed() {
     assert_eq!(target.entry.unwrap().classification, Classification::Blank);
     assert_eq!(disk.0.borrow().written, 0);
 
+    // Without a second look at the disk nothing is written, also not with the right.
+    let mut early = setup();
+    look(&mut early.1, &mut early.2);
+    early.1.install(&confirmed(), &mut early.2);
+    let refused = stopped(Failure::Changed, Left::Unchanged);
+    assert_eq!(early.2.last_report, refused);
+    assert_eq!(early.0 .0.borrow().written, 0);
+
+    agree(&mut installer, &mut screen, 1);
     installer.install(&confirmed(), &mut screen);
     installer.poll(&mut screen);
     assert_eq!(screen.seen.last(), Some(&Message::Complete));
@@ -301,7 +367,7 @@ fn an_empty_disk_is_shown_and_installed() {
 #[test]
 fn one_right_gives_one_installation_and_a_new_screen_gets_the_end() {
     let (disk, mut installer, mut screen) = setup();
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     installer.install(&confirmed(), &mut screen);
     let written = disk.0.borrow().written;
     installer.install(&confirmed(), &mut screen);
@@ -322,7 +388,7 @@ fn one_right_gives_one_installation_and_a_new_screen_gets_the_end() {
 #[test]
 fn a_new_screen_hears_about_running_work_at_once() {
     let (_, mut installer, mut screen) = setup();
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     screen.look_in = Some(Stage::Write);
     installer.install(&confirmed(), &mut screen);
     let writing =
@@ -356,7 +422,7 @@ fn nothing_is_written_without_the_disk_that_the_person_saw() {
     ];
     for (change, why) in cases {
         let (disk, mut installer, mut screen) = setup();
-        look(&mut installer, &mut screen);
+        agree(&mut installer, &mut screen, 1);
         change(&disk, &mut screen);
         installer.install(&confirmed(), &mut screen);
         assert_eq!(screen.last_report, stopped(why, Left::Unchanged));
@@ -375,7 +441,7 @@ fn a_right_for_another_disk_or_without_a_list_writes_nothing() {
     assert_eq!(disk.0.borrow().written, 0);
 
     let (disk, mut installer, mut screen) = setup();
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     installer.install(&DiskIdentity::new(b"disk-2").unwrap(), &mut screen);
     assert_eq!(
         screen.last_report,
@@ -387,7 +453,7 @@ fn a_right_for_another_disk_or_without_a_list_writes_nothing() {
 #[test]
 fn a_stop_that_overtakes_the_right_still_counts_also_after_a_new_list() {
     let (disk, mut installer, mut screen) = setup();
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     screen.inbox.push_back(Message::Stop);
     installer.poll(&mut screen);
     installer.install(&confirmed(), &mut screen);
@@ -399,7 +465,7 @@ fn a_stop_that_overtakes_the_right_still_counts_also_after_a_new_list() {
 
     let (disk, mut installer, mut screen) = setup();
     screen.inbox.push_back(Message::Stop);
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     installer.install(&confirmed(), &mut screen);
     assert_eq!(
         screen.last_report,
@@ -411,7 +477,7 @@ fn a_stop_that_overtakes_the_right_still_counts_also_after_a_new_list() {
 #[test]
 fn a_stop_or_a_lost_disk_halfway_leaves_a_disk_that_can_be_tried_again() {
     let (disk, mut installer, mut screen) = setup();
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     screen.stop_in = Some(Stage::Write);
     installer.install(&confirmed(), &mut screen);
     assert_eq!(
@@ -425,7 +491,7 @@ fn a_stop_or_a_lost_disk_halfway_leaves_a_disk_that_can_be_tried_again() {
     ));
 
     let (disk, mut installer, mut screen) = setup();
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     disk.0.borrow_mut().writes_left = 100;
     installer.install(&confirmed(), &mut screen);
     assert_eq!(
@@ -437,7 +503,7 @@ fn a_stop_or_a_lost_disk_halfway_leaves_a_disk_that_can_be_tried_again() {
 #[test]
 fn the_last_step_does_not_stop() {
     let (_, mut installer, mut screen) = setup();
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     screen.stop_in = Some(Stage::Finish);
     installer.install(&confirmed(), &mut screen);
     assert_eq!(screen.last_report, Some(Message::Complete));
@@ -464,16 +530,11 @@ fn a_disk_that_is_gone_or_says_no_identity_cannot_be_chosen() {
 
 /// Ask what stands on the disk at `index` of the last list, and give the answer.
 fn inside(
-    installer: &mut Installer<Handle, Stick>,
+    installer: &mut Installer<Bus, Stick>,
     screen: &mut Screen,
     (index, first): (u8, u16),
 ) -> Vec<Message> {
-    let list = (screen.seen.iter().rev())
-        .find_map(|message| match message {
-            Message::Drive(place, _) => Some(place.list),
-            _ => None,
-        })
-        .unwrap();
+    let list = last_list(screen);
     let before = screen.seen.len();
     screen
         .inbox
@@ -485,7 +546,7 @@ fn inside(
 #[test]
 fn the_table_of_an_installed_disk_is_told_and_nothing_is_written() {
     let (disk, mut installer, mut screen) = setup();
-    look(&mut installer, &mut screen);
+    agree(&mut installer, &mut screen, 1);
     installer.install(&confirmed(), &mut screen);
     let sectors = disk.0.borrow().sectors.clone();
 
@@ -559,4 +620,132 @@ fn a_disk_without_a_table_says_so_and_an_old_question_gets_no_rows() {
             ..
         })
     ));
+}
+
+fn two() -> (Handle, Handle, Installer<Bus, Stick>, Screen) {
+    let ids = Ids::from_random(std::array::from_fn(|i| i as u8), [9; 32]).unwrap();
+    let (first, second) = (disk(b"disk-1"), disk(b"disk-2"));
+    let disks = vec![
+        (first.clone(), None),
+        (disk(b"disk-3"), Some(Unusable::Form)),
+        (second.clone(), None),
+    ];
+    (first, second, installer(disks, Ok(ids)), Screen::default())
+}
+
+#[test]
+fn every_disk_is_listed_with_its_reason() {
+    let (first, _, mut installer, mut screen) = two();
+    let mut header = [7; SECTOR];
+    header[..8].copy_from_slice(b"EFI PART");
+    first.0.borrow_mut().sectors.insert(1, header);
+    look(&mut installer, &mut screen);
+    let list: Vec<_> = (screen.seen.iter())
+        .map(|message| match message {
+            Message::Drive(place, drive) => (
+                place.index,
+                place.total,
+                drive.entry.map(|entry| entry.classification),
+                drive.unusable,
+            ),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        list,
+        [
+            (0, 4, None, None),
+            (1, 4, Some(Classification::Unknown), None),
+            (2, 4, None, Some(Unusable::Form)),
+            (3, 4, Some(Classification::Blank), None),
+        ]
+    );
+    // A question opens its disk again.
+    for (index, why) in [
+        (1, NoRows::Damaged),
+        (2, NoRows::Unreadable),
+        (3, NoRows::None),
+    ] {
+        let answer = inside(&mut installer, &mut screen, (index, 0));
+        assert!(
+            matches!(answer[..], [Message::NoRows { why: told, .. }] if told == why),
+            "{answer:?}"
+        );
+    }
+}
+
+#[test]
+fn more_disks_than_places_give_no_list() {
+    let disks = (0..9).map(|_| (disk(b"disk-1"), None)).collect();
+    let ids = Ids::from_random(std::array::from_fn(|i| i as u8), [9; 32]).unwrap();
+    let (mut installer, mut screen) = (installer(disks, Ok(ids)), Screen::default());
+    look(&mut installer, &mut screen);
+    assert!(matches!(screen.seen[..], [Message::TooMany(_)]));
+}
+
+#[test]
+fn only_the_disk_that_was_opened_again_can_be_written() {
+    for (index, right, done) in [
+        (1, "disk-1", [true, false]),
+        (3, "disk-2", [false, true]),
+        (1, "disk-2", [false, false]),
+        (3, "disk-1", [false, false]),
+    ] {
+        let (first, second, mut installer, mut screen) = two();
+        let answer = agree(&mut installer, &mut screen, index);
+        assert!(matches!(answer[..], [Message::Again { index: told, .. }] if told == index));
+        installer.install(&DiskIdentity::new(right.as_bytes()).unwrap(), &mut screen);
+        let complete = screen.last_report == Some(Message::Complete);
+        assert_eq!(complete, done[0] || done[1], "{index} {right}");
+        let written = [&first, &second].map(|disk| disk.0.borrow().written > 0);
+        assert_eq!(written, done);
+    }
+}
+
+#[test]
+fn a_disk_that_changed_since_the_list_gives_a_new_list_and_no_write() {
+    type Change = fn(&Handle, &mut Installer<Bus, Stick>, &mut Screen);
+    let changes: [(Change, usize); 5] = [
+        // Another disk with the same name and size.
+        (|disk, _, _| disk.0.borrow_mut().identity = b"disk-9", 4),
+        (|disk, _, _| disk.0.borrow_mut().gone = true, 1),
+        (
+            |disk, _, _| {
+                disk.0.borrow_mut().sectors.insert(1, [7; SECTOR]);
+            },
+            4,
+        ),
+        (|disk, _, _| disk.0.borrow_mut().broken_read = Some(1), 4),
+        // Its number is of an earlier list.
+        (
+            |_, installer, screen| {
+                look(installer, screen);
+                screen.seen.clear();
+            },
+            4,
+        ),
+    ];
+    for (change, count) in changes {
+        let (first, _, mut installer, mut screen) = two();
+        look(&mut installer, &mut screen);
+        let list = last_list(&screen);
+        change(&first, &mut installer, &mut screen);
+        let before = screen.seen.len();
+        screen.inbox.push_back(Message::Again { list, index: 1 });
+        installer.poll(&mut screen);
+        assert_eq!(screen.seen[before..].len(), count);
+        assert!(last_list(&screen) != list);
+        installer.install(&confirmed(), &mut screen);
+        assert_eq!(
+            screen.last_report,
+            stopped(Failure::Changed, Left::Unchanged)
+        );
+        assert_eq!(first.0.borrow().written, 0);
+    }
+    // A question about another disk in between ends it as well.
+    let (first, _, mut installer, mut screen) = two();
+    agree(&mut installer, &mut screen, 1);
+    inside(&mut installer, &mut screen, (3, 0));
+    installer.install(&confirmed(), &mut screen);
+    assert_eq!(first.0.borrow().written, 0);
 }

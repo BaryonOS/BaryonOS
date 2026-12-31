@@ -1501,7 +1501,9 @@ fn run() -> ! {
                 .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
             {
                 if message.1 == 0 {
-                    installer.receive(false, message.2, message.3);
+                    if let Some(wish) = installer.receive(false, message.2, message.3) {
+                        *scene.shell.wish() = Some(wish);
+                    }
                 }
             } else if projects.is_some_and(|service| service.pid() == message.0) {
                 project_question!(Some(message));
@@ -1541,6 +1543,13 @@ fn run() -> ! {
                         list: *list,
                         index: *index,
                         first: *first,
+                    }),
+                ),
+                Some(Wish::Again(list, index)) => (
+                    link.send,
+                    Some(Message::Again {
+                        list: *list,
+                        index: *index,
                     }),
                 ),
                 Some(Wish::Stop) => (link.send, Some(Message::Stop)),
@@ -1727,7 +1736,7 @@ fn run() -> ! {
             // Init answers a consent on its own channel, not on that of the installer.
             if message.sender() == boot.init_pid && message.tag() == install::TAG {
                 if let Some(installer) = scene.shell.installer() {
-                    installer.receive(true, message.tag(), message.payload());
+                    let _ = installer.receive(true, message.tag(), message.payload());
                     continue;
                 }
             }
