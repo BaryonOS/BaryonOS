@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "663c921eb5125c191c9dabae37df0fde7eb14d04",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pdf-jpeg-update",
+  "task": "Update the JPEG decoder for PDF pages and keep its size limit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. JPEG images in PDF pages decode with zune-jpeg 0.5.19, which gives the reference pixels exactly on the 16 fixtures. A JPEG without a size in its frame header is refused before the decoder allocates, and an image without its end marker is still drawn. Tests ran on the host; no criterion is accepted."
+}
