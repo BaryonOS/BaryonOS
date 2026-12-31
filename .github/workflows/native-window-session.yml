@@ -110,11 +110,11 @@ jobs:
           PY
       - name: Pinned Rust, lint tools and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-          rustc +1.100.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
-          cargo +1.100.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustc +1.101.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
+          cargo +1.101.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -162,9 +162,9 @@ jobs:
             export CARGO_TARGET_DIR="${CARGO_TARGET_DIR}-apps"
             for crate in materiaal calculator; do
               CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-                cargo +1.100.0 test --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-host.txt"
-              cargo +1.100.0 clippy --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-clippy.txt"
-              cargo +1.100.0 fmt --manifest-path "sdk/examples/$crate/Cargo.toml" -- --check
+                cargo +1.101.0 test --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-host.txt"
+              cargo +1.101.0 clippy --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-clippy.txt"
+              cargo +1.101.0 fmt --manifest-path "sdk/examples/$crate/Cargo.toml" -- --check
             done
           ) &
           apps=$!
@@ -172,27 +172,27 @@ jobs:
             set -eo pipefail
             export CARGO_TARGET_DIR="${CARGO_TARGET_DIR}-assist"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
+              cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
             # Tests behind features that no other host run enables. Only the targets with such tests; the programs need the native target.
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --lib --features sign-in,project-keys 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-sign-in.txt"
+              cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --lib --features sign-in,project-keys 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-sign-in.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml --lib --features inter-atlas,compact-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host-atlas.txt"
+              cargo +1.101.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml --lib --features inter-atlas,compact-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host-atlas.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 test --offline --locked --manifest-path ui/native/Cargo.toml --test library_contract --features inter-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/ui-host-atlas.txt"
-            cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets --features assist-link -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy-assist.txt"
+              cargo +1.101.0 test --offline --locked --manifest-path ui/native/Cargo.toml --test library_contract --features inter-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/ui-host-atlas.txt"
+            cargo +1.101.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets --features assist-link -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy-assist.txt"
           ) &
           assist=$!
           (
             set -eo pipefail
             # Pixel-heavy host tests dominate this job. Keep test assertions and overflow checks.
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host.txt"
-            cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy.txt"
-            cargo +1.100.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
-            cargo +1.100.0 test --offline --locked --manifest-path ui/surface-protocol/Cargo.toml --features client 2>&1 | tee "$CI_EVIDENCE_DIR/surface-host.txt"
+              cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host.txt"
+            cargo +1.101.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy.txt"
+            cargo +1.101.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
+            cargo +1.101.0 test --offline --locked --manifest-path ui/surface-protocol/Cargo.toml --features client 2>&1 | tee "$CI_EVIDENCE_DIR/surface-host.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host.txt"
+              cargo +1.101.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host.txt"
           ) &
           scene=$!
           status=0
@@ -330,11 +330,11 @@ jobs:
           PY
       - name: Pinned Rust, lint tools and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-          rustc +1.100.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
-          cargo +1.100.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustc +1.101.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
+          cargo +1.101.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -905,8 +905,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -991,7 +991,7 @@ jobs:
             build/window-session-ci/native-scale2-kvm/evidence/
             build/window-session-ci/native-scale2-kvm/window-session-report.json
 
-  # Protected files in Files (#1539): fifteen starts. Its own job, so that they delay no other one.
+  # Protected files in Files (#1539): seventeen starts. Its own job, so that they delay no other one.
   window-files-projects:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
@@ -1018,8 +1018,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1030,6 +1030,8 @@ jobs:
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
+          # The start with a slow TPM.
+          swtpm: 'true'
           run-in-memory: 'true'
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
@@ -1105,11 +1107,11 @@ jobs:
           PY
       - name: Pinned Rust, lint tools and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-          rustc +1.100.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
-          cargo +1.100.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustc +1.101.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
+          cargo +1.101.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1259,11 +1261,11 @@ jobs:
           PY
       - name: Pinned Rust, lint tools and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup component add --toolchain 1.100.0 rustfmt clippy
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-          rustc +1.100.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
-          cargo +1.100.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup component add --toolchain 1.101.0 rustfmt clippy
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustc +1.101.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
+          cargo +1.101.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
       - name: Cache Cargo downloads only
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

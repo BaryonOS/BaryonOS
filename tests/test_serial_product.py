@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-RUSTC = Path.home() / ".rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin/rustc"
+RUSTC = Path.home() / ".rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/bin/rustc"
 
 
 def replace_body(source, signature, body):
@@ -109,7 +109,7 @@ fn main() {
 '''
 
 
-@unittest.skipUnless(RUSTC.is_file(), "Pinned Rust 1.100.0 host compiler unavailable")
+@unittest.skipUnless(RUSTC.is_file(), "Pinned Rust 1.101.0 host compiler unavailable")
 class SerialProductTests(unittest.TestCase):
     def run_profile(self, relative, features, product, modes):
         source = (ROOT / relative).read_text()

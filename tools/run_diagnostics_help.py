@@ -43,7 +43,7 @@ def host_frames(directory: Path) -> dict:
     env["CARGO_TARGET_DIR"] = str(private_path(TARGET / "diagnostics-help-frames"))
     env["OS_DIAGNOSTICS_FRAME_DIRECTORY"] = str(directory)
     with (directory / "generator.log").open("xb") as log:
-        subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path", str(MANIFEST),
+        subprocess.run(["cargo", "+1.101.0", "test", "--offline", "--locked", "--manifest-path", str(MANIFEST),
                         "--test", "native_frame", "--", "--nocapture"], cwd=ROOT, env=env, stdout=log,
                        stderr=subprocess.STDOUT, timeout=300, check=True)
     frames = {}

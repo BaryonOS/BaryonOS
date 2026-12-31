@@ -853,6 +853,49 @@ password.
   the one of this account, with a valid approval of its own, is refused before that too; a request with a TPM that is not Verified; a cut after each step of the
   request and of the renewal; a request without a recovery image that qualifies.
 
+**Amendment of 31 December 2026: the PAK is an HMAC key, not a P-256 key.** Source:
+[ADR-ECC-TRANSITION-20261231](ADR-ECC-TRANSITION-20261231.md).
+
+- **Item 2:** the PAK is a keyedHash object with the scheme HMAC-SHA-256. Its attributes
+  stay `sign | fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA`, with
+  `restricted` and `decrypt` clear. Its authValue and its place under the SRK do not
+  change. `PolicyAuthorize` accepts the ticket of such a key like that of a P-256 key.
+- **Who can approve.** The TPM draws the key and never gives it out. The record on disk
+  holds only the copy that the TPM wrapped. `Sign` needs the authValue, so only a holder of
+  `U` can approve. `VerifySignature` needs no authValue and only answers whether the MAC is
+  right. That the same key makes and checks a MAC therefore gives a checker nothing.
+- **Releases** do not depend on this key. A signed update changes neither PCR 7 nor the
+  approved values of PCR 13, and its authenticity stays with Ed25519 and ML-DSA-65
+  together. No image contains a secret for approvals.
+- **C3** reads HMAC with SHA-256 where it says ECDSA with SHA-256. The kernel offers no
+  `TPM2_HMAC`, no general verification and no template of the caller.
+- **Item 6:** a signature takes 32 bytes instead of 64. `O2STATE03` replaces `O2STATE02`,
+  `O2APPR02` (at most 663 bytes) replaces `O2APPR01`, and the stored side gets version 2.
+  Earlier versions were never released: they are refused and not converted, and such an
+  account is reported as unreadable, never as absent. Where this file and the storage ADR
+  write the earlier names, read these.
+- **Still P-256:** the salted session. It is salted to the endorsement key, not to the SRK
+  as the text above says. Someone who can break P-256 and record the traffic between the
+  processor and a separate TPM chip can derive the session key. From an enrolment they
+  could read the authValues of the PAK, the EAO and the sealed object, and from an enrolment or an
+  unlock they could test guesses of the user secret without the limit of the TPM. The HMAC key does not repair this. A virtual TPM has
+  no such bus. Sign-in must not be called free of P-256 or quantum-safe.
+
+**Second amendment of 31 December 2026: the TPM seals `U` under a mask.** Source:
+[ADR-ECC-TRANSITION-20261231](ADR-ECC-TRANSITION-20261231.md), item 5.
+
+- The sealed value is `U` XOR `HKDF-SHA-256(salt, IKM = user secret, info =
+  "baryon-o2-seal-pad-v1" ‖ account id u64 LE)`, with the salt of the sealed object's
+  authValue. Every sealed object has a new salt, so no pad is used twice. A secret change
+  and a new enrolment on another TPM, both not built yet, must draw a new salt too.
+- `U` stays the same random value. The recovery key, the PAK, the EAO and the data keys do
+  not change, and the TPM still limits guesses for someone who has only the disk.
+- **Limit.** Someone who broke the session and has the disk can test guesses of the user
+  secret at the speed of HKDF. A weak user secret falls. A slow derivation is a separate
+  decision.
+- `O2SEAL03` replaces `O2SEAL02`, with the same layout. The earlier version was never
+  released: it is refused and not converted. The stored side gets version 3.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row

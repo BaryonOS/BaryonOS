@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment, sha256
 from build_users import path_remaps
 
-TOOLCHAIN = "1.100.0"
+TOOLCHAIN = "1.101.0"
 
 
 def main() -> int:

@@ -22,12 +22,12 @@ exact PRDBC, taskfile/HBA/FIS status, expected bytes and the untouched buffer ta
 After killing and waiting for QEMU, the entire disk is compared with the original.
 Both protocol and command waits are bounded. Artifacts remain in build/ahci-read.
 
-From repository root, using Rust 1.100.0 and local QEMU:
+From repository root, using Rust 1.101.0 and local QEMU:
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/build/ahci-read-target"
-cargo +1.100.0 test --locked --offline -p baryon-os-ahci
-AHCI_TEST_QEMU=/path/to/qemu-system-x86_64 cargo +1.100.0 test --locked --offline -p baryon-os-ahci --test qemu -- --ignored --nocapture
+cargo +1.101.0 test --locked --offline -p baryon-os-ahci
+AHCI_TEST_QEMU=/path/to/qemu-system-x86_64 cargo +1.101.0 test --locked --offline -p baryon-os-ahci --test qemu -- --ignored --nocapture
 ```
 
 The runtime test passed with 512-byte logical sectors on QEMU 10.2.1 and 11.2.0.

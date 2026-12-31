@@ -216,7 +216,7 @@ class InstalledDisk(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(
                 runner.net, "stopped_boot", return_value=result):
             bench = runner.Bench.__new__(runner.Bench)
-            bench.directory, bench.transport = Path(folder), "virtio"
+            bench.directory, bench.transport, bench.computer = Path(folder), "virtio", False
             bench.env, bench.qemu, bench.timeout = {}, "qemu", 300
             for passed, control, expected in (
                 (True, "", "settle interval"),

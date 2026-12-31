@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment, sha256
 from build_users import path_remaps
 
-TOOLCHAIN = "1.100.0"
+TOOLCHAIN = "1.101.0"
 # The B1 backends need exactly one value each (services/net-tls/build.rs).
 # CARGO_ENCODED_RUSTFLAGS replaces services/net-tls/.cargo/config.toml.
 B1_CFGS = ['curve25519_dalek_backend="serial"', 'sha2_backend="soft"',

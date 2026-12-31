@@ -1,6 +1,6 @@
 //! Which epoch index each account gets and uses. The TPM here only records the
 //! requests; `examples/sign_in_swtpm.rs` runs the same against a disposable swtpm.
-use auth_core::protector::{enrol, unlock, Account, Error, Fault, Set, Tpm};
+use auth_core::protector::{enrol, recover, unlock, Account, Error, Fault, Set, Tpm};
 use auth_core::Name;
 use keyring_core::o2::records::{Approval, Approvals, Branch, State, EPOCH_INDICES, RECORD_MAX};
 use keyring_core::o2::{policy, rk::RecoveryKey, O2Error};
@@ -85,6 +85,33 @@ fn add(tpm: &mut Recorder, taken: &[u32]) -> Result<Set, Error> {
 }
 fn state(set: &Set) -> State {
     State::decode(set.slots()[0].unwrap()).unwrap()
+}
+
+/// Who reads all of an enrolment on the way to the TPM still needs the user secret.
+#[test]
+fn an_enrolment_never_gives_the_tpm_the_root_secret() {
+    struct Reader(Recorder, Vec<u8>);
+    impl Tpm for Reader {
+        fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+            self.0.run(op, request, reply)?;
+            self.1.extend_from_slice(request);
+            self.1.extend_from_slice(reply);
+            Ok(())
+        }
+    }
+    let mut tpm = Reader(Recorder::default(), Vec::new());
+    let mut drbg = Drbg::from_entropy(b"public TEST entropy, never a product seed");
+    let rk = RecoveryKey::generate(&mut drbg);
+    let account = Account {
+        number: 7,
+        name: Name::new(NAME).unwrap(),
+        taken: &[],
+    };
+    let secret = b"public TEST passphrase";
+    let (set, u) = enrol(&mut tpm, &mut drbg, &account, secret, (1, &rk)).unwrap();
+    assert!(!tpm.1.windows(32).any(|part| part == &u[..]));
+    assert_eq!(*unlock(&mut tpm, &set.slots(), secret).unwrap(), *u);
+    assert_eq!(*recover(&set.slots(), &rk).unwrap(), *u);
 }
 
 /// Every set of numbers that stored accounts can have.

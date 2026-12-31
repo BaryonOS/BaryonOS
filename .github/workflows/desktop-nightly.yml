@@ -38,8 +38,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
@@ -117,6 +117,15 @@ jobs:
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/a
         run: python3 -B -u tools/run_installed_day.py
+      # After the day, which continues from the newest installation in this directory.
+      - name: Install with the random sources of a computer, and refuse when one of them fails
+        if: ${{ !cancelled() && steps.account.outcome == 'success' }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/a
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        run: python3 -B -u tools/run_installer_service.py --computer --account --target nvme --timeout 500 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Install on NVMe behind a root port, start the medium again and cut the power
         if: ${{ !cancelled() }}
         env:
@@ -137,10 +146,12 @@ jobs:
           full-evidence: 'false'
           required-paths: |
             build/a/run/installer-kernel/account.json
+            build/a/run/installer-kernel/account-computer.json
             build/a/run/installer-kernel/day.json
             build/n/run/installer-kernel/service.json
           path: |
             build/a/run/installer-kernel/account.json
+            build/a/run/installer-kernel/account-computer.json
             build/a/run/installer-kernel/day.json
             build/n/run/installer-kernel/service.json
             build/n/run/installer-kernel/*/*/*serial.txt
@@ -170,8 +181,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
@@ -283,8 +294,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
@@ -318,7 +329,7 @@ jobs:
           NOS_QEMU_ACCEL: kvm
         run: |
           set -o pipefail
-          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen | tee build/sign-in.txt
+          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen computer computer-tpm-only computer-tpm-repeats | tee build/sign-in.txt
       - name: Sign-in across signed updates and recovery
         if: ${{ !cancelled() }}
         env:
@@ -327,6 +338,15 @@ jobs:
         run: |
           set -o pipefail
           python3 -B -u tools/run_sign_in_update.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" | tee build/sign-in-update.txt
+      - name: Try the desktop from USB without changing the computer (#667)
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/t
+        run: |
+          cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features try-session --lib
+          python3 -B -u tools/run_try_desktop.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Install the signed desktop, reopen documents and boot recovery on a damaged copy
         if: ${{ !cancelled() }}
         env:
@@ -364,6 +384,8 @@ jobs:
           path: |
             build/sign-in.txt
             build/sign-in-update.txt
+            build/t/run/try-desktop/report.json
+            build/t/run/try-desktop/*/serial.txt
             build/p/run/product-boot/desktop-release.json
             build/p/run/product-boot/install-empty.json
             build/p/run/product-boot/install-usb-nvme.json
@@ -389,15 +411,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Rust
-        run: rustup toolchain install 1.100.0 --profile minimal
+        run: rustup toolchain install 1.101.0 --profile minimal
       - name: 40,000 seeds in four processes
         run: |
-          cargo +1.100.0 test --locked -p volume-core --test concurrent_faults
+          cargo +1.101.0 test --locked -p volume-core --test concurrent_faults
           mkdir -p build
           pids=()
           for part in 0 1 2 3; do
             VOLUME_FAULT_SEEDS=10000 VOLUME_FAULT_START=$(((NIGHT * 4 + part) * 10000)) \
-              cargo +1.100.0 test --locked -p volume-core --test concurrent_faults > "build/faults-$part.txt" 2>&1 & pids+=("$!")
+              cargo +1.101.0 test --locked -p volume-core --test concurrent_faults > "build/faults-$part.txt" 2>&1 & pids+=("$!")
           done
           code=0
           for part in 0 1 2 3; do

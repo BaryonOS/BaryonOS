@@ -41,7 +41,7 @@ fn run(case: Case) -> (u64, usize, usize) {
             mac: [2, 0, 0, 0, 0, 7],
             ipv4: [192, 0, 2, 2],
             prefix_len: 24,
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         &mut cstorage,
         &mut crx,
@@ -57,7 +57,7 @@ fn run(case: Case) -> (u64, usize, usize) {
     let mut config = IfaceConfig::new(HardwareAddress::Ethernet(EthernetAddress([
         2, 0, 0, 0, 0, 1,
     ])));
-    config.random_seed = 1;
+    config.random_seed = [1; 32];
     let mut server = Interface::new(config, &mut device, Instant::ZERO);
     server.update_ip_addrs(|addresses| {
         addresses

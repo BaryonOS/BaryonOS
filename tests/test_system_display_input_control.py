@@ -98,7 +98,7 @@ fn refused_yields_keep_their_original_failure_steps() {
             binary = Path(temporary) / "control-tests"
             code.write_text(harness)
             built = subprocess.run(
-                ["rustc", "+1.100.0", "--edition=2021", "--test", str(code), "-o", str(binary)],
+                ["rustc", "+1.101.0", "--edition=2021", "--test", str(code), "-o", str(binary)],
                 text=True, capture_output=True, timeout=60, check=False,
             )
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)

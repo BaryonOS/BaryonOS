@@ -25,7 +25,9 @@ const BODY_BYTES: u64 = 456;
 /// Body length of RESPONSE (after the blank line), so the counters follow the text.
 const BODY_LEN: u64 = RESPONSE.len() as u64 - HEADER_LEN;
 const HEADER_LEN: u64 = 58;
-const _: () = assert!(RESPONSE[HEADER_LEN as usize - 4] == b'\r' && RESPONSE[HEADER_LEN as usize - 1] == b'\n');
+const _: () = assert!(
+    RESPONSE[HEADER_LEN as usize - 4] == b'\r' && RESPONSE[HEADER_LEN as usize - 1] == b'\n'
+);
 const START: u64 = 464;
 const END: u64 = 472;
 const CLOSED_CAP: u64 = 480;
@@ -313,7 +315,7 @@ fn main() -> ! {
             mac: [2, 0, 0, 0, 0, 7],
             ipv4: [192, 0, 2, 2],
             prefix_len: 24,
-            random_seed: 0x4e4f_532d_5443_5021, // Clearly scoped synthetic test seed.
+            random_seed: *b"NOS-TCP synthetic test seed only", // Clearly scoped.
         },
         &mut storage,
         &mut rx_frame,

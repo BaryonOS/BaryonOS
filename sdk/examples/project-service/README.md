@@ -55,7 +55,7 @@ heap. The largest static path over direct calls is 20.5 KiB. Both programs need 
 ## Commands
 
 ```bash
-cargo +1.100.0 test --locked --manifest-path sdk/examples/project-service/Cargo.toml
+cargo +1.101.0 test --locked --manifest-path sdk/examples/project-service/Cargo.toml
 python3 -B sdk/examples/project-service/build.py --bin project-service
 python3 -B sdk/examples/project-service/build.py --bin project-probe
 ```

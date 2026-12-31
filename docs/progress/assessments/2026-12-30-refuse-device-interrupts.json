@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "ced557b05890527bcc100afcc953740903e9e50e",
+  "branch": "builder/refuse-interrupts-decision",
+  "task": "Record the owner decision on refusing device interrupts on Intel (#1857)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. This records a decision of the project owner with its conditions, limits and remaining risk. No code changes, and no criterion is met by a decision.",
+  "assessment_basis": "tested_commit"
+}

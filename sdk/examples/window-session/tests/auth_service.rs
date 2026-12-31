@@ -96,6 +96,8 @@ struct World {
     /// The first answer after a silence: what the disk had when that began.
     late: Option<Stored>,
     failing: bool,
+    /// A newer version wrote the whole disk.
+    newer: bool,
     write: Write,
     answer: Option<Result<(), StoreError>>,
     writes: usize,
@@ -169,6 +171,9 @@ impl Records for Disk {
         }
         if world.failing {
             return Some(Err(StoreError::Failed));
+        }
+        if world.newer {
+            return Some(Err(StoreError::Newer));
         }
         if world.now < world.pending_until {
             return Some(Err(StoreError::Pending));
@@ -251,6 +256,24 @@ impl Session for Init {
     }
 }
 struct Clock(Shared);
+impl keyring_core::EntropySource for Clock {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), keyring_core::Status> {
+        let mut world = self.0.borrow_mut();
+        let seed = world
+            .entropy
+            .as_mut()
+            .ok_or(keyring_core::Status::Entropy)?;
+        *seed += 1;
+        let mut word = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        for byte in out {
+            word ^= word << 13;
+            word ^= word >> 7;
+            word ^= word << 17;
+            *byte = (word >> 24) as u8;
+        }
+        Ok(())
+    }
+}
 impl Machine for Clock {
     fn wait(&mut self) -> Turn {
         let mut world = self.0.borrow_mut();
@@ -263,15 +286,6 @@ impl Machine for Clock {
             epoch: world.epoch,
             screen: world.screen,
         }
-    }
-    fn entropy(&mut self, out: &mut [u8; 32]) -> bool {
-        let mut world = self.0.borrow_mut();
-        let Some(seed) = &mut world.entropy else {
-            return false;
-        };
-        *seed += 1;
-        out[..8].copy_from_slice(&seed.to_le_bytes());
-        true
     }
     fn branch(&mut self) -> Option<Branch> {
         self.0.borrow().branch
@@ -396,18 +410,17 @@ impl Tpm for Model {
                     return Err(Fault::Unavailable);
                 }
                 let generation = u32::from_le_bytes(request[32..36].try_into().unwrap());
-                for (signature, pcr13) in reply.chunks_mut(64).zip(PHASES) {
+                for (signature, pcr13) in reply.chunks_mut(32).zip(PHASES) {
                     let policy = policy::approved(&[0; 32], &pcr13, &name, counter);
                     let signed = o2::a_hash(&policy, generation);
-                    signature[..32].copy_from_slice(&digest(&[auth, &signed]));
-                    signature[32..].fill(1);
+                    signature.copy_from_slice(&digest(&[auth, &signed]));
                 }
             }
             Op::Unseal => {
                 let sealed = request.len() - 1 - wrapped(SEALED_PUBLIC);
                 let private = &request[sealed + SEALED_PUBLIC + 2..][..MAX_PRIVATE];
                 let pak = &request[sealed - MAX_PRIVATE..][..32];
-                let bound = u64::from_le_bytes(request[160..168].try_into().unwrap());
+                let bound = u64::from_le_bytes(request[128..136].try_into().unwrap());
                 let (value, name) = self.epoch(number)?;
                 if let Some(fault) = self.lost {
                     return Err(fault);
@@ -503,6 +516,7 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         pending_until: 0,
         late: None,
         failing: false,
+        newer: false,
         write: Write::Normal,
         answer: None,
         writes: 0,
@@ -1388,7 +1402,9 @@ fn only_an_empty_disk_leads_to_first_use() {
         Some((1, record))
     };
     let unusable = [
-        // A side of a newer release, a damaged header, no records, and half a set.
+        // A side of a newer and of an older release, a damaged header, no records, and
+        // half a set.
+        with(&|record| record[6] = 4),
         with(&|record| record[6] = 2),
         with(&|record| record[0] ^= 1),
         with(&|record| record.clear()),
@@ -1428,6 +1444,80 @@ fn only_an_empty_disk_leads_to_first_use() {
     computer.world.borrow_mut().failing = false;
     assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
     assert_eq!(computer.list().unwrap().len(), 1);
+}
+
+/// Nothing is damaged after the return to an older version, so nothing is offered either.
+#[test]
+fn records_of_a_newer_version_are_named_and_stay_as_they_are() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let good = computer.world.borrow().disk[0].clone();
+    let (_, mut record) = good.clone().unwrap();
+    record[6] += 1;
+    let newer = Some((2, record.clone()));
+    // Longer or shorter: another version has other lengths.
+    record.truncate(40);
+    let short = Some((2, record));
+    let mut broken = good.clone();
+    broken.as_mut().unwrap().1[0] ^= 1;
+    let mut check = |disk: Stored, damaged, whole_disk, cause: Cause| {
+        // The list was read before: the sign-in itself meets the records.
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.disk, world.damaged) = ([good.clone(), None], [false; 2]);
+            world.newer = false;
+        }
+        computer.restart();
+        computer.list().unwrap();
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.disk, world.damaged) = (disk.clone(), damaged);
+            world.newer = whole_disk;
+        }
+        let answer = computer.verify(account, Method::Password, PASSWORD);
+        assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+        assert_eq!(answer.extra, [cause as u8]);
+        // And after a start with them there is no list and no first use.
+        computer.restart();
+        let answer = loop {
+            let id = computer.next_id();
+            let answer = computer.ask(wire::request(wire::LIST, id, &[0; 8]));
+            if answer.status != wire::BUSY {
+                break answer;
+            }
+        };
+        assert_eq!(answer.status, wire::UNAVAILABLE);
+        assert_eq!(answer.extra, [cause as u8]);
+        assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+        let world = computer.world.borrow();
+        assert_eq!((world.writes, &world.disk), (1, &disk));
+    };
+    for side in [&newer, &short] {
+        for other in [&None, &good, &broken] {
+            check(
+                [side.clone(), other.clone()],
+                [false; 2],
+                false,
+                Cause::Newer,
+            );
+            check(
+                [other.clone(), side.clone()],
+                [false; 2],
+                false,
+                Cause::Newer,
+            );
+        }
+        check(
+            [good.clone(), side.clone()],
+            [true, false],
+            false,
+            Cause::Newer,
+        );
+    }
+    check([good.clone(), None], [false; 2], true, Cause::Newer);
+    // Damage stays damage.
+    check([broken.clone(), None], [false; 2], false, Cause::Records);
+    check([good.clone(), None], [true, false], false, Cause::Records);
 }
 
 #[test]
@@ -1909,7 +1999,12 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     let mut computer = new(Model::default());
     computer.list().unwrap();
     computer.world.borrow_mut().entropy = None;
-    assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+    let answer = computer.enrol();
+    let no_random = vec![Cause::NoRandom as u8];
+    assert_eq!(
+        (answer.status, &answer.extra),
+        (wire::UNAVAILABLE, &no_random)
+    );
     computer.world.borrow_mut().entropy = Some(9);
     computer.world.borrow_mut().branch = None;
     let answer = computer.enrol();
@@ -1918,7 +2013,11 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.world.borrow_mut().branch = Some(Branch::Closed);
     let key = computer.enrol().extra;
     computer.world.borrow_mut().entropy = None;
-    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    let answer = computer.confirm(&key);
+    assert_eq!(
+        (answer.status, &answer.extra),
+        (wire::UNAVAILABLE, &no_random)
+    );
     // The read before the key, of the first and the third.
     assert_eq!(computer.world.borrow().steps, 2);
     computer.world.borrow_mut().entropy = Some(20);
@@ -1930,6 +2029,7 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.list().unwrap();
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+    assert_eq!(answer.extra, no_random);
     computer.world.borrow_mut().entropy = Some(40);
     computer.world.borrow_mut().now += HZ;
     computer.sign_in(account, Method::Password, PASSWORD);
@@ -2046,7 +2146,7 @@ fn no_order_of_events_opens_without_the_right_secret_or_loses_the_account() {
             assert!(world.writes <= 1 && world.opened.len() <= right);
             if world.writes == 1 && account == 0 {
                 let record = &world.disk[0].as_ref().unwrap().1;
-                // `O2SIDE`, then `O2STATE02` and the account number.
+                // `O2SIDE`, then `O2STATE03` and the account number.
                 account = u64::from_le_bytes(record[25..33].try_into().unwrap());
             }
             assert!(world.opened.iter().all(|(opened, _)| *opened == account));

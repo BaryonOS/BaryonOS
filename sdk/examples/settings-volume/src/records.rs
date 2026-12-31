@@ -67,6 +67,9 @@ pub const DAMAGED: u64 = 6;
 /// Read only: initial storage is not published yet, or its read timed out.
 /// No conclusion about either side can be drawn; retry with a new read identity.
 pub const PENDING: u64 = 7;
+/// Read only: a newer release wrote the volume or this side. Nothing is wrong with it,
+/// and nothing replaces it.
+pub const NEWER: u64 = 8;
 
 /// Service turns after which an unfinished read or write is dropped; as many
 /// as the service itself waits for an answer of the volume.
@@ -80,6 +83,7 @@ pub enum Fault {
     Uncertain = UNCERTAIN,
     Damaged = DAMAGED,
     Pending = PENDING,
+    Newer = NEWER,
 }
 
 impl<T: Transport> VolumeMedia<T> {
@@ -104,12 +108,13 @@ impl<T: Transport> VolumeMedia<T> {
             Ok(stat) => stat,
             Err((Status::NotFound, revision)) => return Ok((revision, 0)),
             Err((Status::Timeout, _)) => return Err((Fault::Pending, 0)),
+            Err((Status::Newer, _)) => return Err((Fault::Newer, 0)),
             Err(_) => return Err((Fault::Failed, 0)),
         };
         let damaged = (Fault::Damaged, stat.revision);
         // Longer than any side of this version: a newer release can have stored
         // it, so it is not called damaged and nothing replaces it.
-        let data = output.get_mut(..stat.length).ok_or((Fault::Failed, 0))?;
+        let data = output.get_mut(..stat.length).ok_or((Fault::Newer, 0))?;
         let read = self
             .client
             .read(object, stat.revision, stat.length, |offset, bytes| {
@@ -284,7 +289,7 @@ pub fn parse_reply<'a>(bytes: &'a [u8], request: &Message) -> Option<Message<'a>
                 (TAKEN, OP_WRITE) => !last && same && reply.data.is_empty(),
                 (STALE..=UNCERTAIN, _) => same && reply.data.is_empty(),
                 (DAMAGED, OP_READ) => reply.total == 0,
-                (PENDING, OP_READ) => same && reply.data.is_empty(),
+                (PENDING | NEWER, OP_READ) => same && reply.data.is_empty(),
                 _ => false,
             }
     })

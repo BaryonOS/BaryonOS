@@ -26,7 +26,7 @@ fn with_service(f: impl FnOnce(&mut Service<'_>)) {
             pids: [11, 12],
             link: LinkConfig {
                 mac: MAC,
-                random_seed: 7,
+                random_seed: [7; 32],
             },
             destinations: [SERVER, REMOTE].map(|ipv4| Destination {
                 ipv4,

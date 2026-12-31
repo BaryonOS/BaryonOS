@@ -12,9 +12,9 @@ of `sdk/Cargo.toml`. The checks are the following:
 
 ```sh
 M=sdk/examples/search-volume/Cargo.toml
-cargo +1.100.0 test --locked --manifest-path $M --target-dir "$PWD/target"
-cargo +1.100.0 clippy --locked --manifest-path $M --target-dir "$PWD/target" --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path $M --all -- --check
+cargo +1.101.0 test --locked --manifest-path $M --target-dir "$PWD/target"
+cargo +1.101.0 clippy --locked --manifest-path $M --target-dir "$PWD/target" --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path $M --all -- --check
 python3 -B -m unittest tests/test_search_oracle.py
 ```
 

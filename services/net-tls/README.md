@@ -69,9 +69,9 @@ Run from the crate directory. The host suite requires the existing
 Node/OpenSSL test peer (OpenSSL 3.5 or later).
 
 ```sh
-cargo +1.100.0 test --locked --features b1-provider
-cargo +1.100.0 build --locked --release --target x86_64-unknown-none --features b1-provider
-cargo +1.100.0 tree --locked --target x86_64-unknown-none --features b1-provider -e normal,build
+cargo +1.101.0 test --locked --features b1-provider
+cargo +1.101.0 build --locked --release --target x86_64-unknown-none --features b1-provider
+cargo +1.101.0 tree --locked --target x86_64-unknown-none --features b1-provider -e normal,build
 ```
 
 The service's [Cargo configuration](.cargo/config.toml) appends the four

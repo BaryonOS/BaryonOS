@@ -10,7 +10,7 @@ const CONFIG: Config = Config {
     mac: [2, 0, 0, 0, 0, 7],
     ipv4: [192, 0, 2, 2],
     prefix_len: 24,
-    random_seed: 7,
+    random_seed: [7; 32],
 };
 
 fn arp_reply() -> [u8; 42] {

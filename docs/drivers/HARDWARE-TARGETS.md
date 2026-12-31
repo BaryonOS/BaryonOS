@@ -37,7 +37,7 @@ profiles. One driver then covers QEMU, VMware and most physical PCs.
 | Networking | Intel e1000e (82574/I219 family) | `e1000e` | `e1000e` | Intel Ethernet | next step (H04) |
 | Audio | Intel HD Audio | `intel-hda` | `hdaudio` | yes | next step (H03) |
 | Power | ACPI (FADT/DSDT, S5, later S3, `_BST`) | yes | yes | yes | S5 and S3 native on QEMU only (S3 woken by QMP `system_wakeup` under the QEMU/OVMF extended-vector policy); no physical evidence (H05) |
-| Entropy | RDRAND/RDSEED | yes | yes | yes | virtio-rng present |
+| Entropy | RDSEED and TPM 2.0 together; virtio-rng in a virtual machine | virtio-rng | not demonstrated | yes, both required | virtio-rng present; the other two run with an emulated processor and swtpm only, no physical evidence |
 | DMA boundary | Intel VT-d (DMAR) | QEMU `intel-iommu` optional; guest isolation not demonstrated | vIOMMU depends on the VM configuration; not demonstrated | only with suitable VT-d hardware | open (H06) |
 
 VirtIO (blk/net/rng/snd) remains the fast CI route, but does not count as coverage
@@ -248,7 +248,7 @@ as it was. It is assumed that the page tables of the firmware map the picture at
 address, which the kernel uses until it has its own tables.
 
 A complete result shows the maker of the processor, the Secure Boot state, whether there
-is an IOMMU, and the address, model numbers and class of each PCI function. It shows no
+is an IOMMU, the form of the TPM and its address in memory, and the address, model numbers and class of each PCI function. It shows no
 serial number, UUID, MAC address, disk name or memory size; the emulated cases refuse any
 line of another form. The list of models can still help to recognise a computer, so a
 photo is raw evidence and stays private (stage 2 of the table in part B). Before the kernel starts, the
@@ -265,7 +265,7 @@ QEMU reference configurations (`python3 -B tools/run_hw_inventory.py --case all`
 | Case | CPU | Devices | Expected |
 |---|---|---|---|
 | `plain` | `qemu64,vendor=AuthenticAMD,-hypervisor` | default q35 | `VENDOR=AuthenticAMD:HYPERVISOR=0`, `DMAR=ABSENT:DRHD=0`, kernel `ACPI:UNAVAILABLE:NO_DMAR` |
-| `iommu` | `qemu64,vendor=GenuineIntel` | `intel-iommu`, `pcie-root-port` at `00:06.0`, `qemu-xhci` behind it | `VENDOR=GenuineIntel:HYPERVISOR=1`, `DMAR=PRESENT:DRHD=1`, kernel `ACPI:DISCOVERY:MCFG_DMAR` |
+| `iommu` | `qemu64,vendor=GenuineIntel` | `intel-iommu`, `pcie-root-port` at `00:06.0`, `qemu-xhci` behind it, a `TPM2` table without a TPM | `VENDOR=GenuineIntel:HYPERVISOR=1`, `DMAR=PRESENT:DRHD=1`, `TPM2=7:00000001fd210040`, kernel `ACPI:DISCOVERY:MCFG_DMAR` |
 | `image` | as `plain` | as `plain`; boots the removable-media image as a raw virtio disk instead of the virtual FAT directory | as `plain`, and the image SHA-256 equals its record before and after the run |
 | `screen` | as `iommu` | as `iommu`, and a display of 1280x800 | as `iommu`, and the text read back from the pixels equals the serial log |
 | `screen-only` | as `iommu` | as `iommu`, a display of 1920x1080, and a COM1 that never gets ready | the serial log is empty; the text read back from the pixels has every marker, and its PCI set equals `query-pci` |
@@ -313,7 +313,11 @@ observation and inventory schema 2 (`acpi.dmar`, `acpi.drhd_units`); version 2
 of `H02-USB` requires that observation (DMAR present, at least one DRHD unit)
 and an xHCI function (`0c/03/30`) in the bound inventory. A DMAR table is never
 evidence of VT-d containment; only a run's own `*:BUS_MASTER:CONTAINED` marker
-is. Version 2 of `H03-AV` starts listening before playback and requires an
+is. The image also shows `HWINV:ACPI:TPM2=<start method>:<control area>`, `ABSENT` or
+`UNCLEAR` (#2325): the form and the place that the firmware gives for the TPM. Method 6 is
+the FIFO interface and 7 the command/response buffer. The kernel driver knows only method 7
+at `00000000fed40040`. Nothing asks the TPM itself, so the line does not show that it works.
+The inventory JSON and the sanitised transcript leave it out. Version 2 of `H03-AV` starts listening before playback and requires an
 `HDA:PLAYBACK:START:*` marker that reports the tone duration. Version 2 of
 `R03-INSTALL` lists `nvme` or `ahci` only with that controller's own
 `INSTALL:TARGET:NVME:*` or `INSTALL:TARGET:AHCI:*` marker; until the owner

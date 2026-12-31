@@ -89,8 +89,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
@@ -107,15 +107,15 @@ jobs:
         run: python3 -B tools/preflight.py --strict
       - name: Fetch locked build dependencies before offline native builders
         run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/tcp-probe/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path services/net-stack/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/memory/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/ipc-wait-probe/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path drivers/tpm-crb/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path experiments/ai/native-job/Cargo.toml
+          cargo +1.101.0 fetch --locked
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/tcp-probe/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path services/net-stack/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/memory/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/ipc-wait-probe/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path drivers/tpm-crb/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path experiments/ai/native-job/Cargo.toml
       - name: Native IPC queue waits, revocation and resumable PIT idle
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/ipc-wait-ci
@@ -123,8 +123,8 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/ipc-wait-ci-host
         run: |
           python3 -B -m unittest tools.tests.test_ipc_wait tests.test_wait_reads_authority
-          cargo +1.100.0 test --offline --locked -p capability-core
-          cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/input-service/Cargo.toml
+          cargo +1.101.0 test --offline --locked -p capability-core
+          cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/input-service/Cargo.toml
           python3 -B -u tools/run_ipc_wait.py
           python3 -B -u tools/run_ipc_wait.py --fault
       - name: Joint-service and TCP guests with exact-image cold recovery
@@ -163,7 +163,7 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/tpm-ci-host
         run: |
           python3 -B -m unittest tools.tests.test_tpm
-          cargo +1.100.0 test --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml
+          cargo +1.101.0 test --offline --locked --manifest-path drivers/tpm-crb/Cargo.toml
           python3 -B -u tools/run_tpm.py --case normal
           python3 -B -u tools/run_tpm.py --case absent
           # B02 S7 anchor (#871/#891, REL-05): each case builds its own TEST profile and writes
@@ -354,8 +354,8 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust and real targets
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Keep the test images in memory
@@ -367,8 +367,8 @@ jobs:
           done
       - name: Fetch locked build dependencies before the native builders
         run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
+          cargo +1.101.0 fetch --locked
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml
       - name: Native virtio-net TX held across one edge, across down and up, and the unheld control
         run: |
           set -euo pipefail

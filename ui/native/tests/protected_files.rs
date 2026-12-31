@@ -256,6 +256,20 @@ fn a_service_that_ended_leaves_the_documents_usable() {
 }
 
 #[test]
+fn a_service_that_answers_again_takes_its_message_away() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.refuse = Some(Refusal::Unavailable);
+        let gone = Error::Storage(StorageError::ProjectsUnavailable);
+        assert_eq!(ui.refresh(), Err(gone));
+        assert_eq!(ui.view().status, Status::Failed(gone));
+        host.borrow_mut().projects.refuse = None;
+        ui.refresh().unwrap();
+        assert!(!names(ui).is_empty());
+        assert!(!matches!(ui.view().status, Status::Failed(_)));
+    });
+}
+
+#[test]
 fn a_failing_list_shows_no_rows_of_the_documents() {
     with(true, |ui, host| {
         assert_eq!(names(ui), ["Journey"]);
@@ -531,7 +545,9 @@ fn a_new_service_ends_a_question_and_fills_the_list_again() {
         act(ui, SemanticId::Object(24));
         ui.begin_organize().unwrap();
         assert_eq!(ui.view().status, Status::Asking);
+        assert!(ui.is_asking());
         restart(ui, host);
+        assert!(!ui.is_asking());
         let gone = Error::Storage(StorageError::ProjectsUnavailable);
         assert_eq!(ui.view().status, Status::Failed(gone));
         assert_eq!(ui.view().contents, Some("secret"));

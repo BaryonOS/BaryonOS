@@ -174,7 +174,7 @@ fn main() {
                 rust = directory / f"{name}.rs"
                 binary = directory / name
                 rust.write_text(harness.replace("__ACTUAL_SOURCE__", actual))
-                compiled = subprocess.run(["rustup", "run", "1.100.0", "rustc", "--edition=2021",
+                compiled = subprocess.run(["rustup", "run", "1.101.0", "rustc", "--edition=2021",
                                            str(rust), "-o", str(binary)], capture_output=True, text=True, timeout=60)
                 self.assertEqual(compiled.returncode, 0, compiled.stderr)
                 results.append(subprocess.run([str(binary)], capture_output=True, text=True, timeout=10))

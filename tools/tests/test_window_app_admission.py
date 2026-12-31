@@ -181,7 +181,7 @@ impl State {
             (folder / 'test.rs').write_text(harness)
             for features in (['--cfg', 'feature="native-window-session"'], []):
                 compiled = subprocess.run(
-                    ['rustup', 'run', '1.100.0', 'rustc', '--edition=2021', '--test', *features,
+                    ['rustup', 'run', '1.101.0', 'rustc', '--edition=2021', '--test', *features,
                      str(folder / 'test.rs'), '-o', str(folder / 'test')], capture_output=True, text=True)
                 self.assertEqual(compiled.returncode, 0, compiled.stderr)
                 run = subprocess.run([str(folder / 'test')], capture_output=True, text=True)

@@ -208,8 +208,22 @@ impl<const N: usize> Drop for Wiped<N> {
     }
 }
 
+/// The product loader draws on every source that this machine must have.
+#[cfg(feature = "product-boot-test")]
+pub(super) use super::random::secret as random;
+/// The TEST loaders run on QEMU only.
+#[cfg(all(feature = "tpm-hauth-verify-test", not(feature = "product-boot-test")))]
+pub(super) fn random(fw: &Firmware, _purpose: &[u8], out: &mut [u8]) -> Result<(), Fail> {
+    firmware_random(fw, out)
+}
+
+#[cfg(feature = "product-boot-test")]
+pub(super) fn has_firmware_random(fw: &Firmware) -> bool {
+    matches!(locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID), Ok(Some(_)))
+}
+
 /// Firmware `EFI_RNG_PROTOCOL` (U25); all-zero output is refused.
-pub(super) fn random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
+pub(super) fn firmware_random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
     let protocol = locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID)?.ok_or((b"RNG_ABSENT" as &[u8], 0))?;
     // SAFETY: Firmware RNG call before EBS; null selects the default algorithm
     // and the length bounds the caller's live buffer.
@@ -262,7 +276,7 @@ impl Tpm {
 
     pub(super) fn session(&self, fw: &Firmware) -> Result<nieuw_os_tpm_crb::codec::PolicySession, Fail> {
         let mut nonce = [0u8; 16];
-        random(fw, &mut nonce)?;
+        random(fw, b"baryon-os loader policy nonce v1", &mut nonce)?;
         match self.command(Request::StartPolicySession {
             nonce_caller: &nonce,
         })? {
@@ -282,7 +296,7 @@ impl Tpm {
 
 /// U25 observation: does firmware supply EFI_RNG_PROTOCOL in this profile?
 fn random_marker(fw: &Firmware) -> &'static [u8] {
-    match random(fw, &mut Wiped([0u8; 32]).0) {
+    match firmware_random(fw, &mut Wiped([0u8; 32]).0) {
         Ok(()) => b"PASS",
         Err((b"RNG_ABSENT", _)) => b"ABSENT",
         Err(_) => b"FAIL",
@@ -658,7 +672,7 @@ pub(super) fn prove(
     let submit = unsafe { (*protocol).submit_command }
         .ok_or(Error::Transport((b"TCG2_TABLE" as &[u8], 0)))?;
     let mut bytes = [0u8; ENTROPY];
-    random(fw, &mut bytes).map_err(|_| Error::Entropy)?;
+    random(fw, b"baryon-os loader TPM proof v1", &mut bytes).map_err(|_| Error::Entropy)?;
     let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
         exchange(protocol, submit, command, response)
     };

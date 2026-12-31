@@ -112,7 +112,7 @@ norm with the tied output head; a failure in any layer rolls back every cache.
 `model-format` parser, reads tensor data through the verified artifact and
 compares with the Candle fixture: the top-10 final logits for the first prompt
 match within 1e-2 and two greedy steps give the same tokens. Run it with
-`NOS_QWEN_DIR=<model dir> cargo +1.100.0 test --release --locked --test qwen_oracle`
+`NOS_QWEN_DIR=<model dir> cargo +1.101.0 test --release --locked --test qwen_oracle`
 (2.8 s, 1.9 GB peak RSS on the development host); without the variable it is
 skipped and proves nothing. Reversing the RoPE rotation makes it fail.
 This is host evidence of numerical agreement only; native execution, native
@@ -139,7 +139,7 @@ committed cases in `tests/fixtures/qwen-tokenizer.json`, the five oracle prompts
 and, with `NOS_TOKENIZER_SWEEP`, an uncommitted `--cjk` sweep all match. The sweep file
 holds 983 cases: the 819 committed ones again plus 164 additional CJK cases, so the
 reported 1,802 comparisons cover 983 distinct texts. Run it with
-`NOS_QWEN_DIR=<model dir> cargo +1.100.0 test --release --locked --test tokenizer_oracle`;
+`NOS_QWEN_DIR=<model dir> cargo +1.101.0 test --release --locked --test tokenizer_oracle`;
 without the variable it is skipped and proves nothing. Comparing ids alone missed
 character-class mutants, so the test compares pieces as well. Native use of the
 tokenizer, the ChatML template and task quality remain open.

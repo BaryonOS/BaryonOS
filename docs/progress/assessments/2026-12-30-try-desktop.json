@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "738074abb518925c57fa722495992cf42bc9d2ed",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/try-desktop-20261230",
+  "task": "Start the desktop from a USB drive without changing the computer (row 6 of #667)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A separate image keeps its volume in memory; on a virtual computer no disk, TPM record or UEFI variable changes. Not tried on a physical computer. No criterion changes. No criterion gained formal acceptance."
+}
