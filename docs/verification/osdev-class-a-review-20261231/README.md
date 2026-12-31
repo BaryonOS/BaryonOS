@@ -42,6 +42,9 @@ Six are excluded above: W004215, W004277, W004538, W004677, W004718 and W005069.
 
 - The words find only text that names its source. The overlap finds only text that also stood in an excluded record.
   Other copied text can still be present.
+- The overlap was measured against the records excluded before this review. Measured with these 51 included, four more
+  records come above 10 %: W004606, W003875, W003316 and W003678. They stay active: the measure was applied once,
+  not repeated on its own result.
 - 1,759 wiki records remain active. They rest on the statement of the wiki that content since June 2011 is CC0.
   Individual grants were not checked.
 - Text that was removed here is still in Git history and in the revisions of the wiki.

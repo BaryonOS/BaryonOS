@@ -6,6 +6,7 @@ Run on the main commit before this change to get overlap.txt again.
 """
 import json,re,subprocess
 from collections import Counter
+from pathlib import Path
 p='.agents/skills/os-dev/references/'
 first='68a1c0f45de5e698bce5f4a9088c74c6193a70e0'
 def show(f): return subprocess.run(['git','show',f'{first}:{f}'],capture_output=True).stdout
@@ -16,8 +17,8 @@ def txt(r):
     if f not in vol: vol[f]=show(f)
     return vol[f][r['start_byte']:r['start_byte']+r['length_bytes']].decode('utf8','replace')
 O={r['source_id']:r for r in ix if r['source_id'][0]=='W'}
-x={r['source_id'] for r in json.load(open(p+'exclusions.json'))}
-c=json.load(open('docs/verification/osdev-corpus-rights-20261119/classification.json'))
+x={r['source_id'] for r in json.loads(Path(p+'exclusions.json').read_text())}
+c=json.loads(Path('docs/verification/osdev-corpus-rights-20261119/classification.json').read_text())
 chk=set(i for v in c['flags'].values() for i in v)-x | set(c['cc0_statement_window']['records'])
 def words(s): return re.findall(r'\w+',s.lower())
 K=12
