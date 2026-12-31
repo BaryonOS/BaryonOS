@@ -40,6 +40,8 @@ pub mod scene;
 pub mod starts;
 pub mod surface;
 pub mod unlock;
+#[cfg(any(test, feature = "sign-in"))]
+pub mod view;
 pub mod window_size;
 // One interaction contract shared with the existing native preview. This is
 // not an authentication provider and confers no kernel authority.

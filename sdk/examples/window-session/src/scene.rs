@@ -4641,6 +4641,71 @@ mod tests {
         scene
     }
     #[test]
+    fn assistive_technology_gets_a_view_of_the_open_session_only() {
+        use crate::{shell::Page, view::ROOM};
+        let mut out = [0; ROOM];
+        for account in [true, false] {
+            let mut scene = opened(account);
+            let length = scene.session_view(&mut out).unwrap();
+            assert_eq!(scene.sem1_encode(&mut [0; ROOM]), Ok(length));
+            assert_eq!(scene.session_view(&mut out[..length - 1]), None);
+            for page in [Page::Lock, Page::Users, Page::Auth, Page::Unlocking] {
+                scene.shell.open(page);
+                assert_eq!(scene.session_view(&mut out), None, "{page:?}");
+            }
+            for page in [Page::Desktop, Page::Search, Page::Settings, Page::Launcher] {
+                scene.shell.open(page);
+                assert!(scene.session_view(&mut out).is_some(), "{page:?}");
+            }
+        }
+        let mut scene = opened(true);
+        scene.shell.lock();
+        assert_eq!(scene.session_view(&mut out), None);
+    }
+    #[test]
+    fn assistive_technology_gets_no_page_of_the_setup_or_the_recovery_key() {
+        use crate::shell::Page;
+        for page in [
+            Page::Welcome,
+            Page::Language,
+            Page::ProfileName,
+            Page::Password,
+            Page::Storage,
+            Page::Summary,
+            Page::Installer,
+            Page::RecoveryKey,
+            Page::RecoveryCopy,
+        ] {
+            assert!(!sem1::session_page(page), "{page:?}");
+        }
+    }
+    #[test]
+    fn the_lock_page_ends_a_view_before_the_kernel_locks() {
+        use crate::view::{Reading, Views, ROOM};
+        // The kernel still says that the session is open.
+        let open = Some([1 << 22, 7, 1, 3, 5]);
+        for asks in [true, false] {
+            let (mut scene, mut views) = (opened(true), Views::new());
+            let mut room = [0; ROOM];
+            let mut reading = Reading::new(&mut room);
+            let first = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let (piece, length) = first.unwrap();
+            assert_eq!(reading.take(&piece[..length]), Ok(None));
+            scene.shell.lock();
+            if asks {
+                let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+                assert_eq!(next, None);
+            } else {
+                scene.cover_view(&mut views);
+            }
+            assert!(views.is_empty());
+            // Nothing comes back when the desktop does.
+            let scene = opened(true);
+            let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            assert_eq!(next, None);
+        }
+    }
+    #[test]
     fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
         use crate::{recent_documents::source, session::AccountId, shell::Page};
         let one = AccountId::new(1);
