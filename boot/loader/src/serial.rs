@@ -1,7 +1,8 @@
 //! Fixed QEMU COM1 diagnostic endpoint; no firmware services or allocation.
 use core::arch::asm;
 
-// Diagnostics are optional only on the ordinary product route; evidence profiles stay terminal.
+// In a virtual machine diagnostics are optional only on the ordinary product route; evidence
+// profiles stay terminal there.
 const OPTIONAL_UART: bool = cfg!(all(
     feature = "desktop-product",
     not(feature = "product-boot-test"),

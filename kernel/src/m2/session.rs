@@ -390,7 +390,7 @@ pub fn restart() {
     // The start that tries the desktop stays stopped with the reason on the screen. A restart
     // would hide it, and can start the system of the computer instead.
     if cfg!(feature = "native-window-session-try") {
-        return;
+        return unwatch();
     }
     if !ADOPTED.load(Relaxed) || RESETTING.swap(true, Relaxed) {
         return;

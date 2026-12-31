@@ -8,7 +8,8 @@
 //! straight out exactly as before (DG-3).
 use core::arch::asm;
 
-// Diagnostics are optional only on the ordinary product route; evidence profiles stay terminal.
+// In a virtual machine diagnostics are optional only on the ordinary product route; evidence
+// profiles stay terminal there.
 const OPTIONAL_UART: bool = cfg!(all(
     feature = "native-window-session-product",
     not(feature = "test-window-session-sign-in")
