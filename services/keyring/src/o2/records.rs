@@ -20,7 +20,7 @@ const SHA256_ALG: [u8; 2] = [0x00, 0x0B];
 pub const EPOCH_INDICES: core::ops::RangeInclusive<u32> = 0x0100_B320..=0x0100_B327;
 pub const NAME_MAX: usize = 32;
 
-/// Version 02 has the account name. Version 01 was never released: refused.
+/// Version 01 had no account name and version 02 a P-256 key. Neither was released: refused.
 pub const STATE_MAGIC: &[u8; 9] = b"O2STATE03";
 pub const SEAL_MAGIC: &[u8; 8] = b"O2SEAL02";
 pub const APPROVALS_MAGIC: &[u8; 8] = b"O2APPR02";
