@@ -107,7 +107,8 @@ fn keyboard_focus_distinguishes_controls_from_rows() {
                 persistent: false,
                 kept: UI.temporary(),
             };
-            let entries = state.controls(area, scale, view);
+            let shown = state;
+            let entries = shown.controls(area, scale, view);
             for target in [
                 Target::Search,
                 Target::Category(0),

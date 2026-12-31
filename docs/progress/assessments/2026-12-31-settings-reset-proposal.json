@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "a640c0b33bcb2179bee438dc40cecd86c2262e63",
+  "branch": "claude/settings-consequences",
+  "task": "Show what Restore defaults changes before it changes it",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Restore defaults in Settings first lists each setting that would change, with its value now and the value it gets. A person can leave settings out, and nothing is stored before the choice. Host tests and lint pass. Not tried in the installed system. The new texts wait for 22 translations and show in English until then. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
