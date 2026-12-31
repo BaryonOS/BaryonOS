@@ -96,8 +96,7 @@ fn highest_ivhd_type_wins_in_both_orders_without_lower_duplicate_conflicts() {
         let (inventory, _) = Ivrs::parse_with_special_devices(&bytes).unwrap();
         assert_eq!(inventory, Ivrs::parse(&bytes).unwrap());
         assert_eq!(inventory.units().len(), 1);
-        assert!(inventory.units()[0].sends_interrupts(0x30));
-        assert!(!inventory.units()[0].sends_interrupts(0x18));
+        assert!(inventory.interrupt_sources().eq([0x30]));
     }
     for blocks in [[old.clone(), middle.clone()], [middle, old]] {
         assert_eq!(records(&table(&blocks)), [(0, 0x10, 0x28, 7, 1)]);
@@ -159,8 +158,7 @@ fn ordinary_inventory_queries_keep_their_existing_conservative_semantics() {
     assert_eq!(old, new);
     assert!(old.unit_for(3, 0).is_none() && new.unit_for(3, 0).is_none());
     assert!(old.unit_for(4, 0).is_some() && new.unit_for(4, 0).is_some());
-    assert!(new.units()[0].sends_interrupts(0x18));
-    assert!(!new.units()[0].sends_interrupts(0x118));
+    assert!(new.interrupt_sources().eq([0x18]));
     assert_eq!(metadata.next().unwrap().source_id, 0x18);
     assert!(metadata.next().is_none());
     assert!(metadata.next().is_none());
@@ -230,8 +228,8 @@ fn borrowed_cursor_and_existing_handoff_layout_remain_bounded() {
     }
     let bytes = table(&[block(0x10, 0, 0x10, &[])]);
     assert!(borrow(&bytes).next().is_none());
-    assert_eq!(size_of::<Unit>(), 120);
-    assert_eq!(size_of::<Ivrs>(), 976);
+    assert_eq!(size_of::<Unit>(), 24);
+    assert_eq!(size_of::<Ivrs>(), 728);
     #[cfg(not(feature = "smp-legacy-wire"))]
     assert_eq!(size_of::<BootInfo>(), 128);
     #[cfg(feature = "smp-legacy-wire")]

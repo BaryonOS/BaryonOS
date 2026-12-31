@@ -33,27 +33,27 @@ curves.
 | TLS key exchange (`services/net-tls`, `services/nas`) | X25519MLKEM768 only | No | Keep |
 | Approval of system states at sign-in (PAK, ADR-O2-RECOVERY-20261210) | ECDSA P-256 | Yes | HMAC-SHA-256 inside the TPM, with this ADR, before the first installable image |
 | Peer certificates (`services/net-tls`, `services/nas`) | Ed25519 | Yes | ML-DSA-65 before pairing or remote storage enters the product. No product image uses this code yet |
-| Proof of the enrolled TPM and the salted session (`crates/tpm-session`, ADR-B03-TPM-IDENTITY-20261222) | ECDH P-256 with the endorsement key | Yes | Remains. See item 5 |
+| Proof of the enrolled TPM and the salted session (`crates/tpm-session`, ADR-B03-TPM-IDENTITY-20261222) | ECDH P-384 with the endorsement key, before 31 December 2026 P-256 | On a curve alone, of the accepted size | P-384 now, ML-KEM later. See item 5 |
 | Check of the loader by the firmware (UEFI Secure Boot) | Set by the firmware and its certificates; the test chain has RSA-2048 keys | Not on a curve, but classical | Remains. The dual signatures of a release start after this check and do not cover it |
 | Device licence key (ADR-DEVICE-LICENCE-20261216, not built) | ECC P-256 | Yes | Decide again before it is built |
 | Signatures on hardware test records (`docs/drivers/hw-allowed-signers`) | SSH keys | Yes | Development evidence, no product trust. Follows the signing tools |
 
    No own code uses DSA, finite-field Diffie-Hellman or pairing-based cryptography. RSA
    occurs only in the Secure Boot chain.
-5. **What remains.** Someone who breaks P-256 and can change or record the connection to a
+5. **What remains.** Someone who breaks P-384 and can change or record the connection to a
    separate TPM chip can imitate that TPM or read a session. The account's root secret does
    not cross that connection unmasked (ADR-O2-RECOVERY-20261210, last amendment), so a
    recording leaves the user secret to be guessed. Three steps, in this order:
    1. The mask, before the first installable image. It is in place.
-   2. An endorsement key on P-384 (template H-3 of the TCG EK Credential Profile), before
-      the first start on a physical PC. The TCG PC Client Platform TPM Profile requires
-      P-384 since version 1.04. NIST accepts it through 2028 and disallows it after 2032.
-      The `ENROLL` record needs a new format for the longer name. RSA-2048 is in older chips
-      too, but needs an RSA-OAEP library; it is a choice only if a chip without P-384 must
-      be supported.
-   3. An endorsement key on ML-KEM. Version 1.85 of the TPM library adds it and the profile
-      for PCs prepares it. No TPM with it has been tested here. Only this step also covers a
-      quantum computer.
+   2. An endorsement key on P-384 (template H-3, [T1]), before the first installable image,
+      because the registration of a computer holds its name. It is in place
+      (ADR-B03-TPM-IDENTITY-20261222, amendment). The TPM profile for PCs requires P-384
+      since version 1.04 ([T2]). NIST accepts it through 2028 and disallows it after 2032.
+      A TPM without P-384 is refused. RSA-2048 is in older chips too, but needs an RSA-OAEP
+      library; it is a choice only if such a chip must be supported.
+   3. An endorsement key on ML-KEM. Version 185 of the TPM library defines it ([T3]). The
+      profile for PCs of [T2] does not ask for it. No TPM with it has been tested here. Only
+      this step also covers a quantum computer.
 6. Public HTTPS sites choose their own certificates. A later client for them accepts what
    the public certificate system offers and must not present that as post-quantum
    authentication.
@@ -63,9 +63,22 @@ the system, sign-in or the TPM connection is quantum-safe follows from this ADR.
 
 **Verification:** tests that a changed or missing half of a dual signature is refused exist
 in `crates/update-core` and `crates/app-package-core`. The evidence for the PAK is in
-the pull request that adds this file, that for the mask in the pull request that adds the
-mask. Both name the runs against a software TPM and the runs in a virtual machine
-separately. No physical TPM was used.
+the pull request that adds this file, that for the mask in #2357 and that for the
+endorsement key in #2362. Each names the runs against a software TPM and the runs in a
+virtual machine separately. No physical TPM was used.
+
+**Sources of the Trusted Computing Group:**
+
+- [T1] *TCG EK Credential Profile for TPM Family 2.0; Level 0*, version 2.5, revision 2,
+  26 January 2022, B.4.6 (template H-3) and B.6.5 (its policy). The public review of version
+  2.6 has the same template and policy.
+  <https://trustedcomputinggroup.org/wp-content/uploads/TCG-EK-Credential-Profile-V-2.5-R2_published.pdf>
+- [T2] *TCG PC Client Platform TPM Profile Specification for TPM 2.0*, version 1.06,
+  30 April 2025, 4.3, table 4 ("Mandatory as of Platform TPM Profile 1.04").
+  <https://trustedcomputinggroup.org/wp-content/uploads/PC-Client-Specific-Platform-TPM-Profile-for-TPM-2p0-Version-1p06_pub.pdf>
+- [T3] *Trusted Platform Module 2.0 Library, Part 2: Structures*, version 185,
+  12 March 2026, 11.2.6 (ML-KEM).
+  <https://cdn.trustedcomputinggroup.org/production/Trusted_Platform_Module_2_0_Library_Part_2_Structures_Version_185_pub_c0a962a931.pdf>
 
 **Rollback:** revert the change of the PAK before the first installable image. After it, a
 return to P-256 would need a new record version and is not intended.

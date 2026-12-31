@@ -193,7 +193,7 @@ pub fn check_ports(
         return;
     }
     let mut pci = config();
-    let Ok(route) = Route::new(&mut pci, super::last_bus(), &disk.path, CLASS) else {
+    let Ok(route) = Route::new(&mut pci, super::pci_root().last_bus, &disk.path, CLASS) else {
         return;
     };
     if route.set_bus_mastering(&mut pci, false).is_ok()

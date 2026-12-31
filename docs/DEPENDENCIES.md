@@ -72,18 +72,20 @@ SDK-owned envelopes.
 Since 22 December 2026, `drivers/tpm-crb` uses the same pin to wipe the authValues
 and the unsealed secret of an O2 operation. This adds no other package.
 
-### TPM identity: p256 (22 December 2026)
+### TPM identity: p384 (22 and 31 December 2026)
 
 `crates/tpm-session` is the only user. Only the TEST product loader
 (`product-boot-test`) links that crate; no kernel, service or default loader does.
 
 | Crate (exact pin) | Provenance/licence | Selection |
 |---|---|---|
-| `p256 =0.14.0` | RustCrypto/elliptic-curves; Apache-2.0 OR MIT | `default-features = false`, `arithmetic` only |
+| `p384 =0.14.0` | RustCrypto/elliptic-curves; Apache-2.0 OR MIT | `default-features = false`, `arithmetic` only |
 | `hmac =0.13.0` | the reviewed copy in `services/keyring/vendor/`; MIT OR Apache-2.0 | `zeroize`; the same copy as `services/net-tls` |
 | `sha2 =0.11.3`, `zeroize 1.9.2` | already in the root lockfile | no new version |
 
-New in the root `Cargo.lock` through `p256`: `elliptic-curve` 0.14.3,
+It replaced `p256 =0.14.0` of the same project on 31 December 2026 (#2351).
+
+In the root `Cargo.lock` through `p384`: `elliptic-curve` 0.14.3,
 `primeorder`, `primefield`, `ff` and `group` 0.14.0, `wnaf` 0.14.1,
 `crypto-bigint` 0.7.10, `sec1` 0.8.1, `der` 0.8.3, `base16ct` 1.0.0, `const-oid`
 0.10.3 and `cpubits` 0.1.1. The `ecdh` feature is off: it adds registry copies of
@@ -92,8 +94,13 @@ source per crate. The key agreement is the same single multiplication. All are M
 both. None has a build script or is a procedural macro. The highest minimum Rust
 version is 1.87. The crate builds for `x86_64-unknown-uefi` without `std`.
 
-Checked on 22 December 2026: `cargo deny check licenses` passes and
-`cargo audit` reports no known vulnerability in the root lockfile. Limits: the
+The lockfile also names `fiat-crypto` 0.3.0 (MIT, Apache-2.0 or BSD-1-Clause), an optional
+backend that only `--cfg p384_backend="fiat"` selects. No build sets it, so it is not linked.
+
+Checked on 22 December 2026, with `p256`: `cargo deny check licenses` passes and
+`cargo audit` reports no known vulnerability in the root lockfile. On 31 December 2026 the
+OSV database had no entry for `p384`, `fiat-crypto`, `elliptic-curve`, `primeorder` or
+`primefield`. Limits: the
 upstream project states that the curve arithmetic has never been independently
 audited. The secret scalar, shared secret, salt and session key are wiped on
 drop; hash state and compiler copies on the stack are not. **Removal plan:**

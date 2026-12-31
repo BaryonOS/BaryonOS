@@ -117,7 +117,7 @@ impl Scene {
         }
     }
     fn mark_body(&self, index: usize, damage: &mut Damage) {
-        if !self.shell.blocks_apps() && self.visible(index) {
+        if (!self.shell.blocks_apps() || self.shell.shows_desktop()) && self.visible(index) {
             damage.mark(self.windows[index].body);
         }
         if self.switcher_is_open() {

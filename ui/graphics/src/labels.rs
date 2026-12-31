@@ -1016,6 +1016,8 @@ catalog! {
     sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.";
     date_short: "{weekday} {day} {month}", "{weekday} {day} {month}";
     date_long: "{weekday}, {day} {month}", "{weekday} {day} {month}";
+    ins_c7_do: "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.", "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.";
+    ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).";
 }
 
 /// The words of the current language. Read them again for every frame.
