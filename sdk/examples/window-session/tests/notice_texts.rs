@@ -52,10 +52,7 @@ fn notice_texts_fit_their_line_in_every_language() {
             ),
         ] {
             let width = small.measure(text);
-            assert!(
-                text.len() <= NOTICE && width <= 544 - 56,
-                "{tag} {width} {text}"
-            );
+            assert!(text.len() <= NOTICE && width <= 544 - 56, "{tag}");
         }
         // The desktop to try: the bar at double text size, where the network state starts at
         // 254, and the line below the sign-in page.
