@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "0555b7ad0acb80e88bff92f26c0e2bec429970e1",
+  "branch": "claude/install-not-now",
+  "task": "Leave the installer without a choice, and keep the password after a typing error",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The plan of the installer gets a button that shuts the computer down without a write. While installing, the page says what stopping means. A typing error clears only the repeated password. The whole installer trial passed in virtual machines, with two new cases that compare the drives and the firmware variables after leaving. No physical computer was used. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
