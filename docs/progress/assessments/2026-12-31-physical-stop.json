@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "08e03d256221c8a63530cbb264e54bfdc60372cd",
+  "branch": "claude/physical-stop",
+  "task": "Stop on a physical computer without the exit port of the emulator (#667, #2325)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Without a hypervisor the loader and the kernel no longer write the exit port of the emulator, and a missing serial port no longer ends a start. The start that tries the desktop is now tested on a virtual computer whose processor names no hypervisor. It has not run on a physical computer. No criterion changes."
+}

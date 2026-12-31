@@ -111,10 +111,11 @@ fn main() {
 
 @unittest.skipUnless(RUSTC.is_file(), "Pinned Rust 1.101.0 host compiler unavailable")
 class SerialProductTests(unittest.TestCase):
-    def run_profile(self, relative, features, product, modes):
+    def run_profile(self, relative, features, product, modes, virtual=True):
         source = (ROOT / relative).read_text()
         source = replace_body(source, "fn out8(", "crate::write_port(port, value);")
         source = replace_body(source, "fn in8(", "crate::read_port(port)")
+        source = replace_body(source, "fn virtual_machine(", str(virtual).lower())
         source = replace_body(source, "pub fn exit(", 'panic!("host terminal {}", value);')
         with tempfile.TemporaryDirectory(prefix="baryon-uart-host-") as temporary:
             path = Path(temporary)
@@ -153,6 +154,11 @@ class SerialProductTests(unittest.TestCase):
     def test_inventory_with_a_picture_survives_and_latches_a_stuck_uart(self):
         self.run_profile("kernel/src/serial.rs", ["native-hw-inventory"], True, [0, 1, 2, 4])
         self.run_profile("boot/loader/src/serial.rs", ["hw-inventory"], True, [0, 1, 2])
+
+    def test_a_physical_computer_needs_no_uart_but_an_inventory_without_a_picture_does(self):
+        for relative, inventory in (("kernel/src/serial.rs", "native-hw-inventory"), ("boot/loader/src/serial.rs", "hw-inventory")):
+            self.run_profile(relative, [], True, [0, 1, 2], virtual=False)
+            self.run_profile(relative, [inventory], False, [0, 1, 2], virtual=False)
 
     def test_automatic_reset_exception_still_returns_only_while_resetting(self):
         self.run_profile("kernel/src/serial.rs", ["automatic-reset"], False, [3])

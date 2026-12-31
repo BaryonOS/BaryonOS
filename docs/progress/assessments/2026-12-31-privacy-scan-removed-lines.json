@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "e093e77dcb4085740cc38cf6b07e9a22f810d143",
+  "branch": "claude/small-rests",
+  "task": "Privacy scan of a change that only removes lines, and cargo-nextest 0.9.155 (#283, #2416)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Tooling only: the privacy scan no longer calls the remaining lines of a large removal new, and the coverage job uses the newest cargo-nextest. No product code changes and no criterion is accepted.",
+  "assessment_basis": "parent_commit"
+}

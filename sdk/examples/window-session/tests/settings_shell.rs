@@ -753,7 +753,8 @@ fn category_rows(query: &str) -> Vec<usize> {
         persistent: true,
         kept: UI.saved(),
     };
-    let entries = Settings::new().controls(Rect::new(0, 0, 960, 690), 1, view);
+    let settings = Settings::new();
+    let entries = settings.controls(Rect::new(0, 0, 960, 690), 1, view);
     let rows: Vec<_> = entries
         .iter()
         .flatten()

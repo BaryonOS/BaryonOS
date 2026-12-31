@@ -11,6 +11,10 @@ handoff:
     mov rdi, rdx
     call rcx
 .if {halt_only} == 0
+    mov eax, 1
+    cpuid
+    bt ecx, 31
+    jnc 1f
     mov dx, 0xf4
     mov eax, 0x11
     out dx, eax

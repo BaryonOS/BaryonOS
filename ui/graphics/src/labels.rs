@@ -386,6 +386,12 @@ catalog! {
     reset_settings: "Restore defaults", "Standaard herstellen";
     undo_reset: "Undo reset", "Herstel ongedaan maken";
     undo_change: "Undo last change", "Laatste wijziging ongedaan maken";
+    reset_lead: "Your language and time zone stay. Leave out what should stay as it is too.", "Je taal en tijdzone blijven. Laat weg wat ook moet blijven zoals het is.";
+    reset_becomes: "{now}, becomes {new}", "{now}, wordt {new}";
+    reset_stays: "{now}, stays", "{now}, blijft";
+    reset_some: "Restore {chosen} of {all}", "{chosen} van {all} herstellen";
+    reset_none: "Choose at least one setting.", "Kies minstens één instelling.";
+    reduce_stopped: "Reduce motion · No animations", "Beweging verminderen · Geen animaties";
     settings_already_default: "Defaults already in use.", "Standaardwaarden al actief.";
     settings_reset: "Defaults restored.", "Standaardwaarden hersteld.";
     settings_restored: "Previous settings restored.", "Vorige instellingen hersteld.";
