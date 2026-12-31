@@ -43,7 +43,7 @@ import uuid
 
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
 from evidence_paths import qemu_report_command, report_error
-from hw_evidence import EvidenceError, _inventory, pci_log_problem
+from hw_evidence import HWINV_DETAIL, EvidenceError, _inventory, pci_log_problem
 from hw_inventory_image import write_image
 from hw_inventory import FAILURES, InventoryLogError, hwinv_lines, inventory_from_log
 from inventory_screen import screen_text
@@ -56,6 +56,7 @@ CASES = {
     # No VT-d unit, hypervisor bit cleared, AMD vendor string.
     "plain": dict(cpu="qemu64,vendor=AuthenticAMD,-hypervisor", vendor="AuthenticAMD", hypervisor="0",
                   devices=[], dmar="HWINV:ACPI:DMAR=ABSENT:DRHD=0", tpm="HWINV:ACPI:TPM2=ABSENT", interrupts="HWINV:ACPI:INTERRUPTS=NO_UNIT",
+                  details=(r"IOMMU:00:01\.0:TABLE", r"BAR:00:01\.0:0:.*"),
                   acpi="ACPI:UNAVAILABLE:NO_DMAR"),
     # One VT-d unit, hypervisor bit set, Intel vendor string, and an xHCI
     # function behind a PCIe root port (bus 1, bridge header type 1).
@@ -63,7 +64,17 @@ CASES = {
                   devices=["-device", intel_iommu(),
                            "-device", "pcie-root-port,id=rp1,bus=pcie.0,chassis=1,addr=0x6",
                            "-device", "qemu-xhci,id=inv-xhci,bus=rp1",
+                           # A disk behind a port of its own.
+                           "-device", "pcie-root-port,id=rp2,bus=pcie.0,chassis=2,addr=0x7",
+                           "-blockdev", "driver=null-co,node-name=empty,size=16777216,read-zeroes=on",
+                           "-device", "nvme,serial=none,drive=empty,bus=rp2",
+                           # Firmware tables that take over hotplug hide what a slot says of itself.
+                           "-global", "ICH9-LPC.acpi-pci-hotplug-with-bridge-support=off",
                            "-acpitable", "sig=TPM2,rev=4,data=tpm2.bin"],
+                  # The disk: its port with a full slot and the checks off, its IOMMU, MSI-X and registers.
+                  details=(r"UNIT:0:CAP=.*", r"UNIT:0:ECAP=.*", r"DMAR:024:.*", r"PORT:00:07\.0:020200:14:1",
+                           r"ACS:00:07\.0:....:0000", r"IOMMU:01:00\.0:OK", r"CFG:02:00\.0:00:....0[0-9a-f]{2}7",
+                           r"IOMMU:02:00\.0:OK", r"MSIX:02:00\.0:....:00002000:00003000", r"BAR:02:00\.0:0:[0-9a-f]{7}4"),
                   tpm="HWINV:ACPI:TPM2=7:00000001fd210040", interrupts="HWINV:ACPI:INTERRUPTS=CLOSABLE",
                   dmar="HWINV:ACPI:DMAR=PRESENT:DRHD=1", acpi="ACPI:DISCOVERY:MCFG_DMAR"),
 }
@@ -74,6 +85,8 @@ CASES["screen"] = CASES["iommu"] | dict(devices=[*CASES["iommu"]["devices"], *DI
 CASES["screen-only"] = CASES["screen"] | dict(
     interrupts="HWINV:ACPI:INTERRUPTS=HARDWARE",
     devices=["-device", intel_iommu(interrupts=False), *CASES["iommu"]["devices"][2:], *DISPLAY[:-1], "VGA,id=picture,xres=1920,yres=1080",
+             # As many functions as a real computer has, and an empty slot.
+             *(part for slot in range(8, 24) for part in ("-device", f"pcie-root-port,chassis={slot},addr={slot:#x}")),
              # The line status register of COM1 always reads zero: the port never gets ready.
              "-chardev", "null,id=stuck", "-device", "isa-debugcon,iobase=0x3fd,readback=0,chardev=stuck"],
     serial="none")
@@ -103,7 +116,7 @@ SCREEN_LINES = re.compile(
     r"HWINV:SECUREBOOT=(0|1|ABSENT)|HWINV:ACPI:DMAR=[A-Z]+:DRHD=[0-9]+|HWINV:PCI:COUNT=[0-9]+|"
     r"HWINV:ACPI:TPM2=(ABSENT|UNCLEAR|[0-9]+:[0-9A-F]{16})|"
     r"HWINV:ACPI:INTERRUPTS=(CLOSABLE|NO_UNIT|FIRMWARE|HARDWARE|IN_USE|UNUSABLE)|"
-    r"HWINV:PCI:0000:[0-9A-F]{2}:[0-9A-F]{2}\.[0-7](:[0-9A-F]{4}){2}(:[0-9A-F]{2}){4}")
+    r"HWINV:PCI:0000:[0-9A-F]{2}:[0-9A-F]{2}\.[0-7](:[0-9A-F]{4}){2}(:[0-9A-F]{2}){4}|" + HWINV_DETAIL.pattern, re.IGNORECASE)
 TIMEOUT_S = 120  # protocol HW-INV step S4
 
 
@@ -151,6 +164,8 @@ def evaluate(text: str, case: str, qmp_pci: set | None, alive_at_pass: bool) -> 
     checks["dmar_matches_configuration"] = block[3] == spec["dmar"]
     checks["tpm_matches_configuration"] = block[4] == spec["tpm"]
     checks["interrupts_match_configuration"] = block[5] == spec["interrupts"]
+    checks["details_match_configuration"] = all(
+        sum(re.fullmatch("HWINV:" + wanted, line) is not None for line in block) == 1 for wanted in spec["details"])
     checks["log_binding"] = pci_log_problem(lines, inventory["pci"], required=True) is None
     ours = {(f["address"], f["vendor"], f["device"], f["class"], f["subclass"]) for f in inventory["pci"]}
     checks["pci_equals_qmp_query_pci"] = qmp_pci is not None and ours == qmp_pci
@@ -215,14 +230,15 @@ def evaluate_screen(shown: tuple | None, text: str, status: str, qmp_pci: set | 
         checks["screen_markers_in_order"] = [line for line in log if line in REQUIRED] == list(REQUIRED[1:])
         # Nothing else checks this block when the serial log is empty.
         block = log[log.index("HWINV:BEGIN"):] if "HWINV:BEGIN" in log else []
+        count = next((place for place, line in enumerate(block) if line.startswith("HWINV:PCI:COUNT=")), 0)
         checks["screen_inventory_complete"] = (
-            len(block) > 8
+            len(block) > 8 and count > 6
             and block[1] == f"HWINV:CPUID:VENDOR={spec['vendor']}:HYPERVISOR={spec['hypervisor']}".upper()
             and block[2] in ("HWINV:SECUREBOOT=0", "HWINV:SECUREBOOT=ABSENT")
             and block[3] == spec["dmar"] and block[4] == spec["tpm"].upper()
             and block[5] == spec["interrupts"]
-            and all(line.startswith("HWINV:PCI:0") for line in block[6:-2])
-            and block[-2] == f"HWINV:PCI:COUNT={len(block) - 8}" and block[-1] == "HWINV:PASS")
+            and all(line.startswith("HWINV:PCI:0") for line in block[6:count])
+            and block[count] == f"HWINV:PCI:COUNT={count - 6}" and block[-1] == "HWINV:PASS")
     if qmp_pci is not None:
         found = [line.removeprefix("HWINV:PCI:") for line in log if line.startswith("HWINV:PCI:0")]
         wanted = {":".join(function).upper() for function in qmp_pci}

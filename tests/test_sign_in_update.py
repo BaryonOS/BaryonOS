@@ -96,6 +96,18 @@ class SignInUpdate(TestCase):
                                      [name == "no-keyboard"] * 3 + [True])
                     self.assertEqual(back, (rsu.SignIn, [rsu.EXHAUSTED, *rsu.REFUSED]))
 
+    def test_a_healthy_release_with_a_late_page_is_kept(self):
+        for confirmed, floor in ((True, 3), (False, 3), (True, 1)):
+            computer = mock.Mock(state=(b"", b""))
+            computer.boot.return_value = dict(confirmed=confirmed)
+            with self.subTest(confirmed=confirmed, floor=floor), \
+                    mock.patch.object(rsu.rpb, "live_floor", return_value=floor):
+                if not confirmed or floor == 1:
+                    self.assertRaises(ValueError, rsu.CASES["late-page"], computer)
+                    continue
+                rsu.CASES["late-page"](computer)
+                self.assertEqual(computer.boot.call_args_list[0].args[2], rsu.attempt(1, rsu.WAITS, "CONFIRMED"))
+
     def damaged_start(self, spoil=None, power=None):
         """`both_damaged` on a computer whose start changes one byte of `spoil`, or nothing.
 

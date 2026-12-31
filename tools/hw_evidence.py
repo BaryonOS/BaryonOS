@@ -147,6 +147,14 @@ HWINV_DMAR = re.compile(r"HWINV:ACPI:DMAR=(PRESENT|ABSENT):DRHD=(0|[1-9][0-9]?)"
 HWINV_TPM2 = re.compile(r"HWINV:ACPI:TPM2=(?:ABSENT|UNCLEAR|(?:0|[1-9][0-9]{0,9}):[0-9a-f]{16})")
 # Whether the kernel could refuse the interrupts of devices, or why not (#1857). Left out of the JSON in the same way.
 HWINV_INTERRUPTS = re.compile(r"HWINV:ACPI:INTERRUPTS=(?:CLOSABLE|NO_UNIT|FIRMWARE|HARDWARE|IN_USE|UNUSABLE)")
+# What stands after the PCI count: IOMMUs, the DMAR table, and the ports, disks and USB controllers. Left out of the JSON too.
+_HWINV_AT = r"[0-9a-f]{2}:[01][0-9a-f]\.[0-7]"
+HWINV_DETAIL = re.compile(
+    r"HWINV:(?:UNIT:(?:[0-9]|1[0-5]):E?CAP=[0-9a-f]{16}|DMAR:[0-9a-f]{3}:(?:[0-9a-f]{2}){1,12}|MORE"
+    rf"|CFG:{_HWINV_AT}:[0-9a-f]{{2}}:[0-9a-f]{{8}}|PORT:{_HWINV_AT}:[0-9a-f]{{6}}(?::[01][0-9a-f]:[01])?"
+    rf"|ACS:{_HWINV_AT}:(?:ABSENT|UNCLEAR|[0-9a-f]{{4}}:[0-9a-f]{{4}})"
+    rf"|IOMMU:{_HWINV_AT}:(?:OK|NO_PORT|TABLE|WIDTH|STRUCTURE|UNIT|REGISTERS|SPECIAL|RESERVED)"
+    rf"|MSIX:{_HWINV_AT}:[0-9a-f]{{4}}(?::[0-9a-f]{{8}}){{2}}|BAR:{_HWINV_AT}:[0-5]:[0-9a-f]{{8}})")
 # Lowercase hex exactly as in the inventory; any other line naming HWINV:PCI: is malformed.
 HWINV_PCI_LINE = re.compile(r"HWINV:PCI:([0-9a-f]{4}:[0-9a-f]{2}:[0-1][0-9a-f]\.[0-7]):([0-9a-f]{4}):([0-9a-f]{4}):"
                             r"([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2})")
