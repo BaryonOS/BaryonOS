@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "b3d45ee871bf2e68b6b4411609098222252b652f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/parallel-screen-tests",
+  "task": "Let the two longest screen tests use every processor",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The two longest host tests of the window session draw their sizes or looks side by side. Every combination and assertion stays. No product function was added and no criterion is accepted."
+}

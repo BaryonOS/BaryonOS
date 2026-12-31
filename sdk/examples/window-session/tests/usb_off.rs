@@ -16,7 +16,20 @@ fn open_page(scene: &mut Scene, label: &str, (w, h, s): (u32, u32, u32)) {
     scene.shell.mouse(p, false, false, w, h, s);
 }
 
-/// The language is process-wide, so both checks run after each other.
+fn side_by_side<const N: usize>(
+    sizes: [(u32, u32, u32); N],
+    check: impl Fn((u32, u32, u32)) + Sync,
+) {
+    let check = &check;
+    std::thread::scope(|scope| {
+        for size in sizes {
+            scope.spawn(move || check(size));
+        }
+    });
+}
+
+/// The language is process-wide, so both checks run after each other. The sizes of one language
+/// run side by side.
 #[test]
 fn settings_say_what_is_known_in_every_language_at_every_size() {
     settings_says_why_usb_is_off_in_every_language_at_every_size();
@@ -26,12 +39,13 @@ fn settings_say_what_is_known_in_every_language_at_every_size() {
 /// #1854: a computer with a keyboard that works, and USB that is off.
 fn settings_says_why_usb_is_off_in_every_language_at_every_size() {
     probe::in_every_language(|tag| {
-        for (w, h, s) in [
+        let sizes = [
             (800, 500, 1),
             (1280, 720, 1),
             (1920, 1080, 1),
             (1600, 1000, 2),
-        ] {
+        ];
+        side_by_side(sizes, |(w, h, s)| {
             let (mut scene, mut damage) = (
                 Scene::with_apps(w, h, s, &[1, 2]).unwrap(),
                 Damage::new(w, h).unwrap(),
@@ -90,40 +104,43 @@ fn settings_says_why_usb_is_off_in_every_language_at_every_size() {
                 assert_ne!(before.replace(said.join("\n")), Some(said.join("\n")));
                 scene.shell.open(Page::Desktop);
             }
-        }
+        });
     });
 }
 
 /// No page may blame the person or the computer for what this version does not have.
 fn devices_and_updates_say_what_is_known_in_every_language_at_every_size() {
     probe::in_every_language(|tag| {
-        for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)] {
-            let mut scene = Scene::with_apps(w, h, s, &[1, 2]).unwrap();
-            let mut pixels = vec![0; (w * h) as usize];
-            let backing = vec![0; 8_000_000];
-            for (page, texts) in [
-                (UI.devices(), &[UI.devices_input(), UI.devices_screen()][..]),
-                (UI.settings_updates(), &[UI.updates_none()]),
-            ] {
-                scene.shell.open(Page::Settings);
-                open_page(&mut scene, page, (w, h, s));
-                let drawn = probe::record(|| {
-                    scene
-                        .render(Rect::new(0, 0, w, h), &mut pixels, &backing)
-                        .unwrap()
-                });
-                assert!(drawn.iter().all(|d| d.lost == 0), "{tag} {w}x{h} {page}");
-                let picture: String = drawn.iter().map(|d| format!("{} ", d.text)).collect();
-                for text in texts {
-                    assert!(
-                        text.split(' ').all(|word| picture.contains(word)),
-                        "{tag} {w}x{h} {text}"
-                    );
+        side_by_side(
+            [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)],
+            |(w, h, s)| {
+                let mut scene = Scene::with_apps(w, h, s, &[1, 2]).unwrap();
+                let mut pixels = vec![0; (w * h) as usize];
+                let backing = vec![0; 8_000_000];
+                for (page, texts) in [
+                    (UI.devices(), &[UI.devices_input(), UI.devices_screen()][..]),
+                    (UI.settings_updates(), &[UI.updates_none()]),
+                ] {
+                    scene.shell.open(Page::Settings);
+                    open_page(&mut scene, page, (w, h, s));
+                    let drawn = probe::record(|| {
+                        scene
+                            .render(Rect::new(0, 0, w, h), &mut pixels, &backing)
+                            .unwrap()
+                    });
+                    assert!(drawn.iter().all(|d| d.lost == 0), "{tag} {w}x{h} {page}");
+                    let picture: String = drawn.iter().map(|d| format!("{} ", d.text)).collect();
+                    for text in texts {
+                        assert!(
+                            text.split(' ').all(|word| picture.contains(word)),
+                            "{tag} {w}x{h} {text}"
+                        );
+                    }
+                    // Nothing is kept in this start, so no drive is known to keep it.
+                    assert!(!scene.shell.lines().contains(&UI.devices_drive()));
+                    scene.shell.open(Page::Desktop);
                 }
-                // Nothing is kept in this start, so no drive is known to keep it.
-                assert!(!scene.shell.lines().contains(&UI.devices_drive()));
-                scene.shell.open(Page::Desktop);
-            }
-        }
+            },
+        );
     });
 }
