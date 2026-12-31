@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Pusti moje besedilo odprto",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Ta datoteka ima novejšo različico",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Izpustite, kar naj ostane, kot je.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Vaše druge celice ostanejo, kot so. Razveljavi vrne vaše vrednosti.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Uporabi novejše vrednosti",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Uporabi {chosen} od {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Izberite vsaj eno spremembo.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Shrani mojo kot najnovejšo",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Če shranite svojo, druga različica ostane v Datotekah, pod Zgodovina različic. Datoteke hranijo zadnji dve.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "To se je med branjem spremenilo. Nič ni bilo zamenjano. Znova poglejte, kaj se zdaj razlikuje.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "To se je med branjem spremenilo. Nič ni bilo shranjeno. Znova poglejte, kaj se zdaj razlikuje.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Različici sta različno veliki, zato njunih celic ni mogoče primerjati eno za drugo. Uporaba novejše zamenja celotno vašo tabelo. Razveljavi vrne vašo.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Vrstice: vaše {own}, novejše {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Stolpci: vaši {own}, novejši {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Uporabi novejšo različico",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Ne zdaj",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Izbriši stolpec",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Zavrzi, preberi novo različico",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Preostala kvota",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "To zamenja celotno vašo tabelo.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Novejša različica ni tabela CSV. Vaša ostane odprta.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }
