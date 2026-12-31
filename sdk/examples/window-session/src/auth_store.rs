@@ -5,8 +5,8 @@
 //! ended, a load fails, and a save whose last part was sent has no answer any more.
 use crate::auth_service::{Place, Presence, Records, StoreError, PLACE_MAX};
 use nieuw_os_settings_volume_example::records::{
-    parse_reply, Message, DAMAGED, DATA, DONE, FAILED, OP_READ, OP_WRITE, PENDING, SIZE, TAKEN,
-    UNCERTAIN,
+    parse_reply, Message, DAMAGED, DATA, DONE, FAILED, NEWER, OP_READ, OP_WRITE, PENDING, SIZE,
+    TAKEN, UNCERTAIN,
 };
 
 /// The two queues between this process and the settings service.
@@ -240,6 +240,7 @@ impl<Q: Queue> Records for Store<Q> {
                     };
                     continue;
                 }
+                NEWER => return Some(Err(StoreError::Newer)),
                 _ => return Some(Err(StoreError::Failed)),
             };
             if now.side == 1 {

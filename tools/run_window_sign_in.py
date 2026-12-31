@@ -28,6 +28,7 @@ import run_signed_desktop as rsd
 import run_tpm
 import run_window_session_net as net
 import tpm_seed
+import volume_disk
 
 FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
@@ -43,7 +44,7 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
 THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
-TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM = 1, 2, 3, 4, 5, 7, 8  # `Cause` there
+TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE = range(1, 10)  # orders to the kernel; with 256 * operation: while AUTH handles that request
@@ -825,6 +826,43 @@ class RepeatedTpm(NoProcessorSource):
     random = run_tpm.BadRandom("repeated")
 
 
+class NewerVolume(Look):
+    """A newer version wrote the volume. That is no damage: nothing is offered and nothing is written."""
+    @staticmethod
+    def prepare(volume):
+        sectors, sealed = bytearray(volume), 0
+        for copy in range(2):
+            start = (volume_disk.FIRST + volume_disk.address(copy, 0)) * volume_disk.SECTOR
+            header = sectors[start:start + volume_disk.SECTOR]
+            if volume_disk.classify(copy, 0, bytes(header))[0] == "valid":
+                header[8:10] = (99).to_bytes(2, "little")
+                header[504:] = volume_disk.sector_sum(copy, 0, bytes(header)).to_bytes(8, "little")
+                sectors[start:start + volume_disk.SECTOR] = header
+                sealed += 1
+        if not sealed:
+            raise RuntimeError("no table copy has a sealed header")
+        return bytes(sectors)
+
+    def lists(self):
+        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
+        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
+
+    def steps(self):
+        yield self.at(LOCK, USERS)
+        if self.page == LOCK:
+            self.press("ret")
+        yield self.at(USERS)
+        yield from self.look("a volume of a newer version")
+        self.told(LIST, UNAVAILABLE, NEWER)
+        lists = self.lists()
+        self.press("ret")  # Read again, the only choice beside Back.
+        yield lambda: self.lists() > lists
+        yield from self.look("a volume of a newer version read again")
+        self.told(LIST, UNAVAILABLE, NEWER)
+        if self.page != USERS:
+            raise RuntimeError(f"page {self.page} for a volume of a newer version")
+
+
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
@@ -850,6 +888,7 @@ CASES = {
     "tpm-silent": (First, Silent, Again),
     "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),
+    "newer": (First, NewerVolume),
     "lockout": (First, LockedOut, StillLockedOut),
 }
 
@@ -865,9 +904,13 @@ def play(case, report, state, env, *machine) -> None:
     for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
         report["boots"].append(result)
+        if prepare := getattr(person, "prepare", None):
+            volume = before = prepare(volume)
         with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control, getattr(person, "random", None)) as control:
             state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result,
                                  control if person.tpm else None)
+        if prepare and volume != before:
+            raise ValueError("the start changed the volume")
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
     if case == "goal" and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
         raise ValueError("the TPM did not count exactly the one wrong password")
