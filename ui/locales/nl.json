@@ -3653,6 +3653,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Niet nu, afsluiten",
+   "source": "0c297931",
+   "status": "machine-translated"
+  },
   "ins_nothing_written": {
    "text": "Er wordt niets geschreven voordat je akkoord gaat.",
    "source": "e185e7f4",
@@ -3752,6 +3757,11 @@
    "text": "Stoppen",
    "source": "cae7d57b",
    "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Als je stopt, start Baryon OS niet van deze schijf totdat je het helemaal installeert.",
+   "source": "b98d6820",
+   "status": "machine-translated"
   },
   "ins_stopping": {
    "text": "Bezig met stoppen. Even wachten.",

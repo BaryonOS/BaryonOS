@@ -2549,6 +2549,9 @@
    "text": "Your plan",
    "context": "Title of the installer"
   },
+  "ins_not_now": {
+   "text": "Not now, shut down"
+  },
   "ins_nothing_written": {
    "text": "Nothing is written before you agree.",
    "context": "Installer",
@@ -2658,6 +2661,10 @@
   "ins_stop": {
    "text": "Stop",
    "context": "Button: stop installing"
+  },
+  "ins_stop_means": {
+   "text": "If you stop, Baryon OS does not start from this drive until you install it completely.",
+   "context": "Above the button Stop, while installing"
   },
   "ins_stopping": {
    "text": "Stopping. Please wait.",

@@ -255,7 +255,8 @@ def choose_target(machine: layouts.Machine, offered: bool) -> None:
     target = b"INSTALLER:TARGET:"
     for step in range(3):
         machine.pause(service.PAUSE_S)
-        machine.keys("tab")
+        if step:  # The first page starts on Choose; one further is "Not now, shut down".
+            machine.keys("tab")
         if step == 1:
             # Let the focus change settle before comparing the list with the plan.
             machine.pause(service.PAUSE_S)

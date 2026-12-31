@@ -86,7 +86,6 @@ def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) 
     machine.pause(install.service.PAUSE_S * (3 if full_hd else 1))
     if full_hd and capture("settled.ppm", 108, plan) != initial:
         raise ValueError("installer plan changed before drive inspection")
-    machine.keys("tab")
     machine.keys("ret")  # Choose is focused.
     machine.pause(install.service.PAUSE_S * (3 if full_hd else 1))
     for key in ("tab", "tab"):  # Past "Next page" to "Accept".

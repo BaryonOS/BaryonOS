@@ -222,6 +222,8 @@ impl Installer {
         let there = || other.into_iter().find(|control| self.has(*control));
         self.unrestarted = self.leaving.or_else(there);
         self.leaving = None;
+        // Install is there again: a press on the page before this one is no agreement.
+        self.unseen();
         self.changed();
     }
     pub fn focus(&self) -> Option<Control> {
@@ -460,11 +462,16 @@ impl Installer {
     pub fn controls(&self, mut each: impl FnMut(Control)) {
         match self.screen {
             Screen::Plan => {
-                each(Control::ChooseDrive);
-                if self.chosen().is_some() {
-                    each(Control::Install);
+                // Once the computer shuts down, nobody can agree to a write any more.
+                if self.leaving.is_none() {
+                    each(Control::ChooseDrive);
+                    if self.chosen().is_some() {
+                        each(Control::Install);
+                    }
                 }
+                each(Control::Shutdown);
             }
+            Screen::Licence(_) if self.leaving.is_some() => each(Control::Shutdown),
             Screen::Licence(page) => {
                 if page + 1 < self.pages() {
                     each(Control::Later);

@@ -54,8 +54,8 @@ import run_window_session_net as net
 FEATURE = "native-window-session-net"
 SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
-# To the licence, Accept, the first drive, then Install. Accept and Install need a second on the screen.
-KEYS = ("tab", "ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret")
+# Choose is focused; Accept, the first drive, then Install. Accept and Install need a second on the screen.
+KEYS = ("ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret")
 # The end of an installation only offers to shut down, because the medium is still there.
 SHUT_DOWN = ("tab", "ret")
 OFF = b"POWER:S5:WRITE"
@@ -133,7 +133,19 @@ class Undecided(Person):
 class Decline(Person):
     """The first page of the licence, and there the control that declines and shuts down."""
 
-    choice = ("tab", "ret", "tab", "tab", "tab", "ret")
+    choice = ("ret", "tab", "tab", "tab", "ret")
+
+
+class LeavesPlan(Person):
+    """Not now, shut down, before a drive is chosen."""
+
+    choice = ("tab", "ret")
+
+
+class LeavesChosen(Person):
+    """Not now, shut down, one step after the button that installs."""
+
+    choice = (*KEYS[:-1], "tab", "ret")
 
 
 class Reader(Person):
@@ -220,7 +232,8 @@ class NoAnswer(Text):
     def __call__(self, serial, process):
         path = self.run_dir / "serial.txt"
         while self.held.answers.is_set() and not self.actions and process.poll() is None and time.monotonic() < self.deadline:
-            if SETTING_UP in path.read_bytes():
+            # QEMU makes the file, and it can start later than this.
+            if path.exists() and SETTING_UP in path.read_bytes():
                 self.held.answers.clear()
             time.sleep(0.001)
         if not self.actions and GAVE_UP in serial:
@@ -263,9 +276,18 @@ def refused(size: int = SIZE):
     return check
 
 
-def declined(case, serial, evidence):
-    passed, error = refused()(case, serial, evidence)
-    return passed and OFF in serial.replace(b"\r", b"").split(b"\n"), error
+def left(case, serial, evidence):
+    """The person shut the computer down: all that refused() asks, and the power went off."""
+    passed, found = refused()(case, serial, evidence)
+    return passed and OFF in serial.replace(b"\r", b"").split(b"\n"), f"{found}, and leaving asks for {OFF.decode()}"
+
+
+def settled(variables: bytes) -> str:
+    """The digest of the firmware variables without the token, which every start of the medium draws again."""
+    head, mark, rest = variables.partition(b"BOSPND01")
+    if not mark or b"BOSPND01" in rest or len(rest) < 32:
+        raise ValueError("the firmware does not hold one pending installation")
+    return hashlib.sha256(head + mark + bytes(32) + rest[32:]).hexdigest()
 
 
 def stopped(_case, serial, evidence):
@@ -1073,12 +1095,16 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def undecided() -> dict:
         one = bench("undecided")
         one.empty()
-        return unchanged("undecided", refused(), one, person=Undecided)
+        return dict(unchanged("undecided", refused(), one, person=Undecided), kept=remains(one))
 
-    def decline() -> dict:
-        one = bench("decline")
+    def leaves(name: str, person) -> dict:
+        one = bench(name)
         one.empty()
-        return unchanged("decline", declined, one, person=Decline)
+        return dict(unchanged(name, left, one, person=person), kept=remains(one))
+
+    def remains(one: Bench) -> dict:
+        return dict(variables=settled((one.directory / "OVMF_VARS.fd").read_bytes()),
+                    tpm=tpm_seed.snapshot(*run_tpm.swtpm(one.env), one.tpm))
 
     def early(name: str, reason: int, **devices) -> dict:
         one = bench(name)
@@ -1208,7 +1234,10 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     with ThreadPoolExecutor(3) as pool:
         cases = {"occupied": occupied, "unused": unused, "left-over": left_over, "no-answer": no_answer,
                  "token-write": partial(broken, "write"), "token-flush": partial(broken, "flush"), "small": small,
-                 "undecided": undecided, "decline": decline,
+                 "undecided": undecided,
+                 "leaves-plan": partial(leaves, "leaves-plan", LeavesPlan),
+                 "leaves-chosen": partial(leaves, "leaves-chosen", LeavesChosen),
+                 "decline": partial(leaves, "decline", Decline),
                  "medium-usb": partial(other_bus, "usb"), "medium-nvme": partial(other_bus, "nvme"),
                  "content": content, "no-token": partial(early, "no-token", 2, random=False),
                  "changed-firmware": partial(early, "changed-firmware", 6, bus="usb"),
@@ -1220,6 +1249,15 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         jobs = {name: pool.submit(case) for name, case in cases.items()}
         cuts = [pool.submit(power, *moment) for moment in taken]
         report.update({name: job.result() for name, job in jobs.items()})
+        if night is None:
+            for name in ("leaves-plan", "leaves-chosen", "decline"):
+                if report[name]["kept"] != report["undecided"]["kept"]:
+                    raise ValueError(f"{name}: leaving changed the firmware variables or the TPM")
+            # Undecided stands on Install. The other left from that very page.
+            stood = [medium.digest(directory / name / f"start-{name}-{frame}.ppm") for name, frame in
+                     (("undecided", "end"), ("leaves-chosen", f"before-{len(KEYS) - 1}"))]
+            if stood[0] != stood[1]:
+                raise ValueError("leaves-chosen: Install was not on the screen")
         report["cuts"] = [job.result() for job in cuts]
 
 

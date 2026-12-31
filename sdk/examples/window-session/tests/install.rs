@@ -398,6 +398,46 @@ fn consent_counts_only_a_second_after_the_plan_was_visible() {
 }
 
 #[test]
+fn the_plan_can_be_left_without_a_choice_and_never_together_with_a_consent() {
+    // Without and with a chosen drive.
+    let mut open = installer(&[blank()]);
+    seen(&mut open);
+    for mut plan in [open, planned()] {
+        assert_eq!(plan.screen(), Screen::Plan);
+        assert_eq!(controls(&plan).last(), Some(&Control::Shutdown));
+        assert_ne!(plan.focus(), Some(Control::Shutdown));
+        assert!(matches!(
+            act(&mut plan, Control::Shutdown),
+            Some(Request::Shutdown)
+        ));
+        // From here on there is no consent.
+        assert_eq!(controls(&plan), [Control::Shutdown]);
+        assert!(act(&mut plan, Control::Install).is_none());
+        assert!(texts(&plan)
+            .iter()
+            .any(|text| text == UI.ins_shutting_down()));
+    }
+    // And after a consent there is no way to shut down from the plan.
+    let mut agreed = planned();
+    assert!(matches!(
+        act(&mut agreed, Control::Install),
+        Some(Request::Install(_))
+    ));
+    assert!(act(&mut agreed, Control::Shutdown).is_none());
+    // A computer that cannot shut down gives the plan back.
+    let mut stays = planned();
+    act(&mut stays, Control::Shutdown);
+    seen(&mut stays);
+    stays.restart_refused();
+    assert!(controls(&stays).contains(&Control::Install));
+    // Not before the page with Install is on the screen again.
+    assert!(stays.activate(Control::Install, 3 * SECOND).is_none());
+    assert!(texts(&stays)
+        .iter()
+        .any(|text| text == UI.ins_no_shutdown()));
+}
+
+#[test]
 fn one_key_never_chooses_and_agrees() {
     let mut installer = installer(&[blank()]);
     act(&mut installer, Control::ChooseDrive);
@@ -573,6 +613,16 @@ fn every_screen() -> Vec<Installer> {
     act(&mut chosen, Control::ChooseDrive);
     act(&mut chosen, Control::Drive(2));
     all.push(chosen);
+    for refused in [false, true] {
+        let mut leaving = installer(&drives);
+        act(&mut leaving, Control::ChooseDrive);
+        act(&mut leaving, Control::Drive(2));
+        act(&mut leaving, Control::Shutdown);
+        if refused {
+            leaving.restart_refused();
+        }
+        all.push(leaving);
+    }
     let mut write = working();
     work(&mut write, Stage::Write, GB, 8 * GB);
     all.push(write);
@@ -1365,8 +1415,12 @@ fn declining_the_licence_only_shuts_down() {
     let request = click(&mut installer, Control::Shutdown);
     assert!(matches!(request, Some(Request::Shutdown)));
     assert!(texts(&installer).contains(&UI.ins_decline().to_string()));
-    for control in controls(&installer) {
+    assert_eq!(controls(&installer), [Control::Shutdown]);
+    for control in [Control::Accept, Control::Shutdown] {
         assert!(act(&mut installer, control).is_none(), "{control:?}");
     }
+    // A computer that cannot shut down asks again.
+    installer.restart_refused();
+    assert!(controls(&installer).contains(&Control::Accept));
     assert!(installer.chosen().is_none());
 }
