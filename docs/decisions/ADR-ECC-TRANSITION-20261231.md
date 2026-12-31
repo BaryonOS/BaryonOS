@@ -63,9 +63,9 @@ the system, sign-in or the TPM connection is quantum-safe follows from this ADR.
 
 **Verification:** tests that a changed or missing half of a dual signature is refused exist
 in `crates/update-core` and `crates/app-package-core`. The evidence for the PAK is in
-the pull request that adds this file, that for the mask in the pull request that adds the
-mask. Both name the runs against a software TPM and the runs in a virtual machine
-separately. No physical TPM was used.
+the pull request that adds this file, that for the mask in #2357 and that for the
+endorsement key in #2362. Each names the runs against a software TPM and the runs in a
+virtual machine separately. No physical TPM was used.
 
 **Sources of the Trusted Computing Group:**
 
