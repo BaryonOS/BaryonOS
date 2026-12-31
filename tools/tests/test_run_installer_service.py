@@ -692,13 +692,14 @@ class RecoveryRefusal(unittest.TestCase):
             reasons[slot] = "DIGEST"
             lines = ["BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:SLOT:B:REJECTED:DIGEST",
                      f"BOOT:RECOVERY:0:REJECTED:{reasons[0]}", f"BOOT:RECOVERY:1:REJECTED:{reasons[1]}",
+                     "BOOT:RECOVERY:NOT_RESTORED:DIGEST",
                      "BOOT:FLOOR:2", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", "BOOT:RECOVERY:REQUIRED"]
             raw = ("\n".join(lines) + "\n").encode()
             runner.require_recovery_stop(raw, slot, version=2)
             for bad in (raw + b"KERNEL:ENTRY\n", b"KERNEL:ENTRY\n" + raw,
                         b"BOOTINFO:PASS\n" + raw, b"M1:PASS\n" + raw,
                         raw[:-1], raw.replace(b"DIGEST", b"FORMAT"), raw.replace(b"FLOOR:2", b"FLOOR:1"),
-                        raw.replace(b"BOOT:FAIL:NO_VALID_SLOT\n", b""), raw + b"BOOT:RECOVERY:REQUIRED\n",
+                        raw.replace(b"BOOT:RECOVERY:NOT_RESTORED:DIGEST\n", b""), raw.replace(b"BOOT:FAIL:NO_VALID_SLOT\n", b""), raw + b"BOOT:RECOVERY:REQUIRED\n",
                         raw + b"BOOT:SIGNED:OK\n", raw + b"WINDOW:BEGIN\n", raw + b"BOOT:EBS_OK\n"):
                 with self.assertRaises(ValueError):
                     runner.require_recovery_stop(bad, slot, version=2)

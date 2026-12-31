@@ -2,8 +2,8 @@
 //! ADR-O2-RECOVERY-20261210). It holds no secret and no right: whoever writes the
 //! block gets one start of a recovery image that qualifies, and nothing else.
 use crate::trial::{
-    requested_plan, FloorRecord, Handover, Identity, Marker, Mode, Observation, Outcome, Plan,
-    SlotView, Tpm, TrialRecord, TrialState,
+    requested_plan, settled, Handover, Mode, Observation, Outcome, Plan, SlotView, Tpm,
+    TrialRecord, TrialState,
 };
 use crate::{sha256, SECTOR};
 
@@ -44,9 +44,6 @@ pub fn requested(
     if generation == 0 || decode(request) != Some(generation) {
         return None;
     }
-    let Tpm::Ready(anchor) = obs.tpm else {
-        return None;
-    };
     let Outcome::Handover(Handover {
         version,
         digest,
@@ -56,22 +53,15 @@ pub fn requested(
     else {
         return None;
     };
-    let record = FloorRecord::decode(&anchor.floor?)?;
+    let record = settled(obs, plan)?;
+    let Tpm::Ready(anchor) = obs.tpm else {
+        return None;
+    };
     let trial = TrialRecord::decode(&anchor.trial?)?;
-    let held = plan.markers.iter().any(|m| {
-        matches!(
-            m,
-            Marker::RecoveryNotInstalled(_) | Marker::RecoveryUnconfirmed(_)
-        )
-    });
-    let settled = anchor.identity == Identity::Verified
-        && plan.writes.is_empty()
-        && !held
-        && trial.state != TrialState::Pending
-        && record.floor == version
-        && (record.last_generation == 0 || record.last_digest == digest)
-        && obs.uefi_floor == version;
-    if !settled {
+    if trial.state == TrialState::Pending
+        || record.floor != version
+        || (record.last_generation != 0 && record.last_digest != digest)
+    {
         return None;
     }
     requested_plan(version, recovery, min_recovery)
