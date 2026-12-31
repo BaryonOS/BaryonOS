@@ -262,7 +262,7 @@ pub fn drawn(letter: char) -> char {
     }
     let small = base(letter.to_lowercase().next().unwrap_or(letter));
     if letter.is_uppercase() {
-        small.to_ascii_uppercase()
+        small.to_uppercase().next().unwrap_or(small)
     } else {
         small
     }

@@ -232,7 +232,7 @@ class First(Person):
 
     def place_stored(self):
         """The settings service holds the place that first use chose; defaults would have another flag."""
-        shown = int(re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)[-1])
+        shown = int([b"0", *re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)][-1])
         raw = shown.to_bytes(8, "little")
         zone = (raw[1] & 0x7f) >> 1 | raw[4] >> 1 << 6
         if raw[7] != 1 or zone != self.zone:
