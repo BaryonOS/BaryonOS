@@ -40,6 +40,13 @@ pub const READ: u16 = 6;
 pub const DELETE: u16 = 7;
 pub const RENAME: u16 = 8;
 pub const LIST: u16 = 9;
+/// LIST filters that select no document: deleted ones that can be restored, and the first
+/// number for a new document. Each entry names the revision that a change must expect.
+pub const DELETED: u32 = COLLECTIONS as u32 + 2;
+pub const UNUSED: u32 = COLLECTIONS as u32 + 3;
+/// The cursor after the last document from `FIRST_MORE`. Those before end at `PER_DOMAIN`,
+/// so a client that knows eight documents never meets the others.
+pub const LIST_END: u64 = u32::MAX as u64;
 pub const RESTORE: u16 = 10;
 pub const PURGE: u16 = 11;
 pub const META: u16 = 12;
@@ -417,6 +424,8 @@ pub(crate) fn validate_for_volume(
     }
     let limit = stream_limit(h.object);
     let base = h.object as usize == domain * PER_DOMAIN;
+    let cursor = h.aux < PER_DOMAIN as u64
+        || domain == 0 && (crate::FIRST_MORE..u64::from(documents)).contains(&h.aux);
     let named =
         || h.name_length as usize == length && length <= NAME && valid_name(&body[64..64 + length]);
     let ok = match h.operation {
@@ -438,8 +447,8 @@ pub(crate) fn validate_for_volume(
             base && h.revision == 0
                 && length == 0
                 && h.name_length == 0
-                && h.count as usize <= COLLECTIONS + 1
-                && h.aux < PER_DOMAIN as u64
+                && h.count <= UNUSED
+                && cursor
         }
         // The query (1..=NAME bytes of UTF-8) travels as data, its length in
         // `name_length`; `count` and `aux` are the LIST filter and cursor.
@@ -449,7 +458,7 @@ pub(crate) fn validate_for_volume(
                 && (1..=NAME).contains(&length)
                 && core::str::from_utf8(&body[64..64 + length]).is_ok()
                 && h.count as usize <= COLLECTIONS + 1
-                && h.aux < PER_DOMAIN as u64
+                && cursor
         }
         RESTORE => {
             h.count == 0
@@ -637,10 +646,11 @@ impl ListEntry {
 }
 
 pub fn encode_list_entry(entry: &ListEntry, out: &mut [u8]) {
-    out[0] = entry.object as u8;
+    let [low, high] = (entry.object as u16).to_le_bytes();
+    out[0] = low;
     out[1] = entry.name_length as u8;
-    out[2] = entry.collection;
-    out[3] = entry.history_count;
+    out[2] = entry.collection | entry.history_count << 4;
+    out[3] = high;
     put32(out, 4, entry.length as u32);
     put64(out, 8, entry.revision);
     out[16..48].copy_from_slice(&entry.name);
@@ -650,12 +660,12 @@ pub fn decode_list_entry(bytes: &[u8]) -> ListEntry {
     let mut name = [0; NAME];
     name.copy_from_slice(&bytes[16..48]);
     ListEntry {
-        object: u64::from(bytes[0]),
+        object: u64::from(u16::from_le_bytes([bytes[0], bytes[3]])),
         revision: get64(bytes, 8),
         length: get32(bytes, 4) as usize,
         name_length: usize::from(bytes[1]),
         name,
-        collection: bytes[2],
-        history_count: bytes[3],
+        collection: bytes[2] & 15,
+        history_count: bytes[2] >> 4,
     }
 }

@@ -603,7 +603,7 @@ fn service_failure_or_removed_hardware_during_begin_or_activation_is_closed() {
         AuthFailure::ServiceFailure,
         AuthFailure::HardwareRemoved,
         AuthFailure::HardwareUnavailable,
-        AuthFailure::ChipLocked,
+        AuthFailure::ChipLocked(None),
         AuthFailure::StartChanged,
         AuthFailure::RecordsDamaged,
         AuthFailure::DriveUnavailable,

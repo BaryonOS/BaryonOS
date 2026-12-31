@@ -163,6 +163,10 @@ Herstel (condition 6).
   **Baryon loader** draws the refusal, never the unverified image: "Herstel
   kan niet veilig starten op dit apparaat. Er is niets gewijzigd." with
   "Opnieuw opstarten" and "Uitschakelen". No code entry.
+  Built: a loader without TEST anchors starts nothing at all while Secure Boot
+  is off, so no release and no installation medium either, and shows the
+  Secure Boot text of section 5 with code L12. It has no buttons: the person
+  turns the computer off. TEST loaders leave the rule out.
 - With more than one account on the device, R0 first asks "Voor welk account
   wil je Herstel gebruiken?" and lists the same account names the sign-in
   screen shows. Each account has its own herstelcode and code-ID, because the
@@ -368,7 +372,7 @@ appear. `{minuten}` stands for the remaining time in minutes.
 | Forgot your password? | Use your recovery code in Recovery to set a new password. The device will restart. | Start Recovery · Cancel |
 | Security chip locked | Too many attempts. Try again in {minuten} minutes or start Recovery with your recovery code. | Start Recovery |
 | Boot state changed | This device started differently this time. Your data remains locked. Start Recovery and enter your recovery code to approve this device again. | Start Recovery |
-| Secure Boot off, including R2 | Secure Boot is off. While it’s off, Baryon OS won’t unlock your data, even with the recovery code. Turn on Secure Boot in the firmware settings and restart. | Restart · Shut down |
+| Secure Boot off, including R2 | Secure Boot is off or can’t be checked. Until it is on, Baryon OS won’t unlock your data, even with a recovery key. Turn on Secure Boot in the firmware settings and restart. | Restart · Shut down |
 | R0 · Banner | Recovery | TEST on test profiles |
 | R0 · Loader refusal | Recovery can’t start safely on this device. Nothing has changed. | Restart · Shut down |
 | R0 · Multiple accounts | Which account do you want to use Recovery for? | |

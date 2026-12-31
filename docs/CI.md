@@ -106,6 +106,13 @@ included without registration. `X86_ONLY` in `tools/check_arm64_portable.py` nam
 that still contain x86 code; the check fails when a listed library compiles, so the list only
 becomes shorter.
 
+`aarch64-early-boot.yml` builds and runs the standalone AArch64 early-boot crate under
+`experiments/hardware/arm64-early-boot` on an x86 runner under QEMU TCG. It is advisory and
+non-required: it is registered in the merge-hold catalogue (`.github/ci-impact.toml`) with class
+`advisory`, and that class is why it never blocks the merge. The QEMU `virt` harness builds the
+flat image and runs the boot, power-off and fault cases; the two-serial device-tree case needs
+QEMU 9.1.0 or newer and is skipped on the runner's QEMU 8.2 without failing the job.
+
 The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme`, `drivers/ahci` and
 `drivers/hda` against the controllers of QEMU, and those of `pci_core::bridge` against its PCI
 bridges, when a change can affect one of them. It builds no kernel. A failure stops the merge. The job `native-xhci` also
@@ -379,6 +386,17 @@ the pull request was queued. Therefore:
 2. Queue only when Graphify's check on that commit has ended. If it has not
    ended after 45 minutes, or the service is down, the pull request may be queued
    without it. An outside service never stops all work.
+
+New pushes to an open pull request cost the most time. Of the 78 pull requests
+opened and merged on 31 December 2026, the 34 without a later push took a median
+of 36 minutes to reach `main`, the other 44 took 80. Therefore:
+
+1. Open a pull request when the work is finished and tested locally, not to see
+   what the checks say. A draft may be pushed earlier as a backup, with `[skip ci]`.
+2. Read all remarks of Graphify together, about six minutes after ready, and
+   repair them in one push. Do not wait for the other checks first.
+3. Merge `main` into the branch only for a conflict or a needed repair. Being
+   behind is no reason: the queue tests the combination.
 
 `.coderabbit.yaml` keeps automatic incremental reviews active and selects
 `quiet`: important comments remain inline; other suggestions appear in the

@@ -97,6 +97,14 @@ fn discover_tables(
     let mut reader = FirmwareReader { paging, map };
     acpi::discover_into(&handoff, &mut reader, scratch, result);
     result.place_units(&reader.map);
+    // QEMU reserves no memory for a USB controller. The trial asks for that with one of these.
+    #[cfg(feature = "native-nvme-probe")]
+    if super::nvme_probe::RESERVED
+        .iter()
+        .any(|&(device, _)| super::nvme::marked(device))
+    {
+        result.dmar_structures.reserve_for([9, 0]);
+    }
     #[cfg(any(
         feature = "native-acpi-s5",
         feature = "native-system-power",

@@ -3083,6 +3083,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Dit is een voorproefversie van Baryon OS. De ondersteuning eindigt op:",
+   "source": "89d6d142",
+   "status": "machine-translated"
+  },
+  "preview_after": {
+   "text": "Na die dag blijft het systeem starten en kun je je bestanden nog steeds openen en kopiëren.",
+   "source": "c3a8ce71",
+   "status": "machine-translated"
+  },
   "updates_none": {
    "text": "Deze versie kan nog niet naar updates zoeken.",
    "source": "e54b29cd",
@@ -3653,6 +3663,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Niet nu, afsluiten",
+   "source": "0c297931",
+   "status": "machine-translated"
+  },
   "ins_nothing_written": {
    "text": "Er wordt niets geschreven voordat je akkoord gaat.",
    "source": "e185e7f4",
@@ -3752,6 +3767,11 @@
    "text": "Stoppen",
    "source": "cae7d57b",
    "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Als je stopt, start Baryon OS niet van deze schijf totdat je het helemaal installeert.",
+   "source": "b98d6820",
+   "status": "machine-translated"
   },
   "ins_stopping": {
    "text": "Bezig met stoppen. Even wachten.",

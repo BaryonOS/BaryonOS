@@ -142,6 +142,25 @@ class Gate(unittest.TestCase):
         found = check_esp(self.tree({"BOOTX64.EFI": b"MZ" + b"\0" * 100 + mark}))
         self.assertEqual([f["rule"] for f in found], ["R-5"])
 
+    def test_a_release_holds_no_loader_with_test_anchors(self):
+        mark, rule = b"TEST:LOADER_ANCHORS", b"RULE:SECURE_BOOT_ON"
+        # The gate looks for the texts of the loader. `run_product_boot.py` gives it the built files.
+        source = (Path(__file__).parents[2] / "boot/loader/src/signed.rs").read_bytes()
+        self.assertIn(mark, source)
+        self.assertIn(rule, source)
+        for data, good in ((rule, True), (b"", False), (rule + mark, False)):
+            esp = self.tree({"EFI/BOOT/BOOTX64.EFI": b"MZ" + b"\0" * 100 + data + b"\n"})
+            self.assertEqual([f["rule"] for f in check_esp(esp, release=True)], [] if good else ["R-6"])
+        good = b"MZ" + rule + b"\n"
+        for files in ({"a.txt": b"text"}, {"tool.efi": good},
+                      {"EFI/BOOT/BOOTX64.EFI": good, "EFI/BOOT/grub.bin": b"MZ"}):
+            self.assertEqual([f["rule"] for f in check_esp(self.tree(files), release=True)], ["R-6"])
+        esp = self.tree({"BOOTX64.EFI": b"MZ" + b"\0" * 100 + mark + b"\n"})
+        self.assertEqual(check_esp(esp), [])
+        self.assertEqual([f["rule"] for f in check_esp(esp, release=True)], ["R-6"])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--esp", str(esp), "--enforce", "--release"]), 1)
+
     def test_each_rule_reports_without_echoing_the_matched_path(self):
         # A synthetic build-host path, assembled so no literal home path sits in the source.
         private = "/".join(("", "home", "someone", "project", "src", "main.rs")).encode()

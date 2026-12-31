@@ -131,6 +131,9 @@ pub struct UnixUtc(i64);
 impl UnixUtc {
     pub const MIN: i64 = -62_135_596_800;
     pub const MAX: i64 = 253_402_300_799;
+    /// 1 January 2026, 00:00:00. Baryon OS did not exist before, so an earlier time is a
+    /// default of the firmware. Fixed: not the build date, and not raised by a release.
+    pub const EARLIEST: Self = Self(1_767_225_600);
     pub const fn from_seconds(seconds: i64) -> Option<Self> {
         if seconds >= Self::MIN && seconds <= Self::MAX {
             Some(Self(seconds))

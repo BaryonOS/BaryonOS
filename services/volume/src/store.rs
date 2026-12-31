@@ -224,6 +224,12 @@ fn write_block(disk: &mut impl Disk, first: u64, block: &Block) -> Result<(), St
     Ok(())
 }
 
+/// The page of the first document behind the reserved numbers. At most `EMPTY_PAGES` before
+/// it can be missing on a formatted volume; the commit that needs it writes them first.
+const FIRST_MORE_PAGE: u32 = crate::FIRST_MORE as u32 / RECORDS_PER_PAGE;
+const EMPTY_PAGES: u32 = 2;
+const _: () = assert!(FIRST_MORE_PAGE - (FIRST_NEW / RECORDS_PER_PAGE + 1) == EMPTY_PAGES);
+
 impl Store {
     /// No volume. A store is large, so it is filled where it lies.
     pub const EMPTY: Self = Self::with(Table::EMPTY);
@@ -252,15 +258,30 @@ impl Store {
         record_at(FIRST_NEW).0 + 1
     }
 
-    /// Only the page after the last used one can be new. Check before creating
-    /// the first root as well as when staging on an existing volume.
+    /// Only the page after the last used one can be new, or one up to that of the first
+    /// document of `FIRST_MORE`: the reserved numbers before it may never be used. Check
+    /// before creating the first root as well as when staging on an existing volume.
     pub(crate) fn can_stage(&self, document: u32, formatted: bool) -> bool {
         let pages = if formatted {
             self.table.root.records
         } else {
             Self::initial_record_pages()
         };
-        record_at(document).0 <= pages
+        record_at(document).0 <= pages.max(FIRST_MORE_PAGE)
+    }
+
+    /// Every number below this one can be staged now.
+    pub(crate) fn stageable(&self) -> u32 {
+        (self.table.root.records.max(FIRST_MORE_PAGE) + 1) * RECORDS_PER_PAGE
+    }
+
+    /// Pages of records that a commit of `document` writes: its own, and the empty ones that
+    /// are not there yet before it.
+    fn pages_to_write(&self, document: u32) -> usize {
+        let before = record_at(document)
+            .0
+            .saturating_sub(self.table.root.records);
+        1 + before as usize
     }
 
     /// Make an empty volume. The caller knows that the range may be overwritten.
@@ -769,8 +790,8 @@ impl Store {
         Ok(upload)
     }
 
-    /// `begin` in memory of the caller, because an upload is large. `room` more bytes must
-    /// stay free for another save.
+    /// `begin` in memory of the caller, because an upload is large. After it, so many saves of
+    /// the longest document must still fit, one after another.
     #[allow(clippy::too_many_arguments)]
     pub fn begin_in(
         &mut self,
@@ -780,7 +801,7 @@ impl Store {
         (document, expected): (u32, u64),
         name: &[u8],
         length: u64,
-        room: u64,
+        saves: usize,
     ) -> Result<(), Status> {
         upload.epoch = BROKEN;
         if !valid_name(name) || length > ONE_COMMIT {
@@ -804,9 +825,11 @@ impl Store {
         upload.content.fill(0);
         upload.maps.iter_mut().for_each(page::empty_map);
         let wanted = needed(length);
-        let mut room = if room == 0 { 0 } else { needed(room) };
+        let longest = if saves == 0 { 0 } else { needed(ONE_COMMIT) };
         // A map page with fewer free blocks would spread the version over too many of them.
-        let least = wanted.max(room).div_ceil(VERSION_PAGES);
+        let least = wanted.max(longest).div_ceil(VERSION_PAGES);
+        // Each save can leave one page with too few for the next.
+        let mut room = saves * (longest + least.saturating_sub(1));
         let mut free = 0;
         while upload.blocks.count < wanted || room != 0 {
             if free == self.layout.free_pages {
@@ -837,7 +860,12 @@ impl Store {
         let mut dropped = Dropped::default();
         let mut after = record;
         self.drop_version(disk, &mut dropped, after.push_history())?;
-        self.plan(disk, 1, &upload.blocks, &dropped)?;
+        self.plan(
+            disk,
+            self.pages_to_write(upload.document),
+            &upload.blocks,
+            &dropped,
+        )?;
         if dropped.kept {
             self.read_anew(disk)?;
         }
@@ -1039,7 +1067,12 @@ impl Store {
         }
         let mut dropped = Dropped::default();
         self.drop_version(disk, &mut dropped, record.push_history())?;
-        self.plan(disk, 1, &upload.blocks, &dropped)?;
+        self.plan(
+            disk,
+            self.pages_to_write(upload.document),
+            &upload.blocks,
+            &dropped,
+        )?;
         // Also after a flush that failed just now.
         if upload.epoch != self.epoch || dropped.kept && !upload.kept {
             return Err(Status::Io);
@@ -1570,10 +1603,14 @@ impl Store {
     ) -> Result<(), Status> {
         for records in records.chunk_by(|a, b| record_at(a.0).0 == record_at(b.0).0) {
             let page = record_at(records[0].0).0;
-            if page > self.table.root.records {
+            if !self.can_stage(records[0].0, true) {
                 return Err(Status::Range);
             }
-            if page == self.table.root.records {
+            if page >= self.table.root.records {
+                for empty in self.table.root.records..page {
+                    self.scratch[0] = [0; CHUNK];
+                    self.write_page(disk, change, empty, false)?;
+                }
                 self.scratch[0] = [0; CHUNK];
             } else {
                 self.current(disk, page)?;

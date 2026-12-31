@@ -643,6 +643,7 @@ catalog! {
     app_stop_locked: "An app did not close. Sign in to see why.", "Een app sloot niet. Meld je aan om te zien waarom.";
     storage_busy: "The disk is still busy. Try again.", "De schijf is nog bezig. Probeer het opnieuw.";
     ins_plan: "Your plan", "Je plan";
+    ins_not_now: "Not now, shut down", "Niet nu, afsluiten";
     ins_nothing_written: "Nothing is written before you agree.", "Er wordt niets geschreven voordat je akkoord gaat.";
     ins_place: "Where", "Waar";
     ins_no_place: "Choose the drive for Baryon OS.", "Kies de schijf voor Baryon OS.";
@@ -662,6 +663,7 @@ catalog! {
     ins_installing: "Installing", "Installeren";
     ins_leave_on: "Leave the device on and the installation drive in.", "Laat het apparaat aan en de installatieschijf erin.";
     ins_stop: "Stop", "Stoppen";
+    ins_stop_means: "If you stop, Baryon OS does not start from this drive until you install it completely.", "Als je stopt, start Baryon OS niet van deze schijf totdat je het helemaal installeert.";
     ins_stopping: "Stopping. Please wait.", "Bezig met stoppen. Even wachten.";
     ins_to_plan: "Look at the plan again", "Het plan weer bekijken";
     ins_unchanged: "Nothing was written to this drive.", "Er is niets op deze schijf geschreven.";
@@ -1001,7 +1003,7 @@ catalog! {
     motion_normal: "Use normal motion", "Normale beweging gebruiken";
     show_desktop: "Show desktop", "Bureaublad tonen";
     restore_windows: "Restore windows", "Vensters herstellen";
-    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.";
+    sign_in_chip_locked: "The security chip is locked. Try again later. Do not restart.", "The security chip is locked. Try again later. Do not restart.";
     sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
@@ -1049,6 +1051,11 @@ catalog! {
     ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).";
     ins_c8_do: "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.", "Misschien heeft een ander systeem de limieten van de chip veranderd: herstel ze daar. Heb je foute wachtwoorden geprobeerd, laat de computer dan eerst een paar uur aanstaan.";
     ins_c8_why: "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.", "De beveiligingschip (TPM) is geblokkeerd na foute pogingen, of hij beperkt foute pogingen niet genoeg.";
+    sign_in_chip_wait: "The security chip is locked. Do not restart. Minutes to wait: ", "The security chip is locked. Do not restart. Minutes to wait: ";
+    setup_restart_first: "Your profile was not saved. Restart, then create it again.", "Your profile was not saved. Restart, then create it again.";
+    recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.";
+    preview_end: "This is a preview of Baryon OS. Its support ends on:", "Dit is een voorproefversie van Baryon OS. De ondersteuning eindigt op:";
+    preview_after: "After that day it keeps starting, and you can still open and copy your files.", "After that day it keeps starting, and you can still open and copy your files.";
 }
 
 /// The words of the current language. Read them again for every frame.

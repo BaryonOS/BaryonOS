@@ -114,8 +114,13 @@ pub fn hold<A: PciConfigAccess>(disk: Option<&Route>, pci: &mut A) -> bool {
     !lost()
 }
 
-/// A check was lost while USB relied on it. Both the disk and USB close, for good.
+/// A check was lost while USB relied on it, or the firmware took the USB controller back while the
+/// disk relied on that. Both the disk and USB close, for good.
 pub fn lost() -> bool {
+    #[cfg(feature = "native-xhci-probe")]
+    if super::xhci::taken_back() {
+        return true;
+    }
     STATE.load(Ordering::Acquire) == LOST
 }
 

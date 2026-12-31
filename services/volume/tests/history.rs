@@ -354,7 +354,7 @@ fn malformed_s06_requests_are_rejected() {
     read.name_length = 3;
     cases.push(wire::encode(&read, &[]));
     let mut list = wire::Header::new(wire::LIST, 3, EPOCH, 0);
-    list.count = 6;
+    list.count = wire::UNUSED + 1;
     cases.push(wire::encode(&list, &[]));
     // COLLECTION_STAT is canonical only on the base object, with an index
     // and no other field.

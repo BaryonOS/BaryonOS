@@ -67,6 +67,14 @@ const FLOOR_GUID: efi::Guid = efi::Guid::from_fields(
     0x75,
     &[0xdc, 0xd7, 0x9c, 0xd0, 0xa6, 0x03],
 );
+/// The release check reads this in the file: it wants the second text and refuses the first. A static that is
+/// printed through `black_box` stays in one piece; the compiler splits a plain text into single characters.
+#[used]
+static KIND: [u8; 20] = *if cfg!(feature = "signed-boot-test") {
+    b"TEST:LOADER_ANCHORS\n"
+} else {
+    b"RULE:SECURE_BOOT_ON\n"
+};
 const FLOOR_NAME: [u16; 19] = utf16(b"BaryonOsMinVersion\0");
 /// The only attributes a trusted floor or anchor variable may carry: firmware
 /// writes it, nothing after ExitBootServices can (no runtime access).
@@ -569,8 +577,16 @@ pub fn load(
     file_address: u64,
     _session: &Option<Session>,
 ) -> Result<Loaded> {
+    serial::init();
+    serial::write(core::hint::black_box(&KIND));
     #[cfg(feature = "trial-installation")]
     trial_installation::mark();
+    // Before the first read of a store or a request and before any write, so that nothing starts. The
+    // anchors decide it, never a setting or a file. A replaced loader can leave this out; against that one the TPM stands.
+    #[cfg(any(not(feature = "signed-boot-test"), feature = "secure-boot-rule-test"))]
+    if super::capture_secure_boot(fw) != boot_protocol::firmware::SecureBoot::Enabled {
+        fail(b"SECURE_BOOT");
+    }
     let scratch = fw.pages(1, efi::LOADER_DATA, None)?;
     let stack = fw.pages(STACK_PAGES, efi::LOADER_DATA, None)?;
     let mut context = Context {

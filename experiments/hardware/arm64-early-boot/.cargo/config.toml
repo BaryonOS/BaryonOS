@@ -1,0 +1,9 @@
+# Flat bare-metal image: link with the crate's script, no absolute addressing, warnings denied.
+# These apply only to the firmware target, so host `cargo test` (built for the host) is unaffected.
+# The repo-root .cargo/config.toml only defines x86 targets, so it does not interfere.
+[target.aarch64-unknown-none-softfloat]
+rustflags = [
+  "-C", "link-arg=-Tlink.ld",
+  "-C", "relocation-model=static",
+  "-D", "warnings",
+]

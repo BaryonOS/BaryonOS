@@ -33,6 +33,11 @@ name = "policy_envelope"
 path = "tests/policy_envelope.rs"
 required-features = ["experimental-policy-test", "test-signing-anchors"]
 
+[[test]]
+name = "product_policy"
+path = "tests/product_policy.rs"
+required-features = ["test-signing-anchors"]
+
 [[example]]
 name = "policy_probe_fixtures"
 required-features = ["experimental-policy-test", "test-signing-anchors"]

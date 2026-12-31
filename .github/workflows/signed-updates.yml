@@ -388,6 +388,8 @@ jobs:
       - name: B04 Secure Boot TEST chain (5 cases)
         # No --evidence: that option writes a committed docs/verification directory.
         run: python3 -B -u tools/run_secure_boot.py --case all
+      - name: A loader without TEST anchors starts when Secure Boot is enforcing
+        run: python3 -B -u tools/run_product_boot.py --enforcing
       - name: Preserve B04 secure-boot reports
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence

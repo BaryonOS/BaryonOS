@@ -123,6 +123,12 @@ fn text(reason: &[u8]) -> [&'static [u8]; 3] {
               Restore them there: at most 32 attempts, and at least 10\r\n\
               minutes to forget one. Do not clear the chip.",
         ],
+        b"SECURE_BOOT" => [
+            b"L12",
+            b"Secure Boot is off or can't be checked. Until it is on,\r\n\
+              Baryon OS won't unlock your data, even with a recovery key.",
+            b"Turn on Secure Boot in the firmware settings and restart.",
+        ],
         b"NO_STORE" | b"NO_VALID_SLOT" => [
             b"L7",
             b"This disk has no copy of Baryon OS that can start.",

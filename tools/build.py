@@ -70,7 +70,8 @@ KEYRING_CASES = ("no-device", "stuck", "timeout", "restart", "requester-crash", 
 KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRING_CASES))
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
 # B03 P1 product trial loaders (ADR-B03-PRODUCT-TPM-20261217): TEST-signed slots, no floor writes.
-PRODUCT_LOADERS = ("product-boot-test", "enroll-file-test", "product-tpm-fault-test", "product-cut-test")
+PRODUCT_LOADERS = ("product-boot-test", "enroll-file-test", "product-tpm-fault-test", "product-cut-test",
+                   "secure-boot-rule-test")
 # The same decision in front of a product desktop image, which comes from a signed slot.
 SIGNED_DESKTOP_LOADER = "signed-desktop-test"
 # B04 TEST policy ingress loader: signers from a signed ESP policy envelope.
@@ -252,7 +253,8 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "native-smp-m3-unmap", "test-smp-m3-no-shootdown",
                    "test-smp-m3-recovery",
                    "native-smp", "test-smp-ap-stall", "test-smp-ap-mismatch", "test-smp-ap-nmi",
-                   "native-acpi-s5", "test-acpi-s5-corrupt-dsdt", "native-acpi-s3", "test-acpi-s3-corrupt-facs",
+                   "native-acpi-s5", "test-acpi-s5-corrupt-dsdt", "test-acpi-s5-legacy-mode", "test-acpi-s5-enable-deaf",
+                   "native-acpi-s3", "test-acpi-s3-corrupt-facs",
                    "test-acpi-s3-stale-token", "test-acpi-s3-unarmed-wake", "test-acpi-s3-facs-end",
                    *LEGACY_SMP_FEATURES,
                    "test-smp-ap-double-fault", "test-smp-ap-ipi-deaf", "test-smp-ap-shootdown-deaf",
