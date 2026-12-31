@@ -77,6 +77,9 @@ pub const OBJECTS: usize = DOMAINS * PER_DOMAIN;
 /// yet: that of document `n` is `KEPT.start + n`. An ordinary record of format 7, in no
 /// list or search, and never one of the person's documents.
 pub const KEPT: core::ops::Range<u64> = OBJECTS as u64..(OBJECTS + PER_DOMAIN) as u64;
+/// Places of init reserved for the key states of accounts: that of the account at place
+/// `n` is `KEY_STATES.start + n`. Only the first is in use (#1765).
+pub const KEY_STATES: core::ops::Range<u64> = PER_DOMAIN as u64..2 * PER_DOMAIN as u64;
 pub const MAX_CHUNKS: usize = 16;
 pub const MAX_LENGTH: usize = MAX_CHUNKS * CHUNK;
 /// Committed plus staged chunks of domain 0 or 1 (others: `quota`).

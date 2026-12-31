@@ -99,8 +99,8 @@ account yet; the sign-in service refuses a second account until one does.
 
 `persistent::stored_object` gives the object and its name for the place of an account,
 the index of its TPM counter. Nothing else calculates them. Place 0 is object 8 in
-init's domain, named `key-state-0`. Every other place is refused until the volume has
-room for it (format v7, #1658). The name only shows a wrong object early; the account in
+init's domain, named `key-state-0`. Places 1 to 7 have objects 9 to 15 reserved
+(#1765) and are refused until a second account is built. The name only shows a wrong object early; the account in
 the header is the proof. Before the place of a removed account is used again, its state
 has to be erased durably, and the new account gets another number, so that an old copy
 is refused. Removing an account does not exist yet.

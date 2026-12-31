@@ -5,10 +5,13 @@ mod sparse;
 use sparse::Sparse;
 use volume_core::client::{Client, Transport};
 use volume_core::service::{Binding, Service};
-use volume_core::table::{self, Table};
+use volume_core::table::{self, Table, RESERVED_BLOCKS};
 use volume_core::upload;
 use volume_core::wire::{self, Header};
-use volume_core::{Status, CHUNK, DOMAINS, MAX_LENGTH, PER_DOMAIN, SECTOR, VOLUME_SECTORS_V5};
+use volume_core::{
+    Status, CHUNK, CHUNK_SECTORS, DATA_START, DOMAINS, KEY_STATES, MAX_LENGTH, PER_DOMAIN, SECTOR,
+    VOLUME_SECTORS_V5,
+};
 
 const SMALL: u64 = 16 * 2048 - 4;
 const VOLUME: [u8; 16] = [7; 16];
@@ -489,6 +492,40 @@ fn a_token_upload_to_the_last_personal_object_remains_bound_to_its_sender() {
     let mut service = mount(&mut disk);
     let mut person = client(&mut service, &mut disk, 0, 1);
     assert_eq!(read(&mut person, last, 1, 3).unwrap(), b"end");
+}
+
+/// Room for later accounts (#1765): making a volume and saving in it leave it alone.
+#[test]
+fn the_room_for_later_accounts_stays_unused() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    for (domain, objects) in [(0, 0..60), (1, 8..16), (2, 16..24), (3, 24..32)] {
+        let mut client = client(&mut service, &mut disk, domain, 1);
+        for object in objects.filter(|object| domain != 0 || !(8..32).contains(object)) {
+            for (revision, length) in [(0, 900), (1, MAX_LENGTH)] {
+                let saved = save(&mut client, object, revision, length);
+                // The larger ones go on until the domain is full.
+                let full = revision == 1 && saved == Err(Status::Quota);
+                assert!(full || saved == Ok(revision + 1), "{object}: {saved:?}");
+            }
+        }
+    }
+    let mut service = mount(&mut disk);
+    save(&mut client(&mut service, &mut disk, 3, 900), 24, 2, 900).unwrap();
+    assert!(disk.pending.is_empty());
+    for block in RESERVED_BLOCKS.into_iter().flatten() {
+        let first = DATA_START + block * CHUNK_SECTORS;
+        let used = disk.durable.range(first..first + CHUNK_SECTORS).next();
+        assert_eq!(used, None, "block {block} is reserved");
+    }
+
+    // Only init reaches the places of the key states.
+    for object in KEY_STATES {
+        for domain in [0, 2, 3] {
+            let mut client = client(&mut service, &mut disk, domain, 900);
+            assert_eq!(save(&mut client, object, 2, 5), Err(Status::Access));
+        }
+    }
 }
 
 /// Every write and flush is a place where the power can go; the volume then opens with the

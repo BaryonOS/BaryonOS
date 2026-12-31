@@ -30,6 +30,7 @@ const PLACE: (u64, &[u8]) = match stored_object(0) {
 };
 const OBJECT: u64 = PLACE.0;
 const NAME: &[u8] = PLACE.1;
+const _: () = assert!(OBJECT == volume_core::KEY_STATES.start);
 const REVISION: u64 = 1;
 const EXPECTED: SnapshotInfo = SnapshotInfo {
     generation: 3,

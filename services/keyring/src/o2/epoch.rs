@@ -1,4 +1,4 @@
-//! The epoch secret `E` in `O2SEAL02` (ADR item 1, EAO): XChaCha20-Poly1305
+//! The epoch secret `E` in `O2SEAL03` (ADR item 1, EAO): XChaCha20-Poly1305
 //! under `HKDF-SHA256(salt = enrolment salt, IKM = U, info =
 //! "baryon-o2-epoch-wrap-v1" ‖ account u64 LE)`. A rotation of `U` re-seals
 //! `E` under `U'` and keeps the EAO, so its name and the counter stay valid.

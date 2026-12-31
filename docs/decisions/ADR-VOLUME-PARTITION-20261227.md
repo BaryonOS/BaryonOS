@@ -18,4 +18,13 @@ Verify refusal on a used head and on unclaimed nonzero data, preservation outsid
 
 `numbers_32_to_39_belong_to_kept_text_alone` in `sdk/document-session/tests/kept.rs` fails when Files offers one of these numbers for a document, when a list shows one, or when the service lets another client use one. Removal is DELETE and PURGE. Neither overwrites the old bytes, as for every document.
 
+**Amendment of 31 December 2026 (#1765) — room for later accounts is reserved.** Baryon OS has one account and refuses a second. The numbers below stay free on every version 7 volume, so that a later release can add accounts without moving anything. No byte on the disk changes.
+
+- Objects 9 to 15, in the domain of init, are for the key states of the accounts at places 1 to 7: place *n* has object 8 + *n*, named `key-state-n`. Object 8 is that of the first account. `stored_object` answers only for place 0 until a second account is built.
+- Blocks 480 to 511 and 517 to 895, counted from the start of the data area, are for the system records of accounts. The first 34 sectors of the second table copy lie between them. The reserved blocks are not promised to be zero: a later version writes them before it reads them.
+- Bytes 56 to 63 of a document record are for its owner. They must be zero, and a record with another value is refused.
+- A second account comes with a higher table version, written by a confirmed release only when that account is made. Older releases then report a newer volume and change nothing. There is no way back to such a release, so the screen says so first.
+
+`table.rs` in `services/volume/src` does not compile when these blocks are no longer exactly what the table and the first page leave. `the_room_for_later_accounts_stays_unused` in `services/volume/tests/large.rs` fails when making a volume or saving in every domain writes there, or when another domain than that of init can write objects 8 to 15. No check sees another use by init itself: `stored_object` is the only source of these numbers.
+
 **Rollback:** There is no automatic conversion of existing volumes. Preserve version 7 media and reopen them with a compatible reader to export the data before downgrading. Keep a verified independent copy. Never format an unrecognised disk to make an older system start. Roll back loader, kernel and service together. A system from before the amendment does not show the records 32 to 39 and leaves them on the disk.

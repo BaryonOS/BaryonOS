@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4ca5f136221e5de19abacf74739cddfcd630dbec",
+  "branch": "claude/project-thread-ji0e6j",
+  "task": "Reserve the room for later accounts on a version 7 volume (issue 1765)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The numbers for the key states and system records of later accounts are recorded and guarded by a compile-time check and a test. The disk format does not change and a second account stays refused. The volume and keyring suites pass on the host. Nothing was run in QEMU. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
