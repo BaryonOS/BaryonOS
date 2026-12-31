@@ -1364,10 +1364,7 @@ fn the_guest_is_no_way_past_a_password() {
         let mut shell = Shell::with_services(true, broker, UnavailableEnrolment, &[]);
         shell.flow.select_account(Account::LocalUser(id)).unwrap();
         shell.open(Page::Auth);
-        shell
-            .flow
-            .push_password_byte(character(PhysicalKey::A).unwrap())
-            .unwrap();
+        type_first_use(&mut shell, PhysicalKey::A);
         shell.activate(22);
         let request = shell.flow.pending_request().unwrap();
         shell.broker_reply(BrokerReply::granted(request, ticket()));
@@ -1971,9 +1968,7 @@ fn the_semantics_of_the_board_name_keys_and_never_the_password() {
         };
         let mut before = tree(&scene);
         assert!(before.contains(UI.private_typing()) && before.contains(UI.unlock()));
-        scene
-            .shell
-            .type_key(Key::Text(character(PhysicalKey::A).unwrap().into()));
+        type_first_use(&mut scene.shell, PhysicalKey::A);
         // One letter says only that the field is no longer empty.
         before = {
             let one = tree(&scene);
