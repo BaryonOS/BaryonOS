@@ -110,7 +110,7 @@ while either slot contains a checksum-valid record of a newer schema.
 The correction is for a computer whose clock keeps local time. It describes the computer
 and is no part of `Settings`: `set` and `revert` keep it, and only `set_correction`
 changes it. It is for display only, as the zone is. `Correction::between` gives none when
-the difference is over fourteen hours, because that is a wrong date.
+the nearest quarter hour is over fourteen hours away, because that is a wrong date.
 
 `Zone::offset` takes its rule from `zones`, a generated table of the IANA Time Zone
 Database. The numbers 1–5 are also the first five places of that table. To take a new

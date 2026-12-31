@@ -463,6 +463,7 @@ mod service {
         let base = encode(defaults());
         assert_eq!(ask(&mut service, OP_GET, 0), (DEFAULTED, base, 0));
         assert_eq!(ask(&mut service, OP_CORRECT, 252), (COMMITTED, base, -4));
+        assert_eq!(service.generation(), Ok(1));
         let value = encode(first(1));
         assert_eq!(ask(&mut service, OP_SET, value), (COMMITTED, value, -4));
         let generation = service.generation();
@@ -473,10 +474,11 @@ mod service {
         let mut again = Svc::new(service.into_media(), PEER);
         assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, -4));
         assert_eq!(ask(&mut again, OP_CORRECT, 0), (COMMITTED, value, 0));
-        // Not stored: the answer keeps the last confirmed correction.
-        again.media_mut().client.transport.lost =
-            vec![(volume_core::wire::COMMIT, false, volume_core::Status::Io)];
-        assert_eq!(ask(&mut again, OP_CORRECT, 4), (FAILED, value, 0));
+        assert_eq!(ask(&mut again, OP_CORRECT, 252), (COMMITTED, value, -4));
+        // Not certain whether it is stored: the last confirmed correction stays.
+        again.media_mut().client.transport.disk.fail_flush_in = 2;
+        assert_eq!(ask(&mut again, OP_CORRECT, 4), (FAILED, value, -4));
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, -4));
     }
 
     #[test]

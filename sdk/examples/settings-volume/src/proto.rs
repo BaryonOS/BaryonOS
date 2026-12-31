@@ -268,11 +268,12 @@ impl<M: SettingsMedia> Service<M> {
         else {
             return (REJECTED, self.report().1);
         };
-        let ready = match self.store.generation() {
-            Ok(_) => Ok(0),
-            Err(_) => self.store.initialize(&mut self.media, defaults()),
+        let result = if self.store.generation().is_ok() {
+            self.store.set_correction(&mut self.media, correction)
+        } else {
+            self.store
+                .initialize_with(&mut self.media, defaults(), correction)
         };
-        let result = ready.and_then(|_| self.store.set_correction(&mut self.media, correction));
         self.answer(result)
     }
 

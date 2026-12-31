@@ -113,7 +113,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.encode_record(2, value(A2), value(A1)), record(2, A2, A1))
 
     def test_resealed_invalid_fields_stay_bad(self):
-        for patch in ({13: 1}, {40: 1}, {63: 1}, {12: 2}, {24: 3}, {25: 2}, {28: 2}, {29: 3}, {30: 2}, {31: 1}):
+        for patch in ({13: 1}, {14: 1}, {15: 1}, {40: 1}, {63: 1}, {12: 2}, {24: 3}, {25: 2}, {28: 2}, {29: 3}, {30: 2}, {31: 1}):
             with self.subTest(patch=patch):
                 self.assertEqual(rs.decode_record(record(2, A2, A1, patch=patch)), ("bad",))
         self.assertEqual(rs.decode_record(record(0, A1, None)), ("bad",))
@@ -148,9 +148,7 @@ class RecordOracle(unittest.TestCase):
     def test_a_correction_of_the_clock_needs_schema_11(self):
         good = ("good", 2, value(A2), value(A1))
         for quarters in (4, -4, 56, -56):
-            encoded = rs.encode_record(2, value(A2), value(A1), quarters=quarters)
-            self.assertEqual(encoded, record(2, A2, A1, schema=11, patch={13: quarters & 255}))
-            self.assertEqual(rs.decode_record(encoded), good)
+            self.assertEqual(rs.decode_record(record(2, A2, A1, schema=11, patch={13: quarters & 255})), good)
             self.assertEqual(rs.decode_record(record(2, A2, A1, schema=10, patch={13: quarters & 255})), ("bad",))
         for byte in (57, 128, 199):
             self.assertEqual(rs.decode_record(record(2, A2, A1, schema=11, patch={13: byte})), ("bad",))

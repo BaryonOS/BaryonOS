@@ -146,13 +146,11 @@ def decode_record(raw: bytes):
     return ("good", generation, current, previous)
 
 
-def encode_record(generation: int, current: int, previous: int | None, schema: int | None = None,
-                  quarters: int = 0) -> bytes:
+def encode_record(generation: int, current: int, previous: int | None, schema: int | None = None) -> bytes:
     if schema is None:
         used = current | (previous or 0)
         place = max((value >> 9 & 0x3f) | (value >> 33 & 7) << 6 for value in (current, previous or 0))
-        schema = (SCHEMA if quarters else
-                  SCHEMA_V10 if place > ZONES else
+        schema = (SCHEMA_V10 if place > ZONES else
                   SCHEMA_V9 if used >> 15 & 1 else
                   SCHEMA_V8 if used >> 9 & 0x3f else
                   SCHEMA_V7 if used >> 63 else
@@ -161,7 +159,7 @@ def encode_record(generation: int, current: int, previous: int | None, schema: i
                   SCHEMA_V4 if used >> 49 & 1 else SCHEMA_V3)
     body = bytearray(BODY_LEN)
     body[:8] = MAGIC
-    struct.pack_into("<IBb", body, 8, schema, int(previous is not None), quarters)
+    struct.pack_into("<IB", body, 8, schema, int(previous is not None))
     struct.pack_into("<QQQ", body, 16, generation, current, previous or 0)
     return bytes(body) + hashlib.sha256(body).digest()
 

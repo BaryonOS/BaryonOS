@@ -506,6 +506,8 @@ fn rejects_checksum_valid_invalid_settings_flags_padding_and_generation() {
         (0, b'X'),
         (12, 2),
         (13, 1),
+        (14, 1),
+        (15, 1),
         (24, 3),
         (25, 2),
         (26, 74),

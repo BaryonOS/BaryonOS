@@ -139,8 +139,8 @@ bit 48, right primary button bit 49, blank timer 50–52, lock timer 53–55,
 language 56–62 and sticky keys bit 63). None sets both motion bits.
 Bit 15 alone is invalid. SET1 and the [slot schema](../../settings-core/README.md)
 use the same eight-byte value codec. It rejects unknown values and any set
-unused bit. The stored schema version depends on both the current and
-previous values.
+unused bit. The stored schema version depends on the current and
+previous values and on the correction.
 
 | Op | Request | Reply |
 |---|---|---|
@@ -150,15 +150,15 @@ previous values.
 
 | Status | Meaning |
 |---|---|
-| 0 COMMITTED | `value` is the committed record (SET: confirmed durable) |
+| 0 COMMITTED | `value` is the committed record (SET and CORRECT: confirmed durable) |
 | 1 DEFAULTED | blank or corrupt store; `value` is the defaults (shell shows a notice) |
 | 2 UNAVAILABLE | media read error; `value` 0 |
-| 3 REJECTED | SET value invalid; nothing written |
-| 4 FAILED | SET not confirmed; `value` is the record still reported |
+| 3 REJECTED | SET or CORRECT value invalid; nothing written |
+| 4 FAILED | SET or CORRECT not confirmed; `value` is the record still reported |
 
 Requests from any sender other than the configured compositor PID, with
 capabilities, or failing any exact check get no reply and change no state; they
-are only counted. A SET on a blank store initializes it; a corrupt store is
+are only counted. A SET or CORRECT on a blank store initializes it; a corrupt store is
 never reformatted.
 
 TEST only: `build.py --bin settings-service --test-write-fault` (cargo feature

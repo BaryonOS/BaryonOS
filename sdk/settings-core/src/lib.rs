@@ -457,7 +457,7 @@ enum Probe {
 }
 
 /// No current value is available until explicit initialization or recovery.
-/// Any failed initialize/recover/set/revert retires the in-memory state.
+/// Any failed initialize, recover, set, set_correction or revert retires the in-memory state.
 /// Discard returned values after an error; they are historical observations,
 /// not proof of what the medium currently contains.
 #[derive(Default)]
@@ -489,6 +489,16 @@ impl SettingsStore {
         media: &mut M,
         value: Settings,
     ) -> Result<u64, Error> {
+        self.initialize_with(media, value, Correction::NONE)
+    }
+
+    /// `initialize` with a correction, in one write.
+    pub fn initialize_with<M: SettingsMedia>(
+        &mut self,
+        media: &mut M,
+        value: Settings,
+        correction: Correction,
+    ) -> Result<u64, Error> {
         self.state = None;
         let first = read_slot(media, 0)?;
         let second = read_slot(media, 1)?;
@@ -499,7 +509,7 @@ impl SettingsStore {
             generation: 1,
             current: value,
             previous: None,
-            correction: Correction::NONE,
+            correction,
         };
         persist(media, 0, record)?;
         self.state = Some(State { slot: 0, record });
