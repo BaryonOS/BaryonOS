@@ -85,6 +85,8 @@ pub struct Queue {
     items: [Option<Item>; CAPACITY],
     head: usize,
     length: usize,
+    /// An end of the input took an `ask_documents` with it.
+    lost_documents: bool,
 }
 impl Queue {
     /// Last issued event sequence, including queued events not offered yet.
@@ -147,6 +149,7 @@ impl Queue {
             offered: None,
             peek: None,
             sleeps: None,
+            lost_documents: false,
             items: [None; CAPACITY],
             head: 0,
             length: 0,
@@ -235,6 +238,7 @@ impl Queue {
                 }
                 kept[1] = Some((event, extra));
             }
+            self.lost_documents |= matches!(event, Event::Documents { .. });
         }
         self.next
             .checked_add(1 + kept.iter().flatten().count() as u64)
@@ -348,6 +352,10 @@ impl Queue {
                 item.event = Event::PointerLeave;
             }
         }
+    }
+    /// Whether an end of the input took an `ask_documents` with it since the last call.
+    pub fn lost_documents(&mut self) -> bool {
+        core::mem::take(&mut self.lost_documents)
     }
     #[cfg(test)]
     pub fn waiting(&self) -> impl Iterator<Item = Event> + '_ {

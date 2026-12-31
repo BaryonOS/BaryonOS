@@ -48,7 +48,15 @@ impl RecentDocuments {
     /// not run, or the computer has another number of accounts than one or an unknown one.
     /// Returns whether the names changed.
     pub fn turn(&mut self, source: Option<u64>, files: &mut Queue) -> Result<bool, Error> {
+        let lost = files.lost_documents();
         if source == self.source {
+            if lost {
+                // A click that got lost does nothing; the question for the names comes again.
+                self.chosen = None;
+                if source.is_some() && self.names.is_none() {
+                    return self.renew(files);
+                }
+            }
             return Ok(false);
         }
         self.source = source;
@@ -199,6 +207,32 @@ mod tests {
         assert!(!answer(&mut recent, &mut files, 3, 1));
         assert!(answer(&mut recent, &mut files, 3, 2));
         assert!(!answer(&mut recent, &mut files, 3, 2));
+    }
+
+    #[test]
+    fn a_question_that_an_end_of_the_input_took_comes_again() {
+        use nieuw_os_input_core::CancelReason::Resync;
+        let (mut recent, mut files) = (RecentDocuments::new(), queue());
+        recent.turn(Some(FILES), &mut files).unwrap();
+        files.cancel(Resync).unwrap();
+        assert!(asked(&files).is_empty());
+        for _ in 0..2 {
+            recent.turn(Some(FILES), &mut files).unwrap();
+            assert_eq!(asked(&files), [(2, 0)]);
+        }
+        assert!(recent.take(2, list(&["a"])));
+        // A lost click stays lost, and the names stay.
+        recent.open(1, &mut files).unwrap();
+        files.cancel(Resync).unwrap();
+        assert_eq!(recent.turn(Some(FILES), &mut files), Ok(false));
+        assert!(asked(&files).is_empty());
+        assert_eq!(recent.opened(2, 1, Opened::Opened, &mut files), Ok(false));
+        assert_eq!(shown(&recent), ["a"]);
+        // Nor does anything come again after the lock.
+        recent.turn(None, &mut files).unwrap();
+        files.cancel(Resync).unwrap();
+        recent.turn(None, &mut files).unwrap();
+        assert!(asked(&files).is_empty());
     }
 
     #[test]
