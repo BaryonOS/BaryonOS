@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Such in den Einstellungen des Computers (Firmware) nach einem anderen Sicherheitschip, zum Beispiel PTT oder fTPM. Wenn es keinen gibt, kann Baryon OS auf diesem Computer nicht laufen.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Der Sicherheitschip ist zu alt. Er kann die Art von Schlüssel, die Baryon OS braucht (P-384), nicht erstellen.",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Prüfe, ob der Datenträger angeschlossen ist. Fahre den Computer herunter, bevor du ihn öffnest. Vielleicht unterstützt Baryon OS diesen Datenträger noch nicht.",
    "source": "1e93da05",
