@@ -11,7 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hw_inventory_image as esp
 import install_disk as disk
 import run_disk_layouts as layouts
-from test_install_disk import firmware
+try:
+    from test_install_disk import firmware
+except ModuleNotFoundError:  # Imported from another directory, as `tools.tests.…`.
+    from tools.tests.test_install_disk import firmware
 
 
 class DiskTests(unittest.TestCase):

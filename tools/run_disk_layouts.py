@@ -30,9 +30,11 @@ import run_materiaal_cold as cold
 import run_materiaal_preview as preview
 import run_product_boot as rpb
 import run_signed_desktop as desktop
+import run_tpm
+import tpm_seed
 import volume_disk
 from capture_graphics import encode_png
-from common import environment, firmware, source_hash
+from common import environment, firmware, source_hash, tpm_args
 from evidence_paths import report_error
 from run import intel_iommu_args
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
@@ -253,6 +255,7 @@ def volume(path: Path) -> tuple[int, int]:
 PLACES = {"bridge": ("virtio-blk-pci", "bus=bridge"), "nvme": ("nvme", "addr=0x9"), "nvme-bridge": ("nvme", "bus=bridge"),
           "nvme-4096": ("nvme", "addr=0x9,logical_block_size=4096,physical_block_size=4096")}
 # The loader stops for these reasons and starts no kernel.
+OLDER = "store-older"
 STOPS = ("NO_STORE", "OLD_STORE", "SECTOR_SIZE", "COPY", "OTHER_UNREAD")
 DISK = ("disk", VOLUME_SLOT, 1, installed())
 UNREADABLE = ("other", "nvme", None, cloned)
@@ -345,7 +348,7 @@ CASES = {
     # The store of another disk never stands in for a damaged one on the start disk.
     "store-damaged": ([("disk", VOLUME_SLOT, 0, store_damaged), ("other", 9, None, installed())],
                       "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
-    "store-older": ([("disk", VOLUME_SLOT, 0, store_older)], "OLD_STORE", ["BOOT:FAIL:OLD_STORE"], None),
+    OLDER: ([("disk", VOLUME_SLOT, 0, store_older)], "OLD_STORE", ["BOOT:FAIL:OLD_STORE"], None),
     "among-others": ([("disk", VOLUME_SLOT, 0, among_others)], "", [CAPTURED], "disk"),
     "no-volume": (SPLIT, "", [], None),
     "separate": ([("volume", VOLUME_SLOT, None, volume), *SPLIT], "", [], "volume"),
@@ -740,7 +743,33 @@ def quit_now(machine: Machine) -> None:
     machine.process.wait(timeout=20)
 
 
-def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
+def own_variables(variables: bytes) -> list[bytes]:
+    """Every record of Baryon OS in the firmware variables, with its state. The firmware also writes its own."""
+    records, at = [], -1
+    while (at := variables.find(rpb.FLOOR_GUID, at + 1)) >= 0:
+        start = at + 16 - rpb.VAR_HEADER
+        name, data = struct.unpack_from("<II", variables, start + 36)
+        records.append(variables[start:at + 16 + name + data])
+    return records
+
+
+def boot_registered(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
+    """The computer knows this TPM, as after an installation. The start changes neither the TPM nor what
+    Baryon OS keeps in the firmware."""
+    swtpm, tpm, firmware_file = run_tpm.swtpm(), run_tpm.fresh_state(), directory / "OVMF_VARS.fd"
+    facts = tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    firmware_file.write_bytes(desktop.registered((b"", firmware_file.read_bytes()), tpm)[1])
+    variables = own_variables(firmware_file.read_bytes())
+    with run_tpm.backend({}, tpm) as control:
+        result = boot(directory, number, case, qemu, timeout, tpm_args(control, directory))
+    if not variables or own_variables(firmware_file.read_bytes()) != variables:
+        raise ValueError("the start changed the firmware variables of Baryon OS")
+    if tpm_seed.snapshot(*swtpm, tpm) != facts:
+        raise ValueError("the start changed the TPM")
+    return result
+
+
+def boot(directory: Path, number: int, case: str, qemu: str, timeout: int, devices=()) -> dict:
     """One start and power-off. Every wait has the same deadline."""
     drives, reason, _, target = CASES[case]
     before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
@@ -755,7 +784,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
                   "image.file.driver=file,image.file.filename=other.img" + faults}
     usb = case == "usb-switch"
-    devices = USB_SWITCH if usb else physical() if case == HELD else ()
+    devices = USB_SWITCH if usb else physical() if case == HELD else devices
     with started(directory, number, drives, qemu, timeout, images=images, devices=devices,
                  ps2=not usb) as machine:
         machine.layout_diagnostics = True
@@ -809,7 +838,8 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
         try:
-            result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+            start = boot_registered if case == OLDER else boot
+            result = report[f"boot{number}"] = start(directory, number, case, qemu, timeout)
         except TimeoutError:
             # QEMU has stopped. A missing or partial frame must never mask the timeout.
             if target:

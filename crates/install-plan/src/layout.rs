@@ -127,7 +127,8 @@ pub fn packed(images: [u32; 2], part: Part, first: u64, count: u64) -> Option<u6
 /// between two attempts: an interrupted installation is recognised by them.
 pub trait Medium {
     /// The sectors of the image of the system and of the recovery, in this order. They stay
-    /// the same, and neither is longer than its place. The installed disk is zero behind them.
+    /// the same, and neither is longer than its place without the manifest. The installed disk is
+    /// zero behind them.
     fn images(&self) -> [u32; 2];
     /// Read whole sectors, at most `CHUNK`, from `first` in that part. The exact
     /// byte count, or `None` on error.

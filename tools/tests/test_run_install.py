@@ -12,7 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import install_disk
 import install_order
 import run_install as ri
-from test_install_disk import firmware
+try:
+    from test_install_disk import firmware
+except ModuleNotFoundError:  # Imported from another directory, as `tools.tests.…`.
+    from tools.tests.test_install_disk import firmware
 
 
 class MediumPayloadTests(unittest.TestCase):
