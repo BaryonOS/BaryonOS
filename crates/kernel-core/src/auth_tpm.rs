@@ -279,8 +279,10 @@ impl AuthTpm {
 
     /// Nothing of the operation is left in the TPM, or the TPM is lost.
     pub fn finish(&mut self, outcome: Outcome) {
-        // Also when it was discarded or too late: the TPM accepted the password.
-        if outcome == Outcome::Reply && self.operation.is_some_and(|o| signs_in(o.number)) {
+        // Only a refusal says that the password was wrong. A discarded or late exchange
+        // ends as `Unavailable`, also after the TPM accepted it.
+        let refused = matches!(outcome, Outcome::Refused(_) | Outcome::Absent);
+        if !refused && self.operation.is_some_and(|o| signs_in(o.number)) {
             self.signed_in = true;
         }
         self.operation = self.operation.filter(|o| o.holder.is_some());
@@ -580,10 +582,9 @@ mod tests {
             m.tpm.operation = None;
             result
         };
-        // A wrong password, a lost TPM and another operation leave it.
+        // A wrong password, no TPM and another operation leave it.
         for (number, outcome) in [
             (UNSEAL, Outcome::Refused(0x98e)),
-            (UNSEAL, Outcome::Unavailable),
             (UNSEAL, Outcome::Absent),
             (PCRS, Outcome::Reply),
             (SEAL, Outcome::Reply),
@@ -600,8 +601,14 @@ mod tests {
             m.tpm.operation = None;
             assert_eq!(sealed(&mut m), 0, "{number} {outcome:?}");
         }
-        // Also a sign-in that nobody waits for any more, or that was too late.
-        for (gone, stop) in [(false, false), (true, true), (false, true)] {
+        // Also a sign-in that nobody waits for any more, or that was too late: then the
+        // exchange does not tell whether the TPM accepted it.
+        for (gone, stop, outcome) in [
+            (false, false, Outcome::Reply),
+            (true, true, Outcome::Reply),
+            (true, true, Outcome::Unavailable),
+            (false, true, Outcome::Unavailable),
+        ] {
             let mut m = Machine::new(true);
             m.tpm.operation = Some(Operation {
                 number: UNSEAL,
@@ -610,7 +617,7 @@ mod tests {
                 stop,
                 stage: Stage::Running,
             });
-            m.tpm.finish(Outcome::Reply);
+            m.tpm.finish(outcome);
             m.tpm.operation = None;
             assert_eq!(sealed(&mut m), Denied::SignedIn as i64);
             // Nor does an AUTH that starts again get it, and one that never had it learns nothing.

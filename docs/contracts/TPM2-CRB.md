@@ -410,8 +410,8 @@ effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
 the profiles with `native-sign-in` and in the TEST profile `test-window-session-auth-tpm`. The
-right ends for the rest of the start at the first `Unseal` that the TPM accepts, also when nobody
-waits for that answer any more; an AUTH that starts again does not get it back. The 11 cases
+right ends for the rest of the start at the first `Unseal` that the TPM does not refuse, also when it
+was discarded or too late and the answer is unknown; an AUTH that starts again does not get it back. The 11 cases
 of the latter run on GitHub in
 `b03-product-boot`, against a disposable swtpm.
 
