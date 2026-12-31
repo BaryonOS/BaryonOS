@@ -25,7 +25,7 @@ The hold goes in a change of its own. The project owner approves it for one name
 3. Memory that the firmware reserved for another device behind the same unit has an agreed answer: see "Memory that the firmware reserved for USB" in ADR-NVME-IOMMU-20261230. It exists since 31 December 2026, for the built-in USB controller only.
 4. The picture does not need the unit of the disk, or the disk stays closed. This check exists since 31 December 2026.
 5. An orderly shutdown of the controller at power-off and restart, with a report when it fails. It exists since 31 December 2026: see "Stopping the disk".
-6. Time limits that fit real controllers.
+6. Time limits that fit real controllers. They exist since 31 December 2026: see "Time limits". No physical disk was measured.
 7. The trials with a SATA disk beside the target, which exist since this change, also with a copy of an installed disk on SATA and for an update.
 8. A read-only inventory of that computer that gives the same answer as the rules above, and shows that its SATA controller hides no NVMe disk.
 
@@ -47,6 +47,23 @@ At power-off and at a restart that a person asks for, the kernel first ends ever
 - Without an answer the computer goes on, and the disk is not reset, because it can still be saving its own tables. What was saved had its flush before; the disk counts a loss of power.
 - The USB controller stops too, at most one second, and then loses its access to memory. Before, it lost that access while it still worked.
 - A restart after a failure of the kernel does none of this: the kernel can no longer rely on its own state then. The disk sees a loss of power and the USB controller loses its access to memory at once, both as before.
+
+## Time limits
+
+A limit that is too short makes a healthy disk fail. The measure is what the [Datacenter NVMe SSD Specification 2.8](https://www.opencompute.org/wp-content/uploads/2026/12/Datacenter-NVMe-SSD-Specification-v2.8-FINAL.pdf) of the Open Compute Project lets a disk take. That is a demand of large buyers and no promise about a disk for consumers. Linux waits 30 s for a request.
+
+| Wait | A disk may take | The kernel waits |
+|---|---|---|
+| Controller becomes ready, or stops | what the controller reports (`CAP.TO`, `CRTO`) | that long, within the whole start |
+| One command of the start | 10 s (CTO-1) | 30 s, within the whole start |
+| The whole start, also after a reset | 20 s until its contents can be read (TTR-2) | 30 s |
+| One read or write | 8 s (CTO-3) | 10 s |
+| One flush | 8 s (CTO-3) | 30 s |
+| Shutdown | what the controller reports | see "Stopping the disk" |
+
+Before this change a read or write had 5 s and the start after a reset 0.1 s, both taken from the emulated virtio disk. That disk keeps them. A read or write that runs out of time resets the disk; with 0.1 s a disk that needs longer to come back stayed closed until the next start of the computer. A save waits long enough for all its flushes and one slow read or write (`tests/test_volume_flush_limit.py`).
+
+A controller that reports more than 30 s for its start is refused with `NVME_START_TIME`.
 
 ## When the disk does not start
 
@@ -75,6 +92,6 @@ A clock that cannot be used gives `NVME_CLOCK`, and a failed erasure of the inst
 
 ## Evidence
 
-Host tests cover the choice for every kind of neighbour, another root, a bridge of another kind and failed reads. `run_disk_layouts.py` starts the signed desktop from an NVMe disk in slot 9 and behind a port; `nvme-held` clears the hypervisor bit and finds in a trace of QEMU that nothing reached the controller after the services of the firmware ended. `run_installer_service.py` installs on a controller with other identification numbers in slot 7, behind a port in slot 12, and on a disk of 300 MiB and 4 KiB. In every start of that run a SATA disk stands beside the target, larger and empty or with foreign bytes; the log of its writes and flushes stays empty from the firmware to the end of the start. That log does not record reads, so this does not show that the disk got no request at all. All of it is emulated; no physical controller was used.
+Host tests cover the choice for every kind of neighbour, another root, a bridge of another kind and failed reads. `run_disk_layouts.py` starts the signed desktop from an NVMe disk in slot 9 and behind a port; `nvme-held` clears the hypervisor bit and finds in a trace of QEMU that nothing reached the controller after the services of the firmware ended. In `nvme-slow` a request of a save waits 7 s and the save succeeds; with the limit of before it failed. `run_installer_service.py` installs on a controller with other identification numbers in slot 7, behind a port in slot 12, and on a disk of 300 MiB and 4 KiB. In every start of that run a SATA disk stands beside the target, larger and empty or with foreign bytes; the log of its writes and flushes stays empty from the firmware to the end of the start. That log does not record reads, so this does not show that the disk got no request at all. All of it is emulated; no physical controller was used.
 
 **Rollback:** Revert the change as a whole. Disks that were installed at another place then no longer start. No stored data changes form.

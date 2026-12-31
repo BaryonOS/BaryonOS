@@ -37,10 +37,12 @@ def constant(path: str, name: str) -> int:
     return total
 
 
+KERNEL = "kernel/src/m2/m3/volume.rs"
 RUNTIME, KEYRING = "sdk/runtime/src/lib.rs", "services/keyring/src/wire.rs"
 SHARED: dict[str, int] = {}
 SHARED.update({name: constant(path, name) for path, name in (
-    (RUNTIME, "STORAGE_REPLY_TICKS"), (RUNTIME, "SYSTEM_REPLY_TICKS"), (KEYRING, "COMMIT_TICKS"))})
+    (RUNTIME, "STORAGE_REPLY_TICKS"), (RUNTIME, "SYSTEM_REPLY_TICKS"), (KEYRING, "COMMIT_TICKS"),
+    ("kernel/src/m2/nvme.rs", "START_LIMIT_MS"))})
 
 
 class FlushLimitTests(unittest.TestCase):
@@ -56,7 +58,16 @@ class FlushLimitTests(unittest.TestCase):
                 (3, session + "auth_service.rs", "STORE_SECS", 100)):
             # Room for the reads and writes between the flushes.
             with self.subTest(path=path, name=name):
-                self.assertLessEqual(flushes * flush + 1_000, constant(path, name) * unit)
+                self.assertLessEqual(flushes * flush + constant(KERNEL, "NVME_TIMEOUT"), constant(path, name) * unit)
+
+    def test_the_kernel_waits_as_long_as_a_physical_disk_may_take(self):
+        # OCP Datacenter NVMe SSD Specification 2.8: CTO-3 (8 s) and TTR-2 (20 s), at 100 ticks a second.
+        self.assertGreater(constant(KERNEL, "NVME_TIMEOUT"), 800)
+        self.assertGreater(constant(KERNEL, "NVME_RESET_TIMEOUT"), 2_000)
+        source = (ROOT / KERNEL).read_text(encoding="utf-8")
+        self.assertIn("_ if lane.nvme.is_some() => NVME_TIMEOUT,", source)
+        self.assertRegex(source, r"port\.disk\.restart\(port\.clock\.now\(\)\);\s+"
+                                 r"lane\.reset_deadline = now \+ NVME_RESET_TIMEOUT;")
 
     def test_the_service_gives_up_before_its_client(self):
         self.assertLess(constant("sdk/examples/settings-volume/src/service.rs", "LIMIT"),
