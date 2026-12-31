@@ -286,8 +286,7 @@ real hardware. A physical run still requires the owner decisions listed in
 ## First start on a physical computer
 
 On 31 December 2026 the `HW-INV` image of commit `68d96eae35` (SHA-256 `42854c3a8d6ab4853f39794cd96aa5d6f570bcac8bc02ba32b8024c64a53bb14`)
-started from a USB stick on one laptop with an Intel processor and Secure Boot off. The project
-owner started it and photographed the screen. It ran to `HWINV:PASS`:
+started from a USB stick on one laptop with an Intel processor. It ran to `HWINV:PASS`:
 
 - the loader, the kernel and its first checks (`KS-01` to `KS-03`, `M1`, `M2`) work there;
 - the result is readable on the picture that the firmware left;
@@ -296,8 +295,7 @@ owner started it and photographed the screen. It ran to `HWINV:PASS`:
 - there are an NVMe disk behind a root port, a SATA controller in AHCI mode and an Intel USB controller on bus 0.
 
 This shows only that the read-only image runs. No disk, TPM, USB device or network was used, and
-no driver started. It is no signed `HW-INV` record: that still needs the open owner decisions. The
-photos stay private.
+no driver started. It is no signed `HW-INV` record: that still needs the open owner decisions.
 
 That laptop, described by its class only (Intel, TPM 2.0, NVMe, AHCI), is the reference computer for
 criterion H02. The next steps on it, each with its own review and the owner's agreement:
