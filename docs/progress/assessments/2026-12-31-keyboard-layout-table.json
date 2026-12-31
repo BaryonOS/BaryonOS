@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "498d295a97f731ffb589c8ba0f9328a41a03fe5b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-yxe4o1",
+  "task": "Add a generated table of keyboard layouts to ui-core (issue 2438, first step)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. ui-core can turn a physical key into text on 32 layouts, with AltGr, Caps Lock and accents. No program uses it yet, so nothing changes on the screen. Host tests only; no virtual machine and no physical keyboard. No criterion is affected."
+}
