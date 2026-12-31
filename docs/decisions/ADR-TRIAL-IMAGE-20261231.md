@@ -36,8 +36,8 @@ still installed first, because only this medium removes its registration.
    **USB is never started**, with or without a disk, in the installer and in the installed system. The
    kernel takes the first USB controller from the firmware and stops it, and turns the access to memory
    of every xHCI controller off and reads that back. Where one stays on, the NVMe disk stays closed.
-   This is asked once; firmware that turns it on later is noticed only for a controller with reserved
-   memory. An older kind of USB controller is not changed. The IOMMU has no entry for any of them.
+   Later the kernel watches only the controller that it took: when that one runs again, gets access to
+   memory or says that the firmware has it again, the disk closes. An older kind of USB controller is not changed. The IOMMU has no entry for any of them.
    So only a keyboard outside USB works, such as one that is built into a laptop. Without one the
    installer says so and waits, and the disk stays as it was. The code on the screen is U10, or the one that
    says why the controller could not be taken over.
