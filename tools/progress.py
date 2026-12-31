@@ -386,6 +386,13 @@ def replace_block(path: Path, markers: tuple[str, str], block: str) -> str:
     return text[:start] + block + text[stop + len(end):]
 
 
+def age_warning(data: dict, today: dt.date) -> str:
+    """Return an advisory line when the delivery review is over two weeks old; never a gate."""
+    days = (today - dt.date.fromisoformat(data["delivery_review"]["date"])).days
+    return (f"::warning title=Progress review (advisory)::The delivery review is {days} days old; "
+            "reassess the open criteria." if days > 14 else "")
+
+
 def git(*args: str) -> subprocess.CompletedProcess:
     """Run a read-only git query in the repository root."""
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
@@ -515,6 +522,8 @@ def main() -> int:
             return 1
         print(f"Baryon OS: {total_score(data)}/100 points ({total_score(data)}%); rubric v{data['rubric_version']}; "
               f"{len(data['task_assessments'])} task assessment file(s); {'updated' if args.write else 'consistent'}.")
+        if warning := age_warning(data, dt.date.today()):
+            print(warning)
         print("This checks calculation, references, and generated views; it does not run native tests or assess evidence content.")
         return 0
     except (ValueError, KeyError, TypeError, OSError) as exc:

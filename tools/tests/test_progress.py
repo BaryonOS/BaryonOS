@@ -63,6 +63,12 @@ class ProgressReviewTests(unittest.TestCase):
             result = progress.main()
         return result, output.getvalue()
 
+    def test_old_review_warns_and_fresh_review_does_not(self):
+        data = {"delivery_review": {"date": "2026-12-01"}}
+        day = progress.dt.date
+        self.assertEqual("", progress.age_warning(data, day(2026, 12, 15)))
+        self.assertIn("15 days old", progress.age_warning(data, day(2026, 12, 16)))
+
     def test_implemented_and_native_inventory_never_awards_points(self):
         self.item().update(implementation="implemented", verification=["host", "native"])
         data = self.load()
