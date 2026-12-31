@@ -723,6 +723,11 @@ fn leaving_a_running_request_locks_the_service_and_ignores_its_reply() {
                     shell.activate(1);
                 }
             }
+            // This desktop has no page to go back to: ENTRY asks for the password.
+            if cfg!(feature = "console") && activating && action == 1 {
+                assert_eq!((shell.page(), shell.broker.locks), (Page::Unlocking, 0));
+                continue;
+            }
             assert!(shell.broker.locks > 0, "{activating} {action}");
             let page = shell.page();
             assert!(matches!(page, Page::Lock | Page::Users));
