@@ -5,8 +5,8 @@
 //! slot A the release that waits in the inbox of the medium: the installer image
 //! itself is never copied. The recovery inbox is copied to the recovery inbox;
 //! both recovery slots remain empty for the loader. Its own inbox holds the token
-//! that the first start registers the computer with. One sector before the firmware
-//! volume names the licence that was accepted. Everything else is zero, and the first start makes
+//! that the first start registers the computer with. Sector 40, in
+//! the space before the firmware volume, names the licence that was accepted. Everything else is zero, and the first start makes
 //! the volume in the zeros of the data partition.
 use crate::{
     Classification, Failure, ReadOnlyTarget, CHUNK, LICENCE_SHA256, LICENCE_VERSION, SECTOR,

@@ -194,7 +194,11 @@ impl<'o> Column<'o> {
                 };
                 going = going && go_on(line, self.y + height + after);
                 if going {
-                    let shown = if first { &line[2..] } else { line };
+                    let shown = if first {
+                        line.get(2..).unwrap_or("")
+                    } else {
+                        line
+                    };
                     first = false;
                     self.put(kind, font.height(), shown);
                 }

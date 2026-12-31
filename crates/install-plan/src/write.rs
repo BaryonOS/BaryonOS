@@ -156,7 +156,7 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
         self.left = Left::Incomplete;
         self.write(&[2..FRONT, back..last], false)?;
         self.write(from_ref(&(token..token + 1)), false)?;
-        // A disk with a table always has the record of the licence.
+        // The new table never stands without the new record of the licence.
         self.write(from_ref(&licence), true)?;
         self.write(from_ref(&(FIRMWARE_AT..DATA_AT)), true)?;
         let all = FIRMWARE_AT..DATA_AT + MIN_DATA_SECTORS;
