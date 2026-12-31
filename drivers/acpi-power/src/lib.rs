@@ -815,6 +815,7 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
     let mut scope_depth = 0usize;
     let mut end = aml.len();
     let mut if_end = None;
+    let mut conditional = false;
     while cursor < aml.len() {
         if cursor == end {
             if scope_depth == 0 {
@@ -941,8 +942,8 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
                 }
             }
             block @ (AML_IF_OP | AML_ELSE_OP) => {
-                // Firmware of physical PCs has these at the root. Without an interpreter the
-                // branch is unknown, so one that names the object is refused.
+                // Firmware of physical PCs has these at the root. Its branch is unknown without an
+                // interpreter; the check after the loop keeps it away from the object.
                 let (block_end, body_start) = package_bounds(aml, cursor + 1)?;
                 let well_formed = if block == AML_IF_OP {
                     body_start < block_end
@@ -952,18 +953,18 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
                 if !well_formed {
                     return Err(Error::MalformedAml);
                 }
-                if aml[body_start..block_end]
-                    .windows(4)
-                    .any(|name| name == selected)
-                {
-                    return Err(Error::UnsupportedAml);
-                }
+                conditional = true;
                 cursor = block_end;
                 if_end = (block == AML_IF_OP).then_some(block_end);
             }
             0xa3 => cursor += 1, // NoopOp
             _ => return Err(Error::UnsupportedAml),
         }
+    }
+    // A condition can run code: its own block, or a method that it calls. So beside one the name may
+    // stand nowhere else, also not in a text, through which AML can reach an object.
+    if conditional && aml.windows(4).filter(|name| name == selected).count() > 1 {
+        return Err(Error::UnsupportedAml);
     }
     found.ok_or(Error::MissingS5Object)
 }
@@ -1532,6 +1533,17 @@ mod tests {
             parse(&fadt(0x604, 0), &dsdt(&aml)),
             Err(Error::UnsupportedAml)
         );
+        // Method (MUTA) { Store (7, Index (_S5_, 0)) } and If (MUTA ()) {}: firmware uses 7, not 5.
+        let mut method = vec![0x14, 16];
+        method.extend_from_slice(b"MUTA\x00\x70\x0a\x07\x88_S5_\x00\x00");
+        let call = [&[0xa0, 5][..], b"MUTA"].concat();
+        let aml = [root_s5(5, 0), method.clone(), call].concat();
+        assert_eq!(
+            parse(&fadt(0x604, 0), &dsdt(&aml)),
+            Err(Error::UnsupportedAml)
+        );
+        // Without a condition nothing at the root runs that method.
+        assert!(parse(&fadt(0x604, 0), &dsdt(&[root_s5(5, 0), method].concat())).is_ok());
         // An If without a condition, and an Else that does not directly follow an If.
         let (yes, no) = (vec![0xa0, 2, 0x01], vec![0xa1, 1]);
         for (blocks, ok) in [

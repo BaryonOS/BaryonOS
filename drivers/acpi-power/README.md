@@ -53,13 +53,15 @@ rejected. Other scopes, methods and extended namespace package objects are
 skipped only with a checked `PkgLength` and cannot promote nested `_S5_`
 bytes into the selected root definition. This does not resolve a general
 namespace, dynamic definitions or method effects. A table can therefore still
-change the value unseen: through the name in a string (`DerefOf ("\\_S5")`) or
-from inside another scope. The kernel also does not run `_PTS`. Name objects
+change the value unseen, through a text that it puts together or a shorter form
+of the name in one (`DerefOf ("\\_S5")`), or from inside another scope. The
+kernel also does not run `_PTS`. Name objects
 outside `_S5_` support only literal data objects, bounded package/buffer/string
 data or a NameString. Top-level Alias, External, Noop, Mutex, Event and
 OperationRegion are skipped with limited structural parsing. A root `If` or
-`Else` is skipped by its checked `PkgLength`, and refused when it contains the
-selected name, because its branch is unknown without an interpreter. An `If`
+`Else` is skipped by its checked `PkgLength`. Its branch is unknown without an
+interpreter and may call a method, so beside one the selected name may stand
+only once in the whole table, texts included. An `If`
 without a condition, an `Else` that does not directly follow an `If`, and an
 `Alias` from or to the selected name are refused. Unknown AML
 terms, expressions, malformed lengths, invalid packages and missing/duplicate
