@@ -2768,16 +2768,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.secret.as_bytes() != self.confirm.as_bytes()
                     || !PASSWORD_BYTES.contains(&self.secret.len) =>
             {
-                // What was typed stays, except the repeat that is not the same: nobody
-                // can see which letter of it is wrong.
                 if self.secret.as_bytes() != self.confirm.as_bytes() {
+                    // Only the repeat goes: nobody can see which letter of it is wrong.
                     self.notice.set(UI.password_mismatch());
-                    self.confirm.clear();
                     self.focus = 1;
                 } else {
+                    // Two equal fields that stay would both take what is typed next after the
+                    // old text, and agree on a password that nobody meant.
                     self.notice.set(UI.password_length());
+                    self.secret.clear();
                     self.focus = 0;
                 }
+                self.confirm.clear();
             }
             Page::Password if self.reset != Reset::Off => self.send_new_password(),
             Page::Password => self.open(Page::Storage),
@@ -7561,8 +7563,9 @@ mod profile_input_tests {
             }
             type_first_use(&mut shell, PhysicalKey::Enter);
             assert_eq!(shell.notice(), text);
-            // The first field keeps what was typed, and typing takes the notice away.
-            assert_eq!(shell.secret.len, 1);
+            // Only a repeat that differs leaves the first field, and typing takes the notice away.
+            let kept = usize::from(text == UI.password_mismatch());
+            assert_eq!((shell.secret.len, shell.confirm.len), (kept, 0));
             type_first_use(&mut shell, PhysicalKey::A);
             assert_eq!(shell.notice(), "");
         }
@@ -9447,10 +9450,8 @@ mod profile_input_tests {
             type_first_use(&mut shell, PhysicalKey::Enter);
             assert_eq!((shell.page(), shell.notice()), (page, notice), "{typed}");
             if notice == UI.password_length() {
-                // The person corrects it from the first field, and leaving forgets it.
-                assert_eq!((shell.focus(), shell.secret.len), (0, typed.min(129)));
-                shell.back();
-                assert_eq!(shell.held_secret_bytes(), 0);
+                // The person corrects it from the first field.
+                assert_eq!((shell.focus(), shell.held_secret_bytes()), (0, 0));
             }
         }
     }
