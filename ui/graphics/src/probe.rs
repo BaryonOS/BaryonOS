@@ -2,7 +2,17 @@
 //! The feature `text-probe` is a development dependency; no image enables it.
 extern crate std;
 use crate::{text::labels, Canvas, Font, Rect};
-use std::{cell::RefCell, string::String, vec, vec::Vec};
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    string::String,
+    sync::{
+        atomic::{AtomicU32, Ordering::Relaxed},
+        Arc, Mutex, PoisonError,
+    },
+    vec,
+    vec::Vec,
+};
 
 /// One drawn text, measured before its own ink is on the frame.
 #[derive(Clone, Debug)]
@@ -19,6 +29,40 @@ pub struct Drawn {
     pixels: Vec<(i32, i32, bool)>,
     /// WCAG contrast with the ground, at the worst pixel of the ink, times 100.
     pub contrast: u32,
+}
+/// A decorated background, drawn once per process. It depends on the size and the theme only, and
+/// drawing it again for every language took two thirds of the longest screen tests.
+pub(crate) struct Backdrop(Arc<[AtomicU32]>);
+type Backdrops = BTreeMap<(u32, u32, bool), Arc<[AtomicU32]>>;
+static BACKDROPS: Mutex<Backdrops> = Mutex::new(BTreeMap::new());
+/// No colour: the drawing functions leave the top byte zero.
+const NOT_DRAWN: u32 = u32::MAX;
+impl Backdrop {
+    /// A size above 4K is not kept, so a test with an extreme size takes no memory.
+    pub(crate) fn of(width: u32, height: u32, light: bool) -> Self {
+        let pixels = u64::from(width) * u64::from(height);
+        if pixels > 3840 * 2160 {
+            return Self(Arc::new([]));
+        }
+        let mut all = BACKDROPS.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = all
+            .entry((width, height, light))
+            .or_insert_with(|| (0..pixels).map(|_| AtomicU32::new(NOT_DRAWN)).collect());
+        Self(kept.clone())
+    }
+    pub(crate) fn pixel(&self, at: usize, draw: impl FnOnce() -> u32) -> u32 {
+        let Some(kept) = self.0.get(at) else {
+            return draw();
+        };
+        match kept.load(Relaxed) {
+            NOT_DRAWN => {
+                let color = draw();
+                kept.store(color, Relaxed);
+                color
+            }
+            color => color,
+        }
+    }
 }
 std::thread_local! {
     static DRAWN: RefCell<Option<Vec<Drawn>>> = const { RefCell::new(None) };
@@ -170,6 +214,22 @@ fn rasterize(x: i32, y: i32, value: &str, font: Font) -> Option<Drawn> {
 mod tests {
     use super::*;
     use crate::{Size, Weight};
+
+    #[test]
+    fn a_kept_background_pixel_is_drawn_once_for_its_size_and_theme() {
+        let dark = || Backdrop::of(3, 2, false);
+        assert_eq!(dark().pixel(5, || 0), 0);
+        assert_eq!(dark().pixel(5, || unreachable!()), 0);
+        assert_eq!(dark().pixel(4, || 7), 7);
+        assert_eq!(Backdrop::of(3, 2, true).pixel(5, || 8), 8);
+        assert_eq!(Backdrop::of(2, 3, false).pixel(5, || 9), 9);
+        // Outside the screen, or above the largest kept size: always drawn.
+        assert_eq!(dark().pixel(6, || 1), 1);
+        assert_eq!(dark().pixel(6, || 2), 2);
+        let large = || Backdrop::of(u32::MAX, u32::MAX, false);
+        assert_eq!(large().pixel(0, || 1), 1);
+        assert_eq!(large().pixel(0, || 2), 2);
+    }
 
     #[test]
     fn reversed_single_row_tiles_cover_every_ink_pixel_once() {
