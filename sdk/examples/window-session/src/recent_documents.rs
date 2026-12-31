@@ -19,7 +19,10 @@ pub fn source<B: AuthBroker, E: ProfileEnrolment>(
     only: Option<AccountId>,
     files: Option<u64>,
 ) -> Option<u64> {
-    let in_view = shell.page() == Page::Desktop || shell.shows_desktop();
+    // Behind a window nobody sees them, and the next view gets a new list.
+    let in_view = (shell.page() == Page::Desktop || shell.shows_desktop())
+        && shell.desktop_is_bare()
+        && shell.wants_documents();
     let theirs = shell.authenticated_session() && shell.local_account() == only;
     files.filter(|_| in_view && theirs && only.is_some())
 }

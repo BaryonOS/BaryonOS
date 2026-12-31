@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 pub mod zones;
 
 /// Newest supported schema. A record uses the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = SCHEMA_V10;
+pub const SCHEMA_VERSION: u32 = SCHEMA_V11;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
@@ -30,6 +30,8 @@ const SCHEMA_V8: u32 = 8;
 const SCHEMA_V9: u32 = 9;
 /// Schema 10 adds places after the first five, with three more bits in the contrast byte.
 const SCHEMA_V10: u32 = 10;
+/// Schema 11 adds the names of documents on the desktop, in the high bit of the contrast byte.
+const SCHEMA_V11: u32 = 11;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -228,6 +230,7 @@ pub struct Settings {
     timers: Timers,
     language: Language,
     zone: Zone,
+    hide_documents: bool,
 }
 
 impl Settings {
@@ -258,6 +261,7 @@ impl Settings {
             timers: Timers::DEFAULT,
             language: Language::NONE,
             zone: Zone::None,
+            hide_documents: false,
         })
     }
 
@@ -300,6 +304,18 @@ impl Settings {
 
     pub const fn sticky_keys(self) -> bool {
         self.sticky_keys
+    }
+
+    /// The desktop shows no names of documents.
+    pub const fn with_hide_documents(self, hide_documents: bool) -> Self {
+        Self {
+            hide_documents,
+            ..self
+        }
+    }
+
+    pub const fn hide_documents(self) -> bool {
+        self.hide_documents
     }
 
     pub const fn with_timers(self, timers: Timers) -> Self {
@@ -563,7 +579,8 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
     bytes[4] = match settings.contrast {
         Contrast::Standard => 0,
         Contrast::High => 1,
-    } | ((settings.zone.0 >> 6) as u8) << 1;
+    } | ((settings.zone.0 >> 6) as u8) << 1
+        | u8::from(settings.hide_documents) << 7;
     bytes[5] = match settings.pointer_size {
         PointerSize::Standard => 0,
         PointerSize::Large => 1,
@@ -585,13 +602,17 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     };
     // Older schemas reserved the later bytes, so they must be zero there and
     // mean the defaults.
-    let zone = Zone(u16::from(bytes[1] >> 1 & 0x3f) | u16::from(bytes[4] >> 1) << 6);
+    let zone = Zone(u16::from(bytes[1] >> 1 & 0x3f) | u16::from(bytes[4] >> 1 & 0x3f) << 6);
     let last = if version < SCHEMA_V10 {
         Zone::Eastern.0
     } else {
         zones::COUNT as u16
     };
     if zone.0 > last {
+        return None;
+    }
+    let hide_documents = bytes[4] >> 7 != 0;
+    if hide_documents && version < SCHEMA_V11 {
         return None;
     }
     let contrast = match (version, bytes[4] & 1) {
@@ -642,6 +663,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
                 .with_timers(timers)
                 .with_language(language)
                 .with_zone(zone)
+                .with_hide_documents(hide_documents)
         })
 }
 
@@ -651,7 +673,9 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     // Older readers reject either slot with an unknown schema, even the inactive one.
     let needs =
         |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
-    let version = if needs(|settings| settings.zone.0 > Zone::Eastern.0) {
+    let version = if needs(Settings::hide_documents) {
+        SCHEMA_V11
+    } else if needs(|settings| settings.zone.0 > Zone::Eastern.0) {
         SCHEMA_V10
     } else if needs(|settings| settings.motion == Motion::None) {
         SCHEMA_V9

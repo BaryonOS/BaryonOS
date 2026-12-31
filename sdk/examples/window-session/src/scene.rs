@@ -304,7 +304,6 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
-    pub documents: crate::recent_documents::RecentDocuments,
     /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
     /// user asked, and when a write was last seen.
     stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
@@ -532,7 +531,6 @@ impl Scene {
         Ok(Self {
             sticky_page: shell.page(),
             shell,
-            documents: Default::default(),
             stop: None,
             last_activity: None,
             lit: None,
@@ -2043,11 +2041,7 @@ impl Scene {
         }
         let empty = |items: &[bool]| !items[..self.active_count].contains(&false);
         if states != self.shell.hidden && empty(&states) != empty(&self.shell.hidden) {
-            damage.mark(self.shell.desktop_row(self.width, self.scale));
-            damage.mark(
-                self.shell
-                    .desktop_windows_band(self.width, self.height, self.scale),
-            );
+            damage.mark(self.shell.desktop_area(self.width, self.height, self.scale));
         }
         let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
@@ -2435,11 +2429,7 @@ impl Scene {
 
     fn mark_leaves(&self, damage: &mut Damage) {
         // A change in leaf visibility can move or remove the row outside its frame.
-        damage.mark(self.shell.desktop_row(self.width, self.scale));
-        damage.mark(
-            self.shell
-                .desktop_windows_band(self.width, self.height, self.scale),
-        );
+        damage.mark(self.shell.desktop_area(self.width, self.height, self.scale));
         for leaf in 0..self.active_count {
             damage.mark(self.paint_bounds(leaf));
         }
@@ -3951,14 +3941,10 @@ impl Scene {
             || self.dock().intersects(rect)
             || self.app_board().is_some()
             || (!self.shell.hidden[..self.active_count].contains(&false)
-                && (self
+                && self
                     .shell
-                    .desktop_row(self.width, self.scale)
-                    .intersects(rect)
-                    || self
-                        .shell
-                        .desktop_windows_band(self.width, self.height, self.scale)
-                        .intersects(rect)))
+                    .desktop_area(self.width, self.height, self.scale)
+                    .intersects(rect))
         {
             self.shell.render_with_hover(
                 &mut c,
@@ -4710,7 +4696,15 @@ mod tests {
         use crate::{recent_documents::source, session::AccountId, shell::Page};
         let one = AccountId::new(1);
         let mut scene = opened(true);
+        // The windows are open, and the setting is not read yet.
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        scene.shell.hidden.fill(true);
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        crate::shell::with_settings(&mut scene.shell, false);
         assert_eq!(source(&scene.shell, one, Some(40)), Some(40));
+        crate::shell::with_settings(&mut scene.shell, true);
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        crate::shell::with_settings(&mut scene.shell, false);
         assert_eq!(source(&scene.shell, one, None), None);
         // Not one account, or an unknown number of them.
         assert_eq!(source(&scene.shell, None, Some(40)), None);
@@ -4720,7 +4714,10 @@ mod tests {
         scene.shell.lock();
         assert_eq!(source(&scene.shell, one, Some(40)), None);
         for only in [None, one] {
-            assert_eq!(source(&opened(false).shell, only, Some(40)), None);
+            let mut guest = opened(false);
+            guest.shell.hidden.fill(true);
+            crate::shell::with_settings(&mut guest.shell, false);
+            assert_eq!(source(&guest.shell, only, Some(40)), None);
         }
     }
     fn press(

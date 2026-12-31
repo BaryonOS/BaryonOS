@@ -969,3 +969,21 @@ fn the_language_decides_until_somebody_chooses_a_zone() {
     }
     assert_eq!(zone, Zone::Utc);
 }
+
+#[test]
+fn hidden_document_names_use_schema_11_until_they_leave_both_values() {
+    let plain = original().with_zone(Zone::from_number(zones::COUNT as u16).unwrap());
+    let hidden = plain.with_hide_documents(true);
+    assert!(hidden.hide_documents() && !plain.hide_documents());
+    assert_eq!(hidden.to_word(), plain.to_word() | 1 << 39);
+    assert_eq!(Settings::from_word(hidden.to_word()), Some(hidden));
+    let (mut media, mut store) = initialized();
+    for (value, schema) in [(hidden, 11u32), (plain, 11), (plain, 10)] {
+        store.set(&mut media, value).unwrap();
+        let newest = media.slots.iter().max_by_key(|slot| slot[16]).unwrap();
+        assert_eq!(newest[8..12], schema.to_le_bytes());
+        let mut reloaded = SettingsStore::new();
+        reloaded.recover(&mut media).unwrap();
+        assert_eq!(reloaded.get(), Ok(value));
+    }
+}

@@ -202,6 +202,8 @@ pub enum Target {
     Proposed(usize),
     ApplyReset,
     KeepSettings,
+    /// Whether the desktop shows the names of documents.
+    Documents,
     UndoChange,
     Lock,
     Users,
@@ -245,6 +247,7 @@ impl Target {
             Self::Proposed(i) => 112 + i as u8,
             Self::ApplyReset => 121,
             Self::KeepSettings => 122,
+            Self::Documents => 123,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -280,6 +283,7 @@ impl Target {
             112..=120 => Self::Proposed((action - 112) as usize),
             121 => Self::ApplyReset,
             122 => Self::KeepSettings,
+            123 => Self::Documents,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -323,6 +327,7 @@ impl Target {
             Self::Reset | Self::ApplyReset => UI.reset_settings(),
             Self::Proposed(i) => RESETS[i].label(theme, reduced_motion, pointer),
             Self::KeepSettings => UI.editor_cancel(),
+            Self::Documents => UI.desktop_documents_on(),
             Self::UndoReset => UI.undo_reset(),
             Self::UndoChange => UI.undo_change(),
             Self::Lock => UI.lock(),
@@ -353,7 +358,8 @@ impl Target {
             | Self::BlankTimer
             | Self::LockTimer
             | Self::Language
-            | Self::TimeZone => Icon::Settings,
+            | Self::TimeZone
+            | Self::Documents => Icon::Settings,
             Self::Reset
             | Self::UndoReset
             | Self::UndoChange
@@ -561,7 +567,7 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
 }
 /// Every setting that Search can find: its page, and other words for it, written
 /// as in `SYNONYMS`.
-const CONTROLS: [(usize, Target, &str); 13] = [
+const CONTROLS: [(usize, Target, &str); 14] = [
     (0, Target::Quick, "pins,shortcuts,vastgezet"),
     (TIME_LANGUAGE, Target::Language, "translation,vertaling"),
     (TIME_LANGUAGE, Target::TimeZone, "clock,summer time,klok,zomertijd"),
@@ -575,6 +581,7 @@ const CONTROLS: [(usize, Target, &str); 13] = [
     (ACCESSIBILITY, Target::KeepPointer, "cursor,mouse,muis"),
     (ACCESSIBILITY, Target::PrimaryButton, "left handed,lefthanded,mouse,muis,linkshandig"),
     (ACCESSIBILITY, Target::StickyKeys, "sticky keys,keyboard,modifier,plaktoetsen,toetsenbord"),
+    (PRIVACY, Target::Documents, "recent documents,recent files,history,recente documenten,recente bestanden,geschiedenis"),
 ];
 fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) -> bool {
     let names = match target {
@@ -596,6 +603,7 @@ fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) ->
         Target::KeepPointer => [labels.keep_pointer(); 2],
         Target::PrimaryButton => [labels.primary_left(); 2],
         Target::StickyKeys => [labels.sticky_keys(); 2],
+        Target::Documents => [labels.desktop_documents(); 2],
         _ => return false,
     };
     names
@@ -756,11 +764,14 @@ impl Input {
 pub struct Region {
     pub language: Language,
     pub zone: Zone,
+    /// A reset must not show names again that a person turned off.
+    pub hide_documents: bool,
 }
 impl Region {
     const DEFAULT: Self = Self {
         language: Language::NONE,
         zone: Zone::None,
+        hide_documents: false,
     };
     /// The zone of the clock.
     pub fn clock_zone(self) -> Zone {
@@ -770,10 +781,14 @@ impl Region {
         Self {
             language: settings.language(),
             zone: settings.zone(),
+            hide_documents: settings.hide_documents(),
         }
     }
     pub(super) fn put(self, settings: record::Settings) -> record::Settings {
-        settings.with_language(self.language).with_zone(self.zone)
+        settings
+            .with_language(self.language)
+            .with_zone(self.zone)
+            .with_hide_documents(self.hide_documents)
     }
 }
 
@@ -1097,7 +1112,8 @@ impl Settings {
                 .with_sticky_keys(sticky.sticky_keys())
                 .with_timers(Timers::from_bits(timers)?)
                 .with_language(current.language())
-                .with_zone(current.zone()),
+                .with_zone(current.zone())
+                .with_hide_documents(current.hide_documents()),
         )
     }
     pub fn select(&mut self, category: usize) {
@@ -1679,7 +1695,7 @@ impl Settings {
                 Target::TextSize,
                 Target::StopMotion,
             ],
-            PRIVACY => &[Target::Lock],
+            PRIVACY => &[Target::Lock, Target::Documents],
             _ => &[],
         };
         if self.category == 4 {
@@ -1711,7 +1727,10 @@ impl Settings {
     /// The pages whose last change can go back.
     fn can_undo_change(&self) -> bool {
         self.quick == Quick::Controls
-            || matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
+            || matches!(
+                self.category,
+                DISPLAY | TIME_LANGUAGE | ACCESSIBILITY | PRIVACY
+            )
     }
     pub(super) fn label(&self, target: Target, view: View<'_>) -> &str {
         match (target, &self.reset) {
@@ -1731,6 +1750,7 @@ impl Settings {
             Target::Pin(i) => self.value_label(PINNABLE[i], view),
             Target::PrimaryButton if self.input.right_primary => UI.primary_right(),
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on(),
+            Target::Documents if self.region.hide_documents => UI.desktop_documents(),
             Target::Motion if self.motion_stopped => UI.motion_normal(),
             Target::StopMotion if self.motion_stopped => UI.motion_stopped(),
             Target::TimeZone => match self.region.clock_zone() {
@@ -1806,6 +1826,7 @@ impl Settings {
                     }
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
                     Target::StickyKeys if self.input.sticky_keys => Icon::Check,
+                    Target::Documents if !self.region.hide_documents => Icon::Check,
                     _ => target.icon(),
                 },
             });
@@ -1978,6 +1999,7 @@ impl Settings {
                 Target::Language => Symbol::Internet,
                 Target::BlankTimer => Symbol::Desktop,
                 Target::LockTimer => Symbol::Lock,
+                Target::Documents => Symbol::Visible,
                 Target::Reset | Target::ApplyReset => Symbol::Versions,
                 Target::Proposed(_) => Symbol::Add,
                 Target::UndoChange | Target::UndoReset => Symbol::Back,

@@ -514,7 +514,7 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
         let labels: Vec<_> = controls.into_iter().flatten().map(|c| c.label).collect();
         assert_eq!(
             &labels[1 + settings::CATEGORIES..],
-            &[UI.about(), UI.lock(), UI.close()]
+            &[UI.about(), UI.lock(), UI.desktop_documents_on(), UI.close()]
         );
     }
 }

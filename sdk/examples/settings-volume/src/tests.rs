@@ -349,6 +349,7 @@ mod service {
             pointer.with_language(Language::from_code("nl").unwrap()),
             pointer.with_zone(Zone::Eastern),
             pointer.with_zone(Zone::from_number(400).unwrap()),
+            pointer.with_hide_documents(true),
         ] {
             assert_eq!(decode(encode(settings)), Some(settings));
         }

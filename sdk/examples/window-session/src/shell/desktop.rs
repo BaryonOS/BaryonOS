@@ -3,16 +3,36 @@ use super::{
     AuthBroker, Command, Effect, Font, KeyAction, KeyboardEvent, Orbit, Page, PhysicalKey,
     ProfileEnrolment, Rect, Run, Shell, Size, Symbol, Weight, RESTORE_WINDOWS, UI,
 };
+use crate::{input::Queue, recent_documents::Answered};
+use nieuw_os_input_core::Error;
+use nieuw_os_surface_protocol::{Opened, MAX_DOCUMENTS};
 
 pub(super) const FIND: u8 = 46;
 pub(super) const FILES: u8 = 47;
 
+/// The names of documents, the first line first.
+pub(super) const DOCUMENT: u8 = 112;
 pub(super) const WINDOW: u8 = 128;
+/// Where the window cards are in `desktop_actions`.
+const CARDS: usize = 3 + MAX_DOCUMENTS;
+type Actions<'a> = [Option<Action<'a>>; CARDS + super::MAX_APPS];
 
-pub(crate) struct Action {
+/// The longest begin of `text` that fits in `room`, with room for the sign that it goes on.
+pub(super) fn part(text: &str, font: Font, room: u32) -> &str {
+    if font.measure(text) <= room {
+        return text;
+    }
+    let room = room.saturating_sub(font.measure("…"));
+    let ends = text.char_indices().map(|(at, _)| &text[..at]);
+    ends.take_while(|begin| font.measure(begin) <= room)
+        .last()
+        .unwrap_or("")
+}
+
+pub(crate) struct Action<'a> {
     pub id: u8,
     pub bounds: Rect,
-    pub label: &'static str,
+    pub label: &'a str,
     pub icon: Symbol,
     pub description: &'static str,
 }
@@ -26,6 +46,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             RESTORE_WINDOWS => {
                 self.toggle_desktop();
             }
+            DOCUMENT..WINDOW => return Command::OpenDocument(usize::from(id - DOCUMENT) + 1),
             WINDOW.. => {
                 let index = usize::from(id - WINDOW);
                 if index < self.app_count && self.run[index] == Run::Running && !self.closed[index]
@@ -97,8 +118,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.desktop_focus = Some(action.id);
             }
         } else {
-            let id = self.desktop_focus.take()?;
-            if key.key != Escape && actions.iter().flatten().any(|a| a.id == id) {
+            let id = self.desktop_focus?;
+            let there = actions.iter().flatten().any(|a| a.id == id);
+            self.desktop_focus = None;
+            if key.key != Escape && there {
                 command = self.choose_desktop_action(id);
             }
         }
@@ -106,7 +129,58 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some(Effect::take(true, command))
     }
 
-    pub(crate) fn desktop_windows_band(&self, width: u32, height: u32, scale: u32) -> Rect {
+    /// Whether the desktop itself is in view: every window is closed or minimized.
+    pub(crate) fn desktop_is_bare(&self) -> bool {
+        !self.hidden[..self.app_count].contains(&false)
+    }
+    /// Whether this person left the names of documents on. Unknown is no.
+    pub(crate) fn wants_documents(&self) -> bool {
+        let stored = self
+            .service
+            .as_ref()
+            .and_then(super::settings::Client::stored);
+        stored.is_some_and(|stored| !stored.hide_documents())
+    }
+    /// See [`RecentDocuments::turn`]. A press or the focus never moves to another name.
+    pub fn follow_documents(
+        &mut self,
+        files: Option<u64>,
+        queue: &mut Queue,
+    ) -> Result<bool, Error> {
+        let changed = self.documents.turn(files, queue)?;
+        self.keep_document(!changed);
+        Ok(changed)
+    }
+    /// See [`RecentDocuments::opened`].
+    pub fn document_opened(
+        &mut self,
+        (list, line): (u64, usize),
+        opened: Opened,
+        front: usize,
+        queue: &mut Queue,
+    ) -> Result<Answered, Error> {
+        let answered = self.documents.opened(list, line, opened, front, queue)?;
+        self.keep_document(answered != Answered::Repaint);
+        Ok(answered)
+    }
+    fn keep_document(&mut self, same: bool) {
+        let keep = |id: &u8| same || !(DOCUMENT..WINDOW).contains(id);
+        if self.page == Page::Desktop {
+            self.pressed = self.pressed.filter(keep);
+        }
+        self.desktop_focus = self.desktop_focus.filter(keep);
+    }
+    /// Everything that the bare desktop shows above Orbit.
+    pub(crate) fn desktop_area(&self, width: u32, height: u32, scale: u32) -> Rect {
+        let row = self.desktop_row(width, scale);
+        let end = Orbit::bounds(width, height, scale).y;
+        Rect {
+            height: end.saturating_sub(row.y).max(0) as u32,
+            ..row
+        }
+    }
+
+    fn desktop_windows_band(&self, width: u32, height: u32, scale: u32) -> Rect {
         // Include the old row even when closing a window changes the wrap.
         let rows = if self.app_count >= 5 { 3 } else { 2 };
         let h = (rows * (self.row(scale) * 2 + 12) - 12) * scale;
@@ -118,16 +192,55 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         )
     }
 
-    pub(crate) fn desktop_actions(
-        &self,
+    pub(crate) fn desktop_actions(&self, width: u32, height: u32, scale: u32) -> Actions<'_> {
+        let mut actions = core::array::from_fn(|_| None);
+        if self.desktop_is_bare() {
+            self.place_cards(&mut actions, width, height, scale);
+            self.place_documents(&mut actions, width, height, scale);
+        }
+        actions
+    }
+
+    /// As many of the names as fit between the first row and the window cards.
+    fn place_documents<'a>(
+        &'a self,
+        actions: &mut Actions<'a>,
         width: u32,
         height: u32,
         scale: u32,
-    ) -> [Option<Action>; 3 + super::MAX_APPS] {
-        let mut actions = core::array::from_fn(|_| None);
-        if self.hidden[..self.app_count].contains(&false) {
-            return actions;
+    ) {
+        let (s, gap) = (scale as i32, 12 * scale);
+        let area = self.desktop_area(width, height, scale);
+        let title = self.font(Size::Small, Weight::Regular, scale).height() + 6 * scale;
+        let top = area.y + (self.desktop_row(width, scale).height + 16 * scale + title) as i32;
+        let cards = actions[CARDS..].iter().flatten().map(|card| card.bounds.y);
+        let end = cards.min().unwrap_or(area.y + area.height as i32) - 16 * s;
+        let h = self.row(scale) * scale;
+        let rows = ((end - top).max(0) as u32 + gap) / (h + gap);
+        let room = width.saturating_sub(48 * scale);
+        let columns = (room / (self.wide(240) * scale)).clamp(1, 3);
+        let w = ((room + gap) / columns - gap).min(self.wide(360) * scale);
+        let places = (0..rows).flat_map(|row| (0..columns).map(move |column| (row, column)));
+        let slots = actions[3..CARDS].iter_mut().zip(places);
+        for (id, ((slot, (row, column)), name)) in
+            (DOCUMENT..).zip(slots.zip(self.documents.names()))
+        {
+            *slot = Some(Action {
+                id,
+                bounds: Rect::new(
+                    24 * s + (column * (w + gap)) as i32,
+                    top + (row * (h + gap)) as i32,
+                    w,
+                    h,
+                ),
+                label: name,
+                icon: Symbol::Document,
+                description: UI.editor_document(),
+            });
         }
+    }
+
+    fn place_cards(&self, actions: &mut Actions<'_>, width: u32, height: u32, scale: u32) {
         let [search, files, restore] = self.desktop_controls(width, height, scale);
         actions[0] = search;
         actions[1] = files;
@@ -147,7 +260,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .max(160 * scale);
             minimum = minimum.max(required);
             n += 1;
-            actions[3 + i] = Some(Action {
+            actions[CARDS + i] = Some(Action {
                 id: WINDOW + i as u8,
                 bounds: Rect {
                     width: required,
@@ -161,12 +274,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let gap = 12 * scale;
         let room = width.saturating_sub(36 * scale);
         if n == 0 {
-            return actions;
+            return;
         }
         // Try the actual widths before wrapping. One long translation
         // should not reserve the same space for every other window.
         let required = |start: u32, count: u32| {
-            actions[3..]
+            actions[CARDS..]
                 .iter()
                 .flatten()
                 .skip(start as usize)
@@ -185,8 +298,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let h = self.row(scale) * 2 * scale;
         let mut y = band.y + (band.height + gap) as i32 - (n.div_ceil(columns) * (h + gap)) as i32;
         if y < top.y + (top.height + 24 * scale) as i32 {
-            actions[3..].fill_with(|| None);
-            return actions;
+            actions[CARDS..].fill_with(|| None);
+            return;
         }
         // Keep equal columns where possible. A long label on the shorter
         // second row need not force every card on the first row off screen.
@@ -198,7 +311,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         while n > 0 {
             let count = n.min(columns) as usize;
             let card_width = |c: &Action| if uniform { w } else { c.bounds.width };
-            let used: u32 = actions[3..]
+            let used: u32 = actions[CARDS..]
                 .iter()
                 .flatten()
                 .skip(offset)
@@ -206,11 +319,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .map(|c| card_width(c) + gap)
                 .sum();
             if used > room {
-                actions[3..].fill_with(|| None);
-                return actions;
+                actions[CARDS..].fill_with(|| None);
+                return;
             }
             let mut x = (width - (used - gap)) / 2;
-            for card in actions[3..].iter_mut().flatten().skip(offset).take(count) {
+            for card in actions[CARDS..]
+                .iter_mut()
+                .flatten()
+                .skip(offset)
+                .take(count)
+            {
                 let w = card_width(card);
                 card.bounds = Rect::new(x as i32, y, w, h);
                 x += w + gap;
@@ -219,7 +337,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             n -= count as u32;
             y += (h + gap) as i32;
         }
-        actions
     }
 
     /// The title left of the first control: the chosen size, or the largest that fits there.
@@ -235,7 +352,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             })
     }
 
-    fn desktop_controls(&self, width: u32, height: u32, scale: u32) -> [Option<Action>; 3] {
+    fn desktop_controls(
+        &self,
+        width: u32,
+        height: u32,
+        scale: u32,
+    ) -> [Option<Action<'static>>; 3] {
         let mut actions = [None, None, None];
         let row = self.desktop_row(width, scale);
         if row.y + row.height as i32 > Orbit::bounds(width, height, scale).y {
@@ -349,9 +471,192 @@ fn the_title_stays_at_every_text_size_and_costs_no_window_card() {
                 // A card needs this much room above it; the taller row must not take it.
                 let band = scene.shell.desktop_windows_band(w, h, s);
                 let plain = row.y + (scene.shell.row(s) * s + 24 * s) as i32;
-                let cards = actions[3..].iter().flatten().count();
+                let cards = actions[CARDS..].iter().flatten().count();
                 assert!(cards > 0 || band.y < plain, "{at:?}");
             }
         }
+    }
+}
+
+/// A desktop of the account with this stored setting, and the queue of Files.
+#[cfg(test)]
+pub(crate) fn with_settings<B: AuthBroker, E: ProfileEnrolment>(
+    shell: &mut Shell<B, E>,
+    hide_documents: bool,
+) {
+    use nieuw_os_settings_volume_example::{encode, proto};
+    let stored = proto::defaults().with_hide_documents(hide_documents);
+    shell.connect_settings(77, 9, 300, 0);
+    let mut frame = shell.take_settings_request().unwrap();
+    let op = u16::from_le_bytes([frame[6], frame[7]]) | proto::REPLY;
+    frame[6..8].copy_from_slice(&op.to_le_bytes());
+    frame[24..32].copy_from_slice(&proto::COMMITTED.to_le_bytes());
+    frame[32..40].copy_from_slice(&encode(stored).to_le_bytes());
+    assert!(shell.settings_reply(77, 0, proto::TAG, &frame));
+}
+
+#[cfg(test)]
+mod documents {
+    use super::*;
+    use crate::scene::Scene;
+    use nieuw_os_surface_protocol::Documents;
+    use std::{string::*, vec::Vec};
+
+    const NAMES: [&str; 6] = [
+        "Boodschappen",
+        "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+        "Ünï çødé Ж",
+        "d",
+        "e",
+        "f",
+    ];
+    /// The desktop with these names on it.
+    fn desktop(w: u32, h: u32, s: u32, percent: u16, names: &[&str]) -> (Scene, Queue) {
+        let apps: &[u64] = if s == 1 { &[1, 2, 3, 4, 5] } else { &[1, 2] };
+        let mut scene = Scene::with_apps(w, h, s, apps).unwrap();
+        let mut files = Queue::new(40, 1, 7).unwrap();
+        scene.shell.settings.text_percent = percent;
+        assert!(scene.shell.toggle_desktop());
+        show(&mut scene, &mut files, 1, names);
+        (scene, files)
+    }
+    fn show(scene: &mut Scene, files: &mut Queue, list: u64, names: &[&str]) {
+        scene.shell.follow_documents(Some(40), files).unwrap();
+        let mut documents = Documents::EMPTY;
+        assert!(names.iter().all(|name| documents.push(name)));
+        scene.shell.documents.take(list, documents);
+    }
+    fn shown(scene: &Scene, (w, h, s): (u32, u32, u32)) -> Vec<(String, Rect)> {
+        let actions = scene.shell.desktop_actions(w, h, s);
+        let names = actions[3..CARDS].iter().flatten();
+        names.map(|a| (a.label.to_string(), a.bounds)).collect()
+    }
+
+    #[test]
+    fn the_names_stand_in_order_and_over_nothing_else() {
+        for (w, h, s) in [
+            (800, 500, 1),
+            (1024, 768, 1),
+            (1280, 720, 1),
+            (1920, 1080, 1),
+            (1920, 1080, 2),
+        ] {
+            for percent in nieuw_os_input_core::wire::TEXT_STEPS {
+                let (scene, _) = desktop(w, h, s, percent, &NAMES);
+                let at = (w, h, s, percent);
+                let names = shown(&scene, (w, h, s));
+                assert!(names
+                    .iter()
+                    .map(|n| n.0.as_str())
+                    .eq(NAMES.into_iter().take(names.len())));
+                let actions = scene.shell.desktop_actions(w, h, s);
+                let all: Vec<Rect> = actions.iter().flatten().map(|a| a.bounds).collect();
+                let orbit = Orbit::bounds(w, h, s);
+                for (i, a) in all.iter().enumerate() {
+                    assert!(a.x >= 0 && a.x as u32 + a.width <= w, "{at:?}");
+                    assert!(!a.intersects(orbit), "{at:?}");
+                    assert!(all[..i].iter().all(|b| !a.intersects(*b)), "{at:?}");
+                }
+                for (_, bounds) in names {
+                    assert!(bounds.height >= 44 * s, "{at:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_click_and_the_keyboard_choose_the_same_line() {
+        let at = (1280, 720, 1);
+        let (mut scene, mut files) = desktop(1280, 720, 1, 100, &NAMES[..3]);
+        let second = shown(&scene, at)[1].1;
+        let (x, y) = (second.x as u32 + 5, second.y as u32 + 5);
+        let click = |scene: &mut Scene, down| {
+            let effect = scene.shell.mouse((x, y), down, down, at.0, at.1, at.2);
+            assert!(effect.consumed || !down);
+            effect.command
+        };
+        let press = |scene: &mut Scene, key| {
+            let event = KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            };
+            scene.shell.key(event, at.0, at.1, at.2).command
+        };
+        assert_eq!(click(&mut scene, true), Command::None);
+        assert_eq!(click(&mut scene, false), Command::OpenDocument(2));
+        // Search, Files and the button for the windows come first.
+        for _ in 0..5 {
+            assert_eq!(press(&mut scene, PhysicalKey::Tab), Command::None);
+        }
+        assert_eq!(scene.shell.desktop_focus, Some(DOCUMENT + 1));
+        press(&mut scene, PhysicalKey::Left);
+        press(&mut scene, PhysicalKey::Right);
+        assert_eq!(
+            press(&mut scene, PhysicalKey::Enter),
+            Command::OpenDocument(2)
+        );
+
+        // Other names came between the press and the release, or under the focus.
+        click(&mut scene, true);
+        scene.shell.desktop_focus = Some(DOCUMENT + 1);
+        scene.shell.follow_documents(None, &mut files).unwrap();
+        show(&mut scene, &mut files, 3, &["x", "y"]);
+        assert_eq!(shown(&scene, at).len(), 2);
+        assert_eq!(click(&mut scene, false), Command::None);
+        assert_eq!(scene.shell.desktop_focus, None);
+        // A document that is gone does the same.
+        scene.shell.documents.open(2, 0, &mut files).unwrap();
+        click(&mut scene, true);
+        let answered = scene
+            .shell
+            .document_opened((3, 2), Opened::Gone, 0, &mut files);
+        assert_eq!(answered, Ok(Answered::Repaint));
+        show(&mut scene, &mut files, 4, &["x", "z"]);
+        assert_eq!(click(&mut scene, false), Command::None);
+    }
+
+    #[test]
+    fn a_reader_gets_the_whole_name_and_nothing_with_a_window_open_or_the_screen_locked() {
+        use crate::scene::sem1;
+        use ui_core::semantics::Node;
+        let labels = |scene: &Scene| {
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let n = scene.sem1_nodes(&mut nodes).unwrap();
+            let ids = sem1::DESKTOP_DOCUMENT..sem1::DESKTOP_DOCUMENT + MAX_DOCUMENTS as u32;
+            let names = nodes[..n].iter().filter(|node| ids.contains(&node.id));
+            names.map(|node| node.label.to_string()).collect::<Vec<_>>()
+        };
+        let (mut scene, _) = desktop(1280, 720, 1, 100, &NAMES);
+        assert_eq!(labels(&scene), NAMES);
+        let long = part(
+            NAMES[1],
+            scene.shell.font(Size::Body, Weight::Semibold, 1),
+            100,
+        );
+        assert!(!long.is_empty() && NAMES[1].starts_with(long) && long.len() < 20);
+        scene.shell.toggle_desktop();
+        assert!(labels(&scene).is_empty() && !scene.shell.desktop_is_bare());
+        scene.shell.toggle_desktop();
+        scene.shell.lock();
+        assert!(labels(&scene).is_empty());
+    }
+
+    #[test]
+    fn the_setting_turns_the_names_off_and_a_reset_leaves_it_off() {
+        let mut shell = Shell::new(false);
+        assert!(!shell.wants_documents(), "not read yet");
+        with_settings(&mut shell, false);
+        assert!(shell.wants_documents());
+        shell.activate_setting(super::super::SettingTarget::Documents.action());
+        let asked = shell.take_settings_request().unwrap();
+        let wanted = u64::from_le_bytes(asked[32..40].try_into().unwrap());
+        let wanted = nieuw_os_settings_core::Settings::from_word(wanted).unwrap();
+        assert!(wanted.hide_documents());
+        let mut shell = Shell::new(false);
+        with_settings(&mut shell, true);
+        assert!(!shell.wants_documents());
+        let stored = shell.service.as_ref().unwrap().stored().unwrap();
+        assert!(<Shell>::usual(stored).hide_documents());
     }
 }

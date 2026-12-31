@@ -5,6 +5,8 @@
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
 mod blank;
 mod desktop;
+#[cfg(test)]
+pub(crate) use desktop::with_settings;
 
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
 use crate::install::{self, Installer};
@@ -12,6 +14,7 @@ use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
 use crate::question::{Kind as Ask, News, Question, Questions};
+use crate::recent_documents::RecentDocuments;
 use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthPurpose, AuthRequest, BrokerReply,
     Error as FlowError, Phase, SessionFlow, SessionIdentity, UnavailableBroker, MAX_PASSWORD_BYTES,
@@ -567,6 +570,8 @@ pub enum Command {
     Windows,
     /// Start an app that ended. Init decides whether it may.
     Open(usize),
+    /// The name on this line of the desktop, from 1.
+    OpenDocument(usize),
     Hide(usize),
     RunQuantum,
     Shutdown,
@@ -718,6 +723,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     pub hidden: [bool; MAX_APPS],
     desktop_restore: Option<[bool; MAX_APPS]>,
     pub(crate) desktop_focus: Option<u8>,
+    /// The names that the desktop shows, from Files.
+    pub documents: RecentDocuments,
     /// Apps that exited cleanly and have no window (#1041).
     pub closed: [bool; MAX_APPS],
     pub(crate) run: [Run; MAX_APPS],
@@ -856,6 +863,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             activators: 0,
             desktop_restore: None,
             desktop_focus: None,
+            documents: RecentDocuments::new(),
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
             run: [Run::Running; MAX_APPS],
@@ -4484,7 +4492,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=122 => return self.activate_setting(action),
+            64..=123 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -4773,6 +4781,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.timers,
                 settings::Region {
                     zone: self.settings.region.clock_zone().next(),
+                    ..self.settings.region
+                },
+                "",
+            ),
+            SettingTarget::Documents => self.change_setting(
+                None,
+                self.settings.theme(),
+                self.motion(),
+                self.pointer,
+                self.settings.input,
+                self.settings.timers,
+                settings::Region {
+                    hide_documents: !self.settings.region.hide_documents,
                     ..self.settings.region
                 },
                 "",
@@ -5538,7 +5559,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.page == Page::Desktop
             && matches!(
                 self.pressed,
-                Some(RESTORE_WINDOWS | desktop::FIND | desktop::FILES | desktop::WINDOW..)
+                Some(RESTORE_WINDOWS | desktop::FIND | desktop::FILES | desktop::DOCUMENT..)
             )
     }
     /// A press on a key or the restore button keeps its release, even over Orbit.
@@ -5758,6 +5779,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 1
             };
             c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
+            if action.id == desktop::DOCUMENT {
+                let y = r.y - (small.height() + 6 * scale) as i32;
+                c.text(r.x, y, UI.documents(), small, pal.text);
+            }
             if action.id >= desktop::WINDOW {
                 let y = mid - ((bold.height() + small.height() + 4 * scale) / 2) as i32;
                 c.symbol(
@@ -5780,13 +5805,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 action.icon,
                 k.dock_accent,
             );
-            c.text(
-                r.x + 44 * s,
-                mid - 10 * s - up(Size::Body),
-                action.label,
-                bold,
-                k.dock_text,
-            );
+            let (x, y) = (r.x + 44 * s, mid - 10 * s - up(Size::Body));
+            let whole = desktop::part(action.label, bold, r.width - 60 * scale);
+            c.text(x, y, whole, bold, k.dock_text);
+            if whole.len() < action.label.len() {
+                c.text(x + bold.measure(whole) as i32, y, "…", bold, k.dock_text);
+            }
         }
         if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
             return;
