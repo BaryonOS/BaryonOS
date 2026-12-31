@@ -3,6 +3,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+import threading
 import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -32,6 +33,20 @@ class Target(unittest.TestCase):
                       b"TEST:INSTALLER_GRANT_ANSWERED\n", b"WINDOW:FAIL:OTHER\n", b"KERNEL:PANIC\n"):
             with self.subTest(extra=extra):
                 self.assertFalse(refused(token + exit_boot + extra + stop))
+
+    def test_a_tpm_is_held_also_when_qemu_makes_its_serial_file_late(self):
+        with tempfile.TemporaryDirectory() as directory:
+            held, process = unittest.mock.Mock(answers=threading.Event()), unittest.mock.Mock()
+            held.answers.set()
+            starts = iter((None, None))
+
+            def poll():
+                if next(starts, "made") == "made":
+                    (Path(directory) / "serial.txt").write_bytes(runner.SETTING_UP)
+
+            process.poll.side_effect = poll
+            runner.NoAnswer(held, Path(directory), float("inf"), None)(b"", process)
+            self.assertFalse(held.answers.is_set())
 
     def test_preview_waits_for_the_prompt_and_never_repeats_a_key(self):
         qmp = unittest.mock.Mock()
@@ -743,6 +758,33 @@ class PowerCuts(unittest.TestCase):
         self.assertTrue(runner.whole(before, picture(2, 3, 4, 5, 6)))
         for end in (before, picture(2, 3, 4, 5)):
             self.assertFalse(runner.whole(before, end))
+
+    def test_only_the_token_of_the_medium_may_differ(self):
+        def variables(token, minimum=2, before=b"x"):
+            return before + struct.pack("<8s32sQQ", b"BOSPND01", token, minimum, 0) + b"tail"
+
+        kept = runner.settled(variables(b"a" * 32))
+        self.assertEqual(kept, runner.settled(variables(b"b" * 32)))
+        for other in (variables(b"a" * 32, minimum=3), variables(b"a" * 32, before=b"y"), variables(b"a" * 32) + b"more"):
+            self.assertNotEqual(kept, runner.settled(other))
+        for wrong in (b"", b"BOSPND01short", variables(b"a" * 32) * 2):
+            with self.assertRaises(ValueError):
+                runner.settled(wrong)
+
+    def test_leaving_needs_the_power_off_and_no_right_to_write(self):
+        seen = f"{runner.SEEN}{runner.SIZE // 512:020d}"
+        end = dict(actions=[dict(picture="end")])
+
+        def check(*lines, evidence=end):
+            return runner.left(None, "\r\n".join([*lines, ""]).encode(), evidence)[0]
+
+        off = runner.OFF.decode()
+        good = [runner.START[0], seen, seen, runner.START[1], seen, off]
+        self.assertTrue(check(*good))
+        self.assertFalse(check(*good[:-1]))
+        self.assertFalse(check(*good, evidence=dict(actions=[])))
+        self.assertFalse(check(*good[:-1], runner.DONE[0], off))
+        self.assertFalse(check(*good, f"{runner.SEEN}{7:020d}"))
 
 
 if __name__ == "__main__":

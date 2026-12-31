@@ -508,6 +508,9 @@ fn session_and_onboarding_text_fields_focus_on_click_and_advance_on_enter() {
                 "Passwords do not match"
             }
         );
+        // Only the repeat goes: nobody can see which letter of it is wrong.
+        assert_eq!((s.held_secret_bytes(), s.focus()), (1, 1));
+        s.open(Page::ProfileName);
         assert_eq!(s.held_secret_bytes(), 0);
     }
 }
