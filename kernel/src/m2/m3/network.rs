@@ -121,6 +121,10 @@ pub(super) fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
         tx_bounce: pages[3],
     };
     pool.validate(PAGE * FRAME_COUNT as u64).unwrap();
+    // A trial installation has no network: to the rest of the system this computer has no card.
+    if cfg!(feature = "trial-installation") {
+        return;
+    }
     let info = match virtio_net_driver::discover() {
         Ok(i) => i,
         Err(_) => return,

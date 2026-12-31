@@ -134,6 +134,14 @@ class Gate(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["--esp", str(esp), "--package", str(package), "--enforce"]), 0)
 
+    def test_a_trial_installation_is_never_a_release(self):
+        mark = b"BOOT:TRIAL_INSTALLATION:NOT_A_RELEASE\n"
+        # The gate looks for the text that the loader prints.
+        loader = (Path(__file__).parents[2] / "boot/loader/src/trial_installation.rs").read_bytes()
+        self.assertIn(mark[:-1], loader)
+        found = check_esp(self.tree({"BOOTX64.EFI": b"MZ" + b"\0" * 100 + mark}))
+        self.assertEqual([f["rule"] for f in found], ["R-5"])
+
     def test_a_release_holds_no_loader_with_test_anchors(self):
         mark, rule = b"TEST:LOADER_ANCHORS", b"RULE:SECURE_BOOT_ON"
         # The gate looks for the texts of the loader. `run_product_boot.py` gives it the built files.

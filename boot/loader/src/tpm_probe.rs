@@ -476,6 +476,14 @@ fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
     }
 }
 
+#[cfg(feature = "trial-installation")]
+use nieuw_os_tpm_crb::o2::EPOCH_FIRST;
+#[cfg(feature = "trial-installation")]
+const TRIAL_UPDATE: [update_core::trial_tpm::NvSpec; 4] = {
+    use update_core::trial_tpm::{NV_CONFIRM, NV_FLOOR, NV_GEN, NV_TRIAL};
+    [NV_TRIAL, NV_CONFIRM, NV_FLOOR, NV_GEN]
+};
+
 #[cfg(any(feature = "product-boot-test", feature = "desktop-phase-test"))]
 impl Tpm {
     /// Name of the endorsement key. It proves nothing before [`prove`].
@@ -625,6 +633,95 @@ impl Tpm {
             owner_auth: Password::new(&[]).map_err(codec_fail)?,
         })
         .map(drop)
+    }
+
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn protocol(&self) -> *mut Tcg2 {
+        self.protocol
+    }
+
+    /// Another system may have set an owner password; the trial removes only with the empty one.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn owner_password(&self) -> Result<bool, Fail> {
+        const OWNER_AUTH_SET: u32 = 1;
+        Ok(self.property(TPM_PT_PERMANENT)? & OWNER_AUTH_SET != 0)
+    }
+
+    /// The four update indices, the eight account counters, and whether any other index of this
+    /// system exists.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn trial_slots(
+        &self,
+    ) -> Result<([update_core::trial_end::Slot; 4], [update_core::trial_end::Slot; 8], bool), Fail> {
+        use nieuw_os_tpm_crb::codec::NvIndex;
+        use update_core::{registration::Index, trial_end::Slot, trial_tpm::NV_GEN};
+        let mut update = [Slot::Absent; 4];
+        for (slot, spec) in update.iter_mut().zip(&TRIAL_UPDATE) {
+            *slot = match self.index(spec)? {
+                Index::Absent => Slot::Absent,
+                Index::Foreign => Slot::Foreign,
+                Index::Unwritten | Index::Written(_) => Slot::Ours,
+            };
+        }
+        let mut accounts = [Slot::Absent; 8];
+        for (slot, handle) in accounts.iter_mut().zip(EPOCH_FIRST..) {
+            *slot = self.account(handle)?;
+        }
+        let mut other = false;
+        for handle in NV_GEN.handle + 1..EPOCH_FIRST {
+            other |= self.has(NvIndex::new(handle).map_err(codec_fail)?)?;
+        }
+        Ok((update, accounts, other))
+    }
+
+    /// A counter of an account: its policy differs per account, the rest of its form does not.
+    #[cfg(feature = "trial-installation")]
+    fn account(&self, handle: u32) -> Result<update_core::trial_end::Slot, Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, EPOCH_ATTRIBUTES};
+        use update_core::{trial_end::Slot, trial_tpm::TPMA_NV_WRITTEN};
+        let index = NvIndex::new(handle).map_err(codec_fail)?;
+        if !self.has(index)? {
+            return Ok(Slot::Absent);
+        }
+        let Response::NvPublicArea(area) = self.command(Request::NvReadPublicArea { index })? else {
+            return Err((b"NV_PUBLIC", 0));
+        };
+        let ours = area.attributes & !TPMA_NV_WRITTEN == EPOCH_ATTRIBUTES
+            && area.size == 8
+            && area.auth_policy().len() == 32;
+        Ok(if ours { Slot::Ours } else { Slot::Foreign })
+    }
+
+    /// Removes the closed list, accounts first. Each index is looked at again just before, and
+    /// must be gone after.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn remove_trial(&self, cut: fn()) -> Result<(), Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, EPOCH_ATTRIBUTES};
+        use update_core::{registration::Index, trial_end::Slot, trial_tpm::NvSpec};
+        let remove = |spec: &NvSpec, slot: Slot| {
+            match slot {
+                Slot::Absent => return Ok(()),
+                Slot::Foreign => return Err((b"NV_FOREIGN" as &[u8], 0)),
+                Slot::Ours => self.remove(spec)?,
+            }
+            if self.has(NvIndex::new(spec.handle).map_err(codec_fail)?)? {
+                return Err((b"NV_REMOVE", 0));
+            }
+            cut();
+            Ok(())
+        };
+        for handle in (EPOCH_FIRST..).take(8) {
+            let spec = NvSpec { handle, attributes: EPOCH_ATTRIBUTES, auth_policy: None, size: 8 };
+            remove(&spec, self.account(handle)?)?;
+        }
+        TRIAL_UPDATE.iter().try_for_each(|spec| {
+            let slot = match self.index(spec)? {
+                Index::Absent => Slot::Absent,
+                Index::Foreign => Slot::Foreign,
+                Index::Unwritten | Index::Written(_) => Slot::Ours,
+            };
+            remove(spec, slot)
+        })
     }
 
     fn has(&self, index: nieuw_os_tpm_crb::codec::NvIndex) -> Result<bool, Fail> {

@@ -6,6 +6,9 @@
 use crate::enroll::EK_NAME_LEN;
 use crate::trial::{FloorRecord, TrialRecord, RECORD_LEN};
 
+/// A trial (issue #2398) has records of its own, so neither loader takes those of the other.
+const TRIAL: bool = cfg!(feature = "trial-installation");
+
 /// `SHA-256(token)`; the token itself is never in a variable.
 pub type TokenHash = [u8; 32];
 
@@ -32,7 +35,8 @@ pub struct Registered {
 
 impl Pending {
     pub const LEN: usize = 56;
-    const MAGIC: [u8; 8] = *b"BOSPND01";
+    /// A trial has its own type, so each kind of loader reads the other one as `Variable::Bad`.
+    const MAGIC: [u8; 8] = if TRIAL { *b"BOSPNT01" } else { *b"BOSPND01" };
 
     pub fn encode(&self) -> [u8; Self::LEN] {
         let mut b = [0; Self::LEN];
@@ -58,7 +62,7 @@ impl Registered {
     pub const LEN: usize = 104;
     /// `BOSREG01` held the Name of a P-256 key. It is no record any more, so it is
     /// `Variable::Bad` and never an absent registration.
-    const MAGIC: [u8; 8] = *b"BOSREG02";
+    const MAGIC: [u8; 8] = if TRIAL { *b"BOSRGT01" } else { *b"BOSREG02" };
 
     pub fn encode(&self) -> [u8; Self::LEN] {
         let mut b = [0; Self::LEN];
@@ -465,6 +469,31 @@ mod tests {
             minimum: 4,
             unfinished,
         })
+    }
+
+    #[test]
+    fn a_trial_and_an_ordinary_installation_refuse_each_others_records() {
+        let mut pending = Pending {
+            token: [1; 32],
+            minimum: 3,
+            unfinished: false,
+        }
+        .encode();
+        let mut registered = Registered {
+            token: [1; 32],
+            minimum: 3,
+            ek_name: [9; EK_NAME_LEN],
+        }
+        .encode();
+        assert!(Pending::decode(&pending).is_some() && Registered::decode(&registered).is_some());
+        let (p, r) = if TRIAL {
+            (b"BOSPND01", b"BOSREG02")
+        } else {
+            (b"BOSPNT01", b"BOSRGT01")
+        };
+        pending[..8].copy_from_slice(p);
+        registered[..8].copy_from_slice(r);
+        assert!(Pending::decode(&pending).is_none() && Registered::decode(&registered).is_none());
     }
 
     #[test]
