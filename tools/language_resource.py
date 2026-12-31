@@ -13,6 +13,7 @@ import sys
 import check_ui_text as text
 
 MAX_PARTS = 64
+PLACES = text.LOCALES / "places.tsv"
 
 
 def checksum(data: bytes) -> int:
@@ -71,8 +72,7 @@ def repository() -> bytes:
     if errors:
         raise ValueError("; ".join(errors))
     english = text.read(text.LOCALES / "en.json", {"en"})
-    parts = {name: (text.LETTERS / f"letters-{name}.bnls").read_bytes()
-             for name in sorted({"latin", *text.LETTER_SETS.values()})}
+    parts = {}
     for path in sorted(text.LOCALES.glob("*.json")):
         if path.stem == text.SOURCE:
             continue
@@ -84,7 +84,17 @@ def repository() -> bytes:
                 continue
             messages[key] = shown(english[key], translated.get(key))
         parts[path.stem] = words(path.stem, text.LETTER_SETS.get(path.stem, "latin"), messages)
-    return resource(parts)
+    # Cyrillic comes last, across the 2 MiB where the second page table of the kernel starts: the
+    # desktop trial reads both tables when it chooses Bulgarian.
+    letters = {name: (text.LETTERS / f"letters-{name}.bnls").read_bytes()
+               for name in sorted({"latin", *text.LETTER_SETS.values()}, reverse=True)}
+    return resource(parts | places() | letters)
+
+def places() -> dict[str, bytes]:
+    """The names of places and countries: one part per language, and one with local names."""
+    head, *rows = (line.split("\t") for line in PLACES.read_text(encoding="utf-8").splitlines())
+    return {f"places{tag}": words(f"places{tag}", text.LETTER_SETS.get(tag, "latin"), {row[0]: row[at] for row in rows})
+            for at, tag in enumerate(head) if at}
 
 if __name__ == "__main__":
     Path(sys.argv[1]).write_bytes(repository())

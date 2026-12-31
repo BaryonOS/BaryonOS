@@ -1088,6 +1088,12 @@ pub fn set_language(tag: Option<&str>) -> bool {
     LANGUAGE.swap(index, Ordering::Relaxed) != index
 }
 
+/// The names of places in the language `tag` for the names in `list`, or the local ones for
+/// `local`. This checks the whole part, so keep the answer while a page needs it.
+pub fn place_names(tag: &str, list: MessageList) -> Option<Words<'static>> {
+    FILE.get()?.places(tag, list).ok()
+}
+
 /// The number of a language of the file, after its letters are in use.
 fn from_file(tag: &str) -> Option<usize> {
     let read = || {
