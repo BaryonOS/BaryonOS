@@ -53,4 +53,4 @@ The update store has 196,680 sectors of 512 bytes, because layout version 4 adds
 
 ## Amendment of 31 December 2026: the format of a disk that is kept
 
-[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) replaces the size of the store with 786,752 sectors (layout version 5, partition of 385 MiB), so that an image may have 64 MiB. The data partition starts at 450 MiB and the smallest disk grows to about 515 MiB. Sector 40 of the disk is for the accepted licence. Not built yet.
+[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) replaces the size of the store with 786,752 sectors (layout version 5, partition of 385 MiB), so that an image may have 64 MiB. The data partition starts at 450 MiB and the smallest disk grows to about 515 MiB. The first block behind the store holds the accepted licence. Not built yet. The format stays fit for a later installation beside another system ([#2460](https://github.com/BaryonOS/BaryonOS/issues/2460)).
