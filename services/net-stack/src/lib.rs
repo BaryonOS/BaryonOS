@@ -55,7 +55,8 @@ pub enum Error {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Client(SocketHandle);
 
-#[derive(Clone, Copy, Debug)]
+/// Not `Debug`: the seed is secret.
+#[derive(Clone, Copy)]
 pub struct Config {
     pub mac: [u8; 6],
     pub ipv4: [u8; 4],
@@ -66,7 +67,8 @@ pub struct Config {
     pub random_seed: [u8; 32],
 }
 
-#[derive(Clone, Copy, Debug)]
+/// Not `Debug`: the seed is secret.
+#[derive(Clone, Copy)]
 pub struct LinkConfig {
     pub mac: [u8; 6],
     pub random_seed: [u8; 32],
