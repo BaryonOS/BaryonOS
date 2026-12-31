@@ -92,8 +92,12 @@ jobs:
           done
       - name: Allocator-free baremetal library
         run: |
-          cargo +1.100.0 build --locked --manifest-path services/net-broker/Cargo.toml --release --target x86_64-unknown-none
-          cargo +1.100.0 build --locked --manifest-path services/network-service/Cargo.toml --release --target x86_64-unknown-none
+          # The vendored TCP stack draws its numbers from ChaCha20 and refuses the vector backend here.
+          # --config appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
+          for crate in net-broker network-service; do
+            cargo +1.100.0 build --locked --manifest-path "services/$crate/Cargo.toml" --release --target x86_64-unknown-none \
+              --config 'target.x86_64-unknown-none.rustflags=["--cfg", "chacha20_backend=\"soft\""]'
+          done
       - name: Check that this job built no part its pull request filter skips
         run: python3 -B tools/ci_impact.py built --workflow-ref "$GITHUB_WORKFLOW_REF" --require services
       - name: No generated source changes

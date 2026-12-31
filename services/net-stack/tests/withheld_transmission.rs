@@ -17,7 +17,7 @@ fn never_offered_frame_withheld_by_withdrawal_can_be_discarded_by_exact_id() {
     let mut stack = Stack::new_unconfigured(
         LinkConfig {
             mac: [2, 0, 0, 0, 0, 7],
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         &mut storage,
         &mut rx,

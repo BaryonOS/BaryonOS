@@ -17,7 +17,7 @@ fn unconfigured_apply_withdraw_and_reapply_do_not_reuse_old_socket_authority() {
     let mut stack = Stack::new_unconfigured(
         LinkConfig {
             mac: [2, 0, 0, 0, 0, 7],
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         &mut storage,
         &mut rx,
@@ -63,7 +63,7 @@ fn with_stack(test: impl FnOnce(&mut Stack<'_>, Client)) {
     let mut stack = Stack::new_unconfigured(
         LinkConfig {
             mac: [2, 0, 0, 0, 0, 7],
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         &mut storage,
         &mut rx,

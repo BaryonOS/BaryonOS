@@ -40,18 +40,21 @@ UDP_PAYLOADS = (b"Baryon OS UDP to A", b"Baryon OS UDP to B")
 CORRUPT_DELAY = 0.25
 CASES = ("normal", "client-exit", "revoke", "device-reset", "exhaustion", "helper", "port-sweep", "subgrant")
 RESET_PROBE = b"reset-probe"
-# N04 item 4: the helper (slot 1) holds one subgranted parent port from local
-# port 40001; app A then holds 8080 from 40000. The revocation cascade ends both.
+# Local TCP ports are random (#2304). Only the slot of the app follows from one: its low bit.
+FIRST_SOURCE = 40000
+# N04 item 4: the helper (slot 1) holds one subgranted parent port; app A (slot 0)
+# then holds 8080. The revocation cascade ends both.
 SUBGRANT_PORT, SUBGRANT_REQUEST = 8082, b"N04 subgrant helper\n"
-SUBGRANT_SOURCES = {8082: 40001, 8080: 40000}
-PORT_BUDGET = 12_768
-# One SYN/reset pair per allocated port, plus a finite ARP/retry allowance.
+SUBGRANT_SLOTS = {8082: 1, 8080: 0}
+# App A of the exhaustion case opens one connection more than it has local ports.
+PORT_BUDGET = 12_769
+# One SYN/reset pair per connection, plus a finite ARP/retry allowance.
 # This larger bound applies only to the streaming exhaustion capture.
 MAX_EXHAUSTION_FRAMES = 2 * (PORT_BUDGET + 1) + 256
 # N04 revoke case: inbound SYNs to guest ports nobody listens on. The guest
 # must answer each with RST, never SYN-ACK (no implicit listening port).
-# Port 40000 (app A's aborted local port) is probed only after the revocation.
-PROBES = {22: 50000, 443: 50001, 40000: 50002}
+# App A's aborted local port is probed too, only after the revocation, from ABORTED_PROBE.
+PROBES, ABORTED_PROBE = {22: 50000, 443: 50001}, 50002
 PROBE_ISN = 0x70726f00
 # N04 port-sweep case: every TCP port at two quiescent points (before any app
 # connection, and after revocation and the app checks) with four SYNs in
@@ -84,7 +87,21 @@ def owner(port: int) -> tuple[int, int]:
     return (0, port - 8080) if port < 8090 else (1, port - 8090)
 
 
-def tcp_segment(frame: bytes, probe: bool = False, *, exhaustion=False):
+def source_slot(source: int) -> int:
+    """The app of a local TCP port."""
+    if not FIRST_SOURCE <= source <= 65535:
+        raise ProtocolError("unexpected local TCP port")
+    return (source - FIRST_SOURCE) % 2
+
+
+def scattered(sources) -> bool:
+    """Whether local ports of one app, in the order of their use, do not count up as they did before #2304."""
+    steps = [b - a for a, b in zip(sources, sources[1:])]
+    return 0 not in steps and (len(steps) < 2 or any(step != 2 for step in steps))
+
+
+def tcp_segment(frame: bytes, probe=None, *, exhaustion=False):
+    """`probe` is "sweep" or the ports of the probes that were sent, each with its peer port."""
     if not 54 <= len(frame) <= MAX_FRAME or frame[12:14] != b"\x08\x00":
         raise ProtocolError("not bounded IPv4 TCP")
     if frame[:6] != PEER_MAC or frame[6:12] != CLIENT_MAC:
@@ -104,19 +121,17 @@ def tcp_segment(frame: bytes, probe: bool = False, *, exhaustion=False):
             or checksum(CLIENT_IP + PEER_IP + struct.pack("!BBH", 0, 6, len(tcp)) + tcp)):
         raise ProtocolError("invalid TCP checksum, flags or bounds")
     if exhaustion:
-        if (probe or target not in (8080, 8090) or not 40000 <= source <= 65535
-                or source % 2 != int(target == 8090)):
+        if (probe or target not in (8080, 8090) or source_slot(source) != int(target == 8090)):
             raise ProtocolError("exhaustion packet outside owner's source-port budget")
     elif probe == "sweep":
         if not 1 <= source <= SWEEP_PORTS or target not in SWEEP_PEERS:
             raise ProtocolError("probe reply outside sweep tuple")
-    elif probe:
-        if PROBES.get(source) != target:
+    elif probe is not None:
+        if probe.get(source) != target:
             raise ProtocolError("probe reply outside probe tuple")
     else:
         owner(target)
-        if not 40000 <= source < 40010:
-            raise ProtocolError("unexpected local TCP port")
+        source_slot(source)
     options, at = tcp[20:size], 0
     while at < len(options):
         kind = options[at]
@@ -173,7 +188,7 @@ class Machine:
             self.ports, self.slots = (8080,), ()
         if case == "subgrant":
             self.ports, self.slots = (SUBGRANT_PORT, 8080), ()
-        self.probes = {}
+        self.probes, self.probe_ports = {}, dict(PROBES)
         self.connections = {}
         self.events = []
         self.udp = set()
@@ -225,6 +240,8 @@ class Machine:
         self.counts["valid_data_sent"] += 1
         return self.tcp(c, PSH | ACK, seq=c.server_start, ack=c.client_next,
                         payload=RESPONSES[owner(c.port)[0]], label="http-data")
+    def sources(self, slot):
+        return [c.source for c in self.connections.values() if source_slot(c.source) == slot]
     @staticmethod
     def done(c):
         return c.closed or c.phase in ("refused", "reset", "blackhole", "revoked")
@@ -232,7 +249,7 @@ class Machine:
         return (self.case in ("revoke", "device-reset", "port-sweep") and port == 8080
                 or self.case == "subgrant")
     def probe(self, guest_port):
-        tcp = struct.pack("!HHIIBBHHH", PROBES[guest_port], guest_port, PROBE_ISN + guest_port, 0,
+        tcp = struct.pack("!HHIIBBHHH", self.probe_ports[guest_port], guest_port, PROBE_ISN + guest_port, 0,
                           5 << 4, SYN, 4096, 0, 0)
         value = checksum(PEER_IP + CLIENT_IP + struct.pack("!BBH", 0, 6, len(tcp)) + tcp)
         packet = self.ip(tcp[:16] + struct.pack("!H", value) + tcp[18:], 6)
@@ -241,7 +258,7 @@ class Machine:
         self.event("tx", "probe-syn", packet, port=guest_port)
         return packet
     def probe_reply(self, frame):
-        s = tcp_segment(frame, probe=True)
+        s = tcp_segment(frame, probe=self.probe_ports)
         if (self.probes.get(s.source) != "sent" or s.flags != RST | ACK or s.seq != 0 or s.payload
                 or s.ack != (PROBE_ISN + s.source + 1) & MASK):
             raise ProtocolError("probe answered other than one exact RST")
@@ -415,26 +432,24 @@ class Machine:
         if len(frame) > 23 and frame[12:14] == b"\x08\x00" and frame[23] == 17:
             return self.udp_request(frame, now)
         if (self.case == "revoke" and len(frame) >= 38 and frame[12:14] == b"\x08\x00" and frame[23] == 6
-                and PROBES.get(struct.unpack_from("!H", frame, 34)[0]) == struct.unpack_from("!H", frame, 36)[0]):
+                and self.probe_ports.get(struct.unpack_from("!H", frame, 34)[0]) == struct.unpack_from("!H", frame, 36)[0]):
             return self.probe_reply(frame)
         s = tcp_segment(frame)
-        slot, relative = owner(s.target)
-        expected_source = 40000 if self.case == "client-exit" and s.target == 8084 else 40000 + slot + 2 * relative
-        if self.case == "subgrant":
-            expected_source = SUBGRANT_SOURCES.get(s.target)
-        if s.target not in self.ports or s.source != expected_source:
+        slot = SUBGRANT_SLOTS.get(s.target) if self.case == "subgrant" else owner(s.target)[0]
+        if s.target not in self.ports or source_slot(s.source) != slot:
             raise ProtocolError("TCP tuple outside selected native peer case")
         self.event("rx", "tcp", frame, port=s.target, seq=s.seq, ack=s.ack,
                    flags=s.flags, payload_length=len(s.payload))
         c = self.connections.get(s.target)
+        slot_of_source = slot
         slot, case = owner(s.target)
         if s.flags & SYN:
             if s.flags != SYN or s.payload or s.ack:
                 raise ProtocolError("noninitial SYN")
             self.counts["syns"] += 1
             if c is None:
-                if any(previous.source == s.source for previous in self.connections.values()):
-                    raise ProtocolError("local TCP port reused by another tuple")
+                if s.source in self.sources(slot_of_source)[-1:]:
+                    raise ProtocolError("local TCP port of the last connection reused")
                 if self.case == "subgrant":
                     # App A opens only after the helper holds its subgranted port.
                     helper = self.connections.get(SUBGRANT_PORT)
@@ -446,7 +461,9 @@ class Machine:
                 c = Connection(s.target, s.source, s.seq, s.options, 0x6e6f7300 + PORTS.index(s.target) * 0x1000, phase)
                 self.connections[s.target] = c
             else:
-                if (s.source, s.seq, s.options) != (c.source, c.isn, c.options) or c.phase not in ("syn", "refused", "blackhole"):
+                if s.source != c.source:
+                    raise ProtocolError("second connection to a port of the peer")
+                if (s.seq, s.options) != (c.isn, c.options) or c.phase not in ("syn", "refused", "blackhole"):
                     raise ProtocolError("changed or late retransmitted SYN")
                 c.syns += 1
             if case == 1:
@@ -495,7 +512,10 @@ class Machine:
             if self.case == "subgrant":
                 return []
             # The aborted local port must not accept a new inbound connection.
-            return [self.probe(40000)] if first else []
+            if not first:
+                return []
+            self.probe_ports[c.source] = ABORTED_PROBE
+            return [self.probe(c.source)]
         if s.flags & RST:
             if case not in (1, 2, 4) or s.payload or s.flags not in (RST, RST | ACK) or s.seq != c.client_next:
                 raise ProtocolError("unexpected client RST")
@@ -604,8 +624,8 @@ class Machine:
                              fin_sent=c.fin_sent, closed=c.closed) for p, c in self.connections.items()}
         success_ports = (8080, 8083, 8090, 8093) if self.case in ("normal", "helper") else (8090, 8093)
         owners = len(self.slots)
-        complete = (set(self.connections) == set(self.ports) and self.udp == set(self.slots)
-                    and {c.source for c in self.connections.values()} == (set(range(40000, 40010)) if self.case in ("normal", "helper") else {40000, 40001, 40003, 40005, 40007, 40009})
+        complete = (bool(self.slots) and set(self.connections) == set(self.ports) and self.udp == set(self.slots)
+                    and all(scattered(self.sources(slot)) for slot in (0, 1))
                     and all(self.done(c) for c in self.connections.values())
                     and all(self.connections[p].closed and self.connections[p].data_acked
                             for p in success_ports)
@@ -617,7 +637,7 @@ class Machine:
         if self.case == "device-reset":
             held = self.connections.get(8080)
             complete = (set(self.connections) == {8080} and not self.udp and not self.probes
-                        and held is not None and held.source == 40000
+                        and held is not None
                         and held.phase in ("held", "reset-probe")
                         and bytes(held.request) == REQUESTS[0] and not held.closed and not held.data_acked
                         and self.counts["syns"] == self.counts["syn_acks"] == 1
@@ -633,14 +653,14 @@ class Machine:
                         and bytes(held.request) == REQUESTS[0] and not held.data_acked
                         and self.counts["held_requests"] == 1 and RST | ACK in held.resets
                         and self.counts["revoke_rsts"] == len(held.resets)
-                        and self.probes == {22: "reset", 443: "reset", 40000: "reset"}
+                        and self.probes == {22: "reset", 443: "reset", held.source: "reset"}
                         and self.counts["probe_syns"] == self.counts["probe_rsts"] == 3)
         elif self.case == "subgrant":
             # Two held connections, each ended only by the revocation (cascade).
-            complete = (set(self.connections) == set(SUBGRANT_SOURCES) and not self.udp and not self.probes
-                        and all(c.source == SUBGRANT_SOURCES[p] and c.phase == "revoked" and c.syns == 1
+            complete = (set(self.connections) == set(SUBGRANT_SLOTS) and not self.udp and not self.probes
+                        and all(c.phase == "revoked" and c.syns == 1
                                 and RST | ACK in c.resets and not c.data_acked and not c.closed
-                                for p, c in self.connections.items())
+                                for c in self.connections.values())
                         and bytes(self.connections[SUBGRANT_PORT].request) == SUBGRANT_REQUEST
                         and bytes(self.connections[8080].request) == REQUESTS[0]
                         and self.counts["syns"] == self.counts["syn_acks"] == 2
