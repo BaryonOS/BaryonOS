@@ -19,6 +19,7 @@ use core::hint::spin_loop;
 use core::sync::atomic::Ordering;
 use kernel_core::{dma_faults::Fault, Frames, Owner, PAGE};
 use nvme_driver::{Completion, Error, Operation, Page, IDENTITY_BYTES};
+use pci_core::storage::{only_nvme, NoTarget};
 
 const DISK_BYTES: u64 = 64 << 20;
 const GUID: [u8; 16] = *b"synthetic-disk-1";
@@ -518,10 +519,10 @@ pub fn run(
 ) {
     serial::write(b"NVME:BEGIN\n");
     let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_TSC_RATE_FROM_PIT_OR_CPUID"));
-    let path = match nvme::only_path(super::pci_root().last_bus) {
+    let path = match only_nvme(&mut nvme::config(), super::pci_root().last_bus) {
         Ok(path) => path,
-        Err(Refused::Absent) => return serial::write(b"NVME:ABSENT\n"),
-        Err(Refused::Multiple { skipped }) => {
+        Err(NoTarget::Absent) => return serial::write(b"NVME:ABSENT\n"),
+        Err(NoTarget::Several(skipped)) => {
             serial::hex(b"NVME:SCAN:LIMIT:", pci_core::bridge::MAX_PATH as u64);
             serial::hex(b"NVME:SCAN:SKIPPED:", u64::from(skipped));
             return serial::write(b"NVME:REFUSED:MULTIPLE\n");
