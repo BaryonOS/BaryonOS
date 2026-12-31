@@ -1600,9 +1600,12 @@ tar() { echo extracted; exit 99; }
         self.assertEqual({job["class"] for row in tomllib.loads(
             (ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["workflow"]
             if row["path"] == nightly_path for job in row["job"]}, {"operational"})
+        # The endurance series is started by hand only.
+        series_path = ".github/workflows/endurance.yml"
+        self.assertEqual(set(self.workflows[series_path]["on"]), {"workflow_dispatch"})
         twin_path = ".github/workflows/native-window-session.yml"
         for other_path in self.workflows:
-            if other_path in (path, nightly_path):
+            if other_path in (path, nightly_path, series_path):
                 continue
             with self.subTest(path=other_path):
                 text = (ROOT / other_path).read_text(encoding="utf-8")
