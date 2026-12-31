@@ -2,7 +2,7 @@
 
 **Level:** host only. No native, QEMU or hardware evidence, and no human audit.
 **Source:** `crates/ctap-core/src` in 53237d633 for the long run and the planted faults, and with the
-corrections after the independent reading for the short run.
+corrections after the independent reading for the short runs.
 
 ## What each input does
 
@@ -19,6 +19,7 @@ A panic, an arithmetic overflow or a broken expectation counts as a failure.
 |---|---|---|
 | Final target, 15 minutes | 190,111,083 | No failure, 349 covered edges |
 | The same target after the corrections, 80 seconds | 16,138,033 | No failure |
+| After an error packet halfway a message gives its own reason, with whole authenticator data as a seed, 80 seconds | 14,700,159 | No failure |
 | Planted fault: no limit on the length of an answer | Stopped at the first failure | Found within 40 seconds |
 | Planted fault: no limit on the length of a credential id | One minute | Not found. A unit test with ids of 255 and 256 bytes finds it |
 

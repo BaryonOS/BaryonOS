@@ -1,6 +1,9 @@
 use ctap_core::hid::*;
+use std::hash::{BuildHasher, RandomState};
+use std::sync::LazyLock;
 
-const NONCE: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+/// New in each run, as for a real key.
+static NONCE: LazyLock<[u8; 8]> = LazyLock::new(|| RandomState::new().hash_one(0).to_be_bytes());
 
 /// A packet as a key sends it.
 fn packet(channel: u32, head: &[u8], data: &[u8]) -> [u8; PACKET] {
@@ -22,7 +25,7 @@ fn opened(channel: u32, capabilities: u8, nonce: [u8; 8]) -> Result<Option<Chann
 }
 
 fn channel() -> Channel {
-    opened(0x0102_0304, 0x0d, NONCE).unwrap().unwrap()
+    opened(0x0102_0304, 0x0d, *NONCE).unwrap().unwrap()
 }
 
 /// The packets of a key that answers with `message`.
@@ -39,15 +42,15 @@ fn answer(message: &[u8]) -> Vec<[u8; PACKET]> {
 #[test]
 fn a_channel_comes_only_from_the_right_answer() {
     let question: Vec<_> = open(&NONCE).unwrap().collect();
-    assert_eq!(question, [packet(0xffff_ffff, &[0x86, 0, 8], &NONCE)]);
-    assert!(opened(7, 0x04, NONCE).unwrap().is_some());
-    assert_eq!(opened(7, 0x04, [0; 8]), Ok(None));
-    assert_eq!(opened(7, 0x01, NONCE), Err(Error::NoCbor));
-    assert_eq!(opened(0, 0x04, NONCE), Err(Error::Malformed));
-    assert_eq!(opened(0xffff_ffff, 0x04, NONCE), Err(Error::Malformed));
+    assert_eq!(question, [packet(0xffff_ffff, &[0x86, 0, 8], &*NONCE)]);
+    assert!(opened(7, 0x04, *NONCE).unwrap().is_some());
+    assert_eq!(opened(7, 0x04, NONCE.map(|byte| !byte)), Ok(None));
+    assert_eq!(opened(7, 0x01, *NONCE), Err(Error::NoCbor));
+    assert_eq!(opened(0, 0x04, *NONCE), Err(Error::Malformed));
+    assert_eq!(opened(0xffff_ffff, 0x04, *NONCE), Err(Error::Malformed));
     // An answer that ends before the capabilities.
     let mut receiver = Receiver::opening();
-    let short = packet(0xffff_ffff, &[0x86, 0, 16], &NONCE);
+    let short = packet(0xffff_ffff, &[0x86, 0, 16], &*NONCE);
     assert_eq!(receiver.push(&short), Ok(Progress::Complete));
     assert_eq!(receiver.channel(&NONCE), Err(Error::Malformed));
     assert_eq!(Receiver::opening().channel(&NONCE), Err(Error::Command));
@@ -139,4 +142,12 @@ fn false_packets_end_the_message() {
 fn cancel_has_no_data() {
     let packets: Vec<_> = cancel(channel()).unwrap().collect();
     assert_eq!(packets, [packet(0x0102_0304, &[0x91, 0, 0], &[])]);
+}
+
+#[test]
+fn a_key_may_end_a_message_halfway() {
+    let mut receiver = Receiver::answer(channel());
+    assert_eq!(receiver.push(&answer(&[9; 100])[0]), Ok(Progress::More));
+    let error = packet(0x0102_0304, &[0xbf, 0, 1], &[5]);
+    assert_eq!(receiver.push(&error), Err(Error::Key(5)));
 }

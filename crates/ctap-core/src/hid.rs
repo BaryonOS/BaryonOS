@@ -177,6 +177,10 @@ impl Receiver {
         let data = if packet[4] & 0x80 != 0 {
             let command = packet[4] & 0x7f;
             let length = usize::from(u16::from_be_bytes([packet[5], packet[6]]));
+            // First: a key may end a message halfway with the reason.
+            if command == ERROR && length == 1 {
+                return Err(Error::Key(packet[7]));
+            }
             if self.next.is_some() {
                 return Err(Error::Sequence);
             }
@@ -188,7 +192,6 @@ impl Receiver {
                         _ => Err(Error::Malformed),
                     };
                 }
-                ERROR if length == 1 => return Err(Error::Key(packet[7])),
                 _ if command != self.command as u8 => return Err(Error::Command),
                 _ if length > MAX_RECEIVE => return Err(Error::TooLong),
                 _ => {}

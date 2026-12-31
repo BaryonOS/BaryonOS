@@ -17,7 +17,8 @@ for name, text in re.findall(r'const (\w+): &str =\s*"([0-9a-f]+)";', source.rea
     # The authenticator data starts with the hash of the name and ends before the next field.
     if name in ("MADE", "ASSERTED"):
         start = message.index(hashlib.sha256(b"baryon-os:sign-in").digest())
-        end = start + message[start - 1]
+        long = message[start - 3] == 0x59  # A length of two bytes.
+        end = start + int.from_bytes(message[start - 1 - long:start], "big")
         (target / f"{name}-data").write_bytes(b"\3" + message[start:end])
 opening = b"\xff\xff\xff\xff\x86\0\x11" + bytes(range(1, 9)) + b"\1\1\1\1\2\5\7\0\4"
 (target / "length").write_bytes(b"\2\7\xff" + bytes(8))

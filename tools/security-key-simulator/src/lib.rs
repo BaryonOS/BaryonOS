@@ -150,7 +150,8 @@ impl Shared {
     }
 
     fn encrypt(&self, plain: &[u8], random: [u8; 32]) -> Vec<u8> {
-        let mut vector = [0; 16];
+        // Protocol one has no vector of its own: all zero (6.5.6).
+        let mut vector = <[u8; 16]>::default();
         let mut result = Vec::new();
         if self.protocol == 2 {
             vector.copy_from_slice(&random[..16]);
@@ -169,7 +170,7 @@ impl Shared {
     fn decrypt(&self, data: &[u8]) -> Option<Vec<u8>> {
         let (vector, data) = match self.protocol {
             2 => data.split_first_chunk::<16>()?,
-            _ => (&[0; 16], data),
+            _ => (&Default::default(), data),
         };
         let mut plain = data.to_vec();
         cbc::Decryptor::<aes::Aes256>::new(&self.cipher.into(), &(*vector).into())
@@ -522,8 +523,9 @@ impl SecurityKey {
             });
         }
         let expand = |label: &[u8]| {
-            let mut key = [0; 32];
-            hkdf::Hkdf::<Sha256>::new(Some(&[0; 32]), z)
+            let mut key = <[u8; 32]>::default();
+            // Without a salt it is 32 zeros, as the protocol asks (RFC 5869, 2.2).
+            hkdf::Hkdf::<Sha256>::new(None, z)
                 .expand(label, &mut key)
                 .expect("32 bytes");
             key

@@ -9,12 +9,20 @@ use p256::elliptic_curve::sec1::{FromSec1Point, ToSec1Point};
 use p256::{PublicKey, Sec1Point, SecretKey};
 use security_key_simulator::{Faults, SecurityKey};
 use sha2::{Digest, Sha256};
+use std::hash::{BuildHasher, RandomState};
+use std::sync::LazyLock;
 
 const NAME: &str = "baryon-os:sign-in";
 const PIN: &str = "271828";
 const HASH: [u8; 32] = [0x5a; 32];
 const USER: [u8; 32] = [3; 32];
 const PLATFORM: [u8; 32] = [0x21; 32];
+/// The same key in each test, and another one in each run.
+static SEED: LazyLock<[u8; 32]> = LazyLock::new(|| Sha256::digest(random()).into());
+
+fn random() -> [u8; 8] {
+    RandomState::new().hash_one(0).to_be_bytes()
+}
 
 struct Computer {
     key: SecurityKey,
@@ -54,8 +62,8 @@ fn platform() -> Point {
 impl Shared {
     fn encrypt(&self, plain: &[u8]) -> Vec<u8> {
         let vector = match self.protocol {
-            PinProtocol::One => [0; 16],
-            PinProtocol::Two => [0x44; 16],
+            PinProtocol::One => Default::default(),
+            PinProtocol::Two => *Sha256::digest(random()).first_chunk().unwrap(),
         };
         let mut data = plain.to_vec();
         cbc::Encryptor::<aes::Aes256>::new(&self.cipher.into(), &vector.into())
@@ -69,7 +77,7 @@ impl Shared {
 
     fn decrypt(&self, data: &[u8]) -> Vec<u8> {
         let (vector, data) = match self.protocol {
-            PinProtocol::One => (&[0; 16], data),
+            PinProtocol::One => (&Default::default(), data),
             PinProtocol::Two => data.split_first_chunk().unwrap(),
         };
         let mut plain = data.to_vec();
@@ -82,7 +90,7 @@ impl Shared {
 
 impl Computer {
     fn new(faults: Faults) -> Self {
-        let mut key = SecurityKey::new([9; 32], Some(PIN), faults);
+        let mut key = SecurityKey::new(*SEED, Some(PIN), faults);
         let channel = open(&mut key);
         let mut computer = Self {
             key,
@@ -129,8 +137,8 @@ impl Computer {
         let secret = p256::ecdh::diffie_hellman(own.to_nonzero_scalar(), peer.as_affine());
         let z = secret.raw_secret_bytes();
         let expand = |label: &[u8]| {
-            let mut key = [0; 32];
-            hkdf::Hkdf::<Sha256>::new(Some(&[0; 32]), z)
+            let mut key = <[u8; 32]>::default();
+            hkdf::Hkdf::<Sha256>::new(None, z)
                 .expand(label, &mut key)
                 .unwrap();
             key
@@ -209,7 +217,7 @@ fn signed(asserted: &Asserted<'_>, key: &Point) -> bool {
 }
 
 fn open(key: &mut SecurityKey) -> hid::Channel {
-    let nonce = [8; 8];
+    let nonce = random();
     for packet in hid::open(&nonce).unwrap() {
         key.push(&packet);
     }
@@ -388,7 +396,7 @@ fn keys_that_do_not_fit_show_it() {
     });
     assert_eq!(computer.recognises(&credential, &key), Ok(false));
 
-    let mut key = SecurityKey::new([9; 32], None, Faults::default());
+    let mut key = SecurityKey::new(*SEED, None, Faults::default());
     let channel = open(&mut key);
     let mut computer = Computer {
         key,

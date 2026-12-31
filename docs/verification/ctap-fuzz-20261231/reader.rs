@@ -2,8 +2,10 @@
 //! Fuzz target: packets of a key, and everything that reads a complete message.
 
 use ctap_core::{cbor, hid::*, message::*};
+use std::hash::{BuildHasher, RandomState};
+use std::sync::LazyLock;
 
-const NONCE: [u8; 8] = *b"\x01\x02\x03\x04\x05\x06\x07\x08";
+static NONCE: LazyLock<[u8; 8]> = LazyLock::new(|| RandomState::new().hash_one(0).to_be_bytes());
 
 fn walk(mut reader: cbor::Reader<'_>) {
     // Checked bytes give an item each time, until they end.
@@ -45,7 +47,7 @@ fn message(bytes: &[u8]) {
 fn channel() -> Channel {
     let mut packet = [0; PACKET];
     packet[..7].copy_from_slice(&[255, 255, 255, 255, 0x86, 0, 17]);
-    packet[7..15].copy_from_slice(&NONCE);
+    packet[7..15].copy_from_slice(&*NONCE);
     packet[15..19].copy_from_slice(&[1, 1, 1, 1]);
     packet[23] = 4;
     let mut receiver = Receiver::opening();
@@ -108,7 +110,9 @@ pub extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) -> i32 {
         _ => {
             let mut receiver = Receiver::opening();
             if packets(&mut receiver, bytes) {
-                let _ = receiver.channel(&NONCE);
+                // The first eight bytes of the answer, so that the rest is read too.
+                let nonce = receiver.message().unwrap().first_chunk();
+                let _ = receiver.channel(nonce.unwrap_or(&NONCE));
             }
         }
     }
