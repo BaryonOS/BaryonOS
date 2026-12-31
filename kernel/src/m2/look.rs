@@ -1,6 +1,6 @@
 //! A first look at the NVMe disk of one computer: takes USB from the firmware, closes the other
 //! ports, lets the IOMMU keep the disk to its own pages, starts the disk, asks what it is and stops
-//! it. This is the only kernel without the hold of `nvme::held`, so it can do nothing else:
+//! it. This kernel is without the hold of `nvme::held`, so it can do nothing else:
 //!
 //! - `nvme-driver/look-only` can only send Identify and Get Features, and makes no queue that a
 //!   read or a write could use. No sector is read.
@@ -8,72 +8,18 @@
 //!   a mistake and no protection.
 //! - Step 1 only reads, beside the timer that measures the time. What cannot go on ends there.
 //!
-//! The setting names the places and the vendor and device numbers of the port above the disk, the
-//! disk and the USB controller: `ff:vvvvdddd/ff:vvvvdddd/ff:vvvvdddd` in hexadecimal, where `ff`
-//! is device * 8 + function. A disk on bus 0 has `--:--------` for its port.
-//!
 //! Every line is on the screen before its step begins, so after a hang the last line names the
 //! step. No name or serial number of the disk is shown.
 use super::{
     clock::{rdtsc, Clock},
-    iommu, nvme, ports, xhci, FRAME_COUNT,
+    computer, nvme, ports, xhci, FRAME_COUNT,
 };
 use crate::serial::{self, Line};
 use boot_protocol::{acpi::Discovery, MemoryMap};
-use core::{arch::asm, hint::spin_loop, ptr};
+use core::{arch::asm, hint::spin_loop};
 use kernel_core::Frames;
 use nvme_driver::{Error, WriteCache};
-use pci_core::{
-    inventory,
-    route::Route,
-    storage::{only_nvme, NVME},
-    PciAddress, PciConfigAccess,
-};
-
-const NONE: u32 = u32::MAX;
-/// Port, disk and USB controller: the place, and the first word of its configuration space.
-type Target = [[u32; 2]; 3];
-
-const fn parse(text: &[u8]) -> Target {
-    assert!(text.len() == 35, "BARYON_LOOK_TARGET");
-    let mut target = [[NONE; 2]; 3];
-    let mut part = 0;
-    while part < 3 {
-        let start = part * 12;
-        assert!(text[start + 2] == b':' && (part == 2 || text[start + 11] == b'/'));
-        if part != 0 || text[start] != b'-' {
-            let place = number(text, start, 2);
-            let device = number(text, start + 7, 4) << 16;
-            target[part] = [place, device | number(text, start + 3, 4)];
-        }
-        part += 1;
-    }
-    target
-}
-const fn number(text: &[u8], start: usize, digits: usize) -> u32 {
-    let (mut value, mut at) = (0, start);
-    while at < start + digits {
-        value = value << 4
-            | match text[at] {
-                digit @ b'0'..=b'9' => digit - b'0',
-                digit @ b'a'..=b'f' => digit - b'a' + 10,
-                _ => panic!("BARYON_LOOK_TARGET"),
-            } as u32;
-        at += 1;
-    }
-    value
-}
-/// Read as volatile, so that two builds differ in these bytes only and not in their code.
-static TARGET: Target = parse(env!("BARYON_LOOK_TARGET").as_bytes());
-
-/// What step 1 found, before anything changed.
-struct Found {
-    place: iommu::Place,
-    route: Route,
-    usb: [u8; 2],
-    /// The firmware reserved memory for the USB controller, beside the disk.
-    needed: bool,
-}
+use pci_core::PciConfigAccess;
 
 pub(super) fn run(
     discovery: &Discovery,
@@ -84,7 +30,16 @@ pub(super) fn run(
     step(1, b"LOOKING, NO CHANGES", 5);
     let clock = Clock::calibrate().unwrap_or_else(|| stop(1, b"NO_CLOCK"));
     let last_bus = super::pci_root().last_bus;
-    let found = find(discovery, last_bus).unwrap_or_else(|code| stop(1, code));
+    let found = computer::find(discovery, last_bus).unwrap_or_else(|code| {
+        stop(
+            1,
+            match code {
+                b"OTHER_PLACE" | b"OTHER_DISK" | b"OTHER_PORT" | b"OTHER_USB" => b"OTHER_COMPUTER",
+                b"NVME_NUMBER" | b"NVME_RESERVED" | b"NVME_UNIT" => b"NVME_ISOLATION",
+                other => other,
+            },
+        )
+    });
     let mut pci = nvme::config();
 
     step(2, b"TAKING USB OVER", 4);
@@ -159,80 +114,6 @@ pub(super) fn run(
             say(b"LOOK:COMPLETE");
             end(true)
         }
-    }
-}
-
-/// Whether this is the computer of the setting and the look can go on to its end. Only reads.
-#[inline(never)]
-fn find(discovery: &Discovery, last_bus: u8) -> Result<Found, &'static [u8]> {
-    // SAFETY: The static is initialized, `Copy` and never written.
-    let [port, disk, usb] = unsafe { ptr::addr_of!(TARGET).read_volatile() };
-    let pci = &mut nvme::config();
-    let path = only_nvme(pci, last_bus).map_err(|_| b"NVME_ROUTE" as &[u8])?;
-    let route = Route::new(pci, last_bus, &path, NVME).map_err(|_| b"NVME_ROUTE" as &[u8])?;
-    let place = nvme::place(path.steps()).ok_or(b"NVME_ROUTE" as &[u8])?;
-    if route.keeps_requester(pci) != Ok(true) {
-        return Err(b"NVME_ISOLATION");
-    }
-    let other = b"OTHER_COMPUTER" as &[u8];
-    let wanted = [port[0], disk[0]];
-    let wanted = &wanted[usize::from(port[0] == NONE)..];
-    if !path
-        .steps()
-        .iter()
-        .map(|&step| u32::from(step))
-        .eq(wanted.iter().copied())
-        || pci.read_u32(route.function(), 0) != Ok(disk[1])
-        || port[0] != NONE && pci.read_u32(on_root(port[0]), 0) != Ok(port[1])
-    {
-        return Err(other);
-    }
-    let (mut controllers, mut same) = (0, false);
-    inventory(pci, |found| {
-        if (found.class, found.subclass, found.prog_if) == (0x0c, 3, 0x30) {
-            controllers += 1;
-            same = found.address == on_root(usb[0])
-                && u32::from(found.device) << 16 | u32::from(found.vendor) == usb[1];
-        }
-    })
-    .map_err(|_| other)?;
-    if controllers != 1 || !same {
-        return Err(other);
-    }
-    let usb = [usb[0] as u8 >> 3, usb[0] as u8 & 7];
-    // The answer that the disk will get once the firmware gave USB away.
-    let needed = match discovery.reserved_beside(place.root, place.bridged) {
-        None => false,
-        Some(function) if function == usb => true,
-        Some(_) => return Err(b"NVME_ISOLATION"),
-    };
-    let released = needed.then_some(usb);
-    let unit = if place.bridged {
-        discovery.intel_unit_behind(place.root, released)
-    } else {
-        discovery.intel_unit(place.root[0], place.root[1], released)
-    };
-    unit.map_err(|_| b"NVME_ISOLATION" as &[u8])?;
-    let bridge = place.bridged.then_some(place.root);
-    if crate::screen::base() == 0
-        || xhci::stops_picture(discovery, route.function(), bridge, released) != Ok(false)
-    {
-        return Err(b"PICTURE");
-    }
-    Ok(Found {
-        place,
-        route,
-        usb,
-        needed,
-    })
-}
-
-fn on_root(place: u32) -> PciAddress {
-    PciAddress {
-        segment: 0,
-        bus: 0,
-        device: place as u8 >> 3,
-        function: place as u8 & 7,
     }
 }
 

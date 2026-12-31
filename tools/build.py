@@ -5,6 +5,7 @@ import argparse
 import json
 import importlib.util
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -476,8 +477,8 @@ def trial_name(loader_feature):
     No receipt, log or message contains the name or this path.
     """
     # A trial that was asked for with another or an empty setting must not become an ordinary loader.
-    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME")) and key != "BARYON_TRIAL_EK_NAME"
-           for key in os.environ):
+    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME"))
+           and key not in ("BARYON_TRIAL_EK_NAME", "BARYON_TRIAL_COMPUTER") for key in os.environ):
         raise ValueError("The setting of a trial installation is BARYON_TRIAL_EK_NAME")
     if (value := os.environ.get("BARYON_TRIAL_EK_NAME")) is None:
         return None
@@ -496,6 +497,26 @@ def trial_name(loader_feature):
     if len(name) != 50 or name[:2] != b"\0\x0c" and (
             name[:2] != b"\0\x0b" or name[34] > 1 or any(name[35:])):
         raise ValueError("The name of the trial computer has another form")
+    return path
+
+
+def trial_computer(trial):
+    """The file with the devices of that computer (kernel/src/m2/computer.rs), or None: then both stops for
+    physical computers stay. As private as the name: no receipt, log or message has a value of it or its path."""
+    if (value := os.environ.get("BARYON_TRIAL_COMPUTER")) is None:
+        return None
+    if trial is None:
+        raise ValueError("BARYON_TRIAL_COMPUTER belongs only to a trial installation")
+    path = Path(value).resolve()
+    if not value or path.is_relative_to(ROOT.resolve()):
+        raise ValueError("The devices of the trial computer must be in a file outside the repository")
+    try:
+        text = path.read_bytes()
+    except OSError:
+        raise ValueError("The devices of the trial computer cannot be read") from None
+    device = rb"[0-9a-f]{2}:[0-9a-f]{8}/"
+    if not re.fullmatch(rb"(?:--:-{8}/|" + device + rb")" + device * 2 + rb"[0-9a-f]{16}", text):
+        raise ValueError("The devices of the trial computer have another form")
     return path
 
 
@@ -521,6 +542,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     # build from a private source snapshot if this must bind the compiled bytes.
     source_at_start = source_hash()
     trial = trial_name(loader_feature)
+    computer = trial_computer(trial)
     if native_smp_handoff_required(kernel_feature):
         if loader_feature not in (None, "smp-handoff"):
             raise ValueError("native SMP needs the matching SMP handoff loader")
@@ -968,6 +990,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         run_logged([sys.executable, "-B", str(ROOT / "tools/check_stack_depth.py"), *users], f"stack-depth-{label}")
     # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
     remaps = path_remaps(environment())
+    if computer:
+        extra_env |= {"BARYON_TRIAL_EK_NAME": str(trial), "BARYON_TRIAL_COMPUTER": str(computer)}
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
         flags = remaps
         if package == "os-kernel" and kernel_feature in (
@@ -981,7 +1005,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
-            args += ["--features", feature + (",trial-installation" if trial else "")]
+            args += ["--features", feature + (",trial-installation" if trial else "")
+                     + (",trial-computer" if computer and package == "os-kernel" else "")]
         if package == "os-kernel" and kernel_feature == "native-update-policy-probe":
             # Omit non-loadable symbols so the TEST probe fits the unchanged signed slot.
             args[2] = "rustc"
@@ -1004,7 +1029,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE):
         check_product_inputs(loader, kernel, users)
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
-                "trial": trial is not None,
+                "trial": trial is not None, "trial_computer": computer is not None,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
                 "kernel": {"sha256": sha256(kernel), **inspect_elf(kernel)}}

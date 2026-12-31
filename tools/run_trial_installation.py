@@ -5,12 +5,17 @@ A trial (issue #2398) is bound to one TPM. So one run makes a new virtual TPM, b
 name, installs that image and gives every case a copy of the installed computer. Nothing here reaches a
 physical disk or TPM, and the image is refused by the release gate.
 
+`--computer` builds the kernel that may start on one physical computer (`kernel/src/m2/computer.rs`), for the
+devices of a virtual computer in the shape of a laptop: the disk behind a port, one USB controller and an IOMMU.
+`--no-sign` also takes away the sign of a virtual machine, so that every start goes the way of a physical one.
+
 A case passes on what the disk, the TPM and the variables of Baryon OS are afterwards, not only on the
 lines of the start. Evidence: `run/trial-installation/<run>/` with the serial logs, screens and `report.json`.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -34,13 +39,45 @@ layouts, medium = service.layouts, service.medium
 rpb, regions = medium.rpb, medium.rpb.disk
 SETTING = "BARYON_TRIAL_EK_NAME"
 SECTOR = regions.SECTOR
+DEVICES = "BARYON_TRIAL_COMPUTER"
 COMPUTER = ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom")
 T = b"BOOT:TRIAL_INSTALLATION:"
 MARK = T + b"NOT_A_RELEASE"
 ENDED, UNFINISHED, KEPT, CANCELLED = (T + word for word in (b"ENDED", b"UNFINISHED", b"KEPT", b"CANCELLED"))
 DESKTOP = b"WINDOW:MANIFEST:PASS"
+COMPUTER_MARK, SAME = b"BOOT:TRIAL_COMPUTER:NOT_A_RELEASE", b"TRIAL_COMPUTER:SAME"
+# The computer of `--computer`. A case changes one of these at a time.
+SHAPE = dict(iommu=True, port="pcie-root-port", port_at=0xc, disk="", usb_at=0xb, more=())
 # A stop switches the virtual machine off. Paused, its last lines and screen can still be read.
 PAUSE = ("-action", "shutdown=pause")
+
+
+def shaped_usb() -> list[str]:
+    return ["-device", f"qemu-xhci,id=usb,addr={SHAPE['usb_at']:#x}"]
+
+
+def shaped_target(_target: str, with_medium: bool) -> list[str]:
+    where = "addr=0x8"
+    args = [*service.intel_iommu_args()] if SHAPE["iommu"] else []
+    if not with_medium:
+        args += shaped_usb()
+    if SHAPE["port"]:
+        args += ["-device", f"{SHAPE['port']},id=above,addr={SHAPE['port_at']:#x},chassis=1"]
+        where = "bus=above"
+    return [*args, "-device", f"nvme,drive=target,{where}{SHAPE['disk']},serial={service.NAME}"
+            + ("" if with_medium else ",bootindex=0"), *SHAPE["more"]]
+
+
+def shaped_medium(bus: str, place: str, serial_number: str) -> list[str]:
+    """The stick is in the only USB controller."""
+    if bus != "usb":
+        raise ValueError("this computer starts a medium by USB only")
+    return [*shaped_usb(), "-device", "usb-storage,id=stick,bus=usb.0,drive=medium,removable=on,bootindex=0"]
+
+
+def setting() -> str:
+    at = SHAPE["port_at"] * 8, SHAPE["usb_at"] * 8
+    return f"{at[0]:02x}:1b36000c/00:1b360010/{at[1]:02x}:1b36000d/{service.SIZE // SECTOR:016x}"
 
 
 def require_marks(serial: bytes) -> bytes:
@@ -49,12 +86,19 @@ def require_marks(serial: bytes) -> bytes:
     lines = serial.splitlines()
     if lines.count(MARK) != 1 + lines.count(b"BOOT:EBS_OK"):
         raise ValueError("the mark of a trial is missing or comes too often")
-    return serial.replace(MARK + b"\n", b"").removesuffix(MARK)
+    serial = serial.replace(MARK + b"\n", b"").removesuffix(MARK)
+    if DEVICES in os.environ:
+        if lines.count(COMPUTER_MARK) != lines.count(b"BOOT:EBS_OK") or lines.count(SAME) > lines.count(COMPUTER_MARK):
+            raise ValueError("the mark of a trial on one computer is missing or comes too often")
+        for line in (COMPUTER_MARK, SAME):
+            serial = serial.replace(line + b"\n", b"")
+    return serial
 
 
 def service_main(args, *more: str) -> int:
     argv = ["run_installer_service.py", "--account", "--target", "nvme", "--timeout", str(args.timeout),
-            "--bios-rom", str(args.bios_rom), "--vga-rom", str(args.vga_rom), *more]
+            "--bios-rom", str(args.bios_rom), "--vga-rom", str(args.vga_rom),
+            *(["--computer"] if args.no_sign and "--build" not in more else []), *more]
     with mock.patch.object(sys, "argv", argv):
         return service.main()
 
@@ -66,6 +110,7 @@ def build(args) -> None:
         # Loaders of other tests. None of them reaches the medium.
         with mock.patch.dict(os.environ):
             os.environ.pop(SETTING)
+            os.environ.pop(DEVICES, None)
             return prepare(*given, **named)
 
     with mock.patch.object(rpb, "prepare", ordinary):
@@ -170,7 +215,8 @@ class Computer:
         devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", *devices,
                    *self.extra, *service.tpm_args(self.tpm / "ctrl.sock", self.directory)]
         return layouts.started(self.directory, self.starts, (), self.trial.qemu, self.trial.args.timeout,
-                               devices=devices, base_env=self.trial.env, ps2=self.built_in_keyboard, **more)
+                               devices=devices, base_env=self.trial.env, ps2=self.built_in_keyboard,
+                               computer=self.trial.args.no_sign, **more)
 
     def from_medium(self, *done: bytes, keys=(), early=(), after=()) -> bytes:
         """Start the installation medium and choose Install. `early` are keys from before the page of the trial,
@@ -400,7 +446,12 @@ def case_copies(trial: Trial) -> None:
 def case_two_disks(trial: Trial) -> None:
     computer = Computer(trial, "beside")
     disk, content = computer.second_disk()
-    trial.check("beside a second NVMe disk the trial starts and signs in", computer.signs_in())
+    if trial.args.computer:
+        computer.extra = (*computer.extra, *PAUSE)
+        raw = computer.from_disk(b"M1:FAIL:NVME_ROUTE", DESKTOP)
+        trial.check("beside a second NVMe disk the trial stops with a code", DESKTOP not in raw)
+    else:
+        trial.check("beside a second NVMe disk the trial starts and signs in", computer.signs_in())
     trial.check("that disk is unchanged", medium.digest(disk) == content)
     computer = ended_trial(trial, "two")
     computer.replace_disk(None)
@@ -432,6 +483,56 @@ def case_usb_keyboard(trial: Trial) -> None:
             trial.check("and USB is off", b"USB:SUPPORT:U10" in raw.splitlines())
             trial.check("and the disk is unchanged", medium.digest(computer.disk) == empty)
         plan = before
+
+
+DIFFERENT = {
+    "the port in another place": (dict(port_at=0xa), b"OTHER_PLACE"),
+    "no port": (dict(port=None), b"OTHER_PLACE"),
+    "another port": (dict(port="ioh3420"), b"OTHER_PORT"),
+    "another disk": (dict(disk=",use-intel-id=on"), b"OTHER_DISK"),
+    "USB in another place": (dict(usb_at=0xe), b"OTHER_USB"),
+    "a second USB controller": (dict(more=("-device", "qemu-xhci,id=second,addr=0xe")), b"OTHER_USB"),
+    "an older USB controller": (dict(more=("-device", "ich9-usb-uhci1,id=old,addr=0xe")), b"OLDER_USB"),
+    "no IOMMU": (dict(iommu=False), b"NVME_UNIT"),
+}
+
+
+def case_different(trial: Trial) -> None:
+    """One device differs at a time: a code, and after the firmware nothing reaches the disk controller."""
+    if not trial.args.computer:
+        return trial.check("only with --computer", True)
+    trace = ("-D", "trace.txt", *(word for event in layouts.TRACED for word in ("-trace", event)), *PAUSE)
+    empty = ended_trial(trial, "different-ended")
+    empty.replace_disk(None)
+    for number, (name, (change, code)) in enumerate(DIFFERENT.items()):
+        for medium_start in (False, True):
+            computer = Computer(trial, f"different-{number}-{medium_start:d}", like=empty if medium_start else None)
+            computer.extra, disk = trace, medium.digest(computer.disk)
+            with mock.patch.dict(SHAPE, change):
+                raw = (computer.from_medium if medium_start else computer.from_disk)(
+                    b"M1:FAIL:" + code, DESKTOP, SAME)
+            where = "medium" if medium_start else "disk"
+            trial.check(f"{name}, from the {where}: stops with its own code", b"M1:FAIL:" + code in raw and SAME not in raw)
+            layouts.untouched((computer.directory / "trace.txt").read_text(errors="replace"))
+            trial.check(f"{name}, from the {where}: the disk is unchanged", medium.digest(computer.disk) == disk)
+        # What stopped does not end the way back: F9 on the medium, in the computer as it was.
+    computer = Computer(trial, "different-end")
+    with mock.patch.dict(SHAPE, usb_at=0xe):
+        computer.extra = PAUSE
+        computer.from_disk(b"M1:FAIL:OTHER_USB", DESKTOP)
+        computer.extra = ()
+        computer.from_medium(ENDED, UNFINISHED, KEPT, keys=["f9"])
+    trial.check("after a refusal, and in the computer that is refused, F9 still ends the trial",
+                nothing_left(computer.facts()))
+    for medium_start in (False, True):
+        computer = Computer(trial, f"different-size-{medium_start:d}", like=empty if medium_start else None)
+        with computer.disk.open("r+b") as file:
+            file.truncate(service.SIZE + 8 * SECTOR)
+        computer.extra, disk = PAUSE, medium.digest(computer.disk)
+        code = b"M1:FAIL:" + (b"OTHER_SIZE" if medium_start else b"NVME_START_OTHER")
+        raw = (computer.from_medium if medium_start else computer.from_disk)(code, DESKTOP, b"INSTALLER:START")
+        trial.check(f"a disk of another size, {'medium' if medium_start else 'disk'}: stops before anything is written",
+                    code in raw and medium.digest(computer.disk) == disk)
 
 
 def case_power_cuts(trial: Trial) -> None:
@@ -478,8 +579,12 @@ def main() -> int:
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--case", action="append", choices=CASES, help="Only this case. The image is always built.")
+    parser.add_argument("--computer", action="store_true", help="The kernel for one computer, in the shape of a laptop.")
+    parser.add_argument("--no-sign", action="store_true", help="With --computer: no sign of a virtual machine.")
     args = parser.parse_args()
-    if any(key.endswith("TRIAL_EK_NAME") for key in os.environ):
+    if args.no_sign and not args.computer:
+        parser.error("every other kernel stops without the sign of a virtual machine")
+    if any(key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME") for key in os.environ):
         parser.error("this run makes its own virtual computer; a setting for another one is refused")
     qemu = shutil.which("qemu-system-x86_64")
     if qemu is None:
@@ -487,14 +592,28 @@ def main() -> int:
     frozen, tpm = source_hash(), run_tpm.fresh_state()
     base = BUILD / "run/trial-installation" / uuid.uuid4().hex[:8]
     base.mkdir(parents=True)
-    report = dict(schema_version=1, source_sha256=frozen, tpm="TEST: virtual TPM", cases={})
+    report = dict(schema_version=1, source_sha256=frozen, tpm="TEST: virtual TPM", cases={},
+                  computer=args.computer, sign_of_a_virtual_machine=not args.no_sign)
     # The name of the computer stays outside the repository, also when it is a virtual one.
     with tempfile.TemporaryDirectory(prefix="trial-name-") as directory:
         name = Path(directory) / "name"
         name.write_bytes(tpm_seed.ek_name(*run_tpm.swtpm(), tpm))
+        settings, patches = {SETTING: str(name)}, contextlib.ExitStack()
         # USB stays off in a trial.
-        with mock.patch.dict(os.environ, {SETTING: str(name)}), \
-                mock.patch.object(service, "beside", lambda _target: ["USB:SUPPORT:U10", "IOMMU:DISK:CONTAINED"]):
+        beside = ["USB:SUPPORT:U10", "IOMMU:DISK:CONTAINED"]
+        if args.computer:
+            devices = Path(directory) / "devices"
+            devices.write_text(setting())
+            settings[DEVICES] = str(devices)
+            beside.insert(0, "IOMMU:DISK:PORTS:CHECKED")
+            patches.enter_context(mock.patch.object(service, "target_device", shaped_target))
+            patches.enter_context(mock.patch.object(medium, "medium_device", shaped_medium))
+        if args.no_sign:
+            net, plain = service.net, service.net.as_computer
+            patches.enter_context(mock.patch.object(net, "as_computer", lambda command, processor=net.COMPUTER:
+                                                    plain(command, processor + ",-hypervisor")))
+        with patches, mock.patch.dict(os.environ, settings), \
+                mock.patch.object(service, "beside", lambda _target: beside):
             build(args)
             trial = Trial(args, base, install(args, tpm), tpm, qemu)
             for case in args.case or CASES:
