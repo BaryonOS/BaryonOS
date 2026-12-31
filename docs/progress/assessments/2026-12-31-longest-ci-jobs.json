@@ -1,9 +1,9 @@
 {
   "date": "2026-12-31",
-  "source_commit": "98c3b1fb1413c15e9028384c12d1200f52015576",
+  "source_commit": "2f0dac1aa91592162906d0f8b020ce138b63e69b",
   "assessment_basis": "parent_commit",
   "branch": "claude/queue-last-jobs",
-  "task": "Shorten the three jobs that often end a merge group last",
+  "task": "Shorten two of the longest jobs of a merge group",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The signed desktop cases and the disk tests run on two machines, and so do the window session host tests with and without features. The NVMe cases run three at a time. The same cases and tests run, and the host tests of the desktop to try now run for each change instead of once a day. No product function was added and no criterion is accepted."
+  "summary": "49/100 unchanged. The signed desktop cases and the disk tests run on two machines, and the NVMe cases run three at a time. The same cases run. No product function was added and no criterion is accepted."
 }

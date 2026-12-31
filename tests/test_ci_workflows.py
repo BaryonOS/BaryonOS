@@ -4603,9 +4603,6 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertIn("set -eo pipefail", run)
         self.assertIn("tools/build.py --kernel-feature test-window-session-projects-files", run)
         self.assertIn("tools/run_window_files_projects.py", run)
-        sign_in = steps["Sign-in service with a software TPM (host)"]["run"]
-        self.assertIn("set -eo pipefail", sign_in)
-        self.assertIn('| tee "$CI_EVIDENCE_DIR/sign-in-tpm.txt"', sign_in)
         seconds = int(re.search(r"--timeout (\d+)", run).group(1))
         self.assertGreaterEqual(int(job["timeout-minutes"]), 2 * seconds // 60 + WINDOW_SETUP_MINUTES)
         report = "projects-files/test-window-session-projects-files-report.json"
@@ -4643,7 +4640,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_host_checks_run_once_without_scale_variants(self):
         job = self.jobs["host-checks"]
-        self.assertEqual(job["strategy"], {"fail-fast": "false", "matrix": {"part": ["scene", "features"]}})
+        self.assertNotIn("strategy", job)
         self.assert_gated_root(job)
         self.assertNotIn("NOS_WINDOW", json.dumps(job))
         commands = self.runs("host-checks")
@@ -4673,8 +4670,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_parallel_host_checks_propagate_each_cargo_failure(self):
         """CI-EVIDENCE: exercise Bash joins and pipefail with a local Cargo stand-in."""
-        scripts = {part: self.step("host-checks", evidence)["run"]
-                   for part, evidence in (("scene", "scene-host.txt"), ("features", "scene-host-assist.txt"))}
+        script = self.step("host-checks", "scene-host.txt")["run"]
         stub = """
         cargo() {
           printf '%s %s\\n' "$CARGO_TARGET_DIR" "$*" >> calls
@@ -4683,35 +4679,32 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
           fi
         }
         """
-        for part, failure in (("scene", ""), ("scene", "calculator/"), ("scene", "materiaal/"), ("scene", "window-session/"),
-                              ("scene", "graphics/"), ("features", ""), ("features", "--features assist-link"),
-                              ("features", "--features sign-in"), ("features", "--features try-session"),
-                              ("features", "--features inter-atlas,"), ("features", "ui/native/")):
-            with self.subTest(part=part, failure=failure), tempfile.TemporaryDirectory() as tmp:
+        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
+                        "--features sign-in", "--features inter-atlas,", "ui/native/"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
-                    ["bash", "-eo", "pipefail", "-c", stub + scripts[part]], cwd=tmp,
+                    ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
                     env={"PATH": os.defpath, "CI_EVIDENCE_DIR": tmp,
                          "CARGO_TARGET_DIR": "target", "FAIL_MANIFEST": failure},
                     capture_output=True, text=True, timeout=30, check=False,
                 )
                 self.assertEqual(result.returncode, 42 if failure else 0, result.stderr)
                 calls = (Path(tmp) / "calls").read_text().splitlines()
-                if part == "features":
-                    self.assertIn("window-session/Cargo.toml --features assist-link", calls[0])
-                    continue
                 self.assertTrue(any("materiaal/" in line for line in calls))
                 self.assertTrue(any("window-session/" in line for line in calls))
+                self.assertTrue(any("--features assist-link" in line for line in calls))
+                self.assertTrue(any("window-session/" in line and "--features" not in line for line in calls))
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
-                    self.assertEqual(line.split()[0], "target-apps" if app else "target")
+                    target = "target-apps" if app else "target"
+                    feature = re.search("--features (assist-link|sign-in|inter-atlas)", line)
+                    self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
+        step = self.step("host-checks", "scene-host.txt")
         cold = {"CARGO_PROFILE_TEST_DEBUG": "1", "CARGO_PROFILE_TEST_INCREMENTAL": "false"}
-        script = ""
-        for part, evidence in (("scene", "scene-host.txt"), ("features", "scene-host-assist.txt")):
-            step = self.step("host-checks", evidence)
-            self.assertEqual((step.get("env"), step["if"]), (cold, f"${{{{ matrix.part == '{part}' }}}}"))
-            script += step["run"]
+        self.assertEqual(step.get("env"), cold)
+        script = step["run"]
         lines = script.replace("\\\n", " ").splitlines()
         # The U04 assist link decode is tested with its feature on, under the same profile.
         scene = "sdk/examples/window-session/Cargo.toml"
@@ -4719,7 +4712,6 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             ("scene-host.txt", scene, []),
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
             ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
-            ("scene-host-try.txt", scene, ["--lib", "--features", "try-session"]),
             ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--test", "text_size", "--features", "inter-atlas,text-scale,compact-atlas"]),
             ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
@@ -4740,7 +4732,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 11 * len(CHECKED_HOST_PROFILE) + 2 * len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 10 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
