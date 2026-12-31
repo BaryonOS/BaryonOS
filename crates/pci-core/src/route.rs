@@ -325,6 +325,26 @@ fn capabilities<A: PciConfigAccess>(
     Err(RouteError::Capabilities)
 }
 
+/// The place of the only capability with this number. It writes nothing.
+pub fn capability<A: PciConfigAccess>(
+    access: &mut A,
+    address: PciAddress,
+    wanted: u8,
+) -> Result<Option<u8>, RouteError> {
+    let (mut place, mut count) = (0, 0);
+    capabilities(access, address, |_, at, head| {
+        if head as u8 == wanted {
+            (place, count) = (at, count + 1);
+        }
+        Ok(())
+    })?;
+    match count {
+        0 => Ok(None),
+        1 => Ok(Some(place)),
+        _ => Err(RouteError::Capabilities),
+    }
+}
+
 /// Turns MSI and MSI-X off. `change` has already turned INTx off.
 fn no_message_interrupts<A: PciConfigAccess>(
     access: &mut A,

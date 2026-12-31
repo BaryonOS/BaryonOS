@@ -8784,7 +8784,7 @@ mod profile_input_tests {
                     shell.open(page);
                     let (w, h) = (800 * s, 500 * s);
                     let mut pixels = std::vec![0; (w*h) as usize];
-                    let texts = probe::record(|| {
+                    let mut texts = probe::record(|| {
                         let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
                         shell.render(&mut canvas, w, h, s, 0);
                     });
@@ -8796,6 +8796,24 @@ mod profile_input_tests {
                     let said = said.unwrap_or_else(|| panic!("{s} {percent} {page:?}: {texts:?}"));
                     assert_eq!(said.lost, 0);
                     assert!(said.ink.x + said.ink.width as i32 <= 300 * s as i32);
+                    let at = |t: &probe::Drawn| t.ink.y >= (h - 44 * s) as i32;
+                    let line = texts.last().is_some_and(at);
+                    // Larger text needs the panel over the line; the bar still says it.
+                    assert!(
+                        line || percent > 100 || !shell.shows_desktop(),
+                        "{s} {page:?}"
+                    );
+                    if shell.shows_desktop() && line {
+                        // The line at the bottom covers the dimmed Orbit with a row of its own.
+                        let line = texts.pop().unwrap();
+                        assert_eq!(line.text, UI.try_nothing_kept());
+                        assert!(
+                            probe::faults(std::slice::from_ref(&line)).is_empty(),
+                            "{line:?}"
+                        );
+                        let orbit = Orbit::bounds(w, h, s);
+                        texts.retain(|t| !(at(t) && orbit.intersects(t.ink)));
+                    }
                     assert!(probe::overlaps(&texts).is_empty(), "{s} {percent} {page:?}");
                 }
             }

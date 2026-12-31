@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "48ee7f686785c49a618a5f87007877ad91783629",
+  "branch": "claude/inventory-storage-facts",
+  "task": "First start on a physical computer, and more facts in the read-only inventory (#2325, #1755)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The read-only inventory image ran to its end on one physical laptop with an Intel processor. That shows the loader, the kernel start and the result on the screen there, and no driver. The image now also reads what the ports, disk controllers and IOMMUs say of themselves, tested in an emulator only. No criterion changes."
+}
