@@ -195,12 +195,17 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
                 exchange.start().map_err(|_| Denied::Invalid)
             }
             Copy::Reply => {
-                let exchange = exchange.as_ref().ok_or(Denied::Unavailable)?;
+                let exchange = exchange.as_mut().ok_or(Denied::Unavailable)?;
                 let plans = plans(state, slot, args[1], LOOK, true)?;
                 let mut look = [0; LOOK];
-                exchange
-                    .look(crate::m2::endorsement(), &mut look)
-                    .map_err(|_| Denied::Unavailable)?;
+                if exchange.look(crate::m2::endorsement(), &mut look).is_err() {
+                    if !exchange.waiting() {
+                        return Err(Denied::Unavailable);
+                    }
+                    // An open question that cannot be shown: only the flushes are left.
+                    exchange.abort();
+                    return Err(Denied::Again);
+                }
                 for (bytes, plan) in look.chunks(BLOCK).zip(plans.iter().flatten()) {
                     let mut block = [0; BLOCK];
                     block[..bytes.len()].copy_from_slice(bytes);

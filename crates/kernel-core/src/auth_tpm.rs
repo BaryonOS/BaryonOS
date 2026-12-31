@@ -246,8 +246,18 @@ impl AuthTpm {
             // The end of the operation comes, and only that one may be collected.
             Stage::Asking if operation.stop => return Err(Denied::Again),
             // The question stays open: only an answer or the end closes it.
-            Stage::Asking => return copy(Copy::Reply).map(|()| 0),
-            Stage::Done(Outcome::Reply) => copy(Copy::Reply).map(|()| 0)?,
+            Stage::Asking => {
+                let copied = copy(Copy::Reply);
+                if copied == Err(Denied::Again) {
+                    // The kernel cannot show it and gave the operation up: its end comes.
+                    self.begin();
+                }
+                return copied.map(|()| 0);
+            }
+            Stage::Done(Outcome::Reply) => match copy(Copy::Reply) {
+                Err(Denied::Unavailable) => Denied::Unavailable as i64,
+                copied => copied.map(|()| 0)?,
+            },
             Stage::Done(Outcome::Refused(code)) => i64::from(code),
             Stage::Done(Outcome::Unavailable) => Denied::Unavailable as i64,
             Stage::Done(Outcome::Absent) => Denied::Absent as i64,
@@ -364,7 +374,7 @@ mod tests {
         signal: AuthSignal,
         tpm: AuthTpm,
         copies: Vec<Copy>,
-        fault: bool,
+        fault: Option<Denied>,
     }
     impl Machine {
         fn new(enrol: bool) -> Self {
@@ -377,7 +387,7 @@ mod tests {
                 signal,
                 tpm,
                 copies: Vec::new(),
-                fault: false,
+                fault: None,
             }
         }
         fn call(&mut self, caller: Caller, args: [u64; 6], now: u64) -> i64 {
@@ -395,8 +405,8 @@ mod tests {
             let (copies, fault) = (&mut self.copies, self.fault);
             let holder = self.signal.held_by(caller);
             self.tpm.call(holder, args, lengths, now, |copy| {
-                if fault {
-                    return Err(Denied::Fault);
+                if let Some(fault) = fault {
+                    return Err(fault);
                 }
                 copies.push(copy);
                 Ok(())
@@ -450,9 +460,9 @@ mod tests {
         assert_eq!(answer(&mut m, AUTH, 101, 1), Denied::Length as i64);
         // Looking again changes nothing, and a failed copy leaves the question open.
         assert_eq!([m.collect(AUTH, 1), m.collect(AUTH, 1)], [0, 0]);
-        m.fault = true;
+        m.fault = Some(Denied::Fault);
         assert_eq!(answer(&mut m, AUTH, 64, 1), Denied::Fault as i64);
-        m.fault = false;
+        m.fault = None;
         assert!(m.tpm.needs_data());
         assert_eq!(answer(&mut m, AUTH, 64, 1), 0);
         assert_eq!(
@@ -484,6 +494,24 @@ mod tests {
         assert_eq!(m.submit(late), Denied::Busy as i64);
         assert_eq!(m.collect(AUTH, late), Denied::Unavailable as i64);
         assert_eq!(m.submit(late), 0);
+        // A question that the kernel cannot show ends the operation, and that is collected.
+        let mut m = Machine::running();
+        m.tpm.asks();
+        m.fault = Some(Denied::Again);
+        assert_eq!(m.collect(AUTH, 1), Denied::Again as i64);
+        m.fault = None;
+        assert_eq!(answer(&mut m, AUTH, 64, 1), Denied::Nothing as i64);
+        assert_eq!(m.collect(AUTH, 1), Denied::Again as i64);
+        m.tpm.finish(Outcome::Unavailable);
+        assert_eq!(m.collect(AUTH, 2), Denied::Unavailable as i64);
+        assert_eq!(m.submit(2), 0);
+        // Nor does an end that it cannot show.
+        m.tpm.begin();
+        m.tpm.finish(Outcome::Reply);
+        m.fault = Some(Denied::Unavailable);
+        assert_eq!(m.collect(AUTH, 3), Denied::Unavailable as i64);
+        m.fault = None;
+        assert_eq!(m.submit(3), 0);
         // Nor does the question stay for the next instance.
         let mut m = Machine::running();
         m.tpm.asks();
@@ -568,16 +596,16 @@ mod tests {
     #[test]
     fn a_failed_copy_changes_nothing() {
         let mut m = Machine::new(false);
-        m.fault = true;
+        m.fault = Some(Denied::Fault);
         assert_eq!(m.submit(0), Denied::Fault as i64);
         assert!(!m.tpm.needs_data());
-        m.fault = false;
+        m.fault = None;
         assert_eq!(m.submit(0), 0);
         m.tpm.begin();
         m.tpm.finish(Outcome::Reply);
-        m.fault = true;
+        m.fault = Some(Denied::Fault);
         assert_eq!(m.collect(AUTH, 1), Denied::Fault as i64);
-        m.fault = false;
+        m.fault = None;
         assert_eq!(m.collect(AUTH, 1), 0);
     }
 

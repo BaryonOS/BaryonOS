@@ -410,7 +410,7 @@ or a LOCK discards the operation. The kernel wipes its own copy of the request a
 the reply at once. The bytes of a command that is under way stay in the shared
 buffer until the TPM has answered or the command is cancelled. After a hang they
 stay there, and a TPM that finishes later can still add its answer, for Unseal
-the secret itself. Nothing in this session wipes that; the driver clears the
+the secret in encrypted form. Nothing in this session wipes that; the driver clears the
 buffer before its first command after the next start. That command can still take
 effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
@@ -492,6 +492,11 @@ text. One answer it does not
 see: that `Check` could load the sealed object. Its bytes come from a checked `Create`. The kernel's own
 reading of PCR 13 has no session: whoever changes it can stop a sign-in or have the wrong
 list of operations offered, and the policies in the TPM still decide.
+
+The trust in this TPM rests on that Name, which the loader takes from the firmware variable
+`REGISTERED` (boot services only). Whoever can rewrite it, through a fault in the firmware or
+with a programmer on the flash chip, can name another TPM, and AUTH then gives that one the
+values made from the password. The session protects the connection, not that variable.
 
 The loader hands the Name of the endorsement key that it proved, or enrolled, to the kernel
 in the BootInfo record `boot_protocol::endorsement`. The kernel gives it to AUTH with every
