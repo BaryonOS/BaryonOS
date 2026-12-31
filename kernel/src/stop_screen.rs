@@ -85,7 +85,7 @@ pub fn power_off(works: bool, code: core::fmt::Arguments<'_>) {
     } else {
         [
             b"Baryon OS cannot turn this computer off by itself.",
-            b"Everything is closed. Write down this code:",
+            b"Write down this code:",
         ]
     };
     draw(&[
