@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Drošības mikroshēma ir pārāk veca. Tā nevar izveidot tāda veida atslēgu, kāda vajadzīga Baryon OS (P-384).",
-   "source": "cd9faad3",
+   "text": "Drošības mikroshēma neizveido nevienu atslēgas veidu, ko Baryon OS var izmantot (P-384 vai RSA-2048), vai arī tās atbildes nesakrīt.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Drošības mikroshēma (TPM) ir bloķēta pēc kļūdainiem mēģinājumiem vai arī neierobežo kļūdainus mēģinājumus pietiekami.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Instalējiet jaunāko drošības mikroshēmas (TPM) programmaparatūru no šī datora ražotāja, izmantojot sistēmu, kas tajā ir tagad. Pēc tam vēlreiz startējiet datoru no šī diska.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Drošības mikroshēma (TPM) izveido atslēgas, kuras var uzlauzt. Tā ir zināma kļūda, ko novērš jaunāka programmaparatūra (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Šim datoram ir vecāka drošības mikroshēma. Izvēlieties garu paroli.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
