@@ -14,7 +14,7 @@ from common import environment as toolchain_environment, sha256
 from build_materiaal import run_native
 from build_users import path_remaps
 
-TOOLCHAIN = "1.100.0"
+TOOLCHAIN = "1.101.0"
 
 
 def main() -> int:
@@ -53,6 +53,7 @@ def main() -> int:
     if "--sign-in" in sys.argv: features.append("sign-in")
     if "--assist-broker" in sys.argv: features.append("assist-broker")
     if "--installer-test" in sys.argv: features.append("installer-test")
+    if "--try-session" in sys.argv: features.append("try-session")
     if "--project-keys" in sys.argv: features.append("project-keys")
     if "--document-apps" in sys.argv: features.append("document-apps")
     if "--test-document-close" in sys.argv: features.append("test-document-close")

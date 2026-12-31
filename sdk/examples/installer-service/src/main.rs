@@ -247,7 +247,7 @@ fn run() -> ! {
         let mut random = [0; 64];
         let entropy =
             EntropySource::from_handle(handle(ENTROPY).unwrap_or_else(|| native::exit(3)));
-        native::entropy_request(entropy, random.len())
+        native::identifier_request(entropy, random.len())
             .and_then(|ticket| native::entropy_wait(entropy, ticket, &mut random, usize::MAX))
             .ok()
             .and_then(|()| Ids::from_random(random, token()))

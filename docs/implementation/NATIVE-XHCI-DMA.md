@@ -50,16 +50,34 @@ to do. A result can still get through when the hardware shows the record later t
 result; the next look then closes the disk. An AMD unit also records what a device without an entry does;
 an Intel unit does not, because the kernel turns those records off.
 
-The kernel uses one unit, and two devices share it only when both are on bus 0. PCI Express does not make a switch or
-a root port check the source address of a request, and the kernel cannot reach the registers
-that turn such a check on. So a device behind a bridge could use the name of the other one.
-The disk then goes first and USB stays off with U10, also when they have different units.
+The kernel uses one unit. Two devices share it when both are on bus 0. A device behind a bridge
+could use the name of the other one, so with the disk behind ports they share it only when all
+of this holds:
+
+1. Every port above the disk checks the source address of each request (ACS Source
+   Validation). The kernel stops the disk, turns the check on and reads it back, before USB or
+   the disk gets an entry (`kernel/src/m2/ports.rs`).
+2. The processor and the USB controller are of Intel, and the controller is on bus 0 without a
+   PCI Express capability, or with one that says that it is integrated
+   (`Route::built_in_usb`). The project owner lets the kernel rely on the number of such a
+   controller, and on nothing else of it (issue 667).
+3. One unit clearly stands before both, as above.
+
+Any other answer, also an unreadable one, means that the disk goes first and USB stays off with
+U10. So does a USB controller behind a bridge.
+
+The kernel asks the ports again before each new entry of the disk or USB. When a port no longer
+checks, both lose their entries and bus mastering, and neither starts again before a restart of
+the computer. The log then says `IOMMU:DISK:PORTS:LOST` and `USB:STOPPED:0000000000000017`. A
+disk goes on when USB never relied on the ports in this start.
 
 | Machine | Disk | USB |
 |---|---|---|
 | No IOMMU | Works, not contained. The kernel accepts only the emulated controller there | Off |
 | IOMMU, both on bus 0 | Contained | Works |
-| IOMMU, one of them behind a bridge or behind another unit | Contained | Off, U10 |
+| Intel IOMMU, disk behind ports that check, USB built into an Intel computer | Contained | Works |
+| Intel IOMMU, any other case with a bridge or with two units | Contained | Off, U10 |
+| AMD IOMMU, one of them behind a bridge | Contained | Off, U10 |
 | IOMMU that the kernel cannot use | Refused, `NVME_ISOLATION` | Off |
 
 The native adapter holds the real lease and its opaque DMA grants. Its private
@@ -111,9 +129,39 @@ Requests that a device translated itself, and its requests for a translation, ar
 by the type of the entry (§ 9.3).
 
 PCI INTx, MSI, MSI-X, xHCI interrupt generation and remapper fault interrupts stay
-masked; the 100 Hz timer polls the controller. This does not establish
-interrupt-remapping or IRQ-delivery support. Until interrupt remapping is there (#1857),
-USB on a real computer must not be presented as safe against a hostile device.
+masked; the 100 Hz timer polls the controller. No interrupt of a device has a purpose, so
+the kernel lets none through where the unit can refuse them (#1857):
+
+- An Intel unit gets a table for interrupts in which nothing is present, before translation
+  goes on. The bit that lets the old form of interrupts pass is never set, and a unit in
+  which it is on is refused, at the start and at every later change. The unit forgets
+  what it knew of that table through its command queue, which is on for that one command.
+- An interrupt that the table refuses counts as a fault of the device that sent it. USB or
+  the disk then stops, as after an access outside its pages.
+- `IOMMU:INTERRUPTS:CLOSED` says that this is on. `IOMMU:INTERRUPTS:OPEN` says that it is
+  not, and why: `HARDWARE` when the unit has no such table or no queue, `FIRMWARE` when the
+  firmware does not allow it. Any other failure leaves USB and the disk closed. USB and the
+  disk still run in the open state. Until it is closed, USB on a real computer must not be
+  presented as safe against a hostile device: a device can send any interrupt, also those
+  that the processor does not let the kernel refuse (NMI, SMI, INIT).
+- The read-only inventory start (`HW-INV`) shows the answer for a computer on its screen, as
+  `HWINV:ACPI:INTERRUPTS=`, without turning anything on ([HARDWARE-TARGETS](../drivers/HARDWARE-TARGETS.md)).
+- An AMD unit refuses them in the entry of the device, with the exceptions under *AMD IOMMU*.
+
+The clock of the processor and the messages between processors do not pass the unit. The old
+timer chip does on a computer that brings it through its I/O APIC, and that way closes when
+the table goes on. The check for
+a clock tick comes later in the start, and then the timer of the processor takes over.
+
+`tools/run_nvme.py` has the trial: the emulated disk sends an interrupt that names an entry of
+the table, on bus 0 and behind a port, and the kernel closes it. The same trial fails when the
+kernel leaves the table out. In another trial two devices without a driver send such
+interrupts: repeated ones of one device change nothing for the disk and USB, and one of each
+before the kernel looks loses a record, which stops both. When a record is lost before USB or the
+disk had its first access to memory, that one still starts. Two more trials only pretend, in
+the kernel of the trial: firmware that forbids the table leaves the interrupts open and the
+devices running, and a queue that does not answer in time leaves both devices closed. QEMU 8.2 and 11.2 let the old form pass whatever the kernel sets,
+so no trial shows that half. Nothing here has run on a physical computer.
 
 A domain immutably borrows its lease, preventing lease mutation through safe
 Rust while translation remains associated with it. Successful termination
@@ -126,14 +174,21 @@ allocator, disables the IOMMU or retries uncertain hardware state.
 
 - Before step 4 only the device itself says that it stopped and that its bus mastering is
   off. From step 4 on the unit enforces it.
-- The unit trusts the address in a request. The kernel does not check that the ports before
-  a device let it use only its own address. A device behind a bridge that lies can use the
-  address of another device with an entry. So a device behind a bridge is the only one with an
-  entry.
+- The unit trusts the address in a request. A device behind a bridge that lies can use the
+  address of another device with an entry, unless the ports above it check. The kernel turns
+  that on above the NVMe disk only. A device behind another port, without an entry of its own,
+  can still use the address of the disk or of USB.
+- A built-in USB controller that has itself been taken over can use the address of the disk.
+- The kernel does not watch the ports between two entries. A port that loses the check is found
+  at the next start of the disk or USB, and not before.
 - Requests from one device to the registers of another need not pass the unit.
-- A device that fills the fault records can make USB and the disk stop. That is the safe side.
-- On an Intel unit a device can still send interrupts of its choice, because those writes do
-  not pass the tables and there is no interrupt remapping (#1857).
+- Devices that fill the fault records can make USB and the disk stop. That is the safe side.
+  A refused interrupt also takes a record, so a device that the firmware left with its
+  interrupts on can do this without any wrong intent.
+- From power-on until the unit is on, a device can send any interrupt, and so can a device
+  behind a unit that the kernel does not turn on.
+- On an Intel unit that reports `IOMMU:INTERRUPTS:OPEN` a device can still send interrupts of
+  its choice, because those writes do not pass the tables (#1857).
 - The first device turns the unit on and every other device behind it then loses memory. USB
   checks first that the picture does not need that unit (U3). The disk does not check it.
 
@@ -180,8 +235,7 @@ log, the exclusion range, the direction of a fault, a picture that needs the uni
 on bus 0 beside USB behind a bridge (U10).
 
 A dishonest device behind a bridge can use the ID of an interrupt controller or timer. It then
-reaches no memory, but its interrupts pass. As with Intel, the check of the source in the bridge
-(#667) and interrupt remapping (#1857) must come before a physical controller.
+reaches no memory, but its interrupts pass. That must be solved before a physical controller.
 
 QEMU 11.2 stops a device behind a bridge at its own entry, but it records the fault with bus 0
 (seen by hand in `amd-port` and `amd-switch`: ID 0 in place of 0x100 and 0x300; no case checks

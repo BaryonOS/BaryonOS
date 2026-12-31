@@ -377,7 +377,7 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
     with memoryview(store) as data:
         digest.update(data[:disk.HEADER_SECTORS * disk.SECTOR])
         digest.update(data[disk.INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR])
-        digest.update(data[disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_0_MANIFEST * disk.SECTOR])
+        digest.update(data[disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_REQUEST * disk.SECTOR])
         digest.update(data[disk.HEADER_COPY * disk.SECTOR:(disk.HEADER_COPY + disk.HEADER_SECTORS) * disk.SECTOR])
     # Reuse the TEST signer without overwriting any of the desktop release files.
     with TemporaryDirectory(dir=rpb.OUT) as directory:

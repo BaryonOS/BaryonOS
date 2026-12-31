@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "afb3e901f6886d974934b715b2a196de81e627bb",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/usb-built-in",
+  "task": "Tell whether a USB controller is built into an Intel computer",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. pci-core answers whether an xHCI controller is part of an Intel chipset or processor: on bus 0, without a PCI Express capability or with one that says integrated endpoint. Host tests only; the kernel does not ask it yet, and no criterion is accepted."
+}

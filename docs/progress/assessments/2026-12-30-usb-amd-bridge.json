@@ -5,5 +5,5 @@
   "branch": "claude/usb-amd-bridge",
   "task": "Contain a USB controller or NVMe disk behind a bridge with an AMD IOMMU",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The table of the AMD IOMMU covers every ID, in memory that the loader reserves, and the kernel chooses the unit by the ID of the device after the same checks of the way as with Intel. With QEMU 11.2 under TCG all 12 cases of run_xhci.py, all 10 of run_usb_hid.py and all 47 of run_nvme.py passed locally, among them USB and the disk behind a root port. QEMU records a fault behind a bridge with bus 0, so the handling of such a fault is not shown. Virtual evidence only: no AMD computer, no physical controller and no criterion accepted."
+  "summary": "49/100 unchanged. The table of the AMD IOMMU covers every ID, in memory that the loader reserves, and the kernel chooses the unit by the ID of the device after the same checks of the way as with Intel. With QEMU 11.2 under TCG all 12 cases of run_xhci.py, all 10 of run_usb_hid.py and all 62 of run_nvme.py passed locally, among them USB and the disk behind a root port. QEMU records a fault behind a bridge with bus 0, so the handling of such a fault is not shown. Virtual evidence only: no AMD computer, no physical controller and no criterion accepted."
 }

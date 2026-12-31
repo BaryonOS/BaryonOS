@@ -246,7 +246,7 @@ def reset_sequence(found, network, exit_ticks, entropy):
 
 def exhaustion_sequence(found, network, exit_ticks, entropy, released):
     service = found["SERVICE"]
-    fixed = {424: 0, 432: 2 * PORT_BUDGET + 8, 440: 4, 448: 0, 456: 0, 464: PORT_BUDGET + 1,
+    fixed = {424: 0, 432: 2 * PORT_BUDGET + 7, 440: 4, 448: 0, 456: 0, 464: PORT_BUDGET + 1,
              472: 0, 480: 0, 488: PORT_BUDGET + 1, 496: 3, 504: 0,
              512: 0, 520: 0, 536: 0, 544: 0, 552: 0}
     if any(service[k] != v for k, v in fixed.items()) or service[408] < 1:
@@ -436,7 +436,7 @@ def sequence(stdout, case="normal"):
     if sweep and (len(sweep_ticks) != 3 or not sweep_ticks["PRE_RELEASE"] <= revoke_ticks
                   <= sweep_ticks["POST_BASE"] <= sweep_ticks["POST_RELEASE"] <= min(exit_ticks.values())):
         raise ValueError("Port sweeps are not at the quiescent points")
-    if entropy != 8:
+    if entropy != 32:
         raise ValueError("Actual service entropy acquisition missing")
     if any(set(values) != set(OFFSETS) for values in found.values()) or sub and set(extra) != set(SUBGRANT_EXTRA):
         raise ValueError("Incomplete native process snapshot")
@@ -565,7 +565,7 @@ def peer_case(case):
 
 
 # FR-R02 slice 4: the leak's SYN may reach the peer before the kernel stops the boot.
-LEAK_PEER_ERRORS = (None, "ProtocolError: unexpected local TCP port")
+LEAK_PEER_ERRORS = (None, "ProtocolError: second connection to a port of the peer")
 
 
 def leak_sequence(stdout):

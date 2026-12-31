@@ -22,7 +22,7 @@ class DiagCycleGuardTests(unittest.TestCase):
     def stderr(self, features: str) -> str:
         environment = {**os.environ, "CARGO_TARGET_DIR": os.environ.get(
             "NOS_CYCLE_GUARD_TARGET", str(ROOT / "target/kernel-cycle-guard"))}
-        command = ["cargo", "+1.100.0", "check", "--locked", "-p", "os-kernel",
+        command = ["cargo", "+1.101.0", "check", "--locked", "-p", "os-kernel",
                    "--target", "x86_64-unknown-none", "--features", features]
         return subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True,
                               check=False, timeout=1800).stderr

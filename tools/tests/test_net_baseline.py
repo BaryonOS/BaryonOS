@@ -21,7 +21,7 @@ def body(a_after=AFTER(6, 1), b_after=AFTER(4, 0), verdict=()):
     return [*BASE(7), N("NETSVC:REVOKE_TICKS", 57), *SNAP("POLICY"), *AFTER(7, 2),
             *SNAP("APP_A"), *EXIT("APP_A", 62), *a_after,
             *SNAP("APP_B"), *EXIT("APP_B", 468), *b_after, *verdict,
-            *SNAP("SERVICE"), N("NETSVC:ENTROPY_BYTES", 8)]
+            *SNAP("SERVICE"), N("NETSVC:ENTROPY_BYTES", 32)]
 
 
 def designated(after, verdict, base=BASE()):

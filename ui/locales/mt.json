@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Verżjoni aktar ġdida ta' Baryon OS kitbet fuq dan id-disk. Ma nbidel xejn.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Ma nstab l-ebda disk. L-app Fajls ma tistax tiftaħ jew tissejvja dokumenti.",
    "source": "0ad1d53b",
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Disk mhux vojt. Ma nbidel xejn.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Verżjoni aktar ġdida. Ma nbidel xejn.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -1763,6 +1773,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "Baryon OS għandu l-ħsara",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Din hija l-kopja tal-irkupru. Ma tistax tidħol hawnhekk. Dan l-istartjar ma biddilx il-fajls tiegħek. Irristartja biex terġa' tipprova. Din il-verżjoni għadha ma tistax issewwi lilha nnifisha.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Ħriġt mill-kont",
    "source": "80c6e7ca",
@@ -1803,6 +1823,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Dettalji tad-dħul minn verżjoni aktar ġdida ta' Baryon OS. Ma nbidel xejn.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Qed jiġi ppruvat aġġornament. Irristartja, imbagħad oħloq il-profil tiegħek.",
    "source": "44f6442c",
@@ -1811,6 +1836,11 @@
   "drive_silent": {
    "text": "Id-disk mhux qed jirrispondi.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Dan il-kompjuter ma jagħtix numri każwali siguri. Erġa' pprova jew irristartja.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2971,6 +3001,26 @@
   "guest_warning": {
    "text": "Preview tal-VM · Il-kontrolli tal-iskrin ma jipproteġux kont",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Ma jinżamm xejn wara li titfi",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Jinżamm sakemm titfi.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Sakemm titfi",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Xejn ma jibqa'",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

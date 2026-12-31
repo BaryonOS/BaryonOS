@@ -49,8 +49,14 @@ merged source.
   capabilities.
 - SDK and service do not repeat an IPC mutation already queued after a lost
   reply. A network TX slot is released only after actual NIC completion.
-- Each app has 12,768 disjoint, non-reused local TCP ports per boot; exhaustion
-  returns Status::Exhausted only for that app. No global service fault.
+- Each app has its own 12,768 local TCP ports. A connection gets a random one of
+  them, never the one of the connection before it (RFC 6056, #2304). The number of
+  connections of an app has no limit of its own. A port can return while the other
+  side still remembers its earlier connection; opening then takes a retry longer.
+- The local ports and the TCP sequence numbers come from one ChaCha20 stream with a
+  seed of 32 bytes. Who sees some of them cannot work out the next. Earlier the
+  sequence numbers came from a generator of 64 bits whose state follows from a few
+  outputs. The key of the stream stays in the memory of the service while it runs.
 - A permanently lost app channel retires only that slot. An already published
   NIC transmission remains live until actual completion; the other app
   continues. Unrecoverable shared-device errors remain network-service errors.
@@ -153,18 +159,18 @@ page. The service validates separate handles and different service/app PIDs.
 The link profile is the existing NIC profile MAC02:00:00:00:00:07,
 192.0.2.2/24, peer192.0.2.1. The library supports other validated on-link
 configurations; the native proof records this explicit fixture configuration.
-The service obtains 8 bytes through the actual EntropySource for the smoltcp
+The service obtains 32 bytes through the actual EntropySource for the smoltcp
 seed; no fixed trial seed as a production ISN claim. MAC/ARP provide no
 authentication.
 
 App offset 32=NETAPP01, 40 epoch, 48 SEND, 56 RECV, 64 servicePID,
 72 slot0/1, 80 actual ownPID, 88 own TCP starting port, 96 own UDP port.
 Offset104 selects normal (0), the app A client-failure trial (1), live
-revocation (2), device-reset containment (3), or full port exhaustion (4). In the reset trial,
+revocation (2), device-reset containment (3), or more connections than local ports (4). In the reset trial,
 app offset112 synchronizes injection and observed service exit; both clients
 must still make an actual call on the old ingress handle. Both apps use the
 same ELF; the actual bootstrap slot selects their own test data.
-In the exhaustion trial, offset120 releases B after A observes `Exhausted`,
+In that last trial, offset120 releases B after A has closed its 12,769 connections,
 then releases A to retire only after B has successfully closed its socket.
 
 Optional controller tag NETCTL01, payload 16 B: `NETSTOP1`@0, epoch u64@8.
@@ -291,14 +297,15 @@ physical-device reset trial or an automatic reconnection/restart guarantee.
 The source-bound execution receipt and the retained first failed run are
 described in [network-reset.md](../verification/issue43-20261114/network-reset.md).
 
-### Full per-owner port exhaustion
+### More connections than local ports
 
-`test-net-service-exhaustion` uses the unchanged production service allocator
-and all 12,768 non-reused local ports for owner A. Every open/close pair is
-an actual NET1 request/reply; the next open must return `Exhausted`. Only
-then may owner B successfully open, observe `Connecting` and close. A stays
+`test-net-service-exhaustion` uses the unchanged production service: owner A opens
+and closes 12,769 connections, one more than it has local ports. Every pair is
+an actual NET1 request/reply. Until #2304 a port was never used again and the
+last open had to return `Exhausted`; the name of the profile stems from that.
+Only then may owner B successfully open, observe `Connecting` and close. A stays
 registered until B has closed, so owner retirement cannot account for B's
-remaining allocation capacity. Both owners then retire and the ordinary
+remaining capacity. Both owners then retire and the ordinary
 service, capability, object, process, frame and NIC cleanup checks apply.
 
 This fixture composes the existing optional `ipc-wait` feature and checks
@@ -318,18 +325,17 @@ and strict boundary tests are recorded in [the timing receipt](../verification/i
 The bounded peer discards all input without replies. It streams actual framed
 bytes to `network-discard.bin`; independent rereading checks frame bounds,
 source/destination scope, count, size and SHA-256. Only this profile permits
-zero RX. Native service evidence requires exactly 25,544 decoded requests,
-12,769 opens and closes, four recorded rejections and retired mask 3.
-The two malformed requests are not decoded requests; the production
-`Exhausted` early return does not increment the rejection counter.
+zero RX. Native service evidence requires exactly 25,545 decoded requests,
+12,770 opens and closes, four recorded rejections and retired mask 3.
+The two malformed requests are not decoded requests.
 
 In this profile, app words 408/464 count completed open/close calls, word 544
-records A's actual `Exhausted` or B's completed close, and word 552 records A's
-exhaustion or B's successful open tick. B word 416 records `Connecting` and
+records that A has closed all its connections or B's completed close, and word 552
+records the tick of A's last close or of B's successful open. B word 416 records `Connecting` and
 word 504 records its close tick. The kernel records B's release and both app
-exit ticks independently. This proves native allocation, exhaustion and
-owner isolation; full packet exchanges remain the separate normal/revoke
-profiles. Source-bound results, earlier failures and captured bytes are in
+exit ticks independently. This proves that local ports return and that
+the owners stay apart; full packet exchanges remain the separate normal/revoke
+profiles. The results of the earlier form of this trial, in which the ports ran out, are in
 [network-exhaustion.md](../verification/issue43-20261114/network-exhaustion.md).
 
 Source orientation: OSDev Network Stack, W002538, revision23577

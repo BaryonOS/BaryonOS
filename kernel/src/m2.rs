@@ -23,6 +23,8 @@ mod nvme;
 #[cfg(feature = "native-nvme-probe")]
 mod nvme_probe;
 pub(crate) mod paging;
+#[cfg(feature = "nvme-disk")]
+mod ports;
 #[cfg(any(
     feature = "native-acpi-s5",
     feature = "native-system-power",
@@ -202,6 +204,11 @@ extern "C" fn run() -> ! {
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
+    // The start that tries the desktop belongs to a loader without a disk record.
+    #[cfg(feature = "native-window-session-try")]
+    if disk() != BootDisk::Unavailable {
+        serial::fail_in(b"WINDOW", b"TRY_WITH_DISK");
+    }
     // An installer start has no sign-in, key or project service: an image with
     // one of them stops before it makes any process.
     #[cfg(any(feature = "native-sign-in", feature = "test-window-session-projects"))]
@@ -332,7 +339,7 @@ extern "C" fn run() -> ! {
             if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
                 && nvme::fixture_path(drive.path.steps()) =>
         {
-            Some(nvme::place(drive.path.steps()))
+            nvme::place(drive.path.steps())
         }
         _ => None,
     };
@@ -368,6 +375,11 @@ extern "C" fn run() -> ! {
             let disk = nvme_disk;
             #[cfg(not(feature = "native-window-session-net"))]
             let disk = None;
+            // USB asks what the ports above the disk do, so they come first.
+            #[cfg(feature = "native-window-session-net")]
+            if let Some(disk) = &disk {
+                nvme::check_ports(_discovery, disk, &map, frames, &mut paging);
+            }
             xhci::start_session(_discovery, disk, &map, frames, &mut paging);
         }
     }
@@ -464,7 +476,7 @@ extern "C" fn run() -> ! {
         power::off();
         // Halts instead of using the isa-debug-exit port (undefined on physical PCs).
         #[cfg(feature = "native-hw-inventory")]
-        hw_inventory::run(info, _discovery);
+        hw_inventory::run(info, _discovery, frames, &mut paging);
         #[cfg(not(feature = "native-hw-inventory"))]
         serial::exit(0x10)
     }

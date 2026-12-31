@@ -39,6 +39,13 @@ impl Labels {
     /// Not inlined: that would repeat it at every text.
     #[inline(never)]
     pub fn text(&self, key: Key) -> &'static str {
+        // The desktop to try keeps its storage in memory, so no text may promise more.
+        #[cfg(feature = "try-session")]
+        let key = match key {
+            Key::fs_saved_device => Key::try_saved,
+            Key::editor_on_device | Key::fs_item | Key::device_storage => Key::try_place,
+            other => other,
+        };
         let own = LANGUAGES[OWN];
         match (self, own) {
             (Self::BuiltIn(texts), _) => texts[key as usize],
@@ -978,12 +985,20 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
+    no_random: "This computer gives no safe random numbers. Try again or restart.", "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.";
+    try_nothing_kept: "Nothing is kept after you turn off", "Na het uitzetten blijft niets bewaard";
+    try_nothing_kept_short: "Nothing is kept", "Bewaart niets";
+    try_saved: "Kept until you turn off.", "Bewaard tot het uitzetten.";
+    try_place: "Until you turn off", "Tot het uitzetten";
     after_update: "Started after an update", "Gestart na een update";
     after_update_group: "After the update", "Na de update";
     updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
     updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
-    system_damaged: "Baryon OS is damaged", "Baryon OS is damaged";
-    system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.";
+    system_damaged: "Baryon OS is damaged", "Baryon OS is beschadigd";
+    system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "Dit is de herstelkopie. Je kunt je hier niet aanmelden. Deze start heeft je bestanden niet gewijzigd. Start opnieuw op om het nog eens te proberen. Deze versie kan zichzelf nog niet herstellen.";
+    fs_volume_newer: "A newer version of Baryon OS wrote this disk. Nothing changed.", "Een nieuwere versie van Baryon OS heeft op deze schijf geschreven. Er is niets gewijzigd.";
+    fs_volume_newer_compact: "Newer version. Nothing changed.", "Nieuwere versie. Niets gewijzigd.";
+    sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.";
 }
 
 /// The words of the current language. Read them again for every frame.

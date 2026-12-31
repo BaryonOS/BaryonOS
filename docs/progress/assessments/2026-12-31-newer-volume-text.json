@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "07763f0a674593a200e4efc4f07fa31b8a7980e1",
+  "branch": "claude/project-thread-ji0e6j",
+  "task": "Files says that a newer version of Baryon OS wrote the disk (issue 1766)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files names a volume of a newer version instead of showing the general error. The interface suite passes with English and with Dutch first; the Files program gains 18 bytes of code. The text is English in every language until it is translated. Nothing was run in QEMU. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

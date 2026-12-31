@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "b2ec82e61496f68e18f171ad4ecb990ac154ec65",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/tcp-start-numbers",
+  "task": "Unpredictable TCP sequence numbers and source ports (issue 2304)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The network stack takes its sequence numbers and local ports from a ChaCha20 stream with a 32-byte seed, and an app has no limit of 12,768 connections per start any more. No criterion gained formal acceptance."
+}

@@ -2,7 +2,7 @@
 //! after every successful unseal, the cleanup set write, the precondition of
 //! a secret change, a rotation of `U` and the approval of a next state, and
 //! the approvals of an abandonment. Each set write is the item-6 set write of
-//! [`super::sets`]; this module decides its `O2APPR01`. Whether an
+//! [`super::sets`]; this module decides its `O2APPR02`. Whether an
 //! abandonment is allowed at all (R's record of a rejected update, a TSS that
 //! is not stricter, or recovery) is the trust-state check's decision.
 

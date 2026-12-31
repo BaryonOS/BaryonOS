@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "O versiune mai nouă de Baryon OS a scris pe acest disc. Nu s-a modificat nimic.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Niciun disc găsit. Aplicația Fișiere nu poate deschide sau salva documente.",
    "source": "0ad1d53b",
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Discul nu e gol. Nimic modificat.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Versiune mai nouă. Nimic modificat.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -1763,6 +1773,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "Baryon OS este deteriorat",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Aceasta este copia de recuperare. Nu vă puteți conecta aici. Această pornire nu v-a modificat fișierele. Reporniți pentru a încerca din nou. Această versiune nu se poate repara încă singură.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "V-ați deconectat",
    "source": "80c6e7ca",
@@ -1803,6 +1823,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Date de conectare de la o versiune mai nouă de Baryon OS. Nimic modificat.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Se încearcă o actualizare. Reporniți, apoi creați-vă profilul.",
    "source": "44f6442c",
@@ -1811,6 +1836,11 @@
   "drive_silent": {
    "text": "Discul nu răspunde.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Calculatorul nu oferă numere aleatorii sigure. Încercați din nou sau reporniți.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2971,6 +3001,26 @@
   "guest_warning": {
    "text": "Previzualizare VM · Comenzile de ecran nu securizează un cont",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "După oprire nu se păstrează nimic",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Se păstrează până la oprire.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Până la oprire",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Nimic păstrat",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

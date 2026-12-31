@@ -19,7 +19,7 @@ class DisplayStagingTests(unittest.TestCase):
             source.write_text((ROOT / "tools/tests/display_staging.rs").read_text().replace(
                 "BARYON_DISPLAY_WIRE_PATH", env["BARYON_DISPLAY_WIRE"]))
             built = subprocess.run(
-                ["rustc", "+1.100.0", "--edition=2021", "--test",
+                ["rustc", "+1.101.0", "--edition=2021", "--test",
                  str(source), "-o", str(binary)],
                 env=env, text=True, capture_output=True, timeout=60, check=False,
             )

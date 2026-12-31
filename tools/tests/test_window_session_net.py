@@ -1143,9 +1143,40 @@ class Relink(unittest.TestCase):
         self.assertEqual(runner.evaluate_product("default", BEFORE), (True, None))
 
 
+
+
+class DrawingGuest:
+    """A QMP peer whose screen needs `draws` pictures to show each key."""
+    trace = []
+
+    def __init__(self, directory, sent, draws=1, answers=10_000):
+        self.directory, self.sent, self.draws, self.answers = directory, sent, draws, answers
+        self.waiting = self.drawn = 0
+
+    def command(self, name, arguments):
+        self.answers -= 1
+        if self.answers < 0:  # as run_graphics does for every command after the deadline
+            raise TimeoutError("G0 QMP exceeded the shared deadline before send")
+        if name == "send-key":
+            if self.waiting:
+                raise AssertionError("a key before the last one was drawn")
+            self.sent.append(arguments)
+            self.waiting += self.draws
+        else:
+            step = min(self.waiting, 1)
+            self.waiting -= step
+            self.drawn += step
+            (self.directory / arguments["filename"]).write_bytes(b"%d" % self.drawn)
+        return {}
+
+    def close(self):
+        pass
+
+
 MOTION = [{"type": "qcode", "data": key} for key in runner.run_settings.MOTION_KEYS]
 MOTION_CONTROL = {"actions": [{"keys": list(runner.run_settings.MOTION_KEYS)}], "trace": [
     {"request": {"execute": "qmp_capabilities", "id": 1}, "response": {"return": {}, "id": 1}},
+    {"request": {"execute": "screendump", "arguments": {"filename": "key.ppm"}}, "response": {"return": {}}},
     *({"request": {"execute": "send-key", "arguments": {"keys": [key], "hold-time": 30}, "id": index},
        "response": {"return": {}, "id": index}} for index, key in enumerate(MOTION, 2))]}
 NOT_SAVED = SHOWN | runner.NOT_SAVED
@@ -1208,25 +1239,33 @@ class SettingsRecovery(unittest.TestCase):
     def test_the_hook_sends_the_motion_path_once_after_the_defaults(self):
         sent = []
 
-        class Fake:
-            trace = []
-
-            def command(self, name, arguments):
-                sent.append((name, arguments))
-                return {}
-
-            def close(self):
-                pass
-
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
-            hook = runner.SettingsInput(Path(temporary), 0, connect=lambda *_: (Fake(), None))
+            hook = runner.SettingsInput(Path(temporary), float("inf"),
+                                        connect=lambda directory, *_: (DrawingGuest(directory, sent, 40), None))
             hook(MANIFESTS + window("SETTINGS:SHOWN", 0), None)
             self.assertEqual(sent, [])
             hook(BEFORE, None)
             hook(REFUSED, None)
             hook.close()
-        self.assertEqual([arguments["keys"] for _, arguments in sent], [[key] for key in MOTION])
+        self.assertEqual([arguments["keys"] for arguments in sent], [[key] for key in MOTION])
         self.assertEqual(len(hook.evidence()["actions"]), 1)
+
+    def test_the_next_key_waits_until_a_slow_guest_has_drawn_the_last_one(self):
+        for draws in (1, 40):  # 40 pictures: far longer than the 16 events that the input service holds
+            with self.subTest(draws=draws), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(runner.time, "sleep"):
+                guest = DrawingGuest(Path(temporary), [], draws)
+                for key in runner.run_settings.MOTION_KEYS:
+                    runner.press_drawn(guest, Path(temporary), key)
+                self.assertEqual([arguments["keys"] for arguments in guest.sent], [[key] for key in MOTION])
+
+    def test_the_deadline_names_the_key_and_the_failure_of_the_guest(self):
+        for answers in (0, 1, 2, 50):  # at the first picture, at the key, and during the wait
+            with self.subTest(answers=answers), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(runner.time, "sleep"), \
+                    self.assertRaisesRegex(TimeoutError, "after the key f3.*KERNEL:FAIL:PAGE.*shared deadline"):
+                (Path(temporary) / "serial.txt").write_bytes(b"KERNEL:FAIL:PAGE\n")
+                runner.press_drawn(DrawingGuest(Path(temporary), [], 0, answers), Path(temporary), "f3")
 
 
 def served(serving: int, count: int) -> bytes:
@@ -1368,18 +1407,9 @@ class SettingsFailurePaths(unittest.TestCase):
     def test_the_write_fail_hook_waits_for_the_seeded_record(self):
         sent = []
 
-        class Fake:
-            trace = []
-
-            def command(self, name, arguments):
-                sent.append(arguments)
-                return {}
-
-            def close(self):
-                pass
-
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
-            hook = runner.SettingsInput(Path(temporary), 0, connect=lambda *_: (Fake(), None),
+            hook = runner.SettingsInput(Path(temporary), float("inf"),
+                                        connect=lambda directory, *_: (DrawingGuest(directory, sent, 40), None),
                                         case="settings-write-fail")
             hook(BEFORE, None)
             self.assertEqual(sent, [])

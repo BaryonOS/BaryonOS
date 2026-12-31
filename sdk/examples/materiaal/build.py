@@ -20,6 +20,8 @@ def main() -> int:
         features += ",test-save-conflict"
     if "--window-probe" in sys.argv:
         features += ",window-probe"
+    if "--try-session" in sys.argv:
+        features += ",try-session"
     environment = toolchain_environment()
     with native_workspace(EXAMPLE, environment, features) as root:
         return build(root, environment, features)
@@ -49,7 +51,7 @@ def build(root: Path, environment: dict, features: str) -> int:
     # Share register usage across calls in the final LTO unit to reduce spills, place
     # the remaining spills for size, keep conditional moves, and join equal ends of blocks
     # from two instructions on (#2258: 682 bytes together).
-    command = ["cargo", "+1.100.0", "rustc", "--offline", "--locked", "--release",
+    command = ["cargo", "+1.101.0", "rustc", "--offline", "--locked", "--release",
                "--manifest-path", str(example / "Cargo.toml"), "--features", features,
                "--bin", "materiaal-app", "--target", "x86_64-unknown-none",
                "--", "-C", ("llvm-args=-enable-machine-outliner=always -inline-threshold=8 -enable-ipra "

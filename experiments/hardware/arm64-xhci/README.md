@@ -5,14 +5,14 @@ in QEMU TCG. It uses no operating system, drives, network or passthrough.
 Use only the supplied virtual machine and the trusted guest built below.
 The fixed machine map and lack of an IOMMU make this unsuitable for hardware.
 
-From the repository root with Rust 1.100.0, its aarch64-unknown-none target,
+From the repository root with Rust 1.101.0, its aarch64-unknown-none target,
 Python and qemu-system-aarch64 (tested with 10.2.1), run:
 
 ```sh
 d=experiments/hardware/arm64-xhci
 export CARGO_TARGET_DIR="$PWD/build/arm64-xhci"
 flags=$(PYTHONPATH="$PWD/tools" python3 -B -c 'from build_users import path_remaps; import os; print(chr(31).join(path_remaps(os.environ)))') &&
-CARGO_ENCODED_RUSTFLAGS="$flags" cargo +1.100.0 rustc --manifest-path drivers/xhci/Cargo.toml --features arm64-guest --example arm64-xhci --locked --offline --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/$d/start.ld" -C link-arg=--oformat=binary
+CARGO_ENCODED_RUSTFLAGS="$flags" cargo +1.101.0 rustc --manifest-path drivers/xhci/Cargo.toml --features arm64-guest --example arm64-xhci --locked --offline --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/$d/start.ld" -C link-arg=--oformat=binary
 python3 -B "$d/run.py" "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64-xhci"
 python3 -B "$d/run.py" --unplug-held "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64-xhci"
 python3 -B -m unittest discover -s "$d" -p test_run.py

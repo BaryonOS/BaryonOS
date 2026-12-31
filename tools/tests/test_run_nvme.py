@@ -27,6 +27,18 @@ class Nvme(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         gate.check_serial(case, "\n".join(bad), 33, False)
 
+    def test_no_product_can_be_built_with_the_exception_of_the_trial(self):
+        # Only this image counts the emulated USB controller as one of Intel.
+        source = (gate.ROOT / "kernel/src/main.rs").read_text(encoding="utf-8")
+        rule = source[:source.index('compile_error!("native-nvme-probe exclusively')].rsplit("#[cfg(", 1)[1]
+        self.assertIn('all(\n    feature = "native-nvme-probe",\n    any(', rule)
+        for product in ("milestone-m3", "framebuffer", "native-window-session", "native-window-session-net",
+                        "native-window-session-installer"):
+            self.assertIn(f'feature = "{product}",', rule)
+        usb = (gate.ROOT / "kernel/src/m2/xhci.rs").read_text(encoding="utf-8")
+        for at in ("struct Emulated;", "impl PciConfigAccess for Emulated", "let pci = &mut Emulated;"):
+            self.assertRegex(usb, r'#\[cfg\(feature = "native-nvme-probe"\)\]\n\s*' + at)
+
     def test_an_accepted_wrong_disk_fails(self):
         accepted = "\n".join(serial("port-512"))
         for case in (*gate.REFUSED, "flush-error", "two-disks"):
@@ -80,7 +92,7 @@ class Nvme(unittest.TestCase):
             count = sum(arg.startswith("nvme,") for arg in args)
             self.assertEqual(count, {"no-device": 0, "two-disks": 2}.get(case, 1))
             direct = "-bus-" in f"-{case}" or case == "no-device"
-            self.assertEqual(any("root-port" in arg for arg in args), not direct)
+            self.assertEqual(any("id=above" in arg for arg in args), not direct)
             self.assertEqual(sum("iommu" in arg for arg in args), case.startswith(("intel-", "amd-")))
 
     def test_a_disk_that_was_not_stopped_fails(self):
@@ -204,7 +216,7 @@ fn header(capacity:u64,guid:[u8;16])->[u8;512] {
 ''' + "impl Port {" + expected + "}\nfn selected()->Option<Drive> { let (_found, drive) = " + selected + "; drive }\n"
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
-            tool = ["rustup", "run", "1.100.0", "rustc", "--edition=2021"]
+            tool = ["rustup", "run", "1.101.0", "rustc", "--edition=2021"]
             commands = [
                 [*tool, "--crate-name", "boot_protocol", "--crate-type=rlib",
                  str(root / "crates/boot-protocol/src/lib.rs"), "-o", str(folder / "libboot_protocol.rlib")],

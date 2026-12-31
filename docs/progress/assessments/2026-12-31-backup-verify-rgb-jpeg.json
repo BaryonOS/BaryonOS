@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "055aa7f83172db2161b8c14d250221111805e1e7",
+  "branch": "claude/project-thread-ji0e6j",
+  "task": "Compare a sealed backup with its catalogue checksum, open RGB JPEGs and notice a lost key session",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. VERIFY of a backup now refuses another complete archive of the same length in the place of the sealed one. A JPEG that stores RGB without a colour transform opens, unless JFIF contradicts it. The project service refuses at once when its key session ended by a failure. No stored format or protocol changes. The host suites of the four changed crates pass; nothing was run in QEMU or on a physical disk. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

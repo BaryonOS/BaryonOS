@@ -245,6 +245,32 @@ impl Madt {
     }
 }
 
+/// What the firmware says about the TPM. Nothing here asks the TPM itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TpmTable {
+    Absent,
+    /// Damaged, too long, or named twice.
+    Unclear,
+    Found {
+        /// How to give it a command: 6 is the FIFO interface, 7 the command/response buffer.
+        start_method: u32,
+        /// Address of the control area. Not checked against anything.
+        control_area: u64,
+    },
+}
+
+impl TpmTable {
+    /// The control area is at 40 and the start method at 48. The tables that QEMU 8.2 makes for
+    /// its `tpm-crb` and `tpm-tis` read right this way: 7 at `0xFED40040`, and 6.
+    fn parse(table: &[u8]) -> Result<Self, Error> {
+        validate_table(table, b"TPM2")?;
+        Ok(Self::Found {
+            start_method: read_u32(table, 48)?,
+            control_area: read_u64(table, 40)?,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Discovery {
     pub availability: Availability,
@@ -266,6 +292,7 @@ pub struct Discovery {
     pub fadt: u64,
     /// As `fadt`, for the watchdog action table (`WDAT`).
     pub wdat: u64,
+    pub tpm: TpmTable,
 }
 
 impl Discovery {
@@ -284,6 +311,7 @@ impl Discovery {
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
             wdat: 0,
+            tpm: TpmTable::Absent,
         }
     }
 
@@ -318,6 +346,46 @@ impl Discovery {
             || amd
                 .iter()
                 .any(|unit| overlaps(unit.register_base, MOST_REGISTER_BYTES))
+    }
+
+    /// The page with all configuration registers of this function of segment 0, for access
+    /// through memory. `None` when that is unclear: no region has the bus, the table names
+    /// another segment, or the page lies in memory, among the fixed devices below 4 GiB or in
+    /// the registers of an IOMMU. The map may
+    /// list it as reserved (0) or as device memory (11), or leave it out. The table can still
+    /// be wrong: compare the page with the usual configuration space before a write.
+    pub fn configuration_page(
+        &self,
+        map: &MemoryMap<'_>,
+        [bus, device, function]: [u8; 3],
+    ) -> Option<u64> {
+        let regions = &self.mcfg[..usize::from(self.mcfg_count)];
+        if device > 31 || function > 7 || regions.iter().any(|region| region.segment != 0) {
+            return None;
+        }
+        let region = (regions.iter()).find(|it| (it.start_bus..=it.end_bus).contains(&bus))?;
+        region.ecam_range()?;
+        let place = u64::from(bus) << 8 | u64::from(device) << 3 | u64::from(function);
+        let page = region.base + place * PAGE_SIZE;
+        let apart = |start: u64, bytes: u64| {
+            page + PAGE_SIZE <= start || start.saturating_add(bytes) <= page
+        };
+        let amd = self.ivrs.as_ref().map_or(&[][..], |table| table.units());
+        let (fixed, end) = crate::registers::PLATFORM;
+        (apart(fixed, end - fixed)
+            && (0..map.len())
+                .filter_map(|i| map.descriptor(i))
+                .all(|part| {
+                    matches!(part.memory_type, 0 | 11)
+                        || apart(part.physical_start, part.number_of_pages * PAGE_SIZE)
+                })
+            && self.dmar[..usize::from(self.dmar_count)]
+                .iter()
+                .all(|unit| apart(unit.register_base, unit.register_bytes))
+            && amd
+                .iter()
+                .all(|unit| apart(unit.register_base, MOST_REGISTER_BYTES)))
+        .then_some(page)
     }
 
     /// ACPI discovery is only inventory; no IOMMU is enabled by this interface.
@@ -406,6 +474,7 @@ impl Discovery {
         self.madt.pcat_compat = false;
         self.fadt = 0;
         self.wdat = 0;
+        self.tpm = TpmTable::Absent;
     }
 }
 
@@ -570,6 +639,17 @@ fn discover_tables(
             // A second one is ambiguous: no watchdog, other inventory stays.
             result.wdat = if saw_wdat { 0 } else { address };
             saw_wdat = true;
+        } else if signature == b"TPM2" {
+            // Damaged, too long or named twice: nothing is known of it, other inventory stays.
+            let first = result.tpm == TpmTable::Absent;
+            result.tpm = table_length(&header)
+                .ok()
+                .filter(|length| first && *length <= MAX_TABLE_SIZE)
+                .and_then(|length| {
+                    reader.read(address, &mut table[..length]).ok()?;
+                    TpmTable::parse(&table[..length]).ok()
+                })
+                .unwrap_or(TpmTable::Unclear);
         } else if signature == b"APIC" {
             // A second MADT is ambiguous: fail SMP closed, keep other inventory.
             // Parsed in place: no Madt temporaries on the 16-KiB kernel stack.
@@ -1157,14 +1237,108 @@ mod tests {
     }
 
     /// Memory type, first address and number of pages of each part of the map.
-    fn place(found: &mut Discovery, parts: &[(u32, u64, u64)]) {
+    fn memory_map(parts: &[(u32, u64, u64)]) -> Vec<u8> {
         let mut bytes = Vec::new();
         for (kind, start, pages) in parts {
             for word in [u64::from(*kind), *start, 0, *pages, 0] {
                 bytes.extend_from_slice(&word.to_le_bytes());
             }
         }
-        found.place_units(&MemoryMap::new(&bytes, 40, 1).unwrap());
+        bytes
+    }
+
+    fn place(found: &mut Discovery, parts: &[(u32, u64, u64)]) {
+        found.place_units(&MemoryMap::new(&memory_map(parts), 40, 1).unwrap());
+    }
+
+    #[test]
+    fn a_configuration_page_is_named_only_when_the_tables_leave_no_doubt() {
+        const BASE: u64 = 0xe000_0000;
+        const PORT: [u8; 3] = [2, 6, 1];
+        const PAGE: u64 = BASE + (2 << 20 | 6 << 15 | 1 << 12);
+        let page = |found: &Discovery, parts: &[(u32, u64, u64)], place| {
+            let mut bytes = memory_map(&[(7, 0x10_0000, 0x100)]);
+            bytes.extend(memory_map(parts));
+            found.configuration_page(&MemoryMap::new(&bytes, 40, 1).unwrap(), place)
+        };
+        let region = |base, segment, start_bus, end_bus| McfgRegion {
+            base,
+            segment,
+            start_bus,
+            end_bus,
+        };
+        let with = |regions: &[McfgRegion]| {
+            let mut found = Discovery::empty(Availability::DiscoveryComplete);
+            found.mcfg[..regions.len()].copy_from_slice(regions);
+            found.mcfg_count = regions.len() as u8;
+            found
+        };
+        let found = with(&[region(BASE, 0, 0, 15)]);
+        for (parts, named) in [
+            (vec![], true),
+            (vec![(0, BASE, 0x1000)], true),
+            (vec![(11, BASE, 0x1000)], true),
+            (vec![(7, PAGE - 0x1000, 1), (7, PAGE + 0x1000, 1)], true),
+            (vec![(7, PAGE, 1)], false),
+            (vec![(2, PAGE - 0x1000, 2)], false),
+        ] {
+            let expected = named.then_some(PAGE);
+            assert_eq!(page(&found, &parts, PORT), expected, "{parts:x?}");
+        }
+        assert_eq!(page(&found, &[], [15, 31, 7]), Some(BASE + 0xff_f000));
+        for place in [[16, 0, 0], [2, 32, 0], [2, 6, 8]] {
+            assert_eq!(page(&found, &[], place), None, "{place:?}");
+        }
+        // The address counts from bus 0, also when the first bus is another one.
+        let later = with(&[region(BASE, 0, 2, 2)]);
+        assert_eq!(page(&later, &[], PORT), Some(PAGE));
+        assert_eq!(page(&later, &[], [1, 6, 1]), None);
+        for regions in [
+            &[][..],
+            &[region(BASE, 1, 0, 15)],
+            &[region(BASE, 0, 0, 15), region(1 << 32, 1, 0, 15)],
+            &[region(BASE + 1, 0, 0, 15)],
+        ] {
+            assert_eq!(page(&with(regions), &[], PORT), None, "{regions:x?}");
+        }
+        let mut unit = found;
+        unit.dmar[0].register_bytes = 0x1000;
+        unit.dmar_count = 1;
+        for (base, named) in [(PAGE, false), (PAGE - 0x1000, true), (PAGE + 0x1000, true)] {
+            unit.dmar[0].register_base = base;
+            assert_eq!(page(&unit, &[], PORT), named.then_some(PAGE), "{base:x}");
+        }
+        // The registers of an AMD unit start at a multiple of 16 KiB.
+        const FIRST: u64 = PAGE - PAGE_SIZE;
+        for (base, named) in [
+            (FIRST, false),
+            (FIRST - (MOST_REGISTER_BYTES - REGISTER_BYTES), false),
+            (FIRST - MOST_REGISTER_BYTES, true),
+        ] {
+            let mut body = [0u8; 12 + 28];
+            body[1] = 48;
+            body[12..20].copy_from_slice(&[0x10, 0, 28, 0, 0x10, 0, 0x40, 0]);
+            body[20..28].copy_from_slice(&base.to_le_bytes());
+            body[36] = 1;
+            let mut unit = found;
+            unit.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
+            assert_eq!(unit.ivrs.as_ref().map(|table| table.units().len()), Some(1));
+            assert_eq!(
+                page(&unit, &[], [2, 6, 0]),
+                named.then_some(FIRST),
+                "{base:x}"
+            );
+        }
+        // The fixed devices below 4 GiB: the first and last page there, and next to it.
+        for (base, place, named) in [
+            (0xfeb0_0000, [0, 31, 7], true),
+            (0xfec0_0000, [0, 0, 0], false),
+            (0xfff0_0000, [0, 31, 7], false),
+            (1 << 32, [0, 0, 0], true),
+        ] {
+            let found = with(&[region(base, 0, 0, 0)]);
+            assert_eq!(page(&found, &[], place).is_some(), named, "{base:x}");
+        }
     }
 
     #[test]
@@ -1217,6 +1391,77 @@ mod tests {
             (region(0xfe00_0000, 13, 13), false),
         ] {
             assert_eq!(named(&next, &[far, pci]), good, "{pci:?}");
+        }
+    }
+
+    #[test]
+    fn the_tpm_table_gives_its_form_and_place_or_is_unclear() {
+        let (handoff, mut fixture) = valid_fixture(false);
+        let known = discover(&handoff, &mut fixture);
+        assert_eq!(known.tpm, TpmTable::Absent);
+        let root = |tables: &[u64]| {
+            let body: Vec<u8> = tables
+                .iter()
+                .flat_map(|at: &u64| at.to_le_bytes())
+                .collect();
+            table(b"XSDT", &body)
+        };
+        // Class and reserved, control area, start method, then parameters that nobody reads.
+        let mut body = [0; 28];
+        body[4..12].copy_from_slice(&0x1_fd21_0040_u64.to_le_bytes());
+        body[12..16].copy_from_slice(&7_u32.to_le_bytes());
+        let good = table(b"TPM2", &body);
+        fixture.tables[0].1 = root(&[0x2000, 0x4000]);
+        fixture.tables.push((0x4000, good.clone()));
+        let found = TpmTable::Found {
+            start_method: 7,
+            control_area: 0x1_fd21_0040,
+        };
+        assert_eq!(discover(&handoff, &mut fixture).tpm, found);
+        let last = fixture.tables.len() - 1;
+        fixture.tables[last].1 = table(b"TPM2", &body[..16]);
+        assert_eq!(discover(&handoff, &mut fixture).tpm, found);
+
+        // The kernel reuses one result: what an earlier search found does not count as a repeat.
+        let mut result = Discovery::empty(Availability::MissingHandoff);
+        for _ in 0..2 {
+            discover_into(&handoff, &mut fixture, &mut Scratch::new(), &mut result);
+            assert_eq!(result.tpm, found);
+        }
+
+        let mut checksum = good.clone();
+        checksum[45] ^= 1;
+        // Readable up to its header, and no further.
+        let mut cut = good.clone();
+        cut.truncate(ACPI_HEADER_SIZE);
+        for bad in [
+            checksum,
+            cut,
+            table(b"TPM2", &body[..15]),
+            table(b"TPM2", &[0; MAX_TABLE_SIZE]),
+        ] {
+            fixture.tables[last].1 = bad;
+            // All other inventory stays, also that of a table that comes after it.
+            for order in [[0x2000, 0x4000], [0x4000, 0x2000]] {
+                fixture.tables[0].1 = root(&order);
+                let result = discover(&handoff, &mut fixture);
+                assert_eq!(result.tpm, TpmTable::Unclear);
+                assert_eq!(
+                    Discovery {
+                        tpm: known.tpm,
+                        ..result
+                    },
+                    known
+                );
+            }
+        }
+        fixture.tables[last].1 = good;
+        for repeated in [
+            &[0x2000, 0x4000, 0x4000][..],
+            &[0x2000, 0x4000, 0x4000, 0x4000],
+        ] {
+            fixture.tables[0].1 = root(repeated);
+            assert_eq!(discover(&handoff, &mut fixture).tpm, TpmTable::Unclear);
         }
     }
 
@@ -1444,6 +1689,9 @@ mod tests {
         })
         .unwrap();
         assert_eq!(ok.availability, Availability::DiscoveryComplete);
+        // Bit 0 alone says whether the kernel may use interrupt remapping.
+        assert!(ok.dmar_structures.interrupts);
+        assert!(!with(&|t| t[37] = 0b110).unwrap().dmar_structures.interrupts);
         assert_eq!(with(&|t| t[37] = 0b1000).err(), Some(Error::Dmar));
         assert_eq!(with(&|t| t[53] = 0x10).err(), Some(Error::Dmar));
         // The whole aperture, not only its first page, must stay below 2^52.

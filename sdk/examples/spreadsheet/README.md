@@ -5,7 +5,7 @@ A `no_std + alloc` library that calculates cells with formulas on the
 No second arithmetic core, floating point, macro language, file or network access.
 
 ```sh
-cargo +1.100.0 run --offline --locked --manifest-path sdk/examples/spreadsheet/Cargo.toml --features host-cli --bin sheet-calc -- --set A1 2 --set B1 '=SUM(A1;3)' --get B1 --set A1 4 --get B1
+cargo +1.101.0 run --offline --locked --manifest-path sdk/examples/spreadsheet/Cargo.toml --features host-cli --bin sheet-calc -- --set A1 2 --set B1 '=SUM(A1;3)' --get B1 --set A1 4 --get B1
 # stdout: 5, then 7 (each on its own line)
 ```
 
@@ -171,12 +171,12 @@ set -e
 export CARGO_TARGET_DIR="$PWD/target/platform-sheet-host"
 manifest=sdk/examples/spreadsheet/Cargo.toml
 for features in host-cli host-cli,locale-nl; do
-  cargo +1.100.0 test --offline --locked --manifest-path $manifest --features $features
-  cargo +1.100.0 clippy --offline --locked --manifest-path $manifest --features $features --all-targets -- -D warnings
+  cargo +1.101.0 test --offline --locked --manifest-path $manifest --features $features
+  cargo +1.101.0 clippy --offline --locked --manifest-path $manifest --features $features --all-targets -- -D warnings
 done
-cargo +1.100.0 fmt --manifest-path $manifest -- --check
-cargo +1.100.0 build --offline --locked --release --lib --manifest-path $manifest --target x86_64-unknown-none
-cargo +1.100.0 build --offline --locked --manifest-path $manifest --features host-cli --bin sheet-calc
+cargo +1.101.0 fmt --manifest-path $manifest -- --check
+cargo +1.101.0 build --offline --locked --release --lib --manifest-path $manifest --target x86_64-unknown-none
+cargo +1.101.0 build --offline --locked --manifest-path $manifest --features host-cli --bin sheet-calc
 python3 -B sdk/examples/spreadsheet/tests/interop.py target/platform-sheet-host/debug/sheet-calc
 ```
 

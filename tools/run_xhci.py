@@ -20,8 +20,9 @@ AMD = tuple(case for case in FEATURES if case.startswith("amd-"))
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS")
 START = ("XHCI:BEGIN", "XHCI:REGISTERS:REFUSED", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED")
 # The two cases with the Intel table use both depths of the page tables.
-THREE = ("IOMMU:LEVELS:0000000000000003",)
-LEVELS = {"fault": THREE, "readonly": ("IOMMU:LEVELS:0000000000000004",), "port": THREE, "switch": THREE}
+CLOSED = "IOMMU:INTERRUPTS:CLOSED"
+THREE = (CLOSED, "IOMMU:LEVELS:0000000000000003")
+LEVELS = {"fault": THREE, "readonly": (CLOSED, "IOMMU:LEVELS:0000000000000004"), "port": THREE, "switch": THREE}
 END = ("XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED", "XHCI:PASS")
 
 
@@ -50,8 +51,8 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
         raise ValueError("Wrong case, duplicate, unknown or reordered xHCI evidence")
     if (case not in (*AMD, "no-dmar")) == ("ACPI:UNAVAILABLE:NO_DMAR" in lines):
         raise ValueError("The case ran with the wrong IOMMU table")
-    if tuple(line for line in lines if line.startswith("IOMMU:LEVELS:")) != LEVELS.get(case, ()):
-        raise ValueError("Wrong depth of the page tables")
+    if tuple(line for line in lines if line.startswith(("IOMMU:LEVELS:", "IOMMU:INTERRUPTS:"))) != LEVELS.get(case, ()):
+        raise ValueError("Wrong depth of the page tables, or interrupts are not refused")
     # The controller itself reports that it was stopped (error 7 of the driver).
     if (case in ("amd-port", "amd-switch")) != ("USB:STOPPED:0000000000000007" in lines):
         raise ValueError("The controller was not stopped in the expected way")

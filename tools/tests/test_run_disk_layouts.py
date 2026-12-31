@@ -88,9 +88,9 @@ class SaveTests(unittest.TestCase):
         ):
             root = Path(folder)
             screen = root / "failed-screen.png"
-            (root / "pending-save-2.ppm").write_bytes(frame)
+            (root / "pending-2.ppm").write_bytes(frame)
             for raw in (b"partial", frame):
-                (root / "pending-save-1.ppm").write_bytes(raw)
+                (root / "pending-1.ppm").write_bytes(raw)
                 with self.assertRaisesRegex(TimeoutError, "pending"):
                     layouts.run("one", root, (), "qemu", 1, {})
                 if raw == frame:
@@ -119,9 +119,25 @@ class SaveTests(unittest.TestCase):
             with self.assertRaisesRegex(TimeoutError, "deadline"):
                 machine.save_and_shutdown(1)
         self.assertIn("SAVE:ACK", machine.phase)
-        machine.control.command.assert_called_once_with("screendump", {"filename": "pending-save-1.ppm"})
+        machine.control.command.assert_called_once_with("screendump", {"filename": "pending-1.ppm"})
         self.assertNotIn(unittest.mock.call("f10"), machine.keys.call_args_list)
         self.assertEqual(machine.deadline, 240)
+
+    def test_a_missing_stop_captures_once_and_sends_no_second_f10(self):
+        machine = self.machine(saved=self.ACK)
+        machine.save(1)
+        machine.save = lambda *_: layouts.cold.product_acks(machine.kernel())
+        machine.keys = unittest.mock.Mock()  # The desktop does nothing after F10.
+        machine.layout_diagnostics = True
+        machine.deadline = 240
+        machine.until = layouts.Machine.until.__get__(machine)
+        machine.pause = unittest.mock.Mock(side_effect=[None, None, TimeoutError("deadline")])
+        with unittest.mock.patch.object(layouts.time, "monotonic", side_effect=[100, 231, 232]):
+            with self.assertRaisesRegex(TimeoutError, "deadline"):
+                machine.save_and_shutdown(1)
+        self.assertEqual(machine.phase, "F10 and S5 shutdown")
+        machine.control.command.assert_called_once_with("screendump", {"filename": "pending-1.ppm"})
+        machine.keys.assert_called_once_with("f10")
 
     def test_prompt_ack_and_other_sessions_never_capture(self):
         for diagnostic in (True, False):
@@ -454,11 +470,11 @@ fn word(s: &State, slot: usize, at: u64) -> u64 {
 '''
         rustup = Path("/snap/rustup/current/bin/rustup")
         command = str(rustup) if rustup.is_file() else shutil.which("rustup")
-        self.assertIsNotNone(command, "Rust1.100 is required for the actual-source host test")
+        self.assertIsNotNone(command, "Rust 1.101 is required for the actual-source host test")
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "files.rs").write_text(harness)
-            compiled = subprocess.run([command, "run", "1.100.0", "rustc", "--edition=2021", "--test",
+            compiled = subprocess.run([command, "run", "1.101.0", "rustc", "--edition=2021", "--test",
                                        str(root / "files.rs"), "-o", str(root / "files-test")],
                                       text=True, capture_output=True)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)

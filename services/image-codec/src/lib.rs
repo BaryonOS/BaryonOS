@@ -726,30 +726,43 @@ fn jpeg<'a>(input: &'a [u8], limits: Limits, cancel: &Cancellation) -> Result<Im
     if info.pixel_density != 8 {
         return Err(Error::UnsupportedPrecision);
     }
-    if !matches!(
-        decoder.input_colorspace(),
-        Some(ColorSpace::Luma | ColorSpace::RGB | ColorSpace::YCbCr)
-    ) {
-        return Err(Error::UnsupportedColor);
-    }
+    // The engine has no RGB to RGBA mapping: decode three bytes and expand below.
+    let components = match decoder.input_colorspace() {
+        Some(ColorSpace::Luma | ColorSpace::YCbCr) => 4,
+        // JFIF, always the first segment, says YCbCr: the file contradicts itself.
+        Some(ColorSpace::RGB) if input.get(6..11) != Some(b"JFIF\0") => {
+            decoder.set_options(options(limits).jpeg_set_out_colorspace(ColorSpace::RGB));
+            3
+        }
+        _ => return Err(Error::UnsupportedColor),
+    };
     let has_exif = info.exif_data.is_some();
     // ICC extraction can allocate: bound its source chunks by bounded input.
     let has_icc = decoder.icc_profile().is_some();
-    let expected = pixels.checked_mul(4).ok_or(Error::WorkLimit)?;
+    let length = pixels.checked_mul(4).ok_or(Error::WorkLimit)?;
+    let expected = pixels * components;
     if decoder.output_buffer_size() != Some(expected) {
         return Err(Error::InvalidData);
     }
-    let mut rgba = zeros::<u8>(expected)?;
-    decoder.decode_into(&mut rgba).map_err(|error| {
-        if cancel.is_cancelled() {
-            Error::Cancelled
-        } else if matches!(error, zune_jpeg::errors::DecodeErrors::AllocationFailed) {
-            Error::OutOfMemory
-        } else {
-            Error::InvalidData
-        }
-    })?;
+    let mut rgba = zeros::<u8>(length)?;
+    decoder
+        .decode_into(&mut rgba[..expected])
+        .map_err(|error| {
+            if cancel.is_cancelled() {
+                Error::Cancelled
+            } else if matches!(error, zune_jpeg::errors::DecodeErrors::AllocationFailed) {
+                Error::OutOfMemory
+            } else {
+                Error::InvalidData
+            }
+        })?;
     cancel.check()?;
+    if components == 3 {
+        for pixel in (0..pixels).rev() {
+            rgba.copy_within(pixel * 3..pixel * 3 + 3, pixel * 4);
+            rgba[pixel * 4 + 3] = 255;
+        }
+    }
     Ok(Image {
         source: input,
         format: Format::Jpeg,

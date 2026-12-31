@@ -432,15 +432,14 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     let signature = approve.run(tpm, ON, &mut listen)?;
     check(
         "three approvals",
-        signature.len() == 3 * 72,
+        signature.len() == 3 * 36,
         &signature.len(),
     )?;
-    let (r, s) = (&signature[6..38], &signature[40..72]);
+    let mac = &signature[4..36];
     let request = [
         &approved[..],
         &digest,
-        r,
-        s,
+        mac,
         &epoch.to_le_bytes(),
         &reference,
         &pak,

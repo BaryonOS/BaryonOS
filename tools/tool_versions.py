@@ -10,6 +10,8 @@ import json
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 
 BARYON, AUTOFERENCE = "BaryonOS/BaryonOS", "BaryonOS/Autoference"
@@ -58,8 +60,15 @@ def fetch(url: str) -> str:
     headers = {"User-Agent": "tool-versions"}
     if url.startswith("https://api.github.com/") and (token := os.environ.get("GITHUB_TOKEN")):
         headers["Authorization"] = f"Bearer {token}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as reply:
-        return reply.read().decode()
+    for wait in (5, 30, None):  # the check runs once a week: one busy server must not cost that week
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as reply:
+                return reply.read().decode()
+        except OSError as error:
+            refused = isinstance(error, urllib.error.HTTPError) and error.code < 500 and error.code != 429
+            if wait is None or refused:
+                raise
+            time.sleep(wait)
 
 
 def latest(source: str) -> str:

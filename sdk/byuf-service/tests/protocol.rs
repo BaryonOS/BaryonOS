@@ -597,6 +597,28 @@ fn damaged_sectors_are_refused() {
     c.save(b"three").unwrap();
 }
 
+/// The key service restarted, so the key session is over. A new project could
+/// never be stored, and the process has to build a new instance.
+#[test]
+fn a_lost_key_session_ends_the_instance() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(1, b"other");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    c.create(0, b"one");
+    c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+    assert_ne!(c.service.asking(), 0);
+    host.borrow_mut().keys = Keys::new();
+    assert_eq!(c.exact(header(op::LIST, 0, 1), b""), no(Status::Locked));
+    // The next request, whatever it is, forgets the open project and its question.
+    assert_eq!(c.call(header(op::CLOSE, 0, 0), b""), no(Status::Locked));
+    assert_eq!(c.service.asking(), 0);
+    let new = c.call(header(op::NEW, 0, 1), b"Later");
+    assert_eq!(new, no(Status::Locked));
+    assert!(c.service.is_spent());
+}
+
 /// The random service refuses request numbers that it has seen. A new process
 /// starts above them only in a higher epoch; without one it can read but not
 /// save. Nothing is damaged.

@@ -134,7 +134,7 @@ fn actual_fragments(){
                           ("default", [])):
             exe = logs / name
             for phase, command in (
-                ("compile", ["rustc", "+1.100.0", "--edition=2021", "--test", *cfg,
+                ("compile", ["rustc", "+1.101.0", "--edition=2021", "--test", *cfg,
                              str(source), "-o", str(exe)]),
                 ("run", [str(exe)]),
             ):

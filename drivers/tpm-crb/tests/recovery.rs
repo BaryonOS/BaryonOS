@@ -1,10 +1,10 @@
 //! O2 recovery codecs (#1060 c7583190128): golden structure and refusals.
 //! The live round trip is `examples/o2_swtpm.rs`.
 use nieuw_os_tpm_crb::codec::{
-    self, pak_point, EcdsaP256, Error, Name, NvIndex, ObjectHandle, Password, PolicySession,
-    Request, Response, EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
+    self, Error, Name, NvIndex, ObjectHandle, Password, PolicySession, Request, Response,
+    EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS, EPOCH_FIRST, PHASES};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS, EPOCH_FIRST, PHASES, RECOVERY};
 
 const PAK: u32 = 0x8000_0001;
 const SRK: u32 = 0x8000_0000;
@@ -66,11 +66,10 @@ fn sign() -> Request<'static> {
         digest: &DIGEST,
     }
 }
-fn signature(alg: u16, hash: u16, r: &[u8], s: &[u8]) -> Vec<u8> {
+fn signature(alg: u16, hash: u16, mac: &[u8]) -> Vec<u8> {
     let mut p = alg.to_be_bytes().to_vec();
     p.extend(hash.to_be_bytes());
-    p.extend(tpm2b(r));
-    p.extend(tpm2b(s));
+    p.extend(mac);
     pw_rsp(&p)
 }
 fn verified(tag: u16, digest: &[u8]) -> Vec<u8> {
@@ -79,10 +78,7 @@ fn verified(tag: u16, digest: &[u8]) -> Vec<u8> {
     b.extend(tpm2b(digest));
     head(codec::NO_SESSIONS, &b)
 }
-const SIG: EcdsaP256 = EcdsaP256 {
-    r: [0x0a; 32],
-    s: [0x0b; 32],
-};
+const SIG: [u8; 32] = [0x0a; 32];
 fn verify() -> Request<'static> {
     Request::VerifySignature {
         key: obj(PAK),
@@ -97,13 +93,11 @@ fn ticket(len: usize) -> codec::VerifiedTicket {
     }
 }
 /// PAK public area as `Create` returns it.
-fn pak_public(x: u8, y: u8) -> Vec<u8> {
+fn pak_public(unique: u8) -> Vec<u8> {
     let mut v = vec![
-        0x00, 0x23, 0x00, 0x0b, 0x00, 0x04, 0x04, 0x72, 0x00, 0x00, 0x00, 0x10, 0x00, 0x18, 0x00,
-        0x0b, 0x00, 0x03, 0x00, 0x10,
+        0x00, 0x08, 0x00, 0x0b, 0x00, 0x04, 0x04, 0x72, 0x00, 0x00, 0x00, 0x05, 0x00, 0x0b,
     ];
-    v.extend(tpm2b(&[x; 32]));
-    v.extend(tpm2b(&[y; 32]));
+    v.extend(tpm2b(&[unique; 32]));
     v
 }
 fn pak_created(public: &[u8]) -> Vec<u8> {
@@ -125,36 +119,30 @@ fn sign_and_verify_golden_structure() {
     assert_eq!(&c[14..18], &41u32.to_be_bytes(), "password session, 32 B");
     assert_eq!(&c[18..22], &0x4000_0009u32.to_be_bytes());
     assert_eq!(&c[59..93], &tpm2b(&DIGEST)[..]);
-    // ECDSA, SHA-256, TPM_ST_HASHCHECK, TPM_RH_NULL, empty digest.
-    assert_eq!(
-        &c[93..],
-        &[0, 0x18, 0, 0x0b, 0x80, 0x24, 0x40, 0, 0, 7, 0, 0]
-    );
+    // HMAC, SHA-256, TPM_ST_HASHCHECK, TPM_RH_NULL, empty digest.
+    assert_eq!(&c[93..], &[0, 5, 0, 0x0b, 0x80, 0x24, 0x40, 0, 0, 7, 0, 0]);
     let c = enc(verify());
-    assert_eq!(c.len(), 120);
+    assert_eq!(c.len(), 84);
     assert_eq!(&c[0..2], &codec::NO_SESSIONS.to_be_bytes());
     assert_eq!(&c[6..10], &0x177u32.to_be_bytes());
     assert_eq!(&c[14..48], &tpm2b(&DIGEST)[..]);
-    assert_eq!(&c[48..52], &[0, 0x18, 0, 0x0b]);
-    assert_eq!(&c[52..86], &tpm2b(&[0x0a; 32])[..]);
-    assert_eq!(&c[86..], &tpm2b(&[0x0b; 32])[..]);
+    assert_eq!(&c[48..52], &[0, 5, 0, 0x0b]);
+    assert_eq!(&c[52..], &[0x0a; 32]);
 }
 
 #[test]
-fn signature_decoding_pads_and_refuses_other_algorithms_and_sizes() {
-    let ok = decode(sign(), &signature(0x18, 0x0b, &[0x0a; 32], &[0x0b; 31]));
-    let mut s = [0x0b; 32];
-    s[0] = 0;
-    assert_eq!(ok, Ok(Response::Signature(EcdsaP256 { r: [0x0a; 32], s })));
+fn signature_decoding_refuses_other_algorithms_and_sizes() {
+    let ok = decode(sign(), &signature(5, 0x0b, &[0x0a; 32]));
+    assert_eq!(ok, Ok(Response::Signature([0x0a; 32])));
     for bad in [
-        signature(0x14, 0x0b, &[1; 32], &[1; 32]), // RSASSA
-        signature(0x18, 0x0c, &[1; 32], &[1; 32]), // SHA-384
-        signature(0x18, 0x0b, &[1; 33], &[1; 32]),
-        signature(0x18, 0x0b, &[1; 32], &[]),
+        signature(0x18, 0x0b, &[1; 32]), // ECDSA
+        signature(5, 0x0c, &[1; 32]),    // SHA-384
+        signature(5, 0x0b, &[1; 33]),
+        signature(5, 0x0b, &[1; 31]),
     ] {
-        assert_eq!(decode(sign(), &bad), Err(Error::Protocol));
+        assert!(decode(sign(), &bad).is_err());
     }
-    let good = signature(0x18, 0x0b, &[1; 32], &[1; 32]);
+    let good = signature(5, 0x0b, &[1; 32]);
     for len in 0..good.len() {
         assert!(decode(sign(), &good[..len]).is_err(), "prefix {len}");
     }
@@ -320,16 +308,16 @@ fn pak_create_and_load_use_the_fixed_template_and_decode_only_into_caller_buffer
         auth_value: Password::new(&[0x50; 32]).unwrap(),
     };
     let c = enc(request());
-    assert_eq!(c.len(), 97);
+    assert_eq!(c.len(), 89);
     assert_eq!(&c[6..10], &0x153u32.to_be_bytes());
     assert_eq!(&c[27..29], &[0, 36], "inSensitive: userAuth only");
     assert_eq!(&c[29..63], &tpm2b(&[0x50; 32])[..]);
     assert_eq!(&c[63..65], &[0, 0], "no sensitive data");
-    let template = &pak_public(0, 0)[..20];
-    assert_eq!(&c[65..67], &[0, 24]);
-    assert_eq!(&c[67..87], template);
-    assert_eq!(&c[87..], &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    let good = pak_created(&pak_public(0xa1, 0xb2));
+    let template = &pak_public(0)[..14];
+    assert_eq!(&c[65..67], &[0, 16]);
+    assert_eq!(&c[67..81], template);
+    assert_eq!(&c[81..], &[0; 8]);
+    let good = pak_created(&pak_public(0xa1));
     let mut out = [0u8; MAX_COMMAND];
     let command = codec::encode(request(), &mut out).unwrap();
     assert_eq!(command.decode(&good), Err(Error::Input), "never a Response");
@@ -338,16 +326,17 @@ fn pak_create_and_load_use_the_fixed_template_and_decode_only_into_caller_buffer
         command.decode_pak(&good, &mut private, &mut public),
         Ok(126)
     );
-    assert_eq!(pak_point(&public), ([0xa1; 32], [0xb2; 32]));
-    let mut restricted = pak_public(0xa1, 0xb2);
+    assert_eq!(&public[..], &pak_public(0xa1)[..]);
+    let mut restricted = pak_public(0xa1);
     restricted[5] |= 0x01; // TPMA_OBJECT_RESTRICTED (bit 16, big-endian)
-    let mut reserved = pak_public(0xa1, 0xb2);
+    let mut reserved = pak_public(0xa1);
     reserved[6] |= 0x01; // reserved bit 8
-    let mut short = pak_public(0xa1, 0xb2);
-    short[21] = 31;
+    let mut short = pak_public(0xa1);
+    short[15] = 31;
     for bad in [
         pak_created(&restricted),
         pak_created(&reserved),
+        pak_created(&short),
         good[..good.len() - 1].to_vec(),
         error(0x1df),
     ] {
@@ -355,7 +344,7 @@ fn pak_create_and_load_use_the_fixed_template_and_decode_only_into_caller_buffer
         assert!(command.decode_pak(&bad, &mut private, &mut public).is_err());
         assert!(private.iter().chain(public.iter()).all(|&b| b == 0xa5));
     }
-    let area: [u8; PAK_PUBLIC] = pak_public(0xa1, 0xb2).try_into().unwrap();
+    let area: [u8; PAK_PUBLIC] = pak_public(0xa1).try_into().unwrap();
     let load = |private: &'static [u8], public: &'static [u8; PAK_PUBLIC]| Request::LoadPak {
         parent: obj(SRK),
         private,
@@ -363,9 +352,9 @@ fn pak_create_and_load_use_the_fixed_template_and_decode_only_into_caller_buffer
     };
     let area: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(area));
     let c = enc(load(&[0x66; MAX_PRIVATE], area));
-    assert_eq!(c.len(), 119 + MAX_PRIVATE, "largest LoadPak");
+    assert_eq!(c.len(), 79 + MAX_PRIVATE, "largest LoadPak");
     assert_eq!(&c[6..10], &0x157u32.to_be_bytes());
-    assert_eq!(&c[c.len() - 90..], &tpm2b(area)[..]);
+    assert_eq!(&c[c.len() - 50..], &tpm2b(area)[..]);
     for bad in [restricted, reserved] {
         let wrong: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(bad.try_into().unwrap()));
         assert_eq!(enc_err(load(&[0x66; 16], wrong)), Error::Protocol);
@@ -393,7 +382,7 @@ fn every_new_response_prefix_is_refused() {
         &mut out,
     )
     .unwrap();
-    let good = pak_created(&pak_public(0xa1, 0xb2));
+    let good = pak_created(&pak_public(0xa1));
     for len in 0..good.len() {
         let (mut private, mut public) = ([0u8; MAX_PRIVATE], [0u8; PAK_PUBLIC]);
         assert!(
@@ -411,7 +400,7 @@ fn every_new_response_prefix_is_refused() {
     for len in 0..good.len() {
         assert!(decode(nv(), &good[..len]).is_err(), "PolicyNV prefix {len}");
     }
-    let area: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(pak_public(1, 2).try_into().unwrap()));
+    let area: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(pak_public(1).try_into().unwrap()));
     let load = || Request::LoadPak {
         parent: obj(PAK),
         private: &[0x66; 16],
@@ -481,7 +470,7 @@ fn eao_create_carries_one_fixed_data_byte_and_decodes_only_into_caller_buffers()
     let mut sign = eao_public(0xc3);
     sign[7] |= 0x20; // objectAttributes bit 5: sensitiveDataOrigin
     let mut bad = vec![
-        pak_created(&pak_public(1, 2)),
+        pak_created(&pak_public(1)),
         eao_created(&sign),
         error(0x2c2),
     ];
@@ -515,7 +504,7 @@ fn wrapped_areas() -> [Vec<u8>; 3] {
         area.resize(area.len() + MAX_PRIVATE, 0x66);
         area
     };
-    [pak_public(1, 2), eao_public(3), sealed].map(wrapped)
+    [pak_public(1), eao_public(3), sealed].map(wrapped)
 }
 
 /// Each public area of a request must be that of its template.
@@ -678,11 +667,8 @@ fn signed(op: Op, data: &[u8], pcr13: [u8; 32]) -> (Vec<u32>, Vec<String>, Excha
                 let at = bytes.windows(2).rposition(|pair| pair == [0, 32]).unwrap() + 2;
                 let hex = |digest: &[u8]| digest.iter().map(|b| format!("{b:02x}")).collect();
                 digests.push(hex(&bytes[at..at + 32]));
-                let half = digests.len() as u8;
-                Answer::Decoded(Response::Signature(EcdsaP256 {
-                    r: [half; 32],
-                    s: [half + 0x10; 32],
-                }))
+                let mark = digests.len() as u8;
+                Answer::Decoded(Response::Signature([mark; 32]))
             }
             _ => Answer::Decoded(Response::Empty),
         };
@@ -702,14 +688,23 @@ fn the_kernel_computes_what_the_pak_signs() {
         "fa060989930bd614a26cea1f26a76382cff1bf15e1fc5e96c3650e4f811ef8e0",
     ];
     assert_eq!(digests, expected);
-    let reply: Vec<u8> = [1, 0x11, 2, 0x12, 3, 0x13].map(|b| [b; 32]).concat();
+    let reply: Vec<u8> = [1, 2, 3].map(|b| [b; 32]).concat();
     assert_eq!(exchange.outcome(), Ok(&reply[..]));
 
     let state = [&42u64.to_le_bytes()[..], &6u64.to_le_bytes(), &[0x5d; 32]].concat();
     let (_, digests, exchange) = signed(Op::Mark, &state, PHASES[0]);
     let expected = "656f51757b53233a21720705bbefde7f9bc7eb2173134584dc881ac301adc962";
     assert_eq!(digests, [expected]);
-    assert_eq!(exchange.outcome(), Ok(&reply[..64]));
+    assert_eq!(exchange.outcome(), Ok(&reply[..32]));
+}
+
+/// As the loader extends it: once, from zero.
+#[test]
+fn the_value_of_a_recovery_start_is_that_of_the_loader() {
+    use sha2::{Digest, Sha256};
+    let event = Sha256::digest(b"BARYON-RECOVERY-V1");
+    let value = Sha256::new().chain_update([0; 32]).chain_update(event);
+    assert_eq!(value.finalize()[..], RECOVERY);
 }
 
 /// A trial start, before and after its end, one without an extend and any other: the
@@ -718,7 +713,7 @@ fn the_kernel_computes_what_the_pak_signs() {
 fn nothing_is_approved_outside_an_ordinary_start() {
     let mut nearly = PHASES[0];
     nearly[31] ^= 1;
-    for pcr13 in [PHASES[1], PHASES[2], [0; 32], [0x5a; 32], nearly] {
+    for pcr13 in [PHASES[1], PHASES[2], RECOVERY, [0; 32], [0x5a; 32], nearly] {
         let (codes, digests, exchange) = signed(Op::Approve, &[3, 0, 0, 0], pcr13);
         assert_eq!((codes, digests), (vec![0x17e, 0x17e], vec![]));
         assert_eq!(exchange.outcome(), Err(None));

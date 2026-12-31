@@ -86,9 +86,9 @@ checked result is therefore gen 2 = S2.
 ## Commands
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target"
-cargo +1.100.0 clippy --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target" --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path sdk/examples/settings-volume/Cargo.toml --all -- --check
+cargo +1.101.0 test --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target"
+cargo +1.101.0 clippy --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target" --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path sdk/examples/settings-volume/Cargo.toml --all -- --check
 python3 -B sdk/examples/settings-volume/build.py            # x86_64-unknown-none ELF
 python3 -B sdk/examples/settings-volume/build.py clippy
 python3 -B sdk/examples/settings-volume/build.py --bin settings-service   # resident service ELF
@@ -192,10 +192,12 @@ length (u8 each), zeros up to byte 64, and up to 192 bytes of data.
 | 1 TAKEN | part of a write received; nothing stored yet |
 | 2 STALE | not at the expected revision; this request changed nothing |
 | 3 REJECTED | does not continue the running read or write, which has ended; this message changed nothing |
-| 4 FAILED | not readable now, longer than a side of this version, or certainly not stored |
+| 4 FAILED | not readable now, or certainly not stored |
 | 5 UNCERTAIN | may or may not be stored; read the side again |
 | 6 DAMAGED | read only: stored, but the bytes are damaged; `revision` is the one with which a write replaces the side |
 | 7 PENDING | read only: initial storage is unpublished or its read timed out; neither side is known absent |
+| 8 NEWER | read only: a newer release wrote the volume, or a side longer than this version has; nothing replaces it |
+
 AUTH retries a pending initial read with a new request identity on its existing
 readiness cadence. Both sides must be read successfully before first use is
 offered. Definitive failures and malformed replies remain unavailable; mutation

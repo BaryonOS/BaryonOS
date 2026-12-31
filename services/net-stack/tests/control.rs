@@ -8,7 +8,7 @@ fn control_frames_share_the_same_slot_identity_and_real_completion_path() {
     let mut stack = Stack::new_unconfigured(
         LinkConfig {
             mac: [2, 0, 0, 0, 0, 7],
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         &mut storage,
         &mut rx,

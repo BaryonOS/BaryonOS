@@ -12,7 +12,7 @@ No new registry dependency, kernel ABI, runtime or rights layer.
 ## Usage and format
 
 ```sh
-cargo +1.100.0 run --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --bin table-csv -- --set 2 3 '€ 42,50' < input.csv > output.csv
+cargo +1.101.0 run --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --bin table-csv -- --set 2 3 '€ 42,50' < input.csv > output.csv
 ```
 
 The host CLI reports errors in English by default. Use
@@ -71,10 +71,10 @@ Content is not logged in error messages.
 ## Checks
 
 ```sh
-cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli
-cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path sdk/examples/table-editor/Cargo.toml -- --check
-cargo +1.100.0 build --offline --locked --release --lib --manifest-path sdk/examples/table-editor/Cargo.toml --target x86_64-unknown-none
+cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli
+cargo +1.101.0 clippy --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path sdk/examples/table-editor/Cargo.toml -- --check
+cargo +1.101.0 build --offline --locked --release --lib --manifest-path sdk/examples/table-editor/Cargo.toml --target x86_64-unknown-none
 ```
 
 Host tests cover real CLI processes, import/edit/export/reopen,

@@ -260,7 +260,7 @@ def sequence(stdout, case="dhcp"):
     once = case in SLIRP_CASES and case != SLIRP_LINK
     leases, withdrawals = (1, 0) if once else (2, 1)
     if (service[560] != leases or service[568] != withdrawals or service[608] != 0
-            or entropy != 8 + 4 * service[600] or not 0 < service[616] <= LAST_TICK
+            or entropy != 32 + 4 * service[600] or not 0 < service[616] <= LAST_TICK
             or not (service[592] == 0 if once else 0 < service[592] <= service[616])):
         raise ValueError("Native DHCP lease/withdrawal/entropy evidence differs")
     observed = {"processes": {r: {str(k): v for k, v in values.items()} for r, values in found.items()},

@@ -13,10 +13,12 @@ import run_installer_kernel as runner
 
 class MediumProof(unittest.TestCase):
     def test_digest_covers_only_the_five_pieces_in_order(self):
-        disk = SimpleNamespace(HEADER_SECTORS=2, SECTOR=512, STORE_SIZE=4096, SLOT_A_MANIFEST=2,
+        disk = SimpleNamespace(HEADER_SECTORS=2, SECTOR=512, STORE_SIZE=4608, SLOT_A_MANIFEST=2,
                                MANIFEST_SECTORS=1, MANIFEST_LEN=8, INBOX_MANIFEST=3,
-                               RECOVERY_INBOX_MANIFEST=4, RECOVERY_0_MANIFEST=5, HEADER_COPY=6)
-        store = bytearray(b"h" * 1024 + bytes(512) + b"i" * 512 + b"r" * 512 + b"x" * 512 + b"c" * 1024)
+                               RECOVERY_INBOX_MANIFEST=4, RECOVERY_REQUEST=5, RECOVERY_0_MANIFEST=6,
+                               HEADER_COPY=7)
+        store = bytearray(b"h" * 1024 + bytes(512) + b"i" * 512 + b"r" * 512 + b"q" * 512 + b"x" * 512
+                          + b"c" * 1024)
         image = bytes(512) + b"e" * 512
         signed = []
         with tempfile.TemporaryDirectory() as folder, \
@@ -32,17 +34,19 @@ class MediumProof(unittest.TestCase):
                 (Path(folder) / f"{name}.bin").write_bytes(b"proof123")
 
             with patch.object(runner.rpb, "sign", side_effect=sign):
-                for position in (None, 0, 1023, 1536, 2048, 2559, 3072, 4095, 2560):
+                # The request block and the installer's own slot are not copied.
+                uncopied = (2560, 3072)
+                for position in (None, 0, 1023, 1536, 2048, 2559, 3584, 4607, *uncopied):
                     changed = bytearray(store)
                     if position is not None:
                         changed[position] ^= 1
                     wanted = hashlib.sha256(image[512:] + bytes(512) + changed[:1024]
-                                            + changed[1536:2560] + changed[3072:4096]).digest()
+                                            + changed[1536:2560] + changed[3584:4608]).digest()
                     runner.sign_copy({}, changed, image, 3)
                     self.assertEqual(signed[-1], wanted)
                     self.assertEqual(changed[1024:1032], b"proof123")
-            self.assertEqual(signed[0], signed[-1])
-            self.assertEqual(len(set(signed[:-1])), len(signed) - 1)
+            self.assertEqual(signed[-2:], [signed[0]] * 2)
+            self.assertEqual(len(set(signed[:-2])), len(signed) - 2)
 
     def test_standalone_medium_places_the_matching_recovery_before_signing(self):
         with tempfile.TemporaryDirectory() as folder, \

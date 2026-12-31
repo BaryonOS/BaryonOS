@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Een nieuwere versie van Baryon OS heeft op deze schijf geschreven. Er is niets gewijzigd.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Geen schijf gevonden. Bestanden kan geen documenten openen of opslaan.",
    "source": "0ad1d53b",
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Schijf niet leeg. Niets gewijzigd.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Nieuwere versie. Niets gewijzigd.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -1766,12 +1776,12 @@
   "system_damaged": {
    "text": "Baryon OS is beschadigd",
    "source": "9425044f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "system_damaged_why": {
    "text": "Dit is de herstelkopie. Je kunt je hier niet aanmelden. Deze start heeft je bestanden niet gewijzigd. Start opnieuw op om het nog eens te proberen. Deze versie kan zichzelf nog niet herstellen.",
    "source": "cd01e0a5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "signed_out": {
    "text": "Afgemeld",
@@ -1813,6 +1823,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.",
    "source": "44f6442c",
@@ -1821,6 +1836,11 @@
   "drive_silent": {
    "text": "De schijf reageert niet.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2981,6 +3001,26 @@
   "guest_warning": {
    "text": "VM-preview · schermbediening is geen accountbeveiliging",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Na het uitzetten blijft niets bewaard",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Bewaard tot het uitzetten.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Tot het uitzetten",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Bewaart niets",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

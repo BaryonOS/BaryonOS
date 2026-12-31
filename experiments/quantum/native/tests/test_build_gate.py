@@ -23,7 +23,7 @@ class ReportPaths(unittest.TestCase):
 
         def run(command, **_):
             return subprocess.CompletedProcess(command, int(command[0] == "objdump"),
-                                               stdout="rustc 1.100.0 (test)", stderr="")
+                                               stdout="rustc 1.101.0 (test)", stderr="")
 
         for module, name in ((build, "qsim-native-probe"), (job, "qsim-job-native")):
             for parent in (None, build.ROOT):

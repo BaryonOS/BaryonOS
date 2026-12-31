@@ -315,9 +315,9 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         require(down <= service[25] && up < service[28], b"LINK_ORDER");
     }
     let (bytes, denied, healthy) = keyring::broker_summary();
-    // The 8-byte stack seed plus one 4-byte draw per DHCP random sample.
+    // The 32-byte stack seed plus one 4-byte draw per DHCP random sample.
     require(
-        denied == 0 && healthy && Some(bytes) == service[26].checked_mul(4).map(|b| b + 8),
+        denied == 0 && healthy && Some(bytes) == service[26].checked_mul(4).map(|b| b + 32),
         b"ENTROPY_EVIDENCE",
     );
     let stats = m4::engine().stats();

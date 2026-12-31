@@ -32,6 +32,8 @@ pub const DNS_QUERY_BUDGET: u16 = 32;
 pub const DNS_TIMEOUT_TICKS: u64 = 3 * nieuw_os_net_stack::MONOTONIC_HZ;
 /// Random DNS source ports start here; the low bit is the owner slot.
 const DNS_PORT_BASE: u16 = 49152;
+/// Random TCP source ports start here, up to `u16::MAX`; the low bit is the owner slot.
+const TCP_PORT_BASE: u16 = 40000;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Destination {
     pub ipv4: [u8; 4],
@@ -100,7 +102,8 @@ struct Owner {
     client: Client,
     request: u64,
     generation: u64,
-    next_port: Option<u16>,
+    /// Of the last connection; the next one gets another.
+    port: u16,
     token: u64,
     active: bool,
     closing: bool,
@@ -301,7 +304,7 @@ impl<'a> Service<'a> {
                 client,
                 request: 0,
                 generation: 0,
-                next_port: Some(40000 + slot),
+                port: TCP_PORT_BASE + slot,
                 token: 0,
                 active: false,
                 closing: false,
@@ -995,14 +998,10 @@ impl<'a> Service<'a> {
                 else {
                     return Ok(refusal(h, Status::Exhausted));
                 };
-                // Each app has a disjoint bounded port namespace. Exhausting
-                // one namespace is an app result, never a service fault, and
-                // cannot consume the other owner's future connection budget.
-                let Some(port) = self.owners[slot].next_port else {
-                    return Ok(refusal(h, Status::Exhausted));
-                };
                 let deadline = now.checked_add(u64::from(h.argument)).ok_or(Fault::Clock)?;
-                match self.stack.get_mut(now)?.connect(
+                let stack = self.stack.get_mut(now)?;
+                let port = tcp_port(stack.random_u32(), slot, self.owners[slot].port);
+                match stack.connect(
                     self.owners[slot].client,
                     h.address,
                     h.port,
@@ -1012,7 +1011,7 @@ impl<'a> Service<'a> {
                     Ok(()) => {
                         let owner = &mut self.owners[slot];
                         owner.generation = generation;
-                        owner.next_port = port.checked_add(2);
+                        owner.port = port;
                         owner.token = (generation << 8) | (slot as u64 + 1);
                         owner.active = true;
                         owner.closing = false;
@@ -1453,8 +1452,18 @@ fn answer(result: Result<Resolution, ResolveError>) -> Answer {
     (status, out, length)
 }
 
+/// The source port of a new connection: any port of this slot except the last
+/// one, so that a late segment of that connection cannot reach the new one.
+fn tcp_port(random: u32, slot: usize, last: u16) -> u16 {
+    const PORTS: u32 = (u16::MAX - TCP_PORT_BASE) as u32 / 2 + 1;
+    let slot = slot as u16;
+    let last = u32::from(last - TCP_PORT_BASE - slot) / 2;
+    let step = 1 + ((u64::from(random) * u64::from(PORTS - 1)) >> 32) as u32;
+    TCP_PORT_BASE + slot + 2 * ((last + step) % PORTS) as u16
+}
+
 /// Which owner a locally built IPv4 frame speaks for, from its source port:
-/// TCP ports are 40000 + slot + 2k up to u16::MAX (see `next_port`), UDP
+/// TCP ports are 40000 + slot + 2k up to u16::MAX (see `tcp_port`), UDP
 /// ports 45000 + slot, DNS query ports 49152.. with the slot in the low bit;
 /// the protocol byte keeps the TCP and UDP ranges apart.
 /// A payload-free TCP RST belongs to nobody: it only ends a connection.
@@ -1476,12 +1485,36 @@ fn frame_owner(frame: &[u8]) -> Option<usize> {
             if l4[13] & 4 != 0 && l4.len() <= data {
                 return None;
             }
-            (port >= 40000).then(|| usize::from(port - 40000) % CLIENTS)
+            (port >= TCP_PORT_BASE).then(|| usize::from(port - TCP_PORT_BASE) % CLIENTS)
         }
         17 if port >= DNS_PORT_BASE => Some(usize::from(port - DNS_PORT_BASE) % CLIENTS),
         17 => (45000..45000 + CLIENTS as u16)
             .contains(&port)
             .then(|| usize::from(port - 45000)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// RFC 6056: each port of the slot is possible except the last one, and the slot stays readable.
+    #[test]
+    fn a_source_port_is_any_port_of_the_slot_except_the_last() {
+        for slot in 0..CLIENTS {
+            let all = (TCP_PORT_BASE + slot as u16..=u16::MAX).step_by(CLIENTS);
+            for last in [TCP_PORT_BASE + slot as u16, u16::MAX - 1 + slot as u16] {
+                let mut seen = [false; 1 << 16];
+                for random in (0..=u16::MAX).map(|high| u32::from(high) << 16) {
+                    seen[usize::from(tcp_port(random, slot, last))] = true;
+                }
+                assert_eq!(seen.iter().filter(|port| **port).count(), all.len() - 1);
+                assert!(all
+                    .clone()
+                    .all(|port| seen[usize::from(port)] != (port == last)));
+                assert_eq!(usize::from(tcp_port(u32::MAX, slot, last)) % CLIENTS, slot);
+            }
+        }
     }
 }

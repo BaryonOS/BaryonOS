@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Μια νεότερη έκδοση του Baryon OS έγραψε σε αυτόν τον δίσκο. Δεν άλλαξε τίποτα.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Δεν βρέθηκε δίσκος. Τα Αρχεία δεν μπορούν να ανοίξουν ή να αποθηκεύσουν έγγραφα.",
    "source": "0ad1d53b",
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Μη κενός δίσκος. Καμία αλλαγή.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Νεότερη έκδοση. Καμία αλλαγή.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -1763,6 +1773,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "Το Baryon OS έχει υποστεί βλάβη",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Αυτό είναι το αντίγραφο ανάκτησης. Δεν μπορείτε να συνδεθείτε εδώ. Η εκκίνηση δεν άλλαξε τα αρχεία σας. Επανεκκινήστε για νέα προσπάθεια. Αυτή η έκδοση δεν επιδιορθώνεται ακόμη μόνη της.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Αποσυνδεθήκατε",
    "source": "80c6e7ca",
@@ -1803,6 +1823,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Στοιχεία σύνδεσης από νεότερη έκδοση του Baryon OS. Καμία αλλαγή.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Δοκιμάζεται ενημέρωση. Επανεκκινήστε και μετά δημιουργήστε προφίλ.",
    "source": "44f6442c",
@@ -1811,6 +1836,11 @@
   "drive_silent": {
    "text": "Ο δίσκος δεν αποκρίνεται.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Δεν υπάρχουν ασφαλείς τυχαίοι αριθμοί. Δοκιμάστε ξανά ή επανεκκινήστε.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2971,6 +3001,26 @@
   "guest_warning": {
    "text": "Προεπισκόπηση VM · Τα στοιχεία ελέγχου οθόνης δεν προστατεύουν λογαριασμό",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Μετά τον τερματισμό δεν διατηρείται τίποτα",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Διατηρείται ως τον τερματισμό.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Ως τον τερματισμό",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Δεν διατηρείται",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {
