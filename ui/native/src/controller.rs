@@ -1913,12 +1913,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             .checked_sub(1)
             .map(|index| index.min(volume_core::COLLECTIONS - 1))
             .or(self.workspace.new_collection());
-        self.select_collection(current.unwrap_or(0))?;
-        if current.is_none() {
-            // Every place has a project: choose one before a name can change it.
-            self.focus = Focus::CollectionSlot(0);
+        if let Some(current) = current {
+            return self.select_collection(current);
         }
-        Ok(())
+        // Every place has a project: choose one before a name can change it.
+        self.end_press();
+        self.workspace.selected_collection = volume_core::COLLECTIONS;
+        self.workspace.fill_form(b"");
+        self.focus = Focus::CollectionSlot(0);
+        self.invalidate()
     }
     pub fn select_collection(&mut self, index: usize) -> Result<(), Error> {
         self.end_press();
@@ -1953,7 +1956,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             Screen::Organize => {
                 let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
                 let index = self.workspace.selected_collection;
-                let collection = self.workspace.collections[index];
+                let collection = self.workspace.collections.get(index);
+                let collection = *collection.ok_or(Error::InvalidInput)?;
                 let form = self.workspace.form;
                 let name = &form[..self.workspace.form_len];
                 let mut collection_changed = false;
@@ -4012,6 +4016,19 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::Previous);
             }
         }
+        let plain = press && !(shift || control || alt || logo);
+        if let (Focus::DeletedItem(index), true) = (self.focus, plain) {
+            let next = match event.key {
+                PhysicalKey::Down => index + 1,
+                PhysicalKey::Up => index.wrapping_sub(1),
+                _ => usize::MAX,
+            };
+            if next < self.workspace.deleted_count {
+                self.end_press();
+                self.focus = Focus::DeletedItem(next);
+                return self.reveal_focus();
+            }
+        }
         if press && self.screen == Screen::Material {
             if control && event.key == PhysicalKey::F {
                 self.pressed = None;
@@ -4024,6 +4041,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
             }
             if event.key == PhysicalKey::H && alt && !control && !logo {
+                // A window without the side pane shows no button for it.
+                if let Focus::Object(index) = self.focus {
+                    if !matches!(self.objects[index].revision, 0 | u64::MAX) {
+                        return self.activate(Focus::FileVersions(index));
+                    }
+                }
                 if let Some([versions, ..]) = self.file_actions(&self.list_layout()) {
                     return self.activate_focus_semantically(versions.focus);
                 }

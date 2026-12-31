@@ -2313,12 +2313,12 @@ pub(crate) fn controls<'a>(
             );
             let detail = l.detail_text(view);
             let actions = l.file_actions(view);
-            for i in if all { 0 } else { scroll }..count {
+            let first = if all { 0 } else { scroll };
+            for (i, entry) in view.objects.iter().enumerate().take(count).skip(first) {
                 let bounds = l.visible_row(i.wrapping_sub(scroll));
                 if bounds.is_none() && !all {
                     break;
                 }
-                let entry = &view.objects[i];
                 out.add(
                     &(SemanticId::Object(entry.object), Focus::Object(i)),
                     readable(entry.name.get(..entry.name_length)),
@@ -2403,7 +2403,7 @@ pub(crate) fn controls<'a>(
                 }),
                 Some(workspace.form()),
                 &l.form_input,
-                true,
+                rename || workspace.selected_collection < workspace.collections().len(),
             );
             if !rename {
                 for (i, collection) in workspace.collections().iter().enumerate() {
