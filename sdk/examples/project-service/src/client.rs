@@ -31,16 +31,18 @@ impl Link for Service {
         if !send(self.send, &Outgoing::new(TAG, frame).ok()?) {
             return None;
         }
-        // At most 60 seconds: the first reply also waits for init and the keys.
-        for _ in 0..6 {
-            if wait(&[WaitCondition::receive(self.receive)], 1000) {
-                let reply = receive(self.receive)?;
-                let genuine =
-                    reply.sender() == self.pid && reply.tag() == TAG && reply.cap_count() == 0;
-                return genuine.then(|| reply.payload().to_vec());
-            }
+        // A reply after 60 seconds fails; the first one also waits for init and the keys. Without
+        // any reply the gate stops the computer: an exit here would hide what failed before it.
+        let mut waited = 0;
+        while !wait(&[WaitCondition::receive(self.receive)], 1000) {
+            waited += 1;
         }
-        None
+        if waited >= 6 {
+            return None;
+        }
+        let reply = receive(self.receive)?;
+        let genuine = reply.sender() == self.pid && reply.tag() == TAG && reply.cap_count() == 0;
+        genuine.then(|| reply.payload().to_vec())
     }
     fn report(&mut self, word: u64, value: u64) {
         support::put(word, value);
