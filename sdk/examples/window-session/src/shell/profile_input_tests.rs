@@ -4272,7 +4272,9 @@ fn a_refusal_is_drawn_also_with_the_keyboard_on_the_screen() {
                 let font = shell.font(Size::Small, Weight::Regular, s);
                 for line in settings::wrap(UI.password_mismatch(), font, at.width) {
                     assert!(
-                        drawn.iter().any(|t| t.text == line && t.lost == 0),
+                        drawn
+                            .iter()
+                            .any(|t| t.text == line && t.lost == 0 && t.contrast >= 450),
                         "{page:?} {w}x{h}@{s} {percent}: {line}"
                     );
                 }
