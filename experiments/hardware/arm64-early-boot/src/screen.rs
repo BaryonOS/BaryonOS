@@ -69,9 +69,10 @@ impl Screen {
                     // `/chosen` is no bus: the framebuffer binding puts CPU addresses there
                     // without requiring `ranges`.
                     let chosen = node.depth == 2 && parent == b"chosen";
-                    if !(node.identity || chosen)
-                        || node.property(b"status")? == Some(b"disabled\0")
-                    {
+                    // "reserved" and "fail" mean that somebody else owns it or that it is broken.
+                    let available =
+                        matches!(node.property(b"status")?, None | Some(b"okay\0" | b"ok\0"));
+                    if !(node.identity || chosen) || !available {
                         return Ok(());
                     }
                     if node.property(b"device_type")? == Some(b"memory\0") {
@@ -318,6 +319,16 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_screen_that_is_not_available() {
+        for status in ["disabled\0", "reserved\0", "fail\0", "fail-sss\0", ""] {
+            let status = status.as_bytes();
+            assert_eq!(find(Node { status, ..GOOD }), None);
+        }
+        let status = b"ok\0";
+        assert!(find(Node { status, ..GOOD }).is_some());
+    }
+
+    #[test]
     fn refuses_memory_outside_ram() {
         for tree in [
             Tree::bare(),
@@ -379,10 +390,6 @@ mod tests {
             },
             Node {
                 format: b"r5g6b5\0",
-                ..GOOD
-            },
-            Node {
-                status: b"disabled\0",
                 ..GOOD
             },
         ] {
