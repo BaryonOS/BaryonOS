@@ -192,6 +192,8 @@ enum Question {
 pub struct View<'a> {
     pub draw_pointer: bool,
     pub high_contrast: bool,
+    /// The list is there to choose a document for an app.
+    pub choosing: bool,
     #[cfg(not(target_os = "none"))]
     pub desktop: Option<&'a crate::desktop::Desktop>,
     pub viewport: Viewport,
@@ -1170,6 +1172,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         View {
             draw_pointer: self.draw_pointer,
             high_contrast: self.high_contrast,
+            choosing: self.choosing.is_some(),
             #[cfg(not(target_os = "none"))]
             desktop: self.desktop.as_ref(),
             viewport: self.page(),

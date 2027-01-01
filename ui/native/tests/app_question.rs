@@ -4,8 +4,12 @@ mod common;
 
 use common::*;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::Event;
-use nieuw_os_materiaal::controller::{Controller, Focus, InputEnvelope, Screen, Status};
+use nieuw_os_materiaal::{
+    controller::{Controller, Focus, InputEnvelope, Screen, Status},
+    render::{Frame, SemanticNode},
+};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use std::{cell::RefCell, rc::Rc};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
@@ -250,6 +254,25 @@ fn the_list_has_only_tables_and_nothing_chosen() {
     });
 }
 
+#[test]
+fn the_only_action_beside_the_list_gives_the_document() {
+    scenario(EditMode::ReadWrite, |_, ui| {
+        let buttons = |ui: &Controller<'_, Port>| {
+            let mut nodes = [SemanticNode::EMPTY; 128];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            [UI.doc_give(), UI.open_action(), UI.fs_view_versions()]
+                .map(|label| nodes[..count].iter().any(|node| node.label == label))
+        };
+        choosing(ui, true);
+        let mut keys = Keys(0);
+        keys.walk_to_row(ui, 1000);
+        assert_eq!(buttons(ui), [true, false, false]);
+        keys.press(ui, 1001, PhysicalKey::Escape);
+        ui.take_answer();
+        keys.walk_to_row(ui, 1002);
+        assert_eq!(buttons(ui), [false, true, true]);
+    });
+}
 #[test]
 fn a_choice_gives_only_after_a_quiet_second() {
     scenario(EditMode::ReadWrite, |host, ui| {
