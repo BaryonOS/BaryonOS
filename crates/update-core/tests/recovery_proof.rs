@@ -595,9 +595,12 @@ fn a_refused_version_stays_refused() {
     }
     assert_eq!((c.end().refused(), c.end().starts()), (5, Some(6)));
     // Also when its trial would wait for a recovery image.
-    c.slots[1] = release(7);
-    let end = c.end();
+    let mut later = c;
+    later.slots[1] = release(7);
+    let end = later.end();
     assert_eq!((end.starts_beside(5), end.tpm_floor()), (Some(7), 7));
+    later.slots = [release(8), release(7)];
+    assert_eq!(later.end().tpm_floor(), 7);
     // Version 6 was refused too.
     let mut both = c;
     both.slots[0] = None;
