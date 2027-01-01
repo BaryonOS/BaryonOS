@@ -4,6 +4,7 @@ mod acpi;
 mod arch;
 #[cfg(any(
     feature = "virtio-snd-transport",
+    feature = "native-hda",
     feature = "nvme-disk",
     feature = "native-xhci-probe",
     feature = "native-acpi-s5",
@@ -14,11 +15,21 @@ mod arch;
 mod clock;
 #[cfg(any(feature = "native-nvme-look", feature = "trial-computer"))]
 mod computer;
+#[cfg(feature = "native-hda")]
+pub(crate) mod hda;
+#[cfg(feature = "native-hda")]
+// The trial of the sound service only takes its cases and hooks.
+#[cfg_attr(feature = "test-h03-audio-hda", allow(dead_code))]
+mod hda_probe;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
 #[cfg(any(feature = "native-window-session", feature = "native-nvme-probe"))]
 mod install_token;
-#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+#[cfg(any(
+    feature = "native-xhci-probe",
+    feature = "nvme-disk",
+    feature = "native-hda"
+))]
 mod iommu;
 #[cfg(any(feature = "native-smp", feature = "milestone-m3"))]
 pub(crate) mod lock;
@@ -55,6 +66,7 @@ mod sleep;
 #[cfg(feature = "native-smp")]
 pub(crate) mod smp;
 #[cfg(feature = "virtio-snd-transport")]
+#[cfg_attr(feature = "test-h03-audio-hda", path = "m2/hda_service.rs")]
 mod snd;
 #[cfg(feature = "native-tpm-measure")]
 mod tpm_measure;
@@ -71,7 +83,11 @@ use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
 use boot_protocol::language::{Language, LANGUAGE_OFFSET, LANGUAGE_SIZE};
 #[cfg(feature = "native-window-session-installer")]
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
-#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+#[cfg(any(
+    feature = "native-xhci-probe",
+    feature = "nvme-disk",
+    feature = "native-hda"
+))]
 use boot_protocol::pci_root::{PciRoot, PCI_ROOT_OFFSET, PCI_ROOT_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::{
@@ -91,7 +107,11 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 static mut DISK: BootDisk = BootDisk::Rejected;
 #[cfg(feature = "native-window-session")]
 static mut VOLUME_ID: [u8; 16] = [0; 16];
-#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+#[cfg(any(
+    feature = "native-xhci-probe",
+    feature = "nvme-disk",
+    feature = "native-hda"
+))]
 static mut PCI_ROOT: PciRoot = PciRoot::NONE;
 #[cfg(feature = "native-auth-tpm")]
 static mut ENDORSEMENT: Endorsement = Endorsement::NONE;
@@ -157,7 +177,11 @@ fn disk() -> BootDisk {
     unsafe { DISK }
 }
 /// What the loader learned from the firmware for devices behind bridges.
-#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+#[cfg(any(
+    feature = "native-xhci-probe",
+    feature = "nvme-disk",
+    feature = "native-hda"
+))]
 fn pci_root() -> PciRoot {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { PCI_ROOT }
@@ -299,7 +323,11 @@ extern "C" fn run() -> ! {
         let bytes = (info.bootinfo_start + LANGUAGE_OFFSET) as *const [u8; LANGUAGE_SIZE];
         LANGUAGE = Language::decode(&bytes.read());
     }
-    #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+    #[cfg(any(
+        feature = "native-xhci-probe",
+        feature = "nvme-disk",
+        feature = "native-hda"
+    ))]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
     // this is the only write of PCI_ROOT.
     unsafe {
@@ -377,7 +405,7 @@ extern "C" fn run() -> ! {
     #[cfg(feature = "acpi-s3-core")]
     let s3_prepared = sleep::prepare(frames, &mut paging, wake_page);
     // Pinned DMA pages are mapped while new tables are still identity-accessible.
-    #[cfg(feature = "virtio-snd-transport")]
+    #[cfg(all(feature = "virtio-snd-transport", not(feature = "test-h03-audio-hda")))]
     let snd_pool = snd::prepare(frames, &mut paging);
     #[cfg(feature = "native-window-session-net")]
     let nvme_disk = match disk() {
@@ -464,7 +492,7 @@ extern "C" fn run() -> ! {
             }
         }
     }
-    #[cfg(feature = "virtio-snd-transport")]
+    #[cfg(all(feature = "virtio-snd-transport", not(feature = "test-h03-audio-hda")))]
     {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
@@ -475,6 +503,18 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
         nvme_probe::run(_discovery, frames, &mut paging, &map);
+    }
+    // Beside the disk, the trial of the disk starts it.
+    #[cfg(all(feature = "native-hda", not(feature = "native-hda-beside")))]
+    {
+        // Single BSP, IF=0: the same bounded scratch activation as above.
+        paging.begin_scratch(frames);
+        #[cfg(feature = "test-h03-audio-hda")]
+        snd::run(_discovery, &map, frames, &mut paging);
+        #[cfg(not(feature = "test-h03-audio-hda"))]
+        if let Some(opened) = hda_probe::open(_discovery, &map, frames, &mut paging) {
+            hda_probe::run(opened, |_| {});
+        }
     }
     #[cfg(feature = "native-window-session-net")]
     if let Some(disk) = &nvme_disk {

@@ -14,6 +14,7 @@ Historical inventory baseline: 34de89f2880a5a4f908d4731d4b15dd8627c1e4e
 Reviewed addition: cipher 0.5.3 from 1d465d07a29ac1b955e6dbe75bce5606f69acb42.
 Archive and licence provenance: docs/legal/j20-cipher-0.5.3.json in the source repository.
 Reviewed addition: p384 0.14.0 and the crates it brings, for the sealed TPM sessions of sign-in.
+Archive and licence provenance for byteorder 1.5.1 is in docs/legal/j20-byteorder-1.5.1.json.
 Reviewed addition: argon2 0.6.0 and the crates it brings, for the key that sign-in derives from a password.
 
 ========================================================================
@@ -191,6 +192,9 @@ hash32 0.3.1
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
   Copyright (c) 2018 Jorge Aparicio
 byteorder 1.5.0
+  Licence used: MIT (offered as: Unlicense OR MIT)
+  Copyright (c) 2015 Andrew Gallant
+byteorder 1.5.1
   Licence used: MIT (offered as: Unlicense OR MIT)
   Copyright (c) 2015 Andrew Gallant
 bitflags 1.3.2
@@ -529,7 +533,7 @@ AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ========================================================================
-byteorder 1.5.0 - MIT licence text as published
+byteorder 1.5.0 and 1.5.1 - MIT licence text as published
 ========================================================================
 The MIT License (MIT)
 
