@@ -165,7 +165,7 @@ so no trial shows that half for Intel. On AMD the disk sends an ordinary interru
 and one of the old controller, all in that form. The unit of QEMU refuses each because of the
 entry of the disk. It keeps no record of that, so the disk goes on and the trial reads the
 refusals from the trace of QEMU. With the interrupt bits of the entry off, the same trial
-fails. An SMI is not tried. Nothing here has run on a physical computer.
+fails. An SMI is not tried. On one physical computer the first look at the disk reported `IOMMU:INTERRUPTS:CLOSED`; no refused interrupt was tried there.
 
 A domain immutably borrows its lease, preventing lease mutation through safe
 Rust while translation remains associated with it. Successful termination

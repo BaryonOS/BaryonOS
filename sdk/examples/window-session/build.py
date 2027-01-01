@@ -60,6 +60,7 @@ def main() -> int:
     if "--document-apps" in sys.argv: features.append("document-apps")
     if "--test-document-close" in sys.argv: features.append("test-document-close")
     if "--fault-injection" in sys.argv: features.append("fault-injection")
+    if "--app-trees" in sys.argv: features.append("app-trees")
     if "--session-preview" in sys.argv: features.append("session-preview")
     command = ["cargo", f"+{TOOLCHAIN}", "build", "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", ",".join(features),

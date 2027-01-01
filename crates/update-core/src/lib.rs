@@ -63,7 +63,8 @@ pub const FORMAT_VERSION: u32 = 1;
 /// kept (ADR-KEPT-DISK-FORMAT-20261231).
 pub const IMAGE_CAPACITY_SECTORS: u32 = 131072;
 /// The longest image that the loader starts. Its place in the store may be longer.
-pub const MAX_IMAGE_LEN: u32 = 16 << 20;
+/// This is the file buffer of the loader. A loader that is on a disk keeps its own limit.
+pub const MAX_IMAGE_LEN: u32 = 32 << 20;
 const _: () = assert!(MAX_IMAGE_LEN <= IMAGE_CAPACITY_SECTORS * SECTOR as u32);
 
 pub const STORE_MAGIC: [u8; 8] = *b"BOSSLOT2";

@@ -42,6 +42,7 @@ impl Room {
     fn desk(&mut self) -> Desk<'_> {
         let mut desk = Desk::new(&mut self.0);
         desk.show(Some(WINDOW));
+        desk.received(true);
         desk
     }
 }
@@ -155,11 +156,13 @@ fn another_window_another_size_and_a_lock_erase_everything() {
         let body = tree(300, 'a');
         assert_eq!(send(&mut desk, 0, &body, 1).0, Progress::Whole);
         desk.show(Some(WINDOW));
+        desk.received(true);
         assert_eq!(desk.tree(), body, "the same window keeps its tree");
         desk.show(other);
         assert!(desk.tree().is_empty());
         // Also one that is half on its way.
         desk.show(Some(WINDOW));
+        desk.received(true);
         let half = first(&body, 1);
         assert_eq!(status(desk.accept(APP, 0, &half)), Status::Taken as u32);
         desk.show(other);
@@ -178,10 +181,53 @@ fn another_window_another_size_and_a_lock_erase_everything() {
     let locked = desk.accept(APP, 0, &next[..length]).unwrap();
     assert_eq!(status(Some(locked)), Status::Away as u32);
     desk.show(Some(WINDOW));
+    desk.received(true);
     let late = desk.accept(APP, 0, &next[..length]).unwrap();
     assert_eq!(sending.answer(&late), Some(Progress::Refused));
     assert!(desk.tree().is_empty());
     assert_eq!(send(&mut desk, PAUSE, &body, 2).0, Progress::Whole);
+}
+
+#[test]
+fn what_waited_before_the_window_came_back_does_not_count() {
+    let body = tree(100, 'a');
+    let piece = first(&body, 1);
+    let mut room = Room::new();
+    let mut desk = room.desk();
+    desk.show(None);
+    desk.show(Some(WINDOW));
+    // Each of the sixteen that fit in the queue may be from before; the next one is not.
+    for _ in 0..QUEUE {
+        desk.received(false);
+        assert_eq!(
+            status(desk.accept(APP, 9, &piece)),
+            Status::Soon as u32,
+            "a piece from before the lock"
+        );
+        assert!(desk.tree().is_empty());
+    }
+    desk.received(false);
+    assert_eq!(status(desk.accept(APP, 9, &piece)), Status::Taken as u32);
+    assert_eq!(desk.tree(), body);
+    // An empty queue settles it at once.
+    desk.show(None);
+    desk.show(Some(WINDOW));
+    desk.received(true);
+    assert_eq!(status(desk.accept(APP, 9, &piece)), Status::Taken as u32);
+}
+
+#[test]
+fn a_piece_too_many_ends_the_tree_of_the_active_window_only() {
+    let body = tree(300, 'a');
+    let mut room = Room::new();
+    let mut desk = room.desk();
+    assert_eq!(send(&mut desk, 0, &body, 1).0, Progress::Whole);
+    desk.extra(APP + 1, 9);
+    assert_eq!(desk.tree(), body);
+    desk.extra(APP, 9);
+    assert!(desk.tree().is_empty());
+    assert_eq!(send(&mut desk, 9 + PAUSE - 1, &body, 2).0, Progress::Soon);
+    assert_eq!(send(&mut desk, 9 + PAUSE, &body, 2).0, Progress::Whole);
 }
 
 #[test]
@@ -275,6 +321,7 @@ fn every_byte_of_a_header_counts_on_both_sides() {
         }
         desk.show(None);
         desk.show(Some(WINDOW));
+        desk.received(true);
     }
     for length in [0, HEADER - 1] {
         assert_eq!(desk.accept(APP, 0, &good[..length]), None);
@@ -284,6 +331,7 @@ fn every_byte_of_a_header_counts_on_both_sides() {
         assert_eq!(status(answer), Status::Refused as u32);
         desk.show(None);
         desk.show(Some(WINDOW));
+        desk.received(true);
     }
     let answer = desk.accept(APP, 0, &good).unwrap();
     let mut sending = Sending::new(&body, WINDOW.epoch, 1).unwrap();
@@ -356,6 +404,7 @@ fn any_message_leaves_a_whole_valid_tree_or_none() {
             desk.show(None);
             assert!(desk.tree().is_empty());
             desk.show(Some(WINDOW));
+            desk.received(true);
         }
         if !matches!(progress, Some(Progress::Next | Progress::Soon)) {
             generation += 1;

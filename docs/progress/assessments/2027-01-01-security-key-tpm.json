@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "67a168f0e5334c1f2ad0ee7c152604c5cb824c6c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-aekkc8",
+  "task": "The TPM part of a security key beside the password: open, change, renew everything",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Four TPM operations for a share beside the password and the steps of the sign-in service over them, in the library only. Trials on a simulated TPM and with simulated keys; the sign-in of today still passes in a virtual machine. No profile of the kernel offers the operations and no account has keys."
+}

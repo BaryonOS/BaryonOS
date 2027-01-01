@@ -1241,3 +1241,82 @@ fn a_cut_write_of_a_packed_side_leaves_the_old_set_selected() {
     assert_eq!(select(&old, &new), (Side::B, 6, Pending::Resume(Side::A)));
     assert_eq!(select(&[], &new), (Side::B, 6, Pending::None));
 }
+
+// A side of an account with security keys.
+use keyring_core::o2::side::{pack_keyed, unpack_keyed, KeyMark, KEYED_MAX};
+
+fn packed_keyed(set: &Side4, mark: &KeyMark) -> Vec<u8> {
+    let mut out = [0xEE; KEYED_MAX];
+    let length = pack_keyed(&slots(set), mark, &mut out).unwrap();
+    assert!(out[length..].iter().all(|byte| *byte == 0));
+    out[..length].to_vec()
+}
+
+#[test]
+fn a_side_with_security_keys_round_trips_and_an_older_reader_calls_it_newer() {
+    let set = largest_set(5, 77);
+    for no_password in [false, true] {
+        let digest = input32(&mut drbg());
+        let mark = KeyMark {
+            no_password,
+            digest,
+        };
+        let bytes = packed_keyed(&set, &mark);
+        assert_eq!((bytes.len(), KEYED_MAX), (SIDE_MAX + 33, SIDE_MAX + 33));
+        assert_eq!(unpack_keyed(&bytes), Ok((slots(&set), Some(mark))));
+        assert_eq!(unpack(&bytes), Err(O2Error::Newer));
+        for length in 1..bytes.len() {
+            assert_eq!(unpack_keyed(&bytes[..length]), Err(O2Error::Format));
+        }
+        let mut flags = bytes.clone();
+        flags[16] |= 2;
+        assert_eq!(unpack_keyed(&flags), Err(O2Error::Format));
+        let mut newer = bytes.clone();
+        newer[6] = 7;
+        assert_eq!(unpack_keyed(&newer), Err(O2Error::Newer));
+        let none = pack_keyed(&[None; 4], &mark, &mut [0; KEYED_MAX]);
+        assert_eq!(none, Err(O2Error::Format));
+    }
+    // An account without keys keeps its bytes, and both readers take them.
+    let plain = packed(&set);
+    assert_eq!(plain[6], 5);
+    assert_eq!(unpack_keyed(&plain), Ok((slots(&set), None)));
+    assert_eq!(unpack_keyed(&[]), Ok(([None; 4], None)));
+    let mut older = plain;
+    older[6] = 4;
+    assert_eq!(unpack_keyed(&older), Err(O2Error::Format));
+}
+
+/// Write order: the record of the keys of the free side, then that side, then the counter,
+/// then the old side goes. After every cut the selected side names keys that are whole.
+#[test]
+fn a_cut_while_keys_change_leaves_a_side_that_names_whole_keys() {
+    let d = &mut drbg();
+    let records = [input32(d), input32(d)];
+    let side = |set_seq, record: &[u8; 32]| {
+        let mark = KeyMark {
+            no_password: true,
+            digest: sha(&[record]),
+        };
+        packed_keyed(&largest_set(set_seq, 77), &mark)
+    };
+    let (old, new) = (side(5, &records[0]), side(6, &records[1]));
+    // What is stored after 0, 1, 2 and 3 writes: side A, its keys, side B, its keys.
+    let steps = [
+        (&old[..], Some(0), &[][..], None, 5),
+        (&old[..], Some(0), &[][..], Some(1), 5),
+        (&old[..], Some(0), &new[..], Some(1), 6),
+        (&[][..], Some(0), &new[..], Some(1), 6),
+    ];
+    for (a, keys_a, b, keys_b, set_seq) in steps {
+        let (a, mark_a) = unpack_keyed(a).unwrap();
+        let (b, mark_b) = unpack_keyed(b).unwrap();
+        let chosen = sets::select(&a, &b, 42, 77).unwrap();
+        assert_eq!(chosen.state.set_seq, set_seq);
+        let (mark, stored): (_, Option<usize>) = match chosen.side {
+            Side::A => (mark_a, keys_a),
+            Side::B => (mark_b, keys_b),
+        };
+        assert_eq!(mark.unwrap().digest, sha(&[&records[stored.unwrap()]]));
+    }
+}

@@ -741,6 +741,12 @@ impl Scene {
             && !self.overlay_is_open()
             && !self.switcher_is_open()
     }
+    /// The surface of the active window; none while a page or a choice is over the windows.
+    #[cfg(feature = "app-trees")]
+    pub fn active_geometry(&self) -> Option<Geometry> {
+        self.keyboard_focus_visible(self.focused)
+            .then(|| self.windows[self.focused].geometry)
+    }
     fn minimize_state(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count {
             return Err(Invalid);
@@ -2283,7 +2289,7 @@ impl Scene {
     /// The kernel locked the session. `false`: the person sees that already.
     #[cfg(all(feature = "sign-in", not(test)))]
     pub fn session_locked(&mut self) -> bool {
-        let covered = self.shell.entry_page();
+        let covered = self.shell.entry_page() || self.shell.asks_keys();
         if !covered {
             self.shell.lock();
         }
@@ -4367,8 +4373,13 @@ impl Scene {
                 UI.find_window()
             } else {
                 let query = self.palette_query();
-                crate::shell::visible_input(query, query.len(), body, field.width - (12 + sign) * s)
-                    .0
+                crate::shell::visible_input(
+                    query,
+                    query.len(),
+                    |text| body.measure(text),
+                    field.width - (12 + sign) * s,
+                )
+                .0
             },
             body,
             if self.palette_query().is_empty() {

@@ -4,7 +4,7 @@ Status: implementation specification, 26 October 2026. This document closes the 
 
 ## Execution corrections — 27 October 2026
 
-The actual Windows run uses QEMU 11.1.0 from the recorded development package with matching firmware. The original 2–18MiB reservation overlaps ACPI NVS and BootServicesData there; the loader rightly rejected it. The fixed profile was therefore changed to 32–48MiB and BootInfo ABI 1.1. The header layout is unchanged; ABI 1.0 is rejected. The read-only ESP is attached via virtio, because IDE refuses the read-only block node. A compiler-generated static GOT is explicitly included in .data; runtime relocations remain forbidden. See ADR-019 to ADR-021 and PROJECT-STATE.md for real test evidence. Original research claims below are historical context, not a new test result.
+The actual Windows run uses QEMU 11.1.0 from the recorded development package with matching firmware. The original 2–18MiB reservation overlaps ACPI NVS and BootServicesData there; the loader rightly rejected it. The fixed profile was therefore changed to 32–48MiB and BootInfo ABI 1.1. The header layout is unchanged; ABI 1.0 is rejected. Since 31 December 2026 the range ends one page below 64 MiB (section 3). The read-only ESP is attached via virtio, because IDE refuses the read-only block node. A compiler-generated static GOT is explicitly included in .data; runtime relocations remain forbidden. See ADR-019 to ADR-021 and PROJECT-STATE.md for real test evidence. Original research claims below are historical context, not a new test result.
 
 ## 1. Fixed profile
 
@@ -95,7 +95,7 @@ cargo +1.90.0 build --locked --release -p os-kernel --target x86_64-unknown-none
 
 ## 3. ELF and linker layout
 
-The kernel uses physical addresses equal to virtual addresses. Reserve **`[0x02000000, 0x03000000)`**, exactly 16 MiB, via UEFI `AllocatePages(AllocateAddress, EfiLoaderCode, 4096, &base)` before other large buffers are allocated. M1 is specific to the recorded VM profile. If this reservation fails: explicit error; no arbitrary other load address. The linker bounds the used kernel to this interval.
+The kernel uses physical addresses equal to virtual addresses. Reserve **`[0x02000000, 0x03FFF000)`**, 32 MiB less one page, via UEFI `AllocatePages(AllocateAddress, EfiLoaderCode, 8191, &base)` before other large buffers are allocated. M1 is specific to the recorded VM profile. If this reservation fails: explicit error; no arbitrary other load address. The linker bounds the used kernel to this interval.
 
 Starting point for `kernel/linker.ld`:
 
@@ -119,7 +119,7 @@ SECTIONS {
   .bss (NOLOAD) : ALIGN(16) { *(.bss .bss.*) *(COMMON) } :data
   __kernel_end = ALIGN(4096);
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
-  ASSERT(__kernel_end <= 0x03000000, "kernel exceeds reserved span")
+  ASSERT(__kernel_end <= 0x03FFF000, "kernel exceeds reserved span")
 }
 ```
 
@@ -127,7 +127,7 @@ SECTIONS {
 
 The loader treats the entire ELF file as untrusted bytes. A pure parser first produces a bounded load plan; physical writes only follow after complete validation. Accept exclusively ELF64, little-endian, current ELF version, `EM_X86_64=62`, `ET_EXEC=2`, header size 64 and program header size 56. File at most 32 MiB, `1 <= e_phnum <= 64`. All additions/multiplications and conversions to `usize` checked. Complete program header table within the file; no extended program header numbering.
 
-Per `PT_LOAD`: `filesz <= memsz`; `offset + filesz` within the file; non-empty memory range fully within the reserved 16 MiB; `p_align` a power of two and at least 4096 for this profile; `offset % p_align == vaddr % p_align`; `paddr == vaddr`; only R/RX/RW flag combinations, never W+X. Non-empty load ranges do not overlap, not even after rounding to pages. Entry lies within the bytes actually loaded from the file of exactly one RX segment. Zero-length segments do not count as entry or valid load content.
+Per `PT_LOAD`: `filesz <= memsz`; `offset + filesz` within the file; non-empty memory range fully within the reserved range; `p_align` a power of two and at least 4096 for this profile; `offset % p_align == vaddr % p_align`; `paddr == vaddr`; only R/RX/RW flag combinations, never W+X. Non-empty load ranges do not overlap, not even after rounding to pages. Entry lies within the bytes actually loaded from the file of exactly one RX segment. Zero-length segments do not count as entry or valid load content.
 
 For this small profile: reject `PT_INTERP`, `PT_DYNAMIC`, `PT_TLS`, and unknown program header types. `PT_NULL`, `PT_NOTE`, `PT_PHDR` and a non-executable `PT_GNU_STACK` may be accepted as metadata, but are not executed. At least one RX segment and one non-empty `PT_LOAD` required. Section headers are not a load source; optional section information is only a build-time check. First zero the reserved region, then copy exclusively approved `filesz`; that makes `.bss` zero. These project restrictions are deliberately stricter than general ELF capabilities [B11].
 
@@ -175,7 +175,7 @@ pub struct BootInfo {
 | 40 | `descriptor_size`, u32 | Firmware stride, at least 40, multiple of 8, at most 4096 in this profile |
 | 44 | `descriptor_version`, u32 | 1; an unknown version is rejected for M1 |
 | 48 | `kernel_reserved_start`, u64 | 0x02000000 |
-| 56 | `kernel_reserved_len`, u64 | 0x01000000 |
+| 56 | `kernel_reserved_len`, u64 | 0x01FFF000 |
 | 64 | `stack_start`, u64 | Own page-aligned stack base, not a firmware stack |
 | 72 | `stack_len`, u64 | 65536 bytes |
 | 80 | `bootinfo_start`, u64 | Physical address of this structure and page allocation |

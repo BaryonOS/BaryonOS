@@ -1027,7 +1027,8 @@ recovery key are left, and nothing in the new TPM knows the account.
   after the check whether this disk belongs to this TPM and after the person confirmed it. With
   an intact `FLOOR` it removes none: then only the variables of the firmware were lost, and the
   indices can belong to accounts that still work. Gone means that the TPM says that `FLOOR` is
-  not there; one that is damaged, never written or not readable removes none. That is a step of
+  not there; one that is damaged, never written or not readable removes none (changed by the third
+  amendment of this date). That is a step of
   the kernel of its own, not built yet; the change that builds it also amends C6, which now has
   one place that removes an index.
   The cost: after every failure between the making of the index and the storing of the set, such
@@ -1045,7 +1046,18 @@ recovery key are left, and nothing in the new TPM knows the account.
   makes the check and no kernel offers the operation. The change that adds its number to
   `Op::from_raw` also adds it to `kernel_core::auth_tpm::renews`, and lets the recovery
   environment offer `CreatePak`, `CreateEao`, `DefineEpoch` and `EpochAdvance` for this only.
-  How a loader lets an installed disk start on a TPM that it does not know is not decided.
+  How a loader lets an installed disk start on a TPM that it does not know is decided in
+  ADR-TPM-RECOVERY-PROOF-20270101, and not built.
+
+**Third amendment of 1 January 2027: a damaged `FLOOR` or policy record counts as gone.** Decided by
+the Builder workstream after an independent AI reading. The second amendment removes no epoch index
+when `FLOOR` is damaged or never written. That left such a computer without a way back, and it
+protected nobody, because whoever can damage `FLOOR` can also remove it. The policy record
+`0x0100B306` gets the same rule as `FLOOR`: without it somebody could bring back an older policy
+beside an account that still opens. Item 4 of ADR-TPM-RECOVERY-PROOF-20270101 now says what missing
+and damaged mean. The recovery start removes the eight indices when one of the two is missing or
+damaged, still only after the person confirmed it. A TPM that gives an error or does not answer
+removes none. Not built.
 
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without

@@ -311,14 +311,14 @@ are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ### O2 operations (`src/o2.rs`)
 
-`o2::Exchange` composes the thirteen typed operations of
+`o2::Exchange` composes the typed operations of
 [ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
 PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
-approve, unseal, mark, renew, check and read the lockout interval. The caller supplies only the data of an operation. Command
+approve, unseal, mark, renew, check, read the lockout interval, and four for security keys. The caller supplies only the data of an operation. Command
 codes, order, handles, templates and the PCR selection are fixed. The epoch
 indices are `0x0100_B320` to `0x0100_B327`, one for each account. The last byte of
-a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark`, `Renew` or `Check` request is the number of
-the index, 0 to 7; any other value is refused before the first command. An exchange ends with no object or session of its own
+a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark`, `Renew`, `Check`, `Share` or `Change` request is the number of
+the index, 0 to 7, and in a `Replace` request the last byte before the new authValue; any other value is refused before the first command. An exchange ends with no object or session of its own
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
 a protocol error or `abort` it has no reply and yields only the flush commands
 for what is loaded, which the caller still sends. A command that cannot be
@@ -347,17 +347,18 @@ operation takes a digest:
   In a keyed exchange both verifications run in the session, so that nobody on the bus can
   answer for the TPM that a signature is right.
 
-- `Check` looks at a renewed set before it is stored, also only at `P_RECOVERY`. The TPM
+- `Check` looks at a renewed or changed set before it is stored, only at `P_RECOVERY` or `P_CLOSED`. The TPM
   loads its sealed object and verifies its three approvals, over digests that the exchange
   computes for the given generation and the next value of the counter. It signs and opens
   nothing. Success is no proof of origin: a foreign set with a PAK and approvals of its own passes
-  too. It means something only right after `Renew`, which proves the PAK. It checks neither the
+  too. It means something only right after `Renew` or `Change`, which prove the PAK. It checks neither the
   mark nor what the disk holds afterwards.
 
 - `Reapprove` is `Renew` for a start whose PCR 7 is not the one of the stored approval, after
-  a firmware update. The request also has that stored PCR 7 and one byte: 0 keeps the generation
-  of the sealed object, 1 takes the next one. Every other byte is refused before the first
-  command. The verification uses the stored PCR 7 and the new signatures the one of now.
+  a firmware update. The request has the fields of `Change` and that stored PCR 7. In its byte
+  the password object keeps its generation or takes the next one, and a share stays or is absent.
+  A new share, and in a password exchange any share, is refused before the first command. The
+  reply is that of `Change`. The verification uses the stored PCR 7 and the new signatures the one of now.
   The exchange ends before it loads the PAK unless the PCR 7 of now is the one given to
   `Exchange::checked`, which is for the kernel and for a value that the loader checked. No
   loader makes that check and no kernel offers the operation: `Op::from_raw` does not know it.
@@ -384,15 +385,33 @@ operation takes a digest:
   the answer. So it is only for the text of a screen, never for a decision. Zero means that
   the TPM counts no failures, not that there is no wait.
 
+- `SealShare`, `Share`, `Change` and `Replace` are for security keys
+  (ADR-SECURITY-KEY-RECORDS-20270101). No profile of the kernel offers them yet: without the
+  feature `security-key` of this crate no number of a caller names one. They exist only as an
+  exchange that the principal authorizes, so the share never crosses the interface in clear.
+  - `SealShare` makes the share: as `Seal`, with an empty authValue and `noDA`. Only its policy
+    opens it, which ends with `PolicyAuthorize`.
+  - `Share` is `Unseal` of it, without `PolicyAuthValue`. It succeeds in every approved start
+    and says nothing about a person. The kernel writes the fixed part of the policyRef.
+  - `Change` is `Renew` for an ordinary start and for both objects. One byte says whether
+    the password object gets the next generation and whether the share is absent, new or kept. The
+    TPM verifies the stored approval and mark first, and that of a share that is kept. It
+    signs the mark and the approvals of both objects for the next counter, so no change leaves one of
+    them behind.
+  - `Replace` is `Change` for a new `U`: a new PAK signs the next set. The old PAK proves itself
+    and the TPM verifies what it signed, exactly as in `Change`. Then the old PAK leaves the TPM and
+    the new one is loaded. The password object and the share are always new. Whoever offers it must take
+    only a new PAK that `CreatePak` returned in the same start; the exchange cannot tell.
+
 The kernel offers `Renew` and `Check` only in the recovery environment, and there no other
 operation than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
 
 The caller cannot name a value of PCR 13, an index name or a bound, and a PCR 7 only in
 `Reapprove`, where nothing new is signed for it. An approval
-for a later PCR 7, or for a later epoch in an ordinary start, has no operation yet. The exchange does not check that
+for a later PCR 7 has no operation yet, and one for a later epoch in an ordinary start only `Change` and `Replace`. The exchange does not check that
 the generation is that of a stored blob. In an exchange authorized by the principal, the
 principal must compute the digest of each `Sign` itself and compare it before it
-authorizes it. For `Renew` and `Reapprove` it also compares the digest and the signature in both
+authorizes it. For `Renew`, `Reapprove`, `Change` and `Replace` it also compares the digest and the signature in both
 `VerifySignature` commands with the stored records, and authorizes the first `Sign` after
 them only when the HMAC of both answers is right. Nothing does this yet: the change that
 adds the system call has to.
