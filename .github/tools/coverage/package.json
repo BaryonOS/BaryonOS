@@ -7,8 +7,8 @@
   },
   "overrides": {
     "test-exclude": {
-      "glob": "15.0.5",
-      "minimatch": "11.0.25"
+      "glob": "15.0.21",
+      "minimatch": "11.0.33"
     }
   }
 }
