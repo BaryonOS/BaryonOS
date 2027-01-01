@@ -115,7 +115,7 @@ pub fn find(discovery: &Discovery, last_bus: u8) -> Result<Found, &'static [u8]>
     if port[0] != NONE && pci.read_u32(on_root(port[0]), 0) != Ok(port[1]) {
         return Err(b"OTHER_PORT");
     }
-    let (mut controllers, mut same, mut older) = (0, false, false);
+    let (mut controllers, mut same, mut older, mut unknown) = (0, false, false, false);
     inventory(pci, |found| {
         match (found.class, found.subclass, found.prog_if) {
             (0x0c, 3, 0x30) => {
@@ -125,11 +125,13 @@ pub fn find(discovery: &Discovery, last_bus: u8) -> Result<Found, &'static [u8]>
             }
             // An older kind of USB controller: nothing here stops it.
             (0x0c, 3, 0..0x30) => older = true,
+            // A newer or unnamed kind, such as USB4: nothing here stops it either.
+            (0x0c, 3, _) => unknown = true,
             _ => {}
         }
     })
     .map_err(|_| b"OTHER_USB" as &[u8])?;
-    if controllers != 1 || !same {
+    if controllers != 1 || !same || unknown && cfg!(feature = "trial-computer") {
         return Err(b"OTHER_USB");
     }
     if older && cfg!(feature = "trial-computer") {

@@ -523,10 +523,10 @@ def trial_computer(trial):
     return path
 
 
-def check_trial_drivers(kernel_feature):
+def check_trial_drivers(features):
     """A second disk of the trial computer stays out of reach: the kernel has no SATA driver."""
     tree = subprocess.run(["cargo", "+1.101.0", "tree", "--locked", "-p", "os-kernel", "--target", "x86_64-unknown-none",
-                           "--edges", "normal", "--prefix", "none", "--features", f"{kernel_feature},trial-installation"],
+                           "--edges", "normal", "--prefix", "none", "--features", features],
                           cwd=ROOT, check=True, capture_output=True, text=True).stdout
     names = {line.split()[0] for line in tree.splitlines() if line.strip()}
     if "os-kernel" not in names or (found := {name for name in names if "ahci" in name or "sata" in name}):
@@ -1026,7 +1026,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if job_build.source_tree_sha256() != qsim_report["job"]["source_tree_sha256"]:
             raise ValueError("AI job source changed during the build; rebuild on an unchanged source")
     if trial:
-        check_trial_drivers(kernel_feature)
+        check_trial_drivers(f"{kernel_feature},trial-installation" + (",trial-computer" if computer else ""))
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
     check_injection(kernel_feature, kernel.read_bytes())

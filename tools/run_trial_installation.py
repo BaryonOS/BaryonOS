@@ -18,7 +18,9 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -265,12 +267,13 @@ class Computer:
         machine.pause(1)
         return machine.lines()
 
-    def signs_in(self) -> bool:
-        """Start the disk and give the password of the TEST account: is the desktop open then?"""
+    def signs_in(self, before=lambda machine: None) -> bool:
+        """Start the disk, do what `before` says and give the password of the TEST account: is the desktop open then?"""
         with run_tpm.backend({}, self.tpm, base_env=self.trial.env), \
                 self.running(service.target_device("nvme", False)) as machine:
             machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
             machine.pause(4)
+            before(machine)
             machine.keys("ret")
             machine.pause(6)
             machine.keys("ret")
@@ -307,14 +310,20 @@ def nothing_left(facts: tuple) -> bool:
     return not names and not any(variables)
 
 
-def new_installation(trial: Trial, name: str, like: Computer) -> service.Bench:
-    """A new installation of the medium on an empty disk in the computer `like`."""
+def installation(trial: Trial, name: str, like: Computer) -> service.Bench:
+    """An empty disk in the computer `like`, ready for the medium."""
     args = trial.args
     bench = service.Bench(trial.base / name, trial.env, trial.qemu, (args.bios_rom, args.vga_rom), args.timeout, "nvme",
                           args.no_sign)
     shutil.copyfile(like.directory / "OVMF_VARS.fd", bench.directory / "OVMF_VARS.fd")
     shutil.copytree(like.tpm / "state", bench.tpm / "state", dirs_exist_ok=True)
     bench.empty(service.SIZE)
+    return bench
+
+
+def new_installation(trial: Trial, name: str, like: Computer) -> service.Bench:
+    """A new installation of the medium on an empty disk in the computer `like`."""
+    bench = installation(trial, name, like)
     bench.start("install", service.installed, log=True, bus="usb")
     return bench
 
@@ -650,6 +659,121 @@ def case_slow_tpm(trial: Trial) -> None:
     trial.check("the TPM was too slow and no account opened", slow.spoiled > 2 and not shown)
     computer.from_medium(ENDED, UNFINISHED, KEPT, keys=["f9"])
     trial.check("the trial ends and nothing is left", nothing_left(computer.facts()))
+
+
+def with_memory(command, directory: Path, work) -> None:
+    """Stop the guest and let `work(address, value)` write four bytes as a device would see them, or read them
+    without a value. Only the debug server of QEMU reaches the registers of a device from outside."""
+    path = directory / "gdb.sock"
+    command("human-monitor-command", {"command-line": "gdbserver unix:gdb.sock,server=on,wait=off"})
+    with socket.socket(socket.AF_UNIX) as server:
+        server.settimeout(10)
+        server.connect(os.path.relpath(path))
+
+        def ask(text: str) -> str:
+            server.sendall(b"$%s#%02x" % (text.encode(), sum(text.encode()) & 255))
+            data = b""
+            while not (found := re.search(rb"\$([^#]*)#..", data)):
+                if not (part := server.recv(4096)):
+                    raise RuntimeError("the debug server of QEMU ended")
+                data += part
+            server.sendall(b"+")
+            return found[1].decode()
+
+        def at(address: int, value: int | None = None) -> int:
+            if value is None:
+                return int.from_bytes(bytes.fromhex(ask(f"m{address:x},4")), "little")
+            if ask(f"M{address:x},4:{value.to_bytes(4, 'little').hex()}") != "OK":
+                raise RuntimeError("QEMU refused a write")
+            return value
+
+        if ask("Qqemu.PhyMemMode:1") != "OK":
+            raise RuntimeError("QEMU has no access to physical memory here")
+        work(at)
+        ask("D")
+    command("human-monitor-command", {"command-line": "gdbserver none"})
+
+
+def usb_controller(command) -> tuple[int, int]:
+    """The bus address and the first register of the one USB controller."""
+    found = [(one["bus"] << 20 | one["slot"] << 15 | one["function"] << 12, one["regions"][0]["address"])
+             for bus in command("query-pci") for one in bus["devices"] if one["class_info"]["class"] == 0x0c03]
+    if len(found) != 1:
+        raise RuntimeError(f"{len(found)} USB controllers")
+    return found[0]
+
+
+def start_usb(command, directory: Path) -> None:
+    """The controller that the kernel stopped runs again, as when the firmware uses it."""
+    _, registers = usb_controller(command)
+
+    def work(at):
+        operation = registers + (at(registers) & 0xff)
+        if at(operation + 4) & 1 != 1:
+            raise RuntimeError("the kernel did not stop the USB controller")
+        at(operation, at(operation) | 1)
+
+    with_memory(command, directory, work)
+
+
+def lose_usb(command, directory: Path) -> None:
+    """The controller has no registers any more, so the kernel cannot take it from the firmware."""
+    place, _ = usb_controller(command)
+
+    def work(at):
+        # Where q35 firmware puts the configuration space of the devices.
+        base = next(base for base in (0xe0000000, 0xb0000000) if at(base + place + 8) >> 8 == 0x0c0330)
+        at(base + place + 0x10, 0)
+        at(base + place + 0x14, 0)
+
+    with_memory(command, directory, work)
+
+
+class UsbMoves(service.Person):
+    """USB runs again while the installer writes."""
+    moved = False
+
+    def __call__(self, serial, process):
+        super().__call__(serial, process)
+        if not self.moved and self.qmp is not None and service.DONE[2].encode() in serial:
+            self.moved = True
+            start_usb(self.qmp.command, self.run_dir)
+
+
+def case_usb_moves(trial: Trial) -> None:
+    """USB stays with the firmware, or runs again once the disk is open."""
+    if not trial.args.computer:
+        return trial.check("only with --computer", True)
+
+    computer = Computer(trial, "usb-kept")
+    disk = medium.digest(computer.disk)
+    with run_tpm.backend({}, computer.tpm, base_env=trial.env), \
+            computer.running(service.target_device("nvme", False)) as machine:
+        machine.until(lambda: b"BOOT:SIGNED:OK" in machine.lines())
+        lose_usb(machine.control.command, computer.directory)
+        raw = computer.ended(machine, (b"M1:FAIL:USB_NOT_KEPT_OFF", DESKTOP))
+    trial.check("USB that the kernel cannot take: stops with its own code", b"M1:FAIL:USB_NOT_KEPT_OFF" in raw)
+    trial.check("USB that the kernel cannot take: no desktop and the disk is unchanged",
+                DESKTOP not in raw and medium.digest(computer.disk) == disk)
+    computer = Computer(trial, "usb-moves")
+
+    def moves(machine):
+        start_usb(machine.control.command, computer.directory)
+        machine.until(lambda: b"USB:TAKEN_BACK" in machine.lines())
+
+    trial.check("USB that runs again is seen and closes the disk: nobody signs in", not computer.signs_in(moves))
+    trial.check("and after a restart the same password works", computer.signs_in())
+
+    def stopped(_case, serial, evidence):
+        found = service.steps(serial)
+        return (b"USB:TAKEN_BACK" in serial and service.DONE[-1] not in found
+                and any(line.startswith("INSTALLER:STOPPED:") for line in found)
+                and evidence["actions"][-1:] == [dict(picture="end")]), f"the installation reported {found}"
+
+    like = ended_trial(trial, "usb-ended")
+    bench = installation(trial, "usb-install", like)
+    bench.start("usb", stopped, person=UsbMoves, bus="usb")
+    trial.check("USB that runs again during the installation: it stops and is not done", True)
 
 
 def case_no_random_source(trial: Trial) -> None:

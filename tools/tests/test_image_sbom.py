@@ -216,6 +216,11 @@ class ImageSbomTests(unittest.TestCase):
         both = self.font_image("open-sans-atlas.rle", "inter-atlas.rle")
         self.assertEqual({c["licenses"][0]["expression"] for c in both}, {"Apache-2.0", "OFL-1.1"})
 
+    def test_every_build_says_whether_it_is_a_trial_and_has_an_sbom(self):
+        plain = self.run_build()
+        self.manifest |= {"trial": False, "trial_computer": False}
+        self.assertEqual(self.run_build().keys(), plain.keys())
+
     def test_an_unclassified_asset_stops_the_sbom(self):
         listing = [ROOT / image_sbom.ASSETS / name for name in ["new-font.rle", *image_sbom.FIRST_PARTY_ASSETS]]
         with unittest.mock.patch.object(Path, "iterdir", lambda self: iter(listing)):

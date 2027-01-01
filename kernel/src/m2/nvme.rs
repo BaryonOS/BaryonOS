@@ -173,12 +173,27 @@ pub fn stop(code: &'static [u8]) -> ! {
         b"USB_NOT_KEPT_OFF" => b"USB could not be switched off safely.",
         _ => b"The disk could not be started.",
     };
+    // The loader of a trial already wrote to the TPM and the firmware before this kernel refused.
+    #[cfg(feature = "trial-computer")]
+    let back: [&[u8]; 2] = if super::from_medium() {
+        [
+            b"To remove what this trial left in the computer, start from this drive again.",
+            b"Press F8, and then F9 to end the trial.",
+        ]
+    } else {
+        [b"", b""]
+    };
+    #[cfg(not(feature = "trial-computer"))]
+    let back: [&[u8]; 2] = [b"", b""];
     crate::stop_screen::show(&[
         b"Baryon OS did not start.",
         why,
         b"Switch the computer off and on again.",
         b"If this comes back, write down this code:",
         code,
+        b"",
+        back[0],
+        back[1],
     ]);
     serial::fail(code)
 }
