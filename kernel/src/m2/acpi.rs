@@ -93,6 +93,15 @@ fn discover_tables(
     {
         result.dmar_structures.reserve_for([9, 0]);
     }
+    // Nor does it ask for memory behind its AMD unit.
+    #[cfg(feature = "native-nvme-probe")]
+    if let Some(table) = &mut result.ivrs {
+        for (device, first, last) in super::nvme_probe::ASKED {
+            if super::nvme::marked(device) {
+                table.ask_memory_for(first, last);
+            }
+        }
+    }
     #[cfg(any(
         feature = "native-acpi-s5",
         feature = "native-system-power",
@@ -110,7 +119,7 @@ fn discover_tables(
         });
     }
     #[cfg(feature = "native-hw-inventory")]
-    super::hw_inventory::keep_dmar(&mut reader, result.dmar_table);
+    super::hw_inventory::keep_table(&mut reader, result.dmar_table, result.ivrs_table);
     // After `power::snapshot`, which copies the FADT.
     #[cfg(feature = "automatic-reset")]
     if let Ok(map) = MemoryMap::new(map_bytes, info.descriptor_size, info.descriptor_version) {

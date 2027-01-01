@@ -3628,3 +3628,98 @@ fn copying_a_text_shaped_project_signature_is_refused() {
         })
     });
 }
+
+#[test]
+fn local_grant_preflight_matches_upload_and_refusal_order() {
+    use wire::Header;
+    let grant = Header {
+        revision: 1,
+        ..Header::new(wire::GRANT, 1, EPOCH, 0)
+    };
+    let other = Header {
+        object: PER_DOMAIN as u64,
+        ..grant
+    };
+    for (h, expected) in [
+        (grant, Ok(())),
+        (
+            Header {
+                count: 1,
+                aux: wire::FILES as u64 - 1,
+                revision: u64::MAX,
+                ..grant
+            },
+            Ok(()),
+        ),
+        (
+            Header {
+                epoch: EPOCH + 1,
+                ..other
+            },
+            Err(Status::Invalid),
+        ),
+        (
+            Header {
+                request_id: 0,
+                ..grant
+            },
+            Err(Status::Invalid),
+        ),
+        (Header { status: 1, ..grant }, Err(Status::Invalid)),
+        (
+            Header {
+                revision: 0,
+                ..other
+            },
+            Err(Status::Access),
+        ),
+        (
+            Header {
+                object: volume_core::OBJECTS as u64,
+                ..grant
+            },
+            Err(Status::Range),
+        ),
+        (
+            Header {
+                revision: 0,
+                ..grant
+            },
+            Err(Status::Invalid),
+        ),
+        (Header { length: 1, ..grant }, Err(Status::Invalid)),
+        (
+            Header {
+                name_length: 1,
+                ..grant
+            },
+            Err(Status::Invalid),
+        ),
+        (Header { count: 2, ..grant }, Err(Status::Invalid)),
+        (
+            Header {
+                aux: wire::FILES as u64,
+                ..grant
+            },
+            Err(Status::Invalid),
+        ),
+    ] {
+        let request = upload::encode(&h, &[0; 1][..h.length as usize], 0);
+        assert_eq!(
+            upload::validate_request(&request, EPOCH, 0).map(|_| ()),
+            expected
+        );
+        assert_eq!(wire::validate_grant_header(&h, EPOCH, 0), expected);
+    }
+    assert_eq!(
+        wire::validate_grant_header(
+            &Header {
+                operation: wire::STAT,
+                ..grant
+            },
+            EPOCH,
+            0
+        ),
+        Err(Status::Invalid)
+    );
+}

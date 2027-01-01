@@ -15,7 +15,7 @@ import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command
 from gate_contract import (
-    FAIL_MARKERS as BASE_FAIL_MARKERS,
+    PAGE_PROTECTIONS, FAIL_MARKERS as BASE_FAIL_MARKERS,
     MILESTONE_MARKERS as BASE_MILESTONE_MARKERS,
     M1_MARKERS,
     guest_expectation,
@@ -210,7 +210,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
               acpi_tables=(), reboot_on_reset=False, xhci_case=None,
               usb_hid_case=None, s3_case=None,
               virtio_rng=False, volume_variant=None, artifact_readonly_image=None,
-              live_paths=False):
+              live_paths=False, cpu_extra=""):
     """Return the saved record unless a caller must verify the live launch paths."""
     # Defaults keep every existing profile byte-identical (-smp 1, single TCG).
     if type(virtio_rng) is not bool:
@@ -335,7 +335,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         # Use paths relative to cwd: drive-letter colons and commas are not passed
         # through QEMU's file-option parser, and the FAT tree cannot change mid-run.
         run_rel = str(run_dir) if artifact_fd is not None else run_dir.relative_to(ROOT).as_posix()
-        args = [qemu, "-machine", machine, "-accel", f"tcg,thread={tcg_threads}", "-cpu", "qemu64", "-smp", str(cpus), "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
+        args = [qemu, "-machine", machine, "-accel", f"tcg,thread={tcg_threads}", "-cpu", "qemu64" + cpu_extra, "-smp", str(cpus), "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
                 "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={run_rel}/OVMF_CODE.fd",
                 "-drive", f"if=pflash,unit=1,format=raw,file={run_rel}/OVMF_VARS.fd",
                 "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{run_rel}/esp",
@@ -430,7 +430,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                                       data_required=m5_case not in ("no-device", "reset-timeout"))
             artifacts["test-disk.img"] = sha256(disk_path)
         git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
-        report = {"label": label, "started_utc": started, "duration_s": time.monotonic()-start, "timeout_s": timeout, "timed_out": timed_out, "raw_qemu_exit": rc, "expected_exit": expected_exit, "required_markers": list(required_markers), "forbidden_markers": list(forbidden_markers), "passed": is_success(rc, stdout, timed_out, required_markers=required_markers, expected_exit=expected_exit, forbidden_markers=forbidden_markers), "command": args, "qemu_version": version, "profile": f"development-package; {machine}/qemu64/TCG{'' if tcg_threads == 'single' else '-MT'}/{cpus}CPU/{memory_mib}MiB", "base_commit": git.stdout.strip() if git.returncode == 0 else None, "source_fingerprint_version": 3, "source_sha256": source_hash(), "artifact_sha256": artifacts, "firmware_source": [str(code), str(variables)], "run_directory": str(display_run_dir if artifact_fd is not None else run_dir), "stdout": stdout, "stderr": stderr}
+        report = {"label": label, "started_utc": started, "duration_s": time.monotonic()-start, "timeout_s": timeout, "timed_out": timed_out, "raw_qemu_exit": rc, "expected_exit": expected_exit, "required_markers": list(required_markers), "forbidden_markers": list(forbidden_markers), "passed": is_success(rc, stdout, timed_out, required_markers=required_markers, expected_exit=expected_exit, forbidden_markers=forbidden_markers), "command": args, "qemu_version": version, "profile": f"development-package; {machine}/qemu64{cpu_extra}/TCG{'' if tcg_threads == 'single' else '-MT'}/{cpus}CPU/{memory_mib}MiB", "base_commit": git.stdout.strip() if git.returncode == 0 else None, "source_fingerprint_version": 3, "source_sha256": source_hash(), "artifact_sha256": artifacts, "firmware_source": [str(code), str(variables)], "run_directory": str(display_run_dir if artifact_fd is not None else run_dir), "stdout": stdout, "stderr": stderr}
         report.update(expected_artifact_sha256=expected_artifacts, artifact_binding_passed=artifact_binding_passed)
         if virtio_rng:
             report["profile"] += "; virtio-rng-pci 00:06.0 for firmware EFI_RNG_PROTOCOL"
@@ -508,7 +508,9 @@ def run_gate_case(phase, group, *, label=None):
     if expectation is None:
         raise ValueError(f"Unknown guest gate case: {phase}/{group}")
     required_markers, expected_exit, forbidden_markers = expectation
-    return run_guest(label or group, required_markers=required_markers,
+    # The memory trials of M2 keep a processor without the page protections: it must still start.
+    cpu_extra = "" if phase == "m2" else PAGE_PROTECTIONS
+    return run_guest(label or group, required_markers=required_markers, cpu_extra=cpu_extra,
                      expected_exit=expected_exit, forbidden_markers=forbidden_markers)
 
 

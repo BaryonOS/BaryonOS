@@ -99,6 +99,10 @@ const fn level(next: u64) -> u64 {
 /// passes: an entry cannot stop it, only the SMI filter can, if the firmware set that up.
 const NO_INTERRUPTS: u64 = 1;
 const DENIED_DOMAIN: u64 = 1;
+/// A refused device leaves no events, neither of memory (word 1) nor of other requests, such as
+/// interrupts (word 2). The firmware can leave any device on, and the events are for ours.
+const QUIET_MEMORY: u64 = 1 << 34;
+const QUIET_REQUESTS: u64 = 1 << 5;
 /// Of the first device of ours; the next ones count on.
 const FIRST_DOMAIN: u64 = 2;
 
@@ -277,19 +281,9 @@ impl Iommu {
                 }
                 core::hint::spin_loop();
             }
-            let [event, address] = event;
-            match event >> 60 {
-                // A page fault: no page there, or not this right.
-                2 => faults.record(Fault {
-                    requester: event as u16,
-                    address: address & !(PAGE - 1),
-                    denied: true,
-                    // The direction (bit 53) counts only for a page that is there (52), and
-                    // not for an interrupt (51) or a translation request (56).
-                    write: (event & (1 << 51 | 1 << 52 | 1 << 56) == 1 << 52)
-                        .then_some(event & 1 << 53 != 0),
-                }),
-                _ => faults.unclear(Error::Status),
+            match Fault::of_amd(event) {
+                Some(fault) => faults.record(fault),
+                None => faults.unclear(Error::Status),
             }
             // So that this place does not look filled the next time around.
             table_write(self.events, self.head as usize / 8, 0);
@@ -300,11 +294,14 @@ impl Iommu {
     }
 
     pub(super) fn change(&mut self, requester: u16, entry: Option<[u64; 2]>) -> Result<(), Error> {
-        let [root, domain, _] = denied(self.empty, false);
+        let [root, domain, requests] = denied(self.empty, false);
         device_word(self.device_table, requester, 0, root);
         device_word(self.device_table, requester, 1, domain);
+        device_word(self.device_table, requester, 2, requests);
         // The number first, so that the pages never go with that of the refused devices.
         if let Some([root, domain]) = entry {
+            // What it does without a right is known from here on. Its interrupts stay refused.
+            device_word(self.device_table, requester, 2, NO_INTERRUPTS);
             device_word(self.device_table, requester, 1, domain);
             device_word(self.device_table, requester, 0, root);
         }
@@ -354,7 +351,11 @@ impl Iommu {
 /// no other way to the processor, so its interrupts still pass.
 const fn denied(empty: u64, sends_interrupts: bool) -> [u64; 3] {
     let interrupts = if sends_interrupts { 0 } else { NO_INTERRUPTS };
-    [empty | VALID | level(1), DENIED_DOMAIN, interrupts]
+    [
+        empty | VALID | level(1),
+        DENIED_DOMAIN | QUIET_MEMORY,
+        interrupts | QUIET_REQUESTS,
+    ]
 }
 
 /// The page with the entry of a device, and its first word there.

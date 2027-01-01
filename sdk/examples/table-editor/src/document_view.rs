@@ -70,6 +70,7 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
         // In the title, the words about the file need the room of the symbol.
         Action::Save if ask.is_none() => (None, l.editor_save()),
         Action::Save => (Some(Symbol::Check), l.editor_save()),
+        Action::Open => (None, l.open_action()),
         Action::Keep => (Some(Symbol::Back), l.editor_cancel()),
         Action::Discard => (None, l.editor_discard()),
         // `Panel::label` has their words.

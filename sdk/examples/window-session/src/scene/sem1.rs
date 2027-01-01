@@ -108,6 +108,8 @@ pub const NEXT_NOTIFICATION: u32 = 813;
 pub const MESSAGE: u32 = 820;
 /// The message that USB is off; the numbers after the last app are taken.
 pub const USB_MESSAGE: u32 = 814;
+/// Add the document app that waits for a document.
+pub const ASKS_MESSAGE: u32 = 815;
 pub const SWITCHER: u32 = 830;
 /// Add the app slot, even when a closed window leaves a gap.
 pub const SWITCHER_CARD: u32 = 831;
@@ -253,8 +255,9 @@ impl Scene {
             || self.keyboard_move_is_active()
             || self.keyboard_size_is_active()
             || (self.notifications_are_open() && (self.shell.blocks_apps() || self.window_menu_is_open()))
-            // `install::render::View::semantics` has its nodes; no broker reads them yet.
-            || self.shell.page() == Page::Installer
+            // `install::render::View::semantics` and `app_window::render::View::nodes` have
+            // their nodes; no broker reads them yet.
+            || matches!(self.shell.page(), Page::Installer | Page::AppQuestion)
         {
             return Err(Error::Unsupported);
         }
@@ -498,6 +501,7 @@ impl Scene {
                 // about a lost change has the free one before the clipboard.
                 let id = match notice.source {
                     super::notices::USB_OFF => USB_MESSAGE,
+                    source @ super::notices::ASKS.. => ASKS_MESSAGE + source - super::notices::ASKS,
                     source => MESSAGE + source % super::notices::LOST_CHANGE,
                 };
                 let mut states = States::ENABLED;
@@ -519,7 +523,7 @@ impl Scene {
             if self.notification_is_present() {
                 out.push(button(
                     DISMISS,
-                    UI.dismiss_notice(),
+                    self.notification_action(),
                     !close,
                     rect(self.notification_dismiss_button())?,
                     selected,

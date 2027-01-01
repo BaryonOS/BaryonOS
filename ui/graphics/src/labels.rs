@@ -1122,6 +1122,25 @@ catalog! {
     keyboard_no_latin: "This layout has no Latin letters. Passwords are typed with English (US).", "Deze indeling heeft geen Latijnse letters. Wachtwoorden typ je met Engels (VS).";
     keyboard_same_password: "Your password stays the same, but it is on other keys now.", "Je wachtwoord blijft hetzelfde, maar zit nu onder andere toetsen.";
     keyboard_change: "Change", "Wijzigen";
+    doc_ask: "{app} asks for one document", "{app} vraagt om één document";
+    doc_by: "Baryon OS asks you", "Baryon OS vraagt het je";
+    doc_look: "Only look", "Alleen kijken";
+    doc_save: "Look and save", "Kijken en opslaan";
+    doc_newest: "The newest it can open", "Het nieuwste dat de app kan openen";
+    doc_none: "Nothing is ready to give.", "Er staat niets klaar om te geven.";
+    doc_changed: "This one changed while you were reading. Look again.", "Dit document is veranderd terwijl je las. Kijk opnieuw.";
+    doc_unverified: "This name could not be checked.", "Deze naam kon niet worden gecontroleerd.";
+    doc_until: "Only this document, until {app} closes.", "Alleen dit document, tot {app} sluit.";
+    doc_failed: "This one cannot be opened now", "Dit document kan nu niet worden geopend";
+    doc_given_none: "Nothing was given.", "Er is niets gegeven.";
+    doc_give: "Give this one", "Dit geven";
+    doc_other: "Something else", "Iets anders";
+    doc_files: "Choose in Files", "In Bestanden kiezen";
+    doc_nothing: "Nothing", "Niets";
+    doc_later: "Later", "Later";
+    doc_ok: "OK", "OK";
+    doc_waits: "Waits for a document. Nothing was given.", "Wacht op een document. Er is niets gegeven.";
+    doc_choose: "Choose one for {app}. Escape goes back.", "Kies er één voor {app}. Escape gaat terug.";
     calculator_key_clear: "Clear", "Wissen";
     calculator_key_bracket_open: "Open bracket", "Haakje openen";
     calculator_key_bracket_close: "Close bracket", "Haakje sluiten";
@@ -1142,7 +1161,12 @@ catalog! {
 pub struct Current;
 pub static UI: Current = Current;
 /// Every language of this image.
+#[cfg(not(feature = "dutch-from-file"))]
 pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
+#[cfg(feature = "dutch-from-file")]
+pub static LANGUAGES: [&Labels; 1] = [&ENGLISH];
+#[cfg(all(feature = "dutch-from-file", feature = "locale-nl"))]
+compile_error!("an image in Dutch needs the built-in Dutch texts");
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 /// The languages that the letters in use can draw. The emergency set has no accents.
@@ -1157,7 +1181,7 @@ static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
 /// The language file, and the languages of it that have been used. Their numbers follow
 /// those of `LANGUAGES`. A language is checked once; its texts stay in the file.
 static FILE: FillOnce<Resource<'static>> = FillOnce::new();
-static CHECKED: [FillOnce<Labels>; 22] = [const { FillOnce::new() }; 22];
+static CHECKED: [FillOnce<Labels>; 23] = [const { FillOnce::new() }; 23];
 
 /// Offer the languages of the language file from now on. On a fault, and without a
 /// file, there are the languages of the image only. A program that holds only the emergency
@@ -1202,17 +1226,35 @@ pub fn place_names(tag: &str, list: MessageList) -> Option<Words<'static>> {
     FILE.get()?.places(tag, list).ok()
 }
 
+/// A language of the file, and its place in `CHECKED`. Inlined: most programs use it once.
+#[inline(always)]
+fn checked(file: &Resource<'static>, tag: &str) -> Option<(usize, Words<'static>)> {
+    let words = file.words(tag, Labels::LIST).ok()?;
+    let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag() == tag);
+    let at = CHECKED.iter().position(known).or_else(|| {
+        CHECKED
+            .iter()
+            .position(|place| place.set(Labels::File(words)))
+    })?;
+    Some((at, words))
+}
+/// The Dutch texts, to search in them in every language. Without them it is English.
+pub fn dutch() -> &'static Labels {
+    #[cfg(not(feature = "dutch-from-file"))]
+    return &DUTCH;
+    #[cfg(feature = "dutch-from-file")]
+    CHECKED
+        .iter()
+        .filter_map(FillOnce::get)
+        .find(|labels| labels.language_tag() == "nl")
+        .or_else(|| CHECKED[checked(FILE.get()?, "nl")?.0].get())
+        .unwrap_or(&ENGLISH)
+}
 /// The number of a language of the file, after its letters are in use.
 fn from_file(tag: &str) -> Option<usize> {
     let read = || {
         let file = FILE.get()?;
-        let words = file.words(tag, Labels::LIST).ok()?;
-        let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag() == tag);
-        let at = CHECKED.iter().position(known).or_else(|| {
-            CHECKED
-                .iter()
-                .position(|place| place.set(Labels::File(words)))
-        })?;
+        let (at, words) = checked(file, tag)?;
         super::draw_letters(file, words.letters()).ok()?;
         Some(LANGUAGES.len() + at)
     };
@@ -1223,27 +1265,43 @@ fn from_file(tag: &str) -> Option<usize> {
     index
 }
 
-/// The tags that can be chosen: those of the image and then those of the file.
+/// The tags that can be chosen: those of the image, Dutch and then the others of the file.
 pub fn languages() -> impl Iterator<Item = &'static str> {
     let built_in = own_languages().iter().map(|labels| labels.language_tag());
-    let file = FILE.get().into_iter().flat_map(|file| file.languages());
-    built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag() != *tag)))
+    let part = |dutch| {
+        let file = FILE.get().into_iter().flat_map(|file| file.languages());
+        file.filter(move |tag| {
+            (*tag == "nl") == dutch && LANGUAGES.iter().all(|l| l.language_tag() != *tag)
+        })
+    };
+    built_in.chain(part(true)).chain(part(false))
 }
 
 /// The tag after the current one, for a control that steps through them.
 pub fn next_language() -> &'static str {
-    let later = languages()
-        .skip_while(|tag| *tag != UI.language_tag())
-        .nth(1);
-    later.unwrap_or(LANGUAGES[0].language_tag())
+    let current = UI.language_tag();
+    languages()
+        .skip_while(|tag| *tag != current)
+        .skip(1)
+        .find(|tag| {
+            own_languages()
+                .iter()
+                .any(|labels| labels.language_tag() == *tag)
+                || FILE.get().is_some_and(|file| {
+                    checked(file, tag)
+                        .is_some_and(|(_, words)| super::letter_slot(file, words.letters()).is_ok())
+                })
+        })
+        .unwrap_or(LANGUAGES[0].language_tag())
 }
 
-/// The words of the next language of the image. English follows a language of the file.
+/// Dutch after English, and English after every other language.
 pub fn following(labels: &Labels) -> &'static Labels {
-    let at = LANGUAGES
-        .iter()
-        .position(|l| l.language_tag() == labels.language_tag());
-    LANGUAGES[at.map_or(0, |at| at + 1) % LANGUAGES.len()]
+    if labels.language_tag() == "en" {
+        dutch()
+    } else {
+        &ENGLISH
+    }
 }
 
 /// Not inlined: that would repeat it at every text.

@@ -235,6 +235,18 @@ pub trait ReadOnlyTarget {
         CHUNK * SECTOR
     }
 
+    /// Most sectors of one [`Self::zero`]; 0: the target has no such question.
+    fn zero_limit(&self) -> u64 {
+        0
+    }
+
+    /// Whether `count` sectors from `first` on hold only zero, without their bytes. `count` is a
+    /// multiple of 8 and at most [`Self::zero_limit`]. `None` on error. `Some(true)` must mean
+    /// what a complete read of these sectors would have shown.
+    fn zero(&mut self, _first: u64, _count: u64) -> Option<bool> {
+        None
+    }
+
     /// Read whole sectors, up to the supported bulk limit, from `first` on.
     /// Large requests are exactly 8192 bytes; shorter requests remain at most 4096.
     /// The exact byte count,

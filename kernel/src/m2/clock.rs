@@ -135,6 +135,13 @@ impl Clock {
         })
     }
 
+    /// Microseconds since the counter started.
+    #[cfg(feature = "native-hda")]
+    pub fn now_us(self) -> u64 {
+        let cycles = rdtsc();
+        cycles / self.per_ms * 1_000 + cycles % self.per_ms * 1_000 / self.per_ms
+    }
+
     /// Milliseconds since the counter started.
     #[cfg(any(feature = "nvme-disk", feature = "native-xhci-probe"))]
     pub fn now(self) -> u64 {

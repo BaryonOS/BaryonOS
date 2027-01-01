@@ -9,7 +9,7 @@
 //! disk at an even place and after it at an odd one.
 use super::clock::Clock;
 use super::nvme::{self, NvmeDisk, Refused};
-use super::paging::{self, Paging, NVME_MMIO, SND_MMIO};
+use super::paging::{self, Paging, NVME_MMIO};
 use super::{iommu, ports, xhci, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::acpi::Discovery;
@@ -29,6 +29,10 @@ pub const RESERVED: [(u8, u8); 3] = [
     (16, xhci::firmware::SILENT),
     (17, xhci::firmware::ABSENT),
 ];
+/// A test device at one of these places on bus 0: an AMD machine asks for memory for these
+/// devices, the first for some that are not there, the second for each disk on bus 0 and for
+/// each port above a disk.
+pub const ASKED: [(u8, u16, u16); 2] = [(22, 30 << 3, 30 << 3 | 7), (23, 4 << 3, 7 << 3 | 7)];
 const GUID: [u8; 16] = *b"synthetic-disk-1";
 /// Steps to each disk and its sector size: on bus 0, and behind a root port.
 const PLACES: [(&[u8], u32); 4] = [
@@ -57,6 +61,8 @@ struct Trial {
     /// The IOMMU before the disk, and whether USB works beside it from the start.
     iommu: Iommu,
     usb: bool,
+    #[cfg(feature = "native-hda-beside")]
+    sound: Option<super::hda_probe::Opened>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -208,6 +214,37 @@ impl Trial {
             Ok(Completion::Unknown) => false,
             _ => stop(b"FLUSH"),
         }
+    }
+
+    fn reset_over(&self) {
+        while xhci::resetting() {
+            self.now();
+            spin_loop();
+        }
+    }
+
+    /// The disk was ready while USB was still being reset. When the reset ends, the kernel sees
+    /// that the firmware has the controller: the next write is refused and the disk stays closed.
+    fn taken_in_use(&mut self) {
+        if !xhci::resetting() {
+            stop(b"RESET_NOT_HELD");
+        }
+        self.last();
+        xhci::firmware::HELD.store(false, Ordering::Relaxed);
+        self.reset_over();
+        let write = Operation::Write {
+            sector: FIRST,
+            count: 1,
+        };
+        if self.request(write, Some(&[0; 512]), &mut []).is_ok()
+            || self.disk.device().is_some()
+            || !self.disk.revoked()
+        {
+            stop(b"OPEN_AFTER_RESET");
+        }
+        self.reaches(false);
+        serial::write(b"NVME:FIRMWARE:BOTH_CLOSED\n");
+        serial::write(b"NVME:CLOSED\n");
     }
 
     fn restart(&mut self) {
@@ -367,11 +404,6 @@ impl Trial {
     /// looked, a record is lost, and then the disk and USB stop too.
     fn neighbour(&mut self) {
         self.keyboard();
-        // SAFETY: `neighbour_interrupts` mapped this register of both test devices, which send
-        // one message at each write. No driver uses them; the trial has the only processor.
-        let send = |device: u64| unsafe {
-            ((SND_MMIO + device * PAGE + 0x60) as *mut u32).write_volatile(1)
-        };
         send(0);
         send(0);
         self.holds(FIRST, 3, 1);
@@ -383,6 +415,11 @@ impl Trial {
         serial::write(b"NVME:NEIGHBOUR:REFUSED\n");
         send(0);
         send(1);
+        self.stops_all();
+    }
+
+    /// A record was lost, so the disk and USB stop for good.
+    fn stops_all(&mut self) {
         let lost = Err(iommu::Error::FaultOverflow);
         if [self.requester, USB]
             .iter()
@@ -397,6 +434,72 @@ impl Trial {
         }
         self.stays_closed();
         serial::write(b"NVME:NEIGHBOUR:STOPS_ALL\n");
+    }
+
+    /// The sound card plays, or reaches for memory of the kernel, while the disk reads and USB
+    /// works. Then a neighbour fills the one record of the IOMMU of QEMU after every tick of the
+    /// sound, before anything reads it. One more fault in between would be a lost record.
+    #[cfg(feature = "native-hda-beside")]
+    fn sound(&mut self, lost: bool) {
+        self.keyboard();
+        match self.sound.take() {
+            Some(opened) => self.beside(opened, lost),
+            // The card found no memory. The disk was there before it, and goes on.
+            None if super::hda_probe::no_memory() => {
+                if !super::hda_probe::kept_off() {
+                    stop(b"SOUND_REACHES");
+                }
+                self.holds(FIRST, 3, 1);
+            }
+            None => stop(b"NO_SOUND"),
+        }
+        if lost {
+            return self.stops_all();
+        }
+        self.write(FIRST, 1, 1);
+        if !self.flush()
+            || iommu::state(self.requester) != Some((true, Ok(None)))
+            || iommu::state(USB) != Some((true, Ok(None)))
+        {
+            stop(b"SOUND_BLAMED");
+        }
+        serial::write(b"NVME:SOUND_BESIDE:OK\n");
+    }
+
+    #[cfg(feature = "native-hda-beside")]
+    fn beside(&mut self, opened: super::hda_probe::Opened, lost: bool) {
+        let neighbour = nvme::marked(11);
+        super::hda_probe::run(opened, |halfway| {
+            if neighbour {
+                if !lost && iommu::pending() {
+                    stop(b"SOUND_RECORDED");
+                }
+                send(0);
+                if !iommu::pending() {
+                    stop(b"NEIGHBOUR_SILENT");
+                }
+            }
+            if !lost {
+                self.holds(FIRST, 3, 1);
+            }
+            if halfway {
+                // Not flushed: the disk may still hold it when the computer ends.
+                self.write(FIRST + 20, 1, 5);
+                if let Some(end) = super::hda_probe::ending() {
+                    // The sound first, because the card goes on by itself while the disk stops.
+                    super::hda::cut();
+                    if super::hda::runs() {
+                        stop(b"SOUND_GOES_ON");
+                    }
+                    if self.shut_down().is_err() {
+                        stop(b"SHUTDOWN");
+                    }
+                    serial::write(b"NVME:SHUT_DOWN:IN_SILENCE\n");
+                    end();
+                    stop(b"STILL_ON");
+                }
+            }
+        });
     }
 
     fn usb_stops(&self) {
@@ -550,6 +653,13 @@ impl Trial {
     }
 }
 
+/// One interrupt of a test device that has no driver.
+fn send(device: u64) {
+    // SAFETY: `neighbour_interrupts` mapped this register of both test devices, which send one
+    // message at each write. No driver uses them; the trial has the only processor.
+    unsafe { ((nvme::NEIGHBOURS + device * PAGE + 0x60) as *mut u32).write_volatile(1) }
+}
+
 pub fn run(
     discovery: &Discovery,
     frames: &mut Frames<FRAME_COUNT>,
@@ -601,7 +711,9 @@ pub fn run(
                 xhci::firmware::KIND.store(kind, Ordering::Relaxed);
             }
         }
-        xhci::firmware::IN_RESET.store(nvme::marked(18), Ordering::Relaxed);
+        // The sound fixture uses the same marker for a recorded fault, not a held USB reset.
+        let held = nvme::marked(20) && !cfg!(feature = "native-hda-beside");
+        xhci::firmware::IN_RESET.store(held || nvme::marked(18), Ordering::Relaxed);
         nvme::check_ports(discovery, &place, memory, frames, paging);
         let usb = |frames: &mut _, paging: &mut _| {
             xhci::start_session(discovery, Some(place), memory, frames, paging);
@@ -615,6 +727,8 @@ pub fn run(
         if first {
             usb(frames, paging);
         }
+        // Not earlier: the takeover writes back what it read, and this bit would start a reset.
+        xhci::firmware::HELD.store(held, Ordering::Relaxed);
         nvme::neighbour_interrupts(frames, paging);
         let requester = found.requester();
         let now = clock.now();
@@ -624,6 +738,8 @@ pub fn run(
         }
         match opened {
             Ok(disk) => {
+                #[cfg(feature = "native-hda-beside")]
+                let sound = super::hda_probe::open(discovery, memory, frames, paging);
                 // SAFETY: `open` mapped the registers here and nothing uses them before the
                 // first `poll`. CC is at 0x14, aligned, and reading it changes nothing.
                 let cc = unsafe { ((NVME_MMIO + 0x14) as *const u32).read_volatile() };
@@ -643,6 +759,8 @@ pub fn run(
                         (_, true) => Iommu::Amd,
                     },
                     usb: first,
+                    #[cfg(feature = "native-hda-beside")]
+                    sound,
                 })
             }
             Err(Refused::StillOpen) => stop(b"STILL_OPEN"),
@@ -660,9 +778,9 @@ pub fn run(
 fn with_disk(mut trial: Trial) {
     trial.reaches(false);
     // The kernel sees the new owner only after the reset, and a fast disk can be ready before that.
-    while xhci::firmware::IN_RESET.load(Ordering::Relaxed) && xhci::resetting() {
-        trial.now();
-        spin_loop();
+    let held = xhci::firmware::HELD.load(Ordering::Relaxed);
+    if xhci::firmware::IN_RESET.load(Ordering::Relaxed) && !held {
+        trial.reset_over();
     }
     if let Err(error) = trial.start() {
         serial::write(match error {
@@ -680,6 +798,9 @@ fn with_disk(mut trial: Trial) {
     }
     trial.reaches(true);
     serial::write(b"NVME:READY\n");
+    if held {
+        return trial.taken_in_use();
+    }
     for sector in (FIRST..FIRST + 16).step_by(4) {
         trial.write(sector, 4, 1);
     }
@@ -773,13 +894,21 @@ fn with_disk(mut trial: Trial) {
                 );
                 return serial::write(b"NVME:CLOSED\n");
             }
+            #[cfg(feature = "native-hda-beside")]
+            b'h' => trial.sound(false),
+            #[cfg(feature = "native-hda-beside")]
+            b'H' => {
+                trial.sound(true);
+                return serial::write(b"NVME:CLOSED\n");
+            }
             b't' => trial.outside_later(),
             b'I' => trial.interrupts(),
             b'N' => trial.neighbour(),
             b'x' => trial.unconfirmed(),
             _ => trial.outside(last),
         }
-        let goes_on = matches!(last, b'c' | b'p') || last == b'I' && trial.iommu == Iommu::Amd;
+        let goes_on =
+            matches!(last, b'c' | b'p' | b'h') || last == b'I' && trial.iommu == Iommu::Amd;
         if !goes_on {
             if !matches!(last, b'x' | b'N') && (xhci::starting() || xhci::running()) {
                 trial.keyboard();

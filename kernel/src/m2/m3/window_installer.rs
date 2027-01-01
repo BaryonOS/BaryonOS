@@ -41,6 +41,8 @@ mod start {
     const TARGET: u64 = 48;
     /// Target READ batching advisory only; the broker still validates every request.
     const READ_LIMIT: u64 = 464;
+    /// Most bytes of one question whether a range is zero; 0: the target takes none.
+    const ZERO_LIMIT: u64 = 480;
     /// The sectors of the image of the system, and from bit 32 on those of the recovery.
     const IMAGES: u64 = 472;
     /// Why there is no token; 0 when there is one.
@@ -171,6 +173,7 @@ mod start {
             (MEDIUM, medium),
             (TARGET, target),
             (READ_LIMIT, m5::read_limit()),
+            (ZERO_LIMIT, m5::zero_limit()),
             (IMAGES, images),
             (64, entropy),
             (88, init),

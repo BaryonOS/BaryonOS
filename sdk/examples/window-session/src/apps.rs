@@ -92,6 +92,10 @@ pub const APP_SLOTS: [AppSlot; 6] = [
     },
 ];
 
+/// The places in `APP_SLOTS` of the apps that can ask for a document, in the order of the
+/// volume service: Sheets and Photos.
+pub const DOCUMENT_WINDOWS: [usize; 2] = [3, 2];
+
 pub fn window_slot(index: usize) -> Option<&'static AppSlot> {
     APP_SLOTS.get(index)
 }

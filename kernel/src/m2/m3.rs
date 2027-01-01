@@ -2852,6 +2852,16 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "native-window-session-net")]
         window_session::silence::called(current, state.processes[current].cpu_ticks);
         state.had_syscall_df_entry |= context[19] & (1 << 10) != 0;
+        #[cfg(any(
+            feature = "test-m3-user-read",
+            feature = "test-m3-user-write",
+            feature = "test-m3-user-exec"
+        ))]
+        if context[19] & (1 << 18) != 0 {
+            // The kernel works under its own map, in which no program is present.
+            arch::activate(state.processes[current].paging.as_ref().unwrap().root);
+            user_page(context[17], context[20]);
+        }
         let number = context[14];
         let args = [
             context[8],
@@ -3135,7 +3145,7 @@ fn event(source: *const u64) -> *const u64 {
                     || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
                     // O13 latch: the native-volume broker only, never m6/m6b/m6c.
                     || cfg!(feature = "native-volume") && number == 0x44
-                    || cfg!(feature = "native-window-session-installer") && number == 0x45))
+                    || cfg!(feature = "native-window-session-installer") && matches!(number, 0x45 | 0x46)))
             && !(cfg!(feature = "native-ai-artifact-load") && matches!(number, 0x40 | 0x41))
         {
             let (rax, rdx) = m4::syscall(state, current, number, args);
@@ -3154,7 +3164,7 @@ fn event(source: *const u64) -> *const u64 {
         if (matches!(number, 0x40 | 0x41)
             || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
             || cfg!(feature = "native-volume") && number == 0x44
-            || cfg!(feature = "native-window-session-installer") && number == 0x45)
+            || cfg!(feature = "native-window-session-installer") && matches!(number, 0x45 | 0x46))
         {
             let (rax, rdx) = m5::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
@@ -3663,6 +3673,7 @@ fn block_timeout_diagnostic(
         virtio_core::Operation::Write { .. } => b"BLOCK:TIMEOUT:OP:WRITE\n",
         virtio_core::Operation::Flush => b"BLOCK:TIMEOUT:OP:FLUSH\n",
         virtio_core::Operation::Identity => b"BLOCK:TIMEOUT:OP:IDENTITY\n",
+        virtio_core::Operation::Zero { .. } => b"BLOCK:TIMEOUT:OP:ZERO\n",
     });
     print_number(b"BLOCK:TIMEOUT:SECTOR:", request.sector);
     print_number(b"BLOCK:TIMEOUT:WAITED_TICKS:", waited);
@@ -3675,6 +3686,26 @@ fn queue_diagnostic(device: &virtio_blk_driver::Device) {
     print_number(b"BLOCK:TIMEOUT:USED_INDEX_TAKEN:", taken.into());
     print_number(b"BLOCK:TIMEOUT:USED_INDEX_DEVICE:", answered.into());
     print_number(b"BLOCK:TIMEOUT:DEVICE_STATUS:", device.status().into());
+}
+/// Use a page of the calling program directly. The processor must refuse all three.
+#[cfg(any(
+    feature = "test-m3-user-read",
+    feature = "test-m3-user-write",
+    feature = "test-m3-user-exec"
+))]
+fn user_page(code: u64, stack: u64) -> ! {
+    // SAFETY: Deliberate fault probe in a test build, through integer addresses of pages that are
+    // mapped for the program that made this call. Nothing continues after it.
+    unsafe {
+        if cfg!(feature = "test-m3-user-read") {
+            core::arch::asm!("mov al, [{0}]", in(reg) code, out("al") _, options(nostack));
+        } else if cfg!(feature = "test-m3-user-write") {
+            core::arch::asm!("mov byte ptr [{0}], 0", in(reg) stack - 8, options(nostack));
+        } else {
+            core::arch::asm!("call {0}", in(reg) code);
+        }
+    }
+    serial::fail(b"M3_USER_PAGE_DID_NOT_FAULT")
 }
 fn mode() -> u64 {
     if cfg!(feature = "milestone-m4") {
@@ -3695,6 +3726,12 @@ fn mode() -> u64 {
         9
     } else if cfg!(feature = "test-m3-cli") {
         10
+    } else if cfg!(any(
+        feature = "test-m3-user-read",
+        feature = "test-m3-user-write",
+        feature = "test-m3-user-exec"
+    )) {
+        24
     } else if cfg!(feature = "test-m3-x87") {
         11
     } else if cfg!(feature = "test-m3-xmm") {

@@ -79,8 +79,8 @@ class ProbeArtifact(unittest.TestCase):
         self.assertTrue(self.code.endswith(expected), self.code[-len(expected):].hex())
         # Normal/unknown/invalid-argument prelude, yield, syscall spin, again
         # spin, the four IPC sites (send, receive, wait and its clock read),
-        # invalid-RSP and exit.
-        self.assertEqual(self.code.count(bytes.fromhex('cd 80')), 12)
+        # invalid-RSP, hostile AC flag and exit.
+        self.assertEqual(self.code.count(bytes.fromhex('cd 80')), 13)
         # The four mode-20 sites added by K06 5f (#296) each occur exactly once.
         for label, opcode in [
             ('mode 20 IPC send', 'b8 20 00 00 00 cd 80'),
@@ -102,6 +102,9 @@ class ProbeArtifact(unittest.TestCase):
             ('explicit nonzero exit code 7', 'bf 07 00 00 00'),
             ('mode 16 dispatch', '48 83 f8 10'),
             ('mode 22 dispatch', '48 83 f8 16'),
+            ('mode 24 AC-flag dispatch', '48 83 f8 18'),
+            ('hostile AC flag directly before ABI-info int80',
+             '9c 81 0c 24 00 00 04 00 9d 31 c0 cd 80'),
             ('again spin: fixture call 15 with zero args, expect -8',
              'b8 0f 00 00 00 31 ff 31 f6 31 d2 45 31 d2 45 31 c0 45 31 c9 cd 80 48 83 f8 f8'),
             ('zero ABI-info args, invalid return RSP, no normal continuation',

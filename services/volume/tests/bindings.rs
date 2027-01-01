@@ -1884,13 +1884,58 @@ fn malformed_grant_requests_are_invalid() {
     ] {
         refused(&mut s, &mut d, Binding::Full, &request, Status::Invalid);
     }
-    // Init reports an ended app, and never one document.
-    let mut one = ended(0);
-    one.0.count = 1;
-    one.0.revision = 2;
-    let status = call_in(&mut s, &mut d, 1, Binding::Full, &one);
-    assert_eq!(status, Status::Invalid);
+    // Files is no document app, and a right has a revision.
+    let one = |place, count, revision| {
+        let mut one = ended(place);
+        (one.0.count, one.0.revision) = (count, revision);
+        one
+    };
+    for request in [
+        one(wire::FILES, 1, 2),
+        one(0, 1, 0),
+        one(0, 0, 2),
+        one(0, PER_DOMAIN as u32 + 1, 2),
+    ] {
+        let status = call_in(&mut s, &mut d, 1, Binding::Full, &request);
+        assert_eq!(status, Status::Invalid);
+    }
     assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().revision, 2);
+}
+
+/// A question of the system that ended, or a right that the person takes back.
+#[test]
+fn init_ends_one_right_and_the_app_goes_on() {
+    let named = |place, object: usize, revision| {
+        let mut end = plain(wire::END_GRANT, PER_DOMAIN as u64, revision, place);
+        end.0.count = object as u32 + 1;
+        end
+    };
+    let (mut s, mut d) = opened();
+    s.grant(0, 1, 1, true).unwrap();
+    s.grant(1, 0, 2, false).unwrap();
+    let (h, data) = save(83, 2, 1);
+    assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+    // Another document or revision ends nothing.
+    for end in [named(0, 2, 2), named(0, 0, 1), named(0, 0, 3)] {
+        assert_eq!(call_in(&mut s, &mut d, 1, Binding::Full, &end), Status::Ok);
+        assert!(s.staged(0).is_some());
+    }
+    let stat = |object| plain(wire::STAT, object, 0, 0);
+    for _ in 0..2 {
+        let end = named(0, 0, 2);
+        assert_eq!(call_in(&mut s, &mut d, 1, Binding::Full, &end), Status::Ok);
+        assert!(s.staged(0).is_none(), "its unfinished save did not happen");
+        refused(&mut s, &mut d, APP, &stat(0), Status::Access);
+    }
+    // The other right of this app and the right of the other app stay, and the app can get
+    // a new one: its process has not ended.
+    let (h, data) = stat(1);
+    assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+    let (h, data) = stat(0);
+    let other = Binding::Object(1);
+    assert_eq!(call(&mut s, &mut d, other, &h, &data), Status::Ok);
+    s.grant(0, 0, 2, false).unwrap();
+    assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
 }
 
 #[test]

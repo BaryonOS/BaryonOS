@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "90857b313e71ecf9e9b596406e1bd254341e97a4",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/app-question-window",
+  "task": "The window in which a person decides which document an app may have, wired from Sheets to the volume service (#2517)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Sheets can ask for one document, the person gives it, another one or nothing in a window of the system, and the volume service holds the right. Tested with host tests in 24 languages and on a virtual machine. Showing a right in the title and in Haven and taking it back are not built, and there is no trial with people or on hardware, so no criterion is accepted."
+}

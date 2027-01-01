@@ -116,7 +116,7 @@ class WindowSessionBuildFlagsTests(unittest.TestCase):
                 status, cfg, _, _, features = self.invoke([flag])
                 self.assertEqual(status, 0)
                 self.assertEqual(cfg, BACKENDS)
-                self.assertEqual(features, "native," + feature)
+                self.assertEqual(features, "native,dutch-from-file," + feature)
 
     def test_implied_auth_is_inspected_and_exported(self):
         for flag in ["--sign-in", "--auth-tpm-test"]:
@@ -127,23 +127,23 @@ class WindowSessionBuildFlagsTests(unittest.TestCase):
                 self.assertTrue(result["extra_env"]["NOS_WINDOW_AUTH_ELF"].endswith("window-auth"))
                 self.assertFalse(result["native_runtime_performed"])
 
-    def test_default_profile_unchanged(self):
+    def test_default_profile_loads_dutch_without_auth(self):
         status, cfg, inspected, result, features = self.invoke([])
-        self.assertEqual((status, cfg, features), (0, set(), "native"))
+        self.assertEqual((status, cfg, features), (0, set(), "native,dutch-from-file"))
         self.assertEqual(inspected, ["window-compositor", "window-init"])
         self.assertNotIn("NOS_WINDOW_AUTH_ELF", result["extra_env"])
 
     def test_project_keys_keep_backends_without_auth_export(self):
         status, cfg, inspected, result, features = self.invoke(["--project-keys"])
-        self.assertEqual((status, cfg, features), (0, BACKENDS, "native,project-keys"))
+        self.assertEqual((status, cfg, features), (0, BACKENDS, "native,dutch-from-file,project-keys"))
         self.assertEqual(inspected, ["window-compositor", "window-init"])
         self.assertNotIn("NOS_WINDOW_AUTH_ELF", result["extra_env"])
 
-    def test_explicit_canonical_profile_unchanged(self):
+    def test_explicit_canonical_profile_loads_dutch_with_auth(self):
         status, cfg, inspected, result, features = self.invoke(
             ["--auth-principal", "--sign-in", "--document-apps"])
         self.assertEqual((status, cfg), (0, BACKENDS))
-        self.assertEqual(features, "native,auth-principal,sign-in,document-apps")
+        self.assertEqual(features, "native,dutch-from-file,auth-principal,sign-in,document-apps")
         self.assertIn("window-auth", inspected)
         self.assertIn("NOS_WINDOW_AUTH_ELF", result["extra_env"])
 

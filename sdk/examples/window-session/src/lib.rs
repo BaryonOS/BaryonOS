@@ -8,6 +8,8 @@ pub mod apps;
 // Its tests include the file: the host tests run without the feature.
 #[cfg(any(test, feature = "document-apps"))]
 pub mod app_questions;
+#[cfg(any(test, feature = "document-apps"))]
+pub mod app_window;
 #[cfg(feature = "sign-in")]
 pub mod auth_broker;
 #[cfg(feature = "auth-principal")]

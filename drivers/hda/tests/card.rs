@@ -784,6 +784,23 @@ fn a_cut_without_an_output_stream_stays_inside_the_registers() {
 }
 
 #[test]
+fn a_cut_with_only_an_output_stream_stops_the_first_descriptor() {
+    let m = Machine::new();
+    // Intel HDA 1.0a section 3.3.2: OSS is 15:12; ISS is 11:8.
+    m.change(|w| {
+        w.regs[..2].copy_from_slice(&0x1001u16.to_le_bytes());
+        w.regs[0x80] = 2;
+        w.regs[STREAM] = 2;
+        w.pci = 6;
+    });
+    cut(&mut m.clone());
+    assert_eq!(
+        m.change(|w| (w.regs[0x80], w.regs[STREAM], w.pci & 4)),
+        (0, 2, 0)
+    );
+}
+
+#[test]
 fn a_codec_costs_one_tick_for_each_question() {
     let m = Machine::new();
     let mut card = m.card();

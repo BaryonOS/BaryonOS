@@ -8,7 +8,7 @@ use crate::apps::window_slot;
 use crate::shell::entry_label;
 use core::fmt::Write as _;
 use nieuw_os_graphics::icon::orbital::Symbol;
-use nieuw_os_graphics::text::labels::{Key, Labels, DUTCH, ENGLISH, UI};
+use nieuw_os_graphics::text::labels::{dutch, Key, Labels, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
@@ -513,7 +513,7 @@ fn physical(area: Rect, scale: u32, logical: Rect) -> Rect {
 }
 fn category_matches(index: usize, query: &str) -> bool {
     // Keep the built-in names searchable when a language file supplies the visible text.
-    [&ENGLISH, &DUTCH, &*UI]
+    [&ENGLISH, dutch(), &*UI]
         .iter()
         .any(|labels| matches(category_name(labels, index), query))
 }
@@ -562,7 +562,7 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
     if page && category != TIME_LANGUAGE {
         return None;
     }
-    [&ENGLISH, &DUTCH, &*UI].into_iter().find_map(|labels| {
+    [&ENGLISH, dutch(), &*UI].into_iter().find_map(|labels| {
         CONTROLS
             .iter()
             .filter(|control| {
@@ -655,7 +655,7 @@ pub(super) fn search_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
         .filter(move |&&(_, target, words)| {
             query.len() >= 3
                 && (starts_word(words, query)
-                    || [&ENGLISH, &DUTCH, &*UI]
+                    || [&ENGLISH, dutch(), &*UI]
                         .into_iter()
                         .any(|labels| control_matches(labels, target, query, false)))
         })
@@ -700,9 +700,9 @@ pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + 
 fn about_matches(query: &str) -> bool {
     [
         ENGLISH.about(),
-        DUTCH.about(),
+        dutch().about(),
         ENGLISH.about_alias(),
-        DUTCH.about_alias(),
+        dutch().about_alias(),
         UI.about(),
         UI.about_alias(),
     ]
