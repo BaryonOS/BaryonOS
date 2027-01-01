@@ -210,7 +210,7 @@ fixed the platform-sorting error in source-v3; byte-identical Windows and
 Linux checkouts have since directly produced the same source hash. No input
 source or integrity check was removed.
 
-Test directories belong outside synchronisation: OneDrive created additional
+Test directories belong outside synchronisation: a synchronised folder created additional
 hardlinks during the local trial, which the harness correctly rejected.
 The follow-up trial uses LocalAppData; hardlink checks remain active. The
 final Windows runtime on `344dc0a` is recorded separately in the final
