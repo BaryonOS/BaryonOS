@@ -70,14 +70,15 @@ removes a proof and uses nothing of it.
 
 A registration is **complete** when all of these are there: the UEFI record `REGISTERED` with the
 endorsement key of this TPM, the UEFI floor, and `TRIAL`, `CONFIRM`, `FLOOR`, `GEN` and the policy
-record `0x0100B306`, each with its own public area and, except `CONFIRM`, with valid content, and no
-record in the TPM is behind. In a registration that is not complete a record can be:
+record `0x0100B306`, each with its own public area and, except `CONFIRM`, with valid content. No record in the TPM is
+behind, and no record `PENDING` of an installation medium is left. In a registration that is not
+complete a record can be:
 
 - **Missing:** the TPM says that the index is not there, or the variable is not there. After a clear every
   index is missing, also when the variables still name them.
 - **Damaged:** the TPM answers in a proven session, but the index has another public area, was never
-  written although it must be, or its content is no valid record. It counts as missing. Whoever can
-  damage a record can also remove it, so it deserves no more trust.
+  written although it must be, or its content is no valid record. A damaged variable too. It counts as
+  missing. Whoever can damage a record can also remove it, so it deserves no more trust.
 - **Behind:** a valid record in the TPM that is lower than its UEFI copy, and not the unfinished raise of
   the floor that REL-05 section 7.3 finishes by itself, nor the repair of item 3 of
   ADR-B03-PRODUCT-POLICY-20261231. It counts as a record, and it only goes up.
@@ -86,51 +87,73 @@ A TPM that does not answer, gives an error or cannot prove its identity belongs 
 a fault, and nothing is written. Nothing is repaired or removed without a genuine proof, so never
 automatically.
 
+`FLOOR` and the policy record together are the **base**. It is intact only when both are valid.
+
+A recovery image must be able to start before there is a proof, also beside a damaged `REGISTERED` or a
+`PENDING` that is damaged or belongs to another medium. Today the loader stops there. It then starts no
+release and writes nothing. An unfinished installation of this disk, with the token of its own medium,
+still goes first.
+
 **5. Nothing that is left goes down.**
 
 - The floor becomes the highest of the UEFI variable, `FLOOR` in the TPM and the minimum in the
-  loader. When `FLOOR` is missing or damaged, the version of the recovery image in the proof counts as
-  well, also when the variable is there: a false low variable must not help. A refused version stays
-  refused.
+  loader. When the base is not intact, the version of the recovery image in the proof counts as well,
+  also when the variable is there: a false low variable must not help.
+- A refused version stays refused. A trial that used all its attempts without a confirmation counts as
+  refused too. The floor never becomes such a version, unless `FLOOR` confirms it, or the variable when
+  there is no valid `FLOOR`. Otherwise the lowest release above it that is on the disk becomes the floor.
 - The policy is the highest of what is left and the one in the proof, compared as in item 3 of
   ADR-B03-PRODUCT-POLICY-20261231. The loader must find it with that digest.
-- Before the first write a slot must hold a release that verifies under that policy, at or above that
-  floor. Otherwise the loader writes nothing and says which version is missing. The UEFI variable is not
-  authenticated, and the floor in the TPM never goes down. So a false high value in the variable must
-  not reach the TPM. Clearing the variable ends it, as today.
+- Before the first write two things must be on the disk, both verified under that policy: a release that
+  the loader would start at that floor, and a recovery image at or above it. The recovery image may still
+  be in its inbox. Then the loader first puts it in a recovery slot, as at a first registration, and
+  reads it back. When one of the two is missing, the loader writes nothing and says which version is
+  needed. Without this check a registration could end complete on a computer where nothing starts.
+- The UEFI variable is not authenticated, and the floor in the TPM never goes down. So a false high value
+  in the variable must not reach the TPM. Clearing the variable ends it. Then the registration is no
+  longer complete, and the person needs the recovery key once.
 
-**6. Indices that are left.** With a valid `FLOOR` every valid index stays, because it can belong to
+**Open:** how an installation medium puts a missing version on a disk that already has an installation.
+That is the repair from a medium, a design of its own. Until it exists, such a person can
+only get the files out through the recovery environment (ADR-B03-PRODUCT-TPM-20261217).
+
+**6. Indices that are left.** With an intact base every valid index stays, because it can belong to
 other accounts; there can be more than one epoch index. Only what is missing or damaged is made
 again, and what is behind is raised.
 
-Without a valid `FLOOR` all indices of this system go, in two steps:
+Without an intact base the indices of this system are made new, in two steps:
 
 - The recovery start first removes `0x0100B320` to `0x0100B327`, after the person confirmed it, and only
   then opens the account (second amendment of ADR-O2-RECOVERY-20261210). Every other account then needs
   its own recovery key once.
-- The loader continues only when the one epoch index in the TPM is the one in the proof. It then removes
-  every other index of this system except the proof: `TRIAL`, `CONFIRM`, `FLOOR`, `GEN`, `LREC`, the
-  policy record and the anchor domains. Those domains start again from the beginning, and network
-  permissions are not restored (REL-05 section 10.5).
+- The loader continues only when the one epoch index in the TPM is the one in the proof. It first writes a
+  valid `TRIAL` again as a new one that keeps only the highest refused version, so that a cut does not
+  lose it. Then it removes `CONFIRM`, `FLOOR`, the policy record, `LREC`, the anchor domains and everything
+  that is damaged. `GEN` stays when its public area is right, because its value says nothing. The anchor
+  domains start again from the beginning, and network permissions are not restored (REL-05 section 10.5).
 
 Without this rule somebody could remove `FLOOR`, make an account of their own with an older recovery
-image and get a lower floor, while the account of the owner still opens.
+image and get a lower floor, while the account of the owner still opens. The same holds for the policy
+record: with an older policy a release key counts again that was revoked since.
 
 **7. The order of the writes.** After the check of item 5 the loader:
 
-1. writes the floor and the policy in the UEFI variables and reads them back, so that a cut after it
+1. removes `REGISTERED`, and then a `PENDING` that is left, when there is one. In the other order an
+   unfinished registration would look finished;
+2. writes the policy and then the floor in the UEFI variables and reads them back, so that a cut after it
    loses no value;
-2. removes `REGISTERED`;
-3. removes the indices of item 6, and makes and writes every index that is missing, damaged or behind, with
-   `FLOOR` last;
+3. does item 6, and makes and writes every index that is missing, damaged or behind, with the policy
+   record before `FLOOR` and `FLOOR` last;
 4. reads everything back in a proven session;
 5. writes `REGISTERED`. This makes the registration complete;
 6. removes the proof and reads back that it is gone.
 
-After a cut before `FLOOR` is valid, the next start does step 3 again from its beginning. After that it
-goes on with what is missing. While a proof is there and the registration is not complete, no release
-starts. A proof that stays would be a stored permission to lower the floor, so a registered computer
-starts no release before it is gone.
+The loader looks again at everything before each write and does the one write that comes next. So a start
+after a cut needs no memory of what was done, and ends like a run without a cut. The number of writes in
+one start has a fixed limit, for a TPM or firmware that does not keep what it gets.
+
+While a proof is there and the registration is not complete, no release starts. A proof that stays would
+be a stored permission to lower the floor, so a registered computer starts no release before it is gone.
 
 An installation medium does not install while a proof is there. It says what the proof is, and removes it
 when the person chooses that. Then it judges the computer as without one. The removal lowers nothing. A
@@ -152,9 +175,10 @@ key is safe. The others hold with such a signature too.
 1. Somebody who can enter the firmware setup or reach the TPM itself can make a false proof. That
    registers the computer. It opens no files. Such a person can already write the registration and
    the floor directly.
-2. When `FLOOR` is gone and the variable is gone or falsely low, an older genuine release with known
-   faults can start again, together with a recovery image of that age. The minimum in the loader and the
-   minimum of the policy that the loader finds still hold.
+2. When `FLOOR` or the policy record is gone and its variable is gone or falsely low, an older genuine
+   release with known faults can start again, together with a recovery image and a policy of that age. The
+   accounts that were in the TPM then need their recovery key. The minimum in the loader and the minimum
+   of the policy that the loader finds still hold. A refused version is forgotten when `TRIAL` is gone.
 3. A false TPM, or a device between the TPM and the board during this start, gets what is sealed. With
    a copy of the disk somebody can then try to guess the new password, slowed only by the password
    derivation. The question of item 1 is the only defence.
@@ -193,11 +217,16 @@ the project owner.
 - Each record missing, damaged and behind, alone and in pairs, with and without a proof: without one
   nothing is written. A TPM that gives an error: nothing is written, also with a proof.
 - A higher floor or a refused version in the variable or in the TPM: it stays. A false high variable with
-  no release at that version: the TPM stays unchanged. A false low one without `FLOOR`: the version in the
-  proof counts. A newer recovery image than the release, without `FLOOR`: nothing is written.
-- `FLOOR` removed or damaged with every other index left in place: no lower floor, the owner needs the
-  recovery key, and the registration then ends complete. With a valid `FLOOR` and two epoch indices: both
-  accounts still open, and no valid index is removed.
+  no release at that version: the TPM stays unchanged. A false low one without an intact base: the version
+  in the proof counts. A newer recovery image than the release, without an intact base: nothing is written.
+- `FLOOR`, and separately the policy record with its variable, removed or damaged with every other index
+  left in place: the account of the owner does not open without the recovery key, no older policy or
+  floor counts beside an account that still opens, and the registration then ends complete. With an
+  intact base and two epoch indices: both accounts still open, and no valid index is removed.
+- No recovery image at the final floor, in a slot or in the inbox: nothing is written. One in the inbox
+  only: it is in a slot before the first other write.
+- A disk from another computer, beside a `PENDING` of another medium and a damaged `REGISTERED`: the
+  recovery image starts, and no release does.
 - Two accounts one after the other, and a disk in a registered computer.
 - A cut at every TPM command, every write to the disk and every write of the loader.
 
