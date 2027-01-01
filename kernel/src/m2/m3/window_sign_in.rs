@@ -199,18 +199,43 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// see `recovery_request::probe`. 11 stops the machine as 6 does, while the disk has the write of a
 /// request for a recovery start. 13 ends the reader of the screen. 14: the next reader of
 /// the screen starts without the right to read it. 12: it sees
-/// a drawn page again, after 9.
+/// a drawn page again, after 9. 15: how often `text` is in the writable pages of each process.
 #[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
 struct Order {
     mark: [u8; 24],
     number: u64,
+    text: [u8; 16],
 }
 #[cfg(feature = "test-window-session-sign-in")]
 static mut ORDER: Order = Order {
     mark: *b"TEST:SIGN_IN:ORDER:HERE:",
     number: 0,
+    text: [0; 16],
 };
+#[cfg(feature = "test-window-session-sign-in")]
+fn find_text(s: &State) {
+    // SAFETY: KERNEL held, IF=0. Volatile, because only the runner writes it.
+    let text = unsafe { ptr::addr_of!(ORDER.text).read_volatile() };
+    for (slot, process) in s.processes.iter().enumerate() {
+        if process.status == Status::Dead {
+            continue;
+        }
+        let mut count = 0;
+        // A text over the edge of two pages does not count; the runner also reads all memory.
+        // `PAGE` of this file is a place in the state words, not the size of a page.
+        for page in process.mappings().iter().filter(|page| page.writable) {
+            paging::physical(page.pa, |bytes| {
+                // SAFETY: One whole page of this process, which does not run now.
+                let bytes = unsafe { core::slice::from_raw_parts(bytes, kernel_core::PAGE as usize) };
+                count += bytes.windows(text.len()).filter(|at| **at == text).count() as u64;
+            });
+        }
+        super::print_number(b"WINDOW:TEXT:SLOT:", slot as u64);
+        super::print_number(b"WINDOW:TEXT:COUNT:", count);
+    }
+    serial::write(b"WINDOW:TEXT:END\n");
+}
 #[cfg(feature = "test-window-session-sign-in")]
 fn obey(s: &mut State) {
     // SAFETY: KERNEL held, IF=0. Volatile, because only the runner writes the number.
@@ -241,7 +266,7 @@ fn obey(s: &mut State) {
         return;
     }
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=14)
+        || !matches!(number & 255, 1..=15)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
         || number == 13 && !alive(s, ASSIST_SLOT)
@@ -260,6 +285,9 @@ fn obey(s: &mut State) {
         s.auth.lock();
         epoch(s);
         return serial::write(b"WINDOW:SIGN_IN:EPOCH_RAISED\n");
+    }
+    if number & 255 == 15 {
+        return find_text(s);
     }
     if number & 255 == 9 {
         linked().drew = 0;

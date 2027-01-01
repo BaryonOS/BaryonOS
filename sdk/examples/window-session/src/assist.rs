@@ -7,6 +7,9 @@
 //! two handles more: to ask the screen, and for the answers. It asks for the view once,
 //! checks it and forgets it: speech and braille are not built yet.
 //!
+//! With `app-trees` (TEST only) it then asks for the window of the application again and
+//! again; see `window`.
+//!
 //! In the TEST leaf the session is a FIXTURE. The broker holds no `SESSION_OBSERVE`,
 //! so its one `0xD5` call, with its only handle (pinned by the kernel manifest),
 //! must be refused with `Type`; the kernel judges that outcome itself.
@@ -70,6 +73,128 @@ fn read(ask: SendEndpoint, answers: ReceiveEndpoint, room: &mut [u8]) -> bool {
     }
 }
 
+/// TEST: reads the window of the application, keeps nothing of it, and writes down for
+/// `tools/run_window_sign_in.py` what it got. The runner finds the words by their mark in
+/// the memory of the virtual machine, and gives its orders there.
+#[cfg(all(feature = "app-trees", not(feature = "assist-broker")))]
+mod window {
+    use super::*;
+    use core::ptr::{addr_of_mut, read_volatile, write_volatile};
+    use nieuw_os_window_session::view::place;
+    use ui_core::semantics::{check, wire::ROOM, Error};
+
+    #[repr(C, align(64))]
+    struct Space {
+        words: [u64; WORDS],
+        room: [u8; ROOM],
+    }
+    struct Single(core::cell::UnsafeCell<Space>);
+    // SAFETY: This process has one thread.
+    unsafe impl Sync for Single {}
+    static SPACE: Single = Single(core::cell::UnsafeCell::new(Space {
+        words: [0; WORDS],
+        room: [0; ROOM],
+    }));
+    const MARKED: u64 = u64::from_le_bytes(*b"SEM1READ");
+    const WORDS: usize = 11;
+    /// Where each word is; the runner has the same list.
+    const MARK: usize = 0;
+    const WHOLE: usize = 2;
+    const WINDOW: usize = 3;
+    const GENERATION: usize = 4;
+    const LENGTH: usize = 5;
+    const DIGEST: usize = 6;
+    /// Answers that were refused, and that there is no window.
+    const ENDED: usize = 7;
+    /// 1 while it stops halfway a tree.
+    const HALF: usize = 8;
+    const ASKED: usize = 9;
+    const ORDER: usize = 10;
+    /// Orders: stop after the next first piece, and ask without waiting for an answer.
+    const HOLD: u64 = 1;
+    const FLOOD: u64 = 2;
+
+    fn put(at: usize, value: u64) {
+        assert!(at < WORDS);
+        // SAFETY: In bounds of the static; only these two functions use the words.
+        unsafe {
+            write_volatile(
+                addr_of_mut!((*SPACE.0.get()).words).cast::<u64>().add(at),
+                value,
+            )
+        }
+    }
+    fn get(at: usize) -> u64 {
+        assert!(at < WORDS);
+        // SAFETY: As in `put`.
+        unsafe { read_volatile(addr_of_mut!((*SPACE.0.get()).words).cast::<u64>().add(at)) }
+    }
+    fn rest(ticks: u64) {
+        let now = native::monotonic_ticks().unwrap_or_else(|_| native::exit(2));
+        let _ = native::ipc_wait(&[], now.saturating_add(ticks));
+    }
+
+    pub fn follow(ask: SendEndpoint, answers: ReceiveEndpoint) -> ! {
+        put(MARK, MARKED);
+        put(MARK + 1, !MARKED);
+        // SAFETY: Only here, once: this does not return, and the words are apart.
+        let room = unsafe { &mut *addr_of_mut!((*SPACE.0.get()).room) };
+        let mut reading = Reading::of_window(room);
+        loop {
+            if let Ok(request) = Outgoing::new(TAG, &reading.request()) {
+                if native::send(ask, &request).is_ok() {
+                    put(ASKED, get(ASKED) + 1);
+                }
+            }
+            if get(ORDER) == FLOOD {
+                let _ = native::yield_now();
+                continue;
+            }
+            let now = native::monotonic_ticks().unwrap_or_else(|_| native::exit(2));
+            let _ = native::ipc_wait(&[WaitCondition::receive(answers)], now.saturating_add(100));
+            let taken = match native::receive(answers) {
+                Ok(message) if message.tag() == TAG => (reading.take(message.payload()))
+                    .map(|whole| whole.map(|tree| (place(message.payload()), tree))),
+                _ => Err(Error::Sequence),
+            };
+            match taken {
+                Ok(None) => {
+                    while get(ORDER) == HOLD {
+                        put(HALF, 1);
+                        rest(10);
+                    }
+                    put(HALF, 0);
+                    continue;
+                }
+                Ok(Some(([window, generation], tree)))
+                    if check(tree, (u32::MAX, u32::MAX)).is_ok() =>
+                {
+                    put(WINDOW, window);
+                    put(GENERATION, generation);
+                    put(LENGTH, tree.len() as u64);
+                    // FNV-1a.
+                    let digest = tree.iter().fold(0xcbf2_9ce4_8422_2325_u64, |sum, &byte| {
+                        (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+                    });
+                    put(DIGEST, digest);
+                    put(WHOLE, get(WHOLE) + 1);
+                }
+                // The tree that it had already.
+                Err(Error::Stale) => {}
+                _ => {
+                    put(ENDED, get(ENDED) + 1);
+                    put(LENGTH, 0);
+                }
+            }
+            reading.again();
+            // Answers to older requests. After the rest, or the one on its way would be taken for
+            // the answer to the next request, and so on for ever.
+            rest(10);
+            while native::receive(answers).is_ok() {}
+        }
+    }
+}
+
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
@@ -95,6 +220,8 @@ pub extern "C" fn _start() -> ! {
         }
         room.fill(0);
         core::hint::black_box(&room);
+        #[cfg(feature = "app-trees")]
+        window::follow(ask, ReceiveEndpoint::from_handle(answers));
     }
     loop {
         let now = native::monotonic_ticks().unwrap_or_else(|_| native::exit(2));

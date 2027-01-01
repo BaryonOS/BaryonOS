@@ -241,13 +241,33 @@ and replace the list above where they differ:
 - The check refuses a secret field that contradicts itself. It cannot see that an application
   describes a secret as ordinary text; for applications that stays a rule to follow.
 
-`tools/run_table_editor.py --trees` compares the tree in the compositor with the one that the host
+`tools/run_table_editor.py --smoke --trees` compares the tree in the compositor with the one that the host
 makes of the same window, and lets Sheets send a part, a bad tree and a flood while another window
-gets a key. Open for the step that gives the tree to the reader: a lock halfway a tree, with no text
-left in writable memory; a new process in the same window; window and generation on every view, and a
-reader that erases its copy when they change. Before the product: the measurements and the room in the compositor, the setting of
-section 8.2, without which the reader gets no tree of an application, and how the reader hears
-of a change.
+gets a key. It also fails when a picture comes before the erasure, or a message is not counted.
+
+In the same TEST build of the sign-in profile the reader gets that tree, on the two endpoints that
+it has for the shell:
+
+- A question names nothing, or the window, number and offset of the piece that it wants. The
+  compositor keeps no copy and no state for the reader: each answer is one piece of the tree that
+  it has now, with its window and number. Any other number, no active window and no tree all give
+  the same empty answer.
+- The right and the open session are asked of the kernel for every piece, as for the shell.
+- The number goes up with each whole tree, also for another window or a new process in the same
+  one. A reading that was cut short may start again with the same number.
+- The reader erases what it has when a number, window or length changes, and at each new reading.
+- At a lock the compositor erases the tree before anything else of that message. The screen then
+  has no active window, and the kernel ends the reader.
+
+`tools/run_window_sign_in.py --trees --case reader-window` shows on the installed disk that the
+reader has the same bytes as the compositor; that a lock halfway a tree leaves no text of it in the
+writable pages of any process but the application, no digest and no reader; that a new process in the
+same window gives a new number; and that a reader that asks without waiting stops neither the keys
+nor the next tree.
+
+Before the product: the measurements and the room in the compositor, the setting of section 8.2,
+without which the reader gets no tree of an application, and [how the reader hears of a
+change](U04-S3-CHANGES.md), a proposal. The reader now asks ten times a second.
 
 ## 7. Event channel
 
