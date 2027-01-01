@@ -132,7 +132,7 @@ The combined scope is:
 | Function | First complete PC version | Cases |
 |---|---|---|
 | VPN | In scope | [404](../implementation/PRODUCT-TASKS.md#network-games-and-remote-control) |
-| Third-party games | In scope, in three steps, for named titles and hardware | 405, 406, 407 |
+| Third-party games | In scope, for named titles and hardware; order and steps replaced by the [amendment of 1 January 2027](#amendment-20270101-games) | 406, 407 (405 is Later) |
 | Remote control of an own PC | In scope, last in order | 408 |
 | Network shares | Later version; follows the second decision | 403 |
 | Personal and shared NAS (FR-P01 to FR-P04) | Later version | Existing rows |
@@ -185,3 +185,33 @@ changes, so the score is the same before and after this record.
 
 *Rollback.* A later owner decision amends this record in place. Cases 403 to
 408 then return to Later. No code or stored data depends on this text.
+
+<a id="amendment-20270101-games"></a>
+**Amendment of 1 January 2027 (games run on Baryon OS itself):** the project
+owner decided in the project chat on 1 January 2027: "Nee, ik wil dat gamen wel
+echt native veilig wordt ondersteund" ("No, I want gaming to be supported truly
+natively and safely"). That games belong in the first complete PC version stays
+as decided on 23 December 2026. The rest of this amendment is the reading of
+the Builder, not a decision by the project owner, who can correct it here.
+
+- **Order.** First a base for native games, then one graphics driver, then a
+  closed environment for named titles made for another system. Playing from
+  another PC is a later addition.
+- **Case 405** moves from Base to Later. A picture of a game that runs on
+  another computer is not a native game.
+- **Case 406** keeps its outcome. It also needs interrupt remapping, and a fault
+  of one device that does not stop another device.
+- **Case 407** keeps its outcome. It needs threads, scalable memory and package
+  loading, shared with the browser, and an enforced process boundary with its
+  own isolation review. Running the title in a virtual machine is no longer a
+  route. Case 406 is needed only for a title that uses a graphics device.
+- **Permissions.** This amendment grants no new kernel right. Each one that
+  games need gets its own design, an independent reading and a decision by the
+  project owner.
+
+Nothing here is built, and the first installable image waits for none of it.
+The limits of the amendment of 23 December 2026 stay: named titles only, no
+promise for games in general. No criterion, FR row, weight or score changes.
+
+*Rollback.* A later owner decision amends this record in place. Case 405 then
+returns to Base. No code or stored data depends on this text.

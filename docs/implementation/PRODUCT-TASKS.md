@@ -558,8 +558,9 @@ comparison only. Case 149 moved from Later to Base through the
 
 The [scope amendment of 23 December 2026](../decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions)
 adds these cases. Base here means required for the first complete PC version.
-The order, the split of games into three steps and the checks are the
-implementation reading of that decision. The first installable image does not
+The [amendment of 1 January 2027](../decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20270101-games)
+sets the order for games. The order, the steps and the checks are the
+implementation reading of these decisions. The first installable image does not
 wait for these cases. Each step is useful by
 itself and can ship without the next one. The table of additions above counts
 the review of functions and does not include cases 403 to 408.
@@ -568,7 +569,7 @@ the review of functions and does not include cases 403 to 408.
 |---|---|---|---|---|
 | 403 | Add | FR-O02 | Later | **Network folders.** Open a chosen share on an existing file server from Files. Say before connecting that the server owner can read what is stored there. Interrupt a write, lose the server, change its identity and revoke the grant. Never report an unconfirmed write as saved. |
 | 404 | Add | FR-N01 | Base | **Private connection.** Import or enter one VPN configuration, show which traffic it will carry and connect. Refuse an invalid configuration and a wrong peer key. Drop the tunnel, change network and wake from sleep. Assigned traffic stops until the tunnel returns or the user ends it. Check names and IPv6 for leaks at an independent observation point. |
-| 405 | Add | FR-A07 | Base | **Play from another PC.** Pair one own PC, show its game with sound and send controller, keyboard and pointer input to it. Refuse an unknown or imitated PC. Measure the delay from input to picture against a limit fixed in advance. Lose the connection, the controller and the focus. No input reaches the other PC after that. |
+| 405 | Add | FR-A07 | Later | **Play from another PC.** Not a step towards native games. Pair one own PC, show its game with sound and send controller, keyboard and pointer input to it. Refuse an unknown or imitated PC. Measure the delay from input to picture against a limit fixed in advance. Lose the connection, the controller and the focus. No input reaches the other PC after that. |
 | 406 | Add | FR-H02 | Base | **Graphics driver.** Run one named graphics device through its own driver process. Show accelerated drawing by a native test app, then reset the device, send invalid commands and end the driver. The desktop returns through the basic display path without loss of unsaved work. |
 | 407 | Add | FR-K02 | Base | **Closed game environment.** Install and run one named title that was made for another system, in an environment without access to personal files, other apps or the local network. Grant one save folder, one controller and one destination, then revoke each. Remove the environment and keep only the saves that the user chose. |
 | 408 | Add | FR-S02 | Base | **Remote control of an own PC.** Turn it on for one own device after full sign-in. Show at all times on the controlled PC that it is in use and by which device. Stop it there with one action. Test an unknown device, a repeated attempt, a locked session, another profile and a lost connection. |
@@ -578,8 +579,8 @@ the review of functions and does not include cases 403 to 408.
 | 403 | Installation, sign-in, FR-N04 | A decision on the [privacy contract](../LOCAL-PRIVACY-CONTRACT.md), which allows personal data off the device only as client-side ciphertext; allowed sign-in methods; and whether servers without encryption are refused |
 | 404 | Installation, sign-in, FR-N04, key storage (B01, B02) | Protocol and library; WireGuard is the candidate named in the scope decision |
 | 405 | FR-N04, sound output and controllers (H02, H03), video decoding (FR-A07) | Streaming protocol, and who supplies the program on the other PC |
-| 406 | Driver isolation, DMA protection and one chosen physical device (H03) | Exact device, firmware terms and the [investigation order](../driver-knowledge/GPU.md#proposed-gpu-investigation-order) |
-| 407 | 406, hardware virtualisation in the kernel or another enforced boundary, FR-A11 | Own decision and isolation review for the environment, and the first title (COMP01) |
+| 406 | Driver isolation, DMA protection, interrupt remapping, a device fault that does not stop another device, and one chosen physical device (H03) | Exact device, firmware terms and the [investigation order](../driver-knowledge/GPU.md#proposed-gpu-investigation-order) |
+| 407 | Threads, scalable memory and package loading (shared with the browser); an enforced process boundary with its own isolation review; 406 only for a title that needs a graphics device; FR-A11 | Own decision and isolation review for the environment, and the first title (COMP01) |
 | 408 | Accepted FR-S02 sign-in, FR-N04, UC03 window sharing extended to the full screen for this case only | Connection route, second factor and an independent security review |
 
 Security limits:
