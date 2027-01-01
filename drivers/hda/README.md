@@ -52,6 +52,7 @@ Only one command may be pending. `Verb` is the complete list of commands: there 
 no raw verb, and none that reaches settings of a maker, writes pin labels or turns on
 the input of a pin. A codec that leaves a command unanswered is taken from the list
 (`Progress::Silent`) and the others go on; one answer that it gives later is dropped.
+With a response ring of only two entries that is not safe, so there silence is a fault.
 Direct node IDs, codec addresses, supported
 ring sizes, register extents, address width, pointers and solicited response
 identity are checked. Unsolicited responses and audio streams remain disabled.

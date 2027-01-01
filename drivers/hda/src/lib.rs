@@ -503,7 +503,9 @@ impl<A: Access> Controller<A> {
     }
     fn unanswered(&self) -> Result<bool, Error> {
         self.running()?;
-        Ok(self.index(0x4a, self.corb_size)? == self.corb_wp
+        // In a ring of two, a late answer and the next one would look like none.
+        Ok(self.rirb_size > 2
+            && self.index(0x4a, self.corb_size)? == self.corb_wp
             && self.unread()? <= self.late.count_ones() as u16)
     }
     fn unread(&self) -> Result<u16, Error> {
@@ -605,8 +607,14 @@ impl<A: Access> Controller<A> {
     fn poll_inner(&mut self) -> Result<Progress, Error> {
         self.owner()?;
         let now = self.clock()?;
-        // First look, then the limit: a caller that comes late must not lose what is there.
-        let progress = self.advance(now)?;
+        // An answer or a stop that is there counts, also when the caller comes late. Everything else
+        // would start a next step, so there the limit comes first.
+        let expired = now > self.deadline || self.polls == 0;
+        let progress = if expired && !matches!(self.phase, Phase::Command | Phase::Stop) {
+            Progress::Pending
+        } else {
+            self.advance(now)?
+        };
         if progress != Progress::Pending {
             return Ok(progress);
         }
@@ -756,34 +764,35 @@ impl<A: Access> Controller<A> {
                 {
                     return Err(Error::Index);
                 }
-                let unread = self.unread()?;
+                let mut unread = self.unread()?;
                 if unread > 1 + self.late.count_ones() as u16 {
                     return Err(Error::Overrun);
                 }
                 // A completion can arrive between any two reads, and the pointers can
                 // move before the response is in memory. So a half-finished one is
                 // pending, and only the deadline makes it a fault.
-                if unread > 0 && rp == self.corb_wp {
+                while unread > 0 && rp == self.corb_wp {
                     self.access.barrier();
                     let slot = (self.rirb_rp + 1) % self.rirb_size;
                     let address = self.layout.rirb + u64::from(slot) * 8;
                     let ext = self.access.dma_read32(address + 4);
-                    if ext != EMPTY {
-                        let late = ext < 15 && self.late >> ext & 1 != 0;
-                        if !late && ext != u32::from(self.pending_codec) {
-                            return Err(Error::Response);
-                        }
-                        self.access.barrier();
-                        let value = self.access.dma_read32(address);
-                        self.w8(0x5d, 1)?;
-                        self.rirb_rp = slot;
-                        if late {
-                            self.late &= !(1 << ext);
-                        } else {
-                            self.phase = Phase::Ready;
-                            return Ok(Progress::Response(value));
-                        }
+                    if ext == EMPTY {
+                        break;
                     }
+                    let late = ext < 15 && self.late >> ext & 1 != 0;
+                    if !late && ext != u32::from(self.pending_codec) {
+                        return Err(Error::Response);
+                    }
+                    self.access.barrier();
+                    let value = self.access.dma_read32(address);
+                    self.w8(0x5d, 1)?;
+                    self.rirb_rp = slot;
+                    if !late {
+                        self.phase = Phase::Ready;
+                        return Ok(Progress::Response(value));
+                    }
+                    self.late &= !(1 << ext);
+                    unread -= 1;
                 }
             }
             Phase::Stop => {

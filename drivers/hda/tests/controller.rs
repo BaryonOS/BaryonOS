@@ -512,8 +512,8 @@ fn a_codec_that_answers_late_is_dropped_once_and_never_mistaken_for_another() {
                 m.change(|w| w.late = Some(0));
             }
             c.command(2, 0, ask, budget()).unwrap();
-            assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
-            assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+            // Both are there, and the caller comes after the limit.
+            assert_eq!(expire(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
             // It owed one answer, not two.
             m.change(|w| w.late = Some(0));
             c.command(2, 0, ask, budget()).unwrap();
@@ -529,6 +529,36 @@ fn an_answer_that_is_there_counts_even_when_the_caller_comes_too_late() {
     c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget())
         .unwrap();
     assert_eq!(expire(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+}
+#[test]
+fn a_start_that_takes_too_long_never_turns_dma_on() {
+    for calls in 0..12 {
+        let m = Model::new();
+        let mut c = controller(&m);
+        c.start(budget()).unwrap();
+        if (0..calls).any(|_| step(&m, &mut c).unwrap() != Progress::Pending) {
+            return;
+        }
+        let before = m.change(|w| (w.pci & 4, w.writes));
+        assert_eq!(expire(&m, &mut c), Err(Error::Timeout));
+        assert_eq!(m.change(|w| (w.pci & 4, w.writes)), before);
+    }
+}
+#[test]
+fn the_reset_lasts_100_us_and_a_ring_of_two_has_no_silent_codec() {
+    let m = Model::new();
+    m.change(|w| w.regs[0x5e] = 0x10);
+    let mut c = controller(&m);
+    c.start(budget()).unwrap();
+    loop {
+        m.change(|w| w.now += 7); // The model checks the length.
+        if c.poll().unwrap() != Progress::Pending {
+            break;
+        }
+    }
+    m.change(|w| w.silent = true);
+    c.command(0, 0, Verb::PinSense, budget()).unwrap();
+    assert_eq!(expire(&m, &mut c), Err(Error::Timeout));
 }
 #[test]
 fn stop_refuses_another_number_of_streams() {
