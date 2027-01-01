@@ -49,6 +49,8 @@ the region handlers and the logging. With them go all dependencies except `bit_f
 - Shifts by 64 or more, and `Mid` past the end.
 - `Increment` and `Decrement` of a field, `ToString` of an integer, `Wait` with a timeout of 0,
   and `Acquire`, which gave no result.
+- `Store` and `CopyObject` gave no value to the expression around them.
+- A method called with a wrong number of arguments left its level of names behind.
 - Buffers made from a field were eight times too long.
 - `Connection` in a field list and `CopyObject` to an element of a package were not there.
 - An access type with other bits set beside it.
@@ -62,6 +64,8 @@ the region handlers and the logging. With them go all dependencies except `bit_f
 ## Known limits
 
 - `CreateField` of 64 bits or less gives an integer where the reference implementation gives a buffer.
+- A field made on a string changes that string; in the reference implementation it changes a copy.
+  Bytes that make it no text are an error.
 - A name that a method made and put in a package that it returns is not found afterwards.
 - Packages nested very deeply and long chains of references can use up the stack when they are released, and objects that point
   at each other are never released. There is no limit on all memory together. Each of these ends

@@ -10,7 +10,8 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "LAPTOP", 1)
     {
         Method (_INI)
         {
-            If (_OSI ("Windows 2015")) { OSYS = 2015 }
+            // Only when the controller is connected, which therefore comes first.
+            If (_OSI ("Windows 2015") && ^PCI0.LPCB.EC0.OKEC) { OSYS = 2015 }
             MODE = OSYS
         }
         Device (PCI0)

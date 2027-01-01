@@ -155,8 +155,8 @@ impl<H: Handler> Interpreter<H> {
         let object = self.namespace.lock().get(path.clone())?.clone();
         match &*object {
             Object::Method { .. } => {
-                self.namespace.lock().add_level(path.clone(), NamespaceLevelKind::MethodLocals)?;
-                let context = MethodContext::new_from_method(object, args, path)?;
+                let context = MethodContext::new_from_method(object, args, path.clone())?;
+                self.namespace.lock().add_level(path, NamespaceLevelKind::MethodLocals)?;
                 self.do_execute_method(context)
             }
             Object::NativeMethod { f, .. } => f(&args),
@@ -569,12 +569,14 @@ impl<H: Handler> Interpreter<H> {
                     }
                     Opcode::CopyObject => {
                         extract_args!(op => [Argument::Object(object), Argument::Object(target)]);
-                        self.do_copy_object(target.clone(), object.clone())?;
+                        let result = self.do_copy_object(target.clone(), object.clone())?;
+                        context.contribute_arg(Argument::Object(result));
                         context.retire_op(op);
                     }
                     Opcode::Store => {
                         extract_args!(op => [Argument::Object(object), Argument::Object(target)]);
-                        self.do_store(target.clone(), object.clone())?;
+                        let result = self.do_store(target.clone(), object.clone())?;
+                        context.contribute_arg(Argument::Object(result));
                         context.retire_op(op);
                     }
                     Opcode::RefOf => {
@@ -685,12 +687,12 @@ impl<H: Handler> Interpreter<H> {
                             .collect::<Result<Vec<_>, _>>()?;
 
                         if let Object::Method { .. } = **method {
+                            let new_context =
+                                MethodContext::new_from_method(method.clone(), args, method_scope.clone())?;
                             self.namespace
                                 .lock()
                                 .add_level(method_scope.clone(), NamespaceLevelKind::MethodLocals)?;
 
-                            let new_context =
-                                MethodContext::new_from_method(method.clone(), args, method_scope.clone())?;
                             let old_context = mem::replace(context, new_context);
                             context_stack.push(old_context);
                             context.retire_op(op);
@@ -2052,7 +2054,7 @@ impl<H: Handler> Interpreter<H> {
     /// Resolve an object to the value it refers to, looking up `NamePath`s (i.e. names that were
     /// used as package elements) in the namespace. Objects that aren't references are returned
     /// unchanged.
-    fn resolve_name_path(&self, object: WrappedObject) -> Result<WrappedObject, AmlError> {
+    pub fn resolve_name_path(&self, object: WrappedObject) -> Result<WrappedObject, AmlError> {
         let mut object = object.unwrap_reference();
 
         /*
@@ -2203,7 +2205,7 @@ impl<H: Handler> Interpreter<H> {
     /// 1. How to deal with Args, Locals, references - which are dealt with by
     ///    [`WrappedObject::unwrap_ref_for_copyobject`]
     /// 2. What to do when copying over objects of various types, which are dealt with here.
-    fn do_copy_object(&self, target: WrappedObject, object: WrappedObject) -> Result<(), AmlError> {
+    fn do_copy_object(&self, target: WrappedObject, object: WrappedObject) -> Result<WrappedObject, AmlError> {
         let token = self.object_token.lock();
         let dst = target.unwrap_ref_for_copyobject(&token)?;
         let object = object.clone().unwrap_transparent_reference();
@@ -2221,7 +2223,7 @@ impl<H: Handler> Interpreter<H> {
             }
         }
 
-        Ok(())
+        Ok(object)
     }
 
     /// A copy that shares no element of a package with the original. References stay references.

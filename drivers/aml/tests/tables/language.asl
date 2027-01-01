@@ -87,11 +87,16 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "LANGUAGE", 1)
         CHK (40, DerefOf (PKGC [0]), 1);
         SET0 (PKGA);
         CHK (41, DerefOf (PKGA [0]), 33);
+        // What is stored is also the value of the statement.
+        CHK (42, Add (Store (5, Local0), 1), 6);
+        CHK (43, STOR (), 1);
+        CHK (44, Add (CopyObject (6, Local0), 1), 7);
         Return (NBAD)
     }
     Name (PKGA, Package (2) { 1, Package (1) { 5 } })
     Name (PKGB, 0)
     Name (PKGC, Package (1) { 0 })
     Method (SET0, 1) { Arg0 [0] = 33 }
+    Method (STOR) { Return (Store (One, Local0)) }
     Mutex (MTX0, 0)
 }

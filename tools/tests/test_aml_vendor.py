@@ -67,7 +67,7 @@ class AmlVendor(unittest.TestCase):
         self.assertIn(digest, (VENDOR / "README.md").read_text(encoding="utf-8"))
 
     def test_our_own_part_forbids_unsafe(self):
-        self.assertIn("#![forbid(unsafe_code)]", (ROOT / HOME / "src/lib.rs").read_text(encoding="utf-8"))
+        self.assertIn("#![forbid(unsafe_code)]", (ROOT / HOME / "src/lib.rs").read_text(encoding="utf-8").splitlines())
 
 
 if __name__ == "__main__":

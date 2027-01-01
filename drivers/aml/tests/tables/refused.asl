@@ -7,6 +7,13 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REFUSED", 1)
     OperationRegion (CODE, SystemIO, 0x80, 4)
     Field (CODE, DWordAcc, NoLock, Preserve) { PRTX, 32 }
     Method (DEEP) { If (PRTA) { Return (1) } Return (2) }
+    Method (TEXT)
+    {
+        Local0 = "abc"
+        CreateByteField (Local0, 0, CHR0)
+        CHR0 = 0xFF
+        Return (Local0)
+    }
     Scope (\_SB)
     {
         If (PRTA) { Name (NOT1, 1) } Else { Name (NOT2, 1) }
@@ -73,7 +80,10 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REFUSED", 1)
         // The same, without a start method that it could miss.
         Device (BAT3)
         {
-            Name (_HID, EisaId ("PNP0C0A"))
+            // The maker's own number, and the known one behind a name.
+            Name (_HID, "BARY0001")
+            Name (CID0, EisaId ("PNP0C0A"))
+            Name (_CID, Package (1) { CID0 })
             Method (_STA) { Return (BAY2) }
             Name (_BIF, Package (13) { 1, 5000, 4000, 1, 12000, 0, 0, 1, 1, "", "", "", "" })
             Name (_BST, Package (4) { 2, 100, 3000, 12000 })

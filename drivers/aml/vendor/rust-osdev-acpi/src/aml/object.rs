@@ -434,7 +434,11 @@ impl Object {
                     let mut bytes = string.clone().into_bytes();
                     check_range(&bytes, *offset, *length)?;
                     copy_bits(value, 0, &mut bytes, *offset, *length);
-                    *string = String::from_utf8_lossy(&bytes).into_owned();
+                    // Other bytes do not fit in a `String`. An error is better than other text.
+                    *string = String::from_utf8(bytes).map_err(|_| AmlError::InvalidOperationOnObject {
+                        op: Operation::WriteBufferField,
+                        typ: ObjectType::String,
+                    })?;
                 }
                 typ => {
                     return Err(AmlError::InvalidOperationOnObject {

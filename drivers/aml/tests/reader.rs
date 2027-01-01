@@ -496,12 +496,28 @@ fn what_follows_a_failed_statement_lands_where_it_belongs() {
 
 #[test]
 fn a_method_that_fails_leaves_no_names() {
-    use aml_interpreter::aml::{namespace::AmlName, Interpreter};
+    use aml_interpreter::aml::{
+        namespace::{AmlName, NamespaceLevelKind},
+        object::Object,
+        Interpreter,
+    };
     let interpreter = Interpreter::new(Free, REFUSED[8]);
     interpreter.load_table(&REFUSED[36..]).unwrap();
     let ask = |name: &str| interpreter.evaluate(name.parse::<AmlName>().unwrap(), vec![]);
     assert!(ask("\\_SB.BAT1._BIF").is_err());
     assert!(ask("\\_SB.BAT1._BIF.TMP0").is_err());
+    // Not text any more: an error, not other text.
+    assert!(ask("\\TEXT").is_err());
+    let argument = vec![Object::Integer(1).wrap()];
+    assert!(interpreter
+        .evaluate("\\DEEP".parse().unwrap(), argument)
+        .is_err());
+    let mut space = interpreter.namespace.lock();
+    let left = space.traverse(|_, level| {
+        assert_ne!(level.kind, NamespaceLevelKind::MethodLocals);
+        Ok(true)
+    });
+    left.unwrap();
 }
 
 struct Free;

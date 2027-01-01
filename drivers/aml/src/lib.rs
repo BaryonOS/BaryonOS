@@ -314,8 +314,23 @@ impl<M: Machine> Reader<M> {
         });
 
         let last = self.machine.handler.deadline(LOADING);
-        // Every device depends on these, and on the controllers.
+        // Every device depends on the controllers and on the two methods at the root. Those can ask
+        // whether the controllers are connected, so these come first.
         let mut common = true;
+        let mut connected = Vec::new();
+        self.machine.handler.begin_part(LOADING, last);
+        let controllers: Vec<_> = all
+            .iter()
+            .map(|path| (path, self.kind(path)))
+            .take_while(|(_, kind)| !matches!(kind, Err(error) if out_of_reach(error)))
+            .filter(|(_, kind)| matches!(kind, Ok(Some(Kind::Controller))))
+            .map(|(path, _)| path.clone())
+            .take(MAX_DEVICES)
+            .collect();
+        for path in controllers {
+            common &= self.connect(&path, last);
+            connected.push(path);
+        }
         for root in ["\\_INI", "\\_SB._INI"] {
             self.machine.handler.begin_part(STARTING, last);
             let result = AmlName::from_str(root)
@@ -327,8 +342,7 @@ impl<M: Machine> Reader<M> {
         for path in all {
             let kind = match self.kind(&path) {
                 Ok(kind) => kind,
-                // No steps or time left: that holds for all the others too.
-                Err(AmlError::TooMuch(Limit::Steps | Limit::Time)) => {
+                Err(error) if out_of_reach(&error) => {
                     self.counts.incomplete += 1;
                     break;
                 }
@@ -345,13 +359,11 @@ impl<M: Machine> Reader<M> {
                 found.push((path, kind));
             }
         }
-        for (path, _) in found.iter().filter(|(_, kind)| *kind == Kind::Controller) {
-            self.machine.handler.begin_part(STARTING, last);
-            // Space 3, the controller, is now connected.
-            let connected = [3, 1].map(|value| Object::Integer(value).wrap()).to_vec();
-            let result = child(path, "_REG")
-                .and_then(|path| self.machine.evaluate_if_present(path, connected));
-            common &= self.started(result.map(drop));
+        // One that could not be recognised before the root started.
+        for (path, kind) in &found {
+            if *kind == Kind::Controller && !connected.contains(path) {
+                common &= self.connect(path, last);
+            }
         }
         // ACPI 6.5, 6.5.1: from the top down; `_INI` only where a device is there, and nothing at all
         // below one that is neither there nor working.
@@ -396,6 +408,15 @@ impl<M: Machine> Reader<M> {
         for device in &mut self.devices {
             device.started &= common;
         }
+    }
+
+    /// Says that space 3, the controller, can be used.
+    fn connect(&mut self, path: &AmlName, last: u64) -> bool {
+        self.machine.handler.begin_part(STARTING, last);
+        let connected = [3, 1].map(|value| Object::Integer(value).wrap()).to_vec();
+        let result =
+            child(path, "_REG").and_then(|path| self.machine.evaluate_if_present(path, connected));
+        self.started(result.map(drop))
     }
 
     fn start_one(&mut self, path: &AmlName, last: u64) -> Start {
@@ -454,12 +475,20 @@ impl<M: Machine> Reader<M> {
                     continue;
                 }
             };
-            let found = match &*value {
-                Object::Package(list) => list.iter().find_map(|item| named(item)),
-                other => named(other),
+            let ids = match &*value {
+                Object::Package(list) => list.clone(),
+                _ => vec![value],
             };
-            if let Some((_, kind)) = found {
-                return Ok(Some(*kind));
+            for id in ids {
+                // An element can be the name of the object that holds the number or the text.
+                match self.machine.resolve_name_path(id) {
+                    Ok(id) => {
+                        if let Some((_, kind)) = named(&id) {
+                            return Ok(Some(*kind));
+                        }
+                    }
+                    Err(error) => result = Err(error),
+                }
             }
         }
         result
@@ -534,6 +563,11 @@ const PRESENT: u64 = 1;
 const WORKING: u64 = 1 << 3;
 /// Only for a battery: one is in its bay.
 const IN_PLACE: u64 = 1 << 4;
+
+/// No steps or time left: that holds for all the other devices too.
+fn out_of_reach(error: &AmlError) -> bool {
+    matches!(error, AmlError::TooMuch(Limit::Steps | Limit::Time))
+}
 
 fn child(path: &AmlName, name: &str) -> Result<AmlName, AmlError> {
     AmlName::from_str(name)?.resolve(path)

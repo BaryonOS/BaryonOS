@@ -182,7 +182,9 @@ impl<M: Machine> Handler for Guard<M> {
             return inner.refuse(space);
         }
         let before = inner.read(space, address, width)?.to_le_bytes();
-        if inner.copy.len() + usize::from(width) > KEPT_BYTES {
+        let new = (address..).take(usize::from(width));
+        let new = new.filter(|place| !inner.copy.contains_key(place)).count();
+        if inner.copy.len() + new > KEPT_BYTES {
             return Err(AmlError::TooMuch(Limit::Size));
         }
         for (place, (before, written)) in (address..)
@@ -231,5 +233,41 @@ impl<M: Machine> Handler for Guard<M> {
             inner.locked.saturating_sub(1)
         };
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Refused;
+
+    struct Memory;
+    impl Machine for Memory {
+        fn read(&mut self, _: Space, _: u64, _: u8) -> Result<u64, Refused> {
+            Ok(0)
+        }
+        fn is_plain_memory(&mut self, _: u64, _: u8) -> bool {
+            true
+        }
+        fn lock_firmware(&mut self, _: bool) -> Result<(), Refused> {
+            Ok(())
+        }
+        fn now_ns(&mut self) -> u64 {
+            0
+        }
+        fn sleep_ms(&mut self, _: u64) {}
+    }
+
+    #[test]
+    fn a_full_copy_still_takes_what_it_has() {
+        let guard = Guard::new(Memory);
+        let write = |address| guard.write(RegionSpace::SystemMemory, address, 8, 1);
+        let end = KEPT_BYTES as u64;
+        assert!((0..end).step_by(8).all(|address| write(address).is_ok()));
+        assert!(write(end - 8).is_ok());
+        for address in [end - 7, end] {
+            let full = Err(AmlError::TooMuch(Limit::Size));
+            assert_eq!(write(address), full);
+        }
     }
 }
