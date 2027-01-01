@@ -136,6 +136,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn stop_notice(&self) -> bool {
         [
             UI.storage_busy(),
+            UI.ins_stopping(),
             UI.storage_unconfirmed(),
             UI.app_stop_timeout(),
             UI.app_stop_locked(),

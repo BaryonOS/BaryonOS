@@ -18,6 +18,9 @@ pub fn current(sent: u64, now: u64) -> bool {
     now.checked_sub(sent).is_some_and(|age| age < CONTROL_TICKS)
 }
 
+/// A stop waits at most this long for the disk, whatever the disk or Files says: a minute
+/// in the display before it passes the stop on, and a minute in init.
+pub const STOP_LIMIT: u64 = 30 * CONTROL_TICKS;
 /// Whether init still waits for the answer to a request. `from` and `told`: the first and
 /// the last `DISK_BUSY` of a row without a gap of `CONTROL_TICKS`. A request that came
 /// during such a wait is older than `CONTROL_TICKS` and still counts.

@@ -814,7 +814,8 @@ pub extern "C" fn materiaal_main() -> ! {
                 }
                 if message == STOP && !unsaved(app) {
                     // Saved or discarded text goes from the disk before Files ends, whatever
-                    // time the disk needs. After an error the next start finishes it.
+                    // time the disk needs. The next start finishes it after an error, but when
+                    // the first write failed already, that start offers the text again.
                     let _ = app.controller_mut().forget_kept();
                 }
                 // Closing an open project asks its service, which may be silent.

@@ -152,7 +152,10 @@ every half second (`DISK_BUSY`, 28), and then its two seconds start again (#2498
 The storage service limits each wait. Init takes this message only from Files, and only
 while a stop waits for Files, so no app can hold up a shutdown for another one. A
 request that came during such a wait still counts when Files reads it. The desktop
-does not yet say that it waits for the disk.
+also waits until the disk rests, before it passes a stop on. After five seconds it says
+so, and closing that page calls the stop off. Each of both waits ends after a minute:
+then the computer stays on and the session page says why. While init waits, nothing on
+the screen says it yet.
 
 This path adds no app privilege, storage format or autosave.
 
@@ -184,7 +187,9 @@ document and its earlier versions do not change.
 - **Removal.** A save, a discard or a return to the stored text removes the
   record with DELETE and PURGE, at the next turn of Files. DELETE is one commit and
   comes first: from then on no start offers the text again. The next start finishes a
-  removal that a power cut or a failed disk interrupted, before it asks anything.
+  removal that a power cut or a failed disk interrupted, before it asks anything. When
+  the power goes before that commit, or the disk refuses it, the next start does offer
+  the discarded text again.
 
 Limits: PURGE frees the blocks and removes the names, but the old bytes stay on
 the disk until something else is written there, as for every removed document

@@ -22,7 +22,9 @@ use nieuw_os_sdk_runtime::{
 #[cfg(feature = "document-apps")]
 use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{
-    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, DISK_BUSY, SHOW_APP, STOP_ANSWERED, STOP_CHECK},
+    app_exit::{
+        self, Stop, APP_CLOSE_REQUEST, APP_ENDED, DISK_BUSY, SHOW_APP, STOP_ANSWERED, STOP_CHECK,
+    },
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
@@ -292,6 +294,7 @@ fn run() -> ! {
     let mut starts = Starts::default();
     let mut restart = false;
     let mut asked_at = 0;
+    let mut stop_from = 0;
     let mut asked = 0u8;
     // What Files answered before the first app of this stop ended, see `next_stop`.
     let mut checked = None;
@@ -504,10 +507,14 @@ fn run() -> ! {
                     (Some(0), STOP_CHECK) if stopping && checked == Some(false) => {
                         checked = Some(true);
                     }
-                    // The storage service bounds each wait, so this ends by itself.
+                    // The storage service bounds each wait, and `STOP_LIMIT` all of them.
                     (Some(0), DISK_BUSY) => {
-                        if stopping && (asked & 1 != 0 || checked == Some(false)) {
-                            asked_at = tick();
+                        let now = tick();
+                        if stopping
+                            && (asked & 1 != 0 || checked == Some(false))
+                            && now.saturating_sub(stop_from) < app_exit::STOP_LIMIT
+                        {
+                            asked_at = now;
                         }
                     }
                     (Some(i), 6)
@@ -535,6 +542,7 @@ fn run() -> ! {
                         show = None;
                         restart = op == 10;
                         stopping = true;
+                        stop_from = tick();
                         starts.stop();
                         // In an installer start Files is not the first app, and nothing is unsaved.
                         checked = installer.map(|_| true);
