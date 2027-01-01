@@ -942,18 +942,27 @@ stored approval names it, and `Renew` refuses it, so until now nothing opened th
 - **A local check in the place of item 3.** Item 3 asks for a signed list with the PK, KEK
   and `db` of a system. No such list will exist for every maker of computers. For this
   case, and for a later enrolment of existing data on another TPM, the loader establishes:
-  1. the event log of the firmware replays exactly to the PCR 7 of now;
+  1. the event log of the firmware replays exactly to the PCR 7 of now, and the data of every
+     event that the loader interprets has the digest in the log. The replay alone proves
+     digests and not the names in the data;
   2. Secure Boot is on, and not in setup or audit mode;
-  3. the certificate that admitted the loader is one that the loader has compiled in. Secure
-     Boot alone says too little: someone at the computer can add a certificate of their own and
-     sign the genuine loader with it, and then the approval also holds for their other programs.
-     For the same reason that certificate must sign nothing but our loaders. When it is shared
-     with others, a program of theirs can have the same PCR 7, and this check does not see it;
+  3. every certificate or hash that admitted something in this start is one that the loader has
+     compiled in, or was already in the last approved state. When another one is there, the
+     page names it and the person decides. It is never a silent yes. This includes drivers and
+     the firmware of cards, which often have another certificate. Looking only at what
+     admitted our loader says too little: someone at the computer can add a certificate of their
+     own and have a program of their own load our loader, or sign our loader with it. After one
+     approval that program can reach the same PCR 7 by itself, with PCR 13 still zero.
+     The certificate of the loader must sign nothing but our loaders, for the same reason;
   4. whether the list of revoked programs lost entries since the last approved state. When
      it did, or that cannot be told, the page says so and the person decides, as item 4
      allows in recovery. It is never a silent yes.
   The minimum versions of item 3.3 are not part of it. They stay with the version
   rules of the loader for a release and a recovery image, and this operation lowers none.
+- **Open, before the loader makes this check:** where the last approved state is stored. The mark
+  has zeros in its place today and `Reapprove` copies them. So the answers to 3 and 4 would
+  always be "cannot be told", and a question that always comes protects nobody. When the mark gets
+  that state, the request of `Reapprove` changes with it.
 - **Who signs.** The loader gives the kernel the PCR 7 that it checked. The kernel compares
   it with its own reading and signs nothing without it. The sign-in service has no say in it.
 - **One operation, `Reapprove`.** It is `Renew` with the stored PCR 7 in the request. The
@@ -973,7 +982,8 @@ stored approval names it, and `Renew` refuses it, so until now nothing opened th
 - **A password that was just replaced does not come back.** After a `Renew` without a sign-in
   the newer side has the new password, and a change of PCR 7 then makes the older side the
   start of the next try. Keeping its password would bring the old one back. So
-  the service asks for a password when the other side has a later generation. Someone who
+  the service asks for a password when the other side has a later generation. The caller that
+  cannot read the other side because of a disk error also asks for one, or stops. Someone who
   writes the disk can remove that side, as after `Renew`; the recovery key is still needed.
 - **Security keys** do not exist in the product yet. When they do, a start with a changed PCR 7
   must not end them: this operation then also verifies and signs the approval of their share.
