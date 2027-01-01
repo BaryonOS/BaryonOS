@@ -2760,13 +2760,26 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 return found
             for path, text in texts.items():
                 gate = re.search(r"(?m)^#!\[cfg\((.*)\)\]$", text)
-                needed = {*required.get(path, []), *(re.findall(r'feature = "([^"]+)"', gate[1]) if gate else [])}
-                if needed and not any(needed <= enabled(features) for owner, _, features in runs if owner == crate):
+                condition = gate[1] if gate else ""
+                excluded = re.fullmatch(r'not\(feature = "([^"]+)"\)', condition)
+                needed = set(required.get(path, []))
+                if not excluded:
+                    needed.update(re.findall(r'feature = "([^"]+)"', condition))
+
+                def selected(line):
+                    # An explicit --test can enable the right features for a sibling only.
+                    targets = re.findall(r"--test[ =](\S+)", line)
+                    return not targets or path.stem in targets
+
+                if (needed or excluded) and not any(
+                    needed <= enabled(features) and (not excluded or excluded[1] not in enabled(features))
+                    for owner, line, features in runs if owner == crate and (path.parent != crate / "tests" or selected(line))
+                ):
                     forgotten.append(path.relative_to(ROOT).as_posix())
                 ignored = re.findall(r"(?m)^[ \t]*#\[ignore[^\n]*\n(?:[ \t]*#\[[^\n]*\n)*[ \t]*fn (\w+)", text)
                 assert len(ignored) == len(re.findall(r"(?m)^\s*#\[ignore", text)), path
                 if not any(owner == crate and re.search(r"--(?:include-)?ignored", line)
-                           and (f"--test {path.stem} " in line or "--test " not in line) for owner, line, _ in runs):
+                           and selected(line) for owner, line, _ in runs):
                     forgotten += [f"{path.relative_to(ROOT).as_posix()}::{name}" for name in ignored]
         return sorted(forgotten)
 
@@ -2802,6 +2815,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                          "run the test in a workflow, or give the reason in UNRUN_RUST_TESTS")
         # Each kind of omission is seen.
         for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale,compact-atlas", "ui/graphics/tests/text_size.rs"),
+                                  ("ui/graphics/Cargo.toml 2>&1", "ui/graphics/tests/letter_drawing.rs"),
                                   ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
                                   ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs::owned_reader_reads_and_quiesces")):
             with self.subTest(removed=removed):
@@ -4752,7 +4766,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         }
         """
         for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
-                        "--features sign-in", "--features try-session", "--features trial-installation", "--features inter-atlas,", "--features dutch-from-file", "ui/native/"):
+                        "--features sign-in", "--features try-session", "--features trial-installation", "--features inter-atlas,", "--features dutch-from-file",
+                        "--features compact-atlas,dutch-from-file", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4769,7 +4784,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
                     target = "target-apps" if app else "target"
-                    feature = re.search("--features (assist-link|sign-in|try-session|inter-atlas|dutch-from-file)", line)
+                    feature = re.search("--features (assist-link|sign-in|try-session|inter-atlas|dutch-from-file|compact-atlas,dutch-from-file)", line)
                     self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
@@ -4788,6 +4803,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             ("scene-host-trial.txt", scene, ["--lib", "--features", "trial-installation"]),
             ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--test", "text_size", "--features", "inter-atlas,text-scale,compact-atlas"]),
             ("graphics-host-dutch.txt", "ui/graphics/Cargo.toml", ["--test", "language_file", "--features", "dutch-from-file"]),
+            ("graphics-host-dutch-compact.txt", "ui/graphics/Cargo.toml", ["--test", "language_file", "--features", "compact-atlas,dutch-from-file"]),
             ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
             ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
@@ -4807,7 +4823,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 13 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 14 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
