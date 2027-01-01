@@ -48,6 +48,19 @@ class Rules(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertEqual(rules(text), [rule])
 
+    def test_a_computer_model_is_found_in_records_only(self):
+        models = ["Ry" + "zen 5 1234X", "Ry" + "zen AI 9 HX 123", "Co" + "re i7-1234U", "Co" + "re(TM) Ultra 7 123H",
+                  "Rad" + "eon RX 1234 XT", "Rad" + "eon RX1234XT", "Ge" + "Force RTX 1234", "RT" + "X 1234"]
+        for text in models:
+            with self.subTest(text=text):
+                self.assertEqual(rules(f"measured on {text}, one run", "docs/verification/x/README.md"), ["computer-model"])
+                for path in ("crates/cpu/src/lib.rs", "docs/drivers/HARDWARE-TARGETS.md", "docs/driver-knowledge/GPU.md"):
+                    self.assertEqual(rules(text, path), [])
+        for text in ("AMD EPYC 7763 64-Core Processor", "Ry" + "zen", "a Rad" + "eon driver", "GTX", "NET:RX 1026", "RX1619",
+                     "one local x86-64 computer", "-cpu EPYC-Rome"):
+            with self.subTest(text=text):
+                self.assertEqual(rules(text, "docs/verification/x/README.md"), [])
+
     def test_padded_artifact_keys_keep_the_complete_match(self):
         pattern, = scan.RULES["key-material"]
         assignment = "Private" + "Key = " + "A" * 43 + "="

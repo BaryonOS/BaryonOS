@@ -4,7 +4,7 @@
   "clipboard_gate": false,
   "clipboard_requested": false,
   "command": [
-    "/home/simon/.copilot/session-state/7f2fb1d137004b68b9bef4b8ca72f938/files/veld-env/root/usr/bin/qemu-system-x86_64",
+    "<home>/.copilot/session-state/7f2fb1d137004b68b9bef4b8ca72f938/files/veld-env/root/usr/bin/qemu-system-x86_64",
     "-L",
     ".",
     "-machine",
@@ -1058,7 +1058,7 @@
     }
   },
   "qemu_implementation": {
-    "path": "/home/simon/.copilot/session-state/7f2fb1d137004b68b9bef4b8ca72f938/files/veld-env/root/usr/bin/qemu-system-x86_64",
+    "path": "<home>/.copilot/session-state/7f2fb1d137004b68b9bef4b8ca72f938/files/veld-env/root/usr/bin/qemu-system-x86_64",
     "sha256": "fa552a45c337a88fe71e1e1af9ebace875f30e88685a6986d9406c92efaf44cb"
   },
   "qemu_sha256": "fa552a45c337a88fe71e1e1af9ebace875f30e88685a6986d9406c92efaf44cb",
@@ -1072,7 +1072,7 @@
     "sha256": "c0df2871a153a7b0e4f232e58f78dd31a162910b69bd7b7d18225cc3fe69b5ad"
   },
   "recovery_handshake_only": false,
-  "run_directory": "/home/simon/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-fictional-disco/build/veld09-undo-20261103/run/window-e28d30653c3c4c55aef1022fae824d07",
+  "run_directory": "<home>/.copilotd/worktrees/wsl-Ubuntu/nieuw-os/simonvanieperen-fictional-disco/build/veld09-undo-20261103/run/window-e28d30653c3c4c55aef1022fae824d07",
   "schema_version": 1,
   "serial_sha256": "bb8032b60eb6e66b739d2faec6eab6c410c15e6cf11a7e11e12f222ce3854597",
   "smoke_only": false,

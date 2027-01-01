@@ -193,8 +193,8 @@ in the minimum permitted QEMU 10.2.1 build.
 
 ## Local Windows findings of 2 November 2026
 
-The authorised local Codex session reports a Ryzen 9 9950X3D with 64 GiB
-and Windows 11 25H2 for the PC concerned. WHPX initialises without changing
+The authorised local Codex session used one local x86-64 computer
+with Windows 11. WHPX initialises without changing
 host settings. On the old bundle, one cold trial took 10.453 s with WHPX
 versus 19.952 s with TCG to exactly the same complete frame. On source
 `7648a8f`, the five-step route passed with WHPX in 43.824 s; screen transitions

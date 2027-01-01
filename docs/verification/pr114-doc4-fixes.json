@@ -40,10 +40,10 @@
   },
   "checks": [
     {
-      "command": "python3 -B /home/simon/.copilot/session-state/1dac4c3701424da981afb7df1c2d64a8/files/check_pr114_doc4.py",
+      "command": "python3 -B <home>/.copilot/session-state/1dac4c3701424da981afb7df1c2d64a8/files/check_pr114_doc4.py",
       "exit": 0,
       "validator_sha256": "5a64cef853b2b9fb18dbf78a5811db00e6db7d1264ac8d0c881ef56dc7541aef",
-      "log": "/home/simon/.copilot/session-state/1dac4c3701424da981afb7df1c2d64a8/files/pr114-doc4-check.log",
+      "log": "<home>/.copilot/session-state/1dac4c3701424da981afb7df1c2d64a8/files/pr114-doc4-check.log",
       "log_sha256": "2a8fb959b932a43d0a09a4d9262fa38cb64b48355e5c2ee5ef4aee35f3dcfec1",
       "result": "242 adjacent citation boundaries repaired. CommonMark-mode MarkdownIt with tables verifies independent rendered link destinations, all previous normalized links retained, unchanged headings/definitions, clickable J05/J06 and corrected Ubuntu ordering.",
       "replay": "For each listed Markdown file, parse with MarkdownIt('commonmark').enable('table'); every rendered simple source-ID link must target its unchanged [ID]: definition. Reject adjacent [ID][ID] tokens; compare headings and definitions to parent. Check J05/J06 each render once and journey contains 29 -> 31 -> 30 (Unicode arrows in source)."

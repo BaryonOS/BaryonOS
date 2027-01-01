@@ -8,7 +8,7 @@
   "conflicts": "README generated assessment, PROJECT-STATE and progress assessment only. Full main TCP code/tests/evidence retained. Current document history retained; unique original134 checkpoint preserved as historical text. All rubric fields outside assessment identical.",
   "checks": [
     {
-      "command": "PATH=/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/rust191/toolchains/toolchains/1.91.1-x86_64-unknown-linux-gnu/bin:/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/host-linker:$PATH CARGO_TARGET_DIR=target/pr114-main-net-host cargo test --offline --locked --manifest-path services/network-service/Cargo.toml",
+      "command": "PATH=<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/rust191/toolchains/toolchains/1.91.1-x86_64-unknown-linux-gnu/bin:<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/host-linker:$PATH CARGO_TARGET_DIR=target/pr114-main-net-host cargo test --offline --locked --manifest-path services/network-service/Cargo.toml",
       "exit": 0,
       "tests": 10,
       "log": "/tmp/nieuw-os-pr114-main-net-host.log",
