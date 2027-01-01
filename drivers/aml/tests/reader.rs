@@ -1157,3 +1157,170 @@ fn reviewed_implicit_integer_strings_use_full_dsdt_hex_width() {
         }
     }
 }
+
+#[test]
+fn reviewed_native_integer_results_use_dsdt_width_at_both_entry_points() {
+    use aml_interpreter::aml::object::Object;
+    for (revision, ones, shifted) in [(1, 0xffff_ffff, 0), (2, u64::MAX, 0xffff_ffff)] {
+        let interpreter = review_interpreter(revision);
+        let answer = interpreter.evaluate(
+            "\\_OSI".parse().unwrap(),
+            vec![Object::String("Windows 2015".into()).wrap()],
+        );
+        assert!(
+            matches!(answer.as_ref().map(|value| value.as_integer()), Ok(Ok(value)) if value == ones),
+            "revision {revision}: {answer:?}"
+        );
+        assert_eq!(
+            interpreter
+                .evaluate("\\NOSI".parse().unwrap(), vec![])
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            shifted
+        );
+        assert_eq!(
+            interpreter
+                .evaluate(
+                    "\\_OSI".parse().unwrap(),
+                    vec![Object::String("not supported".into()).wrap()]
+                )
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            0
+        );
+        assert!(interpreter
+            .evaluate("\\_OSI".parse().unwrap(), vec![])
+            .is_err());
+        interpreter
+            .namespace
+            .lock()
+            .insert(
+                "\\NSTR".parse().unwrap(),
+                Object::native_method(0, |_| Ok(Object::String("kept".into()).wrap())).wrap(),
+            )
+            .unwrap();
+        let text = interpreter
+            .evaluate("\\NSTR".parse().unwrap(), vec![])
+            .unwrap();
+        assert!(matches!(&*text, Object::String(value) if value == "kept"));
+    }
+}
+
+#[test]
+fn reviewed_named_package_data_and_copies_have_independent_storage() {
+    use aml_interpreter::aml::object::Object;
+    let interpreter = review_interpreter(2);
+    let ask = |name: &str| interpreter.evaluate(name.parse().unwrap(), vec![]);
+    let source = ask("\\PISO");
+    assert!(
+        matches!(source.as_ref().map(|value| value.as_integer()), Ok(Ok(7))),
+        "{source:?}"
+    );
+    let modified = ask("\\PKGN").unwrap();
+    let Object::Package(ref elements) = *modified else {
+        panic!("not a package")
+    };
+    assert_eq!(
+        interpreter
+            .resolve_name_path(elements[0].clone())
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+        9
+    );
+    let copied = ask("\\PCPY").unwrap();
+    let Object::Package(ref copied) = *copied else {
+        panic!("not a copy")
+    };
+    assert_eq!(copied[0].as_integer().unwrap(), 9);
+    assert_eq!(
+        interpreter
+            .resolve_name_path(copied[1].clone())
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
+        &[9, 2]
+    );
+    let nested_copy = interpreter.resolve_name_path(copied[2].clone()).unwrap();
+    let Object::Package(ref nested_copy) = *nested_copy else {
+        panic!("not nested")
+    };
+    let leaf_copy = interpreter
+        .resolve_name_path(nested_copy[1].clone())
+        .unwrap();
+    let Object::Package(ref leaf_copy) = *leaf_copy else {
+        panic!("not a leaf")
+    };
+    assert_eq!(leaf_copy[0].as_integer().unwrap(), 9);
+    assert_eq!(ask("\\NUM0").unwrap().as_integer().unwrap(), 7);
+    assert_eq!(ask("\\NB00").unwrap().as_buffer().unwrap(), &[1, 2]);
+    let original = ask("\\ISOP").unwrap();
+    let Object::Package(ref original) = *original else {
+        panic!("not original")
+    };
+    assert_eq!(
+        interpreter
+            .resolve_name_path(original[0].clone())
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+        7
+    );
+    assert_eq!(
+        interpreter
+            .resolve_name_path(original[1].clone())
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
+        &[1, 2]
+    );
+    let nested_original = interpreter.resolve_name_path(original[2].clone()).unwrap();
+    let Object::Package(ref nested_original) = *nested_original else {
+        panic!("not original nested")
+    };
+    let leaf_original = interpreter
+        .resolve_name_path(nested_original[1].clone())
+        .unwrap();
+    let Object::Package(ref leaf_original) = *leaf_original else {
+        panic!("not original leaf")
+    };
+    assert_eq!(leaf_original[0].as_integer().unwrap(), 2);
+    // Deliberate AML RefOf elements keep reference semantics across CopyObject.
+    assert_eq!(ask("\\PREF").unwrap().as_integer().unwrap(), 9);
+}
+
+#[test]
+fn reviewed_named_package_data_copies_share_the_existing_budget() {
+    use aml_interpreter::aml::{object::Object, AmlError, Interpreter, Limit};
+    let interpreter = Interpreter::new(Free, 2);
+    let large = package(&[0x11], &[b"\x0c\x00\x00\x01\x00"]); // 65536 zero bytes
+    interpreter
+        .load_table(&[&b"\x08BIGD"[..], &large].concat())
+        .unwrap();
+    for count in [16, 17] {
+        let names = b"BIGD".repeat(count);
+        let code = package(&[0x12], &[&[count as u8], &names]);
+        let method = package(&[0x14], &[b"BUDG\0", &[0xa4], &code]);
+        interpreter.load_table(&method).unwrap();
+        let answer = interpreter.evaluate("\\BUDG".parse().unwrap(), vec![]);
+        if count == 16 {
+            let answer = answer.unwrap();
+            assert!(matches!(&*answer, Object::Package(elements) if elements.len() == 16));
+        } else {
+            assert!(
+                matches!(answer, Err(AmlError::TooMuch(Limit::Size))),
+                "{answer:?}"
+            );
+        }
+    }
+    let names = b"BIGD".repeat(17);
+    let code = package(&[0x13], &[&[0x68], &names]); // VarPackage count from Arg0
+    let method = package(&[0x14], &[b"VBUD\x01", &[0xa4], &code]);
+    interpreter.load_table(&method).unwrap();
+    assert!(matches!(
+        interpreter.evaluate("\\VBUD".parse().unwrap(), vec![Object::Integer(17).wrap()]),
+        Err(AmlError::TooMuch(Limit::Size))
+    ));
+}

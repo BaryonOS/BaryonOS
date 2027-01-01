@@ -126,4 +126,27 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REV2572", 1)
     Method (IHEX, 1) { Store (Arg0, IHXS); Return (IHXS) }
     Method (XBCD) { FromBCD (0x42, BCDS); Return (BCDS) }
     Method (XTBC) { ToBCD (42, BCDS); Return (BCDS) }
+
+    Method (NOSI) { Return (_OSI ("Windows 2015") >> 32) }
+    Name (PKGN, Package (1) { NUM0 })
+    Name (NB00, Buffer (2) { 1, 2 })
+    Name (NP00, Package (2) { 1, Package (1) { 2 } })
+    Name (ISOP, Package (3) { NUM0, NB00, NP00 })
+    Name (CP00, Package (1) { 0 })
+    Name (REFV, 5)
+    Method (PISO) { Store (9, Index (PKGN, 0)); Return (NUM0) }
+    Method (PCPY) {
+        CopyObject (ISOP, CP00)
+        CP00 [0] = 9
+        DerefOf (CP00 [1]) [0] = 9
+        DerefOf (DerefOf (CP00 [2]) [1]) [0] = 9
+        Return (CP00)
+    }
+    Method (PREF) {
+        Local0 = Package (1) { 0 }
+        Local0 [0] = RefOf (REFV)
+        CopyObject (Local0, Local1)
+        Local1 [0] = 9
+        Return (REFV)
+    }
 }

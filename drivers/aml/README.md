@@ -83,3 +83,11 @@ operators keep their existing storage path. Implicit Integer-to-String stores re
 with exactly eight or sixteen hexadecimal ASCII characters according to DSDT integer width.
 These distinctions follow ACPI 6.6 sections 19.3.5.2, 19.3.5.5 and 19.3.5.7; the source conversion
 algorithms themselves are not broadened by this change.
+
+Native-method scalar integer results now pass through the DSDT-width rule at both public and AML
+call entry points. Package construction copies existing Integer, String, Buffer and Package data
+into independent storage, using the existing `MAX_COPY` allowance shared across all named-data
+copies in that package. Non-data and deliberate AML references remain references; missing names
+keep deferred resolution. Field and buffer-field descriptors retain the existing deferred access
+policy, without eager reads or writes. This is a bounded correction for data isolation and local
+object lifetime, not a claim of complete Package/field compliance with ACPI 6.6 section 19.6.102.

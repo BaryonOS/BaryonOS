@@ -106,6 +106,10 @@ impl<H: Handler> Interpreter<H> {
         }
     }
 
+    fn native_result(&self, result: WrappedObject) -> WrappedObject {
+        if let Object::Integer(value) = *result { Object::Integer(self.int(value)).wrap() } else { result }
+    }
+
     /// "True" and `Ones`.
     fn truth(&self, value: bool) -> Object {
         Object::Integer(if value { self.int(u64::MAX) } else { 0 })
@@ -163,7 +167,7 @@ impl<H: Handler> Interpreter<H> {
                 self.namespace.lock().enter_method(scope)?;
                 self.do_execute_method(context)
             }
-            Object::NativeMethod { f, .. } => f(&args),
+            Object::NativeMethod { f, .. } => Ok(self.native_result(f(&args)?)),
             _ => Ok(object),
         }
     }
@@ -692,7 +696,7 @@ impl<H: Handler> Interpreter<H> {
                             context_stack.push(old_context);
                             context.retire_op(op);
                         } else if let Object::NativeMethod { ref f, .. } = **method {
-                            let result = f(&args)?;
+                            let result = self.native_result(f(&args)?);
                             context.contribute_arg(Argument::Object(result));
                         } else {
                             return Err(AmlError::Malformed);
@@ -1385,8 +1389,21 @@ impl<H: Handler> Interpreter<H> {
                             }
                         }
                         ResolveBehaviour::AsPackageElements => {
-                            // Existing objects must survive method-name cleanup; absent names stay deferred.
-                            let object = match self.namespace.lock().search(&name, &context.current_scope) {
+                            // Copy pure data into independent slots; descriptors/references do no eager I/O.
+                            let resolved = self.namespace.lock().search(&name, &context.current_scope);
+                            let object = match resolved {
+                                Ok((_, object))
+                                    if matches!(
+                                        *object,
+                                        Object::Integer(_)
+                                            | Object::String(_)
+                                            | Object::Buffer(_)
+                                            | Object::Package(_)
+                                    ) =>
+                                {
+                                    let op = context.in_flight.last_mut().ok_or(AmlError::Malformed)?;
+                                    self.copy_within(&object, &mut op.copy_left, 0)?
+                                }
                                 Ok((_, object)) => Object::Reference { kind: ReferenceKind::Named, inner: object },
                                 Err(AmlError::ObjectDoesNotExist(_) | AmlError::LevelDoesNotExist(_)) => {
                                     Object::NamePath { name, scope: context.current_scope.clone() }
@@ -2616,10 +2633,9 @@ enum ResolveBehaviour {
     Target,
     /// Surrogate argument, used by `DefPackage` and `DefVarPackage`. Only one of these is emitted,
     /// but represents parsing of potentially many package elements. Names in packages refer to the
-    /// named object (see `Package` in the ASL reference, §19.6.101 of ACPI 6.5). We keep the name
-    /// and the scope it appeared in, and only resolve it when the reference is used, as the object
-    /// may not exist yet. ACPICA resolves these at package creation, but that makes resolution
-    /// depend on the order tables are loaded in.
+    /// named object. Existing pure data is copied within the package's shared budget; field
+    /// descriptors and actual references retain their existing access policy. Missing names keep
+    /// their scope for later resolution, including across tables.
     AsPackageElements,
     /// Used with [`OpInFlight::new_with`] to represent arguments that have already been resolved
     /// when an operation enters flight.
@@ -2634,6 +2650,7 @@ struct OpInFlight {
     expected_arguments: usize,
     arguments: Vec<Argument>,
     resolve_behaviour: &'static [ResolveBehaviour],
+    copy_left: usize,
 }
 
 #[derive(Debug)]
@@ -2651,7 +2668,13 @@ impl OpInFlight {
     /// Creates a new `OpInFlight`. The number of expected arguments is inferred from the number of
     /// `ResolveBehaviour`s passed.
     pub fn new(op: Opcode, resolve_behaviour: &'static [ResolveBehaviour]) -> OpInFlight {
-        OpInFlight { op, expected_arguments: resolve_behaviour.len(), arguments: Vec::new(), resolve_behaviour }
+        OpInFlight {
+            op,
+            expected_arguments: resolve_behaviour.len(),
+            arguments: Vec::new(),
+            resolve_behaviour,
+            copy_left: MAX_COPY,
+        }
     }
 
     /// Creates a new `OpInFlight` with the given number of expected arguments. This should be used
@@ -2662,7 +2685,7 @@ impl OpInFlight {
         expected_arguments: usize,
         resolve_behaviour: &'static [ResolveBehaviour],
     ) -> OpInFlight {
-        OpInFlight { op, expected_arguments, arguments: Vec::new(), resolve_behaviour }
+        OpInFlight { op, expected_arguments, arguments: Vec::new(), resolve_behaviour, copy_left: MAX_COPY }
     }
 
     /// Creates a new `OpInFlight` with a number of arguments that have already been interpreted,
@@ -2673,7 +2696,13 @@ impl OpInFlight {
         more: usize,
         resolve_behaviour: &'static [ResolveBehaviour],
     ) -> OpInFlight {
-        OpInFlight { op, expected_arguments: arguments.len() + more, arguments, resolve_behaviour }
+        OpInFlight {
+            op,
+            expected_arguments: arguments.len() + more,
+            arguments,
+            resolve_behaviour,
+            copy_left: MAX_COPY,
+        }
     }
 
     /// Creates a new `OpInFlight` with a number of arguments that have already been interpreted,
@@ -2685,7 +2714,13 @@ impl OpInFlight {
         arguments: Vec<Argument>,
         resolve_behaviour: &'static [ResolveBehaviour],
     ) -> OpInFlight {
-        OpInFlight { op, expected_arguments: resolve_behaviour.len(), arguments, resolve_behaviour }
+        OpInFlight {
+            op,
+            expected_arguments: resolve_behaviour.len(),
+            arguments,
+            resolve_behaviour,
+            copy_left: MAX_COPY,
+        }
     }
 
     /// Get the desired `ResolveBehaviour` for the argument currently being interpreted
