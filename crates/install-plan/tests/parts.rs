@@ -207,6 +207,18 @@ fn an_ordinary_table_gives_its_parts_in_order_and_the_space_between() {
     // The sectors before the first MiB, and the last part of one, are no space.
     let free: Vec<_> = parts.free().map(|r| (r.start / MIB, r.end / MIB)).collect();
     assert_eq!(free, [(500, 900), (990, 999)]);
+    let rows: Vec<_> = parts.rows().map(|r| (r.kind, r.sectors / MIB)).collect();
+    assert_eq!(
+        rows,
+        [
+            (Some(Kind::Start), 100),
+            (Some(Kind::Reserved), 16),
+            (Some(Kind::Content), 383),
+            (None, 400),
+            (Some(Kind::Recovery), 90),
+            (None, 9),
+        ]
+    );
 }
 
 #[test]

@@ -28,7 +28,6 @@ mod start {
 #[cfg(feature = "native-window-session-installer")]
 mod start {
     use super::*;
-    use boot_protocol::medium::MEDIUM_SECTORS;
     use m5::install;
 
     pub const ELF: &[u8] = include_bytes!(env!("NOS_INSTALLER_SERVICE_ELF"));
@@ -42,6 +41,8 @@ mod start {
     const TARGET: u64 = 48;
     /// Target READ batching advisory only; the broker still validates every request.
     const READ_LIMIT: u64 = 464;
+    /// The sectors of the image of the system, and from bit 32 on those of the recovery.
+    const IMAGES: u64 = 472;
     /// Why there is no token; 0 when there is one.
     const REASON: u64 = 248;
     /// The 32 bytes of the token.
@@ -149,7 +150,11 @@ mod start {
                     .unwrap()
             })
         };
-        let medium = read(1, crate::m2::medium().map(|_| MEDIUM_SECTORS));
+        let images = crate::m2::medium().map_or(0, |medium| {
+            let [system, recovery] = medium.images().map(u64::from);
+            system | recovery << 32
+        });
+        let medium = read(1, crate::m2::medium().map(|medium| medium.sectors()));
         let target = read(0, install::sectors());
         serial::write(if medium != 0 {
             b"DISK:CAPTURED\n"
@@ -166,6 +171,7 @@ mod start {
             (MEDIUM, medium),
             (TARGET, target),
             (READ_LIMIT, m5::read_limit()),
+            (IMAGES, images),
             (64, entropy),
             (88, init),
             (SIZE, identity.size().unwrap()),

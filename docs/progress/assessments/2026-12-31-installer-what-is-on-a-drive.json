@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "72b365d28d367dce4e8845aae9ab4b91358e99c6",
+  "branch": "claude/small-rests",
+  "task": "Show what stands on a drive in the installer (issue 2460, step 1b)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The installer shows the parts of a drive that is not empty, with what each is for, its size and the name in the table. It only shows: no other drive can be chosen and nothing is written. Host tests pass, and in a virtual machine the page showed the parts of a prepared disk, of which the first and last sectors stayed the same. Nothing was run on a physical disk and no criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

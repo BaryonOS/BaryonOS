@@ -86,13 +86,16 @@ class WindowKeylock(unittest.TestCase):
         locked = b"SYSTEM:LOCK:LOCKED"
         end = [locked, b"TPMCRB:STOP:WITHHELD", b"M1:PASS", b"POWER:S5:WRITE"]
         cases = session.AUTH_TPM_CASES
-        lines = [b"TPMCRB:READY", b"SYSTEM:LOCK:LOCKED", *cases[:8], b"TPMCRB:CLEAR", *cases[8:]]
+        block = session.AUTH_BLOCK_CASES
+        lines = [b"TPMCRB:READY", b"SYSTEM:LOCK:LOCKED", *cases[:8], block[0], b"TPMCRB:CLEAR", *cases[8:],
+                 block[1]]
         session.check_auth_tpm(b"\n".join([*lines, *end, b""]))
         for wrong in (*(lines[:i] + lines[i + 1:] for i in range(len(lines))), [*lines[:-1], *lines[-2:]],
                       [b"TPMCRB:CLEAR", *(line for line in lines if line != b"TPMCRB:CLEAR")],
                       [*(line for line in lines if line != b"TPMCRB:CLEAR"), b"TPMCRB:CLEAR"],
                       [*lines, b"TPMCRB:CLEAR"],  # after the last wrong secret
-                      [*lines[:-1], b"TPMCRB:CLEAR", lines[-1]],  # and before the end of the session
+                      [*lines[:-2], b"TPMCRB:CLEAR", *lines[-2:]],  # and before the end of the session
+                      [*lines[:-2], lines[-1], lines[-2]],  # wiped while AUTH still ran
                       [*lines, b"TPMCRB:UNAVAILABLE:TIMEOUT"]):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 session.check_auth_tpm(b"\n".join([*wrong, *end, b""]))

@@ -1,5 +1,8 @@
 //! What a person can do on the installer screens, and what stands there.
-use install_plan::{execute_allowed, wire::Place, Classification, DiskEntry, DiskIdentity};
+use install_plan::{
+    execute_allowed, parts::Kind as Part, parts::Row, wire::NoRows, wire::Place, wire::Port,
+    wire::Tail, wire::Unusable, wire::ROWS, Classification, DiskEntry, DiskIdentity,
+};
 use nieuw_os_graphics::{text::labels::UI, theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ as SECOND;
 use nieuw_os_window_session::install::{
@@ -22,6 +25,9 @@ fn drive(id: u8, name: &str, size: u64, classification: Classification) -> Drive
             classification,
         }),
         medium: false,
+        port: Port::Unknown,
+        tail: None,
+        unusable: None,
     }
 }
 fn blank() -> Drive {
@@ -45,7 +51,20 @@ fn mixed() -> Vec<Drive> {
 }
 /// As it arrives: through the bytes of the message.
 fn hear(installer: &mut Installer, message: Message) {
-    installer.hear(Message::decode(&message.encode()).unwrap());
+    assert!(answer(installer, message).is_none());
+}
+fn answer(installer: &mut Installer, message: Message) -> Option<Request> {
+    installer.hear(Message::decode(&message.encode()).unwrap())
+}
+/// The service says that the chosen drive is still the same.
+fn same(installer: &mut Installer, request: Option<Request>) -> Option<Request> {
+    match request {
+        Some(Request::Again(list, index)) => {
+            assert_eq!(installer.screen(), Screen::Again);
+            answer(installer, Message::Again { list, index })
+        }
+        other => other,
+    }
 }
 fn place(list: u32, index: usize, total: usize) -> Place {
     Place {
@@ -63,6 +82,55 @@ fn list(installer: &mut Installer, drives: &[Drive]) {
     for (index, drive) in drives.iter().enumerate() {
         let place = place(number, index, drives.len());
         hear(installer, Message::Drive(place, *drive));
+    }
+}
+/// A row as it comes from the service.
+fn row(kind: Option<Part>, sectors: u64, name: &str) -> Row {
+    let mut bytes = [0; install_plan::wire::LEN];
+    let kinds = [
+        None,
+        Some(Part::Start),
+        Some(Part::Reserved),
+        Some(Part::Recovery),
+        Some(Part::Content),
+        Some(Part::Member),
+        Some(Part::Baryon),
+        Some(Part::Unknown),
+    ];
+    // List 0, disk 0, row 0 of 1.
+    (bytes[0], bytes[8]) = (13, 1);
+    bytes[10] = kinds.iter().position(|each| *each == kind).unwrap() as u8;
+    bytes[11..19].copy_from_slice(&sectors.to_le_bytes());
+    for (at, letter) in name.encode_utf16().enumerate() {
+        bytes[19 + 2 * at..21 + 2 * at].copy_from_slice(&letter.to_le_bytes());
+    }
+    match Message::decode(&bytes) {
+        Some(Message::Row { row, .. }) => row,
+        other => panic!("{other:?}"),
+    }
+}
+/// Open the page of the drive at `index`; gives the list and the place that are asked for.
+fn look_inside(installer: &mut Installer, index: usize) -> (u32, u8) {
+    act(installer, Control::ChooseDrive);
+    let Some(Request::Inside(list, place, 0)) = act(installer, Control::Inside(index)) else {
+        panic!("no question");
+    };
+    assert_eq!(usize::from(place), index);
+    (list, place)
+}
+/// The answer of a service with these rows, from `first` on.
+fn tell(installer: &mut Installer, (list, index): (u32, u8), rows: &[Row], first: usize) {
+    for (at, row) in rows.iter().enumerate().skip(first).take(ROWS) {
+        hear(
+            installer,
+            Message::Row {
+                list,
+                index,
+                at: at as u16,
+                total: rows.len() as u16,
+                row: *row,
+            },
+        );
     }
 }
 fn work(installer: &mut Installer, stage: Stage, done: u64, total: u64) {
@@ -90,7 +158,7 @@ fn act(installer: &mut Installer, control: Control) -> Option<Request> {
     if matches!(installer.screen(), Screen::Licence(0)) && control == Control::ChooseDrive {
         return act(installer, Control::Accept);
     }
-    request
+    same(installer, request)
 }
 fn key(installer: &mut Installer, key: PhysicalKey) -> Option<Request> {
     let now = seen(installer);
@@ -101,7 +169,7 @@ fn key(installer: &mut Installer, key: PhysicalKey) -> Option<Request> {
     };
     let request = installer.key(event(KeyAction::Press), now);
     assert!(installer.key(event(KeyAction::Release), now).is_none());
-    request
+    same(installer, request)
 }
 fn controls(installer: &Installer) -> Vec<Control> {
     let mut all = Vec::new();
@@ -132,7 +200,8 @@ fn click(installer: &mut Installer, control: Control) -> Option<Request> {
     assert_eq!(hit, Some(control));
     let now = seen(installer);
     assert!(installer.pointer(hit, true, false, now).is_none());
-    installer.pointer(hit, false, true, now)
+    let request = installer.pointer(hit, false, true, now);
+    same(installer, request)
 }
 fn texts(installer: &Installer) -> Vec<String> {
     let mut all = Vec::new();
@@ -146,6 +215,8 @@ fn working() -> Installer {
     act(&mut installer, Control::ChooseDrive);
     act(&mut installer, Control::Drive(0));
     assert!(act(&mut installer, Control::Install).is_some());
+    // The silence counts from the first look at the clock after the consent.
+    installer.tick(2 * SECOND);
     installer
 }
 
@@ -199,10 +270,10 @@ fn two_drives_with_one_identity_cannot_be_chosen() {
     assert_eq!(installer.refusal(1), Some(Why::Twice));
     assert!(!installer.has(Control::Drive(0)));
     // Also when the other one is on another page.
-    let mut many: Vec<_> = (0..20)
+    let mut many: Vec<_> = (0..16)
         .map(|id| drive(id + 1, "Drive", 512 * GB, Classification::Blank))
         .collect();
-    many[19] = many[0];
+    many[15] = many[0];
     list(&mut installer, &many);
     assert_eq!(installer.refusal(0), Some(Why::Twice));
     assert_eq!(installer.refusal(1), None);
@@ -598,7 +669,32 @@ fn every_screen() -> Vec<Installer> {
     let mut place = installer(&drives);
     act(&mut place, Control::ChooseDrive);
     all.push(place);
-    let many: Vec<_> = (0..20)
+    let wide = "W".repeat(36);
+    let rows = [row(Some(Part::Member), 999 * GB, &wide); 20];
+    for answer in 0..4 {
+        let mut inside = installer(&drives);
+        let ask = look_inside(&mut inside, 1);
+        if answer == 1 {
+            tell(&mut inside, ask, &rows, 0);
+        }
+        if answer == 2 {
+            tell(&mut inside, ask, &rows, 0);
+            let Some(Request::Inside(_, _, first)) = act(&mut inside, Control::Later) else {
+                panic!("no next page");
+            };
+            tell(&mut inside, ask, &rows, first.into());
+        }
+        if answer == 3 {
+            let (list, index) = ask;
+            let why = NoRows::Other;
+            hear(&mut inside, Message::NoRows { list, index, why });
+        }
+        all.push(inside);
+    }
+    let mut again = installer(&[drive(1, "Drive", GB, Classification::Interrupted)]);
+    act(&mut again, Control::ChooseDrive);
+    all.push(again);
+    let many: Vec<_> = (0..16)
         .map(|id| long(id + 1, Classification::Blank))
         .collect();
     let mut full = installer(&many);
@@ -613,6 +709,43 @@ fn every_screen() -> Vec<Installer> {
     act(&mut chosen, Control::ChooseDrive);
     act(&mut chosen, Control::Drive(2));
     all.push(chosen);
+    // The same with what the kernel says about each drive.
+    let told: Vec<_> = (drives.iter().zip(["12345678", "WWWWWWWW", "", "87654321"]))
+        .map(|(drive, tail)| Drive {
+            port: Port::Virtual,
+            tail: Tail::new(tail),
+            ..*drive
+        })
+        .collect();
+    let mut told = installer(&told);
+    act(&mut told, Control::ChooseDrive);
+    all.push(told);
+    for screen in [Screen::Plan, Screen::Again] {
+        let mut chosen = installer(&[known(1, &"W".repeat(Name::MAX), "WWWWWWWW")]);
+        act(&mut chosen, Control::ChooseDrive);
+        act(&mut chosen, Control::Drive(0));
+        if screen == Screen::Again {
+            let now = seen(&mut chosen);
+            chosen.activate(Control::Install, now);
+        }
+        assert_eq!(chosen.screen(), screen);
+        all.push(chosen);
+    }
+    for why in [
+        Unusable::WrongAnswer,
+        Unusable::SectorSize,
+        Unusable::Unprotected,
+        Unusable::Form,
+    ] {
+        let closed = Drive {
+            entry: None,
+            unusable: Some(why),
+            ..known(1, &"W".repeat(Name::MAX), "WWWWWWWW")
+        };
+        let mut closed = installer(&[closed]);
+        act(&mut closed, Control::ChooseDrive);
+        all.push(closed);
+    }
     for refused in [false, true] {
         let mut leaving = installer(&drives);
         act(&mut leaving, Control::ChooseDrive);
@@ -652,7 +785,7 @@ fn every_screen() -> Vec<Installer> {
     hear(&mut many, Message::TooMany(1));
     all.push(many);
     // Every reason, also with a line about a restart that did not begin.
-    for reason in (0..=12).chain([128]) {
+    for reason in (0..=14).chain([128]) {
         for refused in [false, true] {
             let mut cannot = Installer::new();
             hear(&mut cannot, Message::Cannot(reason));
@@ -693,11 +826,12 @@ fn every_screen() -> Vec<Installer> {
 #[test]
 fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install() {
     let codes = [
-        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C7", "C8", "C9", "C0",
+        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C7", "C8", "C9", "C10",
+        "C0",
     ];
     for (reason, code) in codes.into_iter().enumerate().chain([(128, "D2")]) {
         let mut installer = Installer::new();
-        installer.receive(false, TAG, &Message::Cannot(reason as u8).encode());
+        let _ = installer.receive(false, TAG, &Message::Cannot(reason as u8).encode());
         let Screen::Cannot(why) = installer.screen() else {
             panic!("{reason}: {:?}", installer.screen());
         };
@@ -961,7 +1095,7 @@ fn draws_every_screen_in_every_theme() {
 #[test]
 fn every_card_names_its_own_drive_and_the_pages_show_each_once() {
     let names = ["First drive", "Second drive", "Third drive", "Old drive"];
-    let drives: Vec<_> = (0..20)
+    let drives: Vec<_> = (0..16)
         .map(|n| {
             drive(
                 n + 1,
@@ -987,7 +1121,7 @@ fn every_card_names_its_own_drive_and_the_pages_show_each_once() {
         act(&mut installer, Control::Later);
         page(&installer, &mut cards);
     }
-    let expected: Vec<_> = (0..20)
+    let expected: Vec<_> = (0..16)
         .map(|n| format!("{} ({}), {} GB", names[n % 4], n / 4 + 1, n + 1))
         .collect();
     assert_eq!(cards, expected);
@@ -1423,4 +1557,311 @@ fn declining_the_licence_only_shuts_down() {
     installer.restart_refused();
     assert!(controls(&installer).contains(&Control::Accept));
     assert!(installer.chosen().is_none());
+}
+
+#[test]
+fn what_is_on_a_drive_stands_there_in_plain_words_and_gives_no_choice() {
+    let mut installer = installer(&mixed());
+    act(&mut installer, Control::ChooseDrive);
+    // Not the installation drive, an empty one, or one that does not answer.
+    let with: Vec<_> = (0..7).filter(|at| installer.has_inside(*at)).collect();
+    assert_eq!(with, [1, 2, 3]);
+    let ask = look_inside(&mut installer, 1);
+    assert_eq!(controls(&installer), [Control::Back]);
+    assert!(texts(&installer).contains(&UI.ins_inside_looking().to_string()));
+    let rows = [
+        row(Some(Part::Start), 200_000, "EFI system partition"),
+        row(Some(Part::Content), 200 * GB, "Basic\u{202e} data"),
+        row(None, 50 * GB, ""),
+        row(Some(Part::Baryon), GB, ""),
+    ];
+    // An answer for another drive or an older list is not for this page.
+    tell(&mut installer, (ask.0, 2), &rows, 0);
+    tell(&mut installer, (ask.0.wrapping_sub(1), 1), &rows, 0);
+    assert!(installer.inside().is_none());
+    tell(&mut installer, ask, &rows, 0);
+    let shown = texts(&installer);
+    for line in [
+        "Old drive, 256 GB".to_string(),
+        UI.ins_why_not_empty().into(),
+        format!("{}, 102 MB", UI.ins_kind_start()),
+        "\u{201c}EFI system partition\u{201d}".into(),
+        format!("{}, 200 GB", UI.ins_kind_content()),
+        "\u{201c}Basic? data\u{201d}".into(),
+        format!("{}, 50 GB", UI.ins_kind_space()),
+        format!("{}, 1 GB", UI.ins_kind_baryon()),
+    ] {
+        assert!(shown.contains(&line), "{line:?} in {shown:?}");
+    }
+    // It can take more than one line.
+    assert!(shown.join(" ").contains(UI.ins_inside_note()));
+    assert_eq!(controls(&installer), [Control::Back]);
+    // Escape goes to the drives, where the same button has the focus.
+    key(&mut installer, PhysicalKey::Escape);
+    assert_eq!(installer.screen(), Screen::Where);
+    assert_eq!(installer.focus(), Some(Control::Inside(1)));
+    assert!(installer.chosen().is_none());
+}
+
+#[test]
+fn a_long_table_goes_over_pages_and_shows_each_part_once() {
+    let mut installer = installer(&[drive(3, "Old drive", 256 * GB, Classification::Foreign)]);
+    let rows: Vec<_> = (0..19)
+        .map(|at| row(Some(Part::Unknown), (at + 1) * GB, &format!("Part {at}")))
+        .collect();
+    let ask = look_inside(&mut installer, 0);
+    tell(&mut installer, ask, &rows, 0);
+    let mut shown = Vec::new();
+    loop {
+        shown.extend(
+            texts(&installer)
+                .into_iter()
+                .filter(|t| t.contains("Part ")),
+        );
+        if !installer.has(Control::Later) {
+            break;
+        }
+        let Some(Request::Inside(_, _, first)) = act(&mut installer, Control::Later) else {
+            panic!("no question");
+        };
+        // Until the answer is there, nothing of the page before stands on this one.
+        assert!(installer.inside().is_none() && !installer.has(Control::Later));
+        tell(&mut installer, ask, &rows, first.into());
+    }
+    let expected: Vec<_> = (0..19)
+        .map(|at| format!("\u{201c}Part {at}\u{201d}"))
+        .collect();
+    assert_eq!(shown, expected);
+    while installer.has(Control::Earlier) {
+        act(&mut installer, Control::Earlier);
+        let Screen::Inside { first, .. } = installer.screen() else {
+            panic!("another page");
+        };
+        tell(&mut installer, ask, &rows, first.into());
+    }
+    assert!(texts(&installer).contains(&expected[0]));
+}
+
+#[test]
+fn a_newer_list_takes_the_place_of_the_page_with_the_parts() {
+    let drives = mixed();
+    for message in [0, 1, 2] {
+        let mut installer = installer(&drives);
+        let old = look_inside(&mut installer, 1);
+        match message {
+            0 => list(&mut installer, &drives[1..]),
+            1 => hear(&mut installer, Message::TooMany(u32::MAX)),
+            _ => hear(&mut installer, Message::Cannot(1)),
+        }
+        // The old answer comes too late.
+        tell(&mut installer, old, &[row(None, GB, "")], 0);
+        assert!(installer.inside().is_none());
+        if message == 2 {
+            assert!(matches!(installer.screen(), Screen::Cannot(_)));
+            continue;
+        }
+        assert_eq!(installer.screen(), Screen::Where);
+        if message == 0 {
+            // The same number is another drive now, so it has no focus.
+            assert_eq!(installer.focus(), None);
+            let new = look_inside(&mut installer, 0);
+            assert_ne!(new.0, old.0);
+        }
+    }
+}
+
+#[test]
+fn a_table_that_cannot_be_told_never_reads_as_free_space() {
+    for (why, line) in [
+        (NoRows::Unreadable, UI.ins_no_answer()),
+        (NoRows::None, UI.ins_no_table()),
+        (NoRows::Other, UI.ins_other_table()),
+        (NoRows::Damaged, UI.ins_bad_table()),
+    ] {
+        let mut installer = installer(&[drive(3, "Old drive", 256 * GB, Classification::Corrupt)]);
+        let (list, index) = look_inside(&mut installer, 0);
+        hear(&mut installer, Message::NoRows { list, index, why });
+        let shown = texts(&installer);
+        assert!(shown.contains(&line.to_string()), "{shown:?}");
+        assert!(shown.iter().all(|text| !text.contains(UI.ins_kind_space())));
+        assert_eq!(controls(&installer), [Control::Back]);
+    }
+}
+
+#[test]
+fn a_name_that_is_too_long_ends_where_the_line_ends() {
+    let own = row(Some(Part::Content), GB, "abcdefgh");
+    let line = |count: usize| {
+        text::row_name(&own, |line| line.chars().count() <= count).map(|l| l.as_str().to_string())
+    };
+    assert_eq!(line(10).unwrap(), "\u{201c}abcdefgh\u{201d}");
+    assert_eq!(line(9).unwrap(), "\u{201c}abcdef\u{2026}\u{201d}");
+    assert_eq!(line(2), None);
+    assert!(text::row_name(&row(None, GB, ""), |_| true).is_none());
+}
+
+/// As the kernel says it: how it is connected and the end of its number.
+fn known(id: u8, name: &str, tail: &str) -> Drive {
+    Drive {
+        port: Port::Nvme,
+        tail: Tail::new(tail),
+        ..drive(id, name, 512 * GB, Classification::Blank)
+    }
+}
+
+#[test]
+fn a_consent_goes_out_only_when_the_drive_is_still_the_same() {
+    let start = || {
+        let mut installer = installer(&[blank(), known(2, "Other", "1A2B")]);
+        act(&mut installer, Control::ChooseDrive);
+        act(&mut installer, Control::Drive(1));
+        let now = seen(&mut installer);
+        let Some(Request::Again(list, index)) = installer.activate(Control::Install, now) else {
+            panic!("no question");
+        };
+        assert_eq!((installer.screen(), index), (Screen::Again, 1));
+        (installer, list)
+    };
+    // An answer about another drive or an older list is no answer.
+    let (mut page, number) = start();
+    for (list, index) in [(number, 0), (number.wrapping_sub(1), 1)] {
+        hear(&mut page, Message::Again { list, index });
+        assert_eq!(page.screen(), Screen::Again);
+    }
+    let same = Message::Again {
+        list: number,
+        index: 1,
+    };
+    assert!(matches!(
+        answer(&mut page, same),
+        Some(Request::Install(consent)) if consent.plan().target().identity.as_bytes() == [2; 8]
+    ));
+    // One question gives one consent.
+    assert!(answer(&mut page, same).is_none());
+
+    // A new list instead: the plan says that the choice is gone.
+    let (mut page, _) = start();
+    list(&mut page, &[blank(), known(3, "Other", "1A2B")]);
+    assert_eq!(page.screen(), Screen::Plan);
+    assert!(page.lost() && !page.has(Control::Install));
+
+    // Who went back or restarts agrees to nothing any more.
+    for control in [Control::Back, Control::Restart] {
+        let (mut page, _) = start();
+        act(&mut page, control);
+        assert!(answer(&mut page, same).is_none(), "{control:?}");
+    }
+}
+
+#[test]
+fn two_known_drives_stay_beside_each_other_on_a_full_hd_screen() {
+    for (count, shown) in [(2, 2), (3, 1)] {
+        let names = ["Drive A", "Drive B", "Drive C"];
+        let drives: Vec<_> = (names[..count].iter().zip(1..))
+            .map(|(name, id)| known(id, name, "1A2B"))
+            .collect();
+        let mut page = installer(&drives);
+        page.set_fits(fits(1080, installer_scale(1920, 1080, 1)));
+        act(&mut page, Control::ChooseDrive);
+        assert_eq!(page.page().count(), shown);
+        assert_eq!(page.has(Control::Later), count > shown);
+    }
+}
+
+#[test]
+fn the_installation_drive_has_one_row_also_when_it_is_a_disk_in_the_list() {
+    let medium = |id, name| Drive {
+        medium: true,
+        entry: None,
+        ..drive(id, name, 16 * GB, Classification::Blank)
+    };
+    for (second, rows) in [
+        (medium(2, "Disk of the start"), vec![1, 2]),
+        (
+            drive(2, "Other", 64 * GB, Classification::Foreign),
+            vec![0, 1, 2],
+        ),
+    ] {
+        for fit in [9, 1] {
+            let mut page = installer(&[medium(9, "Installation drive"), second, blank()]);
+            page.set_fits(fit);
+            act(&mut page, Control::ChooseDrive);
+            let mut shown: Vec<_> = page.page().map(|(index, _)| index).collect();
+            while page.has(Control::Later) {
+                act(&mut page, Control::Later);
+                shown.extend(page.page().map(|(index, _)| index));
+            }
+            assert_eq!(shown, rows, "{fit}");
+            // The places in the list stay, and the page opens where the choice is.
+            act(&mut page, Control::Drive(2));
+            assert_eq!(page.chosen().unwrap().0, 2);
+            act(&mut page, Control::ChooseDrive);
+            assert!(page.has(Control::Drive(2)), "{fit}");
+        }
+    }
+}
+
+#[test]
+fn drives_are_told_apart_by_the_end_of_their_number() {
+    let mut installer = installer(&[
+        known(1, "Drive A", "00001A2B"),
+        known(2, "Drive A", "00003C4D"),
+        known(3, "Drive B", "11115E6F"),
+        known(4, "Drive B", "22225E6F"),
+        known(5, "Drive C", ""),
+    ]);
+    act(&mut installer, Control::ChooseDrive);
+    let tails: Vec<_> = (0..5).map(|index| installer.tail(index)).collect();
+    let expected = ["1A2B", "3C4D", "11115E6F", "22225E6F"].map(Some);
+    assert_eq!(tails, [&expected[..], &[None]].concat());
+    assert!((0..5).all(|index| installer.refusal(index).is_none()));
+    act(&mut installer, Control::Drive(1));
+    let all = texts(&installer);
+    for text in [
+        "Drive A, 512 GB".to_string(),
+        format!("NVMe. {} 3C4D", UI.ins_number_ends()),
+        format!("{} Drive A (3C4D)", UI.ins_install_on()),
+    ] {
+        assert!(all.contains(&text), "{text}: {all:?}");
+    }
+}
+
+#[test]
+fn drives_that_look_the_same_in_everything_cannot_be_chosen() {
+    for tail in ["1A2B", ""] {
+        let mut installer = installer(&[known(1, "Drive A", tail), known(2, "Drive A", tail)]);
+        act(&mut installer, Control::ChooseDrive);
+        for index in 0..2 {
+            assert_eq!(installer.refusal(index), Some(Why::Twice));
+            assert!(!installer.has(Control::Drive(index)));
+        }
+    }
+}
+
+#[test]
+fn a_drive_without_access_says_why_and_has_no_button() {
+    for (why, words) in [
+        (Unusable::Silent, UI.ins_why_unreadable()),
+        (Unusable::WrongAnswer, UI.ins_why_wrong()),
+        (Unusable::SectorSize, UI.ins_why_sectors()),
+        (Unusable::Unprotected, UI.ins_why_unprotected()),
+        (Unusable::Form, UI.ins_why_form()),
+    ] {
+        let closed = Drive {
+            entry: None,
+            capacity_sectors: 0,
+            unusable: Some(why),
+            ..known(1, "Disk", "")
+        };
+        let mut installer = installer(&[blank(), closed]);
+        act(&mut installer, Control::ChooseDrive);
+        assert!(!installer.has(Control::Drive(1)) && !installer.has(Control::Inside(1)));
+        assert!(installer.has(Control::Drive(0)));
+        let all = texts(&installer);
+        assert!(all.contains(&"Disk (1)".to_string()), "{all:?}");
+        // It was perhaps not asked for its number.
+        assert!(all.contains(&"NVMe".to_string()), "{all:?}");
+        let all = all.join(" ");
+        assert!(all.contains(words), "{all}");
+    }
 }

@@ -3,7 +3,7 @@
 //! through the language file; without that file they are the names of the database.
 use nieuw_os_graphics::{
     language::{message_list, MessageList, Words},
-    text::labels,
+    text::{labels, Font, Size, Weight},
 };
 use nieuw_os_settings_core::{zones, Zone};
 
@@ -149,7 +149,12 @@ impl Names {
     }
     /// A name in the language of the screen, in English and as people there say it.
     fn all(&self, index: usize) -> [Option<&'static str>; 3] {
-        [self.shown, self.english, self.local].map(|names| text(names, index))
+        let mut all = [self.shown, self.english, self.local].map(|names| text(names, index));
+        if self.english.is_none() {
+            // Without the language file a place can still be found.
+            all[1] = zones::name(index as u16 + 1).and_then(|name| name.rsplit('/').next());
+        }
+        all
     }
 }
 
@@ -189,6 +194,33 @@ pub fn suggestions(language: &str) -> impl Iterator<Item = Zone> {
     })
 }
 
+/// Languages of countries that `suggestions` does not name for them.
+const ALSO: [(&str, &str); 14] = [
+    ("AU", "en"),
+    ("CA", "en"),
+    ("CA", "fr"),
+    ("GB", "en"),
+    ("IE", "en"),
+    ("LI", "de"),
+    ("LU", "de"),
+    ("LU", "fr"),
+    ("MC", "fr"),
+    ("MT", "en"),
+    ("NZ", "en"),
+    ("SM", "it"),
+    ("US", "en"),
+    ("VA", "it"),
+];
+/// Whether people in the country of `zone` commonly use this language, to offer it.
+pub fn spoken(zone: Zone, language: &str) -> bool {
+    let Some(country) = zones::country(zone.number()) else {
+        return false;
+    };
+    let code = zones::country_entry(country).map(|(code, _)| code);
+    suggestions(language).any(|place| zones::country(place.number()) == Some(country))
+        || (ALSO.iter()).any(|(land, tongue)| Some(*land) == code && *tongue == language)
+}
+
 fn text(names: Option<Words<'static>>, index: usize) -> Option<&'static str> {
     names?.get(index)
 }
@@ -219,7 +251,7 @@ fn same(name: &str, query: &str) -> bool {
     words(name).flat_map(plain).eq(words(query).flat_map(plain))
 }
 /// Without capitals and accents.
-fn plain(word: &str) -> impl Iterator<Item = char> + '_ {
+pub fn plain(word: &str) -> impl Iterator<Item = char> + '_ {
     let double = |c| match c {
         'ß' => ['s', 's'],
         'æ' => ['a', 'e'],
@@ -227,6 +259,18 @@ fn plain(word: &str) -> impl Iterator<Item = char> + '_ {
     };
     let letters = word.chars().flat_map(char::to_lowercase).flat_map(double);
     letters.filter(|c| !(*c == '\0' || mark(*c))).map(base)
+}
+/// A letter that the letters of the screen can draw: Polish ł is l beside Greek.
+pub fn drawn(letter: char) -> char {
+    if Font::new(Size::Body, Weight::Regular, false).supports(letter) {
+        return letter;
+    }
+    let small = base(letter.to_lowercase().next().unwrap_or(letter));
+    if letter.is_uppercase() {
+        small.to_uppercase().next().unwrap_or(small)
+    } else {
+        small
+    }
 }
 const APOSTROPHES: [char; 3] = ['\'', '‘', '’'];
 /// An apostrophe, or an accent that was typed as a character of its own.
@@ -263,5 +307,15 @@ fn base(letter: char) -> char {
         'ώ' => 'ω',
         'й' => 'и',
         _ => letter,
+    }
+}
+
+/// Every letter file has these, so a town is readable beside Greek and Cyrillic too.
+#[test]
+fn every_town_can_be_written_without_accents() {
+    let towns = TOWNS.iter().flat_map(|(_, towns)| *towns);
+    for letter in towns.flat_map(|town| town.chars()) {
+        let small = letter.to_lowercase().next().unwrap();
+        assert!(base(small).is_ascii(), "{letter}");
     }
 }

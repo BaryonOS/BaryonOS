@@ -25,9 +25,9 @@ pub fn status(error: Error) -> Status {
     }
 }
 
-/// 100 Hz ticks: the longest flush of the kernel itself, and ten times the longest reset of
-/// a lane after it.
-const WAIT_ENDS: u64 = 3_000 + 100;
+/// 100 Hz ticks: the longest flush of the kernel itself, the longest reset after it (of an
+/// NVMe disk) and one second.
+const WAIT_ENDS: u64 = 3_000 + 3_000 + 100;
 /// A failed request resets the disk, and until that ends each new one gets -8, which the
 /// kernel then did not take. Nobody may see that as another failure. The same answer comes
 /// while the kernel asks this disk for a recovery start (0x95).

@@ -327,12 +327,14 @@ observer calls `0xD0` and `0xD1`; its manifest binds the sessions, no process
 there holds `SESSION_ISSUE`, and `0xD2`–`0xD4` return `-2 ENOSYS` before
 argument validation. That profile is a QEMU acceptance fixture for the
 observer path, not a product issuer model: the boot manifest, not a
-process, opens and binds the sessions. Every other profile returns
+process, opens and binds the sessions. In a product with a sign-in
+(`native-sign-in`) init has `SESSION_ISSUE` and uses `0xD2`–`0xD4`; there `0xD0`
+and `0xD1` return `-2 ENOSYS` for everybody. Every other profile returns
 `-2 ENOSYS` for all five, and every profile does so for the reserved
-numbers `0xD6`–`0xDF`. `0xD5 assist_of` (U04 S3b) exists only in the TEST
-profile `test-session-assist` and the census profile that includes it,
-`test-session-assist-census` (docs/implementation/A03-SESSION-KERNEL-FIXTURE.md),
-and answers `-2 ENOSYS` before argument validation everywhere else. These
+numbers `0xD6`–`0xDF`. `0xD5 assist_of` (U04 S3b) exists in a product with a
+sign-in, for the compositor alone, and in the TEST profiles
+`test-session-assist`, `test-session-assist-census` and `test-window-session-assist`
+(docs/implementation/A03-SESSION-KERNEL-FIXTURE.md), and answers `-2 ENOSYS` before argument validation everywhere else. These
 are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
 timer IDT vector `0xd0`. The existing ABI version applies. Every unused
 argument must be 0, else `-1 EINVAL`. The engine checks the right on the

@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Dan il-kompjuter għandu ftit wisq memorja għal Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Dan il-kompjuter ma jagħtix numri każwali siguri. Erġa' pprova jew irristartja.",
    "source": "d41ed3ab",
@@ -2848,6 +2853,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Ismijiet tad-dokumenti fuq id-desktop · Mixgħul",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Ismijiet tad-dokumenti fuq id-desktop · Mitfi",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Buttuna ewlenija tal-maws · Xellug",
    "source": "8abf8376",
@@ -3138,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Issettja l-arloġġ",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Żona tal-ħin · Ħin universali (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Żona tal-ħin · Ażores",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Żona tal-ħin · Lisbona, Londra",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Żona tal-ħin · Berlin, Pariġi",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Żona tal-ħin · Ateni, Ħelsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Mhux vojt, jew parti minnu ma tinqarax. Ma jinkiteb xejn fuqu.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "X'hemm fuqu",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Qed tinqara t-tabella ta' dan id-disk.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Dan hu li tgħid it-tabella tad-disk. Baryon OS ma jivverifikax x'hemm tassew hemmhekk, lanqas fl-ispazju barra mill-partijiet.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Dan id-disk mhux qed jirrispondi, jew m'għadux l-istess. Mur lura u erġa' ħares.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Ma nstabet l-ebda tabella tal-partijiet. Xorta jista' jkun hemm xi ħaġa fuq dan id-disk.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS ma jifhimx it-tabella ta' dan id-disk. Xorta jista' jkun hemm xi ħaġa fuqu.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "It-tabella ta' dan id-disk hija bil-ħsara jew mhux kompluta. Xorta jista' jkun hemm xi ħaġa fuqu.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Fajls li jibdew sistema",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Riżervat minn sistema",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Irkupru ta' sistema",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Fajls jew sistema",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Imsakkar, jew parti minn xi ħaġa akbar",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Jidher li hu Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Parti mhux magħrufa",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Spazju barra mill-partijiet",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Partijiet ta' qabel",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Aktar partijiet",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Dan id-disk mhux qed jirrispondi. Ma jinkiteb xejn fuqu.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Dan id-disk ma jistax jintgħaraf minn ieħor.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Qed nerġgħu nħarsu lejn dan id-disk",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "In-numru tad-disk jispiċċa:",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Id-disk ma jagħtix numru.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtwali",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Dan id-disk jagħti risposti żbaljati. Ma jinkiteb xejn fuqu.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Dan id-disk juża daqs ta' settur li Baryon OS għadu ma jappoġġax.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Il-konnessjoni ta' dan id-disk ma tistax issir sigura, għalhekk id-disk ma nfetaħx.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS għadu ma jappoġġax dan it-tip ta' disk.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Installa l-aktar firmware ġdid għaċ-ċippa tas-sigurtà (TPM) mingħand il-manifattur ta' dan il-kompjuter, bis-sistema li hemm fuqu issa. Imbagħad erġa' ibda l-kompjuter minn dan id-disk.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS jeħtieġ kompjuter b'mill-inqas 512 MB ta' memorja. Ma nbidel xejn.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4961,6 +5096,71 @@
   "help_report_file": {
    "text": "Għadek ma tistax tissejvja esportazzjoni f'fajl.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Fejn tuża dan il-kompjuter?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Biex l-arloġġ juri l-ħin it-tajjeb.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Belt jew pajjiż",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Agħżel aktar tard",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Għad ma ntgħażel l-ebda post: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Ma nstab xejn. Ipprova belt akbar.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Dan huwa tajjeb?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Dan l-arloġġ mhux issettjat. Issettjah fl-issettjar tal-kompjuter innifsu.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "X'ħin hu issa?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Ħares lejn arloġġ ieħor.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Ħin, bħal 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Dak mhux ħin. Iktbu hekk: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Aktar",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

@@ -1,7 +1,7 @@
 //! One layout for the picture, the pointer and assistive technology.
 use super::{
     text::{self, Amount, Line},
-    Cannot, Control, Failure, Installer, Left, Progress, Reason, Screen, LICENCE, STAGES,
+    Cannot, Control, Failure, Installer, Left, Progress, Reason, Screen, Why, LICENCE, STAGES,
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{
@@ -16,8 +16,15 @@ const MARGIN: u32 = 24;
 const BAR: u32 = 6;
 /// A drive on the screen: its name, what is on it and a button.
 const DRIVE: u32 = 112;
+/// More when the kernel says how a drive is connected.
+const LINE: u32 = 24;
 /// A drive that cannot be used: its name and two lines with the reason.
 const REFUSED: u32 = 84;
+
+const PLAIN: Kind = Kind::Text {
+    strong: false,
+    live: false,
+};
 
 /// One thing on the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +90,19 @@ pub fn view(installer: &Installer, width: u32, height: u32, scale: u32) -> Optio
             scale,
         })
 }
+/// How many of `count` drives go on a page when each also has a line about its connection;
+/// `fits` is how many go without. A list on one page has no second row of buttons.
+pub(super) fn fits_told(fits: usize, count: usize) -> usize {
+    let (without, with) = (
+        (DRIVE + SPACE_2) as usize,
+        (DRIVE + LINE + SPACE_2) as usize,
+    );
+    if count * with <= fits * without + (button::HEIGHT + SPACE_4) as usize {
+        fits
+    } else {
+        (fits * without / with).max(1)
+    }
+}
 /// How many drives fit on one page of this surface.
 pub fn fits(height: u32, scale: u32) -> usize {
     // The margins and padding, the title, a notice, and two rows of buttons.
@@ -113,6 +133,15 @@ pub fn paginate(installer: &mut Installer, width: u32, height: u32, scale: u32) 
         });
         end
     });
+    let mut around = Column::new(width, scale, &mut nowhere);
+    around.inside_head("W", true);
+    around.text(false, false, UI.ins_inside_note());
+    around.gap(SPACE_2);
+    around.inside_foot(|_| true);
+    let room = height.saturating_sub(2 * SPACE_6 * scale) as i32 - around.y;
+    // What it is for, and its name.
+    let row = 2 * font(PLAIN, scale).height() + SPACE_2 * scale;
+    installer.set_rows_fit(room.max(0) as usize / row as usize);
 }
 fn column(width: u32, scale: u32) -> u32 {
     (width.saturating_sub(2 * (MARGIN + SPACE_6) * scale)).min(WIDTH * scale)
@@ -208,6 +237,24 @@ impl<'o> Column<'o> {
             }
         }
     }
+    /// What is on a drive: its name, and why it cannot be used.
+    fn inside_head(&mut self, name: &str, filled: bool) {
+        self.title(UI.ins_inside());
+        self.text(true, false, name);
+        if filled {
+            self.text(false, false, UI.ins_why_not_empty());
+        }
+        self.gap(SPACE_3);
+    }
+    fn inside_foot(&mut self, has: impl Fn(Control) -> bool) {
+        let all = [
+            (Control::Earlier, false, UI.ins_parts_earlier()),
+            (Control::Later, false, UI.ins_parts_later()),
+            (Control::Back, false, UI.editor_back()),
+        ];
+        self.gap(SPACE_4);
+        self.present(all, has);
+    }
     /// The buttons that are there now.
     fn present<const N: usize>(
         &mut self,
@@ -291,26 +338,39 @@ fn icon(control: Control) -> Option<Icon> {
         Control::Earlier | Control::Back => Icon::ChevronLeft,
         Control::Later | Control::ToPlan => Icon::ChevronRight,
         Control::Restart | Control::Shutdown => Icon::Power,
-        Control::ChooseDrive | Control::Code | Control::Stop => return None,
+        Control::ChooseDrive | Control::Code | Control::Inside(_) | Control::Stop => return None,
     })
 }
 
 impl View<'_> {
     /// "Internal drive (2), 512 GB"
-    fn drive_name(&self, index: usize, size: bool) -> Line {
+    /// `both`: where no line of its own tells the end of the number, it stands behind a name
+    /// that another drive has as well.
+    fn drive_name(&self, index: usize, size: bool, both: bool) -> Line {
         let Some(drive) = self.installer.drives().nth(index) else {
             return Line::of(format_args!(""));
         };
         let sectors = drive
             .entry
             .map_or(drive.capacity_sectors, |entry| entry.capacity_sectors);
-        let (name, amount) = (drive.name.as_str(), Amount(sectors));
-        match (self.installer.number(index), size) {
-            (Some(number), true) => Line::of(format_args!("{name} ({number}), {amount}")),
-            (None, true) => Line::of(format_args!("{name}, {amount}")),
-            (Some(number), false) => Line::of(format_args!("{name} ({number})")),
-            (None, false) => Line::of(format_args!("{name}")),
+        let name = drive.name.as_str();
+        // A drive that was not opened has only its place behind the installation drive.
+        if sectors == 0 {
+            return Line::of(format_args!("{name} ({index})"));
         }
+        let name = match (self.installer.number(index), self.installer.tail(index)) {
+            (Some(_), Some(tail)) if both => Line::of(format_args!("{name} ({tail})")),
+            (Some(number), None) => Line::of(format_args!("{name} ({number})")),
+            _ => Line::of(format_args!("{name}")),
+        };
+        if !size {
+            return name;
+        }
+        Line::of(format_args!("{}, {}", name.as_str(), Amount(sectors)))
+    }
+    fn connection(&self, index: usize) -> Option<Line> {
+        let drive = self.installer.drives().nth(index)?;
+        text::connection(drive, self.installer.tail(index))
     }
     /// The content from `y`; returns where it ends.
     fn content(&self, y: i32, out: &mut dyn FnMut(Item<'_>)) -> i32 {
@@ -335,6 +395,28 @@ impl View<'_> {
                 c.licence_foot(|control| self.installer.has(control));
             }
             Screen::Where => self.place(&mut c),
+            Screen::Inside { drive, .. } => {
+                let filled = self.installer.refusal(drive) == Some(Why::NotEmpty);
+                c.inside_head(self.drive_name(drive, true, true).as_str(), filled);
+                match self.installer.inside() {
+                    None => c.text(false, true, UI.ins_inside_looking()),
+                    Some(Err(why)) => c.text(false, true, text::no_rows(why)),
+                    Some(Ok(rows)) => {
+                        let font = font(PLAIN, s);
+                        for row in rows.iter().flatten() {
+                            c.put(PLAIN, font.height(), text::row(row).as_str());
+                            let name = text::row_name(row, |line| font.measure(line) <= width);
+                            if let Some(name) = name {
+                                c.put(PLAIN, font.height(), name.as_str());
+                            }
+                            c.gap(SPACE_2);
+                        }
+                        c.text(false, false, UI.ins_inside_note());
+                    }
+                }
+                self.unrestarted(&mut c);
+                c.inside_foot(|control| self.installer.has(control));
+            }
             Screen::Cannot(why) => {
                 // On a small surface the reason stands only on the page with the code.
                 let room = (self.height - 2 * SPACE_6 * s) as i32;
@@ -346,6 +428,19 @@ impl View<'_> {
                 self.cannot(&mut measure, why, true);
                 let whole = measure.y <= room;
                 self.cannot(&mut c, why, whole);
+            }
+            Screen::Again => {
+                c.title(UI.ins_opening());
+                if let Some((index, _)) = self.installer.chosen() {
+                    c.text(true, false, self.drive_name(index, true, true).as_str());
+                }
+                c.text(false, false, UI.ins_none_written());
+                self.unrestarted(&mut c);
+                c.gap(SPACE_4);
+                c.buttons(&[
+                    (Control::Back, true, UI.editor_back()),
+                    (Control::Restart, false, UI.restart()),
+                ]);
             }
             Screen::Code(why) => {
                 c.title(UI.ins_keep_code());
@@ -490,7 +585,12 @@ impl View<'_> {
         c.text(true, false, UI.ins_place());
         let chosen = self.installer.chosen().map(|(index, _)| index);
         match chosen {
-            Some(index) => c.text(false, false, self.drive_name(index, true).as_str()),
+            Some(index) => {
+                c.text(false, false, self.drive_name(index, true, false).as_str());
+                if let Some(line) = self.connection(index) {
+                    c.text(false, false, line.as_str());
+                }
+            }
             None if self.installer.lost() => c.text(false, true, UI.ins_lost()),
             None => c.text(false, false, UI.ins_no_place()),
         }
@@ -503,7 +603,7 @@ impl View<'_> {
         c.text(false, false, UI.ins_read_first());
         c.gap(SPACE_3);
         // The act and the drive stand on the button itself.
-        let name = self.drive_name(index, false);
+        let name = self.drive_name(index, false, true);
         let install = text::install_on(name.as_str(), self.installer.interrupted(index));
         c.buttons(&[(Control::Install, true, install.as_str()), leave]);
     }
@@ -524,9 +624,17 @@ impl View<'_> {
         let chosen = self.installer.chosen().map(|(index, _)| index);
         for (index, _) in self.installer.page() {
             let why = self.installer.refusal(index);
-            let height = if why.is_some() { REFUSED } else { DRIVE };
+            let inside_button = (Control::Inside(index), false, UI.ins_inside());
+            let has_inside = self.installer.has_inside(index);
+            let height = if why.is_some() && !has_inside {
+                REFUSED
+            } else {
+                DRIVE
+            };
+            let connection = self.connection(index);
+            let height = height + connection.map_or(0, |_| LINE);
             let card = Rect::new(c.x, c.y, c.width, height * s);
-            let name = self.drive_name(index, true);
+            let name = self.drive_name(index, true, false);
             (c.out)(Item {
                 kind: Kind::Card,
                 bounds: card,
@@ -540,7 +648,19 @@ impl View<'_> {
                 out: &mut *c.out,
             };
             inside.text(true, false, name.as_str());
+            if let Some(line) = connection {
+                inside.text(false, false, line.as_str());
+            }
             match why {
+                Some(why) if has_inside => {
+                    if why == Why::NotEmpty {
+                        inside.text(false, false, UI.ins_not_empty());
+                    } else {
+                        inside.text(false, false, text::why(why).as_str());
+                    }
+                    inside.gap(SPACE_2);
+                    inside.buttons(&[inside_button]);
+                }
                 Some(why) => inside.text(false, false, text::why(why).as_str()),
                 None => {
                     let what = if self.installer.interrupted(index) {
@@ -555,7 +675,12 @@ impl View<'_> {
                     } else {
                         UI.ins_use()
                     };
-                    inside.buttons(&[(Control::Drive(index), false, label)]);
+                    let use_button = (Control::Drive(index), false, label);
+                    if has_inside {
+                        inside.buttons(&[use_button, inside_button]);
+                    } else {
+                        inside.buttons(&[use_button]);
+                    }
                 }
             }
             c.y += card.height as i32;
@@ -730,8 +855,8 @@ impl View<'_> {
                     node.role = Role::Button;
                     node.actions = Actions::ACTIVATE;
                     node.states = States::ENABLED;
-                    if let Control::Drive(index) = control {
-                        drive = self.drive_name(index, true);
+                    if let Control::Drive(index) | Control::Inside(index) = control {
+                        drive = self.drive_name(index, true, true);
                         node.description = Some(drive.as_str());
                     }
                     if self.installer.focus() == Some(control) {

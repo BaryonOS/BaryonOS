@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Acest calculator are prea puțină memorie pentru Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Calculatorul nu oferă numere aleatorii sigure. Încercați din nou sau reporniți.",
    "source": "d41ed3ab",
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Confidențialitate și securitate",
+   "text": "Viață privată, securitate",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -2846,6 +2851,16 @@
   "keep_pointer": {
    "text": "Indicator mereu vizibil · Dezactivat",
    "source": "95bea7df",
+   "status": "ai-verified"
+  },
+  "desktop_documents_on": {
+   "text": "Nume de documente pe desktop · Activat",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Nume de documente pe desktop · Dezactivat",
+   "source": "d754c685",
    "status": "ai-verified"
   },
   "primary_left": {
@@ -3138,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Potriviți ceasul",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Fus orar · Ora universală (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Fus orar · Azore",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Fus orar · Lisabona, Londra",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Fus orar · Berlin, Paris",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Fus orar · Atena, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Nu este gol sau este parțial ilizibil. Nu se scrie nimic pe el.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Ce conține",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Se citește tabelul acestui disc.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Aceasta indică tabelul discului. Baryon OS nu verifică ce se află acolo cu adevărat, nici în spațiul din afara părților.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Acest disc nu răspunde sau nu mai este același. Mergeți înapoi și verificați din nou.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Nu s-a găsit niciun tabel al părților. Totuși, poate exista ceva pe acest disc.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS nu înțelege tabelul acestui disc. Totuși, poate exista ceva pe el.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Tabelul acestui disc este deteriorat sau incomplet. Totuși, poate exista ceva pe el.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Fișiere care pornesc un sistem",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Rezervat de un sistem",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Recuperarea unui sistem",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Fișiere sau un sistem",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Blocat sau parte din ceva mai mare",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Pare a fi Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Parte necunoscută",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Spațiu în afara părților",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Părțile anterioare",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Mai multe părți",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Acest disc nu răspunde. Nu se scrie nimic pe el.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Acest disc nu poate fi deosebit de altul.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Acest disc este verificat încă o dată",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Numărul discului se termină în",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Discul nu indică niciun număr.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtual",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Acest disc dă răspunsuri greșite. Nu se scrie nimic pe el.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Acest disc folosește o dimensiune de sector pe care Baryon OS nu o acceptă încă.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Conexiunea acestui disc nu poate fi securizată, așa că discul nu a fost deschis.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS nu acceptă încă acest tip de disc.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Instalați cel mai nou firmware pentru cipul de securitate (TPM) de la producătorul acestui calculator, cu sistemul care se află acum pe el. Apoi porniți din nou calculatorul de pe acest disc.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS are nevoie de un calculator cu cel puțin 512 MB de memorie. Nu s-a modificat nimic.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4961,6 +5096,71 @@
   "help_report_file": {
    "text": "Încă nu puteți salva un export într-un fișier.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Unde folosiți acest calculator?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Pentru ca ceasul să arate ora corectă.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Oraș sau țară",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Alegeți mai târziu",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Niciun loc ales încă: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Nu s-a găsit nimic. Încercați un oraș mai mare.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Este corect?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Acest ceas nu este potrivit. Potriviți-l în setările proprii ale calculatorului.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Cât este ceasul acum?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Uitați-vă la alt ceas.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Ora, de exemplu 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Aceasta nu este o oră. Scrieți-o așa: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Mai multe",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

@@ -93,6 +93,11 @@ impl Tpm {
             },
             0x120 => {
                 let place = number(command.len() - 4);
+                if number(14) == place {
+                    assert_eq!(place, OWN, "never takes a key of another system");
+                    self.places.retain(|(at, _)| *at != place);
+                    return self.answer(2, 0, &[0, 0, 0, 0, 0, 0, 1, 0, 0], out);
+                }
                 assert!(
                     self.places.iter().all(|(at, _)| *at != place),
                     "never replaces"
@@ -104,11 +109,20 @@ impl Tpm {
             // The session: the choice of the key is over.
             _ => return Err(()),
         };
+        self.answer(tag, rc, &body, out)
+    }
+    fn answer(
+        &self,
+        tag: u8,
+        rc: u32,
+        body: &[u8],
+        out: &mut [u8; MAX_RESPONSE],
+    ) -> Result<usize, ()> {
         let size = 10 + body.len();
         out[..2].copy_from_slice(&[0x80, tag]);
         out[2..6].copy_from_slice(&(size as u32).to_be_bytes());
         out[6..10].copy_from_slice(&rc.to_be_bytes());
-        out[10..size].copy_from_slice(&body);
+        out[10..size].copy_from_slice(body);
         Ok(size)
     }
     fn enrol(&mut self) -> Result<EkName, Error<()>> {
@@ -134,8 +148,14 @@ impl Tpm {
 #[test]
 fn the_key_is_made_once_and_kept_where_nothing_else_is() {
     let (own, other) = (area(0), area(1));
+    // A trial never adds a key at the place of other systems.
+    let first = if cfg!(feature = "own-place") {
+        OWN
+    } else {
+        COMMON
+    };
     for (before, after) in [
-        (vec![], vec![(COMMON, true)]),
+        (vec![], vec![(first, true)]),
         (vec![(COMMON, &own[..])], vec![(COMMON, true)]),
         (vec![(OWN, &own[..])], vec![(OWN, true)]),
         (vec![(COMMON, FOREIGN)], vec![(COMMON, false), (OWN, true)]),
@@ -162,6 +182,26 @@ fn the_key_is_made_once_and_kept_where_nothing_else_is() {
         assert!(tpm.at().iter().any(|(_, made)| *made));
         assert_eq!(tpm.patience, 2);
     }
+}
+
+#[test]
+fn only_the_key_with_this_name_at_our_own_place_is_removed() {
+    let (own, other) = (area(0), area(1));
+    let remove = |before: &[(u32, &[u8])], after: &[(u32, bool)]| {
+        let mut tpm = Tpm::new(before);
+        let submit = &mut |command: &[u8], out: &mut _| tpm.submit(command, out);
+        let ours = before.contains(&(OWN, &own));
+        assert_eq!(tpm_session::kept(submit, &name(&own)), Ok(ours));
+        assert_eq!(tpm_session::remove(submit, &name(&own)), Ok(()));
+        assert_eq!(tpm.at(), after);
+        assert!(!tpm.codes.contains(&0x131), "makes nothing");
+    };
+    remove(&[], &[]);
+    remove(&[(OWN, &own)], &[]);
+    remove(&[(COMMON, &own), (OWN, &own)], &[(COMMON, true)]);
+    remove(&[(COMMON, &own)], &[(COMMON, true)]);
+    remove(&[(OWN, &other)], &[(OWN, false)]);
+    remove(&[(OWN, FOREIGN)], &[(OWN, false)]);
 }
 
 #[test]

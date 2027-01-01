@@ -35,7 +35,14 @@ static READERS: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 
 /// Only the screen and the apps draw text.
 fn reads(slot: usize) -> bool {
-    slot == COMP || APPS.contains(&slot)
+    slot == COMP || APPS.contains(&slot) || asks_for_secrets(slot)
+}
+/// ENTRY draws the pages before a session (#1717).
+fn asks_for_secrets(slot: usize) -> bool {
+    #[cfg(feature = "test-window-session-console")]
+    return slot == ENTRY;
+    #[cfg(not(feature = "test-window-session-console"))]
+    return slot == usize::MAX;
 }
 /// Each table with its address in a process, its first page and its number of pages. A small
 /// file has no pages in the second one: then that is never made, and nobody may have it.
@@ -65,10 +72,13 @@ pub(in super::super) fn link(frames: &mut Frames<FRAME_COUNT>, slot: usize, p: &
         paging.link_shared_table(address, table.load(Relaxed));
     }
     write_word(p.physical(DATA + LENGTH_WORD), LENGTH as u64);
-    if slot == COMP {
+    if slot == COMP || asks_for_secrets(slot) {
         let language = crate::m2::language().word();
         write_word(p.physical(DATA + FIRMWARE_WORD), language);
-        print_number(b"LANGUAGE:FIRMWARE:", language);
+        // It can say something about the person, so only a native trial prints it.
+        if cfg!(feature = "test-window-session-projects-files") {
+            print_number(b"LANGUAGE:FIRMWARE:", language);
+        }
     }
     READERS[slot].store(p.pid, Relaxed);
 }

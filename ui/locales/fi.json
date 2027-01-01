@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Tässä tietokoneessa on liian vähän muistia Baryon OS:lle.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Turvallisia satunnaislukuja ei ole. Yritä uudelleen tai käynnistä kone uudelleen.",
    "source": "d41ed3ab",
@@ -2848,6 +2853,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Asiakirjojen nimet työpöydällä · Päällä",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Asiakirjojen nimet työpöydällä · Pois",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Ensisijainen hiiren painike · Vasen",
    "source": "8abf8376",
@@ -3138,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Aseta kello",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Aikavyöhyke · Yleisaika (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Aikavyöhyke · Azorit",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Aikavyöhyke · Lissabon, Lontoo",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Aikavyöhyke · Berliini, Pariisi",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Aikavyöhyke · Ateena, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Ei ole tyhjä, tai osaa ei voi lukea. Sille ei kirjoiteta mitään.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Mitä siinä on",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Tämän levyn taulukkoa luetaan.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Näin levyn taulukossa sanotaan. Baryon OS ei tarkista, mitä siellä todella on, ei myöskään osien ulkopuolisessa tilassa.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Tämä levy ei vastaa tai ei ole enää sama. Palaa takaisin ja katso uudelleen.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Osien taulukkoa ei löytynyt. Tällä levyllä voi silti olla jotain.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS ei ymmärrä tämän levyn taulukkoa. Levyllä voi silti olla jotain.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Tämän levyn taulukko on vaurioitunut tai puutteellinen. Levyllä voi silti olla jotain.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Järjestelmän käynnistävät tiedostot",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Järjestelmän varaama",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Järjestelmän palautus",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Tiedostoja tai järjestelmä",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Lukittu tai osa jotain suurempaa",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Näyttää Baryon OS:ltä",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Tuntematon osa",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Tila osien ulkopuolella",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Edelliset osat",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Lisää osia",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Tämä levy ei vastaa. Sille ei kirjoiteta mitään.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Tätä levyä ei voi erottaa toisesta.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Tämä levy tarkistetaan vielä kerran",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Levyn numeron loppu on",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Levy ei ilmoita numeroa.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtuaalinen",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Tämä levy antaa vääriä vastauksia. Sille ei kirjoiteta mitään.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Tämä levy käyttää sektorikokoa, jota Baryon OS ei vielä tue.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Tämän levyn yhteyttä ei voi suojata, joten levyä ei avattu.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS ei vielä tue tällaista levyä.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Asenna turvasirun (TPM) uusin laiteohjelmisto tämän tietokoneen valmistajalta sillä järjestelmällä, joka tietokoneessa on nyt. Käynnistä sitten tietokone uudelleen tältä levyltä.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS tarvitsee tietokoneen, jossa on vähintään 512 Mt muistia. Mitään ei muutettu.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4961,6 +5096,71 @@
   "help_report_file": {
    "text": "Vientiä ei voi vielä tallentaa tiedostoon.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Missä käytät tätä tietokonetta?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Jotta kello näyttää oikean ajan.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Kaupunki tai maa",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Valitse myöhemmin",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Ei vielä paikkaa: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Mitään ei löytynyt. Kokeile isompaa kaupunkia.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Onko tämä oikein?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Tätä kelloa ei ole asetettu. Aseta se tietokoneen omissa asetuksissa.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Paljonko kello on nyt?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Katso toisesta kellosta.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Aika, esimerkiksi 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Tuo ei ole kellonaika. Kirjoita se näin: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Näytä lisää",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

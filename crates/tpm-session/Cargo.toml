@@ -5,6 +5,10 @@ edition = "2021"
 publish = false
 description = "Proof that a TPM holds the enrolled endorsement key, and reads bound to that proof"
 
+[features]
+# A trial installation keeps the RSA key only at our own place, so that its end can remove it.
+own-place = []
+
 [dependencies]
 nieuw-os-tpm-crb = { path = "../../drivers/tpm-crb" }
 # Dependency review: docs/decisions/ADR-B03-TPM-IDENTITY-20261222.md.

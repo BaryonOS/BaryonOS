@@ -2,6 +2,25 @@
 use super::*;
 
 impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
+    /// Display scale times the stored pointer size (large 2x, extra large 3x).
+    pub(crate) fn pointer_scale(&self, scale: u32) -> u32 {
+        let size = match self.pointer.0 {
+            settings::PointerSize::Standard => 1,
+            settings::PointerSize::Large => 2,
+            settings::PointerSize::ExtraLarge => 3,
+        };
+        scale * cursor::SCALE_ONE * size
+    }
+    pub(crate) fn pointer_style(&self) -> cursor::Style {
+        if self.settings().theme() != settings::Theme::Contrast {
+            return crate::scene::POINTER_STYLE;
+        }
+        let palette = settings::colors(settings::Theme::Contrast);
+        cursor::Style {
+            ink: palette.text,
+            halo: palette.panel,
+        }
+    }
     pub fn render(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, focused: usize) {
         self.render_with_hover(c, width, height, scale, focused, None, None);
     }
@@ -55,6 +74,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 1
             };
             c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
+            if action.id == desktop::DOCUMENT {
+                let y = r.y - (small.height() + 6 * scale) as i32;
+                c.text(r.x, y, UI.documents(), small, pal.text);
+            }
             if action.id >= desktop::WINDOW {
                 let y = mid - ((bold.height() + small.height() + 4 * scale) / 2) as i32;
                 c.symbol(
@@ -77,13 +100,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 action.icon,
                 k.dock_accent,
             );
-            c.text(
-                r.x + 44 * s,
-                mid - 10 * s - up(Size::Body),
-                action.label,
-                bold,
-                k.dock_text,
-            );
+            let (x, y) = (r.x + 44 * s, mid - 10 * s - up(Size::Body));
+            let whole = desktop::part(action.label, bold, r.width - 60 * scale);
+            c.text(x, y, whole, bold, k.dock_text);
+            if whole.len() < action.label.len() {
+                c.text(x + bold.measure(whole) as i32, y, "…", bold, k.dock_text);
+            }
         }
         if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
             return;
@@ -111,6 +133,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             &self.closed[..self.app_count],
             self.clock_utc,
         )
+        .with_unopened(self.unopened())
         .draw(
             c,
             backdrop,
@@ -521,6 +544,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 continue;
             }
+            if self.is_language(control.action) {
+                let sign = self.wide(16) * scale;
+                let x = b.x + 8 * s;
+                let mut room = b.width.saturating_sub(16 * scale);
+                if self.chosen_language(control.action) {
+                    room = room.saturating_sub(sign + 4 * scale);
+                    let y = b.y + (b.height as i32 - sign as i32) / 2;
+                    let at = Rect::new(b.x + (b.width - sign) as i32 - 8 * s, y, sign, sign);
+                    c.symbol(at, Symbol::Check, pal.accent);
+                }
+                entry_label(c, x, text_y, control.label, body, pal.text, room);
+                continue;
+            }
             let glyph = Rect::new(
                 b.x + 12 * s,
                 b.y + (b.height as i32 - sign as i32) / 2,
@@ -556,21 +592,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 c.symbol(
                     glyph,
-                    app.unwrap_or_else(|| control.icon.symbol()),
+                    app.or_else(|| self.setup_symbol(control.action))
+                        .unwrap_or_else(|| control.icon.symbol()),
                     if primary { pal.accent_soft } else { pal.muted },
                 );
             }
             if control.action == 34 {
                 continue;
             }
-            if self.page == Page::Users || self.page == Page::Search && i > 0 {
+            let choice =
+                self.setup_symbol(control.action).is_some() && self.field_action(i).is_none();
+            if self.page == Page::Users || choice || self.page == Page::Search && i > 0 {
                 let available = if self.selected_result(i) {
                     // Beside the hint for Enter.
                     available.saturating_sub(small.measure(UI.enter_key()) + 34 * scale)
                 } else {
                     available
                 };
-                entry_label(c, text_x, text_y, control.label, body, pal.text, available);
+                let ink = if enabled { pal.text } else { pal.muted };
+                entry_label(c, text_x, text_y, control.label, body, ink, available);
                 continue;
             }
             let secret = self.secret_len(control.action);
@@ -595,6 +635,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let typed = match control.action {
                 14 => self.query(),
                 24 => self.name.as_str(),
+                setup::FIELD => self.setup_typed(),
                 _ => "",
             };
             let mut label = if typed.is_empty() {
@@ -748,7 +789,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let date = self.font(Size::Title, Weight::Regular, scale);
         if self.clock_valid {
             c.text(x, date_y, self.lock_date.as_str(), date, bright);
-            if self.settings.region.clock_zone() == settings::Zone::Utc {
+            if matches!(
+                self.settings.region.zone,
+                settings::Zone::None | settings::Zone::Utc
+            ) {
                 let font = self.font(Size::Small, Weight::Regular, scale);
                 let offset = date.measure(self.lock_date.as_str()) + 16 * scale;
                 let (dx, dy) = if offset + font.measure(UI.clock_utc()) + 24 * scale <= p.width {
@@ -1093,12 +1137,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let pal = k.palette;
         let small = self.font(Size::Small, Weight::Regular, scale);
         if !self.sign_in_form() && !self.says_above() {
+            let ground = if self.page == Page::Search {
+                k.dock_bar
+            } else {
+                pal.surface
+            };
             self.draw_notice(
                 c,
                 p,
                 scale,
                 k.danger,
-                (!self.entry_page()).then_some(pal.surface),
+                (!self.entry_page()).then_some(ground),
             );
         }
         // The line is about signing in, which the recovery copy does not offer.
@@ -1109,7 +1158,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             return;
         }
-        if self.text_percent() > 100
+        if (self.text_percent() > 100 || setup::choice_page(self.page))
             && !self.entry_page()
             && p.y + p.height as i32 > height as i32 - 44 * s
         {

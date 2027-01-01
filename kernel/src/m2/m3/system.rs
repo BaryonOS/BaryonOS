@@ -16,7 +16,10 @@ mod keylock;
 pub(super) use keylock::lock;
 #[cfg(feature = "test-window-session-key-gates")]
 pub(super) use keylock::longest_scrub_wait;
-#[cfg(feature = "native-window-session-auth")]
+#[cfg(any(
+    feature = "native-window-session-auth",
+    feature = "test-window-session-console"
+))]
 pub(super) use keylock::wipe_stack;
 #[cfg(feature = "native-window-session-auth")]
 pub(super) use keylock::wipe_waits;

@@ -3,7 +3,7 @@
 
 TEST profile `test-window-session-sign-in`, started by `signed-desktop-test` on a disposable swtpm and an empty
 volume. Boot 1 makes the first account, copies the recovery key from the screen's memory as a person copies it from
-the screen, and reaches the desktop. Boot 2 refuses a wrong password, opens with the right one, locks and unlocks.
+the screen, and reaches the desktop, where it changes the place and the time of the clock. Boot 2 refuses a wrong password, opens with the right one, locks and unlocks.
 
 The recovery key is read from the memory of the QEMU process, never through a file. It is in no report, log or
 exception. After use the runner looks for it, and for the password, in the memory of the guest. This profile opens no
@@ -24,6 +24,7 @@ from pathlib import Path
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import report_error
 import run_product_boot as rpb
+import run_settings
 import run_signed_desktop as rsd
 import run_tpm
 import run_window_session_net as net
@@ -33,8 +34,9 @@ import volume_disk
 FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
 LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
+SETTINGS = 6
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
-RECOVERY_KEY, RECOVERY_COPY = 18, 19
+RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK, TIME = range(18, 23)
 SHELL = re.compile(rb"^WINDOW:SIGN_IN:PAGE:0*(\d+)\r?$", re.M)
 APP_START = re.compile(rb"^WINDOW:APP_START_PID:\d+\r?$", re.M)
 LOCKED_NOW = b"WINDOW:SIGN_IN:LOCKED"
@@ -44,14 +46,19 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
 DENIED, THROTTLED, LOCKED, UNAVAILABLE = 1, 2, 3, 4  # statuses there, without their sign
-TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
+TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER, LITTLE_MEMORY = 1, 2, 3, 4, 5, 7, 8, 9, 11  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE, READER_END = range(1, 14)  # orders to the kernel; with 256 * operation: while AUTH handles that request
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE, READER_END, READER_BARE = range(1, 15)  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
 LATE, AFTER = "late words", "words of later"
+FRENCH = 5  # The position in `LAYOUTS` of crates/ui-core/src/layout_table.rs.
+# The keys of a character where they are not the key of that name on a US keyboard.
+US = {" ": ("spc",)}
+AZERTY = {" ": ("spc",), "a": ("q",), "q": ("a",), "z": ("w",), "w": ("z",), "m": ("semicolon",),
+          "#": ("alt_r", "3"), **{digit: ("shift", digit) for digit in "0123456789"}}
 
 
 def guest_memory(pid: int, order: int | None = None) -> bytes:
@@ -76,7 +83,8 @@ def guest_memory(pid: int, order: int | None = None) -> bytes:
 
 class Person(net.RelinkFault):
     """Types what a person types. `steps` yields the condition it waits for; see `evidence` for what is kept."""
-    steps, tpm = None, True
+    reads = True  # The next reader of the screen gets a view.
+    steps, tpm, places, secret, volume = None, True, US, SECRET, "empty"
 
     def __init__(self, run_dir, deadline):
         super().__init__(run_dir, deadline)
@@ -112,7 +120,7 @@ class Person(net.RelinkFault):
 
     def type(self, text):
         for char in text:
-            self.press("spc" if char == " " else char.lower())
+            self.press(*self.places.get(char.lower(), (char.lower(),)))
 
     def note(self, step):
         self.actions.append(dict(step=step, completed_s=round(time.monotonic() - self.started, 3)))
@@ -137,13 +145,23 @@ class Person(net.RelinkFault):
     def enter(self):
         yield self.at(AUTH, DESKTOP)
         while self.page != DESKTOP:
-            self.type(SECRET)
+            self.type(self.secret)
             self.press("ret")
             # A refusal before it can leave a wait, in which the form accepts nothing.
             # On the page before the desktop it can be busy for longer.
             yield lambda: self.page == DESKTOP or self.page == AUTH and self.waited(15)
         self.note("desktop")
         yield from self.reader(1)
+        yield from self.view(self.reads)
+
+    def view(self, expected):
+        """The present reader of the screen got a whole view of it, or none in ten seconds."""
+        def seen():
+            return b"WINDOW:READER:VIEW" in self.serial.rpartition(b"WINDOW:READER:STARTED")[2]
+        yield lambda: seen() or self.waited(10)
+        if seen() != expected:
+            raise RuntimeError(f"the reader of the screen {'did not get' if expected else 'got'} a view")
+        self.note(f"the reader of the screen has a view: {expected}")
 
     def reader(self, count):
         """The process that reads the screen runs only in an open session (window_reader.rs)."""
@@ -157,6 +175,8 @@ class Person(net.RelinkFault):
 
 
 class First(Person):
+    zone = 321  # Europe/Brussels in sdk/settings-core/src/zone_table.rs
+
     def key(self):
         found = {match.group() for match in RECOVERY.finditer(guest_memory(self.pid))}
         if len(found) > 1:
@@ -173,15 +193,24 @@ class First(Person):
         if self.page != WELCOME:
             self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "no-first-use.ppm")})
             raise RuntimeError(f"page {self.page} instead of first use")
-        for page in (LANGUAGE, NAME):
+        for page in (LANGUAGE, PLACE):
             self.press("ret")
             yield self.at(page)
+        # The first place for these letters, and then the button for the next page.
+        self.type("brus")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(CHECK)
+        for _ in range(3):
+            self.press("shift", "tab")
+        self.press("ret")
+        yield self.at(NAME)
         self.type("test person")
         self.press("ret")
         yield self.at(PASSWORD)
-        self.type(SECRET)
+        self.type(self.secret)
         self.press("tab")
-        self.type(SECRET)
+        self.type(self.secret)
         for page in (STORAGE, SUMMARY):
             self.press("ret")
             yield self.at(page)
@@ -215,8 +244,18 @@ class First(Person):
         else:
             self.note("desktop")
         yield lambda: self.waited(2)
-        self.gone(key, key.replace("-", ""), SECRET)
+        self.place_stored()
+        self.gone(key, key.replace("-", ""), self.secret)
         self.erased()
+
+    def place_stored(self):
+        """The settings service holds the place that first use chose; defaults would have another flag."""
+        shown = int([b"0", *re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)][-1])
+        raw = shown.to_bytes(8, "little")
+        zone = (raw[1] & 0x7f) >> 1 | (raw[4] & 0x7f) >> 1 << 6
+        if raw[7] != 1 or zone != self.zone:
+            raise RuntimeError(f"zone {zone} with flags {raw[7]} instead of the chosen place")
+        self.note("the chosen place is stored")
 
     def erased(self):
         """The kernel saw the stacks of the sign-in service and the screen after use, and nothing left on them."""
@@ -266,6 +305,7 @@ class Second(First):
         # No lock follows, so nothing else erases it.
         self.gone(WRONG)
         yield from self.enter()
+        self.place_stored()
         yield from self.again()
 
     def again(self):
@@ -274,7 +314,7 @@ class Second(First):
         self.note("locked")
         yield from self.reader(0)
         yield from self.form()
-        self.type(SECRET)
+        self.type(self.secret)
         self.press("ret")
         # The kernel locks once more between the check of init and its call.
         yield lambda: b"WINDOW:SIGN_IN:LOCK_IN_CALL" in self.serial
@@ -287,13 +327,29 @@ class Second(First):
             yield from self.form()
         yield from self.enter()
         yield lambda: self.waited(2)
-        self.gone(SECRET, WRONG)
+        self.gone(self.secret, WRONG)
         self.erased()
 
     def lock(self):
         yield lambda: self.waited(2)
         self.press("meta_l", "l")
         yield self.at(LOCK)
+
+
+class OnAzerty:
+    """The settings of the disk say that the keyboard is French. Every text is typed by the places of that
+    keyboard, so on another layout the recovery key would be refused and the second start would not open."""
+    places, secret = AZERTY, "public test words #1"
+    volume = run_settings.system_image((run_settings.SLOT_OBJECTS_SYSTEM[0], run_settings.encode_record(
+        1, run_settings.settings_value(2, False, 100), None, keyboard=FRENCH)))
+
+
+class FirstOnAzerty(OnAzerty, First):
+    pass
+
+
+class SecondOnAzerty(OnAzerty, Second):
+    pass
 
 
 class AfterPreview(Second):
@@ -374,8 +430,8 @@ class Look(First):
         self.type(key.replace("-", ""))
         return key
 
-    def order(self, number, operation=0):
-        guest_memory(self.pid, 256 * operation + number)
+    def order(self, number, operation=0, deriving=False):
+        guest_memory(self.pid, 256 * operation + number + (deriving << 63))
 
     def told(self, op, status, cause=0):
         """The last reply to a request `op` of the screen had this status and cause."""
@@ -465,26 +521,36 @@ class After(Look):
 
 
 class EndedOpen(Look):
+    deriving = False
+
     def steps(self):
         yield from self.form()
-        self.order(END, VERIFY)
-        self.type(SECRET)
+        self.order(END, VERIFY, self.deriving)
+        self.type(WRONG if self.deriving else SECRET)
         self.press("ret")
         yield self.ended()
         yield from self.look("AUTH ended while it checked the password")
-        self.gone(SECRET)
+        self.gone(SECRET, WRONG)
         if self.page != AUTH:
             yield from self.form()
         yield from self.enter()
         self.order(END)
         yield self.ended(2)
         yield from self.look("AUTH ended with an open session")
+        order = re.findall(rb"^(?:WINDOW:SIGN_IN:(AUTH_ENDED|BLOCK_WIPED)|SERVICE:(RESTART_SLOT):0*12)\r?$", self.serial, re.M)
+        if [a or b for a, b in order] != [b"AUTH_ENDED", b"BLOCK_WIPED", b"RESTART_SLOT"] * 2:
+            raise RuntimeError(f"a service started before its memory was wiped: {order}")
         yield from self.reader(0)
         self.gone(SECRET)
         yield from self.form()
         yield from self.enter()
         yield lambda: self.waited(2)
         self.gone(SECRET)
+
+
+class EndedDeriving(EndedOpen):
+    """The first end comes in the middle of the derivation, with the memory full of what came from the password."""
+    deriving = True
 
 
 class ReaderEnded(Look, Second):
@@ -497,6 +563,18 @@ class ReaderEnded(Look, Second):
         yield from self.look("the reader of the screen ended", 5)
         if self.page != DESKTOP:
             raise RuntimeError("the desktop went away with the reader of the screen")
+        yield from self.again()
+
+
+class ReaderBare(Look, Second):
+    """A reader of the screen without the right to read asks and gets nothing; the next one gets a view."""
+    def steps(self):
+        yield from self.form()
+        self.order(READER_BARE)
+        yield lambda: b"WINDOW:SIGN_IN:READER_WITHOUT_RIGHT" in self.serial
+        self.reads = False
+        yield from self.enter()
+        self.reads = True
         yield from self.again()
 
 
@@ -538,18 +616,25 @@ class ScreenEnded(Look):
 
 
 class Raised(Look):
+    deriving = False
+
     def steps(self):
         yield from self.form()
-        self.order(LOCK_NOW, VERIFY)
-        self.type(SECRET)
+        self.order(LOCK_NOW, VERIFY, self.deriving)
+        self.type(WRONG if self.deriving else SECRET)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:EPOCH_RAISED" in self.serial
         yield from self.look("a lock while AUTH checked the password", 10)
+        self.gone(SECRET, WRONG)
         if self.page == DESKTOP:
             raise RuntimeError("a sign-in from before a lock opened the desktop")
         if self.page != AUTH:
             yield from self.form()
         yield from self.enter()
+
+
+class RaisedDeriving(Raised):
+    deriving = True
 
 
 class TypesOn(Look):
@@ -798,6 +883,10 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+    if memory := getattr(person, "memory", None):
+        command[command.index("-m") + 1] = memory
+    if reserved := getattr(person, "reserved", None):
+        command += rsd.reserve_for_device(directory, *reserved)
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
     if clock := getattr(person, "clock", None):
@@ -849,7 +938,7 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
 
 class Physical:
     """A processor that names no hypervisor: the kernel stops before it makes any process."""
-    tpm = True
+    tpm, volume = True, "empty"
 
 
 class ComputerFirst(First):
@@ -882,8 +971,53 @@ class RepeatedTpm(NoProcessorSource):
     random = run_tpm.BadRandom("repeated")
 
 
-class NewerVolume(Look):
-    """A newer version wrote the volume. That is no damage: nothing is offered and nothing is written."""
+class Unread(Look):
+    """The list says why nobody can sign in. Nothing is offered and nothing is written."""
+    def lists(self):
+        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
+        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
+
+    def steps(self):
+        yield self.at(LOCK, USERS)
+        if self.page == LOCK:
+            self.press("ret")
+        yield self.at(USERS)
+        yield from self.look(self.why)
+        self.told(LIST, UNAVAILABLE, self.cause)
+        lists = self.lists()
+        self.press("ret")  # Read again, the only choice beside Back.
+        yield lambda: self.lists() > lists
+        yield from self.look(f"{self.why} read again")
+        self.told(LIST, UNAVAILABLE, self.cause)
+        if self.page != USERS:
+            raise RuntimeError(f"page {self.page} for {self.why}")
+
+
+class LittleMemory(Unread):
+    """With 256 MiB everything else works, but a password cannot become a key."""
+    memory, cause, why = "256M", LITTLE_MEMORY, "too little memory"
+
+
+class MovedBlock(First):
+    """The firmware reserved the first place of the block and the end of the general pool for a device, and its
+    memory map does not say so."""
+    memory, reserved = "512M", (240 << 20, 320 << 20)
+
+    def steps(self):
+        yield from super().steps()
+        if b"M2:POOL:DEVICE_MEMORY_TAKEN_OUT" not in self.serial:
+            raise RuntimeError("memory of a device stayed in the general pool")
+
+
+class DeviceMemory(Unread):
+    """The same for all memory above 256 MiB: nothing is left in which a password can become a key."""
+    memory, reserved, cause, why = "512M", (256 << 20, 512 << 20), LITTLE_MEMORY, "memory reserved for a device"
+
+
+class NewerVolume(Unread):
+    """A newer version wrote the volume. That is no damage."""
+    cause, why = NEWER, "a volume of a newer version"
+
     @staticmethod
     def prepare(volume):
         sectors, sealed = bytearray(volume), 0
@@ -899,29 +1033,58 @@ class NewerVolume(Look):
             raise RuntimeError("no table copy has a sealed header")
         return bytes(sectors)
 
-    def lists(self):
-        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
-        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
+
+class Clock(First):
+    """After first use the person moves to Athens and puts a clock right that is 75 minutes slow. The shell writes the
+    row with the place, and the date of the corrected clock, only from what the settings service has stored.
+    The date proves a correction of an hour or more, not its size."""
+    clock, shown = "2026-06-30T20:00:00", ("Time zone \u00b7 Athens".encode(), b"2026-07-01")
 
     def steps(self):
-        yield self.at(LOCK, USERS)
-        if self.page == LOCK:
+        yield from super().steps()
+        memory = guest_memory(self.pid)
+        if any(text in memory for text in self.shown):
+            raise RuntimeError("the new place or date was there before the change")
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("zone")
+        yield lambda: self.waited(2)
+        self.press("ret")
+        yield self.at(SETTINGS)
+        for page, answer in ((PLACE, "athens"), (TIME, "0015")):
+            if page == TIME:
+                self.press("down")
             self.press("ret")
-        yield self.at(USERS)
-        yield from self.look("a volume of a newer version")
-        self.told(LIST, UNAVAILABLE, NEWER)
-        lists = self.lists()
-        self.press("ret")  # Read again, the only choice beside Back.
-        yield lambda: self.lists() > lists
-        yield from self.look("a volume of a newer version read again")
-        self.told(LIST, UNAVAILABLE, NEWER)
-        if self.page != USERS:
-            raise RuntimeError(f"page {self.page} for a volume of a newer version")
+            yield self.at(page)
+            self.type(answer)
+            self.press("ret")
+            self.press("ret")
+            yield self.at(SETTINGS)
+            yield lambda: self.waited(5)  # until it is stored
+        self.shows_change()
+        self.note("place and clock changed in Settings")
+
+    def shows_change(self):
+        memory = guest_memory(self.pid)
+        for text in self.shown:
+            if text not in memory:
+                raise RuntimeError(f"the desktop does not show {text.decode()}")
 
 
-# The boots of each case; the first one gets an empty volume.
+class ClockAgain(Second):
+    """The place and the correction survive a restart."""
+    clock, shown, zone = Clock.clock, Clock.shown, 5  # Europe/Athens
+
+    def steps(self):
+        yield from super().steps()
+        Clock.shows_change(self)
+        self.note("place and clock kept")
+
+
+# The boots of each case; the first one gets its `volume`.
 CASES = {
-    "goal": (First, Second),
+    "goal": (Clock, ClockAgain),
+    "azerty": (FirstOnAzerty, SecondOnAzerty),
     "older-chip": (FirstOlder, Again),
     "extend": (MoreTime, Second),
     "physical": (Physical,),
@@ -937,7 +1100,13 @@ CASES = {
     "ended-open": (First, EndedOpen),
     "screen-ended": (First, ScreenEnded),
     "reader-ended": (First, ReaderEnded),
+    "reader-bare": (First, ReaderBare),
     "lock-during": (First, Raised),
+    "ended-deriving": (First, EndedDeriving),
+    "lock-deriving": (First, RaisedDeriving),
+    "little-memory": (LittleMemory,),
+    "less-memory": (First, LittleMemory),
+    "device-memory": (MovedBlock, DeviceMemory),
     "types-on": (First, TypesOn),
     "cut-making": (CutMaking, After),
     "cut-shown": (CutShown, First),
@@ -959,7 +1128,7 @@ def play(case, report, state, env, *machine) -> None:
         with tpm_seed.server(*swtpm, tpm) as server:
             tpm_seed.set_test_policy(server, (32, 600, 86400))  # what the product loader sets
     name = tpm_seed.older(*swtpm, tpm) if case == "older-chip" else None
-    state, volume = rsd.registered(state, tpm, name), "empty"
+    state, volume = rsd.registered(state, tpm, name), CASES[case][0].volume
     report["boots"] = []
     for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
@@ -972,8 +1141,10 @@ def play(case, report, state, env, *machine) -> None:
         if prepare and volume != before:
             raise ValueError("the start changed the volume")
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
-    if case == "goal" and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
+    if case in ("goal", "azerty") and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
         raise ValueError("the TPM did not count exactly the one wrong password")
+    if case.endswith("-deriving") and any(result["tpm_failed_attempts"] for result in report["boots"]):
+        raise ValueError("a password whose derivation was stopped cost an attempt at the TPM")
     if case == "delay" and report["boots"][1]["tpm_failed_attempts"] < 6:
         raise ValueError("the TPM did not count the wrong passwords of the earlier start")
 

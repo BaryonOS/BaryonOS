@@ -6,6 +6,10 @@ exclude = ["experiments/quantum", "crates/system-journal", "ui/prototype", "ui/n
 [profile.dev]
 panic = "abort"
 
+# 64 MiB for each password: without this the tests of the sign-in take minutes.
+[profile.dev.package.argon2]
+opt-level = 3
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

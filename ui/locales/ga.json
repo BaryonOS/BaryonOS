@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Tá róbheagán cuimhne sa ríomhaire seo do Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Níl uimhreacha randamacha slána ag an ríomhaire. Triail arís nó atosaigh.",
    "source": "d41ed3ab",
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Príobháideachas agus slándáil",
+   "text": "Príobháideachas, slándáil",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -2846,6 +2851,16 @@
   "keep_pointer": {
    "text": "Pointeoir infheicthe i gcónaí · As",
    "source": "95bea7df",
+   "status": "ai-verified"
+  },
+  "desktop_documents_on": {
+   "text": "Ainmneacha doiciméad ar an deasc · Air",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Ainmneacha doiciméad ar an deasc · As",
+   "source": "d754c685",
    "status": "ai-verified"
   },
   "primary_left": {
@@ -3138,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Socraigh an clog",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Crios ama · Am uilíoch (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Crios ama · Na hAsóir",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Crios ama · Liospóin, Londain",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Crios ama · Beirlín, Páras",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Crios ama · An Aithin, Heilsincí",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Níl sé folamh, nó tá cuid de doléite. Ní scríobhtar aon rud air.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "A bhfuil air",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Tá tábla an diosca seo á léamh.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Seo a deir tábla an diosca. Ní sheiceálann Baryon OS cad atá ann i ndáiríre, ná sa spás lasmuigh de na codanna ach oiread.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Níl an diosca seo ag freagairt, nó ní hé an ceann céanna é a thuilleadh. Téigh ar ais agus féach arís.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Níor aimsíodh tábla codanna. D'fhéadfadh rud éigin a bheith ar an diosca seo fós.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Ní thuigeann Baryon OS tábla an diosca seo. D'fhéadfadh rud éigin a bheith air fós.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Tá tábla an diosca seo damáistithe nó neamhiomlán. D'fhéadfadh rud éigin a bheith air fós.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Comhaid a thosaíonn córas",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "In áirithe ag córas",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Athshlánú córais",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Comhaid nó córas",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Faoi ghlas, nó cuid de rud níos mó",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Cosúil le Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Cuid anaithnid",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Spás lasmuigh de na codanna",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Codanna roimhe seo",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Tuilleadh codanna",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Níl an diosca seo ag freagairt. Ní scríobhtar aon rud air.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Ní féidir an diosca seo a aithint ó cheann eile.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Ag féachaint ar an diosca seo arís",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Críochnaíonn uimhir an diosca le",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Ní thugann an diosca uimhir.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Fíorúil",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Tugann an diosca seo freagraí míchearta. Ní scríobhtar aon rud air.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Úsáideann an diosca seo méid teascóige nach dtacaíonn Baryon OS leis fós.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Ní féidir nasc an diosca seo a dhéanamh slán, mar sin níor osclaíodh é.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Ní thacaíonn Baryon OS leis an gcineál seo diosca fós.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Suiteáil na dochtearraí is nuaí don tslis slándála (TPM) ó dhéantóir an ríomhaire seo, leis an gcóras atá air anois. Ansin tosaigh an ríomhaire arís ón diosca seo.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Teastaíonn ríomhaire le 512 MB cuimhne ar a laghad ó Baryon OS. Níor athraíodh aon rud.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4961,6 +5096,71 @@
   "help_report_file": {
    "text": "Ní féidir leat easpórtáil a shábháil i gcomhad go fóill.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Cá n-úsáideann tú an ríomhaire seo?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Chun an t-am ceart a bheith ar an gclog.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Baile nó tír",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Roghnaigh níos déanaí",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Gan áit fós: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Níor aimsíodh aon rud. Triail baile níos mó.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "An bhfuil sé seo ceart?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Níl an clog seo socraithe. Socraigh é i socruithe an ríomhaire féin.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Cén t-am é anois?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Féach ar chlog eile.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Am, mar shampla 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Ní am é sin. Clóscríobh mar seo é: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Tuilleadh",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

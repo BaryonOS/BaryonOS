@@ -279,6 +279,9 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn is_open(&self) -> bool {
         self.phase == Phase::Open
     }
+    pub(crate) fn can_write(&self) -> bool {
+        self.write
+    }
     pub fn held_object(&self) -> Option<u64> {
         self.given.map(|given| given.object)
     }
@@ -592,8 +595,7 @@ impl<'a, T: Transport> Document<'a, T> {
             }
             if self.phase == Phase::Open && !old.is_uncertain() {
                 // Only `open` finds out whether the old version is still there.
-                self.notice = Some(Notice::Reopen);
-                self.changes += 1;
+                self.reopen();
             }
         } else {
             let buffers = self.buffers.take().ok_or(Error::InvalidConfiguration)?;
@@ -671,6 +673,7 @@ impl<'a, T: Transport> Document<'a, T> {
             }
             Err(error) => self.failed(error),
         }
+        self.keep_focus();
     }
 
     /// Files gave the right again after the volume service was replaced. Only for the
@@ -739,8 +742,21 @@ impl<'a, T: Transport> Document<'a, T> {
         self.cancel_search();
         self.retry_read = 0;
         if self.is_open() && !self.is_saving() {
-            self.notice = Some(Notice::Reopen);
-            self.changes += 1;
+            self.reopen();
+        }
+    }
+
+    /// Nothing can be saved until Files opens the file again.
+    fn reopen(&mut self) {
+        self.notice = Some(Notice::Reopen);
+        self.changes += 1;
+        self.keep_focus();
+    }
+
+    /// An open question can lose the choice with the keyboard.
+    fn keep_focus(&mut self) {
+        if self.ask.is_some() && !self.actions().contains(&self.focus) {
+            self.focus = Action::Keep;
         }
     }
 

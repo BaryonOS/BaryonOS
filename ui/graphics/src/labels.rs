@@ -507,6 +507,8 @@ catalog! {
     pointer_extra_large: "Pointer size · Extra large", "Aanwijzergrootte · Extra groot";
     keep_pointer_on: "Keep pointer visible · On", "Aanwijzer altijd tonen · Aan";
     keep_pointer: "Keep pointer visible · Off", "Aanwijzer altijd tonen · Uit";
+    desktop_documents_on: "Document names on the desktop · On", "Documentnamen op het bureaublad · Aan";
+    desktop_documents: "Document names on the desktop · Off", "Documentnamen op het bureaublad · Uit";
     primary_left: "Primary mouse button · Left", "Primaire muisknop · Links";
     primary_right: "Primary mouse button · Right", "Primaire muisknop · Rechts";
     sticky_keys_on: "Keys one at a time · On", "Toetsen één voor één · Aan";
@@ -544,11 +546,8 @@ catalog! {
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
     language: "Language · English", "Taal · Nederlands";
+    set_clock: "Set the clock", "Klok gelijkzetten";
     zone_utc: "Time zone · Universal time (UTC)", "Tijdzone · Wereldtijd (UTC)";
-    zone_azores: "Time zone · Azores", "Tijdzone · Azoren";
-    zone_western: "Time zone · Lisbon, London", "Tijdzone · Lissabon, Londen";
-    zone_central: "Time zone · Berlin, Paris", "Tijdzone · Berlijn, Parijs";
-    zone_eastern: "Time zone · Athens, Helsinki", "Tijdzone · Athene, Helsinki";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
     sign_in_warning: "Signing in does not encrypt your files yet", "Aanmelden versleutelt je bestanden nog niet";
@@ -674,9 +673,35 @@ catalog! {
     ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit de computer af. Haal daarna de installatieschijf eruit en zet de computer aan.";
     ins_why_medium: "This is an installation drive of Baryon OS.", "Dit is een installatieschijf van Baryon OS.";
     ins_why_not_empty: "This drive is not empty, or a part of it cannot be read. Nothing is written to it.", "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.";
+    ins_not_empty: "Not empty, or partly unreadable. Nothing is written to it.", "Niet leeg, of deels niet te lezen. Er wordt niets op geschreven.";
+    ins_inside: "What is on it", "Wat erop staat";
+    ins_inside_looking: "Reading the table of this drive.", "De tabel van deze schijf wordt gelezen.";
+    ins_inside_note: "This is what the table of the drive says. Baryon OS does not check what is really there, also not in the space outside the parts.", "Dit staat in de tabel van de schijf. Baryon OS controleert niet wat er echt is, ook niet in de ruimte buiten de delen.";
+    ins_no_answer: "This drive does not answer, or it is not the same any more. Go back and look again.", "Deze schijf reageert niet, of is niet meer dezelfde. Ga terug en kijk opnieuw.";
+    ins_no_table: "No table of parts was found. There can still be something on this drive.", "Er is geen tabel met delen gevonden. Er kan toch iets op deze schijf staan.";
+    ins_other_table: "Baryon OS does not understand the table of this drive. There can still be something on it.", "Baryon OS begrijpt de tabel van deze schijf niet. Er kan toch iets op staan.";
+    ins_bad_table: "The table of this drive is damaged or not complete. There can still be something on it.", "De tabel van deze schijf is beschadigd of niet compleet. Er kan toch iets op staan.";
+    ins_kind_start: "Files that start a system", "Bestanden die een systeem starten";
+    ins_kind_reserved: "Reserved by a system", "Gereserveerd door een systeem";
+    ins_kind_recovery: "Recovery of a system", "Herstel van een systeem";
+    ins_kind_content: "Files or a system", "Bestanden of een systeem";
+    ins_kind_member: "Locked, or part of something larger", "Vergrendeld, of deel van iets groters";
+    ins_kind_baryon: "Looks like Baryon OS", "Lijkt op Baryon OS";
+    ins_kind_unknown: "Unknown part", "Onbekend deel";
+    ins_kind_space: "Space outside the parts", "Ruimte buiten de delen";
+    ins_parts_earlier: "Previous parts", "Vorige delen";
+    ins_parts_later: "More parts", "Meer delen";
     ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "Deze schijf reageert niet. Er wordt niets op geschreven.";
     ins_why_small: "This drive is too small. Needed:", "Deze schijf is te klein. Nodig:";
     ins_why_twice: "This drive cannot be told apart from another one.", "Deze schijf is niet van een andere te onderscheiden.";
+    ins_opening: "Looking at this drive once more", "Deze schijf wordt nog een keer bekeken";
+    ins_number_ends: "The number of the drive ends in", "Het nummer van de schijf eindigt op";
+    ins_no_number: "The drive gives no number.", "De schijf geeft geen nummer.";
+    ins_virtual: "Virtual", "Virtueel";
+    ins_why_wrong: "This drive gives wrong answers. Nothing is written to it.", "Deze schijf geeft foute antwoorden. Er wordt niets op geschreven.";
+    ins_why_sectors: "This drive uses a sector size that Baryon OS does not support yet.", "Deze schijf gebruikt een sectorgrootte die Baryon OS nog niet ondersteunt.";
+    ins_why_unprotected: "The connection of this drive cannot be made safe, so it was not opened.", "De verbinding van deze schijf is niet veilig te maken. Daarom is de schijf niet geopend.";
+    ins_why_form: "Baryon OS does not support this kind of drive yet.", "Baryon OS ondersteunt dit soort schijf nog niet.";
     ins_part_scan: "Read the whole drive", "De hele schijf lezen";
     ins_part_write: "Write the system", "Het systeem schrijven";
     ins_part_check: "Check what was written", "Controleren wat is geschreven";
@@ -908,6 +933,19 @@ catalog! {
     help_report_describe: "Describe what you did and what you expected.", "Beschrijf wat je deed en wat je verwachtte.";
     help_report_export: "A diagnostics export contains only the redacted messages: no process identity, program hash or error context.", "Een export van de diagnose bevat alleen de afgeschermde meldingen: geen procesidentiteit, programma-hash of foutcontext.";
     help_report_file: "You cannot save an export to a file yet.", "Je kunt een export nog niet in een bestand opslaan.";
+    place_ask: "Where do you use this computer?", "Waar gebruik je deze computer?";
+    place_why: "For the right time on the clock.", "Voor de juiste tijd op de klok.";
+    place_search: "Town or country", "Plaats of land";
+    place_later: "Decide later", "Later kiezen";
+    place_none: "No place yet: UTC", "Nog geen plaats: UTC";
+    place_unknown: "Nothing found. Try a larger town.", "Niets gevonden. Probeer een grotere plaats.";
+    setup_check: "Is this right?", "Klopt dit?";
+    clock_unset: "This clock is not set. Set it in the computer's own settings.", "Deze klok staat niet goed. Zet hem goed in de instellingen van de computer zelf.";
+    time_ask: "What time is it now?", "Hoe laat is het nu?";
+    time_look: "Look at another clock.", "Kijk op een andere klok.";
+    time_type: "Time, such as 14:30", "Tijd, zoals 14:30";
+    time_unknown: "That is not a time. Type it like 14:30.", "Dat is geen tijd. Typ hem zoals 14:30.";
+    more_languages: "More", "Meer";
     language_name: "English", "Nederlands";
     settings_apps: "Apps", "Apps";
     settings_updates: "Updates", "Updates";
@@ -963,6 +1001,7 @@ catalog! {
     ins_c5_why: "The firmware did not carry out a step that the installation needs. Why is not known.", "De firmware heeft een stap niet uitgevoerd die de installatie nodig heeft. Waarom is niet bekend.";
     ins_c6_do: "Make the installation drive again with the newest version. Use another computer for this.", "Maak de installatieschijf opnieuw met de nieuwste versie. Gebruik daarvoor een andere computer.";
     ins_c6_why: "This installation drive has no version that can be installed here. It can be too old, damaged or changed.", "Op deze installatieschijf staat geen versie die hier kan worden geïnstalleerd. Hij kan te oud, beschadigd of veranderd zijn.";
+    ins_c10_do: "Baryon OS needs a computer with at least 512 MB of memory. Nothing was changed.", "Baryon OS heeft een computer met minstens 512 MB geheugen nodig. Er is niets veranderd.";
     ins_c9_do: "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.", "Installeer de nieuwste firmware voor de beveiligingschip (TPM) van de maker van deze computer, met het systeem dat er nu op staat. Start daarna de computer opnieuw vanaf deze schijf.";
     ins_c9_why: "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).", "De beveiligingschip (TPM) maakt sleutels die te kraken zijn. Dit is een bekende fout die nieuwere firmware herstelt (CVE-2017-15361).";
     older_chip: "This computer has an older security chip. Choose a long password.", "De beveiligingschip is van een ouder type. Kies een lang wachtwoord.";
@@ -1011,6 +1050,7 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
+    little_memory: "This computer has too little memory for Baryon OS.", "Deze computer heeft te weinig geheugen voor Baryon OS.";
     no_random: "This computer gives no safe random numbers. Try again or restart.", "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.";
     try_nothing_kept: "Nothing is kept after you turn off", "Na het uitzetten blijft niets bewaard";
     try_nothing_kept_short: "Nothing is kept", "Bewaart niets";
@@ -1109,6 +1149,19 @@ pub fn set_language(tag: Option<&str>) -> bool {
 /// `local`. This checks the whole part, so keep the answer while a page needs it.
 pub fn place_names(tag: &str, list: MessageList) -> Option<Words<'static>> {
     FILE.get()?.places(tag, list).ok()
+}
+
+/// Draw with letters for the name of every language, on a page where a person chooses one.
+/// The letters of the image itself have only those for its own languages.
+pub fn draw_every_name(on: bool) {
+    if LANGUAGE.load(Ordering::Relaxed) >= LANGUAGES.len() {
+        return; // Every set of the file has them.
+    }
+    match FILE.get().filter(|_| on) {
+        // On a fault the letters of the image stay.
+        Some(file) => drop(super::draw_letters(file, "latin")),
+        None => super::draw_built_in(),
+    }
 }
 
 /// The number of a language of the file, after its letters are in use.

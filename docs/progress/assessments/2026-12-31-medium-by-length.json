@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "ed971a90531dc224fea20dbbf8211ccec1443b2c",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/medium-by-length",
+  "task": "Copy the installation medium by the length of its images (preparation for the kept disk format, #1344 and #2418)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The loader checks both inbox manifests before it uses a length, and copies each image by that length. The same input gives the same installed disk as before, by SHA-256 of a host installation. The signed record of a medium covers less, so a medium has to be rebuilt. No disk format changes. No criterion is accepted."
+}

@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Šim datoram ir pārāk maz atmiņas Baryon OS vajadzībām.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Dators nedod drošus nejaušus skaitļus. Mēģiniet vēlreiz vai restartējiet.",
    "source": "d41ed3ab",
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Konfidencialitāte un drošība",
+   "text": "Konfidencialitāte, drošība",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -2846,6 +2851,16 @@
   "keep_pointer": {
    "text": "Vienmēr rādīt rādītāju · Izslēgts",
    "source": "95bea7df",
+   "status": "ai-verified"
+  },
+  "desktop_documents_on": {
+   "text": "Dokumentu nosaukumi darbvirsmā · Ieslēgts",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Dokumentu nosaukumi darbvirsmā · Izslēgts",
+   "source": "d754c685",
    "status": "ai-verified"
   },
   "primary_left": {
@@ -3138,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Iestatīt pulksteni",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Laika josla · Universālais laiks (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Laika josla · Azoru salas",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Laika josla · Lisabona, Londona",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Laika josla · Berlīne, Parīze",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Laika josla · Atēnas, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Nav tukšs vai daļēji nav nolasāms. Tajā nekas netiek ierakstīts.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Kas tajā ir",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Tiek lasīta šī diska tabula.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Tā norādīts diska tabulā. Baryon OS nepārbauda, kas tur patiešām ir, arī ne vietā ārpus daļām.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Šis disks neatbild vai vairs nav tas pats. Atgriezieties un skatieties vēlreiz.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Daļu tabula nav atrasta. Šajā diskā tomēr var kaut kas būt.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS nesaprot šī diska tabulu. Tajā tomēr var kaut kas būt.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Šī diska tabula ir bojāta vai nepilnīga. Tajā tomēr var kaut kas būt.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Faili, kas palaiž sistēmu",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Rezervējusi sistēma",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Sistēmas atkopšana",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Faili vai sistēma",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Bloķēts vai daļa no kā lielāka",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Izskatās pēc Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Nezināma daļa",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Vieta ārpus daļām",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Iepriekšējās daļas",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Vēl daļas",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Šis disks neatbild. Tajā nekas netiek ierakstīts.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Šo disku nevar atšķirt no cita.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Šis disks tiek pārbaudīts vēlreiz",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Diska numurs beidzas ar",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Disks nenorāda numuru.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtuāls",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Šis disks sniedz nepareizas atbildes. Tajā nekas netiek ierakstīts.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Šis disks izmanto sektora lielumu, ko Baryon OS vēl neatbalsta.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Šī diska savienojumu nevar padarīt drošu, tāpēc disks netika atvērts.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS vēl neatbalsta šāda veida disku.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Instalējiet jaunāko drošības mikroshēmas (TPM) programmaparatūru no šī datora ražotāja, izmantojot sistēmu, kas tajā ir tagad. Pēc tam vēlreiz startējiet datoru no šī diska.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS vajag datoru ar vismaz 512 MB atmiņas. Nekas netika mainīts.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4961,6 +5096,71 @@
   "help_report_file": {
    "text": "Eksportu vēl nevar saglabāt failā.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Kur jūs lietojat šo datoru?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Lai pulkstenis rādītu pareizo laiku.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Pilsēta vai valsts",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Izvēlēties vēlāk",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Vieta vēl nav izvēlēta: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Nekas nav atrasts. Mēģiniet lielāku pilsētu.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Vai tas ir pareizi?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Šis pulkstenis nav iestatīts. Iestatiet to paša datora iestatījumos.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Cik tagad ir pulkstenis?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Paskatieties citā pulkstenī.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Laiks, piemēram, 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Tas nav laiks. Ievadiet to šādi: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Vairāk",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

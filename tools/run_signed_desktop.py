@@ -84,8 +84,10 @@ FAILURE_CASES = {
     "failure-alone": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R0, rpb.EMPTY_R1, *CASES["release"][1][1:]],
                       [b"RESTARTS=4:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15", b"STOPPED:RESTART_LIMIT"], False),
     # The loader names every TPM class except the verified one, so exact lines without a class show a verified TPM.
-    # The first start made a second copy of the release (issue #1845), so both slots reach the limit.
-    "failure-tpm": ([SKIPPED_A, SKIPPED_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
+    # The first start made a second copy of the release (issue #1845), so both slots reach the limit. The damaged
+    # recovery image comes back from the inbox before that.
+    "failure-tpm": ([SKIPPED_A, SKIPPED_B, "BOOT:RECOVERY:0:REJECTED:DIGEST", rpb.EMPTY_R1, rpb.RESTORED,
+                     *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
                     [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15"], True),
 }
 
@@ -244,10 +246,19 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
                  for start in starts[:5]]
     if decisions[4] != ["BOOT:EBS_OK", *lines]:
         return False, f"loader lines {decisions[4]}"
-    release = [*rpb.CASES["enrolled"]["lines"]]
+    release = [rpb.EMPTY_B, rpb.COPIED_B, *rpb.FLOOR_1]
     if tpm != "none" and decisions[:4] != [release, *[["BOOT:EBS_OK", *rpb.FLOOR_1]] * 3]:
         return False, f"loader lines before the limit {decisions[:4]}"
     return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
+
+
+def reserve_for_device(directory: Path, start: int, end: int) -> list[str]:
+    """A DMAR table that names `start..end` as memory of device 2, without a unit. The memory map stays as it is, as
+    with firmware that forgot to list it there."""
+    scope = bytes((1, 8, 0, 0, 0, 0, 2, 0))
+    region = struct.pack("<HHHHQQ", 1, 24 + len(scope), 0, 0, start, end - 1) + scope
+    (directory / "dmar.bin").write_bytes(bytes((38, *bytes(11))) + region)
+    return ["-acpitable", "sig=DMAR,rev=1,oem_id=BARYON,oem_table_id=TEST,data=dmar.bin"]
 
 
 def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qemu: str, roms: tuple,
@@ -263,11 +274,14 @@ def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qe
         (directory / "volume.img").write_bytes(volume)
     else:
         volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
+    args = net.machine_args("default")
+    # The memory in which the sign-in service works with a password lies above 256 MiB (#2401).
+    args[args.index("-m") + 1] = "512M"
     # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
     esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
             "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if directory.name == "desktop-recovery"
            else ["-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp"])
-    command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
+    command = [qemu, "-L", ".", *args, "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none",
                # Leaves the first slot to the ESP, as in the seed boot: OVMF 2024.02 tries its shell before a moved disk.
                "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
@@ -370,7 +384,8 @@ def failure_log(name: str, image: bytes) -> list[dict]:
     return entries
 
 
-def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, **tpm) -> None:
+def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, store: bytes | None = None,
+                **tpm) -> None:
     lines = CASES["release"][1] if name == "display" else FAILURE_CASES[name][0]
     after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name, **tpm)
     if name == "failure":
@@ -379,8 +394,10 @@ def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, *
         events = (rpb.OUT / f"desktop-{name}/trace.txt").read_text(encoding="ascii").split()
         if sum(pair == ("usb_xhci_run",) * 2 for pair in zip(events, events[1:])) != 4:
             raise ValueError(f"USB at a failure: {events}")
-    store = rpb.with_copies(state[0], [rpb.COPIED_B]) if name == "failure-tpm" else state[0]
-    if after[0] != store or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
+    expected = store or state[0]
+    if name == "failure-tpm":
+        expected = rpb.with_copies(expected, [rpb.COPIED_B])
+    if after[0] != expected or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
         raise ValueError("a failing session changed the update store or the version floor")
     report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
 
@@ -395,9 +412,13 @@ def registered(state: tuple[bytes, bytes], tpm: Path, name: bytes | None = None)
 def run_failure_tpm(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     before = report["tpm_before"] = tpm_seed.seed(*swtpm, tpm, "update-provisioned")
-    state = registered(state, tpm)
+    store = bytearray(state[0])
+    rpb.place(store, "recovery-inbox", "d2")
+    worn = bytearray(store)
+    rpb.ru.mutate(worn, [("flip_image", "recovery-0", 1000)])
+    state = registered((bytes(worn), state[1]), tpm)
     with run_tpm.backend(report, tpm) as control:
-        run_failure(report, "failure-tpm", state, env, *machine, control=control)
+        run_failure(report, "failure-tpm", state, env, *machine, store=bytes(store), control=control)
     after = report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
     # The restart limit hides a release for one start; a rejection would be a record here.
     changed = [index for index in ("trial", "confirm", "floor", "gen") if after[index] != before[index]]

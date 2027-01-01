@@ -1,6 +1,9 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
+#[cfg(feature = "console")]
+#[path = "console.rs"]
+mod console;
 #[path = "../../system/src/support.rs"]
 mod support;
 use core::{cell::UnsafeCell, mem::MaybeUninit};
@@ -16,6 +19,8 @@ use nieuw_os_input_core::{
     CancelReason,
 };
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
+#[cfg(feature = "sign-in")]
+use nieuw_os_sdk_runtime::Handle;
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
 use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
@@ -23,11 +28,14 @@ use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 #[cfg(not(feature = "sign-in"))]
 use nieuw_os_window_session::app_exit::SESSION_OPEN;
+#[cfg(feature = "console")]
+use nieuw_os_window_session::shell::Page;
 #[cfg(feature = "sign-in")]
 use nieuw_os_window_session::{
     app_exit::{session_opened, SESSION_LOCKED},
     auth_broker::{native::Link, Broker},
-    boot::AUTH_AT,
+    boot::{AUTH_AT, READER_AT},
+    view::{self, Views},
 };
 use nieuw_os_window_session::{
     app_exit::{
@@ -62,6 +70,22 @@ unsafe impl<T> Sync for Single<T> {}
 static AUTH: Single<Link> = Single(Link::new());
 #[cfg(feature = "sign-in")]
 static SIGN_IN: Single<Broker<&'static Link>> = Single(Broker::new(&AUTH.0));
+#[cfg(feature = "sign-in")]
+static VIEWS: Single<core::cell::RefCell<Views>> = Single(core::cell::RefCell::new(Views::new()));
+/// The reader of the screen asks for a piece of the view. One attempt to answer: this never
+/// waits for it, and it asks again.
+#[cfg(feature = "sign-in")]
+#[inline(never)]
+fn show_reader(boot: &Bootstrap, opened: bool, scene: &Scene, sender: u64, request: &[u8]) {
+    let asked = (native::assist_of(boot.observe, sender).ok()).filter(|_| opened);
+    let answer = scene.answer_reader(&mut VIEWS.0.borrow_mut(), sender, request, asked);
+    let to = Handle::from_raw(support::word(READER_AT as u64));
+    if let (Some((bytes, length)), Ok(to)) = (answer, to) {
+        if let Ok(message) = Outgoing::new(view::TAG, &bytes[..length]) {
+            let _ = native::send(SendEndpoint::from_handle(to), &message);
+        }
+    }
+}
 
 struct Backing(UnsafeCell<[u32; MAX_PIXELS]>);
 // SAFETY: One thread acquires this private allocation once in nonreturning
@@ -151,6 +175,14 @@ fn retire_rejected(
         .retire_leaf(index, damage)
         .unwrap_or_else(|_| fail(40));
 }
+/// A refused call. Nothing is wrong when the screen and the keyboard went to the other side.
+fn refused<E>(error: E) -> Result<(), E> {
+    #[cfg(feature = "console")]
+    if console::over() {
+        return Ok(());
+    }
+    Err(error)
+}
 fn fail(code: u64) -> ! {
     support::put(488, code);
     native::exit(code)
@@ -217,6 +249,12 @@ fn assist_of_extra_arg(observe: u64, pid: u64) -> Result<u64, Error> {
     }
     decode_return(primary as i64, secondary)
 }
+#[cfg(feature = "console")]
+struct Screen {
+    width: u32,
+    height: u32,
+    epoch: u64,
+}
 fn tick() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(2))
 }
@@ -275,7 +313,7 @@ impl Presentation {
     ) -> Result<(), ()> {
         if self.frame.take().is_some() {
             damage.abort_batch();
-            display.abort_frame().map_err(|_| ())?;
+            display.abort_frame().map_err(|_| ()).or_else(refused)?;
         }
         Ok(())
     }
@@ -390,6 +428,7 @@ fn repaint(
     }
     Ok(())
 }
+#[cfg(not(feature = "console"))]
 fn focus(boot: &Bootstrap) {
     let request = Request {
         operation: Operation::Focus,
@@ -417,6 +456,38 @@ fn focus(boot: &Bootstrap) {
             Err(_) => fail(6),
         }
     }
+}
+/// `focus` for a turn, which can end at any moment.
+#[cfg(feature = "console")]
+fn take_focus(boot: &Bootstrap) -> bool {
+    let start = tick();
+    let request = Request {
+        operation: Operation::Focus,
+        id: 1,
+        epoch: boot.policy_epoch,
+        arg0: 100,
+        arg1: 0,
+    };
+    let message = Outgoing::new(wire::TAG, &request.encode()).unwrap_or_else(|_| fail(4));
+    let mut sent = false;
+    while !console::over() {
+        let result = if sent {
+            native::receive(boot.focus_reply).map(Some)
+        } else {
+            native::send(boot.focus, &message).map(|()| None)
+        };
+        match result {
+            Ok(None) => sent = true,
+            Ok(Some(reply)) if command_reply(&reply, boot.policy_pid, request) == Ok(0) => {
+                return true;
+            }
+            Err(e) if e.is_again() && tick().saturating_sub(start) < 200 => {
+                let _ = native::yield_now();
+            }
+            _ => fail(6),
+        }
+    }
+    false
 }
 fn mark_focus(scene: &Scene, damage: &mut Damage) {
     for index in 0..scene.active_count() {
@@ -574,7 +645,14 @@ fn run() -> ! {
         check_assist(link, &boot);
     }
     let mut display = DisplayClient::new(NativeTransport, boot.display);
+    #[cfg(not(feature = "console"))]
     let geometry = display.geometry().unwrap_or_else(|_| fail(8));
+    #[cfg(feature = "console")]
+    let geometry = Screen {
+        width: boot.screen[0],
+        height: boot.screen[1],
+        epoch: boot.generation,
+    };
     let epochs = boot.apps.map(|a| a.surface_epoch);
     // SAFETY: The only call for this static.
     let [scene] = unsafe {
@@ -596,6 +674,7 @@ fn run() -> ! {
     scene.initialize_backing(backing);
     scene.shell.hold();
     scene.shell.set_clock(wall_clock());
+    scene.shell.propose_language(boot.firmware_language);
     if let Some(link) = boot.settings {
         scene
             .shell
@@ -642,20 +721,20 @@ fn run() -> ! {
         })
     };
     let queues = &mut queue_slots[..boot.app_count];
-    let mut input = Input::new(
-        nieuw_os_input_client::NativeTransport,
-        Binding {
-            epoch: boot.policy_epoch,
-            service_pid: boot.policy_pid,
-            client_id: 100,
-            width: geometry.width,
-            height: geometry.height,
-            send: boot.input,
-            receive: boot.input_reply,
-        },
-        100_000,
-    )
-    .unwrap_or_else(|_| fail(12));
+    let binding = Binding {
+        epoch: boot.policy_epoch,
+        service_pid: boot.policy_pid,
+        client_id: 100,
+        width: geometry.width,
+        height: geometry.height,
+        send: boot.input,
+        receive: boot.input_reply,
+    };
+    #[cfg(feature = "console")]
+    use console::Channel;
+    #[cfg(not(feature = "console"))]
+    use nieuw_os_input_client::NativeTransport as Channel;
+    let mut input = Input::new(Channel, binding, 100_000).unwrap_or_else(|_| fail(12));
     let mut damage = Damage::new(geometry.width, geometry.height).unwrap_or_else(|_| fail(36));
     // Replacement compositors inherit trusted process-end records before the
     // first frame/readiness. No endpoint or first app frame exists for them.
@@ -681,12 +760,14 @@ fn run() -> ! {
     scene.refresh_frost(backing).unwrap_or_else(|_| fail(41));
     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
     // Complete the initial trusted frame before declaring compositor readiness.
+    #[cfg(not(feature = "console"))]
     while let Some(rect) = damage.next_tile() {
         present(scene, backing, &mut display, rect, None).unwrap_or_else(|_| fail(13));
         if (rect.y as u32).is_multiple_of(64) {
             let _ = native::yield_now();
         }
     }
+    #[cfg(not(feature = "console"))]
     focus(&boot);
     let ready = boot.ready(geometry.epoch).unwrap_or_else(|_| fail(14));
     send(boot.registry, &ready);
@@ -737,6 +818,21 @@ fn run() -> ! {
             }
         };
     }
+    // What was held or under way with the earlier input counts no more.
+    macro_rules! resync {
+        () => {{
+            app_pointer_capture = None;
+            app_pointer_hover = None;
+            scene.cancel_palette_input(&mut damage);
+            scene.cancel_pointer();
+            scene.cancel_shell_pointer(&mut damage);
+            clear_chord = ClearChord::default();
+            for q in queues.iter_mut() {
+                q.cancel(CancelReason::Resync).unwrap_or_else(|_| fail(20));
+            }
+            clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
+        }};
+    }
     // The project service ends at a lock, and its question with it.
     macro_rules! project_service {
         () => {
@@ -761,8 +857,8 @@ fn run() -> ! {
                 files.ended.is_none() && !scene.is_retired(FILES) && !scene.shell.closed[FILES];
             let source = recent_documents::source(&scene.shell, only, runs.then_some(files.pid));
             if scene
-                .documents
-                .turn(source, &mut queues[FILES])
+                .shell
+                .follow_documents(source, &mut queues[FILES])
                 .unwrap_or_else(|_| fail(23))
             {
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
@@ -782,10 +878,54 @@ fn run() -> ! {
                 .unwrap_or_else(|_| fail(23))
         };
     }
+    #[cfg(not(feature = "console"))]
+    let ours = true;
     loop {
         // Share the turn clock for the shell and polling. Input ACK and SUR1
         // expiry need fresh samples as IPC can yield to another process.
         let turn_now = tick();
+        #[cfg(feature = "console")]
+        let ours = match console::begin(false) {
+            None => {
+                (input_calls, input_backlog) = (false, false);
+                if scene.shell.page() != Page::Lock {
+                    // Nothing of this turn stays; the apps lose the keyboard below.
+                    scene.shell.lock();
+                }
+                if let Err(attempt) = console::powerless(
+                    boot.display.handle(),
+                    &[boot.input, boot.focus],
+                    &[boot.input_reply, boot.focus_reply],
+                    false,
+                ) {
+                    fail(900 + attempt);
+                }
+                false
+            }
+            Some((_, false)) => true,
+            Some((_, true)) => {
+                // Draw everything again, and keep nothing of an earlier turn.
+                (presentation.frame, next_input_tick) = (None, turn_now);
+                damage.abort_batch();
+                // Also when this program missed the whole turn between.
+                clipboard.clear(&queues).unwrap_or_else(|_| fail(23));
+                scene.begin_turn(turn_now);
+                (primary, last_buttons, input_calls) = (PrimaryButton::default(), 0, false);
+                resync!();
+                damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                display = DisplayClient::new(NativeTransport, boot.display);
+                input = Input::new(Channel, binding, 100_000).unwrap_or_else(|_| fail(12));
+                let same = display
+                    .geometry()
+                    .map(|now| (now.width, now.height) == (geometry.width, geometry.height));
+                if same == Ok(true) {
+                    take_focus(&boot)
+                } else {
+                    refused(()).unwrap_or_else(|()| fail(8));
+                    false
+                }
+            }
+        };
         lock_if_idle!(turn_now);
         scene
             .revoke_new_cover(
@@ -842,7 +982,7 @@ fn run() -> ! {
         if input_calls && turn_now.saturating_sub(called_at) >= CALL_TICKS {
             input_calls = false;
         }
-        if !input_calls && turn_now >= next_input_tick {
+        if ours && !input_calls && turn_now >= next_input_tick {
             next_input_tick = turn_now
                 .checked_add(INPUT_POLL_TICKS)
                 .unwrap_or_else(|| fail(37));
@@ -853,7 +993,10 @@ fn run() -> ! {
                     None => match input.peek() {
                         Ok(Peek::Empty) => None,
                         Ok(Peek::Offer(o)) => Some(o),
-                        Err(_) => fail(15),
+                        Err(error) => {
+                            refused(error).unwrap_or_else(|_| fail(15));
+                            break;
+                        }
                     },
                 };
                 let keys = scene.preview_keys(offer.as_ref().map(|offer| offer.event()));
@@ -886,7 +1029,11 @@ fn run() -> ! {
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
                 let superseded = offer.is_some_and(|offer| {
-                    input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded
+                    input
+                        .ack(&offer)
+                        .or_else(|e| refused(e).map(|()| AckOutcome::Superseded))
+                        .unwrap_or_else(|_| fail(24))
+                        == AckOutcome::Superseded
                 });
                 scene.set_sticky(
                     if superseded {
@@ -917,16 +1064,7 @@ fn run() -> ! {
                     continue;
                 }
                 if superseded {
-                    app_pointer_capture = None;
-                    app_pointer_hover = None;
-                    scene.cancel_palette_input(&mut damage);
-                    scene.cancel_pointer();
-                    scene.cancel_shell_pointer(&mut damage);
-                    clear_chord = ClearChord::default();
-                    for q in queues.iter_mut() {
-                        q.cancel(CancelReason::Resync).unwrap_or_else(|_| fail(20));
-                    }
-                    clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
+                    resync!();
                     continue;
                 }
                 let AckDecision::Forward(event) = decision else {
@@ -1078,6 +1216,11 @@ fn run() -> ! {
                     ShellCommand::Notifications => scene.open_notifications(&mut damage),
                     ShellCommand::Windows => scene.show_windows(&mut damage),
                     ShellCommand::Open(index) => scene.ask_open(index),
+                    ShellCommand::OpenDocument(line) => scene
+                        .shell
+                        .documents
+                        .open(line, scene.focused, &mut queues[FILES])
+                        .unwrap_or_else(|_| fail(23)),
                     ShellCommand::Type(key, modifiers) => {
                         scene.type_into_front(key, modifiers, queues);
                     }
@@ -1366,6 +1509,8 @@ fn run() -> ! {
                 }
             }
         }
+        #[cfg(feature = "sign-in")]
+        scene.cover_view(&mut VIEWS.0.borrow_mut());
         for _ in 0..4 {
             let Some(reply) = services.and_then(service_reply) else {
                 break;
@@ -1382,13 +1527,26 @@ fn run() -> ! {
                 .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
             {
                 if message.1 == 0 {
-                    installer.receive(false, message.2, message.3);
+                    if let Some(wish) = installer.receive(false, message.2, message.3) {
+                        *scene.shell.wish() = Some(wish);
+                    }
                 }
             } else if projects.is_some_and(|service| service.pid() == message.0) {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
                 changed |= scene.note_lost_change();
+            }
+        }
+        // After the services, and one question in each turn: a reader that asks without end
+        // does not fill their queue and costs one view in each turn.
+        #[cfg(feature = "sign-in")]
+        if let Ok(question) = native::receive(boot.asked) {
+            received_this_pass = true;
+            if question.cap_count() != 0 {
+                let _ = native::close_received_caps(&question);
+            } else if question.tag() == view::TAG {
+                show_reader(&boot, opened, scene, question.sender(), question.payload());
             }
         }
         if changed {
@@ -1416,6 +1574,21 @@ fn run() -> ! {
         if let Some(link) = boot.installer {
             let (to, message) = match scene.shell.wish() {
                 Some(Wish::Look) => (link.send, Some(Message::Look)),
+                Some(Wish::Inside(list, index, first)) => (
+                    link.send,
+                    Some(Message::Inside {
+                        list: *list,
+                        index: *index,
+                        first: *first,
+                    }),
+                ),
+                Some(Wish::Again(list, index)) => (
+                    link.send,
+                    Some(Message::Again {
+                        list: *list,
+                        index: *index,
+                    }),
+                ),
                 Some(Wish::Stop) => (link.send, Some(Message::Stop)),
                 // Init asks the kernel for the right to write; the service only gets it.
                 Some(Wish::Install(consent)) => (
@@ -1479,21 +1652,27 @@ fn run() -> ! {
         damage.track_title_controls(scene);
         // Without a change on the screen there is no copy time to include: one sample is enough.
         let paints = damage.has_pending();
-        repaint(
-            scene,
-            backing,
-            &mut display,
-            &mut damage,
-            32,
-            &mut presentation,
-        )
-        .unwrap_or_else(|_| fail(25));
+        if ours {
+            repaint(
+                scene,
+                backing,
+                &mut display,
+                &mut damage,
+                32,
+                &mut presentation,
+            )
+            .or_else(refused)
+            .unwrap_or_else(|_| fail(25));
+        }
         // A cover that became due while staging supersedes the unpublished frame.
         let before_present = if paints { tick() } else { before_paint };
         lock_if_idle!(before_present);
-        presentation
-            .publish(scene, &mut display, &mut damage)
-            .unwrap_or_else(|_| fail(25));
+        if ours {
+            presentation
+                .publish(scene, &mut display, &mut damage)
+                .or_else(refused)
+                .unwrap_or_else(|_| fail(25));
+        }
         // Include display copy time in the original reply and idle deadlines.
         let now = if paints { tick() } else { before_present };
         if now != before_present {
@@ -1594,7 +1773,7 @@ fn run() -> ! {
             // Init answers a consent on its own channel, not on that of the installer.
             if message.sender() == boot.init_pid && message.tag() == install::TAG {
                 if let Some(installer) = scene.shell.installer() {
-                    installer.receive(true, message.tag(), message.payload());
+                    let _ = installer.receive(true, message.tag(), message.payload());
                     continue;
                 }
             }
@@ -1603,6 +1782,7 @@ fn run() -> ! {
                 #[cfg(feature = "sign-in")]
                 if message.payload() == SESSION_LOCKED {
                     opened = false;
+                    VIEWS.0.borrow_mut().clear();
                     // Not a second time after a lock of the person: that asked for this one.
                     presentation
                         .abort(&mut display, &mut damage)
@@ -1848,7 +2028,7 @@ fn run() -> ! {
                         ) => reply,
                         Ok(Action::Documents(list, names, reply)) => {
                             follow_documents!();
-                            if scene.documents.take(list, names) {
+                            if scene.shell.documents.take(list, names) {
                                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                             }
                             reply
@@ -1856,8 +2036,13 @@ fn run() -> ! {
                         Ok(Action::DocumentOpened(list, line, opened, reply)) => {
                             follow_documents!();
                             let answered = scene
-                                .documents
-                                .opened(list, line, opened, scene.focused, &mut queues[FILES])
+                                .shell
+                                .document_opened(
+                                    (list, line),
+                                    opened,
+                                    scene.focused,
+                                    &mut queues[FILES],
+                                )
                                 .unwrap_or_else(|_| fail(23));
                             match answered {
                                 Answered::Nothing => {}
@@ -1896,6 +2081,7 @@ fn run() -> ! {
                                         damage.drain_interrupted();
                                     }
                                     present(scene, backing, &mut display, damaged, None)
+                                        .or_else(refused)
                                 })
                                 .unwrap_or_else(|_| fail(30))
                             else {
@@ -2070,14 +2256,17 @@ fn run() -> ! {
             input_pending: queues.iter().any(Queue::has_pending) || close_requests.has_pending(),
             input_backlog,
             surface_pending: surfaces.iter().any(Receiver::has_pending),
-            damage_pending: damage.has_pending() || scene.is_appearing(),
+            damage_pending: ours && (damage.has_pending() || scene.is_appearing()),
         }
         .quiescent();
         let used = core::mem::replace(&mut events_seen, input_events) != input_events;
         if !quiet.follow(quiescent && !used, now) {
             input_calls = false;
-        } else if !input_calls {
-            input_calls = input.wake_compositor().unwrap_or_else(|_| fail(15));
+        } else if ours && !input_calls {
+            input_calls = input
+                .wake_compositor()
+                .or_else(|e| refused(e).map(|()| false))
+                .unwrap_or_else(|_| fail(15));
             called_at = now;
         }
         #[cfg(feature = "sign-in")]
@@ -2086,10 +2275,16 @@ fn run() -> ! {
             support::put(BETWEEN, 1);
         }
         if input_calls {
-            let mut from = [boot.ingress, boot.input_reply, boot.ingress];
+            let mut from = [boot.ingress; 4];
+            from[1] = boot.input_reply;
             let mut count = 2;
             if let Some(services) = services {
                 from[count] = services;
+                count += 1;
+            }
+            #[cfg(feature = "sign-in")]
+            {
+                from[count] = boot.asked;
                 count += 1;
             }
             let ready = idle

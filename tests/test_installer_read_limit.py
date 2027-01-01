@@ -86,11 +86,11 @@ impl TargetRead for Disk {
 mod producer {
  use super::*;
 ''' + "\n".join(constant(kernel, n) for n in
-                 ("READ_LIMIT", "MEDIUM", "TARGET", "SIZE", "LINK")) + r'''
+                 ("READ_LIMIT", "IMAGES", "MEDIUM", "TARGET", "SIZE", "LINK")) + r'''
  struct Identity;
  impl Identity{fn size(&self)->Option<u64>{Some(1234)}}
  pub fn bootstrap(s:&State){
-  let (medium,target,entropy,init,identity)=(7,8,9,10,Identity);
+  let (medium,images,target,entropy,init,identity)=(7,6,8,9,10,Identity);
 ''' + bootstrap + r'''
  }
  pub fn relink(s:&State){

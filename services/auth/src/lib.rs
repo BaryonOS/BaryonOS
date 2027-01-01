@@ -19,6 +19,7 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod derive;
 pub mod keyed;
 pub mod protector;
 pub mod wire;

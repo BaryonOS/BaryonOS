@@ -158,6 +158,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .find(|p| Some(p.id) == self.local_account())
             .map_or(UI.local_profile(), |p| p.name.as_str())
     }
+    /// What was typed on another keyboard layout is not what the keys say now.
+    pub(super) fn clear_secrets(&mut self) {
+        self.accent = None;
+        match self.page {
+            // Chosen, but not in use yet: the person types it again.
+            Page::Storage | Page::Summary if self.recovery == Recovery::None => {
+                self.open(Page::Password);
+            }
+            Page::Password | Page::RecoveryCopy if !self.enabled(0) => {}
+            Page::Password => {
+                self.secret.clear();
+                self.confirm.clear();
+                self.focus = 0;
+            }
+            Page::RecoveryCopy => {
+                self.recovery_copy.iter_mut().for_each(TextBuf::clear);
+                self.focus = 0;
+            }
+            Page::Auth if self.sign_in_form() && self.enabled(0) => {
+                self.flow.clear_password();
+                self.focus = 0;
+            }
+            _ => {}
+        }
+    }
     pub fn lock(&mut self) {
         if self.reset == Reset::Storing {
             // Only the answer tells which password counts, and no secret is on the screen.
@@ -170,6 +195,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.broker.lock();
         let _ = self.flow.lock();
         self.open(Page::Lock);
+    }
+    /// TEST until the sign-in service opens the session: the guest signed in at the process
+    /// that asks for secrets (#1717), so this desktop begins without a page of its own.
+    /// With a real sign-in the kernel says who signed in, never this program.
+    #[cfg(all(any(test, feature = "console"), not(feature = "sign-in")))]
+    pub(crate) fn signed_in_elsewhere(&mut self) {
+        self.lock();
+        let chosen = self.flow.select_account(Account::VmGuest);
+        if chosen.and_then(|()| self.flow.begin_guest()).is_ok() {
+            self.open(Page::Unlocking);
+        }
     }
     /// Leaves the account. A request that still runs, or an open session, is
     /// also closed at the service.
@@ -202,9 +238,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.open(Page::Lock);
             return false;
         }
+        self.leave_behind();
         self.last_open = self.local_account().or(self.last_open);
         self.open(Page::Desktop);
         true
+    }
+    /// At the first desktop, the other apps lie behind Files, where nobody sees them or
+    /// opened them.
+    pub(super) fn leave_behind(&mut self) {
+        let first = !core::mem::replace(&mut self.started, true) && !self.hidden[0];
+        if first && (self.local_account().is_some() || TRY) {
+            for index in 1..self.app_count {
+                let behind = index >= 2 && self.run[index] == Run::Running;
+                self.hidden[index] |= behind;
+                self.unopened[index] = self.hidden[index] && !self.closed[index];
+            }
+        }
     }
     /// Delivers the trusted adapter's reply to the pending sign-in. Returns
     /// whether the shell changed; a stale reply is ignored.
@@ -248,7 +297,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.page == Page::Unlocking {
                 self.open(Page::Auth);
             }
-            if onboarding(self.page) {
+            if self.first_use(self.page) {
                 // The ten minutes of first use cannot be counted with this clock.
                 self.open(Page::Users);
             }
@@ -299,6 +348,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     pub(super) fn show_failure(&mut self, error: FlowError) {
+        self.accent = None;
         self.countdown = false;
         // The service does not know that the screen gave up on its request.
         if matches!(
@@ -385,7 +435,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn next(&mut self) {
         match self.page {
             Page::Welcome => self.open(Page::Language),
-            Page::Language => self.open(Page::ProfileName),
+            Page::Language => self.after_language(),
+            Page::Place | Page::Time => self.focus_answers(),
+            Page::Check => self.open(Page::ProfileName),
             Page::ProfileName if self.name.as_str().trim().is_empty() => {
                 self.notice.set(UI.enter_profile_name())
             }
@@ -423,6 +475,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     pub(super) fn back(&mut self) {
+        if self.asked_by_settings() {
+            return self.return_to_settings();
+        }
         if self.reset != Reset::Off {
             if self.reset == Reset::Password {
                 self.enrolment.abandon();
@@ -432,7 +487,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let page = match self.page {
             Page::Language => Page::Welcome,
-            Page::ProfileName => Page::Language,
+            Page::Place => Page::Language,
+            Page::Check => Page::Place,
+            Page::Time => Page::Check,
+            Page::ProfileName => Page::Check,
             Page::Password => Page::ProfileName,
             Page::Storage => Page::Password,
             Page::Summary => Page::Storage,
@@ -536,6 +594,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Back to the typed key. A new password needs the key again.
     pub(super) fn reset_again(&mut self, notice: &str) {
+        self.accent = None;
         self.reset = Reset::Key;
         if self.page != Page::RecoveryCopy {
             self.open(Page::RecoveryCopy);
@@ -631,6 +690,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub(super) fn wrong_group(&mut self, index: usize) {
+        self.accent = None;
         self.focus = index;
         self.wrong_copy = Some(index);
         self.notice.clear();
@@ -731,8 +791,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.accounts[0] = Some(Profile::new(id, self.name.as_str().trim()));
                 // The new profile signs in through the broker like any other.
                 let selected = self.flow.select_account(Account::LocalUser(id)).is_ok();
+                self.setup.stage = setup::Stage::Saving;
                 self.open(if selected { Page::Auth } else { Page::Users });
                 self.notice.set(UI.profile_created());
+                self.save_setup();
                 true
             }
             (Recovery::Checking, EnrolReply::Failed(EnrolFailure::Group(group @ 1..=8))) => {
@@ -756,8 +818,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if recovery(self.page) || self.page == Page::Summary {
             self.open(Page::Users);
         }
+        // A save without an answer can still land: the list that is read now decides.
+        let unknown = saving
+            && self.listing != Listing::Read
+            && !matches!(
+                failure,
+                EnrolFailure::Unavailable
+                    | EnrolFailure::TrialStart
+                    | EnrolFailure::RestartFirst
+                    | EnrolFailure::NoChip
+                    | EnrolFailure::ChipSilent
+                    | EnrolFailure::StartChanged
+                    | EnrolFailure::ChipLocked(_)
+            );
+        if !unknown {
+            // First: it can bring back the language of the notice.
+            self.settle_setup(false);
+        }
         let mut told = TextBuf::new();
         self.notice.set(match failure {
+            _ if unknown => UI.setup_unknown(),
             EnrolFailure::Unavailable => UI.setup_unavailable(),
             // The service has these reasons only before it saves.
             EnrolFailure::TrialStart => UI.setup_after_restart(),
@@ -766,8 +846,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             EnrolFailure::ChipSilent => UI.sign_in_no_chip(),
             EnrolFailure::StartChanged => UI.sign_in_start_changed(),
             EnrolFailure::ChipLocked(minutes) => chip_locked(minutes, &mut told),
-            // A save without an answer can still land: the list that is read now decides.
-            _ if saving && self.listing != Listing::Read => UI.setup_unknown(),
             EnrolFailure::DriveUnavailable => UI.drive_silent(),
             EnrolFailure::RandomUnavailable => UI.no_random(),
             EnrolFailure::Newer => UI.sign_in_newer(),
@@ -836,6 +914,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Unread::Drive => UI.drive_silent(),
                 Unread::Damaged => UI.sign_in_damaged(),
                 Unread::Newer => UI.sign_in_newer(),
+                Unread::LittleMemory => UI.little_memory(),
             });
         }
         changed
@@ -852,15 +931,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return true;
         };
         self.listing = Listing::Read;
-        if self.page == Page::Users && self.notice.as_str() == UI.checking() {
+        // First: the choices can bring back the language of the notice.
+        let unknown = self.notice.as_str() == UI.setup_unknown();
+        let checking = self.notice.as_str() == UI.checking();
+        if self.page == Page::Users && (unknown || checking) {
             self.notice.clear();
-        } else if self.page == Page::Users && self.notice.as_str() == UI.setup_unknown() {
+        }
+        // This can say that the choices are not saved.
+        self.settle_setup(!list.is_empty());
+        if self.page == Page::Users && unknown && list.is_empty() {
             // The disk was read, so now it is known.
-            if list.is_empty() {
-                self.notice.set(UI.setup_failed());
-            } else {
-                self.notice.clear();
-            }
+            self.notice.set(UI.setup_failed());
         }
         for account in list {
             if let Some(policy) = account.retry {

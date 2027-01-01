@@ -34,6 +34,7 @@ layouts, medium = service.layouts, service.medium
 rpb, regions = medium.rpb, medium.rpb.disk
 SETTING = "BARYON_TRIAL_EK_NAME"
 SECTOR = regions.SECTOR
+OWN_KEY = 0x8101B320  # The place of Baryon OS for the key of a TPM without P-384.
 COMPUTER = ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom")
 T = b"BOOT:TRIAL_INSTALLATION:"
 MARK = T + b"NOT_A_RELEASE"
@@ -136,15 +137,20 @@ class Computer:
         shutil.copytree(source / "state", self.tpm / "state", dirs_exist_ok=True)
 
     def registration(self) -> tuple:
-        """Every index of the TPM with its public name, the values of the known ones, and our own variables.
+        """Every index and kept key of the TPM with its public name, the values of the known ones, and our own variables.
 
         The firmware counts its starts and names the USB drive, so its file as a whole always differs."""
         with tpm_seed.server(*run_tpm.swtpm(), self.tpm) as tpm:
-            reply = tpm.ok("GetCapability", params=struct.pack(">III", 1, 0x01000000, 64))
-            count, = struct.unpack(">I", reply[15:19])
-            if reply[10] or len(reply) != 19 + 4 * count:
-                raise ValueError("incomplete list of TPM indices")
-            names = {hex(index): tpm.public(index) for index in struct.unpack(f">{count}I", reply[19:])}
+            def handles(first: int) -> tuple:
+                reply = tpm.ok("GetCapability", params=struct.pack(">III", 1, first, 64))
+                count, = struct.unpack(">I", reply[15:19])
+                if reply[10] or len(reply) != 19 + 4 * count:
+                    raise ValueError("incomplete list of TPM handles")
+                return struct.unpack(f">{count}I", reply[19:])
+
+            names = {hex(index): tpm.public(index) for index in handles(0x01000000)}
+            # The keys that the TPM keeps: on one without P-384 the trial stored one.
+            names |= {hex(key): tpm.ok("ReadPublic", struct.pack(">I", key)) for key in handles(0x81000000)}
         return names, tpm_seed.snapshot(*run_tpm.swtpm(), self.tpm), medium.live(medium.records(self.directory))
 
     def facts(self) -> tuple:
@@ -165,7 +171,9 @@ class Computer:
         devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", *devices,
                    *self.extra, *service.tpm_args(self.tpm / "ctrl.sock", self.directory)]
         return layouts.started(self.directory, self.starts, (), self.trial.qemu, self.trial.args.timeout,
-                               devices=devices, base_env=self.trial.env, ps2=self.built_in_keyboard, **more)
+                               # Also for the disk: a key from a password takes 64 MiB (#2401).
+                               devices=devices, memory=medium.MEMORY, base_env=self.trial.env,
+                               ps2=self.built_in_keyboard, **more)
 
     def from_medium(self, *done: bytes, keys=(), early=(), after=()) -> bytes:
         """Start the installation medium and choose Install. `early` are keys from before the page of the trial,
@@ -174,7 +182,7 @@ class Computer:
                    f"if=none,id=medium,format=raw,snapshot=on,file={self.trial.medium}",
                    *medium.medium_device("usb", "0x9", "NOS-MEDIUM")]
         with run_tpm.backend({}, self.tpm, base_env=self.trial.env), \
-                self.running(devices, memory=medium.MEMORY) as machine:
+                self.running(devices) as machine:
             machine.until(lambda: b"BOOT:INSTALLER_PREVIEW:READY" in machine.lines())
             machine.pause(1)
             machine.keys("f8")
@@ -221,11 +229,15 @@ class Computer:
             for character in sign_in.SECRET:
                 machine.keys("spc" if character == " " else character.lower())
             machine.keys("ret")
-            machine.pause(15)
             screen = f"signed-in-{self.starts}.ppm"
-            machine.control.command("screendump", {"filename": screen})
-            machine.pause(1)
-            return desktop_open((self.directory / screen).read_bytes())
+            # Without KVM the desktop is still being drawn after 15 seconds.
+            for _ in range(12):
+                machine.pause(5)
+                machine.control.command("screendump", {"filename": screen})
+                machine.pause(1)
+                if desktop_open((self.directory / screen).read_bytes()):
+                    return True
+            return False
 
     def slot(self, manifest: int) -> bytes:
         with self.disk.open("rb") as file:
@@ -308,6 +320,69 @@ def case_owner_password(trial: Trial) -> None:
     computer.from_medium(KEPT, T + b"ENDING")
     trial.check("an owner password stops the end before it begins", computer.facts() == before)
     trial.check("and that disk still starts", DESKTOP in computer.from_disk(DESKTOP, T + b"ENDING"))
+
+
+def case_left_key(trial: Trial) -> None:
+    """The installer refuses before it makes a key. Where the power goes off after it, the medium takes the key away."""
+    def owner(computer: Computer) -> Computer:
+        with tpm_seed.server(*run_tpm.swtpm(), computer.tpm) as tpm:
+            tpm_seed.foreign_owner(tpm)
+        return computer
+
+    ended = ended_trial(trial, "left-ended")
+    computer = owner(Computer(trial, "left-refused", like=ended))
+    raw = computer.from_medium(b"INSTALLER:START")
+    trial.check("the installer refuses a TPM with an owner password", b"BOOT:INSTALLER:NO_TOKEN:9" in raw.splitlines())
+    trial.check("and leaves no key", nothing_left(computer.facts()))
+
+    computer = Computer(trial, "left-limits", like=ended)
+    with tpm_seed.server(*run_tpm.swtpm(), computer.tpm) as tpm:
+        tpm_seed.set_test_policy(tpm, tpm_seed.LIMITS["limits-wide"])
+    raw = computer.from_medium(b"INSTALLER:START")
+    trial.check("nor for a TPM with other limits", b"BOOT:INSTALLER:NO_TOKEN:12" in raw.splitlines()
+                and nothing_left(computer.facts()))
+
+    computer = Computer(trial, "left-measurement", like=ended)
+    with tpm_seed.server(*run_tpm.swtpm(), computer.tpm) as tpm:
+        # The last thing that a measurement of the TPM takes away.
+        tpm.define(tpm_seed.RH_OWNER, 0x0100B3F8, tpm_seed.AUTHWRITE | tpm_seed.AUTHREAD | tpm_seed.NO_DA, size=8)
+    before = computer.facts()
+    raw = computer.from_medium(b"INSTALLER:START")
+    trial.check("nor where a measurement did not end", b"BOOT:INSTALLER:TOKEN" not in raw.splitlines()
+                and b"BOOT:INSTALLER:NO_TOKEN:" in raw and computer.facts() == before)
+
+    left = Computer(trial, "left", like=ended)
+    efi = loader("cut", f"{SIGNED_DESKTOP_LOADER},trial-installation,product-cut-test", dict(os.environ))
+    esp, whole = with_loader(efi, rpb.OUT / f"esp-trial-left-{trial.base.name}"), trial.medium
+    (esp / "CUT").write_bytes(b"1P")
+    # The installer goes on only with a proof of exactly these files.
+    proof = rpb.OUT / "copy-account.bin"
+    kept = proof.read_bytes()
+    trial.medium = trial.base / "medium-left.img"
+    try:
+        medium.prepare_proof(dict(os.environ), esp.name.removeprefix("esp-"), "account")
+        medium.write_medium(trial.medium, "account", esp.name.removeprefix("esp-"))
+        raw = left.from_medium(b"BOOT:CUT", b"INSTALLER:START")
+    finally:
+        proof.write_bytes(kept)
+        trial.medium = whole
+    if b"BOOT:CUT" not in raw:
+        raise RuntimeError("the power did not go off")
+    names, _, variables = left.registration()
+    stored = hex(OWN_KEY) in names
+    trial.check("a power cut before the record leaves no variable", not any(variables))
+    if not stored:
+        trial.check("nor a key on a TPM with P-384", not any(name.startswith("0x81") for name in names))
+        return
+    blocked = owner(Computer(trial, "left-owner", like=left))
+    before = blocked.facts()
+    raw = blocked.from_medium(KEPT, b"INSTALLER:START")
+    trial.check("an owner password keeps the key, and the page says so",
+                b"BOOT:TRIAL_END:REFUSED:OWNER_PASSWORD" in raw and KEPT in raw and blocked.facts() == before)
+    raw = Computer(trial, "left-goes-on", like=left).from_medium(b"INSTALLER:START", keys=["esc"])
+    trial.check("Esc goes on to the installer with a token", b"BOOT:INSTALLER:TOKEN" in raw.splitlines())
+    left.from_medium(ENDED, UNFINISHED, KEPT, keys=["f9"])
+    trial.check("the medium takes the key away without any record", nothing_left(left.facts()))
 
 
 def case_other_version(trial: Trial) -> None:
@@ -417,7 +492,9 @@ def case_usb_keyboard(trial: Trial) -> None:
         computer.built_in_keyboard, empty = built_in, medium.digest(computer.disk)
         # The firmware still reads this keyboard: it chooses Install.
         computer.extra = () if built_in else ("-device", "usb-kbd,bus=usb.0")
-        raw = computer.from_medium(b"INSTALLER:START", after=("tab", "ret", "tab", "ret"))
+        # The page about the missing keyboard comes well after the start: wait until the desktop says that it is shown.
+        ready = b"INSTALLER:START" if built_in else b"INPUT:SHOWN:000000000000010a"
+        raw = computer.from_medium(ready, after=("tab", "ret", "tab", "ret"))
         before, after = ((computer.directory / f"{name}-{computer.starts}.ppm").read_bytes()
                          for name in ("start", "end"))
         if built_in:

@@ -1,9 +1,12 @@
 use crate::source::wait::{Action, Interest, Plan};
 use crate::{discard_caps, Ipc};
 use nieuw_os_input_core::{
-    Actor, ClientBinding, Configuration, Error as CoreError, Reply, Route, Service, MAX_CLIENTS,
+    Actor, ClientBinding, Configuration, Console as Side, Error as CoreError, Reply, Route,
+    Service, MAX_CLIENTS,
 };
-use nieuw_os_sdk_runtime::{Error, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    console::Console, Error, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+};
 
 pub const ROUTES: usize = 3 + MAX_CLIENTS;
 const APP_BUDGET: usize = 2;
@@ -57,6 +60,8 @@ pub struct Policy {
     rotation: usize,
     counts: Counts,
     waitable: bool,
+    /// The last number of the console, and whether everything from before it is gone.
+    console: (u64, bool),
 }
 impl Policy {
     pub fn new(config: Configuration, replies: Replies, clients: &[Client]) -> Result<Self, Fatal> {
@@ -81,7 +86,48 @@ impl Policy {
             rotation: 0,
             counts: Counts::default(),
             waitable: false,
+            console: (0, false),
         })
+    }
+    /// From now on the kernel decides who gets input: the client `id`, which asks for every
+    /// secret, or whoever the compositor chooses. See `console`.
+    pub fn with_entry(mut self, id: u64) -> Result<Self, Fatal> {
+        self.core = self.core.with_entry(id).map_err(|_| Fatal::Configuration)?;
+        Ok(self)
+    }
+    /// Call before every step. At a change nobody gets input, but the source still brings
+    /// what it has, so that no key that is held stays unknown. When the source is clean,
+    /// everything goes. `Some`: tell the kernel this number, after erasing the stack.
+    #[inline(never)]
+    pub fn console(&mut self, now: Console) -> Result<Option<u64>, Fatal> {
+        let known = self.console.0 == now.number;
+        if known && (self.console.1 || !now.source_clean) {
+            return Ok(None);
+        }
+        let side = match (now.source_clean, now.entry) {
+            (false, _) => Side::Nobody,
+            (true, true) => Side::Entry,
+            (true, false) => Side::Desktop,
+        };
+        // An answer for the side that lost the console is never kept. The source needs its own.
+        for slot in (1..ROUTES).filter(|slot| *slot != 2) {
+            self.forget(slot);
+        }
+        self.core
+            .console(now.number, side)
+            .map_err(|_| Fatal::Halted)?;
+        self.console = (now.number, now.source_clean);
+        Ok(now.source_clean.then_some(now.number))
+    }
+    pub fn take_attention(&mut self) -> bool {
+        self.core.take_attention()
+    }
+    fn forget(&mut self, slot: usize) {
+        if let Some(pending) = &mut self.pending[slot] {
+            pending.reply.erase();
+        }
+        // The original message erases itself.
+        self.pending[slot] = None;
     }
     pub const fn counts(&self) -> Counts {
         self.counts
@@ -255,7 +301,7 @@ impl Policy {
         Ok(())
     }
     fn retire(&mut self, io: &mut impl Ipc, slot: usize) {
-        self.pending[slot] = None;
+        self.forget(slot);
         if slot >= 3 && !self.disabled[slot - 3] {
             self.disabled[slot - 3] = true;
             let _ = io.close(self.endpoint(slot).handle());
@@ -277,7 +323,9 @@ impl Policy {
                 self.retire(io, slot);
                 return Ok(());
             };
-            self.pending[slot].as_mut().unwrap().reply = reply;
+            let pending = self.pending[slot].as_mut().unwrap();
+            pending.reply.erase();
+            pending.reply = reply;
             self.counts.stale = self.counts.stale.saturating_add(1);
         }
         let reply = self.pending[slot].as_ref().unwrap().reply;
@@ -293,7 +341,7 @@ impl Policy {
         }
         match io.send(self.endpoint(slot), &outgoing) {
             Ok(()) => {
-                self.pending[slot] = None;
+                self.forget(slot);
                 self.counts.sent = self.counts.sent.saturating_add(1);
             }
             Err(error) if error.is_again() => {
@@ -333,6 +381,8 @@ impl Policy {
     }
     /// One bounded pass: protected ingress first, apps at fixed budget, each
     /// retained response attempted once. It never sleeps/retries inside a call.
+    // Not in the frame of the caller, which `erase_stack` leaves as it is.
+    #[inline(never)]
     pub fn step(&mut self, io: &mut impl Ipc) -> Result<(), Fatal> {
         self.waitable = false;
         if self.core.is_halted() {
@@ -363,6 +413,6 @@ impl Policy {
     pub fn shutdown(&mut self) {
         self.waitable = false;
         self.core.shutdown();
-        self.pending.fill_with(|| None);
+        (0..ROUTES).for_each(|slot| self.forget(slot));
     }
 }

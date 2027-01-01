@@ -1369,6 +1369,11 @@
    "context": "Sign-in and first use are not possible",
    "critical": true
   },
+  "little_memory": {
+   "text": "This computer has too little memory for Baryon OS.",
+   "context": "Sign-in, first use and installing are not possible: a part of the memory that a password needs is not there",
+   "critical": true
+  },
   "no_random": {
    "text": "This computer gives no safe random numbers. Try again or restart.",
    "context": "Sign-in and first use are not possible",
@@ -1953,6 +1958,14 @@
   "keep_pointer": {
    "text": "Keep pointer visible · Off"
   },
+  "desktop_documents_on": {
+   "text": "Document names on the desktop · On",
+   "context": "A setting on the Privacy page: whether the desktop shows the names of the documents that changed last; keep the same words before the dot in both"
+  },
+  "desktop_documents": {
+   "text": "Document names on the desktop · Off",
+   "context": "A setting on the Privacy page: whether the desktop shows the names of the documents that changed last; keep the same words before the dot in both"
+  },
   "primary_left": {
    "text": "Primary mouse button · Left"
   },
@@ -2137,24 +2150,12 @@
   "language": {
    "text": "Language · English"
   },
+  "set_clock": {
+   "text": "Set the clock",
+   "context": "Row in Settings; opens a page that asks what time it is now, for a clock that is wrong"
+  },
   "zone_utc": {
    "text": "Time zone · Universal time (UTC)",
-   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
-  },
-  "zone_azores": {
-   "text": "Time zone · Azores",
-   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
-  },
-  "zone_western": {
-   "text": "Time zone · Lisbon, London",
-   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
-  },
-  "zone_central": {
-   "text": "Time zone · Berlin, Paris",
-   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
-  },
-  "zone_eastern": {
-   "text": "Time zone · Athens, Helsinki",
    "context": "Row in Settings that shows the time zone of the clock by its largest cities"
   },
   "input": {
@@ -2750,6 +2751,86 @@
    "context": "Why a drive cannot be chosen",
    "critical": true
   },
+  "ins_not_empty": {
+   "text": "Not empty, or partly unreadable. Nothing is written to it.",
+   "context": "Why a drive cannot be chosen, short; a button to look at it follows",
+   "critical": true
+  },
+  "ins_inside": {
+   "text": "What is on it",
+   "context": "Button at a drive, and title of the page with the parts of that drive"
+  },
+  "ins_inside_looking": {
+   "text": "Reading the table of this drive.",
+   "context": "Installer. The table of a drive says which parts it has"
+  },
+  "ins_inside_note": {
+   "text": "This is what the table of the drive says. Baryon OS does not check what is really there, also not in the space outside the parts.",
+   "context": "Installer, below the list of parts of a drive",
+   "critical": true
+  },
+  "ins_no_answer": {
+   "text": "This drive does not answer, or it is not the same any more. Go back and look again.",
+   "context": "Installer, instead of the list of parts of a drive",
+   "critical": true
+  },
+  "ins_no_table": {
+   "text": "No table of parts was found. There can still be something on this drive.",
+   "context": "Installer",
+   "critical": true
+  },
+  "ins_other_table": {
+   "text": "Baryon OS does not understand the table of this drive. There can still be something on it.",
+   "context": "Installer",
+   "critical": true
+  },
+  "ins_bad_table": {
+   "text": "The table of this drive is damaged or not complete. There can still be something on it.",
+   "context": "Installer",
+   "critical": true
+  },
+  "ins_kind_start": {
+   "text": "Files that start a system",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_reserved": {
+   "text": "Reserved by a system",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_recovery": {
+   "text": "Recovery of a system",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_content": {
+   "text": "Files or a system",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_member": {
+   "text": "Locked, or part of something larger",
+   "context": "Part of a drive that is encrypted or belongs to a volume over several parts; its size follows"
+  },
+  "ins_kind_baryon": {
+   "text": "Looks like Baryon OS",
+   "context": "Part of a drive; its size follows. Not certain, so do not say that it is",
+   "critical": true
+  },
+  "ins_kind_unknown": {
+   "text": "Unknown part",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_space": {
+   "text": "Space outside the parts",
+   "context": "Space on a drive that belongs to no part; its size follows. Not certain that it is empty",
+   "critical": true
+  },
+  "ins_parts_earlier": {
+   "text": "Previous parts",
+   "context": "Button: the page of parts before this one"
+  },
+  "ins_parts_later": {
+   "text": "More parts",
+   "context": "Button: the next page of parts"
+  },
   "ins_why_unreadable": {
    "text": "This drive does not answer. Nothing is written to it.",
    "context": "Why a drive cannot be chosen",
@@ -2763,6 +2844,41 @@
    "text": "This drive cannot be told apart from another one.",
    "context": "Why a drive cannot be chosen",
    "critical": true
+  },
+  "ins_opening": {
+   "text": "Looking at this drive once more",
+   "context": "Installer, title while the chosen drive is opened again, before anything is written"
+  },
+  "ins_number_ends": {
+   "text": "The number of the drive ends in",
+   "context": "Installer; the last characters of the serial number follow, to compare with the label on the drive",
+   "critical": true
+  },
+  "ins_no_number": {
+   "text": "The drive gives no number.",
+   "context": "Installer, when a drive has no serial number"
+  },
+  "ins_virtual": {
+   "text": "Virtual",
+   "context": "Installer, how a drive is connected: a drive of a virtual machine"
+  },
+  "ins_why_wrong": {
+   "text": "This drive gives wrong answers. Nothing is written to it.",
+   "context": "Why a drive cannot be chosen",
+   "critical": true
+  },
+  "ins_why_sectors": {
+   "text": "This drive uses a sector size that Baryon OS does not support yet.",
+   "context": "Why a drive cannot be chosen"
+  },
+  "ins_why_unprotected": {
+   "text": "The connection of this drive cannot be made safe, so it was not opened.",
+   "context": "Why a drive cannot be chosen: its access to memory cannot be limited",
+   "critical": true
+  },
+  "ins_why_form": {
+   "text": "Baryon OS does not support this kind of drive yet.",
+   "context": "Why a drive cannot be chosen"
   },
   "ins_cannot": {
    "text": "Baryon OS cannot be installed now",
@@ -2864,6 +2980,10 @@
   "ins_c9_do": {
    "text": "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.",
    "context": "Installer, when nothing can be installed"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS needs a computer with at least 512 MB of memory. Nothing was changed.",
+   "context": "Installer, when nothing can be installed; beside it: This computer has too little memory for Baryon OS."
   },
   "ins_c9_why": {
    "text": "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).",
@@ -3641,6 +3761,55 @@
   },
   "help_report_file": {
    "text": "You cannot save an export to a file yet."
+  },
+  "place_ask": {
+   "text": "Where do you use this computer?",
+   "context": "Heading in the first setup"
+  },
+  "place_why": {
+   "text": "For the right time on the clock."
+  },
+  "place_search": {
+   "text": "Town or country",
+   "context": "Name of the search field for the time zone, also shown in the empty field"
+  },
+  "place_later": {
+   "text": "Decide later",
+   "context": "Button: go on without a place"
+  },
+  "place_none": {
+   "text": "No place yet: UTC",
+   "context": "Row in the first setup when no place is chosen; the clock then shows universal time"
+  },
+  "place_unknown": {
+   "text": "Nothing found. Try a larger town.",
+   "context": "One line: at most 50 characters"
+  },
+  "setup_check": {
+   "text": "Is this right?",
+   "context": "Heading above the time, the place and the language that were chosen"
+  },
+  "clock_unset": {
+   "text": "This clock is not set. Set it in the computer's own settings.",
+   "context": "The clock of the computer has no date; its own settings are those before Baryon OS starts"
+  },
+  "time_ask": {
+   "text": "What time is it now?",
+   "context": "Heading in the first setup; the person looks at another clock"
+  },
+  "time_look": {
+   "text": "Look at another clock."
+  },
+  "time_type": {
+   "text": "Time, such as 14:30",
+   "context": "Name of the field for the time, also shown in the empty field"
+  },
+  "time_unknown": {
+   "text": "That is not a time. Type it like 14:30."
+  },
+  "more_languages": {
+   "text": "More",
+   "context": "Last button of a list of languages: shows the next ones"
   },
   "language_name": {
    "text": "English",

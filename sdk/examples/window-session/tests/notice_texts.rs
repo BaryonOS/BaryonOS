@@ -47,6 +47,7 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.recovery_making(),
             UI.recovery_no_u(),
             UI.accounts_unread(),
+            UI.little_memory(),
             UI.reset_typo(),
             UI.reset_wrong(),
             UI.reset_failed(),

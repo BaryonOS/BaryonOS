@@ -158,6 +158,8 @@ STOPS = {
 # After a whole registration: what changes, and what the next start then says.
 LATER = {
     "again": ((*NORMAL,), 33),
+    # The recovery image is lost later: the copy in the inbox that the installation left comes back.
+    "recovery-lost": (("BOOT:RECOVERY:0:RESTORED", *NORMAL), 33),
     "tpm-cleared": (("BOOT:TPM:ANCHOR_LOST", "BOOT:FAIL:TPM_ANCHOR", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), 33),
     "tpm-replaced": (("BOOT:FAIL:TPM_IDENTITY", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), 33),
     # The TPM got P-384 with a new firmware: the key of the registration stays.
@@ -279,10 +281,10 @@ class Computer:
             recovery))
         return text
 
-    def unchanged(self, code: int, *said: str) -> str:
+    def unchanged(self, code: int, *said: str, recovery: str = "none") -> str:
         """A start that writes neither system variables nor persistent TPM indices."""
         before = ik.records(self.state), self.facts()
-        text = self.start(code, *said)
+        text = self.start(code, *said, recovery=recovery)
         if (ik.records(self.state), self.facts()) != before:
             raise ValueError("the firmware or the TPM was written")
         return text
@@ -439,6 +441,11 @@ def run(name: str, computer: Computer) -> None:
             computer.tpm = None
         elif name == "registered-lost":
             computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)), REQUEST)
+        elif name == "recovery-lost":
+            store = bytearray((computer.state / "store.img").read_bytes())
+            first, body = (sector * 512 for sector in rpb.disk.REGIONS["recovery-0"])
+            store[first:body + len(computer.image)] = bytes(body + len(computer.image) - first)
+            (computer.state / "store.img").write_bytes(store)
         elif name == "sha256-key":
             ek = tpm_seed.sha256_curve(*run_tpm.swtpm(), computer.tpm)
             computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)) + known(ek), REQUEST)
@@ -449,7 +456,7 @@ def run(name: str, computer: Computer) -> None:
             if not tpm_seed.rsa_ek(*run_tpm.swtpm(), computer.tpm, remove=name.endswith("gone"))[1]:
                 raise ValueError("the TPM does not keep its RSA key")
         said, code = LATER[name]
-        text = computer.unchanged(code, *said)
+        text = computer.unchanged(code, *said, recovery="whole" if name == "recovery-lost" else "none")
         if "BOOT:REGISTRATION" in text:
             raise ValueError("a finished registration was started again")
         if ("Preparing the security chip." in text) != (name == "older-key-gone"):

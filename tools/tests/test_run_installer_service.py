@@ -98,6 +98,9 @@ class Target(unittest.TestCase):
             self.assertEqual(child["PATH"], "selected")
             self.assertNotEqual(child["LD_LIBRARY_PATH"], base["LD_LIBRARY_PATH"])
             self.assertEqual(base["LD_LIBRARY_PATH"], "original")
+            self.assertEqual(tpm.swtpm(base | {"BARYON_SWTPM": __file__})[0], Path(__file__))
+            with self.assertRaisesRegex(RuntimeError, "BARYON_SWTPM"):
+                tpm.swtpm(base | {"BARYON_SWTPM": str(binary) + "-missing"})
 
 
     def test_installer_memory_replaces_only_the_default_size(self):
@@ -313,11 +316,12 @@ class InstalledDisk(unittest.TestCase):
                         offsets.append(offset)
             # Build the copy proof independently from the final padded sectors.
             base = medium.STORE_START * disk.SECTOR
-            slot = (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS) * disk.SECTOR
             with path.open("r+b") as target:
                 digest = runner.hashlib.sha256(target.read(base + disk.HEADER_SECTORS * disk.SECTOR))
-                target.seek(base + disk.INBOX_MANIFEST * disk.SECTOR)
-                digest.update(target.read(2 * slot))
+                for inbox in (disk.INBOX_MANIFEST, disk.RECOVERY_INBOX_MANIFEST):
+                    # Each image of this test ends in its first block of 4096 bytes.
+                    target.seek(base + inbox * disk.SECTOR)
+                    digest.update(target.read((disk.MANIFEST_SECTORS + 8) * disk.SECTOR))
                 target.seek(base + disk.HEADER_COPY * disk.SECTOR)
                 digest.update(target.read(disk.HEADER_SECTORS * disk.SECTOR))
                 proof = bytearray(manifest)
@@ -688,13 +692,14 @@ class RecoveryRefusal(unittest.TestCase):
             reasons[slot] = "DIGEST"
             lines = ["BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:SLOT:B:REJECTED:DIGEST",
                      f"BOOT:RECOVERY:0:REJECTED:{reasons[0]}", f"BOOT:RECOVERY:1:REJECTED:{reasons[1]}",
+                     "BOOT:RECOVERY:NOT_RESTORED:DIGEST",
                      "BOOT:FLOOR:2", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", "BOOT:RECOVERY:REQUIRED"]
             raw = ("\n".join(lines) + "\n").encode()
             runner.require_recovery_stop(raw, slot, version=2)
             for bad in (raw + b"KERNEL:ENTRY\n", b"KERNEL:ENTRY\n" + raw,
                         b"BOOTINFO:PASS\n" + raw, b"M1:PASS\n" + raw,
                         raw[:-1], raw.replace(b"DIGEST", b"FORMAT"), raw.replace(b"FLOOR:2", b"FLOOR:1"),
-                        raw.replace(b"BOOT:FAIL:NO_VALID_SLOT\n", b""), raw + b"BOOT:RECOVERY:REQUIRED\n",
+                        raw.replace(b"BOOT:RECOVERY:NOT_RESTORED:DIGEST\n", b""), raw.replace(b"BOOT:FAIL:NO_VALID_SLOT\n", b""), raw + b"BOOT:RECOVERY:REQUIRED\n",
                         raw + b"BOOT:SIGNED:OK\n", raw + b"WINDOW:BEGIN\n", raw + b"BOOT:EBS_OK\n"):
                 with self.assertRaises(ValueError):
                     runner.require_recovery_stop(bad, slot, version=2)

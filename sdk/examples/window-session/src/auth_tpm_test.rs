@@ -1,10 +1,10 @@
 //! TEST only, never a product path: enrols with public entropy and a public
 //! passphrase, then unlocks, over syscall 0x94 and a disposable virtual TPM.
 //! The kernel prints a line for each case that this process marks as passed.
-use crate::auth_tpm::{Entropy, Line};
+use crate::auth_tpm::{self, Entropy, Line};
 use crate::support;
 use auth_core::keyed::{Keyed, Link, Look, ENTROPY};
-use auth_core::protector::{enrol, unlock, Account, Error, Fault, Tpm};
+use auth_core::protector::{enrol, unlock, Account, Derive, Error, Fault, Secret, Tpm};
 use keyring_core::o2::{records::Name, rk::RecoveryKey};
 use keyring_core::Drbg;
 use nieuw_os_sdk_runtime::{native, Error as Call};
@@ -16,6 +16,10 @@ const SECRET: &[u8] = b"public TEST passphrase";
 const PASSED: u64 = 704;
 /// In the same word: the kernel lets init lock while this operation runs.
 const LOCK_NOW: u64 = 1 << 9;
+/// The memory for the derivation: the word with its address, or 0 in a small computer.
+const BLOCK_WORD: u64 = 160;
+const BLOCK: u64 = 1664 << 20;
+const BLOCK_WORDS: usize = 64 << 17;
 /// Ticks: long enough for the kernel's `TPM2_Shutdown` and a slow host after it.
 const REST: u64 = 300;
 
@@ -27,6 +31,11 @@ enum During {
     Exit,
 }
 struct Kernel(During);
+impl Derive for Kernel {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        auth_tpm::derive(secret, salt)
+    }
+}
 impl Tpm for Kernel {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         let during = if op == Op::Unseal {
@@ -69,6 +78,8 @@ impl Link for Watched {
         self.asked += 1;
         // The session and the keys are in the TPM, and the kernel waits for an answer.
         if self.during == During::Exit && self.asked == 2 {
+            // The derivation wiped its own work, and the kernel has to find something to wipe.
+            block();
             native::exit(0);
         }
         Ok(())
@@ -124,9 +135,9 @@ fn question(op: Op) -> Result<Look, Call> {
 /// changes nothing, and an answer of another length ends the operation.
 fn bad_pointers() -> bool {
     // Not mapped, in the kernel half, and past the end of the address space.
-    let bad = [0, 0xffff_8000_0000_0000, u64::MAX - 7];
+    let bad = [0, 0xffff_8000_0000_0000, u64::MAX - 7, BLOCK];
     let request = Op::Unseal.keyed_request().len();
-    let refused = bad.map(|pointer| at(pointer, Op::Unseal, request, 0)) == [-3; 3];
+    let refused = bad.map(|pointer| at(pointer, Op::Unseal, request, 0)) == [-3; 4];
     let op = Op::Pcrs as u64;
     if !refused || native::auth_tpm_submit(op, &[]).is_err() {
         return false;
@@ -138,12 +149,34 @@ fn bad_pointers() -> bool {
         return false;
     };
     let number = look.number();
-    bad.map(|pointer| at(pointer, Op::Pcrs, LOOK, 1)) == [-3; 3]
-        && bad.map(|pointer| at(pointer, Op::Pcrs, 1, 2)) == [-3; 3]
+    bad.map(|pointer| at(pointer, Op::Pcrs, LOOK, 1)) == [-3; 4]
+        && bad.map(|pointer| at(pointer, Op::Pcrs, 1, 2)) == [-3; 4]
         && native::auth_tpm_answer(op, number + 1, &[0]) == Err(Call::Kernel(-1))
         && question(Op::Pcrs).is_ok_and(|again| again.number() == number)
         && native::auth_tpm_answer(op, number, &[0]) == Ok(())
         && question(Op::Pcrs).is_err()
+}
+
+/// The whole block starts empty and is ours to write. What this leaves in it, the kernel has
+/// to wipe. A computer without room for it has no block.
+fn block() -> bool {
+    let address = support::word(BLOCK_WORD);
+    if address != BLOCK {
+        return address == 0;
+    }
+    // SAFETY: The kernel gave this process exactly these 64 MiB and nobody else has them.
+    let block = unsafe { core::slice::from_raw_parts_mut(address as *mut u64, BLOCK_WORDS) };
+    if block.iter().any(|word| *word != 0) {
+        return false;
+    }
+    for (index, word) in block.iter_mut().enumerate() {
+        *word = !(index as u64);
+    }
+    // No two addresses are the same memory.
+    core::hint::black_box(&*block)
+        .iter()
+        .enumerate()
+        .all(|(index, word)| *word == !(index as u64))
 }
 
 fn rest() {
@@ -209,6 +242,7 @@ pub fn run() {
         first.is_ok() && busy(second) && open && busy(third) && ends,
     );
     case(6, bad_pointers());
+    case(10, block());
 
     // The kernel judges what it did with the operation. Here: no reply for
     // it, a new epoch, and a TPM with room for all keys of the next unlock.
@@ -220,7 +254,8 @@ pub fn run() {
     // The right secret came after the wrong one, so the kernel ends this rest
     // with TPM2_Shutdown again. After the next one it does not.
     rest();
-    let _ = unlock(&mut tpm, &set.slots(), b"wrong");
+    let wrong = unlock(&mut tpm, &set.slots(), b"wrong").err();
+    case(11, wrong == Some(Error::WrongSecret));
     let _ = unlock(&mut Kernel(During::Exit), &set.slots(), SECRET);
     native::exit(18);
 }

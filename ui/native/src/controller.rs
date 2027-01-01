@@ -425,6 +425,8 @@ fn silent(error: StorageError) -> bool {
             | StorageError::Service(volume_core::Status::Unknown)
     )
 }
+/// How many names the desktop shows at most.
+const DESKTOP_NAMES: usize = 6;
 const MENU_ORDER: [usize; 6] = [0, 1, 2, 5, 4, 3];
 
 // Keyboard events carry physical US keys. Fold the non-ASCII initials
@@ -573,6 +575,8 @@ pub struct Controller<'a, T> {
     history: History,
     /// The question of the system that waits for an answer.
     asking: Option<(u32, Question)>,
+    /// The documents whose names the desktop has.
+    on_desktop: [ListEntry; DESKTOP_NAMES],
 }
 
 impl<'a, T: Transport> Controller<'a, T> {
@@ -662,6 +666,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             pending_accent: None,
             history: History::default(),
             asking: None,
+            on_desktop: [ListEntry::EMPTY; DESKTOP_NAMES],
         })
     }
 
@@ -1574,6 +1579,61 @@ impl<'a, T: Transport> Controller<'a, T> {
             Err(error) => Err(self.storage_failed(error)),
             Ok(()) => self.finish_open(None, DocumentTool::Write),
         }
+    }
+    /// Give `take` the names that the desktop may show, the last changed document first.
+    /// It returns whether it took the name, and only those can be opened.
+    #[inline(never)]
+    pub fn offer_names(&mut self, take: &mut dyn FnMut(&str) -> bool) {
+        self.on_desktop = [ListEntry::EMPTY; DESKTOP_NAMES];
+        let mut free = self.on_desktop.iter_mut();
+        let _ = self.document.last_changed(&mut |row| {
+            let name = core::str::from_utf8(&row.name[..row.name_length]);
+            if name.is_ok_and(&mut *take) {
+                if let Some(free) = free.next() {
+                    *free = *row;
+                }
+            }
+            free.len() != 0
+        });
+    }
+    /// Open name `line`, from 1, of the last [`Self::offer_names`]. `None` when it is gone,
+    /// and false when something here comes first: this window then shows what.
+    #[inline(never)]
+    pub fn open_offered(&mut self, line: usize) -> Option<bool> {
+        let row = *self.on_desktop.get(line.checked_sub(1)?)?;
+        if row.revision == 0 {
+            return None;
+        }
+        let mut now = [ListEntry::EMPTY; PER_DOMAIN];
+        let count = match self.document.list(&mut now) {
+            Ok(count) => count,
+            Err(error) => {
+                self.storage_failed(error);
+                return Some(false);
+            }
+        };
+        // The place of a deleted document can hold another one by now.
+        let same = |e: &&ListEntry| e.object == row.object && e.name == row.name;
+        now[..count].iter().find(same)?;
+        if self.document.is_dirty() {
+            if self.screen == Screen::Editor {
+                self.status = Status::NeedsSave;
+                let _ = self.invalidate();
+            }
+            return Some(false);
+        }
+        // A name that is being typed, or a question that waits for its answer.
+        if self.asking.is_some()
+            || !matches!(
+                self.screen,
+                Screen::Material | Screen::Editor | Screen::History
+            )
+        {
+            return Some(false);
+        }
+        self.end_press();
+        self.forget_comparison();
+        Some(self.open(row.object).is_ok())
     }
     /// Have the user decide if an older version replaces a damaged file.
     /// Without one, and without a yes, the file stays as it is.

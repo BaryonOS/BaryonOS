@@ -44,7 +44,7 @@ def main() -> int:
     target = Path(env["CARGO_TARGET_DIR"])
     env["CARGO_TARGET_DIR"] = str((ROOT / target).resolve())
     command = ["cargo", f"+{TOOLCHAIN}", "build", "--offline", "--locked", "--release",
-               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
+               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native,console" if "--console" in sys.argv else "native",
                "--bins", "--target", "x86_64-unknown-none"]
     result = run_native(EXAMPLE, command, env, app_toolchain=TOOLCHAIN, linker=str(linker))
     if result.returncode:

@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "7c752a419bca8a9b367853b852bf3ef467be1b48",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Stop a software TPM that forgot the signal to end (#1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The test tool sends the signal to end again to a software TPM that lost it in a race of its own main loop. No criterion is affected.",
+  "assessment_basis": "tested_commit"
+}

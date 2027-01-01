@@ -79,7 +79,6 @@ impl Drive {
 #[cfg(feature = "native-window-session-installer")]
 mod check {
     use super::*;
-    use boot_protocol::medium::MEDIUM_SECTORS;
 
     /// No capability has this object, so no process can poll the request.
     fn binding(init: u64) -> Binding {
@@ -118,7 +117,7 @@ mod check {
         };
         let request = lane
             .policy
-            .prepare(binding, op, MEDIUM_SECTORS, now, TIMEOUT)
+            .prepare(binding, op, medium.sectors(), now, TIMEOUT)
             .map_err(err)?;
         // `prepare` took the range, so every sector of it has a place.
         for (at, out) in (sector..sector + op.sectors()).zip(lane.data.as_chunks_mut::<512>().0) {

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from volatile_disk import ANSWER, CLOSE, EIO, EINVAL, FLUSH, OPTION, READ, REPLY, REQUEST, WRITE, VolatileDisk
+from volatile_disk import ANSWER, CLOSE, EIO, EINVAL, FLUSH, OPTION, READ, REPLY, REQUEST, WRITE, ZEROS, VolatileDisk, write_sparse
 
 
 class Client:
@@ -31,12 +31,25 @@ class Client:
         self.wire.flush()
         magic, error, cookie = struct.unpack(">IIQ", self.wire.read(16))
         assert (magic, cookie) == (ANSWER, 7)
-        return error, self.wire.read(length) if kind == READ else b""
+        return error, self.wire.read(length) if kind == READ and not error else b""
 
     def close(self):
         self.wire.write(struct.pack(">IHHQQI", REQUEST, 0, CLOSE, 7, 0, 0))
         self.wire.close()
         self.link.close()
+
+
+class SparseFile(unittest.TestCase):
+    def test_every_byte_is_there_and_zeros_take_no_room(self):
+        data = bytearray(5 * len(ZEROS) + 700)
+        data[len(ZEROS) - 1] = data[3 * len(ZEROS)] = data[-1] = 1
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "disk"
+            path.write_bytes(b"an older and longer file" * len(ZEROS))
+            for content in (data, bytes(5 * len(ZEROS))):
+                write_sparse(path, content)
+                self.assertEqual(path.read_bytes(), content)
+                self.assertLess(path.stat().st_blocks * 512, 4 * len(ZEROS))
 
 
 class Disk(unittest.TestCase):
@@ -68,6 +81,21 @@ class Disk(unittest.TestCase):
                          [(0, b""), (0, b""), (0, b""), (EIO, b"")])
         self.disk.power_cut(keep=100)
         self.assertEqual(self.path.read_bytes()[1024:1536], b"b" * 100 + bytes(412))
+
+    def test_only_a_read_that_touches_the_worn_part_fails(self):
+        self.disk.unreadable = range(1024, 2048)
+        self.assertEqual(self.start((READ, 512, 512), (READ, 512, 513), (READ, 2047, 1), (READ, 2048, 4)),
+                         [(0, bytes(512)), (EIO, b""), (EIO, b""), (0, bytes(4))])
+
+    def test_a_write_can_be_refused_or_lost_and_a_flush_can_lie(self):
+        self.disk.read_only, self.disk.lost = range(0, 512), range(512, 1024)
+        steps = [(WRITE, at, 512, b"a" * 512) for at in (0, 512, 1024)]
+        self.assertEqual(self.start(*steps), [(EIO, b""), (0, b""), (0, b"")])
+        self.assertEqual(self.path.read_bytes()[:1536], bytes(1024) + b"a" * 512)
+        self.disk.lies = True
+        self.assertEqual(self.start((FLUSH,)), [(0, b"")])
+        self.disk.power_cut()
+        self.assertEqual(self.path.read_bytes(), bytes(4096))
 
     def test_a_flush_of_a_later_start_confirms_an_earlier_write(self):
         self.start((WRITE, 0, 512, b"a" * 512))

@@ -6,9 +6,10 @@
 //! only after init named the disk that the person agreed to.
 #[path = "../../system/src/support.rs"]
 mod support;
-use baryon_os_installer_service::{Host, Installer, Target, TAG};
+use baryon_os_installer_service::{Disks, Host, Installer, TAG};
 use install_plan::{
     packed,
+    parts::Parts,
     wire::{self, Message},
     DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, WritableTarget, SECTOR,
 };
@@ -21,6 +22,7 @@ const MEDIUM: u64 = 40;
 const TARGET: u64 = 48;
 /// Kernel bootstrap hint for target reads only; zero and unknown values retain 4 KiB.
 const READ_LIMIT: u64 = 464;
+const IMAGES: u64 = 472;
 const RECEIVE: u64 = 56;
 const ENTROPY: u64 = 64;
 const SEND: u64 = 72;
@@ -80,13 +82,8 @@ fn read(disk: BlockDevice, first: u64, out: &mut [u8]) -> Option<usize> {
     Some(out.len())
 }
 
-/// What a disk says about itself.
-struct Drive {
-    sectors: u64,
-    identity: Option<DiskIdentity>,
-    name: wire::Name,
-}
-fn describe(disk: BlockDevice) -> Option<Drive> {
+/// What a disk says about itself, and its identity.
+fn describe(disk: BlockDevice) -> Option<(wire::Drive, Option<DiskIdentity>)> {
     let mut out = [0; DRIVE_SIZE];
     let start = now();
     let mut ticket = None;
@@ -110,26 +107,47 @@ fn describe(disk: BlockDevice) -> Option<Drive> {
     let flags = u32::from_le_bytes(out[8..12].try_into().ok()?);
     let length = u32::from_le_bytes(out[12..16].try_into().ok()?) as usize;
     let name = out[80..104].split(|byte| *byte == 0).next()?;
-    Some(Drive {
-        sectors: u64::from_le_bytes(out[..8].try_into().ok()?),
-        // Everything here counts sectors of 512 bytes. Without an identity the disk is
-        // shown, but nobody can choose it.
-        identity: (flags & 3 == 3)
-            .then(|| DiskIdentity::new(out[16..80].get(..length)?))
-            .flatten(),
+    // Everything here counts sectors of 512 bytes. Without an identity the disk is
+    // shown, but nobody can choose it.
+    let identity = (flags & 3 == 3)
+        .then(|| DiskIdentity::new(out[16..80].get(..length)?))
+        .flatten();
+    let tail = out[108..116].get(..out[106].into());
+    let drive = wire::Drive {
+        capacity_sectors: u64::from_le_bytes(out[..8].try_into().ok()?),
+        medium: false,
+        entry: None,
+        port: match out[104] {
+            1 => wire::Port::Nvme,
+            2 => wire::Port::Sata,
+            3 => wire::Port::Virtual,
+            _ => wire::Port::Unknown,
+        },
+        tail: tail
+            .and_then(|tail| core::str::from_utf8(tail).ok())
+            .and_then(wire::Tail::new),
+        unusable: match out[105] {
+            0 => None,
+            1 => Some(wire::Unusable::Silent),
+            3 => Some(wire::Unusable::SectorSize),
+            4 => Some(wire::Unusable::Unprotected),
+            5 => Some(wire::Unusable::Form),
+            _ => Some(wire::Unusable::WrongAnswer),
+        },
         name: core::str::from_utf8(name)
             .ok()
             .and_then(|name| wire::Name::new(name.trim()))
             .or_else(|| wire::Name::new("Disk"))?,
-    })
+    };
+    Some((drive, identity))
 }
 
 #[derive(Clone)]
 struct Disk(BlockDevice);
 impl ReadOnlyTarget for Disk {
     fn binding(&self) -> Option<(DiskIdentity, u64)> {
-        let drive = describe(self.0)?;
-        Some((drive.identity?, drive.sectors))
+        let (drive, identity) = describe(self.0)?;
+        Some((identity?, drive.capacity_sectors))
     }
     fn read_limit(&self) -> usize {
         if support::word(READ_LIMIT) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64 {
@@ -154,18 +172,28 @@ impl WritableTarget for Disk {
         request(disk, &mut [], || native::block_flush(disk))
     }
 }
-impl Target for Disk {
-    fn name(&self) -> Option<(wire::Name, u64)> {
-        describe(self.0).map(|drive| (drive.name, drive.sectors))
+/// shortcut: the kernel opens one disk, at the start. Its call to open the disk at a place
+/// comes with issue #2460.
+struct Opened(Option<Disk>);
+impl Disks for Opened {
+    type Disk = Disk;
+    fn open(&mut self, place: u8) -> Option<(wire::Drive, Option<Disk>)> {
+        let disk = self.0.clone().filter(|_| place == 0)?;
+        Some((describe(disk.0)?.0, Some(disk)))
     }
 }
 
 /// The copy of the medium in memory, which has only what an installation reads.
 struct Stick(BlockDevice);
 impl Medium for Stick {
+    /// The kernel has them from the loader, which checked them.
+    fn images(&self) -> [u32; 2] {
+        let word = support::word(IMAGES);
+        [word as u32, (word >> 32) as u32]
+    }
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
         let count = (out.len() / SECTOR) as u64;
-        read(self.0, packed(part, first, count)?, out)
+        read(self.0, packed(self.images(), part, first, count)?, out)
     }
 }
 
@@ -237,6 +265,8 @@ fn token() -> [u8; 32] {
 pub extern "C" fn _start() -> ! {
     run()
 }
+/// About 14 KiB. Only `run` takes it, once.
+static mut PARTS: Parts = Parts::new();
 #[inline(never)]
 fn run() -> ! {
     if native::check_abi().is_err() {
@@ -263,8 +293,12 @@ fn run() -> ! {
         *part = support::word(at).to_le_bytes();
     }
     let target = handle(TARGET).map(|disk| Disk(BlockDevice::from_handle(disk)));
+    // SAFETY: `_start` calls `run` once in this process, which has one thread, and `run` does
+    // not return. So this is the only reference to `PARTS`.
+    let parts = unsafe { &mut *(&raw mut PARTS) };
     let mut installer = Installer::new(
-        target,
+        Opened(target),
+        parts,
         Stick(medium),
         name,
         support::word(MEDIUM_SIZE),

@@ -41,10 +41,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.wanted = None;
         self.declined = false;
         self.unsaved = false;
+        // Not read yet: the page says what the desktop does until then.
+        self.settings.region.hide_documents = true;
+        let layout = self.key_layout(true);
         let mut client = settings::Client::new(pid, epoch, timeout);
         self.service_now = now;
         self.service_out = client.get(now);
         self.service = Some(client);
+        self.layout_changed_from(layout);
+    }
+    /// What was typed on another layout goes, and the page names the present one.
+    fn layout_changed_from(&mut self, before: &'static ui_core::Layout) {
+        if !core::ptr::eq(before, self.key_layout(true)) {
+            self.clear_secrets();
+        }
+        self.name_layout();
     }
     /// The `settings::REPORT` word; 0 without a service.
     pub fn settings_report(&self) -> u64 {
@@ -72,10 +83,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let focused = (self.page == Page::Settings).then(|| self.control_id(self.focus));
         let closing = focused == Some(id(SettingTarget::Back));
         let undoing = focused == Some(id(SettingTarget::UndoChange));
+        let layout = self.key_layout(true);
         let outcome = self
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
+        self.layout_changed_from(layout);
         self.lost_set &= outcome.is_none();
         let changed = self.settings_outcome(outcome);
         if changed && (closing || undoing) {
@@ -118,7 +131,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // outlast one deadline at boot: ask again until a record is confirmed.
         // A refused send (service gone) aborts instead and is not retried.
         // Also after a save without an answer, which may still have landed.
-        if lost_get {
+        if lost_get && !self.service.as_ref().is_some_and(settings::Client::busy) {
             // Discard the expired frame even if the first dispatch was delayed.
             self.service_out = self
                 .service
@@ -154,7 +167,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.pointer = pointer;
                 self.settings.input = input;
                 self.settings.timers = timers;
-                self.show_region(region);
+                let correction =
+                    (self.service.as_ref()).map_or_else(Default::default, |c| c.correction());
+                self.stored_region(region, correction);
                 // Every change that was stored can go back, also when a later one was refused.
                 let stored = self.service.as_ref().and_then(settings::Client::stored);
                 if stored.is_some() && stored != self.before_edit {
@@ -199,6 +214,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.wanted = None;
                         ""
                     }
+                    Some(Choice::Correct(asked)) if asked == correction => {
+                        self.wanted = None;
+                        self.settings.undo = None;
+                        self.settings.changed = None;
+                        ""
+                    }
                     _ => "",
                 };
                 self.unsaved = self.declined || self.wanted.is_some();
@@ -211,8 +232,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     self.set_settings_notice(notice);
                 }
+                self.save_setup();
             }
             Outcome::Failed(Kind::Set) => {
+                self.retry_setup();
                 self.unsaved = true;
                 self.set_settings_notice(UI.settings_not_saved());
                 // A timed-out SET may still have committed: resync from the service.
@@ -221,6 +244,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             Outcome::Failed(Kind::Get) => {
+                self.retry_setup();
+                // Without a record `settings_tick` reads again, and that answer saves.
+                if self
+                    .service
+                    .as_ref()
+                    .is_some_and(settings::Client::has_record)
+                {
+                    self.save_setup();
+                }
                 // A lost read settles nothing: an unconfirmed choice stays unsaved.
                 let unsaved = self.declined || self.wanted.is_some();
                 let changed = self.unsaved != unsaved;
@@ -244,6 +276,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && self.notice.as_str() != UI.storage_unconfirmed()
             && !(self.entry_page() && self.stop_notice())
             && !(self.page == Page::Users && self.listing == Listing::Unread)
+            // Nobody asked for the save that follows a new profile.
+            && !(text.is_empty() && self.notice.as_str() == UI.profile_created())
             && self.notice.as_str() != text
         {
             self.notice.set(text);
@@ -316,16 +350,37 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The choice is kept until a stored record confirms it.
         self.wanted = choice;
     }
+    /// The clock of the computer runs ahead or behind. This describes the computer, so
+    /// Undo does not bring it back, and no longer offers the change before it.
+    pub(super) fn change_correction(&mut self, correction: settings::Correction) {
+        let Some(client) = self.service.as_mut() else {
+            self.settings.undo = None;
+            self.settings.changed = None;
+            self.settings.correction = correction;
+            self.set_clock(self.unix);
+            self.set_settings_notice("");
+            return;
+        };
+        let Some(frame) = client.correct(self.service_now, correction) else {
+            return self.decline_change();
+        };
+        self.service_out = Some(frame);
+        self.declined = false;
+        self.wanted = Some(Choice::Correct(correction));
+    }
     /// Every text is read again for the next frame.
     pub(super) fn show_region(&mut self, region: settings::Region) {
         self.settings.region = region;
         self.set_clock(self.unix);
-        if !labels::set_language(region.language.code()) {
+        let same = !labels::set_language(region.language.code());
+        self.settings.name_zone();
+        if same {
             return;
         }
         // These lines were put together from words of the previous language.
         self.date = [b'-'; 10];
         self.set_clock(self.unix);
+        self.name_layout();
         self.network_detail.clear();
         let network = core::mem::take(&mut self.network);
         self.set_network_status(network);
@@ -667,7 +722,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 },
                 "",
             ),
-            SettingTarget::TimeZone => self.change_setting(
+            SettingTarget::TimeZone => self.ask_from_settings(Page::Place),
+            SettingTarget::SetClock => self.ask_from_settings(Page::Time),
+            SettingTarget::Documents => self.change_setting(
                 None,
                 self.settings.theme(),
                 self.motion(),
@@ -675,7 +732,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.input,
                 self.settings.timers,
                 settings::Region {
-                    zone: self.settings.region.clock_zone().next(),
+                    hide_documents: !self.settings.region.hide_documents,
                     ..self.settings.region
                 },
                 "",

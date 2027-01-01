@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "f3079f1836b32e15795d2015215a245ed134cb7f",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "sign-in: memory that the firmware reserved for a device never becomes the block for passwords (#2401)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "The kernel and the installer leave out memory that DMAR or IVRS reserves for a device when they choose the block in which a password becomes a key, and free pages of it leave the general pool. Without readable tables there is no block: the installer refuses before its first write and sign-in says why. Run in a virtual machine only. No criterion changes."
+}

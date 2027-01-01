@@ -15,6 +15,18 @@ import threading
 OPTION, REPLY, REQUEST, ANSWER = 0x49484156454F5054, 0x0003E889045565A9, 0x25609513, 0x67446698
 READ, WRITE, CLOSE, FLUSH = range(4)
 EIO, EINVAL = 5, 22
+ZEROS = bytes(1 << 20)
+
+
+def write_sparse(path: Path, data: bytes | bytearray) -> None:
+    """The file has every byte of `data`. A block of zeros takes no room on the computer that runs this."""
+    with path.open("wb") as file:
+        file.truncate(len(data))
+        for at in range(0, len(data), len(ZEROS)):
+            block = data[at:at + len(ZEROS)]
+            if block != ZEROS[:len(block)]:
+                file.seek(at)
+                file.write(block)
 
 
 class VolatileDisk:
@@ -25,6 +37,10 @@ class VolatileDisk:
         self.writes = self.flushes = 0
         self.refuse = False  # Refuse each flush.
         self.refuse_after: int | None = None  # Refuse from the first write to this byte on.
+        self.refuse_skip = 0  # Let this many writes to that byte pass first.
+        self.lies = False  # Confirm each flush and keep nothing of it.
+        # Bytes that no read gets, that no write reaches, and whose writes get lost without an error.
+        self.unreadable = self.read_only = self.lost = range(0)
 
     def drive(self) -> str:
         return ("if=none,id=store,cache=writeback,werror=report,rerror=report,driver=nbd,"
@@ -37,7 +53,7 @@ class VolatileDisk:
             part = min(keep, length)
             self.medium[at:at + part] = view[at:at + part]
             keep -= part
-        self.path.write_bytes(self.medium)
+        write_sparse(self.path, self.medium)
         self.dirty.clear()
 
     def __enter__(self) -> VolatileDisk:
@@ -73,6 +89,10 @@ class VolatileDisk:
             pass  # QEMU ended without a goodbye.
         except Exception as error:  # noqa: BLE001 - reported by __exit__
             self.error = error
+
+    @staticmethod
+    def _touches(part: range, at: int, length: int) -> bool:
+        return max(at, part.start) < min(at + length, part.stop)
 
     @staticmethod
     def _take(wire, length: int) -> bytes:
@@ -117,20 +137,29 @@ class VolatileDisk:
             if kind in (READ, WRITE) and at + length > len(self.medium):
                 raise ValueError("a request goes past the disk")
             if kind == READ:
-                view.seek(at)
-                data = view.read(length)
+                if self._touches(self.unreadable, at, length):
+                    error = EIO
+                else:
+                    view.seek(at)
+                    data = view.read(length)
             elif kind == WRITE:
-                view.seek(at)
-                view.write(self._take(wire, length))
-                view.flush()
+                sent = self._take(wire, length)
+                if self._touches(self.read_only, at, length):
+                    error = EIO
+                elif not self._touches(self.lost, at, length):
+                    view.seek(at)
+                    view.write(sent)
+                    view.flush()
+                    self.dirty.append((at, length))
                 self.writes += 1
-                self.dirty.append((at, length))
-                self.refuse |= self.refuse_after is not None and at <= self.refuse_after < at + length
+                if self.refuse_after is not None and at <= self.refuse_after < at + length:
+                    self.refuse |= self.refuse_skip == 0
+                    self.refuse_skip = max(0, self.refuse_skip - 1)
             elif kind == FLUSH:
                 self.flushes += 1
                 if self.refuse:
                     error = EIO
-                else:
+                elif not self.lies:
                     for start, size in self.dirty:
                         view.seek(start)
                         own.append((start, bytes(self.medium[start:start + size])))

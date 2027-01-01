@@ -33,7 +33,8 @@ No function waits. Each step gets the time in milliseconds and has a limit:
 | Shutdown | 1 s for each of the two queues, then twice the reported typical time, 5 to 58 s |
 
 The older field for the first limit ends at 127.5 s; the newer one allows about 9 hours.
-The kernel may give up earlier: it can begin a reset at any time.
+The kernel may give up earlier: it can begin a reset at any time. Its own limits are in
+[ADR-NVME-ANY-PLACE](../../docs/decisions/ADR-NVME-ANY-PLACE-20261231.md#time-limits).
 
 Sectors at the interface always have 512 bytes. A disk with sectors of 4,096 bytes
 reports `sector_bytes`. A write that covers a part of such a sector first reads it and then

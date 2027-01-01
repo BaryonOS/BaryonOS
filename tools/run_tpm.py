@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
 import os
 from pathlib import Path
@@ -328,7 +328,10 @@ def swtpm(base_env=None):
     # A matrix reuses the environment it checked before starting its workers.
     env = environment() if base_env is None else base_env.copy()
     # Another build, such as one without P-384 (docs/contracts/TPM2-CRB.md).
-    binary = Path(os.environ.get("BARYON_SWTPM") or prefix / "usr/bin/swtpm")
+    chosen = env.get("BARYON_SWTPM")
+    binary = Path(chosen or prefix / "usr/bin/swtpm")
+    if chosen and not binary.is_file():
+        raise RuntimeError("BARYON_SWTPM names no file")
     if not binary.is_file():
         found = shutil.which("swtpm", path=env["PATH"])
         if not found:
@@ -528,6 +531,7 @@ def backend(report, directory=None, tpm2=True, *, base_env=None, traffic=False):
     elif not (directory / "state").is_dir() or not directory.resolve().is_relative_to(BUILD.resolve()):
         raise ValueError("Reused TPM state must be an existing state under the build directory")
     control = directory / "ctrl.sock"
+    control.unlink(missing_ok=True)  # of an earlier start that was killed: it would look ready
     relative = directory.relative_to(ROOT).as_posix()
     # A swtpm that sends TPM2_Shutdown itself at every reset hides a guest that does
     # not send it: the end of QEMU must stay the power cut that it is on a computer.
@@ -570,9 +574,17 @@ def backend(report, directory=None, tpm2=True, *, base_env=None, traffic=False):
                     # A host swtpm AppArmor profile may refuse SIGTERM from the caller's
                     # label; the control channel stops it without a signal.
                     tpm_seed.shutdown(control)
-            try:
-                status = process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
+            # swtpm 0.10.2 forgets a SIGTERM that comes while it takes the end of QEMU: its main loop sets
+            # the flag back, then finds the notice of the signal again and again. Another one ends it.
+            for again in range(1, 11):
+                try:
+                    status = process.wait(timeout=0.5)
+                    break
+                except subprocess.TimeoutExpired:
+                    report["backend"]["signals_repeated"] = again
+                    with suppress(PermissionError):
+                        process.terminate()
+            else:
                 process.kill()
                 status = process.wait(timeout=5)
             report["backend"]["exit_status"] = status

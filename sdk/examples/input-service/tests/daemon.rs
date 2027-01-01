@@ -222,6 +222,7 @@ struct Raw {
     old_epoch: bool,
     without_usb: bool,
     polls: u64,
+    turns: u64,
 }
 impl RawInput for Raw {
     fn begin_reset(&mut self) -> Result<u64, RawError> {
@@ -966,4 +967,139 @@ fn absent_broker_registers_once_without_claiming_keyboard_impl() {
 scenario!(
     absent_broker_registers_once_without_claiming_keyboard,
     absent_broker_registers_once_without_claiming_keyboard_impl
+);
+
+/// Both input processes with the rules of the kernel, one turn each.
+fn turn(m: &mut Model, s: &mut Source, raw: &mut Raw, k: &mut kernel_core::console::Console) {
+    use kernel_core::console::Input;
+    use nieuw_os_sdk_runtime::console::Console;
+    // The screen is blank at once here.
+    k.blanked(k.number());
+    if let Some(number) = s.console(Console::from_word(k.word())) {
+        k.cleaned(Input::Source, number);
+    }
+    // Three turns in a tick.
+    raw.turns += 1;
+    s.step(3 + raw.turns / 3, raw, &mut m.ports[0]).unwrap();
+    if let Some(number) = m.policy.console(Console::from_word(k.word())).unwrap() {
+        k.cleaned(Input::Policy, number);
+    }
+    m.step();
+    if m.policy.take_attention() {
+        k.ask_attention();
+    }
+}
+fn a_change_of_the_console_loses_no_held_key_and_brings_none_to_the_other_side_impl() {
+    use kernel_core::console::{Console, Side};
+    const DOWN: [u8; 4] = [1, 4, 1, 0];
+    const UP: [u8; 4] = [1, 4, 0, 0];
+    // The change comes after every number of turns, so at every step of an exchange.
+    for before in 0..40 {
+        let mut m = Model::new();
+        m.policy = core::mem::replace(&mut m.policy, Model::new().policy)
+            .with_entry(202)
+            .unwrap();
+        let mut s = source(&m);
+        let mut raw = Raw::default();
+        let mut k = Console::new();
+        k.entry_runs(true, 0).unwrap();
+        let mut changes = VecDeque::from([DOWN]);
+        for _ in 0..before {
+            turn(&mut m, &mut s, &mut raw, &mut k);
+            raw.changes
+                .extend(changes.pop_front().filter(|_| k.may_talk(Side::Entry)));
+        }
+        k.session_opened(0).unwrap();
+        let answered = (0..40)
+            .position(|_| {
+                turn(&mut m, &mut s, &mut raw, &mut k);
+                k.may_talk(Side::Desktop)
+            })
+            .expect("both processes answer");
+        assert!(answered < 20, "{before}: {answered}");
+        assert_eq!(m.policy.core().queued(), 0);
+        // The desktop chooses itself; what is still held stays silent.
+        let focus = number(m.policy_focus().payload(), 24);
+        assert_eq!(focus, 0, "{before}");
+        raw.changes.push_back(UP);
+        for _ in 0..10 {
+            turn(&mut m, &mut s, &mut raw, &mut k);
+        }
+        assert_eq!(m.policy.core().queued(), 0, "{before}");
+        raw.changes.push_back(DOWN);
+        for _ in 0..10 {
+            turn(&mut m, &mut s, &mut raw, &mut k);
+        }
+        assert_eq!(m.policy.core().queued(), 1, "{before}");
+    }
+}
+impl Model {
+    /// The compositor chooses the first client. Turns of the source come in between.
+    fn policy_focus(&mut self) -> Received {
+        self.call(1, request(Operation::Focus, 1, 101))
+    }
+}
+scenario!(
+    a_change_of_the_console_loses_no_held_key_and_brings_none_to_the_other_side,
+    a_change_of_the_console_loses_no_held_key_and_brings_none_to_the_other_side_impl
+);
+
+fn nothing_is_read_before_both_processes_are_clean_impl() {
+    use nieuw_os_sdk_runtime::console::Console;
+    let mut m = Model::new();
+    let mut s = source(&m);
+    let mut raw = Raw::default();
+    let state = |number, source_clean, clean| Console {
+        number,
+        entry: true,
+        source_clean,
+        clean,
+    };
+    assert_eq!(s.console(state(1, true, true)), None);
+    // A key that is still in the controller comes with one of the next ticks.
+    for now in [3, 4] {
+        pump(&mut m, &mut s, &mut raw, now);
+        assert_eq!(s.console(state(1, true, true)), None);
+    }
+    pump(&mut m, &mut s, &mut raw, 5);
+    assert_eq!(s.console(state(1, true, true)), Some(1));
+    raw.changes.push_back([1, 4, 1, 0]);
+    for clean in [false, true] {
+        assert_eq!(s.console(state(1, true, clean)), None);
+        pump(&mut m, &mut s, &mut raw, 5);
+        assert_eq!(raw.changes.is_empty(), clean);
+    }
+    // A hand that never stops moving the mouse does not hold a change up for ever.
+    assert_eq!(s.console(state(2, false, false)), None);
+    raw.changes
+        .extend((0..=source::DRAIN).map(|_| [3, 1, 1, 0]));
+    for _ in 0..source::DRAIN {
+        pump(&mut m, &mut s, &mut raw, 5);
+    }
+    assert_eq!(s.console(state(2, false, false)), Some(2));
+    assert_eq!(raw.changes.len(), 1);
+    // Neither does a pad on the other port, and it cannot hide a key that USB still has.
+    raw.changes.clear();
+    assert_eq!(s.console(state(3, false, false)), None);
+    raw.changes.push_back([1, 4, 1, 0]);
+    raw.samples
+        .extend((1..=u64::from(source::DRAIN) + 1).map(|sequence| {
+            Ok(Some(Sample {
+                epoch: 1,
+                sequence,
+                status: 0x21,
+                byte: 0x08,
+            }))
+        }));
+    for _ in 0..source::DRAIN {
+        pump(&mut m, &mut s, &mut raw, 5);
+        if s.console(state(3, false, false)).is_some() {
+            break;
+        }
+    }
+    assert!(raw.changes.is_empty() && !raw.samples.is_empty());
+}
+scenario!(
+    nothing_is_read_before_both_processes_are_clean,
+    nothing_is_read_before_both_processes_are_clean_impl
 );

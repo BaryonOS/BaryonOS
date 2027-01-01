@@ -15,7 +15,7 @@ const STOP_WAIT: u64 = 5 * MONOTONIC_HZ;
 /// So long no write may run before a stop that waited goes on.
 const STOP_REST: u64 = MONOTONIC_HZ / 5;
 /// Orbital ink with a white contrast halo, unchanged from the previous pointer.
-const POINTER_STYLE: cursor::Style = cursor::Style {
+pub(crate) const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
 };
@@ -32,7 +32,7 @@ use crate::settings;
 #[cfg(any(test, not(feature = "sign-in")))]
 use crate::shell::Shell;
 use crate::shell::{desktop_shortcut, Chrome};
-use crate::sticky::{self, Stay, StickyKeys};
+use crate::sticky::{Row, Stay, StickyKeys};
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
@@ -304,7 +304,6 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
-    pub documents: crate::recent_documents::RecentDocuments,
     /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
     /// user asked, and when a write was last seen.
     stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
@@ -324,7 +323,7 @@ pub struct Scene {
     blanked: bool,
     /// Covers everything, also a dark screen: nobody can press a key to see it.
     no_input: crate::no_input::NoInput,
-    sticky: StickyKeys,
+    pub(crate) sticky: StickyKeys,
     dimmed: bool,
     discard_button_tail: bool,
     pub width: u32,
@@ -466,6 +465,8 @@ impl Scene {
 
     /// Construct only the app windows named by this boot manifest. Capacity
     /// does not make an inactive slot visible, focusable or addressable.
+    /// Inlined, so that the scene is on the stack once and not also in the frame of the caller.
+    #[inline(always)]
     pub fn with_apps(
         width: u32,
         height: u32,
@@ -532,7 +533,6 @@ impl Scene {
         Ok(Self {
             sticky_page: shell.page(),
             shell,
-            documents: Default::default(),
             stop: None,
             last_activity: None,
             lit: None,
@@ -636,7 +636,7 @@ impl Scene {
                     (start + step) % self.active_count
                 }
             })
-            .find(|index| !self.shell.closed[*index] && (!live_only || !self.retired[*index]))
+            .find(|index| self.shell.is_window(*index) && (!live_only || !self.retired[*index]))
     }
 
     /// Recomputes the dock Frost into `backing` only when what lies behind
@@ -1192,7 +1192,7 @@ impl Scene {
     fn open_windows(&mut self) {
         self.cancel_pointer();
         self.switcher = Some(Switcher {
-            selected: if self.shell.closed[self.focused] {
+            selected: if !self.shell.is_window(self.focused) {
                 self.next_window(self.focused, false, false)
             } else {
                 Some(self.focused)
@@ -1208,7 +1208,7 @@ impl Scene {
         (taller(Size::Small), taller(Size::Body))
     }
     fn switcher_windows(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.active_count).filter(|index| !self.shell.closed[*index])
+        (0..self.active_count).filter(|index| self.shell.is_window(*index))
     }
 
     fn switcher_row(&self, selected: usize, down: bool) -> Option<usize> {
@@ -1281,7 +1281,7 @@ impl Scene {
     }
 
     pub fn switcher_card(&self, index: usize) -> Rect {
-        if index >= self.active_count || self.shell.closed[index] {
+        if index >= self.active_count || !self.shell.is_window(index) {
             return Rect::default();
         }
         let r = self.switcher_bounds();
@@ -1290,7 +1290,7 @@ impl Scene {
         let columns = count.clamp(1, Switcher::COLUMNS) as u32;
         let rows = (count as u32).div_ceil(columns);
         let position = (0..index)
-            .filter(|other| !self.shell.closed[*other])
+            .filter(|other| self.shell.is_window(*other))
             .count() as u32;
         // Keep the approved two-card geometry byte-for-byte; additional
         // manifest windows use a bounded grid within the same overlay.
@@ -1312,7 +1312,7 @@ impl Scene {
 
     /// Fit a live app image inside its card without stretching its aspect ratio.
     pub fn switcher_preview(&self, index: usize) -> Result<Rect, Invalid> {
-        if index >= self.active_count || self.shell.closed[index] {
+        if index >= self.active_count || !self.shell.is_window(index) {
             return Err(Invalid);
         }
         self.preview_in_card(index, self.switcher_card(index))
@@ -2043,11 +2043,7 @@ impl Scene {
         }
         let empty = |items: &[bool]| !items[..self.active_count].contains(&false);
         if states != self.shell.hidden && empty(&states) != empty(&self.shell.hidden) {
-            damage.mark(self.shell.desktop_row(self.width, self.scale));
-            damage.mark(
-                self.shell
-                    .desktop_windows_band(self.width, self.height, self.scale),
-            );
+            damage.mark(self.shell.desktop_area(self.width, self.height, self.scale));
         }
         let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
@@ -2253,8 +2249,10 @@ impl Scene {
             return;
         }
         damage.mark(self.shell_damage(was_blocked, was_hidden, previous_panel));
-        // Another time zone also changes the clock at the top.
-        if self.shell.page() == crate::shell::Page::Settings {
+        // Another time zone also changes the clock at the top. First use shows a choice at
+        // once, and takes it back on whatever page it ends.
+        use crate::shell::Page;
+        if matches!(self.shell.page(), Page::Settings | Page::Check) || self.shell.entry_page() {
             self.mark_clock_damage(damage);
         }
         if self.shell.entry_page() {
@@ -2277,8 +2275,9 @@ impl Scene {
             damage.mark(self.dock());
         }
         damage.mark(Rect::new(0, 0, self.width, 44 * self.scale));
-        if self.shell.page() == crate::shell::Page::Lock {
-            damage.mark(self.shell.panel(self.width, self.height, self.scale));
+        use crate::shell::Page;
+        if matches!(self.shell.page(), Page::Lock | Page::Check | Page::Time) {
+            damage.mark(self.shell_bounds());
         }
     }
     /// The kernel locked the session. `false`: the person sees that already.
@@ -2435,11 +2434,7 @@ impl Scene {
 
     fn mark_leaves(&self, damage: &mut Damage) {
         // A change in leaf visibility can move or remove the row outside its frame.
-        damage.mark(self.shell.desktop_row(self.width, self.scale));
-        damage.mark(
-            self.shell
-                .desktop_windows_band(self.width, self.height, self.scale),
-        );
+        damage.mark(self.shell.desktop_area(self.width, self.height, self.scale));
         for leaf in 0..self.active_count {
             damage.mark(self.paint_bounds(leaf));
         }
@@ -2476,6 +2471,7 @@ impl Scene {
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
         (self.shell.stops_here()
+            || self.shell.asked_by_settings()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2488,6 +2484,17 @@ impl Scene {
         let limit = seconds * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
         self.last_activity
             .is_some_and(|last| now.checked_sub(last).is_none_or(|elapsed| elapsed >= limit))
+    }
+
+    /// Someone signed in at the process that asks for secrets (#1717). The wait there says
+    /// nothing about this session, so the timers start again.
+    #[cfg(all(any(test, feature = "console"), not(feature = "sign-in")))]
+    pub fn begin_turn(&mut self, now: u64) {
+        (self.last_activity, self.lit) = (Some(now), None);
+        (self.blanked, self.dimmed) = (false, false);
+        // The desktop did not see which keys went up while the other process had the keyboard.
+        self.sticky = StickyKeys::default();
+        self.shell.signed_in_elsewhere();
     }
 
     /// Begin counting at compositor readiness. A backwards tick covers the
@@ -2783,10 +2790,11 @@ impl Scene {
     /// these.
     fn keeps_typed(&self) -> bool {
         use crate::shell::Page;
-        matches!(
-            self.shell.page(),
-            Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
-        )
+        self.shell.asked_by_settings()
+            || matches!(
+                self.shell.page(),
+                Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
+            )
     }
 
     /// Whether a page covers the apps, drops what was typed, and signs a person in.
@@ -3104,14 +3112,8 @@ impl Scene {
             self.pointer_hotspot(),
         )
     }
-    /// Display scale times the stored pointer size (large 2x, extra large 3x).
     pub fn pointer_scale(&self) -> u32 {
-        let size = match self.shell.pointer.0 {
-            settings::PointerSize::Standard => 1,
-            settings::PointerSize::Large => 2,
-            settings::PointerSize::ExtraLarge => 3,
-        };
-        self.scale * cursor::SCALE_ONE * size
+        self.shell.pointer_scale(self.scale)
     }
     /// The app surface whose requested cursor role may show
     /// (ADR-CURSOR-APP-ROLE-20261217 item 7): the recipient `mouse` gives
@@ -3479,6 +3481,7 @@ impl Scene {
             &self.shell.closed[..self.active_count],
             self.shell.clock_utc,
         )
+        .with_unopened(self.shell.unopened())
     }
 
     /// Return the physical-pixel rectangle occupied by the dock.
@@ -3951,14 +3954,10 @@ impl Scene {
             || self.dock().intersects(rect)
             || self.app_board().is_some()
             || (!self.shell.hidden[..self.active_count].contains(&false)
-                && (self
+                && self
                     .shell
-                    .desktop_row(self.width, self.scale)
-                    .intersects(rect)
-                    || self
-                        .shell
-                        .desktop_windows_band(self.width, self.height, self.scale)
-                        .intersects(rect)))
+                    .desktop_area(self.width, self.height, self.scale)
+                    .intersects(rect))
         {
             self.shell.render_with_hover(
                 &mut c,
@@ -4058,84 +4057,24 @@ impl Scene {
             damage.mark(self.sticky_bounds());
         }
     }
-    fn sticky_font(&self) -> Font {
-        self.shell.font(Size::Small, Weight::Semibold, self.scale)
+    fn sticky_row(&self) -> Row {
+        let font = self.shell.font(Size::Small, Weight::Semibold, self.scale);
+        Row::new(&self.sticky, font, self.scale, self.width)
     }
     /// The names of the keys that stay down, with their place.
     pub(crate) fn sticky_keys(&self) -> impl Iterator<Item = (Stay, &'static str, Rect)> + '_ {
-        let s = self.scale;
-        let mut x = self.sticky_bounds().x + 4 * s as i32;
-        self.sticky_names().map(move |(stay, name, width)| {
-            let key = Rect::new(x, 12 * s as i32, width, 28 * s);
-            x += width as i32;
-            (stay, name, key)
-        })
-    }
-    fn sticky_names(&self) -> impl Iterator<Item = (Stay, &'static str, u32)> + '_ {
-        let font = self.sticky_font();
-        self.sticky
-            .shown()
-            .into_iter()
-            .zip(sticky::NAMES)
-            .filter(|(stay, _)| *stay != Stay::No)
-            .map(move |(stay, name)| (stay, name, font.measure(name) + 24 * self.scale))
+        self.sticky_row().keys()
     }
     /// At the top in the middle, over everything; empty while no key stays down.
     pub fn sticky_bounds(&self) -> Rect {
-        let s = self.scale;
-        let names: u32 = self.sticky_names().map(|(_, _, width)| width).sum();
-        if names == 0 {
-            return Rect::new(0, 0, 0, 0);
-        }
-        let width = names + 8 * s;
-        Rect::new(
-            (self.width.saturating_sub(width) / 2) as i32,
-            8 * s as i32,
-            width,
-            36 * s,
-        )
+        self.sticky_row().bounds()
     }
     fn render_sticky(&self, c: &mut Canvas<'_>) {
-        let r = self.sticky_bounds();
-        if !r.intersects(c.bounds()) {
-            return;
-        }
-        let p = self.shell.chrome().palette;
-        let s = self.scale;
-        let font = self.sticky_font();
-        c.rounded_rect(r, 8 * s, p.surface);
-        c.stroke_rounded_rect(r, 8 * s, s, p.border);
-        for (stay, name, key) in self.sticky_keys() {
-            // Filled for one key, with a line around it until it is pressed again.
-            c.rounded_rect(key, 6 * s, p.accent_soft);
-            if stay == Stay::Locked {
-                c.stroke_rounded_rect(key, 6 * s, 3 * s, p.accent);
-            }
-            c.text(
-                key.x + 12 * s as i32,
-                key.y + (key.height as i32 - font.height() as i32) / 2,
-                name,
-                font,
-                p.text,
-            );
-        }
+        self.sticky_row().draw(c, self.shell.chrome().palette);
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
-        let style = if self.shell.settings().theme() == settings::Theme::Contrast {
-            let palette = settings::colors(settings::Theme::Contrast);
-            cursor::Style {
-                ink: palette.text,
-                halo: palette.panel,
-            }
-        } else {
-            POINTER_STYLE
-        };
-        c.cursor(
-            self.pointer_role,
-            self.pointer_scale(),
-            self.pointer_hotspot(),
-            style,
-        );
+        let (hotspot, style) = (self.pointer_hotspot(), self.shell.pointer_style());
+        c.cursor(self.pointer_role, self.pointer_scale(), hotspot, style);
     }
     fn render_switcher(&self, c: &mut Canvas<'_>, backing: &[u32]) -> Result<(), Invalid> {
         let Some(switcher) = self.switcher else {
@@ -4170,7 +4109,7 @@ impl Scene {
             self.paint_panel_close(c, close);
         }
         for index in 0..self.active_count {
-            if self.shell.closed[index] {
+            if !self.shell.is_window(index) {
                 continue;
             }
             let name = app_name(index);
@@ -4706,11 +4645,84 @@ mod tests {
         scene
     }
     #[test]
+    fn assistive_technology_gets_a_view_of_the_open_session_only() {
+        use crate::{shell::Page, view::ROOM};
+        let mut out = [0; ROOM];
+        for account in [true, false] {
+            let mut scene = opened(account);
+            let length = scene.session_view(&mut out).unwrap();
+            assert_eq!(scene.sem1_encode(&mut [0; ROOM]), Ok(length));
+            assert_eq!(scene.session_view(&mut out[..length - 1]), None);
+            for page in [Page::Lock, Page::Users, Page::Auth, Page::Unlocking] {
+                scene.shell.open(page);
+                assert_eq!(scene.session_view(&mut out), None, "{page:?}");
+            }
+            for page in [Page::Desktop, Page::Search, Page::Settings, Page::Launcher] {
+                scene.shell.open(page);
+                assert!(scene.session_view(&mut out).is_some(), "{page:?}");
+            }
+        }
+        let mut scene = opened(true);
+        scene.shell.lock();
+        assert_eq!(scene.session_view(&mut out), None);
+    }
+    #[test]
+    fn assistive_technology_gets_no_page_of_the_setup_or_the_recovery_key() {
+        use crate::shell::Page;
+        for page in [
+            Page::Welcome,
+            Page::Language,
+            Page::ProfileName,
+            Page::Password,
+            Page::Storage,
+            Page::Summary,
+            Page::Installer,
+            Page::RecoveryKey,
+            Page::RecoveryCopy,
+        ] {
+            assert!(!sem1::session_page(page), "{page:?}");
+        }
+    }
+    #[test]
+    fn the_lock_page_ends_a_view_before_the_kernel_locks() {
+        use crate::view::{Reading, Views, ROOM};
+        // The kernel still says that the session is open.
+        let open = Some([1 << 22, 7, 1, 3, 5]);
+        for asks in [true, false] {
+            let (mut scene, mut views) = (opened(true), Views::new());
+            let mut room = [0; ROOM];
+            let mut reading = Reading::new(&mut room);
+            let first = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let (piece, length) = first.unwrap();
+            assert_eq!(reading.take(&piece[..length]), Ok(None));
+            scene.shell.lock();
+            if asks {
+                let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+                assert_eq!(next, None);
+            } else {
+                scene.cover_view(&mut views);
+            }
+            assert!(views.is_empty());
+            // Nothing comes back when the desktop does.
+            let scene = opened(true);
+            let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            assert_eq!(next, None);
+        }
+    }
+    #[test]
     fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
         use crate::{recent_documents::source, session::AccountId, shell::Page};
         let one = AccountId::new(1);
         let mut scene = opened(true);
+        // The windows are open, and the setting is not read yet.
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        scene.shell.hidden.fill(true);
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        crate::shell::with_settings(&mut scene.shell, false);
         assert_eq!(source(&scene.shell, one, Some(40)), Some(40));
+        crate::shell::with_settings(&mut scene.shell, true);
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        crate::shell::with_settings(&mut scene.shell, false);
         assert_eq!(source(&scene.shell, one, None), None);
         // Not one account, or an unknown number of them.
         assert_eq!(source(&scene.shell, None, Some(40)), None);
@@ -4720,7 +4732,10 @@ mod tests {
         scene.shell.lock();
         assert_eq!(source(&scene.shell, one, Some(40)), None);
         for only in [None, one] {
-            assert_eq!(source(&opened(false).shell, only, Some(40)), None);
+            let mut guest = opened(false);
+            guest.shell.hidden.fill(true);
+            crate::shell::with_settings(&mut guest.shell, false);
+            assert_eq!(source(&guest.shell, only, Some(40)), None);
         }
     }
     fn press(

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "45d8a7894bd2850f8c383c4c649d6f6ac46c3403",
+  "branch": "claude/project-thread-7eyi5o",
+  "task": "Hosted test machines keep io_uring out of QEMU, and the sound trials record where a hanging guest stands (#2312)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A repair of the test machines and of a test tool; the product does not change."
+}

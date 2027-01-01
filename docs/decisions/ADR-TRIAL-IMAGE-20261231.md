@@ -22,7 +22,8 @@ still installed first, because only this medium removes its registration.
 2. **A release refuses it.** The loader prints `BOOT:TRIAL_INSTALLATION:NOT_A_RELEASE` at every start,
    so the text is in every image. Rule R-5 of `tools/release_image_gate.py` refuses an image with it.
 3. **One computer.** The TPM proves its endorsement key before the first write. A proven other key
-   stops the medium as another computer. A TPM that fails stops it with the step and the code. An
+   stops the medium as another computer. A TPM that fails stops it with the step and the code. What the
+   installer refuses without that proof (item 9) comes first, and is refused also on another computer. An
    installed trial disk also stops there; an ordinary disk would still start, without sign-in.
 4. **Own registration, one release.** The variables keep their names and have another type (magic). An
    ordinary loader reads a trial registration as damaged and gives no sign-in, and the reverse. A trial
@@ -52,14 +53,25 @@ still installed first, because only this medium removes its registration.
    version floor other than that of the trial, and no owner password on the TPM. Everything unclear is
    refused before the first write.
 8. **What it removes** is a closed list: the pending record of an installation that did not finish, the
-   eight counters of the accounts, the four update indices, the version floor and the registration, in
+   eight counters of the accounts, the four update indices, the RSA-2048 key that the trial stored in a
+   TPM without P-384, the version floor and the registration, in
    that order, each read back. It uses the empty owner password and never a TPM clear. The registration
    first gets the state "ending". With that state the disk does not start, and the medium only offers
    to finish. The disk is not erased.
-9. **An installation that never started** has only the pending record. The medium offers to end it, or
+9. **An installation that never started** has only the pending record and the stored key. The end removes
+   the key first, so that after a power cut the record still offers the end. The medium offers to end it, or
    to go on with the installation. When the first start of the disk was cut after its registration
    began, and the medium then prepared a second installation, the TPM already has indices without a
    finished registration. The end is refused then; completing that installation makes it possible again.
+   **A stored key without any record** is what an installer leaves that stopped before the pending
+   record. The key with the Name of the image, at the place of Baryon OS, is then its own record: the
+   medium looks for it before it makes one, and offers a page of its own that removes only that key, and an
+   unwritten index that the look of the installer at the TPM left. The TPM stores a key in one step, so no power cut leaves one that cannot be removed. What can refuse goes before
+   the key: the lockout and its limits, an owner password, an owner hierarchy that is switched off and
+   records of something else. Refusals after it are still possible: a TPM without room, a failure of the TPM
+   or of the variables, and a drive whose release is damaged or too old. The next start of a trial drive for
+   this computer then offers the page. Where an owner password keeps the key, the page says so. A record
+   that cannot be read stops the start before a key is made; a key that is there then stays.
 
 ## Consequences
 
@@ -69,9 +81,16 @@ still installed first, because only this medium removes its registration.
   TPM clear is left, which needs an approval of its own. The same holds when another system set an
   owner password that nobody knows. So the firmware is not updated or reset during a trial.
 - The profile is removed when the first image with a real signature exists (item 5.6 of the limits).
-- A TPM without P-384 gets an RSA-2048 link key ([#2399](https://github.com/BaryonOS/BaryonOS/issues/2399)). The
-  TPM makes and keeps it at the first start of the medium, which can take minutes, also when nothing is
-  installed after it.
+- On a TPM without P-384 the medium makes the RSA-2048 key of
+  [#2399](https://github.com/BaryonOS/BaryonOS/issues/2399), which can take minutes, and the TPM keeps it.
+  An ordinary installation may put it where other systems keep the same key, and then nobody can tell
+  who stored it. A trial uses only the place of Baryon OS, so its end removes exactly that key, after a
+  look at its Name. A key that an earlier ordinary installation of Baryon OS stored there is the same one
+  and goes too; a loader that needs it makes it again. The same key at the place of other systems is
+  used and stays. A TPM with another key than the image names keeps nothing. Who starts the medium and stops
+  before the installation has finished keeps the key until the medium has taken it away. It is the standard
+  key of that TPM and holds nothing of a person. Starting the medium again after the end also stores the key
+  again, so the page says to remove the drive; the start after that one offers to take it away.
 - A physical TPM may ask to repeat a command (`YIELDED`, `TESTING`, `NV_RATE`, `RETRY`). The loader sends
   it again at most 100 times with 50 ms between them, and then stops. Host tests show the repeat and its
   limit; the virtual TPM never asks for it, so it was not seen in a started system.

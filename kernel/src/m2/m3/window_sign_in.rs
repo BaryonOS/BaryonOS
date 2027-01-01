@@ -197,7 +197,8 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it. 9: from now
 /// on the kernel does not see that the screen drew a page. 10: four calls of ASK_RECOVERY,
 /// see `recovery_request::probe`. 11 stops the machine as 6 does, while the disk has the write of a
-/// request for a recovery start. 13 ends the reader of the screen. 12: it sees
+/// request for a recovery start. 13 ends the reader of the screen. 14: the next reader of
+/// the screen starts without the right to read it. 12: it sees
 /// a drawn page again, after 9.
 #[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
@@ -222,6 +223,11 @@ fn obey(s: &mut State) {
     };
     // SAFETY: as above.
     let number = unsafe { order.read_volatile() };
+    // The highest bit: only in the middle of the derivation of a key.
+    if number >> 63 != 0 && !super::super::derivation::watch::halfway() {
+        return;
+    }
+    let number = number & !(1 << 63);
     // Requests with the last operation, and the answers, of the screen or of the store.
     let [asked, last, answered] = match number & 255 {
         3 | 4 | 6 | 8 => [528, 536, 496],
@@ -235,7 +241,7 @@ fn obey(s: &mut State) {
         return;
     }
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=13)
+        || !matches!(number & 255, 1..=14)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
         || number == 13 && !alive(s, ASSIST_SLOT)
@@ -259,6 +265,10 @@ fn obey(s: &mut State) {
         linked().drew = 0;
         linked().blank = true;
         return serial::write(b"WINDOW:SIGN_IN:NO_PAGE\n");
+    }
+    if number & 255 == 14 {
+        super::reader::without_right();
+        return serial::write(b"WINDOW:SIGN_IN:READER_WITHOUT_RIGHT\n");
     }
     if number & 255 == 12 {
         linked().blank = false;
@@ -319,6 +329,7 @@ pub(super) fn poll(s: &mut State) {
         super::print_number(b"WINDOW:SIGN_IN:STACK_KEPT:", left);
     }
     if alive(s, AUTH_SLOT) {
+        super::super::derivation::watch::poll(s.ticks);
         obey(s);
         let now = [40, 480, 488, 496, 504, 512, 520].map(|at| word(s, AUTH_SLOT, at));
         let last = core::mem::replace(&mut linked().report, now);
@@ -420,11 +431,15 @@ pub(super) fn ready(s: &State) -> Result<(), i64> {
     if current(s, linked().opened) {
         return Err(-9);
     }
+    // The memory in which the last one worked with a password is not wiped yet.
+    if !super::derivation::clean() {
+        return Err(-8);
+    }
     Ok(())
 }
 
 /// An endpoint of `owner`: its receive handle and its right to pass on send handles.
-fn ingress(e: &mut Engine, owner: u64) -> Result<(u64, u64), Error> {
+pub(super) fn ingress(e: &mut Engine, owner: u64) -> Result<(u64, u64), Error> {
     let root = e.create_endpoint(owner)?;
     let receive = e.derive(owner, root, RECV)?;
     let grant = e.derive(owner, root, SEND | capability_core::TRANSFER)?;
@@ -559,6 +574,12 @@ pub(super) fn link(s: &State, comp: u64, answers: u64) {
     if connected.is_err() {
         serial::write(b"WINDOW:SIGN_IN:NO_SCREEN\n");
     }
+}
+
+/// The object of the endpoint for the messages of all services to the compositor.
+#[cfg(feature = "test-window-session-sign-in")]
+pub(super) fn services() -> usize {
+    linked().answers
 }
 
 /// The display group is replaced: no message goes to the one that ended.

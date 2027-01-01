@@ -534,20 +534,20 @@ fn a_keyboard_layout_in_an_older_schema_is_refused() {
 fn the_keyboard_layout_of_a_later_system_is_read_only_from_a_whole_record() {
     // (schema, generation, layout) of both slots, and what an older system answers.
     for (slots, layout) in [
-        ([(13, 9, 5), (12, 8, 3)], 5),
-        ([(12, 8, 3), (13, 9, 5)], 5),
-        ([(13, 8, 5), (12, 9, 3)], 3),
-        ([(13, 8, 5), (11, 9, 0)], 0),
-        ([(13, 9, 5), (13, 9, 3)], 0),
-        ([(13, 9, 255), (13, 8, 3)], 255),
-        ([(13, 0, 5), (13, 0, 3)], 0),
+        ([(14, 9, 5), (12, 8, 3)], 5),
+        ([(12, 8, 3), (14, 9, 5)], 5),
+        ([(14, 8, 5), (12, 9, 3)], 3),
+        ([(14, 8, 5), (11, 9, 0)], 0),
+        ([(14, 9, 5), (14, 9, 3)], 0),
+        ([(14, 9, 255), (14, 8, 3)], 255),
+        ([(14, 0, 5), (14, 0, 3)], 0),
     ] {
         let (mut media, mut store) = updated();
         for (slot, (schema, generation, layout)) in media.slots.iter_mut().zip(slots) {
             slot[8] = schema;
             slot[14] = layout;
             slot[16] = generation;
-            slot[50] = u8::from(schema == 13); // A later schema may use the other bytes.
+            slot[50] = u8::from(schema == 14); // A later schema may use the other bytes.
             rechecksum(slot);
         }
         assert_eq!(store.recover(&mut media), Err(Error::UnsupportedVersion));
@@ -1147,20 +1147,43 @@ fn summer_time_starts_and_ends_on_the_last_sundays() {
 }
 
 #[test]
-fn the_language_decides_until_somebody_chooses_a_zone() {
-    let usual = |code| Zone::None.or_usual(Language::from_code(code).unwrap());
-    assert_eq!(Zone::None.or_usual(Language::NONE), Zone::Utc);
-    assert_eq!(usual("en"), Zone::Utc);
-    assert_eq!(usual("nl"), Zone::Central);
-    assert_eq!(usual("pt"), Zone::Western);
-    assert_eq!(usual("fi"), Zone::Eastern);
-    let dutch = Language::from_code("nl").unwrap();
-    assert_eq!(Zone::Utc.or_usual(dutch), Zone::Utc);
-    // The choice goes round, and never back to nobody's choice.
-    let mut zone = Zone::Utc;
-    for _ in 0..5 {
-        zone = zone.next();
-        assert_ne!(zone, Zone::None);
+fn without_a_choice_the_clock_shows_universal_time() {
+    assert_eq!(Zone::None.offset(1_782_862_200), 0);
+}
+
+#[test]
+fn hidden_document_names_use_schema_13_until_they_leave_both_values() {
+    let plain = original().with_zone(Zone::from_number(zones::COUNT as u16).unwrap());
+    let hidden = plain.with_hide_documents(true);
+    assert!(hidden.hide_documents() && !plain.hide_documents());
+    assert_eq!(hidden.to_word(), plain.to_word() | 1 << 39);
+    assert_eq!(Settings::from_word(hidden.to_word()), Some(hidden));
+    let (mut media, mut store) = initialized();
+    for (value, schema) in [(hidden, 13u32), (plain, 13), (plain, 10)] {
+        store.set(&mut media, value).unwrap();
+        let newest = media.slots.iter().max_by_key(|slot| slot[16]).unwrap();
+        assert_eq!(newest[8..12], schema.to_le_bytes());
+        let mut reloaded = SettingsStore::new();
+        reloaded.recover(&mut media).unwrap();
+        assert_eq!(reloaded.get(), Ok(value));
     }
-    assert_eq!(zone, Zone::Utc);
+}
+
+#[test]
+fn hidden_document_names_and_the_keyboard_layout_leave_each_other_alone() {
+    let (mut media, mut store) = initialized();
+    for keyboard in [1, 5, u8::MAX] {
+        store.set_keyboard(&mut media, keyboard).unwrap();
+        for (hide, schema) in [(true, 13u32), (false, 13), (false, 12), (true, 13)] {
+            let value = original().with_hide_documents(hide);
+            store.set(&mut media, value).unwrap();
+            let newest = media.slots.iter().max_by_key(|slot| slot[16]).unwrap();
+            assert_eq!(newest[8..12], schema.to_le_bytes());
+            assert_eq!(newest[14], keyboard);
+            let mut reloaded = SettingsStore::new();
+            reloaded.recover(&mut media).unwrap();
+            assert_eq!(reloaded.get(), Ok(value));
+            assert_eq!(reloaded.keyboard(), Ok(keyboard));
+        }
+    }
 }

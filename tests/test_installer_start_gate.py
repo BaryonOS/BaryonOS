@@ -120,7 +120,7 @@ class InstallerStartGateTests(unittest.TestCase):
         # Inspect each reference, including adjacent calls and split arguments.
         allowed = re.compile(
             r'\s*(?:halt\(\)|write\(\s*b"(?:[A-Z_:]|\\n)*"\s*\)'
-            r'|decimal\(\s*(?:reason as u64|Medium::PAGES \* PAGE_SIZE)\s*\))'
+            r'|decimal\(\s*(?:reason as u64|pages \* PAGE_SIZE)\s*\))'
         )
         for ref in re.finditer(r"\bserial\s*::", source):
             self.assertIsNotNone(allowed.match(source, ref.end()), f"serial call at offset {ref.start()}")

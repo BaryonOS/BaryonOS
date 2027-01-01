@@ -12,10 +12,11 @@
 //! `Refused` once for a consent and once when the service ended without a right,
 //! the last also to a page that started later.
 use install_plan::{
-    plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, Refusal,
+    parts::Row, plan, wire::MAX_DISKS, wire::ROWS, Action, Classification, Confirmation, DiskEntry,
+    Refusal,
 };
 pub use install_plan::{
-    wire::{Cannot, Drive, Message, Name},
+    wire::{Cannot, Drive, Message, Name, NoRows, Port, Tail, Unusable},
     Failure, Left, Progress, Stage, Stopped, LICENCE,
 };
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
@@ -45,12 +46,17 @@ pub enum Why {
     /// It has no identity of its own, or it does not read at all.
     Unreadable,
     TooSmall,
-    /// Another drive has the same identity.
+    /// Another drive has the same identity, or looks the same in everything that is shown.
     Twice,
+    /// The kernel gives no access to it.
+    Kernel(Unusable),
 }
 fn refusal(drive: &Drive) -> Option<Why> {
     if drive.medium {
         return Some(Why::Medium);
+    }
+    if let Some(why) = drive.unusable {
+        return Some(Why::Kernel(why));
     }
     let Some(entry) = drive.entry else {
         return Some(Why::Unreadable);
@@ -81,6 +87,11 @@ pub enum Reason {
 pub enum Request {
     /// Ask the service for a new list.
     Look,
+    /// Ask the service what the table of a drive says: its list, its place and the first row.
+    Inside(u32, u8, u16),
+    /// Let the service open the chosen drive again, by its list and place. The consent goes
+    /// out only after its answer that the drive is still what the list said.
+    Again(u32, u8),
     /// The person agreed to exactly this plan. It goes to init, not to the service.
     Install(Confirmation),
     Stop,
@@ -94,6 +105,13 @@ pub enum Screen {
     /// This page of the licence, once before the first choice of a drive.
     Licence(usize),
     Where,
+    /// What the table of a drive says. It gives no choice.
+    Inside {
+        drive: usize,
+        first: u16,
+    },
+    /// The person agreed, and the service opens that drive again.
+    Again,
     Cannot(Cannot),
     /// Its code on a page of its own, to photograph or read out.
     Code(Cannot),
@@ -113,6 +131,8 @@ pub enum Control {
     Install,
     /// Index in [`Installer::drives`].
     Drive(usize),
+    /// What is on the drive with this index.
+    Inside(usize),
     Look,
     Earlier,
     Later,
@@ -155,6 +175,13 @@ pub struct Installer {
     /// First drive on the screen, and how many fit. The drawing sets the last.
     first: usize,
     fits: usize,
+    /// The rows of [`Screen::Inside`] that arrived, how many there are in all, or why
+    /// there are none.
+    rows: [Option<Row>; ROWS],
+    total: u16,
+    no_rows: Option<NoRows>,
+    /// How many rows fit. The drawing sets it.
+    rows_fit: usize,
     focus: Option<Control>,
     pressed: Option<Control>,
     /// When the first whole frame of this screen was visible.
@@ -188,6 +215,10 @@ impl Installer {
             silent: None,
             first: 0,
             fits: 1,
+            rows: [None; ROWS],
+            total: 0,
+            no_rows: None,
+            rows_fit: 1,
             focus: Some(Control::ChooseDrive),
             pressed: None,
             seen: None,
@@ -240,9 +271,24 @@ impl Installer {
     pub fn drives(&self) -> impl Iterator<Item = &Drive> {
         self.drives.iter().flatten().filter(|_| self.looked)
     }
+    /// The drives that get a row, with their index. The first one is the installation drive
+    /// as the service knows it. When a disk with the same mark is in the list as well, that
+    /// one stands for both: neither can be chosen.
+    fn rows_shown(&self) -> impl Iterator<Item = (usize, &Drive)> {
+        let twice = self.drives().next().is_some_and(|drive| drive.medium)
+            && self.drives().skip(1).any(|drive| drive.medium);
+        self.drives().enumerate().skip(twice.into())
+    }
+    /// How many drives go on one page of the list.
+    fn per_page(&self) -> usize {
+        if self.drives().all(|drive| drive.port == Port::Unknown) {
+            return self.fits;
+        }
+        render::fits_told(self.fits, self.rows_shown().count())
+    }
     /// The drives on this page, with their index.
     pub fn page(&self) -> impl Iterator<Item = (usize, &Drive)> {
-        self.drives().enumerate().skip(self.first).take(self.fits)
+        self.rows_shown().skip(self.first).take(self.per_page())
     }
     /// Why the drive at `index` has no button; `None` when it has one.
     pub fn refusal(&self, index: usize) -> Option<Why> {
@@ -250,7 +296,14 @@ impl Installer {
         refusal(drive).or_else(|| {
             let own = drive.entry?.identity;
             let same = |other: &&Drive| other.entry.is_some_and(|entry| entry.identity == own);
-            (self.drives().filter(same).count() > 1).then_some(Why::Twice)
+            // Without word from the kernel about the number, the order in the list tells.
+            let looks = |other: &&Drive| {
+                other.port != Port::Unknown
+                    && (other.name, other.capacity_sectors, other.port, other.tail)
+                        == (drive.name, drive.capacity_sectors, drive.port, drive.tail)
+            };
+            (self.drives().filter(same).count() > 1 || self.drives().filter(looks).count() > 1)
+                .then_some(Why::Twice)
         })
     }
     /// An installation from this medium was stopped on the drive at `index`.
@@ -262,18 +315,83 @@ impl Installer {
                 .and_then(|drive| drive.entry)
                 .is_some_and(|entry| entry.classification != Classification::Blank)
     }
+    /// Its table may say something: it answers and is not empty.
+    pub fn has_inside(&self, index: usize) -> bool {
+        self.drives().nth(index).is_some_and(|drive| {
+            let filled = |entry: DiskEntry| entry.classification != Classification::Blank;
+            !drive.medium && drive.entry.is_some_and(filled)
+        })
+    }
+    /// The rows on this page once all of them are there, or why there are none.
+    pub fn inside(&self) -> Option<Result<&[Option<Row>], NoRows>> {
+        let Screen::Inside { first, .. } = self.screen else {
+            return None;
+        };
+        if let Some(why) = self.no_rows {
+            return Some(Err(why));
+        }
+        let count = usize::from(self.total.checked_sub(first)?).min(self.rows_fit);
+        let rows = &self.rows[..count];
+        (count > 0 && rows.iter().all(Option::is_some)).then_some(Ok(rows))
+    }
+    pub(crate) fn set_rows_fit(&mut self, fit: usize) {
+        self.rows_fit = fit.clamp(1, ROWS);
+    }
+    fn look_inside(&mut self, drive: usize, first: u16) -> Option<Request> {
+        self.rows = [None; ROWS];
+        (self.total, self.no_rows) = (0, None);
+        self.open(Screen::Inside { drive, first }, None);
+        Some(Request::Inside(self.list?.0, drive as u8, first))
+    }
+    /// An answer about a table counts only for the question on the screen.
+    fn told(&mut self, list: u32, index: u8, answer: Result<(u16, u16, Row), NoRows>) {
+        let Screen::Inside { drive, first } = self.screen else {
+            return;
+        };
+        if self.list.map(|own| own.0) != Some(list) || drive != usize::from(index) {
+            return;
+        }
+        match answer {
+            Ok((at, total, row)) => {
+                let place = at.checked_sub(first).map(usize::from);
+                let Some(own) = place.and_then(|at| self.rows.get_mut(at)) else {
+                    return;
+                };
+                *own = Some(row);
+                self.total = total;
+            }
+            Err(why) => self.no_rows = Some(why),
+        }
+        if self.inside().is_some() {
+            self.unseen();
+            self.changed();
+        }
+    }
     pub fn chosen(&self) -> Option<(usize, &Drive)> {
         let entry = self.chosen?;
         self.drives()
             .enumerate()
             .find(|(_, drive)| drive.entry == Some(entry))
     }
+    /// The end of the number that the drive gives about itself: four characters, or more
+    /// when another drive has the same name and the same four.
+    pub fn tail(&self, index: usize) -> Option<&str> {
+        let drive = self.drives().nth(index)?;
+        let end = |drive: &Drive| (drive.name, drive.tail.map(|tail| Tail::new(tail.last(4))));
+        let same = self
+            .drives()
+            .filter(|other| end(other) == end(drive))
+            .count()
+            > 1;
+        Some(drive.tail.as_ref()?.last(if same { Tail::MAX } else { 4 }))
+    }
     /// The number behind the name when several drives have the same one.
     pub fn number(&self, index: usize) -> Option<usize> {
         let name = self.drives().nth(index)?.name;
         let same = |(_, drive): &(usize, &Drive)| drive.name == name;
-        (self.drives().enumerate().filter(same).count() > 1)
-            .then(|| 1 + self.drives().enumerate().take(index).filter(same).count())
+        let before = |row: &(usize, &Drive)| same(row) && row.0 < index;
+        (self.rows_shown().filter(same).count() > 1)
+            .then(|| 1 + self.rows_shown().filter(before).count())
     }
 
     /// One drive of a list. It counts when the whole list is there.
@@ -309,7 +427,7 @@ impl Installer {
         }
         self.first = 0;
         // A number in the list may now be another drive.
-        if matches!(self.focus, Some(Control::Drive(_))) {
+        if matches!(self.focus, Some(Control::Drive(_) | Control::Inside(_))) {
             self.focus = None;
         }
         self.unseen();
@@ -356,14 +474,37 @@ impl Installer {
     pub fn set_fits(&mut self, fits: usize) {
         if self.fits != fits.max(1) {
             self.fits = fits.max(1);
-            self.first = self.first / self.fits * self.fits;
+            self.first = self.first / self.per_page() * self.per_page();
             self.unseen();
             self.changed();
         }
     }
     /// What the service says. It is not trusted to say that nothing was written
     /// before it answered: only init knows that, see [`Self::refused`].
-    pub fn hear(&mut self, message: Message) {
+    pub fn hear(&mut self, message: Message) -> Option<Request> {
+        // The service answers questions about its newest list only, so the drives come back.
+        if let (
+            Screen::Inside { drive, .. },
+            Message::Drive(..) | Message::NoDrives(_) | Message::TooMany(_) | Message::Cannot(_),
+        ) = (self.screen, message)
+        {
+            self.open(Screen::Where, Some(Control::Inside(drive)));
+        }
+        if let Message::Again { list, index } = message {
+            return self.again(list, index);
+        }
+        // Any other answer to the same question is a new list: the drive changed.
+        if self.screen == Screen::Again
+            && matches!(
+                message,
+                Message::Drive(..)
+                    | Message::NoDrives(_)
+                    | Message::TooMany(_)
+                    | Message::Cannot(_)
+            )
+        {
+            self.open(Screen::Plan, Some(Control::ChooseDrive));
+        }
         match message {
             // The last picture stays.
             _ if self.shutting_down() => {}
@@ -375,6 +516,14 @@ impl Installer {
                 self.forget();
                 self.too_many = true;
             }
+            Message::Row {
+                list,
+                index,
+                at,
+                total,
+                row,
+            } => self.told(list, index, Ok((at, total, row))),
+            Message::NoRows { list, index, why } => self.told(list, index, Err(why)),
             Message::Cannot(reason) if self.choosing() => self.cannot(Cannot::from_reason(reason)),
             // Also after silence, and on a page that replaces one that broke off:
             // this is now happening to the drive.
@@ -402,14 +551,46 @@ impl Installer {
             }
             _ => {}
         }
+        None
+    }
+    /// The drive is open and still what the list said: only now the consent goes out.
+    fn again(&mut self, list: u32, index: u8) -> Option<Request> {
+        let chosen = self.chosen()?.0;
+        if self.screen != Screen::Again
+            || self.leaving.is_some()
+            || (self.list?.0, chosen) != (list, index.into())
+        {
+            return None;
+        }
+        // Planned against everything that is there, so that a drive that
+        // is there twice never gets consent.
+        let mut entries = [self.chosen?; MAX_DRIVES];
+        let mut count = 0;
+        for entry in self.drives().filter_map(|drive| drive.entry) {
+            entries[count] = entry;
+            count += 1;
+        }
+        let identity = self.chosen?.identity;
+        let consent = plan(&entries[..count], &identity)?.confirm()?;
+        self.open(
+            Screen::Working(Progress {
+                stage: Stage::Scan,
+                done: 0,
+                total: 0,
+            }),
+            None,
+        );
+        self.silent = None;
+        Some(Request::Install(consent))
     }
     /// One message as it arrived. Only init can say that the right was never given.
-    pub fn receive(&mut self, from_init: bool, tag: u64, payload: &[u8]) {
+    pub fn receive(&mut self, from_init: bool, tag: u64, payload: &[u8]) -> Option<Request> {
         match Message::decode(payload).filter(|_| tag == TAG) {
             Some(Message::Refused) if from_init => self.refused(),
-            Some(message) if !from_init => self.hear(message),
+            Some(message) if !from_init => return self.hear(message),
             _ => {}
         }
+        None
     }
     /// Init is certain that the right to write was never given. Without a consent
     /// to answer, the service has ended.
@@ -488,11 +669,14 @@ impl Installer {
                     if self.refusal(index).is_none() {
                         each(Control::Drive(index));
                     }
+                    if self.has_inside(index) {
+                        each(Control::Inside(index));
+                    }
                 }
                 if self.first > 0 {
                     each(Control::Earlier);
                 }
-                if self.first + self.fits < self.drives().count() {
+                if self.first + self.per_page() < self.rows_shown().count() {
                     each(Control::Later);
                 }
                 each(Control::Look);
@@ -501,6 +685,21 @@ impl Installer {
                 if !self.looked && !self.too_many {
                     each(Control::Restart);
                 }
+            }
+            Screen::Inside { first, .. } => {
+                if first > 0 {
+                    each(Control::Earlier);
+                }
+                let shown = self.inside().and_then(Result::ok).map_or(0, <[_]>::len);
+                if shown > 0 && usize::from(first) + shown < usize::from(self.total) {
+                    each(Control::Later);
+                }
+                each(Control::Back);
+            }
+            // Perhaps nobody is there to answer.
+            Screen::Again => {
+                each(Control::Back);
+                each(Control::Restart);
             }
             Screen::Cannot(why) => {
                 // A drive is found only at a start; the rest helps while the computer is off.
@@ -684,8 +883,11 @@ impl Installer {
                     self.forget();
                     self.lost = false;
                 }
-                let index = self.chosen().map_or(0, |(index, _)| index);
-                self.first = index / self.fits * self.fits;
+                let chosen = self.chosen().map(|(index, _)| index);
+                let row = self
+                    .rows_shown()
+                    .position(|(index, _)| Some(index) == chosen);
+                self.first = row.unwrap_or(0) / self.per_page() * self.per_page();
                 self.open(Screen::Where, None);
                 self.focus = self.chosen().map(|(index, _)| Control::Drive(index));
                 (!self.looked).then_some(Request::Look)
@@ -697,27 +899,12 @@ impl Installer {
                 self.open(Screen::Plan, Some(Control::ChooseDrive));
                 None
             }
+            Control::Inside(index) => self.look_inside(index, 0),
             Control::Install => {
-                // Planned against everything that is there, so that a drive that
-                // is there twice never gets consent.
-                let mut entries = [self.chosen?; MAX_DRIVES];
-                let mut count = 0;
-                for entry in self.drives().filter_map(|drive| drive.entry) {
-                    entries[count] = entry;
-                    count += 1;
-                }
-                let identity = self.chosen?.identity;
-                let consent = plan(&entries[..count], &identity)?.confirm()?;
-                self.open(
-                    Screen::Working(Progress {
-                        stage: Stage::Scan,
-                        done: 0,
-                        total: 0,
-                    }),
-                    None,
-                );
-                self.silent = Some(now);
-                Some(Request::Install(consent))
+                let place = u8::try_from(self.chosen()?.0).ok()?;
+                let list = self.list?.0;
+                self.open(Screen::Again, None);
+                Some(Request::Again(list, place))
             }
             Control::Look => {
                 self.forget();
@@ -734,16 +921,28 @@ impl Installer {
                     self.open(Screen::Licence(page), Some(control));
                     return None;
                 }
+                if let Screen::Inside { drive, first } = self.screen {
+                    let step = self.rows_fit as u16;
+                    let first = if control == Control::Later {
+                        first + step
+                    } else {
+                        first.saturating_sub(step)
+                    };
+                    return self.look_inside(drive, first);
+                }
                 self.first = if control == Control::Later {
-                    self.first + self.fits
+                    self.first + self.per_page()
                 } else {
-                    self.first.saturating_sub(self.fits)
+                    self.first.saturating_sub(self.per_page())
                 };
                 self.open(Screen::Where, Some(control));
                 None
             }
             Control::Back => {
                 match self.screen {
+                    Screen::Inside { drive, .. } => {
+                        self.open(Screen::Where, Some(Control::Inside(drive)));
+                    }
                     Screen::Code(why) => self.open(Screen::Cannot(why), Some(Control::Code)),
                     _ => self.open(Screen::Plan, Some(Control::ChooseDrive)),
                 }

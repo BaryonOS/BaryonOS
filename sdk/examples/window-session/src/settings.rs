@@ -12,7 +12,7 @@ use nieuw_os_graphics::text::labels::{Key, Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
-pub use record::{Language, PointerSize, Timers, Zone};
+pub use record::{Correction, Language, PointerSize, Timers, Zone};
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -168,7 +168,7 @@ pub fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
 }
 const DEVICES: usize = 1;
 pub(super) const DISPLAY: usize = 3;
-const TIME_LANGUAGE: usize = 7;
+pub(super) const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
 const UPDATES: usize = 10;
@@ -196,12 +196,15 @@ pub enum Target {
     LockTimer,
     Language,
     TimeZone,
+    SetClock,
     Reset,
     UndoReset,
     /// One setting of `RESETS` that would go back to its default.
     Proposed(usize),
     ApplyReset,
     KeepSettings,
+    /// Whether the desktop shows the names of documents.
+    Documents,
     UndoChange,
     Lock,
     Users,
@@ -241,10 +244,12 @@ impl Target {
             Self::Language => 93,
             Self::StickyKeys => 94,
             Self::TimeZone => 95,
+            Self::SetClock => 124,
             Self::UndoChange => 96,
             Self::Proposed(i) => 112 + i as u8,
             Self::ApplyReset => 121,
             Self::KeepSettings => 122,
+            Self::Documents => 123,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -280,6 +285,8 @@ impl Target {
             112..=120 => Self::Proposed((action - 112) as usize),
             121 => Self::ApplyReset,
             122 => Self::KeepSettings,
+            123 => Self::Documents,
+            124 => Self::SetClock,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -320,9 +327,11 @@ impl Target {
             Self::LockTimer => UI.lock_5(),
             Self::Language => UI.language(),
             Self::TimeZone => UI.zone_utc(),
+            Self::SetClock => UI.set_clock(),
             Self::Reset | Self::ApplyReset => UI.reset_settings(),
             Self::Proposed(i) => RESETS[i].label(theme, reduced_motion, pointer),
             Self::KeepSettings => UI.editor_cancel(),
+            Self::Documents => UI.desktop_documents_on(),
             Self::UndoReset => UI.undo_reset(),
             Self::UndoChange => UI.undo_change(),
             Self::Lock => UI.lock(),
@@ -353,7 +362,9 @@ impl Target {
             | Self::BlankTimer
             | Self::LockTimer
             | Self::Language
-            | Self::TimeZone => Icon::Settings,
+            | Self::TimeZone
+            | Self::SetClock
+            | Self::Documents => Icon::Settings,
             Self::Reset
             | Self::UndoReset
             | Self::UndoChange
@@ -561,10 +572,11 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
 }
 /// Every setting that Search can find: its page, and other words for it, written
 /// as in `SYNONYMS`.
-const CONTROLS: [(usize, Target, &str); 13] = [
+const CONTROLS: [(usize, Target, &str); 15] = [
     (0, Target::Quick, "pins,shortcuts,vastgezet"),
     (TIME_LANGUAGE, Target::Language, "translation,vertaling"),
     (TIME_LANGUAGE, Target::TimeZone, "clock,summer time,klok,zomertijd"),
+    (TIME_LANGUAGE, Target::SetClock, "time,wrong time,tijd"),
     (DISPLAY, Target::BlankTimer, "screen off,turn off screen,scherm uit"),
     (DISPLAY, Target::LockTimer, "screen lock,lock screen,schermvergrendeling"),
     (DISPLAY, Target::TextSize, "font size,larger text,bigger text,zoom,lettergrootte,grotere tekst"),
@@ -575,6 +587,7 @@ const CONTROLS: [(usize, Target, &str); 13] = [
     (ACCESSIBILITY, Target::KeepPointer, "cursor,mouse,muis"),
     (ACCESSIBILITY, Target::PrimaryButton, "left handed,lefthanded,mouse,muis,linkshandig"),
     (ACCESSIBILITY, Target::StickyKeys, "sticky keys,keyboard,modifier,plaktoetsen,toetsenbord"),
+    (PRIVACY, Target::Documents, "recent documents,recent files,history,recente documenten,recente bestanden,geschiedenis"),
 ];
 fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) -> bool {
     let names = match target {
@@ -587,6 +600,7 @@ fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) ->
         Target::Quick => [labels.quick_controls(); 2],
         Target::Language => [labels.language(); 2],
         Target::TimeZone => [labels.zone_utc(); 2],
+        Target::SetClock => [labels.set_clock(); 2],
         Target::BlankTimer => [labels.blank_never(); 2],
         Target::LockTimer => [labels.lock_5(); 2],
         Target::TextSize => [labels.text_size_100(); 2],
@@ -596,6 +610,7 @@ fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) ->
         Target::KeepPointer => [labels.keep_pointer(); 2],
         Target::PrimaryButton => [labels.primary_left(); 2],
         Target::StickyKeys => [labels.sticky_keys(); 2],
+        Target::Documents => [labels.desktop_documents(); 2],
         _ => return false,
     };
     names
@@ -756,24 +771,27 @@ impl Input {
 pub struct Region {
     pub language: Language,
     pub zone: Zone,
+    /// A reset must not show names again that a person turned off.
+    pub hide_documents: bool,
 }
 impl Region {
-    const DEFAULT: Self = Self {
+    pub(super) const DEFAULT: Self = Self {
         language: Language::NONE,
         zone: Zone::None,
+        hide_documents: false,
     };
-    /// The zone of the clock.
-    pub fn clock_zone(self) -> Zone {
-        self.zone.or_usual(self.language)
-    }
     pub(super) fn of(settings: record::Settings) -> Self {
         Self {
             language: settings.language(),
             zone: settings.zone(),
+            hide_documents: settings.hide_documents(),
         }
     }
     pub(super) fn put(self, settings: record::Settings) -> record::Settings {
-        settings.with_language(self.language).with_zone(self.zone)
+        settings
+            .with_language(self.language)
+            .with_zone(self.zone)
+            .with_hide_documents(self.hide_documents)
     }
 }
 
@@ -825,6 +843,11 @@ pub struct Settings {
     pub input: Input,
     pub timers: Timers,
     pub region: Region,
+    /// The row with the place, in the language of the screen.
+    zone_text: [u8; 128],
+    zone_length: u8,
+    /// What the clock of the computer is off by.
+    pub correction: Correction,
     /// Why USB is off, for the page Devices.
     pub(super) usb_off: Option<u8>,
     category: usize,
@@ -923,6 +946,9 @@ impl Settings {
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
+            zone_text: [0; 128],
+            zone_length: 0,
+            correction: Correction::NONE,
             usb_off: None,
             motion_stopped: false,
             category: SELECTED,
@@ -1109,7 +1135,8 @@ impl Settings {
                 .with_sticky_keys(sticky.sticky_keys())
                 .with_timers(Timers::from_bits(timers)?)
                 .with_language(current.language())
-                .with_zone(current.zone()),
+                .with_zone(current.zone())
+                .with_hide_documents(current.hide_documents()),
         )
     }
     pub fn select(&mut self, category: usize) {
@@ -1636,6 +1663,22 @@ impl Settings {
             .chain(self.items(false, view))
             .chain(core::iter::once(Target::Back))
     }
+    /// The row of the time zone names the place.
+    pub(super) fn name_zone(&mut self) {
+        let names = crate::places::Names::open();
+        let place = names.place(self.region.zone).unwrap_or("");
+        let parts = [action_name(UI.zone_utc()), VALUE, place];
+        self.zone_length = 0;
+        for letter in parts.iter().flat_map(|part| part.chars()) {
+            let letter = crate::places::drawn(letter);
+            let from = usize::from(self.zone_length);
+            let Some(room) = self.zone_text.get_mut(from..from + letter.len_utf8()) else {
+                break;
+            };
+            letter.encode_utf8(room);
+            self.zone_length += letter.len_utf8() as u8;
+        }
+    }
     pub(super) fn control_focus(&self, target: Target, view: View<'_>) -> Option<usize> {
         self.targets(view).position(|item| item == target)
     }
@@ -1687,7 +1730,7 @@ impl Settings {
             ],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
-            TIME_LANGUAGE => &[Target::Language, Target::TimeZone],
+            TIME_LANGUAGE => &[Target::Language, Target::TimeZone, Target::SetClock],
             ACCESSIBILITY => &[
                 Target::Theme,
                 Target::Motion,
@@ -1698,7 +1741,7 @@ impl Settings {
                 Target::TextSize,
                 Target::StopMotion,
             ],
-            PRIVACY => &[Target::Lock],
+            PRIVACY => &[Target::Lock, Target::Documents],
             _ => &[],
         };
         if self.category == 4 {
@@ -1730,7 +1773,10 @@ impl Settings {
     /// The pages whose last change can go back.
     fn can_undo_change(&self) -> bool {
         self.quick == Quick::Controls
-            || matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
+            || matches!(
+                self.category,
+                DISPLAY | TIME_LANGUAGE | ACCESSIBILITY | PRIVACY
+            )
     }
     pub(super) fn label(&self, target: Target, view: View<'_>) -> &str {
         match (target, &self.reset) {
@@ -1738,29 +1784,25 @@ impl Settings {
             (Target::Proposed(i), Some(reset)) => {
                 reset.rows[i].map_or("", |row| reset.texts.get(row.1))
             }
+            (Target::Pin(i), _) => self.label(PINNABLE[i], view),
+            (Target::TimeZone, _) if !matches!(self.region.zone, Zone::None | Zone::Utc) => {
+                core::str::from_utf8(&self.zone_text[..usize::from(self.zone_length)])
+                    .unwrap_or(UI.zone_utc())
+            }
             _ => self.value_label(target, view),
         }
     }
-    /// The same words for what no proposal can hold, such as a result of Search.
-    pub(super) fn value_label(&self, target: Target, view: View<'_>) -> &'static str {
+    /// The same words for a setting without a text of its own.
+    fn value_label(&self, target: Target, view: View<'_>) -> &'static str {
         match target {
             _ if self.loading(target) => UI.pins_loading(),
             Target::EditPins if self.pin_state == PinState::Failed => UI.pins_reload(),
             Target::EditPins if self.quick == Quick::Editing => UI.finish_pins(),
-            Target::Pin(i) => self.value_label(PINNABLE[i], view),
             Target::PrimaryButton if self.input.right_primary => UI.primary_right(),
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on(),
+            Target::Documents if self.region.hide_documents => UI.desktop_documents(),
             Target::Motion if self.motion_stopped => UI.motion_normal(),
             Target::StopMotion if self.motion_stopped => UI.motion_stopped(),
-            Target::TimeZone => match self.region.clock_zone() {
-                Zone::None | Zone::Utc => UI.zone_utc(),
-                Zone::Azores => UI.zone_azores(),
-                Zone::Western => UI.zone_western(),
-                Zone::Central => UI.zone_central(),
-                Zone::Eastern => UI.zone_eastern(),
-                // shortcut: no name for another place, until Settings has the page to choose one
-                _ => UI.time_language(),
-            },
             Target::TextSize => match self.text_percent {
                 125 => UI.text_size_125(),
                 150 => UI.text_size_150(),
@@ -1825,6 +1867,7 @@ impl Settings {
                     }
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
                     Target::StickyKeys if self.input.sticky_keys => Icon::Check,
+                    Target::Documents if !self.region.hide_documents => Icon::Check,
                     _ => target.icon(),
                 },
             });
@@ -1993,10 +2036,12 @@ impl Settings {
                 Target::StickyKeys => Symbol::Keyboard,
                 Target::KeepPointer => Symbol::Visible,
                 Target::TextSize => Symbol::Accessibility,
-                Target::TimeZone => Symbol::Clock,
+                Target::TimeZone => Symbol::Location,
+                Target::SetClock => Symbol::Clock,
                 Target::Language => Symbol::Internet,
                 Target::BlankTimer => Symbol::Desktop,
                 Target::LockTimer => Symbol::Lock,
+                Target::Documents => Symbol::Visible,
                 Target::Reset | Target::ApplyReset => Symbol::Versions,
                 Target::Proposed(_) => Symbol::Add,
                 Target::UndoChange | Target::UndoReset => Symbol::Back,
@@ -2162,6 +2207,11 @@ pub struct Client {
     shown: u64,
     /// A reply said that the volume may miss the last saved change.
     change_lost: bool,
+    /// Defaults stand in for choices that cannot be read.
+    damaged: bool,
+    correction: Correction,
+    /// The number of the keyboard layout, once a reply with settings gave it.
+    keyboard: Option<u8>,
 }
 
 impl Client {
@@ -2177,6 +2227,9 @@ impl Client {
             retry_get: None,
             shown: 0,
             change_lost: false,
+            damaged: false,
+            correction: Correction::NONE,
+            keyboard: None,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -2219,6 +2272,10 @@ impl Client {
             _ => UI.none_saved(),
         }
     }
+    /// The first read was refused and is asked again later.
+    pub(super) fn reads_again(&self) -> bool {
+        self.retry_get.is_some()
+    }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
     }
@@ -2243,8 +2300,16 @@ impl Client {
     pub fn text_percent(&self) -> u16 {
         self.committed.map_or(100, text_step)
     }
+    /// `None` while the stored layout is not known. That is not layout 0: a page with a
+    /// secret field then has to name the layout it uses.
+    pub const fn keyboard(&self) -> Option<u8> {
+        self.keyboard
+    }
     pub fn region(&self) -> Region {
-        self.committed.map_or(Region::DEFAULT, Region::of)
+        let mut region = self.committed.map_or(Region::DEFAULT, Region::of);
+        // Who turned the names off must not see them again because that choice is unreadable.
+        region.hide_documents |= self.damaged || self.committed.is_none();
+        region
     }
     /// Editing the original settings leaves the other confirmed choices unchanged.
     pub fn set(
@@ -2327,6 +2392,21 @@ impl Client {
             nieuw_os_settings_volume_example::encode(desired),
         )
     }
+    pub const fn correction(&self) -> Correction {
+        self.correction
+    }
+    /// Another correction of the clock. The settings stay the same.
+    pub(super) fn correct(
+        &mut self,
+        now: u64,
+        correction: Correction,
+    ) -> Option<[u8; proto::SIZE]> {
+        if self.pending.is_some() || self.committed.is_none() {
+            return None;
+        }
+        let value = u64::from(correction.quarters() as u8);
+        self.start(now, proto::OP_CORRECT, Kind::Set, value)
+    }
     /// Anything that is not the exact awaited reply from the service is ignored.
     pub fn accept(
         &mut self,
@@ -2354,6 +2434,9 @@ impl Client {
             return Some(Outcome::Failed(kind));
         };
         self.committed = Some(settings);
+        self.damaged = proto::damaged(payload);
+        self.correction = proto::correction(payload);
+        self.keyboard = Some(proto::keyboard(payload));
         let defaulted = if status == proto::DEFAULTED {
             SHOWN_DEFAULTED
         } else {

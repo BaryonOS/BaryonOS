@@ -95,7 +95,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         settings::row_height(self.font(Size::Body, Weight::Regular, scale), scale).max(44)
     }
     /// The lines of a text above the controls; one line, as drawn, at 100 percent.
-    /// Only the pages of the recovery copy, of a forgotten password and of a new recovery key have more to say. A
+    /// Only the first choices and the pages of the recovery copy, of a forgotten password and of a new recovery key
+    /// have more to say. A
     /// change of page repaints the panel alone, so a longer line would lose its end.
     pub(super) fn wrapped<'a>(
         &self,
@@ -107,6 +108,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let one_line = !self.broker.recovery_copy()
             && self.forgot == Forgot::No
             && self.page != Page::RecoveryKey
+            && !setup::choice_page(self.page)
             && !self.says_above();
         let room = if self.text_percent() <= 100 && one_line {
             u32::MAX / 64
@@ -311,6 +313,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let limit = match self.page {
             Page::Launcher => 860,
             Page::Search => 480,
+            Page::Language => 720,
             _ => 568,
         };
         let w = (width / scale).saturating_sub(48).min(self.wide(limit));
@@ -318,7 +321,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Settings => 368,
             Page::Unlocking | Page::Welcome => 320,
             Page::ProfileName => 352,
-            Page::Language | Page::Storage => 384,
+            Page::Storage => 384,
+            page if setup::choice_page(page) => 480,
             Page::Password | Page::RecoveryCopy => 360,
             Page::RecoveryKey => 394,
             Page::Summary => 416,
@@ -352,7 +356,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             );
         }
         // Larger letters use the whole room under the bar at the top.
-        let large = self.text_percent() > 100;
+        let large = self.text_percent() > 100 || setup::choice_page(self.page);
         let margin = match self.keyboard {
             _ if large => 60,
             Some(_) => 96,
@@ -443,7 +447,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn window_status(&self, index: usize) -> &'static str {
         if let Some(status) = self.run_status(index) {
             status
-        } else if self.closed[index] {
+        } else if !self.is_window(index) {
             UI.closed()
         } else if self.minimized(index) {
             UI.minimized()
@@ -485,6 +489,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         action: entry.target.action(),
                     })
                 });
+        }
+        if setup::choice_page(self.page) {
+            return self.setup_controls(p, scale);
         }
         let s = scale as i32;
         let high = self.row(scale) * scale;
@@ -657,7 +664,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(1, 168, ui.editor_back(), Icon::ChevronLeft, 17);
                 add(2, 224, ui.editor_cancel(), Icon::Close, 18);
             }
-            Page::Language | Page::Storage => {
+            Page::Storage => {
                 add(0, 200, ui.setup_next(), Icon::ChevronRight, 16);
                 add(1, 256, ui.editor_back(), Icon::ChevronLeft, 17);
                 add(2, 312, ui.editor_cancel(), Icon::Close, 18);
@@ -686,24 +693,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(1, 288, ui.editor_back(), Icon::ChevronLeft, 17);
                 add(2, 344, ui.editor_cancel(), Icon::Close, 18);
                 if over > 0 {
-                    action_row(&mut out, scale);
-                    let body = self.font(Size::Body, Weight::Regular, scale);
-                    let widths = [0, 1, 2].map(|i| body.measure(out[i].unwrap().label));
-                    let padding = (32 + self.wide(20)) * scale;
-                    if widths
-                        .iter()
-                        .zip(&out)
-                        .any(|(width, c)| width + padding > c.unwrap().bounds.width)
-                    {
-                        let space = p.width - 72 * scale;
-                        let spare = space.saturating_sub(widths.iter().sum()) / 3;
-                        let mut x = p.x + 28 * s;
-                        for (control, width) in out.iter_mut().flatten().zip(widths) {
-                            control.bounds.x = x;
-                            control.bounds.width = width + spare;
-                            x += (control.bounds.width + 8 * scale) as i32;
-                        }
-                    }
+                    self.fit_row(&mut out, p, scale);
                 }
             }
             Page::RecoveryKey => {
@@ -875,6 +865,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     action: 0,
                 });
             }
+            // They have their own controls, see `setup`.
+            Page::Language | Page::Place | Page::Check | Page::Time => {}
             Page::Desktop | Page::Unlocking => {}
         }
         if let Some(first) = out.iter().position(Option::is_none) {
@@ -926,6 +918,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             });
         }
         out
+    }
+    /// Three buttons in one row, each as wide as its text needs.
+    pub(super) fn fit_row(&self, out: &mut [Option<Control<'_>>], p: Rect, scale: u32) {
+        action_row(out, scale);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let widths = [0, 1, 2].map(|i| body.measure(out[i].unwrap().label));
+        let padding = (32 + self.wide(20)) * scale;
+        if widths
+            .iter()
+            .zip(out.iter())
+            .any(|(width, c)| width + padding > c.unwrap().bounds.width)
+        {
+            let space = p.width - 72 * scale;
+            let spare = space.saturating_sub(widths.iter().sum()) / 3;
+            let mut x = p.x + 28 * scale as i32;
+            for (control, width) in out.iter_mut().flatten().zip(widths) {
+                control.bounds.x = x;
+                control.bounds.width = width + spare;
+                x += (control.bounds.width + 8 * scale) as i32;
+            }
+        }
     }
     /// Restart and Shut down in the corner of every page before the desktop. The
     /// page of an ended sign-in has its own, and the board lies over this row.

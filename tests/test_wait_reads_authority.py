@@ -16,9 +16,11 @@ OWN = ("fn authority() -> &'static Engine {\n    super::m4::engine()\n}",
     super::m4::plant_authority_change();
 """)
 # None of these changes the state. `plan` and `read_plan` read the memory of the caller, and the
-# comparison is for the gate alone. The two methods put a process that waited in a queue to run.
+# comparison is for the gate alone. The two functions of the console answer from a shared `&Engine`
+# and from who has the console, and only a test profile has them. The two methods put a process that waited in a queue to run.
 PARENT = {"State", "Status::Waiting", "Status::Ready", "ASPACE", "cpu", "smp::m3_reschedule",
-          "m4::plan", "m4::read_plan", "m4::observe_authority"}
+          "m4::plan", "m4::read_plan", "m4::observe_authority",
+          "window_session::console::missed", "window_session::console::withheld"}
 METHODS = {"wake_ready", "wake_remote_ready"}
 OUTSIDE = {"serial::fail"}
 

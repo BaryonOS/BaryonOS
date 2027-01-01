@@ -32,6 +32,7 @@ const FRAME_COUNT: usize = 128;
 const PRESENT: u64 = 1;
 const WRITE: u64 = 2;
 const USER: u64 = 4;
+const LARGE: u64 = 1 << 7;
 const NX: u64 = 1 << 63;
 const ADDRESS: u64 = 0x000f_ffff_ffff_f000;
 const FLAGS: u64 = PRESENT | WRITE | USER;
@@ -201,7 +202,7 @@ class PagingPermissionsTests(unittest.TestCase):
         paging = (ROOT / 'kernel/src/m2/paging.rs').read_text()
         current = (ROOT / 'kernel/src/m2/m3/volume.rs').read_text()
         methods = '\n'.join(function(paging, signature) for signature in (
-            'pub fn permissions(', 'pub(super) fn block_read_plan(', 'fn block_permissions('))
+            'fn large(', 'pub fn permissions(', 'pub(super) fn block_read_plan(', 'fn block_permissions('))
         # Same actual plan adapter and validator, using the unchanged old walker.
         # No historical Git object or duplicate validation implementation needed.
         reference = function(paging, 'pub(super) fn block_read_plan(').replace(

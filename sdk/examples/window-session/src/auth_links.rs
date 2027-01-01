@@ -2,10 +2,10 @@
 //! settings service, the clock, the random device and the TPM.
 //!
 //! The startup words are those of `kernel/src/m2/m3/window_sign_in.rs`.
-use crate::auth_tpm::{Entropy, Line};
+use crate::auth_tpm::{self, Entropy, Line};
 use crate::support;
 use auth_core::keyed::Keyed;
-use auth_core::protector::{self, Fault, Op, Tpm};
+use auth_core::protector::{self, Derive, Fault, Op, Secret, Tpm};
 use auth_core::wire::{self, Cause};
 use keyring_core::o2::records::Branch;
 use keyring_core::{Drbg, Status, SECOND_ENTROPY};
@@ -67,6 +67,9 @@ words! {
     STORE_LINK: 1 = 144;
     /// 1 when the TPM is one without P-384.
     OLDER_CHIP: 1 = 152;
+    /// `auth_tpm::BLOCK`.
+    #[allow(dead_code)]
+    MEMORY: 1 = 160;
     REPLIES: 2 = 480;
     STORE_ANSWERS: 2 = 496;
     REQUESTS: 2 = 512;
@@ -265,6 +268,9 @@ impl Machine for Kernel {
     fn recovery_copy(&mut self) -> bool {
         support::word(BRANCH) == 3
     }
+    fn roomy(&mut self) -> bool {
+        auth_tpm::roomy()
+    }
     fn older_chip(&mut self) -> bool {
         support::word(OLDER_CHIP) == 1
     }
@@ -284,6 +290,11 @@ impl Machine for Kernel {
 }
 
 pub struct O2;
+impl Derive for O2 {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        auth_tpm::derive(secret, salt)
+    }
+}
 impl Tpm for O2 {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         let result = Keyed(Line::new(entropy)).run(op, request, reply);
