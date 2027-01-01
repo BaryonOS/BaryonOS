@@ -51,6 +51,9 @@ pub const SEALED_PUBLIC: usize = 78;
 /// adminWithPolicy; userWithAuth and noDA clear, so Unseal needs the policy
 /// and a wrong authValue counts against dictionary-attack protection.
 pub const SEALED_ATTRIBUTES: u32 = 0x0000_0092;
+/// The same with `noDA`: no secret of a person opens the share of the security keys, so
+/// there is nothing to guess, and wrong passwords do not lock it.
+pub const SHARE_ATTRIBUTES: u32 = SEALED_ATTRIBUTES | 1 << 10;
 /// TCG ECC P-256 storage primary (SRK) template head: ECC, SHA-256,
 /// fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth | noDA |
 /// restricted | decrypt, empty authPolicy, AES-128-CFB, NULL scheme,
@@ -711,6 +714,12 @@ pub enum Request<'a> {
         auth_policy: &'a [u8; DIGEST],
         data: &'a [u8],
     },
+    /// [`Self::CreateSealed`] with [`SHARE_ATTRIBUTES`] and an empty authValue.
+    CreateShare {
+        parent: ObjectHandle,
+        auth_policy: &'a [u8; DIGEST],
+        data: &'a [u8; DIGEST],
+    },
     /// `Load` of a stored sealed object (empty parent authValue). The TPM
     /// checks the private area's integrity against the public area.
     LoadSealed {
@@ -819,27 +828,56 @@ pub(crate) enum Tail {
 #[derive(Clone, Copy)]
 pub(crate) enum Expectation {
     Empty,
-    Properties { first: u32, count: u8 },
-    Random { count: u8 },
-    Public { index: NvIndex },
+    Properties {
+        first: u32,
+        count: u8,
+    },
+    Random {
+        count: u8,
+    },
+    Public {
+        index: NvIndex,
+    },
     SessionEmpty,
     Counter,
-    Session { nonce_len: u8 },
+    Session {
+        nonce_len: u8,
+    },
     Salted,
-    Endorsement { kind: EkKind },
+    Endorsement {
+        kind: EkKind,
+    },
     EndorsementStored,
     NullTicket,
-    Data { size: u16 },
+    Data {
+        size: u16,
+    },
     Secret,
-    Pcr { pcr: u8 },
-    PcrPair { pcrs: [u8; 2] },
-    NvIndexPresent { index: NvIndex },
+    Pcr {
+        pcr: u8,
+    },
+    PcrPair {
+        pcrs: [u8; 2],
+    },
+    NvIndexPresent {
+        index: NvIndex,
+    },
     Curve,
-    PcrBank { pcr: u8, alg: u16 },
-    PublicArea { index: NvIndex },
+    PcrBank {
+        pcr: u8,
+        alg: u16,
+    },
+    PublicArea {
+        index: NvIndex,
+    },
     Digest,
-    Object { primary: bool },
-    Created { policy: [u8; DIGEST] },
+    Object {
+        primary: bool,
+    },
+    Created {
+        policy: [u8; DIGEST],
+        attributes: u32,
+    },
     Unsealed,
     Signature,
     Verified,
@@ -909,10 +947,10 @@ impl Command<'_> {
         private: &mut [u8; MAX_PRIVATE],
         public: &mut [u8; SEALED_PUBLIC],
     ) -> Result<usize, Error> {
-        let Expectation::Created { policy } = self.expect else {
+        let Expectation::Created { policy, attributes } = self.expect else {
             return Err(Error::Input);
         };
-        let (wrapped, area) = created(&policy, self.sessions, response)?;
+        let (wrapped, area) = created(&policy, attributes, self.sessions, response)?;
         private[..wrapped.len()].copy_from_slice(wrapped);
         public.copy_from_slice(area);
         Ok(wrapped.len())
@@ -979,6 +1017,7 @@ impl Command<'_> {
 /// outPrivate and outPublic of a CreateSealed response, after every check.
 fn created<'r>(
     policy: &[u8; DIGEST],
+    attributes: u32,
     sessions: Tail,
     response: &'r [u8],
 ) -> Result<(&'r [u8], &'r [u8]), Error> {
@@ -988,7 +1027,7 @@ fn created<'r>(
     if wrapped.is_empty() || wrapped.len() > MAX_PRIVATE || area.len() != SEALED_PUBLIC {
         return Err(Error::Length);
     }
-    if area[..44] != sealed_template(policy)[..44] || u16at(area, 44) != DIGEST as u16 {
+    if area[..44] != sealed_template(policy, attributes)[..44] || u16at(area, 44) != DIGEST as u16 {
         return Err(Error::Protocol);
     }
     r.tpm2b()?;
@@ -1105,7 +1144,9 @@ fn stored_public(body: &[u8]) -> Result<&[u8], Error> {
 /// The checks of `decode_create`/`decode_unsealed` without any output.
 pub(crate) fn check_raw(expect: Expectation, sessions: Tail, bytes: &[u8]) -> Result<(), Error> {
     match expect {
-        Expectation::Created { policy } => created(&policy, sessions, bytes).map(drop),
+        Expectation::Created { policy, attributes } => {
+            created(&policy, attributes, sessions, bytes).map(drop)
+        }
         Expectation::Unsealed => unsealed(sessions, bytes).map(drop),
         Expectation::Random { count } => random(count, sessions, bytes).map(drop),
         Expectation::PakCreated => pak_created(sessions, bytes).map(drop),
@@ -1167,9 +1208,10 @@ fn creation_tail(r: &mut Reader<'_>, hash: usize, hierarchy: u32) -> Result<(), 
     Ok(())
 }
 /// `TPMT_PUBLIC` of an O2 sealed object as sent to `Create` (empty unique).
-fn sealed_template(policy: &[u8; DIGEST]) -> [u8; 46] {
+fn sealed_template(policy: &[u8; DIGEST], attributes: u32) -> [u8; 46] {
     let mut t = [0; 46];
-    t[..8].copy_from_slice(&[0x00, 0x08, 0x00, 0x0b, 0x00, 0x00, 0x00, 0x92]);
+    t[..4].copy_from_slice(&[0x00, 0x08, 0x00, 0x0b]);
+    t[4..8].copy_from_slice(&attributes.to_be_bytes());
     t[8..10].copy_from_slice(&(DIGEST as u16).to_be_bytes());
     t[10..42].copy_from_slice(policy);
     t[42..44].copy_from_slice(&ALG_NULL.to_be_bytes());
@@ -1177,10 +1219,13 @@ fn sealed_template(policy: &[u8; DIGEST]) -> [u8; 46] {
 }
 /// The stored public area `LoadSealed` sends: same header as the template,
 /// any 32 B unique. The TPM binds it to the private area's integrity.
-pub(crate) fn check_sealed_public(public: &[u8; SEALED_PUBLIC]) -> Result<(), Error> {
+pub(crate) fn check_sealed_public(
+    public: &[u8; SEALED_PUBLIC],
+    attributes: u32,
+) -> Result<(), Error> {
     if u16at(public, 0) != ALG_KEYEDHASH
         || u16at(public, 2) != ALG_SHA256
-        || u32at(public, 4) != SEALED_ATTRIBUTES
+        || u32at(public, 4) != attributes
         || u16at(public, 8) != DIGEST as u16
         || u16at(public, 42) != ALG_NULL
         || u16at(public, 44) != DIGEST as u16
@@ -1552,8 +1597,16 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             }
             let expect = Expectation::Created {
                 policy: **auth_policy,
+                attributes: SEALED_ATTRIBUTES,
             };
             (119 + data.len(), 0x153, Tail::Password, expect, false)
+        }
+        Request::CreateShare { auth_policy, .. } => {
+            let expect = Expectation::Created {
+                policy: **auth_policy,
+                attributes: SHARE_ATTRIBUTES,
+            };
+            (87 + DIGEST, 0x153, Tail::Password, expect, false)
         }
         Request::LoadSealed {
             private, public, ..
@@ -1561,7 +1614,8 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             if private.is_empty() || private.len() > MAX_PRIVATE {
                 return Err(Error::Input);
             }
-            check_sealed_public(public)?;
+            check_sealed_public(public, SEALED_ATTRIBUTES)
+                .or_else(|_| check_sealed_public(public, SHARE_ATTRIBUTES))?;
             let expect = Expectation::Object { primary: false };
             (109 + private.len(), 0x157, Tail::Password, expect, false)
         }
@@ -1925,7 +1979,21 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u16((4 + DIGEST + data.len()) as u16);
             w.tpm2b(auth_value);
             w.tpm2b(data);
-            w.tpm2b(&sealed_template(auth_policy));
+            w.tpm2b(&sealed_template(auth_policy, SEALED_ATTRIBUTES));
+            w.u16(0);
+            w.u32(0);
+        }
+        Request::CreateShare {
+            parent,
+            auth_policy,
+            data,
+        } => {
+            w.u32(parent.0);
+            w.auth(Password(&[]));
+            w.u16(4 + DIGEST as u16);
+            w.tpm2b(&[]);
+            w.tpm2b(data);
+            w.tpm2b(&sealed_template(auth_policy, SHARE_ATTRIBUTES));
             w.u16(0);
             w.u32(0);
         }

@@ -499,19 +499,27 @@ fn a_key_that_is_busy_for_an_earlier_process_gets_time() {
     // The channel is free after `refusals` answers.
     let device = |mut refusals: u32| -> Device {
         let mut key = SecurityKey::new(*SEED, Some(PIN), Faults::default());
-        Box::new(move |packet| match packet {
-            Some(packet) if packet[4] != 0x86 && refusals > 0 => {
-                refusals -= 1;
-                let mut busy = [0; PACKET];
-                busy[..4].copy_from_slice(&packet[..4]);
-                busy[4..8].copy_from_slice(&[0xbf, 0, 1, 6]);
-                Some(busy)
+        let mut numbers = Vec::new();
+        Box::new(move |packet| {
+            if let Some(packet) = packet.filter(|packet| packet[4] == 0x86) {
+                let number: [u8; 8] = packet[7..15].try_into().unwrap();
+                assert!(!numbers.contains(&number), "each opening has its own");
+                numbers.push(number);
             }
-            Some(packet) => {
-                key.push(packet);
-                key.receive()
+            match packet {
+                Some(packet) if packet[4] != 0x86 && refusals > 0 => {
+                    refusals -= 1;
+                    let mut busy = [0; PACKET];
+                    busy[..4].copy_from_slice(&packet[..4]);
+                    busy[4..8].copy_from_slice(&[0xbf, 0, 1, 6]);
+                    Some(busy)
+                }
+                Some(packet) => {
+                    key.push(packet);
+                    key.receive()
+                }
+                None => key.receive(),
             }
-            None => key.receive(),
         })
     };
     let mut sign_in = SignIn::new(Plug::Device(device(500)));
