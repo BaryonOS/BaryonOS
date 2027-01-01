@@ -48,17 +48,24 @@ macro_rules! gs_exit {
 #[cfg(feature = "native-smp")]
 pub(super) use {gs_entry, gs_exit};
 
+/// The measurement runs the TPM code of the sign-in on this stack.
+const STACK: usize = if cfg!(feature = "native-tpm-measure") {
+    128 * 1024
+} else {
+    32 * 1024
+};
+const TOP: u64 = 4096 + STACK as u64;
 #[repr(C, align(4096))]
 pub struct Stack {
     lower: [u8; 4096],
-    data: [u8; 32768],
+    data: [u8; STACK],
     upper: [u8; 4096],
 }
 impl Stack {
     const fn new() -> Self {
         Self {
             lower: [0; 4096],
-            data: [0; 32768],
+            data: [0; STACK],
             upper: [0; 4096],
         }
     }
@@ -67,13 +74,13 @@ static mut MAIN: Stack = Stack::new();
 static mut DOUBLE: Stack = Stack::new();
 static mut NMI: Stack = Stack::new();
 pub fn stack_top() -> u64 {
-    ptr::addr_of!(MAIN) as u64 + 36864
+    ptr::addr_of!(MAIN) as u64 + TOP
 }
 pub fn guard_pages() -> [u64; 6] {
     let main = ptr::addr_of!(MAIN) as u64;
     let double = ptr::addr_of!(DOUBLE) as u64;
     let nmi = ptr::addr_of!(NMI) as u64;
-    [main, main + 36864, double, double + 36864, nmi, nmi + 36864]
+    [main, main + TOP, double, double + TOP, nmi, nmi + TOP]
 }
 pub fn is_guard(address: u64) -> bool {
     guard_pages().contains(&address)
@@ -148,11 +155,11 @@ pub fn install() {
             .write_unaligned(stack_top());
         ptr::addr_of_mut!(TSS.ist)
             .cast::<u64>()
-            .write_unaligned(ptr::addr_of!(DOUBLE) as u64 + 36864);
+            .write_unaligned(ptr::addr_of!(DOUBLE) as u64 + TOP);
         ptr::addr_of_mut!(TSS.ist)
             .cast::<u64>()
             .add(1)
-            .write_unaligned(ptr::addr_of!(NMI) as u64 + 36864);
+            .write_unaligned(ptr::addr_of!(NMI) as u64 + TOP);
         let base = ptr::addr_of!(TSS) as u64;
         let low = 103 | ((base & 0xffffff) << 16) | (0x89 << 40) | (((base >> 24) & 0xff) << 56);
         ptr::addr_of_mut!(GDT).write([
@@ -555,11 +562,11 @@ extern "C" fn m2_exception(frame: *const u64) -> ! {
         };
         let start = frame as u64;
         if rsp >= double + 4096
-            && rsp < double + 36864
+            && rsp < double + TOP
             && start >= double + 4096
             && start
                 .checked_add(22 * 8)
-                .is_some_and(|end| end <= double + 36864)
+                .is_some_and(|end| end <= double + TOP)
             && old_rsp >= main
             && old_rsp < main + 4096
         {
@@ -898,7 +905,7 @@ m3_terminal:
     fpu_context = const cfg!(feature = "fpu-context") as u8,
     smp_m3 = const cfg!(feature = "native-smp-m3") as u8,
     lock_scrub = const cfg!(feature = "keyring-lock-core") as u8,
-    scrub_bytes = const 32768,
+    scrub_bytes = const STACK,
     lapic_eoi = const LAPIC_EOI,
     m3_deferred = const M3_DEFERRED_OFFSET,
     m3_resched = const M3_RESCHED_OFFSET,

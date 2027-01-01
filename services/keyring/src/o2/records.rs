@@ -17,7 +17,11 @@ pub const NAME_BYTES: usize = 2 + DIGEST_BYTES;
 pub const APPROVALS_MAX: usize = 2 * Branch::ALL.len();
 const SHA256_ALG: [u8; 2] = [0x00, 0x0B];
 /// The epoch indices of the accounts, one each (condition C5).
-pub const EPOCH_INDICES: core::ops::RangeInclusive<u32> = 0x0100_B320..=0x0100_B327;
+pub const EPOCH_INDICES: core::ops::RangeInclusive<u32> = if cfg!(feature = "measure-index") {
+    0x0100_B3F0..=0x0100_B3F7
+} else {
+    0x0100_B320..=0x0100_B327
+};
 pub const NAME_MAX: usize = 32;
 
 /// Version 01 had no account name and version 02 a P-256 key. Neither was released: refused.
