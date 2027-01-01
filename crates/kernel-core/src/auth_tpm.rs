@@ -93,12 +93,10 @@ struct Operation {
     stage: Stage,
 }
 
-/// Creating the keys, defining the epoch counter, sealing, also a share of the security keys,
-/// and signing for a new account: operations 2, 3, 4, 7, 8, 10 and 14. The signing ones take
-/// any PAK of the caller without a proof of what is stored, so they are only for an account that
-/// does not exist yet. The kernel checks these numbers against the driver.
+/// Operations that create keys or sign/remove without a stored approval need enrolment.
+/// Confirmed ordinary account changes keep their separate rule in [`changes`].
 pub const fn enrols(number: u64) -> bool {
-    matches!(number, 2 | 3 | 4 | 7 | 8 | 10 | 14)
+    matches!(number, 2 | 3 | 4 | 7 | 8 | 10 | 14 | 19 | 20 | 21)
 }
 
 /// The TPM accepts this operation only with the right password of an account, or it gives
@@ -122,23 +120,51 @@ pub const REPLACE: u64 = 18;
 /// All that a recovery environment has: reading the PCRs and an epoch counter, sealing the
 /// same `U` under a new password, and renewing the approvals and the mark. An ordinary
 /// `Mark` would sign there what no start has proved.
-pub const fn in_recovery(number: u64) -> bool {
-    matches!(number, 1 | 6 | 7) || renews(number)
+pub const fn in_recovery(number: u64, pcr7: Pcr7) -> bool {
+    match pcr7 {
+        _ if matches!(number, 1 | 6 | 7 | 11 | 12) => true,
+        Pcr7::Unchecked => false,
+        _ if unregistered_only(number) => matches!(pcr7, Pcr7::Unregistered),
+        _ => makes_keys(number) || checked_only(number),
+    }
 }
-/// Only a recovery environment has these: renewing, and checking the result.
+/// Only a recovery environment has these: renewing, and checking the result; for a PCR 7 that the
+/// loader checked also approving it, new keys for an account, room in the TPM, and the proof.
 const fn renews(number: u64) -> bool {
-    matches!(number, 11 | 12)
+    matches!(number, 11 | 12) || checked_only(number)
+}
+/// What a recovery environment has only when the loader checked the PCR 7 of this start
+/// (ADR-O2-RECOVERY-20261210, amendments of 1 January 2027): these four, and the operations that
+/// make the keys for the second of them.
+const fn checked_only(number: u64) -> bool {
+    matches!(number, 17 | 19) || unregistered_only(number)
+}
+/// Of those, what has no purpose in a TPM with a complete registration.
+const fn unregistered_only(number: u64) -> bool {
+    matches!(number, 20 | 21)
+}
+const fn makes_keys(number: u64) -> bool {
+    matches!(number, 2..=5)
+}
+
+/// What the loader says of the PCR 7 of a recovery start. It made the check, or there is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pcr7 {
+    Unchecked,
+    /// In a TPM with a complete registration.
+    Registered,
+    /// In one without.
+    Unregistered,
 }
 
 pub struct AuthTpm {
     /// This kernel is a recovery environment.
     recovery: bool,
+    pcr7: Pcr7,
     /// The TPM said that this start is of the kind that this kernel is for.
     fits: Option<bool>,
     /// A confirmed ordinary start, in a kernel that changes accounts.
     confirmed: bool,
-    /// The Name of the last PAK that the TPM made, for the holder that asked for it.
-    pak: Option<(Holder, PakName)>,
     enroller: Option<u64>,
     /// Someone signed in: the enrolment right is worth nothing until the next start.
     signed_in: bool,
@@ -152,15 +178,25 @@ impl AuthTpm {
     pub const fn new(recovery: bool) -> Self {
         Self {
             recovery,
+            pcr7: Pcr7::Unchecked,
             fits: None,
             confirmed: false,
-            pak: None,
             enroller: None,
             signed_in: false,
             operation: None,
             polled: None,
             again: 0,
         }
+    }
+
+    /// Before AUTH runs: with a PCR 7 that the loader checked, whether this TPM has a complete
+    /// registration.
+    pub fn handed_over(&mut self, registered: Option<bool>) {
+        self.pcr7 = match registered {
+            None => Pcr7::Unchecked,
+            Some(true) => Pcr7::Registered,
+            Some(false) => Pcr7::Unregistered,
+        };
     }
 
     /// Kernel launch path of AUTH: the only source of the enrolment right. A
@@ -191,20 +227,6 @@ impl AuthTpm {
             self.confirmed = confirmed && !recovery_start && !self.recovery;
         }
         *self.fits.get_or_insert(recovery_start == self.recovery)
-    }
-
-    /// The TPM made this PAK for the operation that now ends. Before [`Self::finish`].
-    pub fn pak_made(&mut self, name: PakName) {
-        self.pak = self
-            .operation
-            .filter(|o| o.number == MAKE_PAK && !o.stop)
-            .and_then(|o| Some((o.holder?, name)));
-    }
-
-    /// The PAK that this holder had made in this start, for one [`REPLACE`]. A lock or a new
-    /// AUTH is another holder.
-    pub fn pak(&self, holder: Option<Holder>) -> Option<PakName> {
-        self.pak.filter(|(of, _)| Some(*of) == holder).map(|o| o.1)
     }
 
     /// The whole call. `holder` is the calling process if it is the AUTH
@@ -240,7 +262,7 @@ impl AuthTpm {
         }
         let lengths = lengths.ok_or(Denied::Invalid)?;
         let offered = if self.recovery {
-            in_recovery(number)
+            in_recovery(number, self.pcr7)
         } else {
             !renews(number) && !matches!(number, 16 | REPLACE)
         };
@@ -273,9 +295,6 @@ impl AuthTpm {
                 return Err(Denied::Busy);
             }
             copy(Copy::Request)?;
-            if matches!(number, MAKE_PAK | REPLACE) {
-                self.pak = None;
-            }
             self.operation = Some(Operation {
                 number,
                 holder: Some(holder),
@@ -755,8 +774,8 @@ mod tests {
         assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
 
         assert_eq!(
-            (1..=20).filter(|n| enrols(*n)).collect::<Vec<_>>(),
-            [2, 3, 4, 7, 8, 10, 14]
+            (1..=22).filter(|n| enrols(*n)).collect::<Vec<_>>(),
+            [2, 3, 4, 7, 8, 10, 14, 19, 20, 21]
         );
     }
 
@@ -840,14 +859,23 @@ mod tests {
             answer: 0,
         });
         let holder = m.signal.held_by(AUTH);
-        for recovery in [true, false] {
+        let states = [None, Some(true), Some(false)];
+        for (recovery, registered) in [true, false]
+            .into_iter()
+            .flat_map(|r| states.map(|s| (r, s)))
+        {
             m.tpm = AuthTpm::new(recovery);
+            m.tpm.handed_over(registered);
             m.tpm.launched(AUTH.pid, true);
-            for number in 1..=20 {
+            for number in 1..=22 {
                 let args = [number, 4096, 0, 0, 0, 0];
-                let offered = match recovery {
-                    true => [1, 6, 7, 11, 12].contains(&number),
-                    false => !matches!(number, 11 | 12 | 16 | 18),
+                let offered = match (recovery, registered) {
+                    (true, None) => [1, 6, 7, 11, 12].contains(&number),
+                    (true, Some(true)) => [1, 2, 3, 4, 5, 6, 7, 11, 12, 17, 19].contains(&number),
+                    (true, Some(false)) => {
+                        [1, 2, 3, 4, 5, 6, 7, 11, 12, 17, 19, 20, 21].contains(&number)
+                    }
+                    (false, _) => !matches!(number, 11 | 12 | 16 | 17 | 18 | 19 | 20 | 21),
                 };
                 let expected = if offered { 0 } else { Denied::Access as i64 };
                 assert_eq!(m.tpm.call(holder, args, lengths, 0, |_| Ok(())), expected);
@@ -891,7 +919,6 @@ mod tests {
         reply: 0,
         answer: 0,
     };
-    const NAME: PakName = [0x5a; 34];
     /// Submits `number` and forgets the operation again.
     fn submit(m: &mut Machine, caller: Caller, number: u64) -> i64 {
         let holder = m.signal.held_by(caller);
@@ -970,58 +997,38 @@ mod tests {
     }
 
     #[test]
-    fn the_kernel_keeps_one_new_pak_for_one_use_by_one_holder() {
-        let made = || {
-            let mut m = Machine::new(false);
-            m.tpm.start_known(false, true);
+    fn key_operations_copy_the_request_and_reply_before_advancing() {
+        for number in [MAKE_PAK, REPLACE, 19] {
+            let recovery = number == 19;
+            let mut m = Machine::new(true);
+            m.tpm = AuthTpm::new(recovery);
+            m.tpm.launched(AUTH.pid, true);
+            m.tpm.start_known(recovery, !recovery);
+            m.tpm.handed_over(Some(true));
             let holder = m.signal.held_by(AUTH);
-            let args = [MAKE_PAK, 4096, 0, 0, 0, 0];
+            let mut args = [number, 4096, 0, 0, 0, 0];
+            assert_eq!(
+                m.tpm.call(holder, args, Some(NONE), 0, |copy| {
+                    assert_eq!(copy, Copy::Request);
+                    Err(Denied::Fault)
+                }),
+                Denied::Fault as i64
+            );
+            assert!(m.tpm.operation.is_none());
             assert_eq!(m.tpm.call(holder, args, Some(NONE), 0, |_| Ok(())), 0);
             m.tpm.begin();
-            m.tpm.pak_made(NAME);
             m.tpm.finish(Outcome::Reply);
-            m.tpm.operation = None;
-            assert_eq!(m.tpm.pak(holder), Some(NAME));
-            m
-        };
-        let pak = |m: &Machine, caller| m.tpm.pak(m.signal.held_by(caller));
-        // Other operations leave it, a use and the next one end it.
-        for (number, kept) in [(7, true), (14, true), (16, true), (18, false), (2, false)] {
-            let mut m = made();
-            assert_eq!(submit(&mut m, AUTH, number), 0);
-            assert_eq!(pak(&m, AUTH).is_some(), kept, "{number}");
-        }
-        // A request that could not be read used nothing.
-        let mut m = made();
-        let holder = m.signal.held_by(AUTH);
-        let args = [REPLACE, 4096, 0, 0, 0, 0];
-        let fault = |_| Err(Denied::Fault);
-        let result = m.tpm.call(holder, args, Some(NONE), 0, fault);
-        assert_eq!((result, pak(&m, AUTH)), (Denied::Fault as i64, Some(NAME)));
-        // A lock, the end of AUTH and its successor.
-        let changes: [fn(&mut Machine); 3] = [
-            |m| m.signal.lock(),
-            |m| _ = m.signal.retired(SLOT),
-            |m| _ = m.signal.launched(SLOT, NEXT.pid),
-        ];
-        for change in changes {
-            let mut m = made();
-            change(&mut m);
-            assert_eq!([pak(&m, AUTH), pak(&m, NEXT)], [None, None]);
-        }
-        assert_eq!(made().tpm.pak(None), None);
-        // One that nobody waits for, that came too late or that another operation names.
-        for (number, gone, stop) in [(2, true, true), (2, false, true), (7, false, false)] {
-            let mut m = made();
-            m.tpm.operation = Some(Operation {
-                number,
-                holder: m.signal.held_by(AUTH).filter(|_| !gone),
-                deadline: 9,
-                stop,
-                stage: Stage::Running,
-            });
-            m.tpm.pak_made([1; 34]);
-            assert_eq!(pak(&m, AUTH), None, "{number} {gone} {stop}");
+            args[4] = 1;
+            assert_eq!(
+                m.tpm.call(holder, args, Some(NONE), 1, |copy| {
+                    assert_eq!(copy, Copy::Reply);
+                    Err(Denied::Fault)
+                }),
+                Denied::Fault as i64
+            );
+            assert_eq!(m.tpm.stage(), Some(Stage::Done(Outcome::Reply)));
+            assert_eq!(m.tpm.call(holder, args, Some(NONE), 1, |_| Ok(())), 0);
+            assert!(m.tpm.operation.is_none());
         }
     }
 

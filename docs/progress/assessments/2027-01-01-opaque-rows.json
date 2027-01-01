@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "33482d03a70bf142ea9806fe524da7e3f4f58bdb",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "codex/f-row-fill-01",
+  "task": "Fill fully covered rows without repeating the shape test at each pixel",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Opaque fills use clipped rows. The comparison covers tile boundaries, colour masking and untouched pixels. The rendering contract and the set of checked screens are unchanged. No new product criterion is established."
+}

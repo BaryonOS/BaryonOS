@@ -4,9 +4,8 @@
 use auth_core::derive;
 use auth_core::keyed::{Keyed, Link};
 use auth_core::protector::{Derive, Fault, Secret, Tpm};
-use keyring_core::o2::policy;
-use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND, PAK_PUBLIC};
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Look, Op};
+use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Look, Op, Witness};
 use nieuw_os_tpm_crb::orderly::{Orderly, Stop, IDLE};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -38,8 +37,8 @@ pub struct Swtpm {
     pub checked: Option<[u8; 32]>,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
-    /// The Name of the PAK and the epoch number that the kernel saw made in this start.
-    pub made: (Option<[u8; 34]>, Option<u8>),
+    /// What the kernel saw in this start.
+    pub witness: Witness,
     derived: std::collections::HashMap<(Vec<u8>, [u8; 32]), Secret>,
     /// The name of its endorsement key, once [`Swtpm::enrolled`] was called.
     ek: Option<tpm_session::EkName>,
@@ -126,7 +125,7 @@ impl Swtpm {
             updates: 0,
             checked: None,
             now: 0,
-            made: (None, None),
+            witness: Witness::new(),
             derived: Default::default(),
             ek: None,
             occupied: false,
@@ -228,7 +227,7 @@ impl Swtpm {
         }
     }
     /// The loader's extend: PCR 13 becomes `Branch::Open` or `Branch::Closed`.
-    fn hand_over(&mut self) {
+    pub fn hand_over(&mut self) {
         for _ in 0..self.updates {
             self.change_pcr7();
         }
@@ -240,30 +239,17 @@ impl Swtpm {
             &DIGEST_CLOSED
         });
         self.orderly = Orderly::new();
-        self.made = (None, None);
-    }
-    /// What the kernel keeps about an operation that succeeded, for [`Op::Adopt`]
-    /// and [`Op::Replace`].
-    fn keep(&mut self, op: Op, request: &[u8], reply: &[u8]) {
-        match op {
-            Op::CreatePak => self.made = (Some(policy::name(&reply[..PAK_PUBLIC])), None),
-            Op::DefineEpoch => self.made.1 = request.last().copied(),
-            _ => {}
-        }
+        self.witness = Witness::new();
     }
     /// What the kernel tells an exchange before it starts.
-    fn tell(&mut self, exchange: &mut Exchange) {
+    pub fn tell(&mut self, exchange: &mut Exchange) {
         if let Some(pcr7) = self.checked {
             exchange.checked(pcr7);
         }
         if self.recovery {
             exchange.only_new();
         }
-        if matches!(exchange.op(), Op::Adopt | Op::Replace) {
-            if let (Some(pak), number) = core::mem::take(&mut self.made) {
-                exchange.made(pak, number);
-            }
-        }
+        self.witness.begins((), exchange);
     }
     /// The kernel's extend at the end of a trial: `Branch::Open` becomes `Confirmed`.
     pub fn seal_phase(&mut self) {
@@ -302,7 +288,7 @@ impl Drop for Swtpm {
 }
 impl Swtpm {
     /// The commands until the exchange has ended or asks the service something.
-    fn drive(&mut self, exchange: &mut Exchange) -> Result<(), Fault> {
+    pub fn drive(&mut self, exchange: &mut Exchange) -> Result<(), Fault> {
         let op = exchange.op();
         let mut bytes = Zeroizing::new([0; MAX_COMMAND]);
         while !exchange.waiting() {
@@ -368,10 +354,11 @@ impl Swtpm {
         }
         Ok(())
     }
-    fn end(&mut self, exchange: &Exchange) -> Result<(), Fault> {
+    pub fn end(&mut self, exchange: &Exchange) -> Result<(), Fault> {
         if std::mem::take(&mut self.sealed) {
             self.seal_phase();
         }
+        self.witness.ended(exchange);
         exchange
             .outcome()
             .map_err(|rc| rc.map_or(Fault::Unavailable, Fault::Refused))?;
@@ -457,12 +444,6 @@ impl Tpm for Swtpm {
             };
             link.tpm.traffic.clear();
             let result = Keyed(&mut link).run(op, request, reply);
-            let pak = link.exchange.new_pak();
-            if result.is_ok() {
-                self.keep(op, request, reply);
-                // The kernel has only the answer that it passed on.
-                assert!(op != Op::CreatePak || pak == self.made.0);
-            }
             // What must stay between the service and the TPM. An authValue is the first part.
             let whole = !matches!(
                 op,
@@ -498,7 +479,6 @@ impl Tpm for Swtpm {
         self.drive(&mut exchange)?;
         self.end(&exchange)?;
         reply.copy_from_slice(exchange.outcome().expect("just checked"));
-        self.keep(op, request, reply);
         Ok(())
     }
 }

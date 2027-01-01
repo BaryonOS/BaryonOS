@@ -2,7 +2,8 @@
 
 **Status:** accepted, 1 January 2027. The project owner decided the question in "Owner
 decision". The Builder role decided the form below, with AI readings and no human audit.
-**Nothing here is built or tried.** It is required before the first installation that is kept,
+The loader model of items 4 to 7 exists, and so does the kernel part of items 2 and 6, both only tried on
+simulated TPMs. **No loader uses any of it yet.** It is required before the first installation that is kept,
 and no part of it belongs in a trial image.
 
 ## Owner decision
@@ -53,7 +54,9 @@ without a write lock. Its write policy names PCR 7 of now, PCR 13 of a recovery 
 The kernel writes it once in a start, in one command, only after `Adopt` and `Check` succeeded in
 that start. When the epoch index of the account is still there, as after the loss of only the firmware
 variables, no keys are made: then it writes only after the recovery key opened the account and the TPM
-verified its stored approval and mark, and names the index that it verified. The password is not enough.
+verified its stored approval and mark, and names the index that it verified. The password is not enough:
+in a recovery start it opens nothing, so only the recovery key gives the secret that uses the key of the
+account.
 A counter above every bound is refused there, as in ADR-O2-RECOVERY-20261210.
 
 The value of PCR 13 in a recovery start comes from a public text. So every program that starts with the
@@ -174,7 +177,7 @@ the key says so, and also that the key is no copy of the files.
 
 ## Limits that stay
 
-The first two come from this decision. A signature of the project would stop them for as long as its
+Limits 1, 2 and 7 come from this decision. A signature of the project would stop them for as long as its
 key is safe. The others hold with such a signature too.
 
 1. Somebody who can enter the firmware setup or reach the TPM itself can make a false proof. That
@@ -191,6 +194,11 @@ key is safe. The others hold with such a signature too.
 5. An old computer that still works opens its copy of the disk with the old password.
 6. PCR 7 says which certificate admitted the loader. When programs of others have the same signer,
    it says less. Who signs the loader is still open for the project owner.
+7. The kernel cannot see the recovery key or the answer of the person. After new keys it has the word of the
+   sign-in service for both. A sign-in service that is taken over in a recovery start can therefore prove an
+   account of its own, and without an intact base remove the counters of the other accounts. That registers
+   the computer and opens no files. With limit 2, an older release can then start. Every other account needs
+   its own recovery key once.
 
 ## Rejected
 

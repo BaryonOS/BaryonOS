@@ -606,7 +606,8 @@ impl Derive for Stale<'_> {
 impl Tpm for Stale<'_> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         if op == Op::Replace {
-            self.0.made = (None, None);
+            self.0
+                .tell(&mut nieuw_os_tpm_crb::o2::Exchange::new(Op::Replace));
             if self.1 {
                 let mut other = [0; Op::CreatePak.reply_len()];
                 self.0.run(Op::CreatePak, &[7; 32], &mut other)?;

@@ -1520,6 +1520,7 @@ fn stepping_through_text_sizes_leaves_room_for_calculator() {
     apply(&mut desk, 200);
     let cold = bodies(&desk);
     assert_eq!(cold[1].width, 640);
+    assert!(cold[2].width >= 640 && cold[2].height >= 366, "{cold:?}");
     assert_eq!(cold[0], initial[0]);
     for percent in [100, 125, 150, 200] {
         apply(&mut desk, percent);
@@ -2076,4 +2077,59 @@ fn pairing_requires_room_for_both_focus_changes_before_any_resize() {
         assert_eq!([0, 1].map(|i| desk.scene.frame(i)), before);
         assert_eq!(desk.scene.take_size_request(|_| true), None);
     }
+}
+
+#[test]
+fn sheets_can_open_after_double_text_and_keep_a_manual_resize() {
+    for count in [5, 6] {
+        for steps in [&[200][..], &[125, 150, 200][..]] {
+            for close_after in 0..steps.len() {
+                check_sheets_growth(count, steps, close_after);
+            }
+        }
+    }
+}
+
+fn check_sheets_growth(count: usize, steps: &[u16], close_after: usize) {
+    let epochs = [17, 29, 41, 53, 65, 77];
+    let mut desk = Desk::with_epochs(1280, 720, 1, &epochs[..count]);
+    let apply = |desk: &mut Desk| {
+        for _ in 0..3 {
+            desk.scene.settle_board(false, &mut desk.damage);
+            settle(desk);
+        }
+    };
+    for (step, &percent) in steps.iter().enumerate() {
+        if step == close_after {
+            desk.scene.close_leaf(3, &mut desk.damage).unwrap();
+        }
+        confirmed_size(&mut desk, percent);
+        apply(&mut desk);
+    }
+    desk.scene.ask_open(3);
+    desk.scene.compact(&mut desk.backing);
+    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+    desk.scene
+        .reopen(3, 90, &mut desk.backing, &mut desk.damage)
+        .unwrap();
+    apply(&mut desk);
+    for index in [1, 3] {
+        let body = desk.scene.windows[index].body;
+        assert!(body.width >= 640 && body.height >= 366, "{body:?}");
+        desk.frame_is_on_the_desktop(index);
+    }
+    desk.scene.select(3).unwrap();
+    let frame = desk.scene.frame(3);
+    let (x, y) = (
+        frame.x + frame.width as i32 - 1,
+        frame.y + frame.height as i32 - 1,
+    );
+    desk.pointer(x, y, true, true);
+    desk.pointer(x - 160, y, false, true);
+    desk.pointer(x - 160, y, false, false);
+    settle(&mut desk);
+    let resized = desk.scene.windows[3].body;
+    assert_eq!(resized.width, 480);
+    apply(&mut desk);
+    assert_eq!(desk.scene.windows[3].body, resized);
 }

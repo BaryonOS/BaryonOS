@@ -15,6 +15,9 @@ pub const SESSIONS: u16 = 0x8002;
 pub const COUNTER_ATTRIBUTES: u32 = 0x0004_0014;
 /// Largest NV payload any REL-05 index carries (section 6.1: 64-byte records).
 pub const MAX_NV_DATA: usize = 64;
+/// The most that one `NV_Write` takes, and the size of the largest ordinary index: the proof of
+/// a recovery, which has to be written in one command.
+pub const MAX_NV_WRITE: usize = 160;
 /// SHA-256 digest size; the only hash this codec speaks, except that
 /// `PcrReadBank` reads (never extends) the SHA-1, SHA-384 and SHA-512 banks.
 pub const DIGEST: usize = 32;
@@ -1389,7 +1392,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         ),
         Request::NvDefineSpace { owner_auth, public } => {
             let size_ok = match (public.attributes >> 4) & 0xf {
-                NT_ORDINARY => (1..=MAX_NV_DATA as u16).contains(&public.size),
+                NT_ORDINARY => (1..=MAX_NV_WRITE as u16).contains(&public.size),
                 NT_COUNTER => public.size == 8,
                 NT_EXTEND => public.size == DIGEST as u16,
                 _ => false,
@@ -1406,7 +1409,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             )
         }
         Request::NvWrite { auth, data, .. } => {
-            if data.is_empty() || data.len() > MAX_NV_DATA {
+            if data.is_empty() || data.len() > MAX_NV_WRITE {
                 return Err(Error::Input);
             }
             (
@@ -2226,6 +2229,8 @@ pub enum Response {
         digest: [u8; MAX_DIGEST],
     },
     NvPublicArea(NvPublicArea),
+    /// The same command, for an index whose nameAlg is another one than SHA-256.
+    NvOtherArea,
     /// `PolicyGetDigest`.
     PolicyDigest([u8; DIGEST]),
     /// `CreatePrimary`/`Load`: the transient handle and the object's name
@@ -2576,6 +2581,25 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
             }
             let public = usize::from(u16at(body, 0));
             let policy = usize::from(u16at(body, 12));
+            let other = match u16at(body, 6) {
+                ALG_SHA1 => Some(20),
+                ALG_SHA384 => Some(48),
+                ALG_SHA512 => Some(64),
+                _ => None,
+            };
+            if let Some(size) = other {
+                let end = 2 + 14 + policy;
+                if (policy != 0 && policy != size)
+                    || public != 14 + policy
+                    || body.len() != end + 4 + size
+                    || u32at(body, 2) != index.0
+                    || usize::from(u16at(body, end)) != 2 + size
+                    || u16at(body, end + 2) != u16at(body, 6)
+                {
+                    return Err(Error::Protocol);
+                }
+                return Ok(Response::NvOtherArea);
+            }
             if (policy != 0 && policy != DIGEST)
                 || public != 14 + policy
                 || body.len() != 2 + public + 2 + 34

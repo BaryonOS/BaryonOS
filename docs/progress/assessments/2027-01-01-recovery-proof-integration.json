@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "9d305d1a7d561f3802e99a98986ea2214173db85",
+  "assessment_basis": "source_bound_branch_validation",
+  "branch": "builder/recovery-proof-kernel",
+  "task": "Integrate the recovery-proof witness with current main and the twenty-process parent",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One collected holder-scoped record is consumed across Replace and Adopt. Affected host quality, three functional software-TPM variants and the two existing sign-in QEMU commands pass on the composed candidate. Sixteen interactive boots include one deliberate raw -9 interruption; the remaining boots exit0. Raw/report loader binding, seven pinned TEST role/image pairs and append-only backend-prefix hashes are rechecked. The loader does not emit the new checked handover record; no end-to-end MakeRoom/Prove, encrypted-file recovery, physical TPM or human-audit acceptance is claimed. Hosted integration remains pending; B03 and R01 remain open."
+}
