@@ -54,8 +54,8 @@ impl Codec {
             Verb::Parameter(Parameter::Rates) => 1 << 6 | 1 << 17,
             Verb::Parameter(Parameter::Formats) => 1,
             // Of the group: 0 dB at step 7 of 31.
-            Verb::Parameter(Parameter::OutputAmplifier) if node == 1 => 31 << 8 | 7,
-            Verb::Parameter(Parameter::InputAmplifier) if node == 1 => 31 << 8 | 7,
+            Verb::Parameter(Parameter::OutputAmplifier) if node == 1 => 1 << 31 | 31 << 8 | 7,
+            Verb::Parameter(Parameter::InputAmplifier) if node == 1 => 1 << 31 | 31 << 8 | 7,
             Verb::Parameter(Parameter::OutputAmplifier) => widget.output_amplifier,
             Verb::Parameter(Parameter::InputAmplifier) => widget.input_amplifier,
             Verb::Parameter(Parameter::WidgetCapabilities) => {
@@ -266,12 +266,79 @@ fn no_microphone_is_ever_turned_on() {
     for (node, verb) in sent {
         match verb {
             // The input converter, and the microphone pin.
+            Verb::SetStream(0) => assert!(node == 2 || node == 3),
             Verb::SetStream(_) | Verb::SetFormat => assert_eq!(node, 2),
             Verb::SetPinControl { output, .. } => assert!(!output || node == 6 || node == 7),
             Verb::InputGain(input, Some(_)) => assert_eq!((node, input), (4, 1)),
             Verb::SetConnection(input) => assert_eq!(input, 1),
             _ => {}
         }
+    }
+}
+#[test]
+fn a_mixer_that_cannot_mute_a_microphone_is_no_way() {
+    for (amplifier, capabilities) in [(0, 0), (IN_AMP | OWN_AMP, 31 << 8 | 7)] {
+        let mut codec = laptop();
+        let mixer = codec.nodes.get_mut(&4).unwrap();
+        mixer.capabilities = MIXER | LIST | STEREO | amplifier;
+        mixer.input_amplifier = capabilities;
+        assert_eq!(codec.map().route(Kind::Speaker), None);
+        // With the converter as its only input there is nothing to mute.
+        codec.nodes.get_mut(&4).unwrap().list = vec![2];
+        assert!(codec.map().route(Kind::Speaker).is_some());
+    }
+}
+#[test]
+fn only_a_stereo_analogue_converter_for_our_format_is_used() {
+    let own = 1 << 4;
+    for (capabilities, rates, formats, good) in [
+        (STEREO | own, 1 << 6 | 1 << 17, 1, true),
+        (own, 1 << 6 | 1 << 17, 1, false),
+        (STEREO | DIGITAL | own, 1 << 6 | 1 << 17, 1, false),
+        (STEREO | own, 1 << 17, 1, false),
+        (STEREO | own, 1 << 6, 1, false),
+        (STEREO | own, 1 << 6 | 1 << 17, 6, false),
+    ] {
+        let mut codec = laptop();
+        codec.nodes.get_mut(&2).unwrap().capabilities = capabilities;
+        let mut map = Map::new();
+        while let Some((node, verb)) = map.question() {
+            map.answer(match (node, verb) {
+                (2, Verb::Parameter(Parameter::Rates)) => rates,
+                (2, Verb::Parameter(Parameter::Formats)) => formats,
+                _ => codec.answer(node, verb),
+            });
+        }
+        assert_eq!(
+            map.route(Kind::Speaker).is_some(),
+            good,
+            "{capabilities:#x} {rates:#x} {formats}"
+        );
+    }
+}
+#[test]
+fn settings_are_read_back_and_the_codec_is_reset_twice_first() {
+    let mut codec = laptop();
+    let map = codec.map();
+    let resets: Vec<_> = (0..)
+        .zip(&codec.asked)
+        .filter(|(_, q)| q.1 == Verb::FunctionReset)
+        .collect();
+    assert_eq!(resets.len(), 2);
+    assert_eq!(resets[0].0 + 1, resets[1].0);
+    let commands = all(&map, &map.route(Kind::Speaker).unwrap());
+    for (node, verb, expect) in [
+        (3, Verb::Stream, (0xff, 0)),
+        (5, Verb::Connection, (0xff, 1)),
+        (2, Verb::Format, (0xffff, 0x11)),
+        (2, Verb::Stream, (0xff, 0x10)),
+        (6, Verb::PinControl, (0x40, 0x40)),
+    ] {
+        let expect = Some(expect);
+        assert!(
+            commands.contains(&Command { node, verb, expect }),
+            "{node} {verb:?}"
+        );
     }
 }
 #[test]
@@ -437,7 +504,7 @@ fn random_codecs_end_in_bounded_time_and_reach_only_their_own_parts() {
             };
             routes += 1;
             let commands = all(&map, &route);
-            assert!(commands.len() < 24 * 2 + 6 * 20 + 8);
+            assert!(commands.len() < 24 * 2 + 6 * 20 + 8, "{}", commands.len());
             assert!(commands
                 .iter()
                 .all(|c| (range.0..range.1).contains(&c.node)));

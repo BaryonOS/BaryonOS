@@ -40,6 +40,9 @@ struct World {
     /// Codecs that report themselves after a reset.
     present: u16,
     resets: usize,
+    reset_at: u64,
+    /// A late answer of this codec comes just before the next one.
+    late: Option<u32>,
     dma_writes: usize,
     queue_writes: usize,
     engine_starts: usize,
@@ -71,6 +74,13 @@ impl World {
             }
         }
     }
+    fn answer_of(&mut self, codec: u32, value: u32) {
+        let next = (self.get16(0x58) + 1) % self.count(0x5e);
+        let at = usize::from(next) * 8;
+        self.rirb[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        self.rirb[at + 4..at + 8].copy_from_slice(&codec.to_le_bytes());
+        self.set16(0x58, next);
+    }
     fn response(&mut self, wp: u16) {
         if self.silent {
             self.set16(0x4a, wp);
@@ -95,6 +105,9 @@ impl World {
         assert!(codec < 15);
         if !self.corb_stall {
             self.set16(0x4a, wp);
+        }
+        if let Some(codec) = self.late.take() {
+            self.answer_of(codec, 0xdead_beef);
         }
         for _ in 0..self.burst {
             let next = (self.get16(0x58) + 1) % self.count(0x5e);
@@ -156,6 +169,8 @@ impl Model {
             ignore_bme_clear: false,
             present: 1,
             resets: 0,
+            reset_at: 0,
+            late: None,
             dma_writes: 0,
             queue_writes: 0,
             engine_starts: 0,
@@ -309,8 +324,13 @@ impl Access for Model {
                 (w.regs[0x4e], w.regs[0x5e]) = (kept.2, kept.3);
                 w.crst_seen = 0;
                 w.resets += 1;
+                w.reset_at = w.now;
             }
             if o == 8 && v & 1 != 0 && w.get32(8) & 1 == 0 {
+                assert!(
+                    w.resets == 0 || w.now - w.reset_at >= 100,
+                    "reset too short"
+                );
                 let codecs = w.get16(0x0e) | w.present;
                 w.set16(0x0e, codecs);
             }
@@ -467,6 +487,60 @@ fn a_silent_codec_is_left_out_and_the_next_one_still_answers() {
         c.command(2, 0, ask, budget()).unwrap();
         assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
     }
+}
+#[test]
+fn a_codec_that_answers_late_is_dropped_once_and_never_mistaken_for_another() {
+    for before in [true, false] {
+        for commands in [0, 300] {
+            let m = Model::new();
+            m.change(|w| w.present = 5);
+            let mut c = controller(&m);
+            c.start(budget()).unwrap();
+            while step(&m, &mut c).unwrap() != (Progress::Ready { codecs: 5 }) {}
+            let ask = Verb::Parameter(Parameter::VendorId);
+            m.change(|w| w.silent = true);
+            c.command(0, 0, ask, budget()).unwrap();
+            assert_eq!(expire(&m, &mut c), Ok(Progress::Silent));
+            m.change(|w| w.silent = false);
+            for _ in 0..commands {
+                c.command(2, 0, ask, budget()).unwrap();
+                assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+            }
+            if before {
+                m.change(|w| w.answer_of(0, 0xdead_beef));
+            } else {
+                m.change(|w| w.late = Some(0));
+            }
+            c.command(2, 0, ask, budget()).unwrap();
+            assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+            assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+            // It owed one answer, not two.
+            m.change(|w| w.late = Some(0));
+            c.command(2, 0, ask, budget()).unwrap();
+            assert!(step(&m, &mut c).is_err());
+        }
+    }
+}
+#[test]
+fn an_answer_that_is_there_counts_even_when_the_caller_comes_too_late() {
+    let m = Model::new();
+    let mut c = controller(&m);
+    ready(&m, &mut c);
+    c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget())
+        .unwrap();
+    assert_eq!(expire(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+}
+#[test]
+fn stop_refuses_another_number_of_streams() {
+    let m = Model::new();
+    let mut c = controller(&m);
+    ready(&m, &mut c);
+    m.change(|w| {
+        w.regs[0xa0] = 2;
+        w.set16(0, 1);
+    });
+    assert_eq!(c.stop(budget()), Err(Error::Readback));
+    assert_eq!(m.change(|w| w.pci & 4), 0);
 }
 #[test]
 fn caps_full_span_and_32bit_bounds_are_checked_before_stream_reads_or_writes() {
@@ -845,6 +919,7 @@ fn clock_poll_budget_timeout_and_ownership_uncertainty_are_retained() {
                     w.now += 1001;
                 }),
                 2 => {
+                    m.change(|w| w.set16(0x4a, 0));
                     assert_eq!(c.poll(), Ok(Progress::Pending));
                 }
                 _ => m.change(|w| w.owned = false),

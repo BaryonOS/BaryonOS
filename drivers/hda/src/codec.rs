@@ -36,6 +36,8 @@ const EXTERNAL_AMPLIFIER: u32 = 1 << 16;
 /// 48 kHz and 16 bit (7.3.4.7).
 const RATE: u32 = 1 << 6 | 1 << 17;
 const PCM: u32 = 1;
+/// An amplifier that can mute (7.3.4.10).
+const MUTE: u32 = 1 << 31;
 
 #[derive(Clone, Copy)]
 struct Widget {
@@ -72,6 +74,20 @@ impl Widget {
     }
     fn kind(&self) -> u32 {
         self.capabilities >> 20 & 15
+    }
+    /// Whether sound can pass one input while nothing of the others is heard. A selector passes only
+    /// one; a mixer must be able to mute the others, or a microphone could be heard.
+    fn passes(&self) -> bool {
+        match self.kind() {
+            SELECTOR => true,
+            MIXER if self.count == 1 => true,
+            MIXER => {
+                usize::from(self.count) <= INPUTS
+                    && self.has(INPUT_AMPLIFIER)
+                    && self.input_amplifier & MUTE != 0
+            }
+            _ => false,
+        }
     }
     fn inputs(&self) -> &[u8] {
         &self.inputs[..usize::from(self.count).min(INPUTS)]
@@ -459,10 +475,7 @@ impl Map {
                     }
                     return Some(route);
                 }
-                // An input of a mixer beyond the list could not be muted.
-                if part.kind() == SELECTOR
-                    || part.kind() == MIXER && usize::from(part.count) <= INPUTS
-                {
+                if part.passes() {
                     queue[tail] = (source, depth + 1);
                     tail += 1;
                 }
@@ -471,18 +484,23 @@ impl Map {
         None
     }
 
-    /// Every pin except that of the route off, also its input and the voltage for a microphone. The
-    /// first commands after the map, and before another route. Only other outputs are read back:
-    /// an input pin that stays on feeds nothing, as no input converter ever gets a stream.
+    /// Every other pin off, also its input and the voltage for a microphone, and every other output
+    /// converter without a stream. The first commands after the map, and before another route.
+    /// Input pins are not read back: some stay on by design, and no route lets them through.
     pub fn silence<'a>(&'a self, route: &'a Route) -> impl Iterator<Item = Command> + 'a {
         self.nodes()
-            .filter(|&(node, widget)| widget.kind() == PIN && node != route.pin())
-            .flat_map(|(node, widget)| {
-                let check = widget.pin & OUTPUT != 0;
-                [
+            .filter(|&(node, _)| node != route.pin() && node != route.converter())
+            .flat_map(|(node, widget)| match widget.kind() {
+                PIN => [
                     Some(Command::set(node, PIN_OFF)),
-                    check.then(|| Command::check(node, Verb::PinControl, 0x40, 0)),
-                ]
+                    (widget.pin & OUTPUT != 0)
+                        .then(|| Command::check(node, Verb::PinControl, 0x40, 0)),
+                ],
+                CONVERTER => [
+                    Some(Command::set(node, Verb::SetStream(0))),
+                    Some(Command::check(node, Verb::Stream, 0xff, 0)),
+                ],
+                _ => [None, None],
             })
             .flatten()
     }

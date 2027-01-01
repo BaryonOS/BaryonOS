@@ -49,9 +49,10 @@ environment. In the isolated test fixture, the external process guard kills
 and waits for QEMU before its RAM disappears, including on panic.
 
 Only one command may be pending. `Verb` is the complete list of commands: there is
-no raw verb, and none that reaches settings of a maker, writes pin labels or serves
-an input converter. A codec that leaves a command unanswered is taken from the list
-(`Progress::Silent`) and the others go on. Direct node IDs, codec addresses, supported
+no raw verb, and none that reaches settings of a maker, writes pin labels or turns on
+the input of a pin. A codec that leaves a command unanswered is taken from the list
+(`Progress::Silent`) and the others go on; one answer that it gives later is dropped.
+Direct node IDs, codec addresses, supported
 ring sizes, register extents, address width, pointers and solicited response
 identity are checked. Unsolicited responses and audio streams remain disabled.
 Local RIRB response-interrupt status is enabled for polling and acknowledgment;
@@ -80,8 +81,8 @@ so the caller sets a limit. `route` then gives the best analogue output of a kin
 | Converter | Analogue, stereo, 48 kHz and 16 bit |
 | Way | Shortest, at most six parts; each part is looked at once, so loops end |
 | Connection list | At most 16 inputs, ranges written out; a wrong list is no list. Long-form lists are not read |
-| Amplifiers | 0 dB, never above. Every other input of a mixer is muted |
-| Other pins | Off, with their input and microphone voltage. Other outputs are read back |
+| Amplifiers | 0 dB, never above. Every other input of a mixer is muted; a mixer that cannot do that is no way |
+| Other parts | Pins off, with their input and microphone voltage; output converters without a stream. Outputs and converters are read back, input pins are not. `Map` never gives an input converter a stream |
 | Mute | The converter gets no stream, which is read back, and the pin goes off |
 
 Not supported: HDMI, DisplayPort and S/PDIF, codecs with more than 127 nodes, and codecs
