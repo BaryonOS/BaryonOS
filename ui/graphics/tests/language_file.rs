@@ -1,7 +1,7 @@
 //! The languages of the real language file, as `tools/language_resource.py` packs it.
 //! One test, because the choice of a language holds for the whole program.
-// A program with only the emergency set has other built-in letters; see src/emergency.rs.
-#![cfg(not(feature = "compact-atlas"))]
+// With the emergency set only English is available before the file opens.
+#![cfg(any(not(feature = "compact-atlas"), feature = "dutch-from-file"))]
 use nieuw_os_graphics::text::labels::{
     dutch, languages, next_language, open_languages, set_language, ENGLISH, LANGUAGES, UI,
 };
@@ -32,6 +32,27 @@ fn every_language_of_the_file_can_be_chosen_and_a_damaged_one_falls_back() {
     assert!(status.success());
     let mut file = std::fs::read(&out).unwrap();
     std::fs::remove_file(&out).unwrap();
+    // A second process can open a different file without resetting the global language.
+    #[cfg(feature = "dutch-from-file")]
+    if std::env::var_os("TEST_BROKEN_DUTCH").is_some() {
+        let at = part(&file, "nl") + 100;
+        file[at] ^= 1;
+        open_languages(file.leak()).unwrap();
+        assert_eq!(dutch().language_tag(), "en");
+        assert!(!set_language(Some("nl")));
+        let next = next_language();
+        assert_eq!(next, languages().nth(2).unwrap());
+        assert_eq!(UI.language_tag(), "en");
+        assert!(set_language(Some(next)));
+        assert_eq!(UI.language_tag(), next);
+        return;
+    } else {
+        assert!(Command::new(std::env::current_exe().unwrap())
+            .env("TEST_BROKEN_DUTCH", "1")
+            .status()
+            .unwrap()
+            .success());
+    }
     // Damage the words of one language and the letters of another.
     for at in [part(&file, "da") + 100, part(&file, "cyrillic") + 100] {
         file[at] ^= 1;
@@ -68,6 +89,18 @@ fn every_language_of_the_file_can_be_chosen_and_a_damaged_one_falls_back() {
     }
     set_language(Some("en"));
     assert_eq!(next_language(), "nl");
+    // Walking the control must pass both damaged parts without switching fonts early.
+    for &tag in all
+        .iter()
+        .skip(1)
+        .filter(|&&tag| !["da", "bg"].contains(&tag))
+    {
+        let before = (UI.language_tag(), font.measure("Ω"));
+        assert_eq!(next_language(), tag);
+        assert_eq!((UI.language_tag(), font.measure("Ω")), before);
+        assert!(set_language(Some(tag)));
+    }
+    assert_eq!(next_language(), "en");
     set_language(Some("sl"));
     assert_eq!(
         next_language(),

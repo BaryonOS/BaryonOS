@@ -1260,10 +1260,20 @@ pub fn languages() -> impl Iterator<Item = &'static str> {
 
 /// The tag after the current one, for a control that steps through them.
 pub fn next_language() -> &'static str {
-    let later = languages()
-        .skip_while(|tag| *tag != UI.language_tag())
-        .nth(1);
-    later.unwrap_or(LANGUAGES[0].language_tag())
+    let current = UI.language_tag();
+    languages()
+        .skip_while(|tag| *tag != current)
+        .skip(1)
+        .find(|tag| {
+            own_languages()
+                .iter()
+                .any(|labels| labels.language_tag() == *tag)
+                || FILE.get().is_some_and(|file| {
+                    checked(file, tag)
+                        .is_some_and(|(_, words)| super::letter_slot(file, words.letters()).is_ok())
+                })
+        })
+        .unwrap_or(LANGUAGES[0].language_tag())
 }
 
 /// Dutch after English, and English after every other language.
