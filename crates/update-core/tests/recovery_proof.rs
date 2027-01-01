@@ -1133,3 +1133,64 @@ fn beside_an_open_trial_of_a_lost_release_a_lower_one_does_not_start() {
     c.slots = [release(6), None];
     assert_eq!(c.end().starts(), Some(6));
 }
+
+#[test]
+fn two_releases_of_one_version_are_no_trial() {
+    let twin = Some(SlotView {
+        version: 6,
+        digest: [0xee; 32],
+    });
+    let mut c = Computer::new();
+    c.slots = [release(6), twin];
+    assert_eq!(c.reason(), Reason::Release(5));
+    c.slots = [release(6), release(6)];
+    assert_eq!(c.end().starts(), Some(6));
+    // Also when one of them is the release of the open trial.
+    let mut c = Computer::running();
+    c.registered = Variable::Absent;
+    let trial = TrialRecord {
+        state: TrialState::Pending,
+        slot: 0,
+        attempts: 1,
+        health_list: HEALTH_LIST_1,
+        generation: 9,
+        version: 6,
+        digest: [6; 24],
+        ..TrialRecord::provisioned()
+    };
+    c.indices.trial = Index::Written(trial.encode());
+    c.slots = [release(6), twin];
+    assert_eq!(c.reason(), Reason::Release(5));
+}
+
+/// Values that no TPM and no release reaches: still no registration that starts nothing.
+#[test]
+fn the_highest_numbers_stop_before_the_first_write() {
+    let refused = TrialRecord {
+        max_rejected: u64::MAX,
+        ..TrialRecord::provisioned()
+    };
+    let mut c = Computer::new();
+    c.indices.trial = Index::Written(refused.encode());
+    c.slots[0] = release(u64::MAX);
+    assert_eq!(c.reason(), Reason::Release(u64::MAX));
+
+    let mut c = Computer::running();
+    c.registered = Variable::Absent;
+    (c.generation, c.counters) = (Some(u64::MAX), u64::MAX);
+    assert_eq!(c.end().starts(), Some(5));
+    c.slots = [release(6), None];
+    assert_eq!(c.reason(), Reason::Release(5));
+
+    let mut c = Computer::running();
+    c.epochs[0] = Some(OWNER);
+    (c.registered, c.uefi_floor, c.slots) = (Variable::Absent, 6, [release(6), None]);
+    let floor = FloorRecord {
+        revision: u64::MAX - 1,
+        floor: 5,
+        last_generation: 9,
+        last_digest: [5; 32],
+    };
+    c.indices.floor = Index::Written(floor.encode());
+    assert_eq!(c.end().tpm_floor(), 6);
+}

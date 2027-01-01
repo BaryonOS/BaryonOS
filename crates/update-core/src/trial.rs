@@ -750,7 +750,7 @@ pub(crate) fn confirmed(
 /// equal versions use `prefer`, except that for a trial candidate (`strict`)
 /// equal versions with different digests are ambiguous and select nothing
 /// (fail closed; release versions are never reused).
-fn pick(
+pub(crate) fn pick(
     slots: &[Option<SlotView>; 2],
     qualifies: impl Fn(&SlotView) -> bool,
     prefer: u8,

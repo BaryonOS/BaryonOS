@@ -7,7 +7,7 @@ use crate::product_policy::{Rank, Record};
 use crate::registration::{first_floor, Index, Indices, Pending, Registered, Variable};
 use crate::sha256;
 use crate::trial::{
-    confirmed, install_target, FloorRecord, SlotView, TrialRecord, TrialState, MAX_ATTEMPTS,
+    confirmed, install_target, pick, FloorRecord, SlotView, TrialRecord, TrialState, MAX_ATTEMPTS,
     TRIAL_DIGEST_LEN,
 };
 use crate::trial_tpm::{
@@ -352,7 +352,8 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
             .map(|s| s.version)
             .filter(|version| *version > refused)
             .min()
-            .unwrap_or(refused.saturating_add(1));
+            .or(refused.checked_add(1))
+            .ok_or(Reason::Release(refused))?;
     }
     // As `trial::step` chooses: at the floor only the release that the TPM remembers.
     let known = left
@@ -368,15 +369,17 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
         // Only as a trial: the highest one, and never without a recovery image of its version.
         // An open trial that stays refuses everything up to its version, except itself.
         let open = (left.trial).filter(|t| base && t.state == TrialState::Pending);
-        let passes = |s: &&SlotView| {
-            s.version > floor.max(refused)
-                && open.is_none_or(|t| {
+        let above = |s: &SlotView| s.version > floor.max(refused);
+        pick(&found.slots, above, 0, false, true)
+            .map(|(_, s)| s)
+            .filter(|_| found.generation != Some(u64::MAX))
+            .filter(|s| {
+                open.is_none_or(|t| {
                     s.version > t.version
                         || (s.version == t.version && s.digest[..TRIAL_DIGEST_LEN] == t.digest)
                 })
-        };
-        (releases().filter(passes).map(|s| s.version))
-            .max()
+            })
+            .map(|s| s.version)
             .ok_or(Reason::Release(floor))?
     };
     let enough = |s: &SlotView| s.version >= first;
@@ -451,7 +454,8 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
         Step::Policy(policy)
     } else if left.floor.is_none_or(|f| f.floor != floor) {
         Step::Floor(FloorRecord {
-            revision: left.floor.map_or(0, |f| f.revision + 1),
+            // The highest number is not valid.
+            revision: left.floor.map_or(0, |f| (f.revision + 1).min(u64::MAX - 1)),
             ..first_floor(floor)
         })
     } else {
