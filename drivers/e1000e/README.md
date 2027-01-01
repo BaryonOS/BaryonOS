@@ -23,13 +23,13 @@ pages and not the one with 0x102c.
 `Session` does all of this. The caller gives it registers and memory (`Hardware`) and the way of the
 card to memory (`Access`: PCI command register and IOMMU), and calls it once per tick.
 
-1. `start`, then `tick` on every tick of the kernel. No call waits, except for 10 microseconds after
+1. All pages of the pool to zero and bus mastering off. `start`, then `tick` on every tick of the kernel. No call waits, except for 10 microseconds after
    the reset bit.
 2. `link` tells whether the cable works: unknown until the card says so, for at most 5 seconds.
 3. `received` gives the place of a frame: copy it, then `release`. Each call looks at one
    descriptor, so the caller decides how much work a flood can cost.
 4. If `can_send`, copy a frame into the transmit page and call `send`, then `sent` until it is no
-   longer `Waiting`.
+   longer `Waiting`. Without that last answer there is no next frame.
 5. `close`, and `closed` when the card is reset and cannot reach memory. `start` may follow. After an
    error of `received` or `sent` the caller closes; the next tick does it otherwise.
 
@@ -38,8 +38,9 @@ seconds, and 1 second again after a link that held for a minute. It is never off
 stays false until the new link, however short the loss was, and a frame under way ends as `Unknown`.
 
 **What fails for good** is a card that does not end its requests, does not reset, or does not take
-its settings, and a way to memory that does not open or close. Then the way is closed and the card
-stays off until the computer restarts.
+its settings, a card that is gone or that left its pages, and a way to memory that does not open or
+close. Then the way is closed, or at least both halves of it were tried, and the card stays off until
+the computer restarts.
 
 The order is the one of the data sheet: the card ends its own requests, bus mastering goes off and
 the IOMMU closes, the reset, the settings and rings, the IOMMU opens and bus mastering goes on, and
@@ -61,8 +62,9 @@ nine and to read the first and the last.
 
 `Taken` means that the card has taken the frame, not that it is on the cable. So every loss of the
 link closes the card until a reset, or an old frame can be sent when the cable returns. The card
-remembers a change until it is read, so a loss between two calls counts too. A frame that the card already holds can
-still go out between the return of the cable and the next call; nothing here can prevent that.
+remembers a change until it is read, so a loss between two calls counts too. A frame that the card
+already holds can still go out between the return of the cable and the next call; nothing here can
+prevent that.
 
 ## Evidence
 

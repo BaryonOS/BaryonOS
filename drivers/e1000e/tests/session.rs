@@ -31,6 +31,12 @@ impl Access for Way {
     }
     fn close(&mut self) -> Result<(), Error> {
         let mut door = self.0.borrow_mut();
+        if door.open {
+            // The reset comes only after this.
+            let chip = self.1.as_ref().unwrap().0.borrow();
+            let last = chip.writes.iter().rev().find(|write| write.0 == 0);
+            assert!(last.is_none_or(|write| write.1 >> 26 & 1 == 0));
+        }
         door.log.push('C');
         door.open = false;
         if door.jams {
@@ -264,11 +270,14 @@ fn whatever_fails_closes_the_way_and_stays() {
             assert_eq!(work.received(), Ok(None));
         }
     }
-    let (mut work, _bus, way, now) = up();
+    let (mut work, bus, way, now) = up();
     way.0.borrow_mut().escaped = true;
+    bus.writes();
     work.tick(now + 10);
     assert_eq!(work.link(), Err(Error::Io));
     assert!(!way.0.borrow().open);
+    // A frame that is still in the card stays there.
+    assert_eq!(bus.writes(), [(0x400, 0x3_f0f8)]);
 }
 
 #[test]
@@ -292,5 +301,106 @@ fn a_stop_or_start_in_the_middle_is_kept() {
         }
         assert!(work.closed(), "{steps}");
         assert!(!way.0.borrow().open);
+    }
+}
+
+#[test]
+fn a_link_that_goes_before_it_counts_as_up_is_lost_too() {
+    for seen in [true, false] {
+        let (mut work, bus, way) = new();
+        work.start();
+        let now = until_open(&mut work, &way, 0);
+        if seen {
+            bus.cable(true, true);
+        }
+        bus.fill(0, 60, 3);
+        work.tick(now + 10);
+        assert_eq!(work.received(), Ok(None), "not up yet");
+        assert!(!work.can_send());
+        // After the first link this can be another one. Without it no frame can have come.
+        bus.cable(seen, true);
+        work.tick(now + 20);
+        assert_eq!(work.link(), Ok(false), "{seen}");
+        assert!(
+            until_open(&mut work, &way, now + 30) >= now + 1_000,
+            "a pause"
+        );
+    }
+}
+
+#[test]
+fn the_first_wait_starts_at_the_first_tick() {
+    let (mut work, bus, way) = new();
+    bus.0.borrow_mut().never_quiet = true;
+    work.start();
+    work.tick(50_000);
+    work.tick(50_090);
+    assert_eq!(work.link(), Err(Error::Busy));
+    bus.0.borrow_mut().words.insert(8, 0);
+    work.tick(50_095);
+    until_open(&mut work, &way, 50_100);
+}
+
+#[test]
+fn a_card_that_was_never_wanted_is_stopped_and_stays_so() {
+    let (mut work, _bus, way) = new();
+    assert!(!work.closed());
+    for step in 0..10 {
+        work.tick(step * 10);
+    }
+    assert!(work.closed());
+    assert_eq!(way.0.borrow().log, "C");
+}
+
+#[test]
+fn a_pause_is_for_a_lost_link_and_cannot_be_skipped() {
+    // An own stop after a loss long ago.
+    let (mut work, bus, way, now) = up();
+    bus.cable(true, true);
+    work.tick(now + 10);
+    work.close();
+    work.start();
+    let now = until_open(&mut work, &way, now + 20) + 10;
+    assert!(now >= 1_000, "{now}");
+    bus.cable(true, false);
+    work.tick(now);
+    work.close();
+    work.start();
+    let now = until_open(&mut work, &way, now + 70_000);
+    assert!(now <= 72_000, "{now}");
+    // The time before the own stop was no steady link.
+    bus.cable(true, false);
+    work.tick(now + 10);
+    bus.cable(true, true);
+    work.tick(now + 20);
+    assert!(until_open(&mut work, &way, now + 30) >= now + 2_020);
+}
+
+#[test]
+fn a_late_question_about_a_frame_still_gets_its_answer() {
+    let (mut work, bus, way, now) = up();
+    work.send(60, 50).unwrap();
+    bus.cable(true, true);
+    work.tick(now + 10);
+    let now = until_open(&mut work, &way, now + 20);
+    bus.cable(true, false);
+    work.tick(now + 10);
+    assert_eq!(work.link(), Ok(true));
+    assert_eq!(work.send(60, 50), Err(Error::Busy));
+    assert_eq!(work.sent(), Ok(Sent::Unknown));
+    work.send(60, 50).unwrap();
+    // An own stop forgets it.
+    work.close();
+    assert_eq!(work.sent(), Err(Error::Invalid));
+    work.start();
+    assert_eq!(work.link(), Err(Error::Busy));
+}
+
+#[test]
+fn a_group_address_is_refused_before_anything_happens() {
+    for address in [[1, 0, 0, 0, 0, 7], [0; 6]] {
+        let bus = Bus::default();
+        let way = Way(Rc::default(), Some(bus.clone()));
+        assert!(Session::new(bus.clone(), way, POOL, address).is_err());
     }
 }
