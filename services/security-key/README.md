@@ -19,6 +19,7 @@ Rules:
 - One process for each key. When the key leaves, or sign-in wants the next one, the process ends, so a bad key
   leaves nothing behind for the next one.
 - It has no random source. Sign-in gives each process eight random bytes, and before them it takes no key.
+  Until then its answers look as if there is no key, so sign-in has to check the answer to `SEED`.
 - A question names the number of its key. A PIN for one key never goes to another.
 - A silent key is given up after two seconds. A question ends after twenty, with the touch.
 - Sign-in trusts no answer. It checks the name, the touch, the PIN, the point on the curve and the signature itself.
