@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Cet ordinateur a trop peu de mémoire pour Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Pas de nombres aléatoires sûrs. Réessayez ou redémarrez l'ordinateur.",
    "source": "d41ed3ab",
@@ -3148,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Régler l'horloge",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Fuseau horaire · Temps universel (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Fuseau horaire · Açores",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Fuseau horaire · Lisbonne, Londres",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Fuseau horaire · Berlin, Paris",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Fuseau horaire · Athènes, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -4181,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Installez le micrologiciel le plus récent de la puce de sécurité (TPM), fourni par le fabricant de cet ordinateur, avec le système qui s'y trouve actuellement. Démarrez ensuite à nouveau l'ordinateur depuis ce disque.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS a besoin d'un ordinateur doté d'au moins 512 Mo de mémoire. Rien n'a été modifié.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

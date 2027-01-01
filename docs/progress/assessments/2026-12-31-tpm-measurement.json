@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "3c53da80f46c52a1ca2852a878e563e81862aaf5",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Measure the TPM of one computer before the trial installation (#1741)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A kernel of its own measures how long a TPM takes for the exchanges of an account and a sign-in, over two starts, and removes what it made. It has no disk, USB or installer in it and is built for one named computer. In a virtual machine with a software TPM it left nothing behind, also after a power cut at each of its writes and when its key was already gone. No physical TPM was used. The counter of an account is not measured."
+}

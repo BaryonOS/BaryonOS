@@ -100,12 +100,6 @@ pub(super) fn medium(fw: &Firmware) {
     // must not stay for that.
     if !left {
         if let Err(reason) = tpm_probe::prove(fw, tpm.protocol(), &BOUND, true) {
-            if tpm.keeps_key(&BOUND).is_ok_and(|kept| kept) {
-                broken(
-                    b"The security chip did not answer as expected. Start this drive again.\r\nCode ",
-                    tpm_probe::session_fail(reason),
-                )
-            }
             unproven(reason);
         }
     }
@@ -148,6 +142,9 @@ pub(super) fn medium(fw: &Firmware) {
         stop(
             b"KEPT",
             match reason {
+                Keep::OwnerPassword if left => {
+                    b"Another system set an owner password on the security chip, so the key of\r\nBaryon OS in it cannot be removed. Nothing was changed.\r\n"
+                }
                 Keep::OwnerPassword => {
                     b"Another system set an owner password on the security chip, so this\r\ntrial cannot be ended. Nothing was changed.\r\n"
                 }
@@ -205,7 +202,14 @@ pub(super) fn medium(fw: &Firmware) {
             },
         );
     }
-    stop(b"UNFINISHED", b"The trial could not be ended completely. Start this drive again.\r\n")
+    stop(
+        b"UNFINISHED",
+        if left {
+            b"The key could not be removed. Start this drive again.\r\n" as &[u8]
+        } else {
+            b"The trial could not be ended completely. Start this drive again.\r\n"
+        },
+    )
 }
 
 /// The pending record, the accounts, the update indices, the stored key, the version floor, and the
@@ -270,11 +274,8 @@ fn unproven(reason: tpm_session::Error<tpm_probe::Fail>) -> ! {
     silent(tpm_probe::session_fail(reason))
 }
 
-fn silent(reason: tpm_probe::Fail) -> ! {
-    broken(b"The security chip did not answer as expected. Nothing was changed.\r\nCode ", reason)
-}
-
-fn broken(text: &'static [u8], (step, number): tpm_probe::Fail) -> ! {
+/// The TPM can hold a key by then, so this promises only the disk.
+fn silent((step, number): tpm_probe::Fail) -> ! {
     let mut code = *b"0000000000000000";
     for (at, digit) in code.iter_mut().enumerate() {
         *digit = b"0123456789ABCDEF"[(number >> (60 - 4 * at)) as usize & 15];
@@ -284,7 +285,15 @@ fn broken(text: &'static [u8], (step, number): tpm_probe::Fail) -> ! {
     serial::write(b":");
     serial::write(&code);
     serial::write(b"\n");
-    halt(b"TPM", &[text, step, b" ", &code])
+    halt(
+        b"TPM",
+        &[
+            b"The security chip did not answer as expected. The disk was not changed.\r\nStart this drive again.\r\nCode ",
+            step,
+            b" ",
+            &code,
+        ],
+    )
 }
 
 fn stop(word: &[u8], text: &'static [u8]) -> ! {

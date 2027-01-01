@@ -1,6 +1,8 @@
 //! Which epoch index each account gets and uses. The TPM here only records the
 //! requests; `examples/sign_in_swtpm.rs` runs the same against a disposable swtpm.
-use auth_core::protector::{enrol, recover, unlock, Account, Error, Fault, Set, Tpm};
+use auth_core::protector::{
+    enrol, recover, unlock, Account, Derive, Error, Fault, Secret, Set, Tpm,
+};
 use auth_core::Name;
 use keyring_core::o2::records::{Approval, Approvals, Branch, State, EPOCH_INDICES, RECORD_MAX};
 use keyring_core::o2::{policy, rk::RecoveryKey, O2Error};
@@ -23,6 +25,26 @@ struct Recorder {
     sealed: [u8; 32],
     /// PCR 13 at each read, the last one again after that; none is `Closed`.
     phases: Vec<[u8; 32]>,
+    /// The number of operations before each derivation.
+    derived: Vec<usize>,
+    /// Nobody waits any more at the end of a derivation.
+    withdrawn: bool,
+    /// How many times `Unseal` gets no answer.
+    unavailable: usize,
+}
+impl Derive for Recorder {
+    /// Quick, for a TEST only.
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        self.derived.push(self.asked.len());
+        if self.withdrawn {
+            return Err(Fault::Unavailable);
+        }
+        let mut key = Secret::new(*salt);
+        for (index, byte) in secret.iter().enumerate() {
+            key[index % 32] = key[index % 32].rotate_left(3) ^ byte;
+        }
+        Ok(key)
+    }
 }
 impl Tpm for Recorder {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
@@ -47,6 +69,10 @@ impl Tpm for Recorder {
                 self.policies[usize::from(number)].copy_from_slice(&request[..32]);
             }
             Op::EpochAdvance => self.counters[usize::from(number)] += 1,
+            Op::Unseal if self.unavailable > 0 => {
+                self.unavailable -= 1;
+                return Err(Fault::Unavailable);
+            }
             Op::Unseal => reply.copy_from_slice(&self.sealed),
             Op::Seal => {
                 self.sealed.copy_from_slice(&request[64..]);
@@ -106,6 +132,11 @@ fn an_enrolment_never_gives_the_tpm_the_root_secret() {
             Ok(())
         }
     }
+    impl Derive for Reader {
+        fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+            self.0.derive(secret, salt)
+        }
+    }
     let mut tpm = Reader(Recorder::default(), Vec::new());
     let mut drbg = Drbg::from_entropy(b"public TEST entropy, never a product seed");
     let rk = RecoveryKey::generate(&mut drbg);
@@ -119,6 +150,44 @@ fn an_enrolment_never_gives_the_tpm_the_root_secret() {
     assert!(!tpm.1.windows(32).any(|part| part == &u[..]));
     assert_eq!(*unlock(&mut tpm, &set.slots(), secret).unwrap(), *u);
     assert_eq!(*recover(&set.slots(), &rk).unwrap(), *u);
+}
+
+/// The slow step comes once for a password that somebody enters, after all that can be found
+/// out without it and before the TPM makes, compares or counts anything.
+#[test]
+fn a_password_is_derived_once_and_right_before_its_first_use() {
+    let secret = b"public TEST passphrase";
+    let mut tpm = Recorder::default();
+    let set = add(&mut tpm, &[]).unwrap();
+    assert_eq!((&tpm.derived[..], tpm.asked[0].0), (&[1][..], Op::Pcrs));
+    tpm.withdrawn = true;
+    (tpm.asked, tpm.derived) = Default::default();
+    let gone = Some(Error::Tpm(Fault::Unavailable));
+    assert_eq!(add(&mut tpm, &[]).err(), gone);
+    assert_eq!((tpm.asked.len(), tpm.derived.len()), (1, 1));
+
+    // The TPM never sees an attempt that a person or a lock ended meanwhile.
+    (tpm.asked, tpm.derived) = Default::default();
+    assert_eq!(unlock(&mut tpm, &set.slots(), secret).err(), gone);
+    assert_eq!(tpm.derived.len(), 1);
+    assert!(tpm.asked.iter().all(|(op, _)| *op != Op::Unseal));
+    tpm.withdrawn = false;
+
+    // A trial that is confirmed meanwhile takes two attempts, with one derivation.
+    let [open, sealed] = [Branch::Open, Branch::Sealed].map(Branch::pcr13);
+    (tpm.asked, tpm.derived, tpm.phases) = (vec![], vec![], vec![open, sealed]);
+    tpm.unavailable = 1;
+    assert!(unlock(&mut tpm, &set.slots(), secret).is_ok());
+    let tries = tpm.asked.iter().filter(|(op, _)| *op == Op::Unseal).count();
+    assert_eq!((tries, tpm.derived.len()), (2, 1));
+
+    // A start that no approval is for costs no derivation, and an empty password neither.
+    (tpm.derived, tpm.phases) = (vec![], vec![[9; 32]]);
+    let refused = unlock(&mut tpm, &set.slots(), secret).err();
+    assert_eq!(refused, Some(Error::NotApproved));
+    let empty = unlock(&mut tpm, &set.slots(), b"").err();
+    assert_eq!(empty, Some(Error::Records(O2Error::EmptySecret)));
+    assert!(tpm.derived.is_empty());
 }
 
 /// Every set of numbers that stored accounts can have.

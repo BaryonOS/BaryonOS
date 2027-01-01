@@ -164,8 +164,8 @@ class WaitTests(unittest.TestCase):
         def shown(zone):
             return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
 
-        first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5, 5, 5, 5, 5)]
-        second.serial.side_effect = [b"", shown(0), shown(5), shown(5), shown(1), shown(1)]
+        first.serial.side_effect = [shown(n) for n in (4, 5, 4, 5, 5, 5, 5, 5)]
+        second.serial.side_effect = [b"", shown(0), shown(5), shown(5), shown(0), shown(0)]
         with (mock.patch.object(files, "fingerprint", side_effect=lambda frame, box: frame),
               mock.patch.object(files, "lit", return_value=b"\x01")):
             files.time_zone(mock.Mock(side_effect=[first, second]), b"")
@@ -186,8 +186,8 @@ class WaitTests(unittest.TestCase):
         def shown(zone):
             return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
 
-        first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5)] + [shown(5)] * 10
-        second.serial.side_effect = [shown(5)] * 3 + [shown(1)] * 2
+        first.serial.side_effect = [shown(n) for n in (4, 5, 4, 5)] + [shown(5)] * 10
+        second.serial.side_effect = [shown(5)] * 3 + [shown(0)] * 2
         files.time_zone(mock.Mock(side_effect=[first, second]), b"")
         self.assertEqual(first.frame.call_count, 7)
         self.assertEqual(second.frame.call_count, 5)
@@ -216,8 +216,8 @@ class WaitTests(unittest.TestCase):
         def shown(zone):
             return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
 
-        first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5)] + [shown(5)] * 8
-        second.serial.side_effect = [shown(5)] * 2 + [shown(1)] * 2
+        first.serial.side_effect = [shown(n) for n in (4, 5, 4, 5)] + [shown(5)] * 8
+        second.serial.side_effect = [shown(5)] * 2 + [shown(0)] * 2
         files.time_zone(mock.Mock(side_effect=[first, second]), b"")
         self.assertEqual(first.frame.call_count, 5)
         self.assertEqual(second.frame.call_count, 4)

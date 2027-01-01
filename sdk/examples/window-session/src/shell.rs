@@ -316,6 +316,8 @@ pub enum Unread {
     Damaged,
     /// A newer version wrote the data or its drive.
     Newer,
+    /// The computer has too little memory to sign anybody in.
+    LittleMemory,
 }
 /// What the enrolment service answers, for [`Shell::enrolment_reply`].
 pub enum EnrolReply<'a> {
@@ -714,6 +716,8 @@ enum Choice {
         settings::Timers,
         settings::Region,
     ),
+    /// What the clock of the computer is off by.
+    Correct(settings::Correction),
     Restore {
         desired: Record,
         previous: Option<Record>,
@@ -771,8 +775,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     stop_said: u64,
     /// The last time that the on-screen keyboard was there.
     board_at: Option<u64>,
-    /// When a result in Search opened Session.
-    session_at: Option<u64>,
+    /// When a press opened a page that must not get the second half of a double click.
+    pressed_at: Option<u64>,
     /// An app kept the computer on while the page covered its question.
     pub(crate) asks: bool,
     /// The person asked to see the password of this attempt.
@@ -929,7 +933,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             countdown: false,
             stop_said: 0,
             board_at: None,
-            session_at: None,
+            pressed_at: None,
             asks: false,
             revealed: false,
             #[cfg(test)]
@@ -1047,7 +1051,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && self.flow.phase() == Phase::Desktop
             && !self.signs_in()
             && self.page != Page::Installer
-            && !onboarding(self.page)
+            && !self.first_use(self.page)
             && matches!(self.flow.identity(), Some(SessionIdentity::Authenticated(id)) if id.get() == user)
     }
 
@@ -1309,10 +1313,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn shows_desktop(&self) -> bool {
         !self.held
             && !self.high_contrast()
-            && matches!(
-                self.page,
-                Page::Launcher | Page::Search | Page::Settings | Page::Session
-            )
+            && (self.asked_by_settings()
+                || matches!(
+                    self.page,
+                    Page::Launcher | Page::Search | Page::Settings | Page::Session
+                ))
     }
     /// Index into [`Shell::controls`] of the focused control.
     pub const fn focus(&self) -> usize {
@@ -1548,13 +1553,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .control_focus(SettingTarget::EditPins, self.settings_view())
                     != Some(index);
             }
-            Page::Settings if !self.settings.steps_zone() => {
-                return self
-                    .settings
-                    .control_focus(SettingTarget::TimeZone, self.settings_view())
-                    != Some(index);
-            }
-            Page::Check if index == 0 => return self.can_correct(),
+            Page::Check if index == 0 && self.clock_valid => return self.can_correct(),
             Page::RecoveryKey if index == 0 => return self.recovery == Recovery::Shown,
             Page::RecoveryCopy if index <= GROUPS + 1 => return self.recovery == Recovery::Shown,
             _ => {}
@@ -1674,12 +1673,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => UI.product(),
         }
     }
-    /// Panel subtitle of the current page.
     /// Large letters leave no room below the buttons of these pages, so the notice takes the
     /// place of the line above them.
     pub(crate) fn says_above(&self) -> bool {
         let page = match self.page {
             Page::Users | Page::Session => true,
+            // With the keyboard on the screen the page gives up that line, see `compact_setup`.
+            Page::ProfileName | Page::Password | Page::Summary => self.keyboard.is_none(),
             // Two pages say above what happened to the computer or the password.
             Page::Auth => {
                 !self.sign_in_form() && !self.broker.recovery_copy() && self.reset != Reset::Done
@@ -1688,6 +1688,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         page && !self.notice().is_empty()
     }
+    /// Panel subtitle of the current page.
     pub fn detail(&self) -> &str {
         match self.page {
             _ if self.says_above() => self.notice(),
@@ -1832,6 +1833,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let changed = (self.clock, self.clock_utc) != (text, named)
             || self.date != date
             || self.clock_valid != unix.is_some();
+        if self.page == Page::Check && self.clock_valid != unix.is_some() {
+            // The row of the time comes or goes above the row with the focus.
+            self.focus = if self.clock_valid {
+                self.focus.saturating_sub(1)
+            } else {
+                self.focus + 1
+            };
+        }
         self.clock = text;
         self.clock_utc = named;
         self.clock_valid = unix.is_some();
@@ -1854,7 +1863,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         let resets = self.reset != Reset::Off;
         // A covered screen shows first use only while the machine has no account.
-        let refused = onboarding(page)
+        let refused = self.first_use(page)
             && !resets
             && !self.setup_preview
             && (!self.enrolment.available()
@@ -1866,7 +1875,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             // These pages cover the whole session.
             Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer => page,
-            page if onboarding(page) => page,
+            page if self.first_use(page) => page,
             _ if self.held => Page::Lock,
             page => page,
         };
@@ -1883,7 +1892,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.confirm.clear();
             self.summary.clear();
         }
-        if !onboarding(page) {
+        if !self.first_use(page) {
             self.name.clear();
         }
         if !recovery(page) {
@@ -1911,8 +1920,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 matches!(
                     page,
                     Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer
-                ) || onboarding(page),
+                ) || self.first_use(page),
             );
+        }
+        // The pages of the place and the time belong to Settings.
+        if page != Page::Settings && (self.first_use(page) || !onboarding(page)) {
             self.settings.undo = None;
             self.settings.changed = None;
             self.settings.reset = None;
@@ -2095,7 +2107,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         )
     }
 
-    fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
+    fn results(&self) -> [Option<(&str, Icon, u8)>; 5] {
         let ui = &*UI;
         let mut out = [None; 5];
         if let Some((old, new)) = self.reviewing_blank {
@@ -2236,7 +2248,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .zip(settings::search_targets(self.query()))
             {
                 *row = Some((
-                    self.settings.value_label(target, view),
+                    self.settings.label(target, view),
                     target.icon(),
                     target.action(),
                 ));
@@ -2294,7 +2306,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // Search opens the function; the person locks, or not, on that page.
             4 if self.page == Page::Search => {
                 self.open(Page::Session);
-                self.session_at = Some(self.now_ms);
+                self.pressed_at = Some(self.now_ms);
             }
             4 => self.lock(),
             5 => {
@@ -2396,7 +2408,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=123 => return self.activate_setting(action),
+            64..=124 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {

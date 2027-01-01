@@ -63,19 +63,15 @@ fn derivations_match_independent_hkdf_and_sha256() {
         ])
     );
     assert_eq!(
-        *o2::seal_auth(&salt, b"correct horse", account).unwrap(),
-        oracle_hkdf(&salt, b"correct horse", &[b"baryon-o2-authvalue-v1", &acct])
+        *o2::seal_auth(&salt, &[7; 32], account),
+        oracle_hkdf(&salt, &[7; 32], &[b"baryon-o2-authvalue-v1", &acct])
     );
     let mut masked = u;
-    o2::mask(&mut masked, &salt, b"correct horse", account).unwrap();
-    let pad = oracle_hkdf(&salt, b"correct horse", &[b"baryon-o2-seal-pad-v1", &acct]);
+    o2::mask(&mut masked, &salt, &[7; 32], account);
+    let pad = oracle_hkdf(&salt, &[7; 32], &[b"baryon-o2-seal-pad-v1", &acct]);
     assert_eq!(masked, core::array::from_fn(|i| u[i] ^ pad[i]));
-    o2::mask(&mut masked, &salt, b"correct horsf", account).unwrap();
+    o2::mask(&mut masked, &salt, &[8; 32], account);
     assert_ne!(masked, u);
-    assert_eq!(
-        o2::mask(&mut masked, &salt, b"", account).unwrap_err(),
-        O2Error::EmptySecret
-    );
     assert_eq!(&o2::policy_ref(0x0A0B_0C0D), b"baryon-o2-u\x0d\x0c\x0b\x0a");
     let approved = [3u8; 32];
     assert_eq!(
@@ -89,12 +85,12 @@ fn derivations_match_independent_hkdf_and_sha256() {
 }
 
 #[test]
-fn derivations_are_separated_and_need_a_user_secret() {
+fn derivations_are_separated() {
     let mut d = drbg();
     let (salt, secret, other_salt) = (input32(&mut d), input32(&mut d), input32(&mut d));
     assert_ne!(
         *o2::pak_auth(&salt, &secret, 1),
-        *o2::seal_auth(&salt, &secret, 1).unwrap()
+        *o2::seal_auth(&salt, &secret, 1)
     );
     assert_ne!(
         *o2::pak_auth(&salt, &secret, 1),
@@ -109,12 +105,8 @@ fn derivations_are_separated_and_need_a_user_secret() {
         o2::mark_hash(1, 2, &[3; 32], 5)
     );
     assert_ne!(
-        *o2::seal_auth(&salt, b"a", 1).unwrap(),
-        *o2::seal_auth(&other_salt, b"a", 1).unwrap()
-    );
-    assert_eq!(
-        o2::seal_auth(&salt, b"", 1).unwrap_err(),
-        O2Error::EmptySecret
+        *o2::seal_auth(&salt, &secret, 1),
+        *o2::seal_auth(&other_salt, &secret, 1)
     );
     assert_ne!(o2::policy_ref(1), o2::policy_ref(2));
 }
@@ -312,10 +304,13 @@ fn records_round_trip_at_their_largest_and_fit_one_kib() {
     assert_eq!(State::decode(&bytes), Ok(s));
     let seal_bytes = encoded(|o| b.encode(o));
     assert_eq!(Seal::decode(&seal_bytes), Ok(b));
-    // `O2SEAL02` held `U` without a mask.
-    let mut bare = seal_bytes.clone();
-    bare[7] = b'2';
-    assert_eq!(Seal::decode(&bare), Err(O2Error::Format));
+    // `O2SEAL02` held `U` without a mask, `O2SEAL03` one from a password without a slow step,
+    // `O2SEAL04` an `E` that was not tied to its epoch index.
+    for version in *b"234" {
+        let mut older = seal_bytes.clone();
+        older[7] = version;
+        assert_eq!(Seal::decode(&older), Err(O2Error::Format));
+    }
     let appr_bytes = encoded(|o| a.encode(o));
     assert_eq!(Approvals::decode(&appr_bytes), Ok(a));
     assert_eq!(appr_bytes.len(), 9 + 6 * 109);
@@ -583,35 +578,42 @@ fn a_set_is_complete_only_with_exactly_its_records() {
 
 #[test]
 fn the_epoch_secret_opens_only_under_its_u_salt_and_account() {
+    const NAME: [u8; 34] = [0x0B; 34];
     let mut d = drbg();
     let (salt, u, e) = (input32(&mut d), input32(&mut d), input32(&mut d));
-    let sealed = epoch::seal(&salt, &u, 42, &e, &mut d);
-    assert_eq!(*epoch::open(&sealed, &salt, &u, 42).unwrap(), e);
+    let sealed = epoch::seal(&salt, &u, 42, &NAME, &e, &mut d);
+    assert_eq!(*epoch::open(&sealed, &salt, &u, 42, &NAME).unwrap(), e);
     // A rotation of `U` re-seals the same `E` under `U'`; the old `U` no longer opens it.
     let u2 = input32(&mut d);
-    let resealed = epoch::seal(&salt, &u2, 42, &e, &mut d);
-    assert_eq!(*epoch::open(&resealed, &salt, &u2, 42).unwrap(), e);
+    let resealed = epoch::seal(&salt, &u2, 42, &NAME, &e, &mut d);
+    assert_eq!(*epoch::open(&resealed, &salt, &u2, 42, &NAME).unwrap(), e);
     assert_eq!(
-        epoch::open(&resealed, &salt, &u, 42).err(),
+        epoch::open(&resealed, &salt, &u, 42, &NAME).err(),
         Some(O2Error::Auth)
     );
     let other_salt = input32(&mut d);
     assert_eq!(
-        epoch::open(&sealed, &other_salt, &u, 42).err(),
+        epoch::open(&sealed, &other_salt, &u, 42, &NAME).err(),
         Some(O2Error::Auth)
     );
     assert_eq!(
-        epoch::open(&sealed, &salt, &u, 43).err(),
+        epoch::open(&sealed, &salt, &u, 43, &NAME).err(),
         Some(O2Error::Auth)
     );
     for bit in 0..SEALED_E_BYTES * 8 {
         let mut s = sealed;
         s[bit / 8] ^= 1 << (bit % 8);
         assert_eq!(
-            epoch::open(&s, &salt, &u, 42).err(),
+            epoch::open(&s, &salt, &u, 42, &NAME).err(),
             Some(O2Error::Auth),
             "bit {bit}"
         );
+    }
+    for bit in 0..34 * 8 {
+        let mut name = NAME;
+        name[bit / 8] ^= 1 << (bit % 8);
+        let out = epoch::open(&sealed, &salt, &u, 42, &name);
+        assert_eq!(out.err(), Some(O2Error::Auth), "another epoch index");
     }
 }
 
@@ -1173,20 +1175,21 @@ fn a_packed_side_refuses_every_altered_header_field_and_trailing_byte() {
     let set = largest_set(5, 77);
     let bytes = packed(&set);
     let refused = |data: &[u8]| assert_eq!(unpack(data), Err(O2Error::Format));
-    // Bit 1 makes version 1 of the current one.
+    // Bit 2 makes version 1 of the current one.
     for at in 0..7 {
         let mut altered = bytes.clone();
-        altered[at] ^= 2;
+        altered[at] ^= 4;
         refused(&altered);
     }
-    // The versions before: with a P-256 key in the records, and with `U` sealed bare.
-    for version in [1, 2] {
+    // The versions before: with a P-256 key in the records, with `U` sealed bare, with a
+    // password without a slow step, and with `E` not tied to its epoch index.
+    for version in [1, 2, 3, 4] {
         let mut older = bytes.clone();
         older[6] = version;
         refused(&older);
     }
     // A newer version is told apart, whatever follows it.
-    for version in [4, 0x0101, u16::MAX] {
+    for version in [6, 0x0101, u16::MAX] {
         let mut newer = bytes.clone();
         newer[6..8].copy_from_slice(&version.to_le_bytes());
         newer[8..].fill(0xFF);

@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Dan il-kompjuter għandu ftit wisq memorja għal Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Dan il-kompjuter ma jagħtix numri każwali siguri. Erġa' pprova jew irristartja.",
    "source": "d41ed3ab",
@@ -3148,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Issettja l-arloġġ",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Żona tal-ħin · Ħin universali (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Żona tal-ħin · Ażores",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Żona tal-ħin · Lisbona, Londra",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Żona tal-ħin · Berlin, Pariġi",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Żona tal-ħin · Ateni, Ħelsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -4181,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Installa l-aktar firmware ġdid għaċ-ċippa tas-sigurtà (TPM) mingħand il-manifattur ta' dan il-kompjuter, bis-sistema li hemm fuqu issa. Imbagħad erġa' ibda l-kompjuter minn dan id-disk.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS jeħtieġ kompjuter b'mill-inqas 512 MB ta' memorja. Ma nbidel xejn.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

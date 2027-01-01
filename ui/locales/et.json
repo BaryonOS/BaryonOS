@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Sellel arvutil on Baryon OS-i jaoks liiga vähe mälu.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "See arvuti ei anna turvalisi juhuarve. Proovi uuesti või taaskäivita.",
    "source": "d41ed3ab",
@@ -3148,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Sea kell õigeks",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Ajavöönd · Maailmaaeg (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Ajavöönd · Assoorid",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Ajavöönd · Lissabon, London",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Ajavöönd · Berliin, Pariis",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Ajavöönd · Ateena, Helsingi",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -4181,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Paigalda turvakiibi (TPM) uusim püsivara selle arvuti tootjalt, kasutades süsteemi, mis praegu arvutis on. Seejärel käivita arvuti uuesti sellelt kettalt.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS vajab arvutit, millel on vähemalt 512 MB mälu. Midagi ei muudetud.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

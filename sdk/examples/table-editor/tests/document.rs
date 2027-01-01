@@ -17,7 +17,7 @@ use nieuw_os_table_editor::{
     document_view::{choice, words, View},
     editor::{Editor, Refusal, NATIVE_LIMITS},
     render::Frame,
-    review::Again,
+    review::{Again, Change},
     Error as TableError,
 };
 use std::{
@@ -37,6 +37,8 @@ use volume_core::{
 #[path = "pixels/mod.rs"]
 mod pixels;
 use pixels::Picture;
+#[path = "semantics/mod.rs"]
+mod semantics;
 
 const EPOCH: u64 = 17;
 const SERVICE: u64 = 2;
@@ -2207,6 +2209,7 @@ fn every_text_is_whole_and_readable_in_every_language() {
                             View::new(sheets, width, height, scale)
                                 .tile(0, 0, width, height, &mut out);
                         });
+                        semantics::matches_the_window(sheets, (width, height), scale, &texts);
                         // A question and the menu lie over the cells.
                         let covered = match sheets.ask() {
                             None => probe::overlaps(&texts),

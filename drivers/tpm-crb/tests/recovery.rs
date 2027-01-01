@@ -517,6 +517,8 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
         (Op::Approve, &pak, vec![1]),
         (Op::Mark, &pak, vec![1]),
         (Op::Renew, &pak, vec![1]),
+        (Op::Reapprove, &pak, vec![1]),
+        (Op::Adopt, &pak, vec![1]),
         (Op::Check, &two, vec![1, pak.len() + 7]),
         (Op::Unseal, &two, vec![1, pak.len() + 7]),
     ] {
@@ -532,15 +534,24 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
     }
 }
 
+/// The Name of the PAK: SHA-256 of the public area in `wrapped_areas`, from Python `hashlib`.
+const PAK_NAME: [u8; 34] = [
+    0x00, 0x0b, 0x97, 0x4b, 0x1f, 0x4e, 0xa9, 0x02, 0x95, 0xd8, 0x76, 0x11, 0xff, 0x1d, 0x90, 0x95,
+    0x57, 0x6b, 0xe6, 0xd7, 0x06, 0xff, 0xaf, 0xc0, 0x3d, 0xc8, 0x9d, 0xe2, 0xf2, 0x94, 0x3f, 0x8f,
+    0xfa, 0x60,
+];
+
 /// Every command of a password exchange that names an NV index, and that index. The
 /// TPM accepts everything.
 fn indices(op: Op, number: u8, areas: &[u8]) -> Vec<(u32, u32)> {
-    let phase = if matches!(op, Op::Renew | Op::Check) {
+    let phase = if matches!(op, Op::Renew | Op::Reapprove | Op::Adopt | Op::Check) {
         RECOVERY
     } else {
         PHASES[0]
     };
     let mut exchange = Exchange::new(op);
+    exchange.checked(phase);
+    exchange.made(PAK_NAME, number);
     fill(&mut exchange, areas, number);
     exchange.start().unwrap();
     let word = |bytes: &[u8], at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
@@ -614,6 +625,8 @@ fn an_epoch_number_names_one_of_eight_indices_in_every_command() {
         (Op::Unseal, &two, &[0x149]),
         (Op::Mark, &pak, &[0x14e]),
         (Op::Renew, &pak, &[0x169, 0x14e]),
+        (Op::Reapprove, &pak, &[0x169, 0x14e]),
+        (Op::Adopt, &pak, &[0x169, 0x14e]),
         (Op::Check, &two, &[0x169, 0x14e]),
     ] {
         for number in 0..EPOCHS {
@@ -644,8 +657,19 @@ fn asked(
     counter: u64,
     refused: Option<usize>,
 ) -> (Vec<u32>, Vec<String>, Exchange) {
-    let [pak, _, sealed] = wrapped_areas();
     let mut exchange = Exchange::new(op);
+    exchange.checked([7; 32]);
+    run(exchange, data, pcr13, counter, refused)
+}
+fn run(
+    mut exchange: Exchange,
+    data: &[u8],
+    pcr13: [u8; 32],
+    counter: u64,
+    refused: Option<usize>,
+) -> (Vec<u32>, Vec<String>, Exchange) {
+    let [pak, _, sealed] = wrapped_areas();
+    let op = exchange.op();
     // `Check` signs nothing, so it has no secret in front, and it loads the sealed object.
     let (areas, at) = match op {
         Op::Check => ([&pak[..], &sealed].concat(), 0),
@@ -795,6 +819,133 @@ fn a_renewal_that_the_tpm_does_not_verify_signs_nothing_that_can_be_stored() {
     }
     nothing(u32::MAX, RECOVERY, COUNTER, 4);
     nothing(3, RECOVERY, u64::MAX, 4);
+}
+
+/// The stored signatures are verified for the PCR 7 that the request names, and the new ones
+/// are for that of now. Without a new password the generation stays. Digests as above.
+#[test]
+fn a_new_approval_names_the_pcr_7_of_now_and_only_a_checked_one() {
+    let input =
+        |generation: u32, changes: u8| [&renewal(generation)[..], &[8; 32], &[changes]].concat();
+    let (_, renewed, _) = signed(Op::Renew, &renewal(3), RECOVERY);
+    let old = "bdcab9079e21b0b3d0a0e325edc68d79114b44a97c1d70843e9e9d7753f54893";
+    let same = [
+        "a8611edcf3bf6fdc01d5fff4c8d8f0c84243e2df0f45be9cac77ff65258f8b71",
+        "0d4779691a6b0e8f7ebaac4daaa52a02abafd560263665a074c1ebb20de1a332",
+        "d07863f7095ded77ffb882b38534efd0f5a78aadb4550504904f04db1c4456f1",
+    ];
+    for changes in [0, 1] {
+        let (codes, digests, exchange) = signed(Op::Reapprove, &input(3, changes), RECOVERY);
+        let mut expected = renewed.clone();
+        expected[1] = old.into();
+        if changes == 0 {
+            for (place, digest) in expected[3..].iter_mut().zip(same) {
+                *place = digest.into();
+            }
+        }
+        assert_eq!(digests, expected, "{changes}");
+        assert_eq!(codes[6..9], [0x15d, 0x177, 0x177]);
+        let reply: Vec<u8> = [4, 5, 6, 7].map(|b| [b; 32]).concat();
+        assert_eq!(exchange.outcome(), Ok(&reply[..]));
+    }
+    for refused in 0..3 {
+        let (codes, _, exchange) = asked(Op::Reapprove, &input(3, 0), RECOVERY, 5, Some(refused));
+        assert_eq!(codes.iter().filter(|code| **code == 0x15d).count(), 1);
+        assert_eq!(exchange.outcome(), Err(Some(0x2db)));
+    }
+    // Not checked, another one checked (also the stored one), another start, and no next
+    // generation or counter.
+    let nothing = |checked: Option<[u8; 32]>, input: &[u8], pcr13, counter, codes: usize| {
+        let mut exchange = Exchange::new(Op::Reapprove);
+        if let Some(pcr7) = checked {
+            exchange.checked(pcr7);
+        }
+        let (sent, digests, exchange) = run(exchange, input, pcr13, counter, None);
+        assert_eq!((sent.len(), digests.len()), (codes, 0));
+        assert_eq!(exchange.outcome(), Err(None));
+    };
+    let right = Some([7; 32]);
+    nothing(None, &input(3, 0), RECOVERY, 5, 2);
+    nothing(Some([8; 32]), &input(3, 0), RECOVERY, 5, 2);
+    for pcr13 in PHASES {
+        nothing(right, &input(3, 0), pcr13, 5, 2);
+    }
+    nothing(right, &input(u32::MAX, 1), RECOVERY, 5, 4);
+    nothing(right, &input(3, 0), RECOVERY, u64::MAX, 4);
+
+    let mut exchange = Exchange::new(Op::Reapprove);
+    fill(&mut exchange, &wrapped_areas()[0], 2);
+    exchange.request_mut()[32..][..input(3, 2).len()].copy_from_slice(&input(3, 2));
+    assert_eq!(exchange.start(), Err(Error::Input), "neither of the two");
+    // No kernel can offer it.
+    assert_eq!(Op::from_raw(Op::Reapprove as u64), None);
+}
+
+/// Nothing stored is verified, so it signs only with a PAK and for a number that the kernel
+/// saw made in this start. The digests are those of
+/// `a_renewal_verifies_the_state_of_now_and_signs_only_the_next_one`.
+#[test]
+fn an_account_from_another_tpm_is_signed_only_for_keys_made_in_this_start() {
+    let input = |generation: u32| renewal(generation)[..52].to_vec();
+    let asks = |checked: Option<[u8; 32]>, made, generation, pcr13, counter, refused| {
+        let mut exchange = Exchange::new(Op::Adopt);
+        if let Some(pcr7) = checked {
+            exchange.checked(pcr7);
+        }
+        if let Some((pak, number)) = made {
+            exchange.made(pak, number);
+        }
+        run(exchange, &input(generation), pcr13, counter, refused)
+    };
+    let (right, made) = (Some([7; 32]), Some((PAK_NAME, 2)));
+    let (_, renewed, _) = signed(Op::Renew, &renewal(3), RECOVERY);
+    let counter = 0x0102_0304_0506_0708;
+    let (codes, digests, exchange) = asks(right, made, 4, RECOVERY, counter, None);
+    assert_eq!(digests, renewed[3..]);
+    let program = [
+        0x17e, 0x17e, 0x169, 0x14e, 0x131, 0x157, 0x15d, 0x15d, 0x15d, 0x15d,
+    ];
+    assert_eq!(codes[..10], program);
+    assert!(codes[10..].iter().all(|code| *code == 0x165));
+    let reply: Vec<u8> = [1, 2, 3, 4].map(|b| [b; 32]).concat();
+    assert_eq!(exchange.outcome(), Ok(&reply[..]));
+    assert!(!exchange.leaked());
+
+    // `codes` counts what was sent before the end, without the commands that clean up.
+    let nothing = |checked, made, pcr13, counter, codes: usize| {
+        let (sent, digests, exchange) = asks(checked, made, 4, pcr13, counter, None);
+        let sent = sent.iter().filter(|code| **code != 0x165).count();
+        assert_eq!((sent, digests.len()), (codes, 0));
+        assert_eq!(exchange.outcome(), Err(None));
+        assert!(!exchange.leaked());
+    };
+    nothing(None, made, RECOVERY, 5, 2);
+    nothing(Some([8; 32]), made, RECOVERY, 5, 2);
+    for pcr13 in PHASES {
+        nothing(right, made, pcr13, 5, 2);
+    }
+    nothing(right, made, RECOVERY, u64::MAX, 4);
+    // Another PAK, another number, and nothing made. The Name that the TPM gives for the loaded
+    // object is not signed, so it does not count.
+    for made in [None, Some(([0x77; 34], 2)), Some((PAK_NAME, 3))] {
+        nothing(right, made, RECOVERY, 5, 2);
+    }
+    for refused in 0..4 {
+        let (_, _, exchange) = asks(right, made, 4, RECOVERY, 5, Some(refused));
+        assert_eq!(exchange.outcome(), Err(Some(0x2db)));
+    }
+    // No kernel can offer it.
+    assert_eq!(Op::from_raw(Op::Adopt as u64), None);
+    // In a recovery start no index is removed: only `NV_DefineSpace` is sent.
+    let mut exchange = Exchange::new(Op::DefineEpoch);
+    exchange.only_new();
+    fill(&mut exchange, &[], 2);
+    exchange.start().unwrap();
+    let mut out = [0; MAX_COMMAND];
+    let command = exchange.command(&mut out).unwrap().unwrap();
+    assert_eq!(command.bytes()[6..10], [0, 0, 1, 0x2a]);
+    exchange.accept(Answer::Refused(0x14c)).unwrap();
+    assert_eq!(exchange.outcome(), Err(Some(0x14c)));
 }
 
 /// The approvals of the next counter for the generation given, which here is the one after

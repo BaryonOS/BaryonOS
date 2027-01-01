@@ -149,7 +149,12 @@ impl Names {
     }
     /// A name in the language of the screen, in English and as people there say it.
     fn all(&self, index: usize) -> [Option<&'static str>; 3] {
-        [self.shown, self.english, self.local].map(|names| text(names, index))
+        let mut all = [self.shown, self.english, self.local].map(|names| text(names, index));
+        if self.english.is_none() {
+            // Without the language file a place can still be found.
+            all[1] = zones::name(index as u16 + 1).and_then(|name| name.rsplit('/').next());
+        }
+        all
     }
 }
 
@@ -246,7 +251,7 @@ fn same(name: &str, query: &str) -> bool {
     words(name).flat_map(plain).eq(words(query).flat_map(plain))
 }
 /// Without capitals and accents.
-fn plain(word: &str) -> impl Iterator<Item = char> + '_ {
+pub fn plain(word: &str) -> impl Iterator<Item = char> + '_ {
     let double = |c| match c {
         'ß' => ['s', 's'],
         'æ' => ['a', 'e'],

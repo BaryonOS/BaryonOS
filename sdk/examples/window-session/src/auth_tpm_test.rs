@@ -1,10 +1,10 @@
 //! TEST only, never a product path: enrols with public entropy and a public
 //! passphrase, then unlocks, over syscall 0x94 and a disposable virtual TPM.
 //! The kernel prints a line for each case that this process marks as passed.
-use crate::auth_tpm::{Entropy, Line};
+use crate::auth_tpm::{self, Entropy, Line};
 use crate::support;
 use auth_core::keyed::{Keyed, Link, Look, ENTROPY};
-use auth_core::protector::{enrol, unlock, Account, Error, Fault, Tpm};
+use auth_core::protector::{enrol, unlock, Account, Derive, Error, Fault, Secret, Tpm};
 use keyring_core::o2::{records::Name, rk::RecoveryKey};
 use keyring_core::Drbg;
 use nieuw_os_sdk_runtime::{native, Error as Call};
@@ -31,6 +31,11 @@ enum During {
     Exit,
 }
 struct Kernel(During);
+impl Derive for Kernel {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        auth_tpm::derive(secret, salt)
+    }
+}
 impl Tpm for Kernel {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         let during = if op == Op::Unseal {
@@ -73,6 +78,8 @@ impl Link for Watched {
         self.asked += 1;
         // The session and the keys are in the TPM, and the kernel waits for an answer.
         if self.during == During::Exit && self.asked == 2 {
+            // The derivation wiped its own work, and the kernel has to find something to wipe.
+            block();
             native::exit(0);
         }
         Ok(())
@@ -247,7 +254,8 @@ pub fn run() {
     // The right secret came after the wrong one, so the kernel ends this rest
     // with TPM2_Shutdown again. After the next one it does not.
     rest();
-    let _ = unlock(&mut tpm, &set.slots(), b"wrong");
+    let wrong = unlock(&mut tpm, &set.slots(), b"wrong").err();
+    case(11, wrong == Some(Error::WrongSecret));
     let _ = unlock(&mut Kernel(During::Exit), &set.slots(), SECRET);
     native::exit(18);
 }

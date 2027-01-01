@@ -49,6 +49,10 @@ native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
 native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "firmware-screen", "dep:nieuw-os-xhci"]
 # Internal: the serial lines also as text on the picture of the firmware, and every end only halts.
 firmware-screen = ["dep:ui-core"]
+# Measures the TPM of ONE computer with the code of the sign-in; BARYON_TRIAL_EK_NAME names its key. No disk, no
+# USB, no process. An index at a place of its own stands in for the counter of an account.
+native-tpm-measure = ["milestone-m2", "if0-device-window", "firmware-screen", "tpm-crb-core", "dep:update-core", "dep:auth-core",
+    "dep:keyring-core", "dep:tpm-session", "nieuw-os-tpm-crb/measure-index", "keyring-core/measure-index"]
 # A first look at the disk of ONE computer, which the build setting BARYON_LOOK_TARGET names. It has no hold for
 # physical disks, so its driver can only ask the disk what it is: there is no command that writes.
 native-nvme-look = ["milestone-m2", "nvme-disk", "native-xhci-probe", "firmware-screen", "nvme-driver/look-only"]
@@ -832,6 +836,9 @@ pci-core = { path = "../crates/pci-core", optional = true }
 driver-core = { path = "../crates/driver-core", optional = true }
 nieuw-os-xhci = { package = "nieuw-os-xhci-probe", path = "../drivers/xhci", optional = true }
 nieuw-os-tpm-crb = { path = "../drivers/tpm-crb", optional = true }
+auth-core = { path = "../services/auth", optional = true }
+keyring-core = { path = "../services/keyring", optional = true }
+tpm-session = { path = "../crates/tpm-session", optional = true }
 nieuw-os-rtc = { path = "../drivers/rtc", optional = true }
 nieuw-os-acpi-power = { path = "../drivers/acpi-power", optional = true }
 nieuw-os-virtio-snd = { path = "../drivers/virtio-snd", optional = true }

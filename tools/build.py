@@ -303,6 +303,9 @@ KERNEL_FEATURES += ["native-nvme-probe", "native-nvme-probe-usb-off"]
 LOOK_FEATURE = "native-nvme-look"
 LOOK_FEATURES = (LOOK_FEATURE, "test-look-no-answer", "test-look-no-stop")
 KERNEL_FEATURES += LOOK_FEATURES
+# Measures the TPM of one computer, whose key BARYON_TRIAL_EK_NAME names (kernel/src/m2/tpm_measure.rs). The same loader.
+MEASURE_FEATURE = "native-tpm-measure"
+KERNEL_FEATURES += [MEASURE_FEATURE]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 # R4c: the weight-pool profile builds the same users plus its own reference digest.
@@ -474,7 +477,7 @@ def build_qsim_job_user():
     return {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}, report
 
 
-def trial_name(loader_feature):
+def trial_name(loader_feature, kernel_feature=None):
     """The file with the name of the one computer of a trial installation (issue #2398), or None.
 
     No receipt, log or message contains the name or this path.
@@ -487,7 +490,7 @@ def trial_name(loader_feature):
         return None
     if not value:
         raise ValueError("BARYON_TRIAL_EK_NAME is empty")
-    if loader_feature != SIGNED_DESKTOP_LOADER:
+    if loader_feature != SIGNED_DESKTOP_LOADER and kernel_feature != MEASURE_FEATURE:
         raise ValueError("BARYON_TRIAL_EK_NAME belongs only to the signed desktop loader")
     path = Path(value).resolve()
     if path.is_relative_to(ROOT.resolve()):
@@ -544,7 +547,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     # shortcut: equal start and end fingerprints miss an edit reverted mid-build;
     # build from a private source snapshot if this must bind the compiled bytes.
     source_at_start = source_hash()
-    trial = trial_name(loader_feature)
+    trial = trial_name(loader_feature, kernel_feature)
+    # Beside another feature `trial_name` refuses the setting.
+    if trial is None and MEASURE_FEATURE in (kernel_feature or "").split(","):
+        raise ValueError(f"{MEASURE_FEATURE} works on one computer only: BARYON_TRIAL_EK_NAME must name its key")
+    measured, trial = (trial, None) if kernel_feature == MEASURE_FEATURE else (None, trial)
     computer = trial_computer(trial)
     if native_smp_handoff_required(kernel_feature):
         if loader_feature not in (None, "smp-handoff"):
@@ -587,7 +594,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             raise ValueError(f"{LOOK_FEATURE} is a single-feature profile")
         if "BARYON_LOOK_TARGET" not in os.environ:
             raise ValueError(f"{LOOK_FEATURE} works on one computer only: BARYON_LOOK_TARGET must name it")
-    if kernel_feature in (*HWINV_FEATURES, *LOOK_FEATURES):
+    if kernel_feature in (*HWINV_FEATURES, *LOOK_FEATURES, MEASURE_FEATURE):
         if loader_feature not in (None, "hw-inventory"):
             raise ValueError("native-hw-inventory requires the hw-inventory loader (SecureBoot handoff)")
         loader_feature = "hw-inventory"
@@ -1006,6 +1013,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # profiles use only the layout of the update store and link no signature code.
             flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"',
                               "--cfg", 'sha2_backend="soft"']
+        if package == "os-kernel" and measured:
+            # The services of the sign-in run here in the kernel, which saves no vector registers.
+            flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"', "--cfg", 'sha2_backend="soft"',
+                              "--cfg", 'chacha20_backend="soft"', "--cfg", 'poly1305_backend="soft"']
+            extra_env = {"BARYON_TRIAL_EK_NAME": str(measured)}
         args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:

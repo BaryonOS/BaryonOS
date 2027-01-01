@@ -98,7 +98,7 @@ fn sized(bytes: &[u8], at: usize) -> Result<(&[u8], usize), Stop> {
 fn target(op: Op, request: &[u8]) -> Name {
     let (public, after) = match op {
         Op::EpochAdvance => (EAO_PUBLIC, 0),
-        Op::Approve | Op::Mark | Op::Renew => (PAK_PUBLIC, 0),
+        Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt => (PAK_PUBLIC, 0),
         // It uses the PAK and only loads the object behind it.
         Op::Check => (PAK_PUBLIC, wrapped(SEALED_PUBLIC)),
         Op::Unseal => (SEALED_PUBLIC, 0),
@@ -193,8 +193,8 @@ fn talk(
                     parent.copy_from_slice(&srk);
                 }
                 // It only proves that the PAK takes this authValue, before the TPM verifies.
-                (Op::Renew, 0x15d) if !core::mem::replace(&mut proved, true) => {}
-                (Op::Approve | Op::Mark | Op::Renew, 0x15d) => {
+                (Op::Renew | Op::Reapprove, 0x15d) if !core::mem::replace(&mut proved, true) => {}
+                (Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt, 0x15d) => {
                     // `TPMT_SIGNATURE` with an HMAC of SHA-256.
                     let mac = got.strip_prefix(&[0, 5, 0, 0x0b]).ok_or(Stop::Distrust)?;
                     let place = reply.get_mut(DIGEST * signatures..DIGEST * (signatures + 1));
@@ -202,7 +202,7 @@ fn talk(
                     place.ok_or(Stop::Distrust)?.copy_from_slice(mac);
                     signatures += 1;
                 }
-                (Op::Renew | Op::Check, 0x177) => verified += 1,
+                (Op::Renew | Op::Reapprove | Op::Check, 0x177) => verified += 1,
                 (Op::Unseal, 0x15e) if command.attributes & ENCRYPT != 0 => {
                     let u = accepted.open::<DIGEST>().ok_or(Stop::Distrust)?;
                     reply.copy_from_slice(&u[..]);
@@ -230,12 +230,15 @@ fn talk(
         if look.command().is_empty() {
             // The kernel says so only at the end of its program.
             return match (op, signatures, verified) {
-                (Op::Approve, 3, 0) | (Op::Mark, 1, 0) | (Op::Renew, 4, 2) | (Op::Check, 0, 3) => {
-                    Ok(())
-                }
-                (Op::Approve | Op::Mark | Op::Renew | Op::Check, ..) => {
-                    Err(Stop::Ended(Fault::Unavailable))
-                }
+                (Op::Approve, 3, 0)
+                | (Op::Mark, 1, 0)
+                | (Op::Renew | Op::Reapprove, 4, 2)
+                | (Op::Adopt, 4, 0)
+                | (Op::Check, 0, 3) => Ok(()),
+                (
+                    Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt | Op::Check,
+                    ..,
+                ) => Err(Stop::Ended(Fault::Unavailable)),
                 _ => Ok(()),
             };
         }

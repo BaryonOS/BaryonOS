@@ -26,6 +26,8 @@ use nieuw_os_graphics::{
 use nieuw_os_spreadsheet::Address;
 use volume_core::Status;
 
+pub mod sem1;
+
 const PANEL_WIDTH: u32 = 400;
 const TITLE_SYMBOL: u32 = 24;
 
@@ -131,6 +133,7 @@ pub struct View<'a> {
     gap: Option<Gap>,
     look: Look,
     sample: bool,
+    read_only: bool,
     name: &'a str,
     notice: Option<Notice>,
     ask: Option<Ask>,
@@ -139,6 +142,8 @@ pub struct View<'a> {
     /// Unavailable choices remain visible in the menu and search.
     unavailable: [Option<Action>; 4],
     review: Option<Panel<'a>>,
+    /// The whole window, in physical pixels.
+    surface: (u32, u32),
     width: u32,
     height: u32,
     scale: Scale,
@@ -202,6 +207,7 @@ impl<'a> View<'a> {
             gap,
             look: document.look(),
             sample,
+            read_only: !document.can_write(),
             // Only the test profile has the sample, so its name is not translated.
             name: document
                 .name()
@@ -225,6 +231,7 @@ impl<'a> View<'a> {
                     scale,
                 )
             }),
+            surface: (width, height),
             width: width / scale,
             height: height / scale,
             scale,
@@ -458,6 +465,15 @@ impl<'a> View<'a> {
         }
     }
 
+    /// The choice of the question that has the keyboard.
+    fn focused(&self) -> Option<Action> {
+        self.ask?;
+        if self.focus == Action::UseTarget && !self.target_visible() {
+            return Some(Action::Keep);
+        }
+        Some(self.focus)
+    }
+
     /// Where the texts of the title end: before the first button, or at the edge.
     fn title_end(&self) -> u32 {
         if self.ask.is_some() || self.actions.is_empty() {
@@ -622,6 +638,15 @@ impl<'a> View<'a> {
         }
     }
 
+    /// The words of the question before a close.
+    fn closing(&self) -> (&'static str, &'static str) {
+        let body = match self.notice {
+            Some(notice) if !self.actions.contains(&Action::Save) => words(notice, &UI),
+            _ => UI.editor_save_or_discard(),
+        };
+        (UI.editor_unsaved(), body)
+    }
+
     fn question(&self, canvas: &mut Canvas<'_>, ask: Ask) {
         if ask == Ask::Menu {
             let (x, y, width, height, _) = self.menu();
@@ -633,12 +658,7 @@ impl<'a> View<'a> {
         }
         let (x, top, width, height, pad, _) = self.panel();
         self.raised(canvas, self.physical(x, top, width, height));
-        let (heading, body) = match (ask, self.notice) {
-            (Ask::Close, Some(notice)) if !self.actions.contains(&Action::Save) => {
-                (UI.editor_unsaved(), words(notice, &UI))
-            }
-            _ => (UI.editor_unsaved(), UI.editor_save_or_discard()),
-        };
+        let (heading, body) = self.closing();
         let (left, mut y) = (x + pad, top + pad);
         let width = (width - 2 * pad) * self.scale;
         let strong = self.font(Size::Body, Weight::Semibold);
@@ -711,12 +731,7 @@ impl<'a> View<'a> {
         } else {
             self.secondary(canvas, rect, enabled)
         };
-        let focus = if self.focus == Action::UseTarget && !self.target_visible() {
-            Action::Keep
-        } else {
-            self.focus
-        };
-        if self.ask.is_some() && action == focus {
+        if self.focused() == Some(action) {
             canvas.stroke_rounded_rect(
                 grown(rect, 4 * scale),
                 radius + 4 * scale,
@@ -831,6 +846,7 @@ mod tests {
             gap: None,
             look: Look::DARK,
             sample: false,
+            read_only: false,
             name: "A long name of a table that does not fit in the title.csv",
             notice,
             ask,
@@ -838,6 +854,7 @@ mod tests {
             focus: Action::Keep,
             unavailable: [None; 4],
             review: None,
+            surface: (320 * scale, height * scale),
             width: 320,
             height,
             scale: scale.into(),

@@ -199,7 +199,7 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
                *installer.target_device("nvme", False), *installer.tpm_args(state / "ctrl.sock", directory)]
 
     def start(number: int):
-        return layouts.started(directory, number, (), qemu, timeout, devices=devices, base_env=env)
+        return layouts.started(directory, number, (), qemu, timeout, devices=devices, memory=installer.medium.MEMORY, base_env=env)
 
     with installer.run_tpm.backend({}, state, base_env=env), start(1) as machine:
         Day(machine, report["stop_start"]).answer()
