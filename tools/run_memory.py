@@ -87,7 +87,7 @@ def validate_sequence(stdout: str, case: str, image_pages: int) -> dict:
         if match is None or int(match.group(1)) > (1 << 64) - 1:
             raise ValueError("Malformed memory counter")
         numbers[name] = int(match.group(1))
-    lives = 16 if case == "oom" else 3
+    lives = 20 if case == "oom" else 3
     fixed = {"CLEAN_STARTS": lives, "ARG_DENIED": 7 * lives, "PRIVATE_CHECKS": lives,
              "COLLECTION_RUNS": lives, "ALLOC_OOM_DENIED": lives,
              "FAULTS": int(case in ("nx", "guard", "peer")),
@@ -96,7 +96,7 @@ def validate_sequence(stdout: str, case: str, image_pages: int) -> dict:
              "PRESSURE_NORMAL": 1, "PRESSURE_ELEVATED": int(case == "oom"),
              "PRESSURE_CRITICAL": int(case == "oom"),
              "RECLAIM_OPPORTUNITIES": int(case == "oom"),
-             "RECLAIMED_PROCESSES": 15 if case == "oom" else 0,
+             "RECLAIMED_PROCESSES": 19 if case == "oom" else 0,
              "PRESSURE_RECOVERED": int(case == "oom"),
              "OOM_RECOVERIES": int(case == "oom"), "RETRY_ZERO_BYTES": 4096 * int(case == "oom")}
     if any(numbers[name] != value for name, value in fixed.items()):
@@ -105,7 +105,7 @@ def validate_sequence(stdout: str, case: str, image_pages: int) -> dict:
         if (numbers["PRESSURE_ELEVATED"] != 1
                 or numbers["PRESSURE_CRITICAL"] != 1
                 or numbers["RECLAIM_OPPORTUNITIES"] != 1
-                or numbers["RECLAIMED_PROCESSES"] != 15
+                or numbers["RECLAIMED_PROCESSES"] != 19
                 or numbers["RECLAIMED_FRAMES"] == 0
                 or numbers["PRESSURE_RECOVERED"] != 1):
             raise ValueError("Physical pressure was not recovered by bounded cleanup")
@@ -119,9 +119,9 @@ def validate_sequence(stdout: str, case: str, image_pages: int) -> dict:
         raise ValueError("Incomplete memory/zeroing/preemption evidence")
     maximum = 2048 - (image_pages + 16 + 16)  # Program, initial heap and user stack.
     if case == "oom":
-        if (not 1 <= numbers["OOM_FAILURES"] <= 16
-                or numbers["QUOTA_DENIED"] + numbers["OOM_FAILURES"] != 16
-                or not 16 * 64 <= numbers["GROWN_PAGES"] <= 16 * maximum):
+        if (not 1 <= numbers["OOM_FAILURES"] <= 20
+                or numbers["QUOTA_DENIED"] + numbers["OOM_FAILURES"] != 20
+                or not 20 * 64 <= numbers["GROWN_PAGES"] <= 20 * maximum):
             raise ValueError("Physical OOM/recovery was not established")
     elif (numbers["QUOTA_DENIED"] != 6 or numbers["OOM_FAILURES"] != 0
           or numbers["GROWN_PAGES"] != lives * maximum or maximum < 514):

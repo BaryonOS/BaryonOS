@@ -523,7 +523,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                         x: x - r.x,
                         y: y - r.y,
                     };
-                    self.controller.deliver(envelope)
+                    self.controller.deliver_text(envelope, "")
                 } else {
                     // Do not turn an outside release into a clamped click.
                     // Existing physical button changed-bits survive reentry.
@@ -535,7 +535,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     increment(&mut self.evidence.f12_presses)?;
                 }
                 increment(&mut self.evidence.keys)?;
-                let accepted = self.controller.deliver(envelope);
+                let accepted = self
+                    .controller
+                    .deliver_text(envelope, offer.text().as_str());
                 if accepted.is_ok()
                     && key.key == ui_core::PhysicalKey::H
                     && key.action == ui_core::KeyAction::Press
@@ -549,7 +551,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     accepted
                 }
             }
-            Event::Cancel(_) | Event::PointerLeave => self.controller.deliver(envelope),
+            Event::Cancel(_) | Event::PointerLeave => self.controller.deliver_text(envelope, ""),
             Event::Documents { list, line } => {
                 self.asked = Some((list, line));
                 Ok(())

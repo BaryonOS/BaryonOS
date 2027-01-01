@@ -729,17 +729,24 @@ mod tests {
             Operation::PeekTheme,
             Operation::PeekLook,
             Operation::PeekLookFocus,
+            Operation::PeekText,
         ] {
             let mut q = Queue::new(42, 1, 7).unwrap();
             q.push_look(start, None).unwrap();
             q.push_look(larger, Some(start)).unwrap();
             assert!(q.look_waits());
-            if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
+            if matches!(
+                op,
+                Operation::PeekLook | Operation::PeekLookFocus | Operation::PeekText
+            ) {
                 assert_eq!(Request::decode(&req(op, 1, 0), 7), Err(Error::Malformed));
                 assert_eq!(q.handle(42, &req(op, 1, 1)), Err(Error::Malformed));
             }
             let first = q.handle(42, &req(op, 1, 0)).unwrap();
-            if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
+            if matches!(
+                op,
+                Operation::PeekLook | Operation::PeekLookFocus | Operation::PeekText
+            ) {
                 assert_eq!(&first[42..48], &[0; 6]);
                 assert_eq!(&first[Look::AT], &[1, 8, 3, 0, b'n', b'l', 150, 0]);
             } else {
@@ -750,10 +757,16 @@ mod tests {
             assert!(!q.look_waits());
             let empty = q.handle(42, &req(op, 3, 0)).unwrap();
             q.push_look(start, Some(larger)).unwrap();
-            let follows = matches!(op, Operation::PeekLook | Operation::PeekLookFocus);
+            let follows = matches!(
+                op,
+                Operation::PeekLook | Operation::PeekLookFocus | Operation::PeekText
+            );
             assert_eq!(q.look_waits(), follows);
             let fresh = q.refresh_for_window(&empty, false).unwrap();
-            if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
+            if matches!(
+                op,
+                Operation::PeekLook | Operation::PeekLookFocus | Operation::PeekText
+            ) {
                 assert_eq!(&fresh[Look::AT], &[1, 8, 1, 0, b'n', b'l', 100, 0]);
             } else {
                 assert_eq!(fresh, empty);
@@ -1188,34 +1201,36 @@ mod tests {
 
     #[test]
     fn a_short_loss_of_the_focus_reaches_the_app() {
-        let mut q = Queue::new(42, 1, 7).unwrap();
-        let ask = |q: &mut Queue, id| {
-            let empty = q.handle(42, &req(Operation::PeekLookFocus, id, 0)).unwrap();
-            q.refresh_for_window(&empty, true).unwrap()
-        };
-        let reply = ask(&mut q, 1);
-        assert_eq!(reply[40], 1);
-        q.sent(&reply);
-        // It sleeps with the focus that it has, and a short loss wakes it.
-        assert!(q.sleep(42, &req(Operation::Wait, 2, 1)));
-        assert!(!q.must_wake(true));
-        q.lose_focus();
-        assert!(q.must_wake(true));
-        q.woken();
-        // A reply that did not go away tells nothing, and neither does an error or an event.
-        assert_eq!(ask(&mut q, 3)[40], 0);
-        let error = q.handle(42, &req(Operation::PeekLookFocus, 3, 0)).unwrap();
-        assert_eq!(word(&error, 24), Error::StaleRequest as u64);
-        q.sent(&error);
-        q.push(Event::PointerLeave).unwrap();
-        let event = ask(&mut q, 4);
-        q.sent(&event);
-        q.handle(42, &req(Operation::Ack, 5, word(&event, 48)))
-            .unwrap();
-        let reply = ask(&mut q, 6);
-        assert_eq!(reply[40], 0);
-        q.sent(&reply);
-        assert_eq!(ask(&mut q, 7)[40], 1);
+        for peek in [Operation::PeekLookFocus, Operation::PeekText] {
+            let mut q = Queue::new(42, 1, 7).unwrap();
+            let ask = |q: &mut Queue, id| {
+                let empty = q.handle(42, &req(peek, id, 0)).unwrap();
+                q.refresh_for_window(&empty, true).unwrap()
+            };
+            let reply = ask(&mut q, 1);
+            assert_eq!(reply[40], 1);
+            q.sent(&reply);
+            // It sleeps with the focus that it has, and a short loss wakes it.
+            assert!(q.sleep(42, &req(Operation::Wait, 2, 1)));
+            assert!(!q.must_wake(true));
+            q.lose_focus();
+            assert!(q.must_wake(true));
+            q.woken();
+            // A reply that did not go away tells nothing, and neither does an error or an event.
+            assert_eq!(ask(&mut q, 3)[40], 0);
+            let error = q.handle(42, &req(peek, 3, 0)).unwrap();
+            assert_eq!(word(&error, 24), Error::StaleRequest as u64);
+            q.sent(&error);
+            q.push(Event::PointerLeave).unwrap();
+            let event = ask(&mut q, 4);
+            q.sent(&event);
+            q.handle(42, &req(Operation::Ack, 5, word(&event, 48)))
+                .unwrap();
+            let reply = ask(&mut q, 6);
+            assert_eq!(reply[40], 0);
+            q.sent(&reply);
+            assert_eq!(ask(&mut q, 7)[40], 1);
+        }
     }
 
     #[test]
@@ -1291,5 +1306,14 @@ mod tests {
         assert!(q.items.iter().flatten().all(|item| item.extra == [0; 8]));
         let empty = q.handle(42, &req(Operation::PeekText, 1, 0)).unwrap();
         assert_eq!(empty[40], 3);
+
+        // A reply that could not go yet has no text after a lock.
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.push_key(key, text).unwrap();
+        let late = q.handle(42, &req(Operation::PeekText, 1, 0)).unwrap();
+        q.cancel(CancelReason::Resync).unwrap();
+        let late = q.refresh_for_window(&late, true).unwrap();
+        assert_eq!(late[40], 3);
+        assert!(late[64..].iter().all(|byte| *byte == 0));
     }
 }

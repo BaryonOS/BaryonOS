@@ -1,6 +1,6 @@
 //! Native two-process wait acceptance; no product bootstrap authority.
 use super::*;
-use capability_core::SEND;
+use capability_core::{QUEUE_CAPACITY, SEND};
 
 #[derive(Clone, Copy)]
 struct Evidence {
@@ -129,12 +129,14 @@ pub fn observe_exit(state: &mut State, slot: usize, _counter: u64) {
             || word(state, slot, 472) == 0
             || word(state, slot, 488) == 0
             || state.processes[1].status == Status::Dead
-            || m4::engine().stats().queued_messages != 16
+            || m4::engine().stats().queued_messages != QUEUE_CAPACITY
         {
             fail(b"QUEUE_WAKE_EVIDENCE");
         }
         serial::write(b"IPCWAIT:REVOKED_FULL_QUEUE:PASS\n");
-    } else if word(state, slot, 496) != 17 || word(state, slot, 504) != 16 {
+    } else if word(state, slot, 496) != QUEUE_CAPACITY as u64 + 1
+        || word(state, slot, 504) != QUEUE_CAPACITY as u64
+    {
         fail(b"FIFO_OR_REVOKE");
     }
     #[cfg(feature = "native-tpm-s7-anchor")]

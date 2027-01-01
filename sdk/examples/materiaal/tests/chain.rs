@@ -3980,8 +3980,7 @@ app_close_scenario!(
     LostCommitReply
 );
 
-#[test]
-fn a_step_ends_at_the_first_unsaved_work() {
+fn a_step_ends_at_the_first_unsaved_work_impl() {
     let h = Host::new();
     let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
     let buffers = Buffers {
@@ -4010,8 +4009,7 @@ fn only_a_stop_without_unsaved_work_shortens_a_read() {
     assert_eq!(read_wait_end(3000, false, 500, false), 3000);
 }
 
-#[test]
-fn text_typed_after_the_handover_waits_until_the_notice_went_out() {
+fn text_typed_after_the_handover_waits_until_the_notice_went_out_impl() {
     let h = Host::new();
     let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
     let buffers = Buffers {
@@ -4130,8 +4128,7 @@ fn observation_keeps_the_original_six_field_literal() {
     };
 }
 
-#[test]
-fn the_desktop_gets_names_and_opens_one_also_during_a_paint_but_not_during_a_save() {
+fn the_desktop_gets_names_and_opens_one_also_during_a_paint_but_not_during_a_save_impl() {
     let h = Host::new_window();
     h.borrow_mut().surface.enable_documents();
     let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -4187,8 +4184,7 @@ fn the_desktop_gets_names_and_opens_one_also_during_a_paint_but_not_during_a_sav
     finish_paint(&mut a);
 }
 
-#[test]
-fn a_press_before_a_new_display_opens_nothing_after_it_and_a_resize_keeps_it() {
+fn a_press_before_a_new_display_opens_nothing_after_it_and_a_resize_keeps_it_impl() {
     for (step, answers) in [(1, 0), (surface::RESIZE_EPOCH, 1)] {
         let h = Host::new_window();
         h.borrow_mut().surface.enable_documents();
@@ -4232,3 +4228,23 @@ fn a_press_before_a_new_display_opens_nothing_after_it_and_a_resize_keeps_it() {
         assert_eq!(h.borrow().answers.len(), answers);
     }
 }
+
+scenario!(
+    a_step_ends_at_the_first_unsaved_work,
+    a_step_ends_at_the_first_unsaved_work_impl
+);
+
+scenario!(
+    text_typed_after_the_handover_waits_until_the_notice_went_out,
+    text_typed_after_the_handover_waits_until_the_notice_went_out_impl
+);
+
+scenario!(
+    the_desktop_gets_names_and_opens_one_also_during_a_paint_but_not_during_a_save,
+    the_desktop_gets_names_and_opens_one_also_during_a_paint_but_not_during_a_save_impl
+);
+
+scenario!(
+    a_press_before_a_new_display_opens_nothing_after_it_and_a_resize_keeps_it,
+    a_press_before_a_new_display_opens_nothing_after_it_and_a_resize_keeps_it_impl
+);

@@ -462,7 +462,7 @@ mod tests {
         }
         assert_eq!(shell.setup_typed(), "a,m");
     }
-    /// Sheets and Files still hold their own accents and need the Backspace themselves.
+    /// Only apps that request text let the shell consume Backspace for a pending accent.
     #[test]
     fn an_app_that_gets_no_text_gets_every_key() {
         use crate::{
@@ -511,6 +511,37 @@ mod tests {
             scene.type_key(accent, &mut queues).unwrap();
             let waits = operation == Operation::PeekText;
             assert_eq!(scene.shell.typing.holds_accent(), waits);
+            let button = ui_core::MouseButtons::checked(1).unwrap();
+            let click = ui_core::MouseEvent {
+                dx: 0,
+                dy: 0,
+                buttons: button,
+                changed: button,
+                x_overflow: false,
+                y_overflow: false,
+            };
+            for end in [
+                nieuw_os_input_core::Event::Mouse {
+                    input: click,
+                    x: 5,
+                    y: 300,
+                },
+                nieuw_os_input_core::Event::Cancel(nieuw_os_input_core::CancelReason::SourceLost),
+            ] {
+                scene
+                    .accept_acknowledged_input(
+                        1,
+                        Some(end),
+                        &mut Damage::new(1280, 720).unwrap(),
+                        [&mut None, &mut None],
+                        &mut queues,
+                        &mut crate::clipboard::Broker::new(),
+                    )
+                    .unwrap();
+                assert!(!scene.shell.typing.holds_accent(), "{end:?}");
+                scene.type_key(accent, &mut queues).unwrap();
+                assert_eq!(scene.shell.typing.holds_accent(), waits);
+            }
             scene.shell.lock();
             cover(&mut scene, &mut queues);
             assert!(!scene.shell.typing.holds_accent());

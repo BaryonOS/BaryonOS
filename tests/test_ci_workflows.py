@@ -2491,6 +2491,22 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
             with self.subTest(member):
                 self.assertTrue(name in named or f"{member}/Cargo.toml" in suites, "no hosted step tests this crate")
 
+    def test_host_quality_rejects_source_errors_before_build_setup(self):
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        python, = [i for i, step in enumerate(steps) if step.get("uses") == "./.github/actions/setup-python"]
+        node, = [i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-node@")]
+        checks = ("tools/check_orbital_integrity.py", "tools/privacy_diff_scan.py",
+                  "tools/check_product_name.py", "compare/$BASE_BRANCH...$HEAD_SHA")
+        positions = {}
+        for check in checks:
+            index, = [i for i, step in enumerate(steps) if check in step.get("run", "")]
+            self.assertLess(python, index)
+            self.assertLess(index, node)
+            self.assertNotIn("continue-on-error", steps[index])
+            positions[check] = index
+        # The privacy scan fetches the exact base used by the product name check.
+        self.assertLess(positions["tools/privacy_diff_scan.py"], positions["tools/check_product_name.py"])
+
     def test_commit_identity_check_reads_every_page(self):
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
         step, = [step for step in steps if step.get("name") == "Commit identities use the noreply or a bot form"]

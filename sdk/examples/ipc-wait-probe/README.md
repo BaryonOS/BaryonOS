@@ -56,8 +56,8 @@ The SEND-only handle at 72 must not simply be the same ALL_RIGHTS handle as
 | 472 | Role0: measured ticks in the full-SEND wait |
 | 480 | Both roles: measured ticks of the shared count0 wait |
 | 488 | Role0: measured ticks in the SEND wait that returns `-10` |
-| 496 | Role1: exactly 17 consumed FULL-phase messages |
-| 504 | Role1: 16 final messages not drained after root revocation |
+| 496 | Role1: exactly 21 consumed FULL-phase messages |
+| 504 | Role1: 20 final messages not drained after root revocation |
 
 `432` has fixed bits, set only after all local phase assertions:
 
@@ -115,15 +115,15 @@ the deadline. A successful SEND is never repeated.
    PIT idle via `sti; hlt`; the app cannot certify that instruction
    itself. Error codes 170/201–203.
 5. **Full SEND (both, phase5).** FULL carries a future drain tick;
-   role1 ACKs and sleeps without receiving. Role0 sends sequences0–15;
-   an attempt with 16 returns `EAGAIN`; it waits for SEND before the drain tick.
+   role1 ACKs and sleeps without receiving. Role0 sends sequences0–19;
+   an attempt with 20 returns `EAGAIN`; it waits for SEND before the drain tick.
    Role1 drains at that tick. Role0 requires ready1 and positive wait ticks,
-   and sends sequence16 **exactly once** after wake. Role1 receives exactly
-   0–16 in order, then checks `EAGAIN` and ACKs DRAINED17.
+   and sends sequence20 **exactly once** after wake. Role1 receives exactly
+   0–20 in order, then checks `EAGAIN` and ACKs DRAINED21.
    Replay, incorrect bytes and a missing message each cause failure.
    Error codes 150–154/180–185/210–212.
 6. **Revoke without drain (both, phase6; last).** REVOKE/ACK agree on
-   a revoke tick. Role0 again fills exactly 16, receives `EAGAIN` and
+   a revoke tick. Role0 again fills exactly 20, receives `EAGAIN` and
    waits for SEND. Role1 sleeps without draining, checks RECV readiness and
    executes `0x12(root)`; the root itself remains valid. RECV is still ready
    afterward; its own SEND descendant is now `-10`. There is **no receive** on

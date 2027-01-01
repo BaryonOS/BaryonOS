@@ -12,10 +12,10 @@ pub const TRANSFER: u64 = 8;
 pub const REVOKE: u64 = 16;
 pub const ALL_RIGHTS: u64 = SEND | RECV | DERIVE | TRANSFER | REVOKE;
 pub const MESSAGE_SIZE: usize = 320;
-pub const MAX_PROCESSES: usize = 16;
+pub const MAX_PROCESSES: usize = 20;
 pub const MAX_SLOTS: usize = 256;
 pub const MAX_NODES: usize = 1024;
-pub const MAX_ENDPOINTS: usize = 96;
+pub const MAX_ENDPOINTS: usize = 120;
 pub const MAX_BLOCK_DEVICES: usize = 4;
 pub const BLOCK_READ: u64 = 1;
 pub const BLOCK_WRITE: u64 = 32;
@@ -156,7 +156,9 @@ pub const MAX_OWNED_ENDPOINTS: usize = 6;
 // Room for the whole share of every process. An ended process still takes places
 // while another one holds handles to its endpoints.
 const _: () = assert!(MAX_PROCESSES * MAX_OWNED_ENDPOINTS <= MAX_ENDPOINTS);
-pub const QUEUE_CAPACITY: usize = 16;
+pub const QUEUE_CAPACITY: usize = 20;
+// Every other process can have a message waiting (ADR-QUEUE-SHARE-20261223).
+const _: () = assert!(QUEUE_CAPACITY >= MAX_PROCESSES - 1);
 pub const MAX_DEPTH: u8 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

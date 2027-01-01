@@ -805,7 +805,7 @@ fn offered_input_is_not_consumed_by_real_ipc_queue_backpressure() {
     m.start();
     m.key(0x1e);
     let reply = m.peek(0);
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.engine
             .send(SERVICE, m.reply_send[0], &Message::new())
             .unwrap();
@@ -821,7 +821,7 @@ fn offered_input_is_not_consumed_by_real_ipc_queue_backpressure() {
     assert_eq!(m.service.queued(), 1);
     let again = m.peek(0);
     assert_eq!(number(again.payload(), 48), number(reply.payload(), 48));
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.engine.receive(4, m.reply_roots[0]).unwrap();
     }
     assert!(m.service.reply_is_current(&again));

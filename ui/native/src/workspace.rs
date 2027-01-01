@@ -349,9 +349,8 @@ impl Workspace {
     }
     pub(crate) fn matches(&self, name: &[u8]) -> bool {
         self.query_len == 0
-            || name
-                .windows(self.query_len)
-                .any(|part| part.eq_ignore_ascii_case(&self.query[..self.query_len]))
+            || core::str::from_utf8(name)
+                .is_ok_and(|name| ui_core::find::contains(name, self.query()))
     }
 }
 

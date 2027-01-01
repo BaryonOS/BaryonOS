@@ -36,7 +36,7 @@ pub const STALL: u64 = 100;
 /// Ten seconds from the first accepted piece, including replacement generations.
 const DELIVERY: u64 = 1_000;
 /// The most messages that one endpoint of the kernel holds; a test of Sheets compares them.
-pub const QUEUE: u8 = 16;
+pub const QUEUE: u8 = 20;
 const PIECE: u16 = 1;
 const ANSWER: u16 = 1 | 1 << 15;
 

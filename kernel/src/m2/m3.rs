@@ -614,13 +614,7 @@ const STACK: u64 = if cfg!(any(
     0x7ffef000
 };
 const STACK_END: u64 = 0x7ffff000;
-// The opt-in load fixture needs sixteen busy workers plus a separate IPC
-// pair on eight CPUs. Product and quota manifests keep their sixteen slots.
-const MAX: usize = if cfg!(feature = "native-smp-m3-load") {
-    18
-} else {
-    16
-};
+const MAX: usize = capability_core::MAX_PROCESSES;
 const _: () = assert!(MAX <= kernel_core::turns::MAX_SLOTS);
 /// R3-6: stable arena keys; slot reuse occurs only after all active CPUs leave.
 #[cfg(feature = "native-smp-m3")]
@@ -1327,8 +1321,11 @@ impl State {
             feature = "native-smp-qsim"
         )) {
             4
+        } else if cfg!(feature = "native-smp-m3-load") {
+            // Sixteen busy workers and a separate IPC pair on eight CPUs.
+            18
         } else if cfg!(feature = "native-smp-m3-ipc") {
-            MAX
+            16
         } else if cfg!(feature = "native-memory-oom") {
             MAX
         } else if cfg!(feature = "native-memory")
@@ -1372,8 +1369,10 @@ impl State {
             3
         } else if mode() != 0 || self.round >= 2 {
             2
-        } else {
+        } else if cfg!(feature = "native-smp-m3") {
             16
+        } else {
+            MAX
         };
         let initial = if cfg!(feature = "native-net-service") {
             NET_SERVICE_PROCESSES
@@ -1674,7 +1673,7 @@ impl State {
             if mode() == 0 && self.round >= 2 {
                 2
             } else if cfg!(feature = "test-m3-syscall-spin") {
-                // Kernel mode() stays 0: all 16 processes and the 64-tick check.
+                // Kernel mode() stays 0: every process and the ticks for all of them.
                 21
             } else {
                 mode()
@@ -2123,7 +2122,7 @@ impl State {
                         && !self.fault
                         && !self.exited
                     {
-                        assert_eq!(slot, ((self.selections - 1) % 16) as usize);
+                        assert_eq!(slot, (self.selections - 1) as usize % MAX);
                     }
                     let c = &mut p.context;
                     c[19] = user::return_flags(c[19]);
@@ -3440,12 +3439,13 @@ fn event(source: *const u64) -> *const u64 {
         // others need more ticks.
         if state.ticks
             >= if cfg!(feature = "test-m3-syscall-spin") {
-                128
+                160
             } else {
-                64
+                4 * MAX as u64
             }
         {
-            assert!(state.processes[..16]
+            assert!(state
+                .processes
                 .iter()
                 .all(|p| p.selected >= 4 && read_word(p.physical(DATA + 8)) > 0));
             if cfg!(feature = "test-m3-syscall-spin") {

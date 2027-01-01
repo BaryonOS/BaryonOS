@@ -4,7 +4,7 @@
 use nieuw_os_sdk_runtime::{Error, Outgoing, Received};
 
 pub const TAG: u64 = 0x5741_4954_5052_0001;
-pub const QUEUE_CAPACITY: u32 = 16;
+pub const QUEUE_CAPACITY: u32 = 20;
 pub const PHASE_TICKS: u64 = 200;
 pub const SETTLE_TICKS: u64 = 40;
 pub const EMPTY: u8 = 1;

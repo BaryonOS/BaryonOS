@@ -140,6 +140,60 @@ jobs:
         run: |
           python3 -B tools/ci_impact.py validate .github/ci-impact.toml
           python3 -B tools/ci_impact.py coverage --strict
+      # Reject source errors before installing the build tools or starting coverage.
+      - name: Orbital design integrity
+        # ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217: no new legacy NieuwOS/Materiaal presentation or
+        # hardcoded colour; known findings may only shrink (.github/orbital-integrity-baseline.json).
+        id: orbital-integrity
+        run: python3 -B -I tools/check_orbital_integrity.py
+      - name: Privacy scan of the lines this change adds
+        # Owner decision of 2 December 2026: no personal paths, MAC or private addresses, hardware serials or
+        # key material may be (re)published. Generic patterns only; findings name file, line and rule, never the value.
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          # A queue base need not be a direct parent. Require the exact event commit.
+          if ! git cat-file -e "$SCAN_BASE^{commit}" 2>/dev/null; then
+            timeout -k 5s 90s git fetch --no-tags --depth=1 origin "$SCAN_BASE"
+          fi
+          python3 -B -I tools/privacy_diff_scan.py --base "$SCAN_BASE" --head HEAD
+      - name: No new use of the former product name
+        # ADR-PRODUCT-NAME-20261209, amendment, point 5. The step before has fetched the base commit.
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: python3 -B -I tools/check_product_name.py --base "$SCAN_BASE" --head HEAD
+      - name: Commit identities use the noreply or a bot form
+        # Owner decision of 2 December 2026 (#667): no personal e-mail address in any author or committer field.
+        # No real address is embedded: only the noreply and bot forms pass, and a failure names the commit, never
+        # the value. Pull requests only: commits GitHub creates for the queue follow an account-level setting.
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The compare listing has every commit; the one of the pull request stops at 250.
+          commits="repos/$REPO/compare/$BASE_BRANCH...$HEAD_SHA?per_page=100"
+          total=$(gh api "$commits" --jq .total_commits)
+          count=$(gh api --paginate "$commits" --jq '.commits[].sha' | sort -u | wc -l)
+          if [ "$count" -eq 0 ] || [ "$count" -ne "$total" ]; then
+            echo "::error::only $count of $total commits were listed, so their identities are not proven"
+            exit 1
+          fi
+          bad=$(gh api --paginate "$commits" --jq '.commits[]
+            | select([.commit.author.email, .commit.committer.email]
+              | all(test("\\A[^@\\s]+@users\\.noreply\\.github\\.com\\z") or test("\\Anoreply@github\\.com\\z")) | not)
+            | .sha')
+          if [ -n "$bad" ]; then
+            printf '::error::commit %s has an author or committer address that is not a GitHub noreply or bot form\n' $bad
+            exit 1
+          fi
+          echo "commit identities: all noreply or bot forms"
       - name: Node 26.15.1
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -413,29 +467,6 @@ jobs:
             echo "::warning title=ADR files (advisory)::ADR file validation reported findings."
           fi
 
-      - name: Orbital design integrity
-        # ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217: no new legacy NieuwOS/Materiaal presentation or
-        # hardcoded colour; known findings may only shrink (.github/orbital-integrity-baseline.json).
-        id: orbital-integrity
-        run: python3 -B -I tools/check_orbital_integrity.py
-      - name: Privacy scan of the lines this change adds
-        # Owner decision of 2 December 2026: no personal paths, MAC or private addresses, hardware serials or
-        # key material may be (re)published. Generic patterns only; findings name file, line and rule, never the value.
-        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
-        env:
-          SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
-        run: |
-          # A queue base need not be a direct parent. Require the exact event commit.
-          if ! git cat-file -e "$SCAN_BASE^{commit}" 2>/dev/null; then
-            timeout -k 5s 90s git fetch --no-tags --depth=1 origin "$SCAN_BASE"
-          fi
-          python3 -B -I tools/privacy_diff_scan.py --base "$SCAN_BASE" --head HEAD
-      - name: No new use of the former product name
-        # ADR-PRODUCT-NAME-20261209, amendment, point 5. The step before has fetched the base commit.
-        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
-        env:
-          SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
-        run: python3 -B -I tools/check_product_name.py --base "$SCAN_BASE" --head HEAD
       - name: Licences of changed Rust lockfiles stay in the approved set
         # deny.toml holds the approved base set (Specialist J, 16 December 2026); a new licence fails here and
         # goes to J. Only workspaces whose Cargo.lock changed are checked; a policy or tool change checks all.
@@ -467,36 +498,6 @@ jobs:
           SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
           RUSTUP_TOOLCHAIN: 1.101.0
         run: python3 -B -I tools/deny_licences.py --base "$SCAN_BASE" --head HEAD --check advisories
-      - name: Commit identities use the noreply or a bot form
-        # Owner decision of 2 December 2026 (#667): no personal e-mail address in any author or committer field.
-        # No real address is embedded: only the noreply and bot forms pass, and a failure names the commit, never
-        # the value. Pull requests only: commits GitHub creates for the queue follow an account-level setting.
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The compare listing has every commit; the one of the pull request stops at 250.
-          commits="repos/$REPO/compare/$BASE_BRANCH...$HEAD_SHA?per_page=100"
-          total=$(gh api "$commits" --jq .total_commits)
-          count=$(gh api --paginate "$commits" --jq '.commits[].sha' | sort -u | wc -l)
-          if [ "$count" -eq 0 ] || [ "$count" -ne "$total" ]; then
-            echo "::error::only $count of $total commits were listed, so their identities are not proven"
-            exit 1
-          fi
-          bad=$(gh api --paginate "$commits" --jq '.commits[]
-            | select([.commit.author.email, .commit.committer.email]
-              | all(test("\\A[^@\\s]+@users\\.noreply\\.github\\.com\\z") or test("\\Anoreply@github\\.com\\z")) | not)
-            | .sha')
-          if [ -n "$bad" ]; then
-            printf '::error::commit %s has an author or committer address that is not a GitHub noreply or bot form\n' $bad
-            exit 1
-          fi
-          echo "commit identities: all noreply or bot forms"
       - name: Progress consistency and clean tree
         shell: bash
         run: |

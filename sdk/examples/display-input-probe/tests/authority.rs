@@ -1,8 +1,7 @@
 use capability_core::{Cap, Engine, Error, Message, DISPLAY, INPUT};
 use nieuw_os_native_display_input_probe::contract::SOURCE_RESTRICTED_ERROR;
 
-#[test]
-fn fixture_source_restrictions_match_real_engine_and_are_atomic() {
+fn fixture_source_restrictions_match_real_engine_and_are_atomic_impl() {
     let mut engine = Engine::new();
     engine.register(1).unwrap();
     let endpoint = engine.create_endpoint(1).unwrap();
@@ -37,8 +36,7 @@ fn fixture_source_restrictions_match_real_engine_and_are_atomic() {
     }
 }
 
-#[test]
-fn fixture_manifest_integers_cannot_cross_pid_type_or_lifetime_boundaries() {
+fn fixture_manifest_integers_cannot_cross_pid_type_or_lifetime_boundaries_impl() {
     let mut engine = Engine::new();
     for pid in 1..=3 {
         engine.register(pid).unwrap();
@@ -84,3 +82,26 @@ fn fixture_manifest_integers_cannot_cross_pid_type_or_lifetime_boundaries() {
     assert_eq!(engine.check_input(5, old_sources[1]), Err(Error::BadHandle));
     assert!(engine.check_invariants());
 }
+
+// Full Engine snapshots need the same host-only stack budget as the other IPC fixtures.
+macro_rules! scenario {
+    ($name:ident, $body:ident) => {
+        #[test]
+        fn $name() {
+            std::thread::Builder::new()
+                .stack_size(16 * 1024 * 1024)
+                .spawn($body)
+                .unwrap()
+                .join()
+                .unwrap();
+        }
+    };
+}
+scenario!(
+    fixture_source_restrictions_match_real_engine_and_are_atomic,
+    fixture_source_restrictions_match_real_engine_and_are_atomic_impl
+);
+scenario!(
+    fixture_manifest_integers_cannot_cross_pid_type_or_lifetime_boundaries,
+    fixture_manifest_integers_cannot_cross_pid_type_or_lifetime_boundaries_impl
+);

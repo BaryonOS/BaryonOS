@@ -44,8 +44,8 @@ as capabilities, not as an ambient right.
    passed capabilities) precede frame allocation; an error after those
    checks goes through the same `cleanup` path as a process death, so that the
    free frame count stays the same.
-7. **Quotas remain kernel quotas.** At most 16 processes, 6 own endpoints
-   per process, 96 endpoints, 1024 nodes, 256 slots. `EQUOTA` changes nothing.
+7. **Quotas remain kernel quotas.** At most 20 processes, 6 own endpoints
+   per process, 120 endpoints, 1024 nodes, 256 slots. `EQUOTA` changes nothing.
 8. **A handle is not a secret.** A `Process` or `Launch` handle of
    process B is in A at most an own slot of A (existing KS-12 rule).
 
@@ -127,7 +127,7 @@ network rights. The kernel does not know their protocol.
 | crash | `test-supervisor-crash` | worker fault (`#UD`) after 8 answers, `proc_status` = faulted(6); restart; client 24 answers; baseline |
 | denied | `test-supervisor-denied` | client/worker attempt `proc_spawn`, `proc_kill` and `proc_status` with endpoint, zero and forged handles and `endpoint_create` beyond the quota; exactly the recorded error codes; the kernel counts refused spawns and sees exactly 2 started processes |
 | parent-exit | `test-supervisor-parent-exit` | supervisor exits while worker and client are alive; both are terminated in the same event; baseline |
-| quota | `test-supervisor-quota` | supervisor starts workers until `EQUOTA` (15 succeeded), free frame count unchanged by the failed attempt; all 15 terminated and `killed`; baseline |
+| quota | `test-supervisor-quota` | supervisor starts workers until `EQUOTA` (19 succeeded), free frame count unchanged by the failed attempt; all 19 terminated and `killed`; baseline |
 
 Kernel markers: `SUPERVISOR:MANIFEST:PASS`, `SUPERVISOR:CASE:<GEVAL>:PASS`,
 `SUPERVISOR:RESOURCES:PASS`, `SUPERVISOR:PASS`, `M1:PASS`, exit code 0x10

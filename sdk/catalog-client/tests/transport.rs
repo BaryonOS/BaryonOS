@@ -84,7 +84,7 @@ impl Model {
     }
 
     fn fill_queue(&mut self) {
-        for _ in 0..16 {
+        for _ in 0..capability_core::QUEUE_CAPACITY {
             self.engine
                 .send(1, self.endpoint_send.handle().raw(), &Message::new())
                 .unwrap();
@@ -179,8 +179,8 @@ impl Model {
 
     fn pump(&mut self) {
         // A bounded service step, including possible queued empty fillers used
-        // solely to exercise the real 16-message endpoint backpressure limit.
-        for _ in 0..16 {
+        // solely to exercise the real endpoint backpressure limit.
+        for _ in 0..capability_core::QUEUE_CAPACITY {
             match self.engine.receive(2, self.service_root) {
                 Ok(message) if message.tag == 0 => continue,
                 Ok(message) => {

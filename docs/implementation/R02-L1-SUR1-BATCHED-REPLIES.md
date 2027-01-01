@@ -68,7 +68,7 @@ The values below were read at `origin/main` `39d7056e`.
     app are dropped and counted as `rejected`.
   - A reply that cannot be delivered for more than 200 ticks (`now - start > 200`) retires
     that app's leaf.
-- **Kernel queues.** Every endpoint queue holds `QUEUE_CAPACITY` = 16 messages
+- **Kernel queues.** Every endpoint queue holds `QUEUE_CAPACITY` = 20 messages
   (`crates/capability-core/src/lib.rs`). Both apps (Materiaal and the calculator) and init
   share the compositor's ingress endpoint. Each app has its own reply endpoint.
 - **Client step.** In the window-session profiles, Materiaal runs
@@ -248,8 +248,8 @@ before the closing tile.
   leaves the client's input cadence unchanged. A larger batch would move client input
   handling behind more tiles than today.
 - **Ingress capacity.** A full tile is seven messages, and the shared ingress queue holds
-  16. Today at most two tiles are queued (one per app, 14 messages plus control). Any cap
-  of 2 or more can exceed what fits next to the other app's tile (7 × 2 + 7 > 16). Batching
+  20. Today at most two tiles are queued (one per app, 14 messages plus control). Any cap
+  of 2 or more can exceed what fits next to the other app's tile (7 × 2 + 7 > 20). Batching
   therefore relies on the existing flow control in `Session::send`: on `EAGAIN` the client
   yields, at most `budget` times per message (Materiaal: 100 000). The compositor drains at
   most 16 messages per pass, so a four-tile burst of at most 28 messages spans at least two
@@ -257,9 +257,9 @@ before the closing tile.
   `EAGAIN` count (`send_calls - sent_messages`) as a diagnostic.
   Since ADR-QUEUE-SHARE-20261223 the client also leaves a free place for each other
   process that may send and has no message in the queue. With `init` and four other silent
-  apps it can fill 11 places, so such a burst spans at least three passes.
+  apps it can fill 15 places, so such a burst still spans at least two passes.
 - **Replies.** One reply per batch keeps the existing invariant of at most one outstanding
-  reply per app. Neither the pending-reply slot nor the 16-slot reply queue can overflow.
+  reply per app. Neither the pending-reply slot nor the 20-slot reply queue can overflow.
 - **Margin.** The cap does not enter the #589 ordering, because the client's batch
   deadline is anchored before the batch's first `Begin` (§7 B). The cap enters liveness
   instead: the whole batch must complete within 150 ticks of that anchor. The

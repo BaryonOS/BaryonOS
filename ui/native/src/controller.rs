@@ -25,7 +25,6 @@ use nieuw_os_document_session::{
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
 pub(crate) use ui_core::us_character;
-use ui_core::{accented, us_accent};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use volume_core::{notice::Notice, question::Message, PER_DOMAIN};
 
@@ -567,9 +566,8 @@ pub struct Controller<'a, T> {
     awaiting_table: bool,
     renew_after_save: bool,
     menu_pressed: Option<usize>,
-    /// A menu or accent command owns the key until release, including repeats.
+    /// A menu command owns the key until release, including repeats.
     consumed_keys: [bool; 256],
-    pending_accent: Option<u8>,
     /// Reset both directions whenever other draft bytes are loaded.
     history: History,
     /// The question of the system that waits for an answer.
@@ -667,7 +665,6 @@ impl<'a, T: Transport> Controller<'a, T> {
             renew_after_save: false,
             menu_pressed: None,
             consumed_keys: [false; 256],
-            pending_accent: None,
             history: History::default(),
             asking: None,
             on_desktop: [ListEntry::EMPTY; DESKTOP_NAMES],
@@ -1015,11 +1012,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate_generation()
     }
     fn invalidate_generation(&mut self) -> Result<(), Error> {
-        if self.pending_accent.is_some()
-            && (!self.document_input_context() || self.tool == DocumentTool::Read)
-        {
-            self.pending_accent = None;
-        }
         self.dirty = true;
         let Some(next) = self.generation.checked_add(1) else {
             self.render_exhausted = true;
@@ -1404,7 +1396,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_input();
         }
-        self.pending_accent = None;
         self.input_epoch = new_epoch;
         self.last_input = 0;
         self.cancelled_through = 0;
@@ -1429,7 +1420,6 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// but always starts a new frame so the caller's InputLost banner also
     /// appears on an idle view (#537). Focus, selection and draft are unchanged.
     pub fn input_lost(&mut self) -> Result<(), Error> {
-        self.pending_accent = None;
         self.clear_pointer();
         self.invalidate()
     }
@@ -1663,7 +1653,6 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
 
     fn finish_open(&mut self, expected: Option<u64>, tool: DocumentTool) -> Result<(), Error> {
-        self.pending_accent = None;
         self.history.clear();
         let previous = self.place;
         let caret = self.caret;
@@ -1763,7 +1752,6 @@ impl<'a, T: Transport> Controller<'a, T> {
             .ok_or_else(|| self.failed(Error::NoFreeObject))
     }
     fn created(&mut self) -> Result<(), Error> {
-        self.pending_accent = None;
         self.history.clear();
         self.show_draft();
         self.tool = DocumentTool::Write;
@@ -3985,7 +3973,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.invalidate()
     }
-    fn edit_workspace_field(&mut self, event: KeyboardEvent, query: bool) -> Result<(), Error> {
+    fn edit_workspace_field(
+        &mut self,
+        event: KeyboardEvent,
+        typed: &str,
+        query: bool,
+    ) -> Result<(), Error> {
         if event.modifiers.control() && event.key == PhysicalKey::A {
             if query {
                 return self.set_search_query("");
@@ -3993,7 +3986,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.workspace.form_selected = true;
             return self.invalidate();
         }
-        if event.modifiers.control() || event.modifiers.alt() || event.modifiers.super_key() {
+        let mods = event.modifiers;
+        if typed.is_empty() && (mods.control() || mods.alt() || mods.super_key()) {
             return Ok(());
         }
         let mut buffer = [0; crate::workspace::QUERY];
@@ -4010,23 +4004,18 @@ impl<'a, T: Transport> Controller<'a, T> {
         if event.key == PhysicalKey::Backspace {
             let text = core::str::from_utf8(&buffer[..length]).map_err(|_| Error::InvalidUtf8)?;
             length = text::previous(text, length);
-        } else if let Some(byte) = us_character(
-            event.key,
-            event.modifiers.shift(),
-            event.modifiers.caps_lock,
-        ) {
+        } else {
             let limit = if query {
                 crate::workspace::QUERY
             } else {
                 volume_core::NAME
             };
-            if length >= limit {
+            // A letter that does not fit is refused as a whole.
+            if typed.is_empty() || length + typed.len() > limit {
                 return Ok(());
             }
-            buffer[length] = byte;
-            length += 1;
-        } else {
-            return Ok(());
+            buffer[length..length + typed.len()].copy_from_slice(typed.as_bytes());
+            length += typed.len();
         }
         let value = core::str::from_utf8(&buffer[..length]).map_err(|_| Error::InvalidUtf8)?;
         if query {
@@ -4036,7 +4025,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
     }
     #[inline(never)]
-    fn key(&mut self, event: KeyboardEvent) -> Result<(), Error> {
+    fn key(&mut self, event: KeyboardEvent, typed: &str) -> Result<(), Error> {
         let slot = event.key as usize;
         if !matches!(event.action, KeyAction::Press | KeyAction::Repeat) {
             self.consumed_keys[slot] = false;
@@ -4045,7 +4034,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         let press = event.action == KeyAction::Press;
         let mods = event.modifiers;
         let (shift, control) = (mods.shift(), mods.control());
-        let (alt, logo) = (mods.alt(), mods.super_key());
+        // AltGr counts as Alt, and types signs.
+        let (alt, logo) = (typed.is_empty() && mods.alt(), mods.super_key());
         if self.document_menu.is_some() {
             self.consumed_keys[slot] = true;
             return self.menu_key(event);
@@ -4053,14 +4043,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         if press {
             self.consumed_keys[slot] = false;
         } else if self.consumed_keys[slot] {
-            return Ok(());
-        }
-        let accent = match event.key {
-            PhysicalKey::LeftShift | PhysicalKey::RightShift => None,
-            _ => self.pending_accent.take(),
-        };
-        if accent.is_some() && matches!(event.key, PhysicalKey::Escape | PhysicalKey::Backspace) {
-            self.consumed_keys[slot] = true;
             return Ok(());
         }
         if event.key == PhysicalKey::Menu || (event.key == PhysicalKey::F10 && shift) {
@@ -4237,7 +4219,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 return self.invalidate();
             }
-            return self.edit_workspace_field(event, true);
+            return self.edit_workspace_field(event, typed, true);
         }
         if matches!(self.screen, Screen::Rename | Screen::Organize)
             && matches!(self.focus, Focus::FormInput)
@@ -4261,7 +4243,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     }
                 }
             }
-            return self.edit_workspace_field(event, false);
+            return self.edit_workspace_field(event, typed, false);
         }
         if !matches!(self.focus, Focus::Document) || self.screen != Screen::Editor {
             if press
@@ -4362,17 +4344,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Ok(())
             };
         }
-        if control || logo || mods.left_alt || self.tool == DocumentTool::Read {
-            return Ok(());
-        }
-        // US Set 1: opt in with Right Alt + ' or ". Plain quotes remain printable.
-        if mods.right_alt {
-            if press && self.editable && self.document_input_context() {
-                if let Some(accent) = us_accent(event.key, mods) {
-                    self.consumed_keys[slot] = true;
-                    self.pending_accent = Some(accent);
-                }
-            }
+        if control || logo || alt || self.tool == DocumentTool::Read {
             return Ok(());
         }
         match event.key {
@@ -4391,12 +4363,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
                 self.insert(line_ending(contents, selected))
             }
-            key => {
-                let Some(byte) = us_character(key, shift, mods.caps_lock) else {
-                    return Ok(());
-                };
-                self.insert(accented(accent, byte, &mut [0; 2]))
-            }
+            _ if typed.is_empty() => Ok(()),
+            _ => self.insert(typed),
         }
     }
     // Share viewport conversion across input paths in the fixed-size native image.
@@ -4440,7 +4408,18 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.ensure_caret();
         }
     }
+    /// On US English, for a caller without a layout.
     pub fn deliver(&mut self, envelope: InputEnvelope) -> Result<(), Error> {
+        let mut sign = [0; 4];
+        let typed = match envelope.event {
+            Event::Key(key) => ui_core::us_text(key),
+            _ => None,
+        };
+        let typed = typed.map_or("", |text| &*text.encode_utf8(&mut sign));
+        self.deliver_text(envelope, typed)
+    }
+    /// `typed` is the text of a key on the layout of the person.
+    pub fn deliver_text(&mut self, envelope: InputEnvelope, typed: &str) -> Result<(), Error> {
         if envelope.epoch != self.input_epoch {
             return Err(Error::InputEpoch);
         }
@@ -4464,7 +4443,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Event::Cancel(reason) = envelope.event {
             self.cancelled_through = self.cancelled_through.max(envelope.generation);
             if envelope.generation >= self.focus_generation {
-                self.pending_accent = None;
                 #[cfg(not(target_os = "none"))]
                 if let Some(desktop) = &mut self.desktop {
                     desktop.cancel_input();
@@ -4496,7 +4474,6 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::StaleInput);
         }
         if envelope.generation != self.focus_generation {
-            self.pending_accent = None;
             #[cfg(not(target_os = "none"))]
             if let Some(desktop) = &mut self.desktop {
                 desktop.cancel_input();
@@ -4550,7 +4527,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.desktop.as_mut().unwrap().home();
                 self.invalidate()
             }
-            Event::Key(key) => self.key(key),
+            Event::Key(key) => self.key(key, typed),
             Event::Mouse { input, x, y } => {
                 self.cursor = Some((x, y));
                 // The hand moves a little within a double click.
@@ -4589,7 +4566,6 @@ impl<'a, T: Transport> Controller<'a, T> {
                     return self.open_document_menu(Some((x, y)));
                 }
                 if input.changed.left() && input.buttons.left() {
-                    self.pending_accent = None;
                     self.pressed = self.hit(x, y);
                     if self.question_at.is_some() {
                         // One press only: a place that stays dead looks broken.
