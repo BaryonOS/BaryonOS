@@ -339,6 +339,11 @@ impl Questions {
         self.person_changed(now);
         self.to_display = None;
     }
+    /// A message waits for its next try.
+    pub fn is_busy(&self) -> bool {
+        let apps = self.to_app.iter().any(Option::is_some);
+        apps || self.to_files.is_some() || self.to_display.is_some()
+    }
     /// Send what waits. `send` says whether it went out; if not, the next call tries again.
     pub fn pass_on(&mut self, mut send: impl FnMut(From, &[u8]) -> bool) {
         for (app, waits) in self.to_app.iter_mut().enumerate() {

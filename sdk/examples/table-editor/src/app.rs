@@ -36,7 +36,10 @@ use nieuw_os_table_editor::{
     document::{Ask, Document, Target},
     document_view::View,
 };
-use volume_core::notice::Notice;
+use volume_core::{
+    notice::Notice,
+    question::{Kind, Message},
+};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
@@ -110,7 +113,7 @@ fn control(config: &Bootstrap) -> Option<app_control::Command> {
         config.init_pid,
         TAG,
         support::word(656) == 1,
-        Some(Notice::SIZE),
+        &[Notice::SIZE, Message::SIZE],
     )
     .unwrap_or_else(|fault| fail(fault as u64))
 }
@@ -225,6 +228,8 @@ pub extern "C" fn table_main() -> ! {
     // The session wants to stop, and the person has not answered the question yet.
     let mut answering = false;
     let mut confirmed = None;
+    // The person wants a document, and init has not heard it yet.
+    let mut wish = false;
     let mut gap = None;
     let mut gap_visible = false;
     let mut target_visible = false;
@@ -265,6 +270,16 @@ pub extern "C" fn table_main() -> ! {
             } else {
                 confirmed = None;
             }
+        }
+        // A full registry keeps the wish for the next turn.
+        wish |= editor.take_wish();
+        if wish && window_session {
+            let ask = Message {
+                save: true,
+                ..Message::new(Kind::Ask, 0)
+            };
+            let message = Outgoing::new(TAG, &ask.encode()).unwrap_or_else(|_| fail(90));
+            wish = native::send(config.registry, &message).is_err();
         }
         // Only authenticated init control may retire or replace an owner.
         if let Some(message) = control(&config) {
@@ -330,6 +345,12 @@ pub extern "C" fn table_main() -> ! {
                     paused = false;
                     lost = false;
                     send(config.registry, 8);
+                }
+                // The person gave nothing, or the question is still open.
+                bytes if bytes.len() == Message::SIZE => {
+                    if Message::decode(bytes).is_none_or(|m| m.kind != Kind::None) {
+                        fail(9)
+                    }
                 }
                 bytes => {
                     let notice = Notice::decode(bytes).unwrap_or_else(|| fail(9));

@@ -169,6 +169,20 @@ fn a_right_that_init_did_not_hear_of_ends() {
 }
 
 #[test]
+fn a_right_that_init_ended_does_not_come_back() {
+    for (stopped, again) in [(7, 0), (6, 1), (0, 1)] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            let m = ask(ui, give(THIS, 2, 1, true)).unwrap();
+            ui.answered(m, true);
+            ui.question_stopped(stopped);
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            assert_eq!(grants(&next, wire::GRANT).len(), again, "{stopped}");
+        });
+    }
+}
+
+#[test]
 fn a_changed_gone_or_refused_document_gives_no_right() {
     scenario(EditMode::ReadWrite, |host, ui| {
         host.borrow_mut().seed_named(2, b"Nieuw.CSV", b"later\n");

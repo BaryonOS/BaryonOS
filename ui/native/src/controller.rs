@@ -577,6 +577,8 @@ pub struct Controller<'a, T> {
     choosing: Option<question::Choosing>,
     /// For init, about a question of the system.
     answer: Option<Message>,
+    /// The number of the last question that gave a right, and the document.
+    given: (u32, u64),
 }
 
 impl<'a, T: Transport> Controller<'a, T> {
@@ -669,6 +671,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             on_desktop: [ListEntry::EMPTY; DESKTOP_NAMES],
             choosing: None,
             answer: None,
+            given: (0, 0),
         })
     }
 

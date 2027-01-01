@@ -68,9 +68,9 @@ fn active(init: &SignIn<Kernel>) -> bool {
 #[test]
 fn a_sign_in_opens_the_session_and_a_lock_closes_it() {
     let mut init = init(3);
-    assert!(!init.is_open());
+    assert!(!init.is_open() && init.account() == 0);
     init.message(AUTH, &open(3), 3);
-    assert!(init.is_open());
+    assert!(init.is_open() && init.account() == 7);
     let (service, screen) = heard(&mut init);
     assert_eq!(service, opened(3, true));
     assert_eq!(screen.len(), 1);
@@ -87,7 +87,8 @@ fn a_sign_in_opens_the_session_and_a_lock_closes_it() {
     assert_eq!(heard(&mut init).1, [SESSION_LOCKED.to_vec()]);
     init.screen_replaced();
     assert_eq!(heard(&mut init).1.len(), 0);
-    assert!(!init.is_open());
+    // The same person goes on later; another one is a change.
+    assert!(!init.is_open() && init.account() == 7);
 }
 
 #[test]
@@ -106,7 +107,7 @@ fn only_the_present_service_in_the_present_epoch_opens() {
     // A lock between init's look at the epoch and its call: the kernel decides.
     init.message(AUTH + 1, &open(2), 2);
     assert_eq!(heard(&mut init), (opened(2, false), Vec::new()));
-    assert!(!active(&init));
+    assert!(!active(&init) && init.account() == 0);
 }
 
 #[test]

@@ -58,7 +58,7 @@ fn control(config: &Bootstrap) -> Option<app_control::Command> {
         config.init_pid,
         TAG,
         support::word(656) == 1,
-        None,
+        &[],
     )
     .unwrap_or_else(|fault| fail(fault as u64))
 }

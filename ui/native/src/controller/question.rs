@@ -132,9 +132,19 @@ impl<T: Transport> Controller<'_, T> {
             return;
         }
         self.gave(object, answer.save);
+        self.given = (answer.number, object);
         // Not two editors of one file. Changes in it would have refused the right.
         if self.document.draft().is_some_and(|d| d.object == object) && self.put_away().is_ok() {
             let _ = self.request_back();
+        }
+    }
+    /// Init ended this question. When it came after the answer, it also ended the right, and
+    /// a new storage service gets no request for it.
+    pub fn question_stopped(&mut self, number: u32) {
+        let (given, object) = self.given;
+        if number != 0 && given == number {
+            self.in_sheets = self.in_sheets.filter(|(open, _)| *open != object);
+            self.offered = self.offered.filter(|(open, _)| *open != object);
         }
     }
     pub fn is_choosing(&self) -> bool {

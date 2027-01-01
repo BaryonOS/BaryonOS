@@ -13,7 +13,7 @@ use core::{
     arch::global_asm,
     cell::UnsafeCell,
     mem::MaybeUninit,
-    sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed},
+    sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed},
 };
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
@@ -76,6 +76,8 @@ static HELD_EPOCH: AtomicU64 = AtomicU64::new(0);
 /// The last request of init about a question of the system: its first 24 bytes, 0 for none.
 /// Files gets no name in it.
 static QUESTION: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+/// The question that init ended last. A new request may replace the stop above. 0: none.
+static STOPPED: AtomicU32 = AtomicU32::new(0);
 /// Issue tick of the pending stop, including when a read took it first.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
 /// Another window size that a read found: it waits here, so a stop behind it is still seen.
@@ -264,8 +266,10 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
                 bytes if bytes.len() == Message::SIZE => {
                     let asked = Message::decode(bytes)
                         .filter(|m| matches!(m.kind, Kind::Propose | Kind::Give | Kind::Stop));
-                    if asked.is_none() {
-                        fail(94);
+                    match asked {
+                        Some(m) if m.kind == Kind::Stop => STOPPED.store(m.number, Relaxed),
+                        Some(_) => {}
+                        None => fail(94),
                     }
                     // A later request makes the one before it useless.
                     for (word, bytes) in QUESTION.iter().zip(bytes.chunks_exact(8)) {
@@ -746,6 +750,8 @@ pub extern "C" fn materiaal_main() -> ! {
             }
         }
         if !paused {
+            app.controller_mut()
+                .question_stopped(STOPPED.swap(0, Relaxed));
             if let Some(asked) = question() {
                 app.controller_mut().question(asked);
             }

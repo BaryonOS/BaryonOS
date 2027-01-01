@@ -96,6 +96,13 @@ impl<T: Transport> Documents<T> {
     pub fn apps(&self) -> u8 {
         self.apps[..FILES].iter().fold(0, |all, app| all | app)
     }
+    /// The number of the document app at this place in init's list of apps.
+    pub fn app(&self, place: usize) -> Option<u8> {
+        let app = self.apps[..FILES]
+            .iter()
+            .position(|bit| u32::from(*bit).checked_shr(place as u32) == Some(1))?;
+        Some(app as u8)
+    }
     /// Only the registered Sheets process may confirm its current object to Files.
     pub fn confirm(&mut self, sender: Option<usize>, bytes: &[u8], gone: u8) -> bool {
         let sheets = self.apps[0];
@@ -276,6 +283,9 @@ mod tests {
         // App 0 of the service is init's app 3, app 1 is init's app 2.
         let store = Client::new(Link(service.clone()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 1 << 2]);
+        let app = |place| d.app(place);
+        assert_eq!([2, 3].map(app), [Some(1), Some(0)]);
+        assert_eq!([0, 1, 4, 8, 99].map(app), [None; 5]);
         // The Calculator and an app without documents have no right.
         d.end_rights(0b1_0010, 10);
         assert!(service.borrow().seen.is_empty());

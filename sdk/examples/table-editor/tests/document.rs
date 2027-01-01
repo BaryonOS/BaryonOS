@@ -386,6 +386,51 @@ fn without_a_file_sheets_is_empty_and_reads_nothing() {
 }
 
 #[test]
+fn the_person_can_ask_for_a_document() {
+    use PhysicalKey::*;
+    let control = |left_shift| KeyboardModifiers {
+        left_control: true,
+        left_shift,
+        ..KeyboardModifiers::default()
+    };
+    // Without the volume service nobody could give one.
+    let mut sheets: Sheets = Document::new(APP, buffers());
+    press(&mut sheets, O, control(false));
+    assert!(!sheets.take_wish() && sheets.actions().is_empty());
+    let (host, mut sheets) = granted(TABLE, true);
+    assert_eq!(sheets.actions(), [Action::Open]);
+    let by: [fn(&mut Sheets); 2] = [
+        |sheets| keys(sheets, &[Enter]),
+        |sheets| sheets.click(Some(Target::Action(Action::Open)), false),
+    ];
+    for ask in by {
+        ask(&mut sheets);
+        assert!(sheets.take_wish());
+        assert!(!sheets.take_wish(), "once");
+    }
+    keys(&mut sheets, &[O]);
+    press(&mut sheets, O, control(true));
+    sheets.key(KeyboardEvent {
+        key: O,
+        action: KeyAction::Repeat,
+        modifiers: control(false),
+    });
+    assert!(!sheets.take_wish());
+    assert!(host.borrow().sent.is_empty());
+    // With a table open only the chord asks, and not over another question.
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.actions(), [Action::Menu]);
+    keys(&mut sheets, &[Enter, Escape]);
+    assert!(!sheets.take_wish());
+    press(&mut sheets, O, control(false));
+    assert!(sheets.take_wish() && sheets.is_open());
+    edit(&mut sheets);
+    sheets.request_close();
+    press(&mut sheets, O, control(false));
+    assert!(!sheets.take_wish());
+}
+
+#[test]
 fn a_save_changes_only_the_edited_bytes_and_an_undone_edit_sends_nothing() {
     use PhysicalKey::*;
     let (host, mut sheets) =
