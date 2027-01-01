@@ -1,0 +1,14 @@
+[package]
+name = "aml-reader"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[workspace]
+
+[dependencies]
+aml-interpreter = { path = "vendor/rust-osdev-acpi" }
+
+[profile.release]
+panic = "abort"
