@@ -227,7 +227,8 @@ fn find_text(s: &State) {
         for page in process.mappings().iter().filter(|page| page.writable) {
             paging::physical(page.pa, |bytes| {
                 // SAFETY: One whole page of this process, which does not run now.
-                let bytes = unsafe { core::slice::from_raw_parts(bytes, kernel_core::PAGE as usize) };
+                let bytes =
+                    unsafe { core::slice::from_raw_parts(bytes, kernel_core::PAGE as usize) };
                 count += bytes.windows(text.len()).filter(|at| **at == text).count() as u64;
             });
         }
