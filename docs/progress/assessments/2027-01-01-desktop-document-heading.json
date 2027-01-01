@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "ee7e1caae3526e90cdb9ad8f71b5369576974d0c",
+  "assessment_basis": "tested_commit",
+  "branch": "codex/desktop-document-heading",
+  "task": "Draw the Documents heading on desktop tiles above the first card",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The heading now draws on a tile that ends before the first document card. Host comparisons match the combined rendering at each supported text size. The window-session suite, formatting and Clippy passed. The installed image demonstrated the original omission. Installed verification of the correction remains open. No criterion is accepted."
+}
