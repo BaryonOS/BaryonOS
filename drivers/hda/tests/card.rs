@@ -3,6 +3,7 @@
 use baryon_os_hda::{
     card::{Card, Status},
     codec::Kind,
+    cut,
     stream::{PERIOD_BYTES, QUEUE},
     Access, Error, Layout,
 };
@@ -716,21 +717,16 @@ fn a_stream_that_does_not_stop_is_never_called_closed() {
 }
 
 #[test]
-fn a_cut_silences_at_once_and_closes_for_good() {
+fn a_cut_silences_at_once() {
     let m = Machine::new();
     let mut card = opened(&m, Kind::Speaker);
     card.submit(period(0)).unwrap();
     m.change(|w| w.now += 1); // A later look would be needed for anything else.
-    card.cut();
+    cut(&mut m.clone());
     m.heard();
     m.change(|w| w.advance(50_000));
     assert_eq!(m.heard(), []);
     assert_eq!(m.change(|w| (w.regs[STREAM] & 2, w.pci & 4)), (0, 0));
-    assert_eq!(card.tick(), Err(Error::State));
-    // Before anything was started it touches nothing.
-    let m = Machine::new();
-    m.card().cut();
-    assert_eq!(m.change(|w| w.pci), 2);
 }
 
 #[test]
@@ -748,13 +744,8 @@ fn a_start_that_fails_is_never_called_stopped() {
 fn a_cut_without_an_output_stream_stays_inside_the_registers() {
     let m = Machine::new();
     m.change(|w| w.regs[..2].copy_from_slice(&[1, 0x01]));
-    let mut card = m.card();
-    for _ in 0..3 {
-        card.tick().unwrap();
-        m.change(|w| w.advance(1_000));
-    }
-    m.change(|w| w.regs[STREAM] = 2);
-    card.cut();
+    m.change(|w| (w.regs[STREAM], w.pci) = (2, 6));
+    cut(&mut m.clone());
     assert_eq!(m.change(|w| (w.regs[STREAM], w.pci & 4)), (2, 0));
 }
 

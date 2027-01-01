@@ -186,10 +186,6 @@ impl<A: Access> Card<A> {
         self.job = Job::Stop;
         self.controller.stop(budget(STOP_US))
     }
-    /// See [`Controller::cut`].
-    pub fn cut(&mut self) {
-        self.controller.cut();
-    }
 
     /// One step. An error is final, except that `stop` must still follow.
     pub fn tick(&mut self) -> Result<Status, Error> {

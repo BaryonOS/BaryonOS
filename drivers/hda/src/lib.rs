@@ -235,6 +235,20 @@ pub trait Access {
     fn barrier(&self);
     fn now_us(&self) -> u64;
 }
+/// For a computer that stops now, such as after a fault of the kernel: the stream goes round its
+/// ring by itself and would repeat the last sound for ever. Stream off, then memory off, without a
+/// check or a wait. It needs no [`Controller`], whose state can be half changed at such a moment.
+/// The registers up to 0x280 must be mapped.
+pub fn cut(access: &mut impl Access) {
+    let streams = access.read16(0);
+    // Without an output stream there is no such register.
+    if streams >> 12 != 0 {
+        access.write8(0x80 + u64::from(streams >> 8 & 15) * 0x20, 0);
+    }
+    let command = access.pci_command();
+    access.pci_write_command(command & !BME);
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Phase {
     New,
@@ -623,22 +637,6 @@ impl<A: Access> Controller<A> {
         self.streams = streams;
         self.phase = Phase::Stop;
         Ok(())
-    }
-    /// For a computer that stops now, such as after a fault of the kernel: the stream goes round its
-    /// ring by itself and would repeat the last sound for ever. Checks nothing and waits for nothing;
-    /// afterwards the controller stays closed.
-    pub fn cut(&mut self) {
-        if self.entered {
-            // Without an output stream that register can lie outside the mapped span.
-            if self.gcap >> 12 != 0 {
-                let control = self.stream_register(0);
-                self.access.write8(control, 0);
-            }
-            let command = self.access.pci_command();
-            self.access.pci_write_command(command & !BME);
-        }
-        self.error = self.error.or(Some(Error::State));
-        self.phase = Phase::Failed;
     }
     pub fn poll(&mut self) -> Result<Progress, Error> {
         if self.phase == Phase::Failed {

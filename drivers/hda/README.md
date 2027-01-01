@@ -107,7 +107,7 @@ a fixed place and not on a small stack. `stream` holds the output stream below i
 | Headphones | Only named as such when their plug is seen. Only the first headphone output and the first line out of a codec are known. If the first plug that is seen does not work, there is no output instead of another one |
 | Plug in or out | Looked at twice a second while sound plays. Any change ends the sound; it never moves by itself to another output |
 | `close`, `stop` | The stream goes off and reads as off, then its sound is wiped. `stop` also takes bus mastering away |
-| `cut` | For a kernel that stops: stream and bus mastering off in two writes, without a check |
+| `cut` | For a kernel that stops: stream and bus mastering off in two writes, without a check and without the state of the driver |
 
 There is no volume here: the caller changes samples, because amplifiers of codecs differ.
 
