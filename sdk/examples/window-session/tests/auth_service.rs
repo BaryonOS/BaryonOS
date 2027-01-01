@@ -472,7 +472,7 @@ impl Tpm for Model {
                 );
                 reply[wrapped(SEALED_PUBLIC) + 1] = 0x0B;
             }
-            Op::Reapprove => unreachable!("no kernel offers this"),
+            Op::Reapprove | Op::Adopt => unreachable!("no kernel offers this"),
             Op::Renew => {
                 if request[148 + PAK_PUBLIC + 2..][..32] != *auth {
                     return Err(BAD_AUTH);
@@ -1128,7 +1128,7 @@ fn a_renewal_takes_only_the_recovery_record_that_the_key_opened() {
         let (computer, _, _, answers) = renewal(|world| {
             let (_, side) = world.disk[0].as_mut().unwrap();
             if newer {
-                side[6] = 5;
+                side[6] = 6;
             } else {
                 *side = with_recovery_of(side, &theirs);
             }
@@ -2118,7 +2118,7 @@ fn only_an_empty_disk_leads_to_first_use() {
     let unusable = [
         // A side of a newer and of an older release, a damaged header, no records, and
         // half a set.
-        with(&|record| record[6] = 5),
+        with(&|record| record[6] = 6),
         with(&|record| record[6] = 3),
         with(&|record| record[0] ^= 1),
         with(&|record| record.clear()),
@@ -3030,7 +3030,7 @@ fn a_newer_side_beside_a_good_one_stops_a_recovery_key() {
     let mut computer = new(Model::default());
     let (account, key) = computer.first_use();
     let mut newer = computer.world.borrow().disk[0].clone().unwrap().1;
-    newer[6] = 5;
+    newer[6] = 6;
     computer.start_as(true);
     computer.world.borrow_mut().disk[1] = Some((1, newer));
     let answer = computer.verify(account, Method::Recovery, &key);

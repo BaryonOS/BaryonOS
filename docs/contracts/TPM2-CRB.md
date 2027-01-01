@@ -362,6 +362,23 @@ operation takes a digest:
   `Exchange::checked`, which is for the kernel and for a value that the loader checked. No
   loader makes that check and no kernel offers the operation: `Op::from_raw` does not know it.
 
+- `Adopt` signs the mark and the approvals of an account that gets new keys in another TPM, only
+  at `P_RECOVERY`, for the given generation and the next value of the counter. Nothing stored
+  says that the caller may have this, so two things from the kernel do: the PCR 7 that the loader
+  checked (`Exchange::checked`), and the Name of the PAK that `CreatePak` returned with the
+  number that `DefineEpoch` took (`Exchange::made`), both in this same start. Without them, or
+  for another PAK or number, the exchange ends before it loads the PAK. The Name of the PAK is
+  computed from the request, not taken from the TPM. So it approves no older set. The kernel
+  that offers it keeps one such pair in memory and forgets it at its first use, also when that
+  fails, at the next `CreatePak`, at a lock and when the sign-in service ends. In a keyed
+  exchange the kernel cannot prove the answer to `CreatePak`; only the sign-in service can. So
+  the kernel keeps the pair only from an exchange that ended well, and drops it when the service
+  reports an answer that it does not trust. No kernel offers it: `Op::from_raw` does not know it.
+
+- `Exchange::only_new` is for every `DefineEpoch` of a recovery start: the exchange then removes
+  no index. In a keyed exchange it ends when the audited answer says that the index is there;
+  in a password exchange the TPM refuses the definition.
+
 - `Interval` reads `TPM_PT_LOCKOUT_INTERVAL`: the seconds after which a TPM that is locked
   out takes one attempt again. It has no session, also in a keyed exchange, and nobody signs
   the answer. So it is only for the text of a screen, never for a decision. Zero means that

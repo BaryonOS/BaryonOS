@@ -5,7 +5,7 @@ use argon2::{Algorithm, Argon2, Block, Params, Version};
 use keyring_core::KEY_BYTES;
 use zeroize::Zeroizing;
 
-/// `O2SEAL04` stands for these numbers, so a change of one needs a new version of that record.
+/// `O2SEAL05` stands for these numbers, so a change of one needs a new version of that record.
 const MEMORY_KIB: u32 = 64 << 10;
 const PASSES: u32 = 3;
 /// Our own choice: the recommendation of RFC 9106 has four. This service runs on one processor,

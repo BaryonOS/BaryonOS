@@ -268,9 +268,7 @@ pub fn enrol(
     secret: &[u8],
     rk: (u64, &RecoveryKey),
 ) -> Result<(Set, Secret), Error> {
-    const GENERATION: u32 = 1;
     const CLOSED: [u8; 32] = Branch::Closed.pcr13();
-    let account = new.number;
     if secret.is_empty() {
         return Err(O2Error::EmptySecret.into());
     }
@@ -279,11 +277,55 @@ pub fn enrol(
     if pcrs(tpm)?.1 != CLOSED {
         return Err(Error::NotApproved);
     }
+    let u = random(drbg);
+    let base = Base {
+        account: new.number,
+        name: new.name,
+        set_seq: 1,
+        generation: 1,
+        rk_id: rk.0,
+        d1_revision: 0,
+        tss: NO_TRUST_STATE,
+        rcv: &recovery::seal(new.number, rk.0, rk.1, &u, drbg),
+    };
+    let set = make(tpm, drbg, &base, number, CLOSED, &u, secret)?;
+    Ok((set, u))
+}
+
+/// The trust state in a mark before the kernel supplies one.
+const NO_TRUST_STATE: (u64, [u8; 32]) = (0, [0; 32]);
+
+/// What the records of an account have before anything of it is in this TPM.
+struct Base<'a> {
+    account: u64,
+    name: Name,
+    set_seq: u64,
+    generation: u32,
+    rk_id: u64,
+    d1_revision: u64,
+    /// The sequence number and the digest of the trust state.
+    tss: (u64, [u8; 32]),
+    rcv: &'a [u8],
+}
+
+/// New keys, a new epoch index and a new sealed object for `u`, and the set that names them.
+/// `start` is the PCR 13 of now: of an ordinary start for an enrolment, or [`RECOVERY`] for
+/// [`adopt`].
+fn make(
+    tpm: &mut (impl Tpm + Derive),
+    drbg: &mut Drbg,
+    base: &Base,
+    number: u8,
+    start: [u8; 32],
+    u: &Secret,
+    secret: &[u8],
+) -> Result<Set, Error> {
+    let (account, generation) = (base.account, base.generation);
     let mut random = || random(drbg);
-    let (u, e, enrol_salt, salt) = (random(), random(), random(), random());
+    let (e, enrol_salt, salt) = (random(), random(), random());
     // Before anything is made in the TPM: this is where a person or a lock can still stop it.
     let key = tpm.derive(secret, &salt)?;
-    let pak_auth = o2::pak_auth(&enrol_salt, &u, account);
+    let pak_auth = o2::pak_auth(&enrol_salt, u, account);
     let eao_auth = o2::eao_auth(&enrol_salt, &e, account);
 
     let reply = run(tpm, Op::CreatePak, Request::new().put(&pak_auth[..]))?;
@@ -316,36 +358,52 @@ pub fn enrol(
     }
 
     let (blob_public, blob_private, srk_name) =
-        seal_secret(tpm, &pak_name, GENERATION, &salt, &u, &key, account)?;
+        seal_secret(tpm, &pak_name, generation, &salt, u, &key, account)?;
 
     // The kernel computes what the PAK signs, from the counter and PCR 7 of now.
-    let (tss_seq, tss_digest) = (0u64, [0; 32]);
-    let mut request = Request::new();
-    request
-        .put(&pak_auth[..])
-        .put(&account.to_le_bytes())
-        .put(&tss_seq.to_le_bytes())
-        .put(&tss_digest)
-        .wrapped(pak_public.as_slice(), pak_private.as_slice())
-        .put(&[number]);
-    let mark = run(tpm, Op::Mark, &request)?;
+    let (tss_seq, tss_digest) = base.tss;
+    let trust = |request: &mut Request| {
+        request
+            .put(&account.to_le_bytes())
+            .put(&tss_seq.to_le_bytes())
+            .put(&tss_digest)
+            .wrapped(pak_public.as_slice(), pak_private.as_slice())
+            .put(&[number]);
+    };
+    let adopts = start == RECOVERY;
+    let mark = if adopts {
+        None
+    } else {
+        let mut request = Request::new();
+        trust(request.put(&pak_auth[..]));
+        Some(run(tpm, Op::Mark, &request)?)
+    };
     // The state is read last, so the approvals name the state after all of the
     // enrolment.
     let (pcr7, pcr13) = pcrs(tpm)?;
-    if pcr13 != CLOSED {
+    if pcr13 != start {
         return Err(Error::NotApproved);
     }
     // Always all (item 2): after an update the first start is a trial.
     let mut request = Request::new();
-    request
-        .put(&pak_auth[..])
-        .put(&GENERATION.to_le_bytes())
-        .wrapped(pak_public.as_slice(), pak_private.as_slice())
-        .put(&[number]);
-    let signed = run(tpm, Op::Approve, &request)?;
+    request.put(&pak_auth[..]).put(&generation.to_le_bytes());
+    let (signed, bound) = if adopts {
+        trust(&mut request);
+        let bound = bound.checked_add(1).ok_or(O2Error::Format)?;
+        (run(tpm, Op::Adopt, &request)?, bound)
+    } else {
+        request
+            .wrapped(pak_public.as_slice(), pak_private.as_slice())
+            .put(&[number]);
+        (run(tpm, Op::Approve, &request)?, bound)
+    };
+    let mark = match &mark {
+        Some(mark) => array(&mark[..]),
+        None => array(&signed[32 * Branch::ALL.len()..]),
+    };
     let approvals = Approvals::new(&Branch::ALL.map(|branch| Approval {
         branch,
-        generation: GENERATION,
+        generation,
         bound,
         pcr7,
         approved_policy: policy::approved(&pcr7, &branch.pcr13(), &epoch_name, bound),
@@ -357,34 +415,33 @@ pub fn enrol(
         lengths: [0; 4],
     };
     let seal = Seal::new(Seal {
-        generation: GENERATION,
+        generation,
         salt: *salt,
         srk_name,
         blob_public,
         blob_private,
         eao_public,
         eao_private,
-        sealed_e: epoch::seal(&enrol_salt, &u, account, &e, drbg),
+        sealed_e: epoch::seal(&enrol_salt, u, account, &epoch_name, &e, drbg),
     })?;
     set.put(1, |out| seal.encode(out));
     set.put(2, |out| approvals.encode(out));
-    let rcv = recovery::seal(account, rk.0, rk.1, &u, drbg);
     set.put(3, |out| {
-        out[..rcv.len()].copy_from_slice(&rcv);
-        rcv.len()
+        out[..base.rcv.len()].copy_from_slice(base.rcv);
+        base.rcv.len()
     });
     let [_, seal, approvals, rcv] = set.slots().map(|slot| slot.expect("encoded"));
     let digests = set_digests(seal, approvals, rcv);
     let state = State::new(State {
         account,
-        name: new.name,
-        set_seq: 1,
+        name: base.name,
+        set_seq: base.set_seq,
         epoch_index: EPOCH_FIRST + u32::from(number),
         epoch_name,
         last_epoch: bound,
-        generation: GENERATION,
-        rk_id: rk.0,
-        d1_revision: 0,
+        generation,
+        rk_id: base.rk_id,
+        d1_revision: base.d1_revision,
         enrol_salt: *enrol_salt,
         pak_name,
         pak_public,
@@ -393,12 +450,12 @@ pub fn enrol(
             tss_seq,
             tss_digest,
             c_m: bound,
-            mac: array(&mark[..]),
+            mac: mark,
         },
         set_digests: digests,
     })?;
     set.put(0, |out| state.encode(out));
-    Ok((set, u))
+    Ok(set)
 }
 
 /// `U` with the recovery key, without the TPM. The epoch secret must open with it too:
@@ -410,7 +467,13 @@ pub fn recover(slots: &Slots, key: &RecoveryKey) -> Result<Secret, Error> {
     };
     let (state, seal) = (State::decode(state)?, Seal::decode(seal)?);
     let u = recovery::open(record, state.account, key)?;
-    epoch::open(&seal.sealed_e, &state.enrol_salt, &u, state.account)?;
+    epoch::open(
+        &seal.sealed_e,
+        &state.enrol_salt,
+        &u,
+        state.account,
+        &state.epoch_name,
+    )?;
     Ok(u)
 }
 
@@ -465,6 +528,95 @@ pub fn reapprove(
         }
     }
     again(tpm, drbg, slots, u, secret, Op::Reapprove)
+}
+
+/// An existing account in another TPM than the one that `slots` belongs to, or in the same one
+/// after it was cleared: only the disk and the recovery key are left. `u` came out of `slots`
+/// with [`recover`]. It stays, and so do the recovery record and everything that `u` opens.
+/// The PAK, the EAO, the epoch index, the sealed object and the password are new.
+///
+/// Only in a recovery start, and only when the index that `slots` names is not in this TPM. When
+/// it is, this is the same TPM, and a counter above every bound means that the disk is an
+/// old copy. Accepting that here would make the old copy count again.
+///
+/// `taken` as in [`Account`], for the accounts that open with this TPM. A number with an index that
+/// is not named there is not used either: it can be of an account on another disk. Without a
+/// free number the outcome is [`Error::Full`], and nothing was changed.
+/// As with [`renew`], the first sign-in moves the counter. Nothing is stored here.
+pub fn adopt(
+    tpm: &mut (impl Tpm + Derive),
+    drbg: &mut Drbg,
+    slots: &Slots,
+    u: &Secret,
+    secret: &[u8],
+    taken: &[u32],
+) -> Result<Set, Error> {
+    let [Some(state), Some(seal), Some(approvals), Some(rcv)] = *slots else {
+        return Err(O2Error::NoSet.into());
+    };
+    if secret.is_empty() {
+        return Err(O2Error::EmptySecret.into());
+    }
+    let (state, sealed) = (State::decode(state)?, Seal::decode(seal)?);
+    // No TPM here can verify the old mark, so a trust state in it is not signed again. Every
+    // mark has zeros until the kernel supplies that state.
+    let bare = (state.mark.tss_seq, state.mark.tss_digest) == NO_TRUST_STATE;
+    if !state.completes(seal, approvals, rcv) || rcv.len() > RECORD_MAX || !bare {
+        return Err(O2Error::Format.into());
+    }
+    epoch::open(
+        &sealed.sealed_e,
+        &state.enrol_salt,
+        u,
+        state.account,
+        &state.epoch_name,
+    )?;
+    if pcrs(tpm)?.1 != RECOVERY {
+        return Err(Error::NotApproved);
+    }
+    let mut free = None;
+    for number in (0..EPOCHS).rev() {
+        match epoch_at(tpm, number)? {
+            // The Name has the number in it and [`recover`] proved it.
+            Some(name) if name == state.epoch_name => return Err(Error::NotApproved),
+            Some(_) => {}
+            None if taken.contains(&(EPOCH_FIRST + u32::from(number))) => {}
+            None => free = Some(number),
+        }
+    }
+    let number = free.ok_or(Error::Full)?;
+    let base = Base {
+        account: state.account,
+        name: state.name,
+        set_seq: state.set_seq.checked_add(1).ok_or(O2Error::Format)?,
+        generation: state.generation.checked_add(1).ok_or(O2Error::Format)?,
+        rk_id: state.rk_id,
+        d1_revision: state.d1_revision,
+        tss: NO_TRUST_STATE,
+        rcv,
+    };
+    let set = make(tpm, drbg, &base, number, RECOVERY, u, secret)?;
+    check(tpm, &set, u, number)?;
+    Ok(set)
+}
+
+/// `TPM_RC_HANDLE` for handle 1: no index.
+const NO_INDEX: u32 = 0x18B;
+/// `TPM_RC_NV_UNINITIALIZED`: one that an interrupted enrolment never wrote.
+const NEVER_WRITTEN: u32 = 0x14A;
+
+/// The Name of the epoch index with this number, if one is there. One that was never written
+/// has no Name that a set can have, so here it is zeros. Nobody signs these two refusals. A
+/// false one for another disk's index makes [`Op::DefineEpoch`] fail, which removes nothing in a
+/// recovery start. One for the account's own index hides that this is its TPM, but whoever can
+/// answer for the TPM can also remove that index: its owner password is empty.
+fn epoch_at(tpm: &mut impl Tpm, number: u8) -> Result<Option<[u8; NAME_BYTES]>, Error> {
+    match read_epoch(tpm, number) {
+        Ok((_, name)) => Ok(Some(name)),
+        Err(Fault::Refused(NEVER_WRITTEN)) => Ok(Some([0; NAME_BYTES])),
+        Err(Fault::Refused(NO_INDEX)) => Ok(None),
+        Err(fault) => Err(fault.into()),
+    }
 }
 
 /// [`Op::Renew`] or [`Op::Reapprove`], and the set for the other side.
@@ -619,7 +771,13 @@ fn check(tpm: &mut impl Tpm, set: &Set, u: &Secret, number: u8) -> Result<(), Er
         return Err(O2Error::Format.into());
     }
     let (seal, approvals) = (Seal::decode(seal)?, Approvals::decode(approvals)?);
-    epoch::open(&seal.sealed_e, &state.enrol_salt, u, state.account)?;
+    epoch::open(
+        &seal.sealed_e,
+        &state.enrol_salt,
+        u,
+        state.account,
+        &state.epoch_name,
+    )?;
     let mut request = Request::new();
     request.put(&state.generation.to_le_bytes());
     for branch in Branch::ALL {
@@ -795,7 +953,13 @@ fn attempt(
         })?;
     o2::mask(&mut u, &seal.salt, key, state.account);
 
-    let e = epoch::open(&seal.sealed_e, &state.enrol_salt, &u, state.account)?;
+    let e = epoch::open(
+        &seal.sealed_e,
+        &state.enrol_salt,
+        &u,
+        state.account,
+        &state.epoch_name,
+    )?;
     let eao_auth = o2::eao_auth(&state.enrol_salt, &e, state.account);
     let mut epoch = Epoch {
         tpm,

@@ -993,6 +993,55 @@ stored approval names it, and `Renew` refuses it, so until now nothing opened th
   `kernel_core::auth_tpm::renews`, so that only a recovery environment offers it. Which certificate the loader has compiled in waits
   for the decision on who signs the loader.
 
+**Second amendment of 1 January 2027: the disk in a computer with another TPM.** Decided by the
+Builder workstream. The computer broke, or its TPM was cleared. The disk and the
+recovery key are left, and nothing in the new TPM knows the account.
+
+- **What stays and what is new.** `U` stays, and with it everything that it opens, the account
+  number, the name and the recovery record. The PAK, the EAO, `E`, the epoch index, the
+  sealed object, its salts and the password are new. Blob generation and set number go up by one.
+- **One operation, `Adopt`.** `Renew` and `Reapprove` start from a stored approval that this TPM
+  verifies. Here there is none. So the kernel signs only with a PAK that it saw made in the same
+  start, for the epoch number that it saw defined after it, and only for the PCR 7
+  that the loader checked (first amendment of this date). `Approve`, `Mark`, `Unseal` and
+  everything for an ordinary start stay closed in the recovery environment.
+- **Not on the same TPM.** When the index that the set names is in this TPM, the
+  service refuses. A counter above every bound then means an old copy of the disk, and
+  accepting it here would make that copy count again. This stops a mistake, and someone who
+  only puts an old copy on the disk of an owner who then types the recovery key. It does not
+  stop someone who can also send commands to the TPM or answer for it: the owner
+  password of the TPM is empty, so that person can remove the index first. Nor does it stop
+  someone who has the recovery key, because the copy can go through another TPM and back. A
+  record cannot lie about the index, for this reason:
+- **`O2SEAL05` replaces `O2SEAL04`**, with the same layout. `E` is now sealed with the Name of the
+  epoch index as additional data, and that Name has the number in it. Without `U` nobody can make a
+  set name another counter. The earlier version was never released: it is refused and not
+  converted. The stored side gets version 5.
+- **The trust state is not copied.** No TPM here can verify the old mark. A set whose mark has
+  anything but zeros for that state is refused. When the mark gets that state, this operation
+  takes it from what the loader verified and never from the record.
+- **Another disk in the same computer.** A number with an index is never taken, also when the
+  disk does not know it, because that index can hold the account of another disk. The kernel
+  sees to it: in a recovery start `DefineEpoch` removes nothing (`Exchange::only_new`).
+  On a TPM without a complete registration a recovery start first removes all eight, after the
+  person was told what that means. That is a step of the kernel of its own, not built yet.
+  The cost: after every failure between the making of the index and the storing of the set, such
+  as a power cut, that number stays in use. So the kernel that offers this refuses `CreatePak` in a
+  recovery start without a checked PCR 7. There are eight. When none is free the service makes nothing and says so;
+  the page then names what it costs to free one, and the person decides.
+- **Limits.** The old computer, when its TPM still works, opens its own copy of the disk with
+  the old password. New keys for the files protect what is written later; that is another
+  change. The recovery key without the disk gives nothing: it is no backup. On a TPM that never
+  had the account nobody can see whether the disk is an old copy. And each try has its own
+  counter, so the sign-in after the last try does not end an earlier try that was also stored.
+  A copy of the disk from between the two still opens on this TPM with the password of that
+  try. Removing the index of that earlier try ends it, and no code does that yet.
+- **State.** In the driver and in the sign-in library, with tests on simulated TPMs. No loader
+  makes the check and no kernel offers the operation. The change that adds its number to
+  `Op::from_raw` also adds it to `kernel_core::auth_tpm::renews`, and lets the recovery
+  environment offer `CreatePak`, `CreateEao`, `DefineEpoch` and `EpochAdvance` for this only.
+  How a loader lets an installed disk start on a TPM that it does not know is not decided.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row
