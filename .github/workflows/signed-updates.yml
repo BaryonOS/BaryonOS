@@ -137,8 +137,10 @@ jobs:
             build/run/policy-ingress/run/*/serial.txt
 
   b03-product-boot:
-    # Beside b03-native-update, because that job already sets the duration of a merge group. Two parts, because it
+    # Beside b03-native-update, because that job already sets the duration of a merge group. In parts, because it
     # was the last job of 8 of 29 groups. The first keeps the check name, as in b03-signed-desktop.
+    # modes and modes-2 each run half of the cases: with the larger update store of #2500 all of them took
+    # 14 of the 15 minutes.
     name: ${{ matrix.check }}
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
@@ -150,6 +152,8 @@ jobs:
         include:
           - part: modes
             check: b03-product-boot
+          - part: modes-2
+            check: b03-product-boot-2
           - part: start
             check: b03-product-boot-start
     env:
@@ -181,12 +185,14 @@ jobs:
         uses: ./.github/actions/fetch-locked-deps
       - name: Product TPM modes and signed recovery slots in the loader (emulated TPM)
         # The runner clears build/run/product-boot.
-        if: ${{ matrix.part == 'modes' }}
+        if: ${{ matrix.part != 'start' }}
         timeout-minutes: 15
+        env:
+          HALF: ${{ matrix.part == 'modes' && '1' || '2' }}
         run: |
           set -o pipefail
           mkdir -p build
-          python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
+          python3 -B -u tools/run_product_boot.py --half "$HALF" 2>&1 | tee build/product-boot.txt
       - name: First start of a new disk registers the computer once (emulated TPM)
         if: ${{ matrix.part == 'start' }}
         timeout-minutes: 15

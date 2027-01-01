@@ -9,6 +9,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_product_boot as runner
 
 
+class Halves(unittest.TestCase):
+    def test_every_case_runs_in_exactly_one_half(self):
+        every = sorted((runner.CASES | runner.CHAINS).keys() - {runner.ENFORCING})
+        first, second = (runner.chosen(None, half) for half in (1, 2))
+        self.assertEqual(sorted(first + second), every)
+        self.assertLessEqual(len(first) - len(second), 1)
+        self.assertEqual(sorted(runner.chosen(None, None)), every)
+        self.assertEqual(runner.chosen(["absent"], None), ["absent"])
+        for other in (["--case", "absent"], ["--enforcing"]):
+            with patch.object(sys, "argv", ["run", "--half", "1", *other]), patch("sys.stderr"), \
+                    self.assertRaises(SystemExit):
+                runner.main()
+
+
 class StoreDrive(unittest.TestCase):
     def test_default_and_exact_store_replacement_preserve_all_other_arguments(self):
         base = ["qemu", "-drive", "if=pflash,file=vars.fd", "-drive", "if=none,id=store,file=store.img",
