@@ -47,6 +47,7 @@ dependencies = [
  "nieuw-os-tpm-crb",
  "subtle",
  "tpm-session",
+ "update-core",
  "zeroize",
 ]
 

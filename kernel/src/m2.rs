@@ -71,6 +71,8 @@ use boot_protocol::language::{Language, LANGUAGE_OFFSET, LANGUAGE_SIZE};
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
 #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
 use boot_protocol::pci_root::{PciRoot, PCI_ROOT_OFFSET, PCI_ROOT_SIZE};
+#[cfg(feature = "native-sign-in")]
+use boot_protocol::recovery_start::{RecoveryStart, RECOVERY_START_OFFSET};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::{
     boot_disk::{BootDisk, BOOT_DISK_SIZE, VOLUME_ID_OFFSET},
@@ -93,6 +95,8 @@ static mut VOLUME_ID: [u8; 16] = [0; 16];
 static mut PCI_ROOT: PciRoot = PciRoot::NONE;
 #[cfg(feature = "native-auth-tpm")]
 static mut ENDORSEMENT: Endorsement = Endorsement::NONE;
+#[cfg(feature = "native-sign-in")]
+static mut RECOVERY_START: Option<RecoveryStart> = None;
 #[cfg(feature = "native-window-session")]
 static mut LANGUAGE: Language = Language::NONE;
 /// The token of an installer start, or why there is none; taken once.
@@ -148,6 +152,12 @@ pub fn start(info: BootInfo, map: &[u8]) -> ! {
 fn endorsement() -> &'static [u8] {
     // SAFETY: Nothing writes this value after the start of `run`.
     unsafe { &*ptr::addr_of!(ENDORSEMENT) }.name()
+}
+/// What the loader says of a recovery start whose PCR 7 it checked.
+#[cfg(feature = "native-sign-in")]
+fn recovery_start() -> Option<RecoveryStart> {
+    // SAFETY: Copies a value that nothing writes after the start of `run`.
+    unsafe { RECOVERY_START }
 }
 #[cfg(feature = "native-window-session")]
 fn disk() -> BootDisk {
@@ -289,6 +299,13 @@ extern "C" fn run() -> ! {
     unsafe {
         let bytes = (info.bootinfo_start + ENDORSEMENT_OFFSET) as *const [u8; ENDORSEMENT_SIZE];
         ENDORSEMENT = Endorsement::decode(&bytes.read());
+    }
+    #[cfg(feature = "native-sign-in")]
+    // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
+    // this is the only write of RECOVERY_START.
+    unsafe {
+        let bytes = (info.bootinfo_start + RECOVERY_START_OFFSET) as *const _;
+        RECOVERY_START = RecoveryStart::decode(&ptr::read(bytes));
     }
     #[cfg(feature = "native-window-session")]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and

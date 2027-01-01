@@ -361,7 +361,7 @@ operation takes a digest:
   reply is that of `Change`. The verification uses the stored PCR 7 and the new signatures the one of now.
   The exchange ends before it loads the PAK unless the PCR 7 of now is the one given to
   `Exchange::checked`, which is for the kernel and for a value that the loader checked. No
-  loader makes that check and no kernel offers the operation: `Op::from_raw` does not know it.
+  loader makes that check yet.
 
 - `Adopt` signs the mark and the approvals of an account that gets new keys in another TPM, only
   at `P_RECOVERY`, for the given generation and the next value of the counter. Nothing stored
@@ -370,11 +370,33 @@ operation takes a digest:
   number that `DefineEpoch` took (`Exchange::made`), both in this same start. Without them, or
   for another PAK or number, the exchange ends before it loads the PAK. The Name of the PAK is
   computed from the request, not taken from the TPM. So it approves no older set. The kernel
-  that offers it keeps one such pair in memory and forgets it at its first use, also when that
+  keeps one such pair in memory (`o2::Witness`) and forgets it at its first use, also when that
   fails, at the next `CreatePak`, at a lock and when the sign-in service ends. In a keyed
   exchange the kernel cannot prove the answer to `CreatePak`; only the sign-in service can. So
   the kernel keeps the pair only from an exchange that ended well, and drops it when the service
-  reports an answer that it does not trust. No kernel offers it: `Op::from_raw` does not know it.
+  reports an answer that it does not trust.
+
+- `MakeRoom` and `Prove` are for the kernel alone (ADR-TPM-RECOVERY-PROOF-20270101, items 2 and 6).
+  The service only asks for them: the request and the reply are empty, and the exchange has no
+  session and no question. Both end before the first command without the PCR 7 that the loader checked.
+  - `MakeRoom` reads the Name and the content of `FLOOR` and of the policy record. When both are
+    there, written, with the exact Name and valid content, it removes nothing and succeeds. When the TPM
+    says that one is not there, or answers with another public area or other content, it removes the
+    eight epoch indices. An error or a malformed answer ends it where it is: before the first removal
+    with nothing removed, and later the next start does the rest. So does a record whose Name has a hash
+    other than SHA-1 or SHA-2 with 256, 384 or 512 bits: then only clearing the TPM helps. It is refused after
+    a `Prove` in the same start, because that names one of the counters. This is the second of
+    the two places that remove an index of an account.
+  - `Prove` makes the index `0x0100_B307` again and writes the proof in one command, and reads
+    its Name and content back. The kernel gives the whole content, and the account in it is
+    the one of the last `Adopt`, `Renew` or `Reapprove` that ended well, followed by a `Check` of the
+    same set that ended well too, both collected by the service. One start proves one account.
+    After `Renew` and `Reapprove` the TPM verified the stored approval of that account. After `Adopt` the
+    kernel knows only that its keys are of this start: that the recovery key opened it is the word of
+    the sign-in service, which alone holds that key. The same holds for the consent before `MakeRoom`.
+  - The answers are not authenticated. Whoever can change them on the bus can also remove the
+    indices, because the owner password is empty. So the loader trusts neither: it reads everything
+    in a proven session of its own.
 
 - `Exchange::only_new` is for every `DefineEpoch` of a recovery start: the exchange then removes
   no index. In a keyed exchange it ends when the audited answer says that the index is there;
@@ -404,7 +426,10 @@ operation takes a digest:
     only a new PAK that `CreatePak` returned in the same start; the exchange cannot tell.
 
 The kernel offers `Renew` and `Check` only in the recovery environment, and there no other
-operation than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
+operation than `Pcrs`, `EpochRead` and `Seal`. With the record `boot_protocol::recovery_start`
+of the loader, which says that it checked the PCR 7 of this start, the environment also has `Reapprove`,
+`Adopt` and the operations that make keys, and on a TPM without a complete registration `MakeRoom`
+and `Prove` (`kernel_core::auth_tpm::in_recovery`). No loader writes that record yet.
 
 The caller cannot name a value of PCR 13, an index name or a bound, and a PCR 7 only in
 `Reapprove`, where nothing new is signed for it. An approval

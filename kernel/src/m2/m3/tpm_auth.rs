@@ -10,12 +10,14 @@ use crate::{
 use core::ptr;
 use kernel_core::{
     auth_signal::{Caller, Holder},
-    auth_tpm::{enrols, in_recovery, signs_in, AuthTpm, Copy, Denied, Lengths, Outcome},
+    auth_tpm::{enrols, in_recovery, signs_in, AuthTpm, Copy, Denied, Lengths, Outcome, Pcr7},
     user::CopyPlan,
 };
 use nieuw_os_tpm_crb::{
     codec::{self, MAX_COMMAND, MAX_RESPONSE},
-    o2::{Answer, Exchange, Op, ANSWER_MAX, LOOK, RECOVERY as RECOVERY_START, REQUEST_MAX},
+    o2::{
+        Answer, Exchange, Op, Witness, ANSWER_MAX, LOOK, RECOVERY as RECOVERY_START, REQUEST_MAX,
+    },
     transport::{Failure, Fault, Poll, RawPoll, Ticket},
     zeroize::Zeroizing,
 };
@@ -25,6 +27,9 @@ const _: () = assert!(
         && enrols(Op::CreateEao as u64)
         && enrols(Op::DefineEpoch as u64)
         && enrols(Op::Seal as u64)
+        && enrols(Op::Adopt as u64)
+        && enrols(Op::MakeRoom as u64)
+        && enrols(Op::Prove as u64)
         && !enrols(Op::Pcrs as u64)
         && !enrols(Op::EpochAdvance as u64)
         && !enrols(Op::EpochRead as u64)
@@ -32,17 +37,30 @@ const _: () = assert!(
         && !enrols(Op::Unseal as u64)
         && !enrols(Op::Mark as u64)
         && !enrols(Op::Renew as u64)
+        && !enrols(Op::Reapprove as u64)
         && !enrols(Op::Check as u64)
         && !enrols(Op::Interval as u64)
-        && in_recovery(Op::Check as u64)
-        && in_recovery(Op::Pcrs as u64)
-        && in_recovery(Op::EpochRead as u64)
-        && in_recovery(Op::Seal as u64)
-        && in_recovery(Op::Renew as u64)
-        && !in_recovery(Op::Approve as u64)
-        && !in_recovery(Op::Mark as u64)
-        && !in_recovery(Op::Unseal as u64)
-        && !in_recovery(Op::Interval as u64)
+        && in_recovery(Op::Check as u64, Pcr7::Unchecked)
+        && in_recovery(Op::Pcrs as u64, Pcr7::Unchecked)
+        && in_recovery(Op::EpochRead as u64, Pcr7::Unchecked)
+        && in_recovery(Op::Seal as u64, Pcr7::Unchecked)
+        && in_recovery(Op::Renew as u64, Pcr7::Unchecked)
+        && !in_recovery(Op::CreatePak as u64, Pcr7::Unchecked)
+        && !in_recovery(Op::DefineEpoch as u64, Pcr7::Unchecked)
+        && !in_recovery(Op::Reapprove as u64, Pcr7::Unchecked)
+        && !in_recovery(Op::Adopt as u64, Pcr7::Unchecked)
+        && !in_recovery(Op::MakeRoom as u64, Pcr7::Registered)
+        && !in_recovery(Op::Prove as u64, Pcr7::Registered)
+        && in_recovery(Op::CreateEao as u64, Pcr7::Registered)
+        && in_recovery(Op::EpochAdvance as u64, Pcr7::Registered)
+        && in_recovery(Op::Reapprove as u64, Pcr7::Registered)
+        && in_recovery(Op::Adopt as u64, Pcr7::Registered)
+        && in_recovery(Op::MakeRoom as u64, Pcr7::Unregistered)
+        && in_recovery(Op::Prove as u64, Pcr7::Unregistered)
+        && !in_recovery(Op::Approve as u64, Pcr7::Unregistered)
+        && !in_recovery(Op::Mark as u64, Pcr7::Unregistered)
+        && !in_recovery(Op::Unseal as u64, Pcr7::Unregistered)
+        && !in_recovery(Op::Interval as u64, Pcr7::Unregistered)
         && signs_in(Op::Unseal as u64)
 );
 /// Only a profile that makes accounts launches AUTH with the enrolment right.
@@ -76,6 +94,8 @@ struct Service {
     exchange: Option<Exchange>,
     /// A command of this operation got no answer.
     unanswered: bool,
+    /// What the operations of this holder did in a recovery start.
+    witness: Witness<Holder>,
     #[cfg(feature = "test-window-session-auth-tpm")]
     probe: probe::Probe,
 }
@@ -84,6 +104,7 @@ static mut SERVICE: Service = Service {
     start: None,
     exchange: None,
     unanswered: false,
+    witness: Witness::new(),
     #[cfg(feature = "test-window-session-auth-tpm")]
     probe: probe::Probe::new(),
 };
@@ -129,7 +150,14 @@ pub(in crate::m2::m3) fn ordinary_start() -> bool {
 }
 
 pub(in crate::m2::m3) fn launched(pid: u64) {
-    service().core.launched(pid, ENROL);
+    let core = &mut service().core;
+    #[cfg(feature = "native-sign-in")]
+    core.handed_over(
+        crate::m2::recovery_start().map(|start| {
+            start.registration == boot_protocol::recovery_start::Registration::Complete
+        }),
+    );
+    core.launched(pid, ENROL);
 }
 
 /// Before each selection, so before AUTH or a successor runs again.
@@ -179,15 +207,22 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
         answer: ANSWER_MAX,
     });
     let service = service();
-    let exchange = &mut service.exchange;
+    let (exchange, witness) = (&mut service.exchange, &mut service.witness);
     let result = service
         .core
         .call(holder, args, lengths, state.ticks, |copy| match copy {
             Copy::Request => {
                 let op = op.ok_or(Denied::Invalid)?;
                 let plans = plans(state, slot, args[1], op.keyed_request().len(), false)?;
-                // Never without the session: no authValue and no `U` comes here.
-                let exchange = exchange.insert(Exchange::keyed(op, crate::m2::endorsement()));
+                // Never without the session: no authValue and no `U` comes here. The two that
+                // the kernel does for itself have none, and nothing of the service.
+                let exchange = exchange.insert(match op {
+                    Op::MakeRoom | Op::Prove => Exchange::new(op),
+                    _ => Exchange::keyed(op, crate::m2::endorsement()),
+                });
+                witness.begins(holder.ok_or(Denied::Access)?, exchange);
+                #[cfg(feature = "native-sign-in")]
+                recovery::prepare(exchange, witness.opened());
                 let blocks = exchange.request_mut().chunks_mut(BLOCK);
                 for (bytes, plan) in blocks.zip(plans.iter().flatten()) {
                     m4::read_plan_into(plan, bytes);
@@ -211,6 +246,8 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
                     block[..bytes.len()].copy_from_slice(bytes);
                     m4::write_plan(plan, &block);
                 }
+                // A result that the service does not get counts for nothing.
+                witness.ended(exchange);
                 Ok(())
             }
             Copy::Answer(number) => {
@@ -442,6 +479,81 @@ pub(super) fn advance(
     }
     service.finish(Outcome::Unavailable);
     refuse(b"ENCODE")
+}
+
+/// What the kernel adds to an operation of a recovery start (ADR-TPM-RECOVERY-PROOF-20270101).
+#[cfg(feature = "native-sign-in")]
+mod recovery {
+    use super::{Exchange, Op, RECOVERY};
+    use crate::serial;
+    use nieuw_os_tpm_crb::{
+        codec::NvIndex,
+        o2::{BaseRecord, ProofIndex},
+    };
+    use update_core::{
+        product_policy::{Rank, Record},
+        recovery_proof::{self as proof, Proof, POLICY_RECORD},
+        trial::FloorRecord,
+        trial_tpm::{NvSpec, NV_FLOOR},
+    };
+
+    fn index(spec: &NvSpec) -> NvIndex {
+        NvIndex::new(spec.handle).unwrap_or_else(|_| serial::fail_in(b"TPMCRB", b"ENCODE"))
+    }
+
+    /// Without what it needs the operation does not start.
+    pub fn prepare(exchange: &mut Exchange, opened: Option<(u8, [u8; 34])>) {
+        if !RECOVERY {
+            return;
+        }
+        exchange.only_new();
+        let Some(start) = crate::m2::recovery_start() else {
+            return;
+        };
+        exchange.checked(start.pcr7);
+        match (exchange.op(), opened) {
+            (Op::MakeRoom, _) => {
+                let record = |spec: &NvSpec, valid| BaseRecord {
+                    index: index(spec),
+                    name: proof::written(*spec),
+                    valid,
+                };
+                exchange.base([
+                    record(&NV_FLOOR, |b| FloorRecord::decode(b).is_some()),
+                    record(&POLICY_RECORD, |b| Record::decode(b).is_some()),
+                ]);
+            }
+            (Op::Prove, Some((epoch, epoch_name))) => {
+                let spec = proof::index(&start.pcr7);
+                let (Ok(ek_name), Some(policy)) =
+                    (crate::m2::endorsement().try_into(), spec.auth_policy)
+                else {
+                    return;
+                };
+                let proven = Proof {
+                    ek_name,
+                    version: start.version,
+                    policy: Record {
+                        rank: Rank {
+                            root_number: start.policy_root,
+                            version: start.policy_version,
+                        },
+                        digest: start.policy_digest,
+                    },
+                    epoch,
+                    epoch_name,
+                };
+                let place = ProofIndex {
+                    index: index(&spec),
+                    attributes: spec.attributes,
+                    policy,
+                    name: proof::name(&start.pcr7),
+                };
+                exchange.proof(place, &proven.encode());
+            }
+            _ => {}
+        }
+    }
 }
 
 /// TEST only: one line for each case, printed by the kernel. It judges itself

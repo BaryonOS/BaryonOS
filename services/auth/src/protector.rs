@@ -616,6 +616,20 @@ pub fn adopt(
     Ok(set)
 }
 
+/// Before [`adopt`] on a TPM without a registration, after the person confirmed that the other
+/// accounts on it may go: the kernel removes every epoch index, unless it finds that the records of
+/// the loader are in place. Then it removes none and this succeeds too.
+pub fn make_room(tpm: &mut impl Tpm) -> Result<(), Error> {
+    Ok(tpm.run(Op::MakeRoom, &[], &mut [])?)
+}
+
+/// The proof for the loader that the recovery key opened an account (ADR-TPM-RECOVERY-PROOF-20270101):
+/// after [`adopt`], [`renew`] or [`reapprove`] in this start, and only after its set is stored.
+/// Which account that was the kernel knows by itself.
+pub fn prove(tpm: &mut impl Tpm) -> Result<(), Error> {
+    Ok(tpm.run(Op::Prove, &[], &mut [])?)
+}
+
 /// `TPM_RC_HANDLE` for handle 1: no index.
 const NO_INDEX: u32 = 0x18B;
 /// `TPM_RC_NV_UNINITIALIZED`: one that an interrupted enrolment never wrote.

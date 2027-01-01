@@ -1,6 +1,6 @@
 //! The proof that a recovery key opened an account on a TPM without a registration, and what a
-//! loader does with it (ADR-TPM-RECOVERY-PROOF-20270101). A model only: no kernel writes the
-//! proof and no loader reads it yet. Nothing here touches a variable or a TPM.
+//! loader does with it (ADR-TPM-RECOVERY-PROOF-20270101). A kernel writes the proof
+//! once a loader hands over a checked PCR 7, which none does; no loader reads it yet. Nothing here touches a variable or a TPM.
 use crate::enroll::EK_NAME_LEN;
 use crate::policy::u64_at;
 use crate::product_policy::{Rank, Record};
@@ -11,8 +11,8 @@ use crate::trial::{
     TRIAL_DIGEST_LEN,
 };
 use crate::trial_tpm::{
-    NvSpec, ATTR_UPDATE_ORDINARY, NV_PUBLIC_MAX, P_RECOVERY, TPMA_NV_WRITTEN, TPM_ALG_SHA256,
-    TPM_CC_NV_WRITE, TPM_CC_POLICY_COMMAND_CODE, TPM_CC_POLICY_PCR,
+    NvSpec, ATTR_UPDATE_ORDINARY, NV_FLOOR, NV_PUBLIC_MAX, P_RECOVERY, TPMA_NV_WRITTEN,
+    TPM_ALG_SHA256, TPM_CC_NV_WRITE, TPM_CC_POLICY_COMMAND_CODE, TPM_CC_POLICY_PCR,
 };
 
 pub const HANDLE: u32 = 0x0100_B307;
@@ -45,9 +45,20 @@ pub fn index(pcr7: &[u8; 32]) -> NvSpec {
     }
 }
 
+/// The policy record, which [`FloorRecord`] is the other half of. ADR-KEPT-DISK-FORMAT-20261231
+/// gives it everything of that index but the handle.
+pub const POLICY_RECORD: NvSpec = NvSpec {
+    handle: 0x0100_B306,
+    ..NV_FLOOR
+};
+
 /// The Name that the TPM must prove for [`index`] after its one write.
 pub fn name(pcr7: &[u8; 32]) -> Name {
-    let mut spec = index(pcr7);
+    written(index(pcr7))
+}
+
+/// The Name of an index after its first write.
+pub fn written(mut spec: NvSpec) -> Name {
     spec.attributes |= TPMA_NV_WRITTEN;
     let (public, len): ([u8; NV_PUBLIC_MAX], usize) = spec.encode_public();
     let mut name = [0; 34];

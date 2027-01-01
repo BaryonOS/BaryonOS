@@ -14,3 +14,6 @@ zeroize = { version = "1.8.1", default-features = false }
 keyring-core = { path = "../keyring" }
 nieuw-os-tpm-crb = { path = "../../drivers/tpm-crb" }
 tpm-session = { path = "../../crates/tpm-session" }
+
+[dev-dependencies]
+update-core = { path = "../../crates/update-core", default-features = false }

@@ -91,9 +91,10 @@ struct Operation {
 }
 
 /// Creating the keys, defining the epoch counter and sealing: operations 2, 3,
-/// 4 and 7. The kernel checks these numbers against the driver.
+/// 4 and 7; and what signs or removes in a recovery start without a stored approval: 19, 20 and
+/// 21. The kernel checks these numbers against the driver.
 pub const fn enrols(number: u64) -> bool {
-    matches!(number, 2 | 3 | 4 | 7)
+    matches!(number, 2 | 3 | 4 | 7 | 19 | 20 | 21)
 }
 
 /// The TPM accepts this operation only with the right password of an account.
@@ -104,17 +105,47 @@ pub const fn signs_in(number: u64) -> bool {
 /// All that a recovery environment has: reading the PCRs and an epoch counter, sealing the
 /// same `U` under a new password, and renewing the approvals and the mark. An ordinary
 /// `Mark` would sign there what no start has proved.
-pub const fn in_recovery(number: u64) -> bool {
-    matches!(number, 1 | 6 | 7) || renews(number)
+pub const fn in_recovery(number: u64, pcr7: Pcr7) -> bool {
+    match pcr7 {
+        _ if matches!(number, 1 | 6 | 7 | 11 | 12) => true,
+        Pcr7::Unchecked => false,
+        _ if unregistered_only(number) => matches!(pcr7, Pcr7::Unregistered),
+        _ => makes_keys(number) || checked_only(number),
+    }
 }
-/// Only a recovery environment has these: renewing, and checking the result.
+/// Only a recovery environment has these: renewing, and checking the result; for a PCR 7 that the
+/// loader checked also approving it, new keys for an account, room in the TPM, and the proof.
 const fn renews(number: u64) -> bool {
-    matches!(number, 11 | 12)
+    matches!(number, 11 | 12) || checked_only(number)
+}
+/// What a recovery environment has only when the loader checked the PCR 7 of this start
+/// (ADR-O2-RECOVERY-20261210, amendments of 1 January 2027): these four, and the operations that
+/// make the keys for the second of them.
+const fn checked_only(number: u64) -> bool {
+    matches!(number, 17 | 19) || unregistered_only(number)
+}
+/// Of those, what has no purpose in a TPM with a complete registration.
+const fn unregistered_only(number: u64) -> bool {
+    matches!(number, 20 | 21)
+}
+const fn makes_keys(number: u64) -> bool {
+    matches!(number, 2..=5)
+}
+
+/// What the loader says of the PCR 7 of a recovery start. It made the check, or there is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pcr7 {
+    Unchecked,
+    /// In a TPM with a complete registration.
+    Registered,
+    /// In one without.
+    Unregistered,
 }
 
 pub struct AuthTpm {
     /// This kernel is a recovery environment.
     recovery: bool,
+    pcr7: Pcr7,
     /// The TPM said that this start is of the kind that this kernel is for.
     fits: Option<bool>,
     enroller: Option<u64>,
@@ -130,6 +161,7 @@ impl AuthTpm {
     pub const fn new(recovery: bool) -> Self {
         Self {
             recovery,
+            pcr7: Pcr7::Unchecked,
             fits: None,
             enroller: None,
             signed_in: false,
@@ -137,6 +169,16 @@ impl AuthTpm {
             polled: None,
             again: 0,
         }
+    }
+
+    /// Before AUTH runs: with a PCR 7 that the loader checked, whether this TPM has a complete
+    /// registration.
+    pub fn handed_over(&mut self, registered: Option<bool>) {
+        self.pcr7 = match registered {
+            None => Pcr7::Unchecked,
+            Some(true) => Pcr7::Registered,
+            Some(false) => Pcr7::Unregistered,
+        };
     }
 
     /// Kernel launch path of AUTH: the only source of the enrolment right. A
@@ -196,7 +238,7 @@ impl AuthTpm {
         }
         let lengths = lengths.ok_or(Denied::Invalid)?;
         let offered = if self.recovery {
-            in_recovery(number)
+            in_recovery(number, self.pcr7)
         } else {
             !renews(number)
         };
@@ -706,8 +748,8 @@ mod tests {
         assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
 
         assert_eq!(
-            (1..=13).filter(|n| enrols(*n)).collect::<Vec<_>>(),
-            [2, 3, 4, 7]
+            (1..=22).filter(|n| enrols(*n)).collect::<Vec<_>>(),
+            [2, 3, 4, 7, 19, 20, 21]
         );
     }
 
@@ -791,14 +833,23 @@ mod tests {
             answer: 0,
         });
         let holder = m.signal.held_by(AUTH);
-        for recovery in [true, false] {
+        let states = [None, Some(true), Some(false)];
+        for (recovery, registered) in [true, false]
+            .into_iter()
+            .flat_map(|r| states.map(|s| (r, s)))
+        {
             m.tpm = AuthTpm::new(recovery);
+            m.tpm.handed_over(registered);
             m.tpm.launched(AUTH.pid, true);
-            for number in 1..=13 {
+            for number in 1..=22 {
                 let args = [number, 4096, 0, 0, 0, 0];
-                let offered = match recovery {
-                    true => [1, 6, 7, 11, 12].contains(&number),
-                    false => !matches!(number, 11 | 12),
+                let offered = match (recovery, registered) {
+                    (true, None) => [1, 6, 7, 11, 12].contains(&number),
+                    (true, Some(true)) => [1, 2, 3, 4, 5, 6, 7, 11, 12, 17, 19].contains(&number),
+                    (true, Some(false)) => {
+                        [1, 2, 3, 4, 5, 6, 7, 11, 12, 17, 19, 20, 21].contains(&number)
+                    }
+                    (false, _) => !matches!(number, 11 | 12 | 17 | 19 | 20 | 21),
                 };
                 let expected = if offered { 0 } else { Denied::Access as i64 };
                 assert_eq!(m.tpm.call(holder, args, lengths, 0, |_| Ok(())), expected);
