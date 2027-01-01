@@ -295,6 +295,10 @@ fn run() -> ! {
     let mut restart = false;
     let mut asked_at = 0;
     let mut stop_from = 0;
+    // The person goes on without an app that does not close, and the apps that did not.
+    let (mut anyway, mut left) = (false, 0u8);
+    // The screen says that the stop waits for the disk.
+    let mut told = false;
     let mut asked = 0u8;
     // What Files answered before the first app of this stop ended, see `next_stop`.
     let mut checked = None;
@@ -511,10 +515,14 @@ fn run() -> ! {
                     (Some(0), DISK_BUSY) => {
                         let now = tick();
                         if stopping
+                            && !anyway
                             && (asked & 1 != 0 || checked == Some(false))
                             && now.saturating_sub(stop_from) < app_exit::STOP_LIMIT
                         {
                             asked_at = now;
+                            if !core::mem::replace(&mut told, true) {
+                                refusal.waits();
+                            }
                         }
                     }
                     (Some(i), 6)
@@ -535,13 +543,19 @@ fn run() -> ! {
                         answered = own.map(|(_, op)| op).or(answered);
                     }
                     // [10] restarts: the same save/discard/cancel flow as [9].
-                    (Some(i), op @ (9 | 10))
-                        if i == boot.app_count && running && !recovering && !stopping =>
+                    (Some(i), sent)
+                        if matches!(sent & !app_exit::ANYWAY, 9 | 10)
+                            && i == boot.app_count
+                            && running
+                            && !recovering
+                            && !stopping =>
                     {
                         refusal.clear();
                         show = None;
-                        restart = op == 10;
+                        restart = sent & !app_exit::ANYWAY == 10;
+                        (anyway, left) = (sent & app_exit::ANYWAY != 0, 0);
                         stopping = true;
+                        told = false;
                         stop_from = tick();
                         starts.stop();
                         // In an installer start Files is not the first app, and nothing is unsaved.
@@ -895,7 +909,7 @@ fn run() -> ! {
             let first = 0;
             let elapsed = seen.saturating_sub(asked_at);
             let mut action =
-                app_exit::next_stop(gone, asked, checked, boot.app_count, first, elapsed);
+                app_exit::next_stop(gone | left, asked, checked, boot.app_count, first, elapsed);
             let ask = match action {
                 Stop::Check => Some(0),
                 Stop::Ask(i) => Some(i),
@@ -925,6 +939,12 @@ fn run() -> ! {
                 }
             }
             match action {
+                // The kernel ends this app when the session is over.
+                Stop::Refuse if anyway => {
+                    let late = app_exit::next_app(gone | left, checked, boot.app_count, first);
+                    left |= late.map_or(0, |i| 1 << i);
+                    asked_at = tick();
+                }
                 Stop::Refuse => {
                     stopping = false;
                     restart = false;

@@ -516,7 +516,7 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
 
 #[test]
 fn a_stop_waits_for_a_short_write_and_only_then_asks_the_user() {
-    use nieuw_os_window_session::{clipboard::Broker, input::Queue};
+    use nieuw_os_window_session::{app_exit::ANYWAY, clipboard::Broker, input::Queue};
     let mut damage = Damage::new(1280, 720).unwrap();
     let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2]).unwrap();
     let mut queues = [1, 2].map(|i| Queue::new(i + 9, i, 1).unwrap());
@@ -557,8 +557,47 @@ fn a_stop_waits_for_a_short_write_and_only_then_asks_the_user() {
     assert_eq!(due(&mut scene, 0, 6_999), Ok(None));
     assert_eq!(scene.shell.notice(), UI.ins_stopping());
     assert_eq!(due(&mut scene, 0, 7_000), Ok(None));
-    assert_eq!(scene.shell.notice(), UI.storage_busy());
+    let busy = format!("{} {}", UI.storage_busy(), UI.storage_unconfirmed());
+    assert_eq!(scene.shell.notice(), busy);
     assert_eq!(due(&mut scene, 1, 7_001), Ok(None)); // Told: asks again.
+
+    // Who read that for a second and asks again goes on, whatever the disk does.
+    scene.shell.set_time(7_010);
+    scene.question_painted(7_010);
+    scene.shell.set_time(7_109);
+    assert!(!scene.prepare_session_stop(0).unwrap());
+    scene.shell.set_time(7_110);
+    scene.ask_stop(10, 7_110);
+    assert_eq!(due(&mut scene, 0, 7_110), Ok(Some(10 | ANYWAY)));
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    // While init waits, the page says so, and a question of Files comes in front of it.
+    let told = |scene: &mut Scene, declined: Option<bool>| {
+        let (mut damage, owners) = (Damage::new(1280, 720).unwrap(), [&mut None, &mut None]);
+        let broker = &mut Broker::new();
+        match declined {
+            None => scene.stop_waits(&mut damage, owners, &mut [], broker),
+            Some(d) => scene.stop_refused(d, &mut damage, owners, &mut [], broker),
+        }
+    };
+    assert_eq!(told(&mut scene, None), Ok(true));
+    assert_eq!(scene.shell.page(), Page::Session);
+    assert_eq!(scene.shell.notice(), UI.ins_stopping());
+    assert_eq!(told(&mut scene, Some(true)), Ok(true));
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    // An app was late. A request from before that text is no answer to it.
+    scene.ask_stop(9, 7_120);
+    assert_eq!(told(&mut scene, Some(false)), Ok(true));
+    let late = format!("{} {}", UI.app_stop_timeout(), UI.storage_unconfirmed());
+    assert_eq!(scene.shell.notice(), late);
+    scene.shell.set_time(7_120);
+    scene.question_painted(7_120);
+    scene.shell.set_time(7_300);
+    assert_eq!(due(&mut scene, 1, 7_300), Ok(None));
+    scene.ask_stop(9, 7_301);
+    assert_eq!(due(&mut scene, 1, 7_301), Ok(Some(9 | ANYWAY)));
+    // That choice was for one stop.
+    scene.ask_stop(9, 7_400);
+    assert_eq!(due(&mut scene, 1, 7_400), Ok(Some(9)));
 
     // A write that ends after five seconds: the stop goes on by itself, as at the first
     // request and as after an answer to Files.

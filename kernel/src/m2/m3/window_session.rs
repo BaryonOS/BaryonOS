@@ -2064,11 +2064,19 @@ pub(super) fn poll(s: &mut State) {
         .iter()
         .any(|slot| s.processes[*slot].status != Status::Dead)
     {
-        require(
-            s.ticks.saturating_sub(r.stop_tick) < 300,
-            b"APP_STOP_TIMEOUT",
-        );
-        return;
+        if s.ticks.saturating_sub(r.stop_tick) < 300 {
+            return;
+        }
+        require(APP_ENDS_SURVIVABLE, b"APP_STOP_TIMEOUT");
+        // Init is done, so the person went on without these. They end like the services below.
+        for slot in APPS {
+            if s.processes[slot].status != Status::Dead {
+                m4::engine().process_died(s.processes[slot].pid, PROCESS_KILLED, 0);
+                s.processes[slot].status = Status::Dying;
+                s.cleanup(slot);
+                print_number(b"WINDOW:APP_ENDED_AT_STOP:", slot as u64);
+            }
+        }
     }
     #[cfg(feature = "tpm-crb-core")]
     if !super::tpm_fixture::stopped(s.ticks) {

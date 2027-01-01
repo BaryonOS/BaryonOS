@@ -125,6 +125,30 @@ fn stop_asks_live_apps_in_order_and_skips_ended_ones() {
 }
 
 #[test]
+fn an_app_that_is_left_behind_does_not_stop_the_others() {
+    use nieuw_os_sdk_runtime::app_control::CONTROL_TICKS;
+    use nieuw_os_window_session::app_exit::next_app;
+    // What init does after a second request: who is late counts as gone.
+    let (mut left, mut asked, mut checked, mut order) = (0u8, 0u8, None, Vec::new());
+    loop {
+        match next_stop(left, asked, checked, 3, 1 << 2, 0) {
+            Stop::Check => checked = Some(false),
+            Stop::Ask(i) => asked |= 1 << i,
+            Stop::Done => break,
+            _ => {
+                let late = next_stop(left, asked, checked, 3, 1 << 2, CONTROL_TICKS);
+                assert_eq!(late, Stop::Refuse);
+                let i = next_app(left, checked, 3, 1 << 2).unwrap();
+                left |= 1 << i;
+                order.push(i);
+            }
+        }
+    }
+    // Files did not even answer the first question.
+    assert_eq!((order, asked), (vec![0, 2, 1], 0b110));
+}
+
+#[test]
 fn an_app_with_a_document_is_asked_before_files() {
     // Sheets, place 3, refuses while Files still runs.
     assert_eq!(next_stop(0, 0, Some(true), 5, 1 << 3, 0), Stop::Ask(3));

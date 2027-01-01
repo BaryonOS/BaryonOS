@@ -14,8 +14,12 @@ pub const APP_ENDED: u8 = 11;
 /// This request grants no authority and is not an app-end acknowledgement.
 pub const APP_CLOSE_REQUEST: u8 = 12;
 /// Init to compositor only. The session remains active: an app did not answer in
-/// time, or with a second byte 1 it declined because it asks something first.
+/// time, or with a second byte 1 it declined because it asks something first. With a second
+/// byte 2 the stop goes on, but an app waits for the disk.
 pub const STOP_REFUSED: u8 = 6;
+/// With a stop of the compositor, `[9]` or `[10]`: the person was told that changes may be lost
+/// and chose to go on. An app that does not close in time no longer keeps the computer on.
+pub const ANYWAY: u8 = 0x80;
 /// What init still has to tell the compositor about a stop that did not go through.
 #[derive(Default)]
 pub struct Refusal(Option<&'static [u8]>);
@@ -25,6 +29,9 @@ impl Refusal {
     }
     pub fn declined(&mut self) {
         self.0 = Some(&[STOP_REFUSED, 1]);
+    }
+    pub fn waits(&mut self) {
+        self.0 = Some(&[STOP_REFUSED, 2]);
     }
     /// A new stop, a sign-in or a new display group: the old answer never shows.
     pub fn clear(&mut self) {
@@ -195,24 +202,35 @@ pub fn next_stop(
     first: u8,
     elapsed: u64,
 ) -> Stop {
-    let live = |i: &usize| gone & 1 << i == 0;
-    let checking = apps != 0 && checked != Some(true) && live(&0);
-    if (asked != 0 || checking && checked.is_some()) && elapsed >= CONTROL_TICKS {
+    if (asked != 0 || checking(gone, checked, apps) && checked.is_some())
+        && elapsed >= CONTROL_TICKS
+    {
         return Stop::Refuse;
     }
-    if checking {
+    if checking(gone, checked, apps) {
         return if checked.is_none() {
             Stop::Check
         } else {
             Stop::Wait
         };
     }
-    let early = (0..apps).find(|i| first & 1 << i != 0 && live(i));
-    match early.or_else(|| (0..apps).find(live)) {
+    match next_app(gone, checked, apps, first) {
         None => Stop::Done,
         Some(i) if asked & 1 << i == 0 => Stop::Ask(i),
         Some(_) => Stop::Wait,
     }
+}
+fn checking(gone: u8, checked: Option<bool>, apps: usize) -> bool {
+    apps != 0 && checked != Some(true) && gone & 1 == 0
+}
+/// The app that a stop asks now, or waits for.
+pub fn next_app(gone: u8, checked: Option<bool>, apps: usize, first: u8) -> Option<usize> {
+    let live = |i: &usize| gone & 1 << i == 0;
+    if checking(gone, checked, apps) {
+        return Some(0);
+    }
+    let early = (0..apps).find(|i| first & 1 << i != 0 && live(i));
+    early.or_else(|| (0..apps).find(live))
 }
 
 /// Only after all apps stopped, init may finish when the final compositor

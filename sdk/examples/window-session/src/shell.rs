@@ -552,7 +552,7 @@ fn write_date(out: &mut impl core::fmt::Write, order: &str, weekday: &str, day: 
 
 // A warning that was cut off would not be recognised, and the user could not shut down:
 // `tests/notice_texts.rs` measures every language.
-pub const NOTICE: usize = 192;
+pub const NOTICE: usize = 224;
 
 /// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
 pub(crate) struct TextBuf<const N: usize> {
@@ -2026,15 +2026,32 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.stop_said = self.now_ms;
         self.asks = self.stops_here();
-        self.notice.set(if self.stops_here() && !self.ended() {
-            UI.app_stop_locked()
+        if self.stops_here() && !self.ended() {
+            self.notice.set(UI.app_stop_locked());
         } else {
-            UI.app_stop_timeout()
-        });
+            self.warn_stop(UI.app_stop_timeout());
+        }
     }
     fn warns(&self) -> bool {
         (self.page == Page::Session || self.stops_here())
-            && self.notice.as_str() == UI.storage_unconfirmed()
+            && self.notice.as_str().ends_with(UI.storage_unconfirmed())
+    }
+    /// The person read for a second that changes may be lost. A second request goes on.
+    fn knows(&self) -> bool {
+        let read = |since| self.service_now.saturating_sub(since) >= MONOTONIC_HZ;
+        self.warns() && self.warned.is_some_and(read)
+    }
+    /// A second request that also goes on while the disk is busy, and without an app that does
+    /// not close. Under the lock somebody else can ask it, so there it does not.
+    pub(crate) fn stops_anyway(&self) -> bool {
+        self.knows() && !self.stops_here()
+    }
+    /// Why the computer stays on and, where it does, that a second request goes on.
+    fn warn_stop(&mut self, why: &str) {
+        self.notice.set(why);
+        if !self.stops_here() {
+            let _ = write!(self.notice, " {}", UI.storage_unconfirmed());
+        }
     }
     /// Everything that was drawn is on the screen. On a black screen the time to read the
     /// warning starts again.
@@ -2057,23 +2074,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.say_stop(UI.ins_stopping());
     }
     /// `state` is the kernel's: 1 every write was confirmed, 2 one was not and will not
-    /// be, anything else a request still runs. After 2 a second request goes on, once the
+    /// be, anything else a request still runs. Then a second request goes on, once the
     /// warning was visible for a second, so that a double click does not skip it.
     pub(crate) fn storage_allows_stop(&mut self, state: u64) -> bool {
         if !self.warns() {
             self.warned = None;
         }
-        let known = self
-            .warned
-            .is_some_and(|since| self.service_now.saturating_sub(since) >= MONOTONIC_HZ);
-        let refusal = match state {
-            1 => None,
-            2 if known => None,
-            2 => Some(UI.storage_unconfirmed()),
-            _ => Some(UI.storage_busy()),
+        let goes_on = match state {
+            1 => true,
+            2 => self.knows(),
+            _ => self.stops_anyway(),
         };
-        if let Some(text) = refusal {
-            self.say_stop(text);
+        if !goes_on {
+            let before = (self.notice.bytes, self.notice.len);
+            self.say_stop(UI.storage_unconfirmed());
+            if state != 2 {
+                self.warn_stop(UI.storage_busy());
+            }
+            // Nobody read a new text yet.
+            if before != (self.notice.bytes, self.notice.len) {
+                self.warned = None;
+            }
             return false;
         }
         if (self.page == Page::Session || self.stops_here()) && self.stop_notice() {

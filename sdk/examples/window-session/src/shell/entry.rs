@@ -134,14 +134,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Whether the notice says why the computer stays on.
     pub(super) fn stop_notice(&self) -> bool {
-        [
-            UI.storage_busy(),
-            UI.ins_stopping(),
-            UI.storage_unconfirmed(),
-            UI.app_stop_timeout(),
-            UI.app_stop_locked(),
-        ]
-        .contains(&self.notice.as_str())
+        let text = self.notice.as_str();
+        // On the desktop the reasons to stay on end with this warning.
+        text.ends_with(UI.storage_unconfirmed())
+            || [
+                UI.storage_busy(),
+                UI.ins_stopping(),
+                UI.app_stop_timeout(),
+                UI.app_stop_locked(),
+            ]
+            .contains(&text)
     }
     pub(super) fn secret_len(&self, action: u8) -> usize {
         match action {

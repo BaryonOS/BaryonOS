@@ -1805,6 +1805,20 @@ fn run() -> ! {
                     }
                     continue;
                 }
+                if message.payload() == [STOP_REFUSED, 2] {
+                    if scene
+                        .stop_waits(
+                            &mut damage,
+                            [&mut app_pointer_capture, &mut app_pointer_hover],
+                            queues,
+                            &mut clipboard,
+                        )
+                        .unwrap_or_else(|_| fail(23))
+                    {
+                        damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    }
+                    continue;
+                }
                 if let [STOP_REFUSED] | [STOP_REFUSED, 1] = message.payload() {
                     if scene
                         .stop_refused(
