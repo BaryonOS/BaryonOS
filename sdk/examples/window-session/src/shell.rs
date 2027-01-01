@@ -825,6 +825,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     activators: u128,
     pub hidden: [bool; MAX_APPS],
     desktop_mode: u8,
+    documents_withdrawn: bool,
     desktop_restore: Option<[bool; MAX_APPS]>,
     pub(crate) desktop_focus: Option<u8>,
     /// The names that the desktop shows, from Files.
@@ -983,6 +984,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             held_keys: 0,
             activators: 0,
             desktop_mode: desktop::LIBRARY,
+            documents_withdrawn: false,
             desktop_restore: None,
             desktop_focus: None,
             documents: RecentDocuments::new(),

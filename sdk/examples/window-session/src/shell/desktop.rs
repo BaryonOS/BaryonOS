@@ -46,6 +46,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.desktop_focus = None;
         match id {
             NOW..=EMPTY => {
+                self.documents_withdrawn |= self.desktop_mode == LIBRARY && id != LIBRARY;
                 self.desktop_mode = id;
                 self.keep_document(false);
                 self.desktop_focus = Some(id);
@@ -155,7 +156,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         files: Option<u64>,
         queue: &mut Queue,
     ) -> Result<bool, Error> {
-        let changed = self.documents.turn(files, queue)?;
+        // The input batch can switch away and back before the next queue turn.
+        let withdrawn = self.documents_withdrawn && self.documents.turn(None, queue)?;
+        self.documents_withdrawn = false;
+        let changed = self.documents.turn(files, queue)? || withdrawn;
         self.keep_document(!changed);
         Ok(changed)
     }
@@ -207,7 +211,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let inset = self.place_modes(&mut actions, width, height, scale);
             if self.desktop_mode == NOW && inset != 0 {
                 self.place_today(&mut actions, width, height, scale);
-            } else if self.desktop_mode == LIBRARY {
+            } else if self.desktop_mode == LIBRARY && !self.documents_withdrawn {
                 self.place_documents(&mut actions, width, height, scale, inset);
             }
         }

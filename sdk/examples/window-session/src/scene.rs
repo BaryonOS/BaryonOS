@@ -5096,6 +5096,21 @@ mod tests {
         assert!(!sh.documents.take(1, names()));
         assert!(sh.documents.take(3, names()));
         assert_eq!(sh.hidden, hidden);
+        // Four pointer events can precede the next turn of the Files queue.
+        for label in [UI.desktop_empty(), UI.files()] {
+            let (_, at) = button(sh, label);
+            sh.mouse(at, true, true, 1280, 720, 1);
+            sh.mouse(at, false, false, 1280, 720, 1);
+        }
+        assert!(!sh
+            .desktop_actions(1280, 720, 1)
+            .iter()
+            .flatten()
+            .any(|a| a.label == "Draft"));
+        sh.follow_documents(current(sh), &mut files).unwrap();
+        assert!(sh.documents.names().next().is_none());
+        assert!(!sh.documents.take(3, names()));
+        assert!(sh.documents.take(5, names()));
     }
     #[test]
     fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
