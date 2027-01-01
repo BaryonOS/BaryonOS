@@ -1023,8 +1023,13 @@ recovery key are left, and nothing in the new TPM knows the account.
 - **Another disk in the same computer.** A number with an index is never taken, also when the
   disk does not know it, because that index can hold the account of another disk. The kernel
   sees to it: in a recovery start `DefineEpoch` removes nothing (`Exchange::only_new`).
-  On a TPM without a complete registration a recovery start first removes all eight, after the
-  person was told what that means. That is a step of the kernel of its own, not built yet.
+  When this TPM is not registered and `FLOOR` is gone, a recovery start first removes all eight,
+  after the check whether this disk belongs to this TPM and after the person confirmed it. With
+  an intact `FLOOR` it removes none: then only the variables of the firmware were lost, and the
+  indices can belong to accounts that still work. Gone means that the TPM says that `FLOOR` is
+  not there; one that is damaged, never written or not readable removes none. That is a step of
+  the kernel of its own, not built yet; the change that builds it also amends C6, which now has
+  one place that removes an index.
   The cost: after every failure between the making of the index and the storing of the set, such
   as a power cut, that number stays in use. So the kernel that offers this refuses `CreatePak` in a
   recovery start without a checked PCR 7. There are eight. When none is free the service makes nothing and says so;

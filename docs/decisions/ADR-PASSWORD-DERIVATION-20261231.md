@@ -27,8 +27,9 @@ memory. Those 64 MiB are one fixed block that only this service can have.
    that there is too little memory. The installer reads the tables with the same code and the same limits.
    The general pool is filled from the memory map before these tables can be read, because reading them
    needs pages. Free pages that they name leave the pool right after that, before the first process and
-   before any device gets access; what is in use by then stays: the kernel, its stack, what the loader handed over, and the
-   first page tables.
+   before any device gets access; what is in use by then stays: the kernel, its stack, what the loader handed over, the
+   first page tables, and the pages that the kernel sets aside before this reading: where
+   the other processors start, where it wakes, and those for devices such as sound (`snd::prepare`).
 2. **A kind of its own.** It never enters the frame pool and does not count in the quota of a process.
    The kernel keeps no mapping of it and accepts no pointer into it, and no driver gets its address. A build
    that combines it with the weight pool of the local AI, which starts at the same address, stops until that

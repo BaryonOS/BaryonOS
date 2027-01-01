@@ -91,6 +91,8 @@ pub enum Error {
     Records(O2Error),
     /// Every epoch index belongs to an account. The TPM was not asked.
     Full,
+    /// Only with a new password, see [`reapprove`]. The TPM was not asked.
+    NeedsPassword,
     /// No usable answer from the TPM. The caller offers recovery when it stays.
     Tpm(Fault),
 }
@@ -509,7 +511,7 @@ pub fn renew(
 /// Until the first sign-in with the result, `slots` opens as before in a start with the old PCR
 /// 7, and only `slots` can be used for another try. `other` is the other side as it is stored,
 /// if there is one: when it holds a later password that nobody signed in with yet, `slots` has
-/// the one that it replaced, so `secret` is needed.
+/// the one that it replaced, so without `secret` this is [`Error::NeedsPassword`].
 pub fn reapprove(
     tpm: &mut (impl Tpm + Derive),
     drbg: &mut Drbg,
@@ -524,7 +526,7 @@ pub fn reapprove(
         let later = State::decode(other)
             .is_ok_and(|o| o.account == state.account && o.generation > state.generation);
         if later {
-            return Err(O2Error::EmptySecret.into());
+            return Err(Error::NeedsPassword);
         }
     }
     again(tpm, drbg, slots, u, secret, Op::Reapprove)

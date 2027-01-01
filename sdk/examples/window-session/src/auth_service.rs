@@ -957,7 +957,7 @@ fn newer(place: &Place) -> bool {
 /// accepted the secret.
 fn cause(error: &Error) -> Option<Cause> {
     match error {
-        Error::WrongSecret | Error::Full => None,
+        Error::WrongSecret | Error::Full | Error::NeedsPassword => None,
         Error::Lockout => Some(Cause::TpmLockout),
         Error::NotApproved => Some(Cause::NotApproved),
         Error::TpmChanged | Error::Records(_) => Some(Cause::Records),
