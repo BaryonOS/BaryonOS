@@ -205,7 +205,7 @@
             "docs/verification/h05-native-s3-20261119/README.md",
             "docs/verification/h05-native-s3-20261119/native-report.json"
           ],
-          "note": "Native QEMU S5 power-off (native-acpi-s5) and native QEMU S3 suspend/resume woken only by QMP system_wakeup under the QEMU/OVMF extended-vector policy (native-acpi-s3); native-verified binds to the S5 report. Trial desktops turned one physical computer off on 1 January 2027; no signed record exists."
+          "note": "Native QEMU S5 power-off (native-acpi-s5) and native QEMU S3 suspend/resume woken only by QMP system_wakeup under the QEMU/OVMF extended-vector policy (native-acpi-s3); native-verified binds to the S5 report. No physical evidence exists."
         },
         {
           "id": "rng",
