@@ -238,7 +238,8 @@ class Refused(rsi.Second):
         yield from self.form()
         for _ in range(2):
             self.type(rsi.SECRET)
-            self.press("ret")
+            yield from self.send(rsi.VERIFY)
+            # Until the wait of the refusal is over; a desktop would be there by then.
             yield lambda: self.page == rsi.DESKTOP or self.waited(60)
             if self.page != rsi.AUTH:
                 raise RuntimeError(f"page {self.page} after a password in an unsigned start")
@@ -286,8 +287,8 @@ class Asked(Restarts):
     def steps(self):
         yield from self.form()
         self.type(rsi.SECRET)
-        self.press("ret")
-        yield from self.look("a password in the recovery copy", 60)
+        yield from self.send(rsi.VERIFY)
+        yield from self.look("a password in the recovery copy", 5)
         if self.page != rsi.AUTH:
             raise RuntimeError(f"page {self.page} after a password in the recovery copy")
         self.told(rsi.VERIFY, *self.answer)
@@ -330,7 +331,7 @@ class Environment(rsi.Look):
         yield self.at(rsi.RECOVERY_COPY)
         yield from self.look("the recovery environment asks for the key", 5)
         self.type(other_key())
-        self.press("ret")
+        yield from self.send(rsi.VERIFY)
         yield from self.look("a wrong recovery key", 4)
         self.told(rsi.VERIFY, rsi.DENIED)
         # The wait after a wrong key, in which the button for the key is no control.
@@ -361,7 +362,7 @@ class Renews(rsi.Look):
         yield from self.keyboard()
         self.type(self.account.paper)
         self.press("ret")
-        yield lambda: self.page == rsi.PASSWORD or self.waited(60)
+        yield self.at(rsi.PASSWORD)
         yield from self.look("the recovery key is right", 2)
         if self.page != rsi.PASSWORD:
             raise RuntimeError(f"page {self.page} after the recovery key")
@@ -370,7 +371,7 @@ class Renews(rsi.Look):
         self.press("tab")
         self.type(NEW)
         self.press("ret")
-        yield lambda: self.page == rsi.AUTH or self.waited(120)
+        yield self.at(rsi.AUTH)
         yield from self.look("the new password counts", 2)
         if self.page != rsi.AUTH:
             raise RuntimeError(f"page {self.page} after the new password")
@@ -408,7 +409,7 @@ class AfterReset(rsi.Look):
     def steps(self):
         yield from self.form()
         self.type(rsi.SECRET)
-        self.press("ret")
+        yield from self.send(rsi.VERIFY)
         yield from self.look("the forgotten password", 10)
         self.told(rsi.VERIFY, rsi.DENIED)
         if self.page != rsi.AUTH:
@@ -417,9 +418,7 @@ class AfterReset(rsi.Look):
         yield lambda: self.waited(5)
         self.type(NEW)
         self.press("ret")
-        yield lambda: self.page == rsi.DESKTOP or self.waited(60)
-        if self.page != rsi.DESKTOP:
-            raise RuntimeError(f"page {self.page} after the new password")
+        yield self.at(rsi.DESKTOP)
         self.note("desktop")
         yield lambda: self.waited(2)
         self.gone(rsi.SECRET, NEW)
@@ -485,7 +484,7 @@ class InVain(Forgets):
     held = False
 
     def after(self):
-        yield lambda: self.replied() or self.waited(60)
+        yield self.replied
         yield from self.look("it could not be asked", 3)
         self.told(RECOVER, rsi.UNAVAILABLE)
         # Not for another reason: the disk did this many steps.
@@ -684,8 +683,7 @@ class LeftAlone(rsi.Second):
 class NoAccount(rsi.Look):
     def steps(self):
         yield from self.fill()
-        self.press("ret")
-        yield lambda: self.page == rsi.RECOVERY_KEY or self.waited(30)
+        yield from self.send(rsi.ENROL)
         if self.page == rsi.RECOVERY_KEY or self.key() is not None:
             raise RuntimeError(f"page {self.page} for a new account in a trial start")
         self.told(rsi.ENROL, rsi.UNAVAILABLE, rsi.TRIAL_START)

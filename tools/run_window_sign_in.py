@@ -128,6 +128,23 @@ class Person(net.RelinkFault):
         # Not the QMP trace: it holds every key.
         return dict(kind="QMP send-key; the keys are not kept", actions=list(self.actions), done=self.done)
 
+    def replies(self, op):
+        """The status and cause of every reply of AUTH to a request `op`."""
+        replies = [divmod(int(reply), 256) for reply in re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)]
+        return [(code, asked >> 8) for asked, code in replies if asked & 255 == op]
+
+    def send(self, op):
+        """Enter, and then the reply to the request `op` that it makes, however slow the computer is."""
+        before = len(self.replies(op))
+        self.press("ret")
+        yield lambda: len(self.replies(op)) > before
+
+    def told(self, op, status, cause=0):
+        """The last reply to a request `op` of the screen had this status and cause."""
+        codes = self.replies(op)
+        if codes[-1:] != [(status, cause)]:
+            raise RuntimeError(f"the replies to {op} had status and cause {codes}, not {status} and {cause} at last")
+
     def form(self):
         """From the lock page to the password of the only account."""
         if self.page != USERS:
@@ -137,7 +154,8 @@ class Person(net.RelinkFault):
         yield self.at(USERS, AUTH)
         if self.page == AUTH:
             return
-        yield lambda: self.waited(5)  # until the list of the service is there
+        # The list of the service, and time for the page to show it.
+        yield lambda: self.replies(LIST) and self.waited(5)
         self.press("ret")
         yield self.at(AUTH)
 
@@ -154,12 +172,12 @@ class Person(net.RelinkFault):
         yield from self.view(self.reads)
 
     def view(self, expected):
-        """The present reader of the screen got a whole view of it, or none in ten seconds."""
+        """The present reader of the screen gets a whole view of it, or none in ten seconds."""
         def seen():
             return b"WINDOW:READER:VIEW" in self.serial.rpartition(b"WINDOW:READER:STARTED")[2]
-        yield lambda: seen() or self.waited(10)
+        yield lambda: seen() or not expected and self.waited(10)
         if seen() != expected:
-            raise RuntimeError(f"the reader of the screen {'did not get' if expected else 'got'} a view")
+            raise RuntimeError("the reader of the screen got a view")
         self.note(f"the reader of the screen has a view: {expected}")
 
     def reader(self, count):
@@ -167,9 +185,7 @@ class Person(net.RelinkFault):
         def running():
             return (self.serial.count(b"WINDOW:READER:STARTED")
                     - self.serial.count(b"WINDOW:READER:ENDED"))
-        yield lambda: running() == count or self.waited(5)
-        if running() != count:
-            raise RuntimeError(f"{running()} screen readers instead of {count}")
+        yield lambda: running() == count
         self.note(f"screen readers: {count}")
 
 
@@ -304,13 +320,14 @@ class Second(First):
     def steps(self):
         yield from self.form()
         self.type(WRONG)
-        self.press("ret")
+        yield from self.send(VERIFY)
+        self.told(VERIFY, DENIED)
+        # No lock follows, so nothing else erases it.
+        self.gone(WRONG)
         yield lambda: self.waited(6)
         if self.page != AUTH:
             raise RuntimeError(f"page {self.page} after a wrong password")
         self.note("wrong password refused")
-        # No lock follows, so nothing else erases it.
-        self.gone(WRONG)
         yield from self.enter()
         self.place_stored()
         yield from self.again()
@@ -494,13 +511,6 @@ class Look(First):
 
     def order(self, number, operation=0, deriving=False):
         guest_memory(self.pid, 256 * operation + number + (deriving << 63))
-
-    def told(self, op, status, cause=0):
-        """The last reply to a request `op` of the screen had this status and cause."""
-        replies = [divmod(int(reply), 256) for reply in re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)]
-        codes = [(code, asked >> 8) for asked, code in replies if asked & 255 == op]
-        if codes[-1:] != [(status, cause)]:
-            raise RuntimeError(f"the replies to {op} had status and cause {codes}, not {status} and {cause} at last")
 
     def ended(self, count=1):
         return lambda: self.serial.count(b"WINDOW:SIGN_IN:AUTH_ENDED") == count
