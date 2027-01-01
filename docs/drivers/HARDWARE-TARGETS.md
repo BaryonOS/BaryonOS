@@ -370,6 +370,8 @@ After the PCI count come lines with facts that the disk and USB drivers need. Al
   the kernel cannot use has no lines.
 - `HWINV:DMAR:<offset>:<bytes>`: the DMAR table without its common header, which names the maker.
   It holds the units, their devices and the memory that the firmware reserved.
+- `HWINV:IVRS:<offset>:<bytes>`: the same of the IVRS table of an AMD computer. A block of type 20, 21 or 22 (hexadecimal)
+  asks that some memory stays reachable, for every device, one device or a range of devices.
 - `HWINV:CFG:<bb>:<dd>.<f>:<header>:<status and command>`: every function on bus 0, every disk
   controller and every xHCI controller.
 - `HWINV:PORT:<place>:<highest, second and first bus>:<kind and slot>:<filled>`: each bridge on
