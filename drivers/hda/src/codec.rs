@@ -552,7 +552,8 @@ impl Map {
     }
 
     /// Lets a stream through to the output, or with `None` nothing. That is the mute: a converter
-    /// without a stream gets no sound, whatever its pin does, and it is read back.
+    /// without a stream gets no sound, whatever its pin does, and it is read back. A number that
+    /// no stream can have counts as `None`.
     pub fn switch(&self, route: &Route, stream: Option<u8>) -> impl Iterator<Item = Command> {
         let (pin, converter) = (route.pin(), route.converter());
         let widget = self.get(pin);
@@ -563,6 +564,7 @@ impl Map {
         };
         let external = has(EXTERNAL_AMPLIFIER)
             .then(|| Verb::ExternalAmplifierOn(widget.map_or(0, |widget| widget.external)));
+        let stream = stream.filter(|tag| (1..16).contains(tag));
         let tag = stream.unwrap_or(0);
         let played = stream.is_some();
         [
