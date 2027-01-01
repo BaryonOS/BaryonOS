@@ -31,6 +31,19 @@ This is a guard against a mistake and no protection: another computer of the sam
 | 7. A SATA disk beside the target | Exists. This build has no SATA driver, and its loader looks at no other disk. |
 | 8. A read-only inventory of that computer | Made before the image is built. The first look is done with the firmware settings of the trial, and again after a change of them. |
 
+## Every other build keeps its stops
+
+Without the two files, the kernels were built once and searched for the text of each stop (1 January 2027):
+
+| Kernel | The disk | The sign-in |
+| --- | --- | --- |
+| Product (`native-window-session-product`, with sign-in) | Present | Present |
+| Recovery of the product, with sign-in | Present | Present |
+| Installer | Present | No sign-in in this kernel |
+| Desktop (`native-window-session-net`) | Present | No sign-in in this kernel |
+
+With both files neither text is in any of these kernels, and the mark of the trial is.
+
 ## Items 1 to 4 of ADR-TRIAL-INSTALLATION-20261231
 
 | Item | Built in | Trial that shows it |
