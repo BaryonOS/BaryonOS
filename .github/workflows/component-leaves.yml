@@ -156,7 +156,7 @@ jobs:
           done
 
   nvme-qemu:
-    # The ignored tests of drivers/nvme, drivers/ahci and drivers/hda against the controllers of
+    # The ignored tests of drivers/nvme, drivers/e1000e, drivers/ahci and drivers/hda against the controllers of
     # QEMU, and of pci-core against its PCI bridges. At most the firmware of the machine runs, so no loader or
     # kernel is built.
     name: nvme-qemu
@@ -176,11 +176,12 @@ jobs:
         run: rustup toolchain install 1.101.0 --profile minimal
       - name: Pinned QEMU
         uses: ./.github/actions/setup-qemu
-      - name: Driver tests on emulated disks (no kernel)
+      - name: Driver tests on emulated disks and an emulated network card (no kernel)
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
         run: |
           cargo +1.101.0 test --locked -p nvme-driver --test qemu -- --ignored
+          cargo +1.101.0 test --locked -p e1000e-driver --test qemu -- --ignored
           cargo +1.101.0 test --locked -p baryon-os-ahci --test qemu -- --ignored
       - name: Sound controller on an emulated bus (no kernel)
         env:

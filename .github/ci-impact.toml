@@ -616,7 +616,7 @@ inputs = ["services/pdf-render/**"]
 evidence = []
 
 [[workflow.job]]
-# The ignored tests of the nvme, ahci and hda drivers and pci-core on emulated devices; no loader or
+# The ignored tests of the nvme, e1000e, ahci and hda drivers and pci-core on emulated devices; no loader or
 # kernel is built.
 id = "nvme-qemu"
 needs = ["select"]
@@ -625,7 +625,7 @@ name = "nvme-qemu"
 class = "rwa"
 activation = "automatic"
 timeout_minutes = 15
-cargo = ["drivers/nvme/Cargo.toml", "drivers/ahci/Cargo.toml", "drivers/hda/Cargo.toml", "crates/pci-core/Cargo.toml"]
+cargo = ["drivers/nvme/Cargo.toml", "drivers/e1000e/Cargo.toml", "drivers/ahci/Cargo.toml", "drivers/hda/Cargo.toml", "crates/pci-core/Cargo.toml"]
 inputs = [".github/actions/setup-qemu/**", "tools/ci/emulators/**", "tools/ci/build_emulators.sh"]
 evidence = []
 
