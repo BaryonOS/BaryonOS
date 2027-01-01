@@ -36,7 +36,7 @@ profiles. One driver then covers QEMU, VMware and most physical PCs.
 | Storage | AHCI/SATA | `ich9-ahci` | yes | older PCs | `drivers/ahci` reads and writes in tests against a model and the emulated QEMU controller; no kernel uses it yet |
 | Networking | Intel e1000e (82574/I219 family) | `e1000e` | `e1000e` | Intel Ethernet | next step (H04) |
 | Audio | Intel HD Audio | `intel-hda` | `hdaudio` | yes | next step (H03) |
-| Power | ACPI (FADT/DSDT, S5, later S3, `_BST`) | yes | yes | yes | S5 and S3 native on QEMU only (S3 woken by QMP `system_wakeup` under the QEMU/OVMF extended-vector policy); no physical evidence (H05) |
+| Power | ACPI (FADT/DSDT, S5, later S3, `_BST`) | yes | yes | yes | S5 and S3 native on QEMU (S3 woken by QMP `system_wakeup` under the QEMU/OVMF extended-vector policy); trial desktops also turned one physical computer off ([record](#first-start-on-a-physical-computer)), no signed record (H05) |
 | Entropy | RDSEED and TPM 2.0 together; virtio-rng in a virtual machine | virtio-rng | not demonstrated | yes, both required | virtio-rng present; the other two run with an emulated processor and swtpm only, no physical evidence |
 | DMA boundary | Intel VT-d (DMAR) | QEMU `intel-iommu` optional; guest isolation not demonstrated | vIOMMU depends on the VM configuration; not demonstrated | only with suitable VT-d hardware | open (H06) |
 
@@ -306,21 +306,21 @@ criterion H02. The next steps on it, each with its own review and the owner's ag
    desktop, but the computer stayed on ([#2464](https://github.com/BaryonOS/BaryonOS/pull/2464)). The input
    was the built-in keyboard and touchpad, which are not on USB, so this says nothing about the USB driver.
 3. The same desktop with that repair. Done on 1 January 2027, with an image of commit `e3d42ba667`: the
-   computer turned itself off after Shut down. No USB mouse or keyboard was connected, so USB input is
-   still not tried on this computer.
+   computer turned itself off after Shut down. No USB mouse was tried, so this says nothing about USB
+   input.
 4. The same desktop with USB taken from the firmware and kept off, as a trial installation needs it. Done
    on 1 January 2027, with an image of commit `69c17d8310`: Settings gave code `U10` (kept off as intended),
    the built-in keyboard and touchpad worked, and the computer turned itself off and stayed off.
 5. A first look at the NVMe disk ([ADR-NVME-ANY-PLACE-20261231](../decisions/ADR-NVME-ANY-PLACE-20261231.md)).
    Done once on 1 January 2027, with an image of commit `7becae96ce`. It ended with `LOOK:COMPLETE`: USB was
-   released, the other ports closed, the port above the disk checked the source of requests, and the IOMMU
-   contained the disk. The disk started, said what it is and stopped. The program has no read or write
+   released, the other ports closed, the port above the disk was set to check the source of requests
+   (it does not offer Upstream Forwarding), and the disk was put behind the IOMMU. No forbidden access was tried. The disk started, said what it is and stopped. The program has no read or write
    command, so this says nothing about reading, writing or an installation. The system that was
    already on that disk started normally afterwards.
 6. A USB start (`H02-USB`): keyboard and mouse, then unplug and plug in again. It writes to no disk.
 
-Found in step 3 and not repaired yet: the desktop showed the local time of the computer's clock as UTC. Another
-system on the same computer had set that clock to local time.
+Found in step 3 and not repaired yet ([#2378](https://github.com/BaryonOS/BaryonOS/issues/2378)): the desktop showed the local time of the computer's clock as UTC. That
+clock probably holds local time, as some other systems set it; this was not checked.
 
 ## Physical test protocols
 
