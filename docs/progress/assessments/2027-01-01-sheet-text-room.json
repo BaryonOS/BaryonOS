@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "2a21982f76fa54a66c0bccc128d82e93639e6cde",
+  "assessment_basis": "tested_commit",
+  "branch": "codex/sheet-text-room",
+  "task": "Share window space between Calculator and Spreadsheets at double text size",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a six-window host session at 1280 by 720, both applications reached 640 by 366 at 200 percent. Reopening, manual resizing and return to normal size have host coverage. Installed rendering and operation remain to be verified. No criterion is accepted."
+}

@@ -773,6 +773,34 @@ impl Scene {
             completed
         }
     }
+    fn growth_origin(&self, index: usize, now: Rect) -> (u16, Rect) {
+        match self.sizes.grown[index] {
+            Some(grown) if grown.to == now => grown.from,
+            // Moving a window keeps its original size, even if growth hit a screen edge.
+            Some(g) if g.to.width == now.width && g.to.height == now.height => {
+                let (percent, body) = g.from;
+                (percent, Rect::new(now.x, now.y, body.width, body.height))
+            }
+            grown => (grown.map_or(100, |g| g.percent), now),
+        }
+    }
+
+    // Calculator and Sheets both fit 320 × 183 logical pixels. Plan the same
+    // double-text body whether the app is running or still has to open.
+    fn compact_body(&self, index: usize, (base, body): (u16, Rect), percent: u16) -> Option<Rect> {
+        if percent != 200 || base != 100 || self.active_count <= 3 || !matches!(index, 1 | 3) {
+            return None;
+        }
+        let default = self.default_body(index);
+        ((body.width, body.height) == (default.width, default.height)).then(|| {
+            self.fit_body(Rect {
+                width: default.width * 2,
+                height: 366 * self.scale,
+                ..body
+            })
+        })
+    }
+
     /// A window takes the size of the text along, as far as the desktop and the backing
     /// store have room; with less room it takes a smaller step. One in a half or a
     /// quarter stays there.
@@ -805,15 +833,7 @@ impl Scene {
             {
                 continue;
             }
-            let from = match grown {
-                Some(grown) if grown.to == now => grown.from,
-                // Moving a window keeps its original size, even if growth hit a screen edge.
-                Some(g) if g.to.width == now.width && g.to.height == now.height => {
-                    let (percent, body) = g.from;
-                    (percent, Rect::new(now.x, now.y, body.width, body.height))
-                }
-                grown => (grown.map_or(100, |g| g.percent), now),
-            };
+            let from = self.growth_origin(index, now);
             if self.current_place(index).is_some() {
                 continue;
             }
@@ -828,6 +848,13 @@ impl Scene {
         // Automatic growth must not take the room needed to reopen an app.
         // Explicit resizes can still use the pixels of a closed window.
         for index in 0..self.active_count {
+            // Keep the reservation through the first frame at a remembered intermediate size.
+            if let Some(growth) = self.sizes.wanted[index].and_then(|w| w.growth) {
+                if let Some(target) = self.compact_body(index, growth.from, percent) {
+                    let held = area(self.windows[index].body).max(area(growth.to));
+                    needed += area(target).saturating_sub(held);
+                }
+            }
             let Some((body, _)) = self.sizes.last[index] else {
                 continue;
             };
@@ -840,7 +867,12 @@ impl Scene {
                     0
                 };
                 let start = area(self.default_body(index));
-                needed += area(body).max(start).saturating_sub(held);
+                let mut reserve = area(body).max(start);
+                let from = self.growth_origin(index, body);
+                if let Some(target) = self.compact_body(index, from, percent) {
+                    reserve = reserve.max(area(target));
+                }
+                needed += reserve.saturating_sub(held);
                 // Reopening may raise the shared exchange buffer above the
                 // largest one needed by windows that are still open.
                 if resizable(index) {
@@ -855,6 +887,9 @@ impl Scene {
             needed -= area(now).min(area(from.1));
             let to = |percent: u16| {
                 let size = |length: u32| length * u32::from(percent) / u32::from(from.0);
+                if let Some(body) = self.compact_body(index, from, percent) {
+                    return body;
+                }
                 self.fit_body(Rect {
                     width: size(from.1.width),
                     height: size(from.1.height),
