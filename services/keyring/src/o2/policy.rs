@@ -45,6 +45,13 @@ pub fn sealed(pak: &[u8; NAME_BYTES], generation: u32) -> Digest {
     sha256(&[&approval, &POLICY_AUTH_VALUE])
 }
 
+/// `authPolicy` of the share of the security keys: any state that the PAK approved for this
+/// share, and nothing else.
+pub fn share(pak: &[u8; NAME_BYTES], id: &super::keys::ShareId) -> Digest {
+    let key = sha256(&[&EMPTY, &POLICY_AUTHORIZE, pak]);
+    sha256(&[&key, &super::keys::policy_ref(id)])
+}
+
 /// Write policy of the epoch index: the EAO's authValue, `NV_Increment` only.
 pub fn epoch_write(eao: &[u8; NAME_BYTES]) -> Digest {
     let secret = sha256(&[&sha256(&[&EMPTY, &POLICY_SECRET, eao])]);

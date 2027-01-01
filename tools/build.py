@@ -124,6 +124,8 @@ WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
 WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, *WINDOW_TRY_FEATURES, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE, WINDOW_CLOCK_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
+# The range that `KERNEL_LEN` of boot-protocol reserves; a test compares the three places.
+KERNEL_START, KERNEL_END = 0x2000000, 0x3FFF000
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-ps2-late", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -340,6 +342,15 @@ def check_product_inputs(loader: Path, kernel: Path, users: list[str]) -> None:
     refuse_public_files((path.name, path) for path in (loader, kernel, *map(Path, users)))
 
 
+def kernel_room(kernel_feature: str | None, segments: list[dict]) -> int:
+    """Print what is left of the range. A product stops while there is still time to widen it (#1717)."""
+    room = KERNEL_END - max(segment["page_end"] for segment in segments)
+    print(f"Kernel range: {room >> 10} KiB left of {(KERNEL_END - KERNEL_START) >> 10} KiB")
+    if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, *WINDOW_TRY_FEATURES) and room < 1 << 20:
+        raise ValueError("less than 1 MiB is left of the memory range of the kernel")
+    return room
+
+
 def inspect_elf(path):
     data = path.read_bytes()
     if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01":
@@ -356,7 +367,7 @@ def inspect_elf(path):
             raise ValueError("unsupported or executable metadata segment")
         if typ != 1 or memsz == 0:
             continue
-        if not (filesz <= memsz and off + filesz <= len(data) and phys == virt and 0x2000000 <= virt < virt + memsz <= 0x3000000 and fl in (4, 5, 6) and align >= 4096 and align & (align-1) == 0 and off % align == virt % align):
+        if not (filesz <= memsz and off + filesz <= len(data) and phys == virt and KERNEL_START <= virt < virt + memsz <= KERNEL_END and fl in (4, 5, 6) and align >= 4096 and align & (align-1) == 0 and off % align == virt % align):
             raise ValueError("invalid load segment")
         low, high = virt // 4096 * 4096, (virt + memsz + 4095) // 4096 * 4096
         if any(low < old["page_end"] and old["page_start"] < high for old in segments):
@@ -606,6 +617,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if use_document_session and (not use_sdk or kernel_feature not in
                                 ("milestone-m6c", "test-m6c-recover")):
         raise ValueError("Document session requires NOS_SDK_RUNTIME=1 and the M6c normal/recover fixture")
+    # TEST only: Sheets gives the tree of its window to the compositor (run_table_editor.py --trees).
+    app_trees = os.environ.get("BARYON_OS_APP_TREES", "0") == "1"
+    if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor":
+        raise ValueError("BARYON_OS_APP_TREES requires NOS_FORMAT_APP=table-editor")
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users
@@ -636,6 +651,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
             document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
+            app_trees=app_trees,
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()
@@ -653,13 +669,6 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # only the TEST build names its fault feature.
             qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
                                                **({"test_features": ["test-write-fault"]} if write_fault else {})}
-            # Whole pages, because the kernel maps them as they are (window_language.rs).
-            language_file = TARGET / "languages.bin"
-            run_logged([sys.executable, "-B", str(ROOT / "tools/language_resource.py"), str(language_file)],
-                       "build-language-file")
-            size = language_file.stat().st_size
-            os.truncate(language_file, size + -size % 4096)
-            extra_env["NOS_LANGUAGE_FILE"] = str(language_file.resolve())
         if kernel_feature == WINDOW_DOCUMENTS_FEATURE:
             target = TARGET / "document-probe"
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/volume-docs/build.py"), "--document-probe"],
@@ -945,6 +954,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         app_target = TARGET / f"format-{format_app}"
         # The product apps start empty; this test slot has no document to open.
         content = {"image-viewer": ["--test-picture"], "table-editor": ["--sample"]}.get(format_app, [])
+        if app_trees:
+            content.append("--send-trees")
         run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"), *content],
                    f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app_elf = BUILD / f"users/format-app/{binary}.elf"
@@ -954,7 +965,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # The calculator no longer ships in this image, so calculator gates refuse it.
         qsim_report["apps"] = [app for app in qsim_report["apps"] if app["name"] != "calculator-app"]
         format_app = {"name": binary, "slot": "calculator",
-                      "sha256": sha256(app_elf), "elf": inspect_user(app_elf)}
+                      "sha256": sha256(app_elf), "elf": inspect_user(app_elf),
+                      **({"test_features": ["app-trees"]} if app_trees else {})}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
@@ -975,6 +987,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 document_session=use_document_session).resolve())
     refuse_dest_dialog(kernel_feature, extra_env, os.environ)
     if kernel_feature in WINDOW_FEATURES:
+        # Whole pages, because the kernel maps them as they are (window_language.rs).
+        language_file = TARGET / "languages.bin"
+        run_logged([sys.executable, "-B", str(ROOT / "tools/language_resource.py"), str(language_file)],
+                   "build-language-file")
+        size = language_file.stat().st_size
+        os.truncate(language_file, size + -size % 4096)
+        extra_env["NOS_LANGUAGE_FILE"] = str(language_file.resolve())
         users = sorted({value for name, value in extra_env.items() if name.endswith("_ELF")})
         run_logged([sys.executable, "-B", str(ROOT / "tools/check_stack_depth.py"), *users], f"stack-depth-{label}")
     # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
@@ -1024,6 +1043,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
                 "kernel": {"sha256": sha256(kernel), **inspect_elf(kernel)}}
+    kernel_room(kernel_feature, manifest["kernel"]["segments"])
     manifest["sdk_runtime"] = use_sdk
     manifest["document_session"] = use_document_session
     if format_app:  # A-FMT-1 format-app shell

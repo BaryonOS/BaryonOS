@@ -20,6 +20,8 @@ def main() -> int:
     parser.add_argument("action", choices=("build", "clippy"), nargs="?", default="build")
     parser.add_argument("--sample", action="store_true",
                         help="test profile only: start with the built-in table")
+    parser.add_argument("--send-trees", action="store_true",
+                        help="test only: gives the tree of its window to the compositor")
     parser.add_argument("--try-session", action="store_true", help="the desktop to try: nothing is kept")
     arguments = parser.parse_args()
     action = arguments.action
@@ -38,6 +40,8 @@ def main() -> int:
         action = "rustc"
 
     features = "native,sample" if arguments.sample else "native"
+    if arguments.send_trees:
+        features += ",send-trees"
     if arguments.try_session:
         features += ",try-session"
     with native_workspace(EXAMPLE, environment, features) as root:

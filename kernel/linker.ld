@@ -34,7 +34,7 @@ SECTIONS {
   __kernel_end = ALIGN(ADDR(.bss) + SIZEOF(.bss), 4096);
   ASSERT(__kernel_start < __text_end && __text_end <= __rodata_end && __rodata_end < __kernel_end,
          "kernel layout symbols out of order")
-  ASSERT(__kernel_end <= 0x03000000, "kernel exceeds reserved span")
+  ASSERT(__kernel_end <= 0x03FFF000, "kernel exceeds reserved span")
   /* Each routine is under 0x100 bytes; lld keeps input order, so check each one. */
   ASSERT(!DEFINED(memcpy) || memcpy + 0x100 <= 0x02001000, "memcpy left the first text page")
   ASSERT(!DEFINED(memmove) || memmove + 0x100 <= 0x02001000, "memmove left the first text page")

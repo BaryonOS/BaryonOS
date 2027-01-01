@@ -462,13 +462,24 @@ impl Tpm for Swtpm {
             // What must stay between the service and the TPM. An authValue is the first part.
             let whole = !matches!(
                 op,
-                Op::Pcrs | Op::EpochRead | Op::DefineEpoch | Op::Check | Op::Interval
+                Op::Pcrs
+                    | Op::EpochRead
+                    | Op::DefineEpoch
+                    | Op::Check
+                    | Op::Interval
+                    | Op::SealShare
+                    | Op::Share
             );
             let mut secrets = Vec::from_iter(whole.then(|| &request[..32]));
             if op == Op::Seal {
                 secrets.push(&request[64..]);
-            } else if op == Op::Unseal && result.is_ok() {
+            } else if op == Op::SealShare {
+                secrets.push(&request[32..]);
+            } else if matches!(op, Op::Unseal | Op::Share) && result.is_ok() {
                 secrets.push(reply);
+            }
+            if op == Op::Replace {
+                secrets.push(&request[request.len() - 32..]);
             }
             for secret in secrets {
                 let mut windows = self.traffic.windows(secret.len());

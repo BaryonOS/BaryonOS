@@ -271,6 +271,15 @@ mod tests {
         assert_eq!(parse(&b).unwrap_err(), Error::Entry);
     }
     #[test]
+    fn a_segment_may_fill_the_range_and_not_a_byte_more() {
+        let mut b = fixture();
+        let last = 64 + 2 * 56 + 40;
+        put64(&mut b, last, KERNEL_LEN - 2 * 4096);
+        assert!(parse(&b).is_ok());
+        put64(&mut b, last, KERNEL_LEN - 2 * 4096 + 1);
+        assert!(parse(&b).is_err());
+    }
+    #[test]
     fn permissions_alignment_addresses_and_page_overlap_fail() {
         for flags in [0, 1, 2, 3, 7, 13] {
             let mut b = fixture();

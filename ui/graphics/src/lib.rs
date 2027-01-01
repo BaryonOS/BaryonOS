@@ -8,7 +8,7 @@ pub mod damage;
 #[cfg(not(feature = "inter-atlas"))]
 mod atlas;
 // Generated compact tables; the generator, not rustfmt, owns their layout.
-#[cfg(feature = "inter-atlas")]
+#[cfg(all(feature = "inter-atlas", any(test, not(feature = "compact-atlas"))))]
 #[rustfmt::skip]
 #[path = "atlas_inter.rs"]
 mod atlas;
@@ -399,6 +399,7 @@ pub fn blend(front: u32, back: u32, alpha: u8) -> u32 {
     };
     mix(BOTH, 0) | mix(ONE, 8)
 }
+#[cfg(any(test, not(feature = "compact-atlas")))]
 #[derive(Clone, Copy)]
 struct FontRecord {
     first: u16,

@@ -16,6 +16,8 @@ mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
 #[path = "../../calculator/src/bootstrap.rs"]
 mod bootstrap;
+#[cfg(feature = "send-trees")]
+mod trees;
 
 use bootstrap::{
     presentation::{end_turn, end_turn_until_input, open, resize, Channels},
@@ -24,7 +26,8 @@ use bootstrap::{
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
 use nieuw_os_document_session::volume::{Buffers, VolumeSession};
 use nieuw_os_heap_allocator::UserAllocator;
-use nieuw_os_input_client::{AckOutcome, Event, Peek};
+use nieuw_os_input_client::{AckOutcome, Event, Peek, Session};
+type Input = Session<NativeTransport>;
 use nieuw_os_sdk_runtime::{
     native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
@@ -54,7 +57,11 @@ static ALLOCATOR: UserAllocator = UserAllocator::new();
 // 13 KiB was measured, and no more than the history remembers (32 KiB). So at most
 // 1232 KiB. tests/document.rs measures the largest files. Move to heap_grow
 // when the profile has it.
-static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
+#[cfg(not(feature = "send-trees"))]
+const ARENA_SIZE: usize = ARENA_BYTES;
+#[cfg(feature = "send-trees")]
+const ARENA_SIZE: usize = ARENA_BYTES + trees::BYTES;
+static mut ARENA: [MaybeUninit<u8>; ARENA_SIZE] = [MaybeUninit::uninit(); ARENA_SIZE];
 
 core::arch::global_asm!(
     r#"
@@ -72,6 +79,13 @@ _start:
 "#
 );
 
+fn with_look(input: Input) -> Input {
+    if cfg!(feature = "send-trees") {
+        input.with_window_look_focus()
+    } else {
+        input.with_window_look()
+    }
+}
 fn fail(step: u64) -> ! {
     support::put(240, step);
     native::exit(1)
@@ -175,8 +189,10 @@ pub extern "C" fn table_main() -> ! {
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
     // Only the window compositor sends the theme.
     if window_session {
-        input = input.with_window_look();
+        input = with_look(input);
     }
+    #[cfg(feature = "send-trees")]
+    let mut trees = trees::Trees::new();
     let buffer = || alloc::vec![0; volume_core::MAX_LENGTH].leak();
     let buffers = Buffers {
         draft: buffer(),
@@ -287,8 +303,10 @@ pub extern "C" fn table_main() -> ! {
                     lost = next.is_none();
                     if let Some(next) = next {
                         (input, surface, geometry) =
-                            (next.input.with_window_look(), next.surface, next.geometry);
+                            (with_look(next.input), next.surface, next.geometry);
                         (frame, next_tile, presented) = (0, 0, 0);
+                        #[cfg(feature = "send-trees")]
+                        trees.restart();
                         send(config.registry, RESIZE_CONTROL);
                     }
                 }
@@ -301,11 +319,13 @@ pub extern "C" fn table_main() -> ! {
                         open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
                     geometry = channels.geometry;
                     surface = channels.surface;
-                    input = channels.input.with_window_look();
+                    input = with_look(channels.input);
                     config = next;
                     frame = 0;
                     next_tile = 0;
                     presented = 0;
+                    #[cfg(feature = "send-trees")]
+                    trees.restart();
                     wait = bootstrap::RecoveryWait::default();
                     paused = false;
                     lost = false;
@@ -338,7 +358,14 @@ pub extern "C" fn table_main() -> ! {
         // At most four input offers per turn, like the calculator slot.
         let mut input_empty = false;
         for _ in 0..4 {
-            let offer = match input.peek() {
+            #[cfg(not(feature = "send-trees"))]
+            let peek = input.peek();
+            #[cfg(feature = "send-trees")]
+            let peek = input.peek_with_focus().map(|(peek, focus)| {
+                trees.focus(focus);
+                peek
+            });
+            let offer = match peek {
                 Ok(Peek::Empty) => {
                     input_empty = true;
                     break;
@@ -491,6 +518,12 @@ pub extern "C" fn table_main() -> ! {
                 }
             }
         }
+        #[cfg(feature = "send-trees")]
+        if !lost && presented == editor.generation() {
+            let view = View::with_gap(&editor, width, height, config.scale, gap.as_ref());
+            let draft = editor.cells().draft();
+            lost = (trees.step(&config, &view, (width, height), presented, draft)).is_err();
+        }
         let cells = editor.cells();
         let (row, column) = cells.cursor();
         // Slot evidence words read by the kernel observer (calculator layout,
@@ -518,11 +551,15 @@ pub extern "C" fn table_main() -> ! {
         support::put(400, u64::from(ready));
         // A running save needs the next turn at once.
         let idle = ready && input_empty && !editor.is_saving();
+        #[cfg(not(feature = "send-trees"))]
+        let shown = None;
+        #[cfg(feature = "send-trees")]
+        let (idle, shown) = (idle && trees.is_idle(presented), trees.shown());
         if editor.reads_again() {
             end_turn(idle, config.control)
         } else {
             // Another storage service shows within a second, and before any key or message counts.
-            end_turn_until_input(idle, config.control, &mut input, None)
+            end_turn_until_input(idle, config.control, &mut input, shown)
         }
         .unwrap_or_else(|_| fail(97));
     }

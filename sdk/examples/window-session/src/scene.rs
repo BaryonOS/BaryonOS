@@ -741,6 +741,12 @@ impl Scene {
             && !self.overlay_is_open()
             && !self.switcher_is_open()
     }
+    /// The surface of the active window; none while a page or a choice is over the windows.
+    #[cfg(feature = "app-trees")]
+    pub fn active_geometry(&self) -> Option<Geometry> {
+        self.keyboard_focus_visible(self.focused)
+            .then(|| self.windows[self.focused].geometry)
+    }
     fn minimize_state(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count {
             return Err(Invalid);

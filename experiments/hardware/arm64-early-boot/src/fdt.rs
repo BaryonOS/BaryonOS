@@ -206,7 +206,8 @@ impl<'a> Node<'a> {
         Ok(None)
     }
 
-    fn cell_count(&self, name: &[u8], default: u32) -> Result<u32, Error> {
+    /// A property of exactly one cell, or `default` when it is absent.
+    pub(crate) fn cell_count(&self, name: &[u8], default: u32) -> Result<u32, Error> {
         match self.property(name)? {
             Some(value) if value.len() == 4 => be32(value, 0),
             Some(_) => Err(Error::Cells),

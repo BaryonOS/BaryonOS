@@ -1,5 +1,7 @@
 //! Text follows the letter set that was chosen last. The choice holds for the whole
 //! program, so this file has one test.
+// A program with only the emergency set has other built-in letters; see src/emergency.rs.
+#![cfg(not(feature = "compact-atlas"))]
 use nieuw_os_graphics::{
     language::Resource,
     letters::Fault,
