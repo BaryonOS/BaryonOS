@@ -946,10 +946,14 @@ stored approval names it, and `Renew` refuses it, so until now nothing opened th
   2. Secure Boot is on, and not in setup or audit mode;
   3. the certificate that admitted the loader is one that the loader has compiled in. Secure
      Boot alone says too little: someone at the computer can add a certificate of their own and
-     sign the genuine loader with it, and then the approval also holds for their other programs;
+     sign the genuine loader with it, and then the approval also holds for their other programs.
+     For the same reason that certificate must sign nothing but our loaders. When it is shared
+     with others, a program of theirs can have the same PCR 7, and this check does not see it;
   4. whether the list of revoked programs lost entries since the last approved state. When
      it did, or that cannot be told, the page says so and the person decides, as item 4
      allows in recovery. It is never a silent yes.
+  The minimum versions of item 3.3 are not part of it. They stay with the version
+  rules of the loader for a release and a recovery image, and this operation lowers none.
 - **Who signs.** The loader gives the kernel the PCR 7 that it checked. The kernel compares
   it with its own reading and signs nothing without it. The sign-in service has no say in it.
 - **One operation, `Reapprove`.** It is `Renew` with the stored PCR 7 in the request. The
@@ -965,12 +969,18 @@ stored approval names it, and `Renew` refuses it, so until now nothing opened th
   Residual: both results count one epoch further than the counter. A copy of the disk from
   between two tries therefore opens with the password of the first try, also after the first
   sign-in. When the second try changed a forgotten password, that is the old password.
-  It needs that copy, this TPM and the PCR 7 that the loader checked at the first try.
+  It needs that copy, this TPM and a start with the PCR 7 of the first try.
+- **A password that was just replaced does not come back.** After a `Renew` without a sign-in
+  the newer side has the new password, and a change of PCR 7 then makes the older side the
+  start of the next try. Keeping its password would bring the old one back. So
+  the service asks for a password when the other side has a later generation. Someone who
+  writes the disk can remove that side, as after `Renew`; the recovery key is still needed.
 - **Security keys** do not exist in the product yet. When they do, a start with a changed PCR 7
   must not end them: this operation then also verifies and signs the approval of their share.
 - **State.** The operation exists in the driver and in the sign-in library, with tests on a
   simulated TPM. No loader makes the check, and no kernel offers the operation:
-  `Op::from_raw` does not know its number. Which certificate the loader has compiled in waits
+  `Op::from_raw` does not know its number. The change that adds it there also adds it to
+  `kernel_core::auth_tpm::renews`, so that only a recovery environment offers it. Which certificate the loader has compiled in waits
   for the decision on who signs the loader.
 
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2

@@ -405,7 +405,7 @@ fn updated(tpm: &mut Swtpm, drbg: &mut Drbg, rk: &RecoveryKey, set: &Set) {
         for secret in [None, Some(NEW)] {
             tpm.checked = checked;
             let before = tpm.signs;
-            let out = reapprove(tpm, drbg, &old, &u, secret);
+            let out = reapprove(tpm, drbg, &old, &[None; 4], &u, secret);
             assert_eq!(refused(out), Error::Tpm(Fault::Unavailable));
             assert_eq!(tpm.signs, before, "not even the proof");
         }
@@ -436,22 +436,22 @@ fn updated(tpm: &mut Swtpm, drbg: &mut Drbg, rk: &RecoveryKey, set: &Set) {
         let (state, approvals) = named(pcr7);
         let slots = [Some(&state[..]), old[1], Some(&approvals[..]), old[3]];
         let before = tpm.signs;
-        let out = reapprove(tpm, drbg, &slots, &u, None);
+        let out = reapprove(tpm, drbg, &slots, &[None; 4], &u, None);
         assert_eq!(refused(out), Error::NotApproved);
         assert_eq!(tpm.signs - before, 1, "only the proof");
     }
     println!("CHECK after a firmware update nothing is approved without a check and the records");
 
     let first = tpm.commands;
-    reapprove(tpm, drbg, &old, &u, None).expect("a new approval");
+    reapprove(tpm, drbg, &old, &[None; 4], &u, None).expect("a new approval");
     let total = tpm.commands - first;
     for cut in 0..total {
         tpm.cut = Some(tpm.commands + cut);
-        let out = reapprove(tpm, drbg, &old, &u, None);
+        let out = reapprove(tpm, drbg, &old, &[None; 4], &u, None);
         assert_eq!(refused(out), Error::Tpm(Fault::Unavailable), "cut {cut}");
         tpm.power_cut(codec::Startup::Clear);
     }
-    let kept = reapprove(tpm, drbg, &old, &u, None).expect("a new approval");
+    let kept = reapprove(tpm, drbg, &old, &[None; 4], &u, None).expect("a new approval");
     let new = kept.slots();
     assert_eq!((new[1], new[3]), (old[1], old[3]), "the same sealed object");
     assert!(*recover(&new, rk).expect("the recovery key") == *u);
@@ -469,15 +469,19 @@ fn updated(tpm: &mut Swtpm, drbg: &mut Drbg, rk: &RecoveryKey, set: &Set) {
 
     // A second update before the first sign-in, and the password is forgotten as well.
     tpm.checked = Some(start(tpm, 2, true));
-    let between = reapprove(tpm, drbg, &new, &u, None).expect("a new approval");
+    let between = reapprove(tpm, drbg, &new, &old, &u, None).expect("a new approval");
     tpm.checked = Some(start(tpm, 3, true));
-    let out = reapprove(tpm, drbg, &between.slots(), &u, None);
+    let out = reapprove(tpm, drbg, &between.slots(), &new, &u, None);
     assert_eq!(
         refused(out),
         Error::NotApproved,
         "a bound above the counter"
     );
-    let last = reapprove(tpm, drbg, &new, &u, Some(NEW)).expect("from the older side");
+    let last =
+        reapprove(tpm, drbg, &new, &between.slots(), &u, Some(NEW)).expect("from the older side");
+    // Without a password the next try would bring back the one that `last` replaced.
+    let out = reapprove(tpm, drbg, &new, &last.slots(), &u, None);
+    assert_eq!(refused(out), Error::Records(O2Error::EmptySecret));
     start(tpm, 3, false);
     assert!(*unlock(tpm, &last.slots(), NEW).expect("the new password") == *u);
     let out = unlock(tpm, &last.slots(), SECRET);

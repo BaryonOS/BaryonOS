@@ -716,8 +716,8 @@ impl Exchange {
             ..Self::new(op)
         }
     }
-    /// The PCR 7 of this start, of which the loader established that it admits no other program
-    /// than ours. Without it, or when the TPM has another one, [`Op::Reapprove`] signs nothing.
+    /// The PCR 7 of this start, after the check of the loader that ADR-O2-RECOVERY describes
+    /// (amendment of 1 January 2027). Without it, or when the TPM has another one, [`Op::Reapprove`] signs nothing.
     /// It comes from the loader and never from the caller of the operation.
     pub fn checked(&mut self, pcr7: [u8; DIGEST]) {
         self.checked = Some(pcr7);

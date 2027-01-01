@@ -444,14 +444,26 @@ pub fn renew(
 /// signs only for a PCR 7 that the loader checked, see [`Op::Reapprove`].
 ///
 /// Until the first sign-in with the result, `slots` opens as before in a start with the old PCR
-/// 7, and only `slots` can be used for another try.
+/// 7, and only `slots` can be used for another try. `other` is the other side as it is stored,
+/// if there is one: when it holds a later password that nobody signed in with yet, `slots` has
+/// the one that it replaced, so `secret` is needed.
 pub fn reapprove(
     tpm: &mut (impl Tpm + Derive),
     drbg: &mut Drbg,
     slots: &Slots,
+    other: &Slots,
     u: &Secret,
     secret: Option<&[u8]>,
 ) -> Result<Set, Error> {
+    if let ([Some(state), ..], [Some(other), ..], None) = (slots, other, secret) {
+        let state = State::decode(state)?;
+        // An unreadable side holds no password that counts.
+        let later = State::decode(other)
+            .is_ok_and(|o| o.account == state.account && o.generation > state.generation);
+        if later {
+            return Err(O2Error::EmptySecret.into());
+        }
+    }
     again(tpm, drbg, slots, u, secret, Op::Reapprove)
 }
 
