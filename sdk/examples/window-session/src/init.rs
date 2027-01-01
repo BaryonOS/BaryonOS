@@ -551,6 +551,7 @@ fn run() -> ! {
                             && !stopping =>
                     {
                         refusal.clear();
+                        support::put(496, 0);
                         show = None;
                         restart = sent & !app_exit::ANYWAY == 10;
                         (anyway, left) = (sent & app_exit::ANYWAY != 0, 0);
@@ -938,17 +939,18 @@ fn run() -> ! {
                     action = Stop::Refuse;
                 }
             }
+            let late = app_exit::next_app(gone | left, checked, boot.app_count, first);
             match action {
                 // The kernel ends this app when the session is over.
                 Stop::Refuse if anyway => {
-                    let late = app_exit::next_app(gone | left, checked, boot.app_count, first);
                     left |= late.map_or(0, |i| 1 << i);
                     asked_at = tick();
                 }
                 Stop::Refuse => {
                     stopping = false;
                     restart = false;
-                    support::put(496, 1);
+                    // The kernel names the app that did not close.
+                    support::put(496, late.map_or(1, |i| 2 + i as u64));
                     refusal.timed_out();
                 }
                 Stop::Check | Stop::Ask(_) | Stop::Wait => {}

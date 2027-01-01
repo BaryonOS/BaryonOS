@@ -483,6 +483,19 @@ class FilesReadinessTests(unittest.TestCase):
         offline.wait_files.assert_not_called()
 
 
+class NotClosedTests(unittest.TestCase):
+    def test_the_app_that_did_not_close_is_named_once_per_app(self):
+        for transcript, names in (
+            (b"WINDOW:EXIT_SLOT:7\n", ""),
+            (b"WINDOW:APP_NOT_CLOSED:7", ""),  # the line is not complete yet
+            (b"x\nWINDOW:APP_NOT_CLOSED:7\r\n", "Calculator"),
+            (b"WINDOW:APP_NOT_CLOSED:3\nWINDOW:APP_NOT_CLOSED:3\nWINDOW:APP_NOT_CLOSED:11\n", "Files and Diagnostics"),
+            (b"WINDOW:APP_NOT_CLOSED:12\n", "the app in slot 12"),
+        ):
+            with self.subTest(transcript=transcript):
+                self.assertEqual(layouts.not_closed(transcript), names)
+
+
 class NativeFilesStateTests(unittest.TestCase):
     def test_actual_kernel_helper_rejects_dead_replaced_and_unprocessed_bindings(self):
         import shutil

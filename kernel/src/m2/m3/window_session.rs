@@ -317,6 +317,7 @@ struct Runtime {
     files_state: [u64; 5],
     last_mask: u64,
     last_started: u64,
+    last_late: u64,
     last_storage: u64,
     #[cfg(feature = "test-window-session-net-recovery")]
     recovery_display: [u64; 2],
@@ -394,6 +395,7 @@ static mut RUNTIME: Runtime = Runtime {
     files_state: [u64::MAX; 5],
     last_mask: u64::MAX,
     last_started: u64::MAX,
+    last_late: 0,
     last_storage: u64::MAX,
     #[cfg(feature = "test-window-session-net-recovery")]
     recovery_display: [u64::MAX; 2],
@@ -1957,6 +1959,14 @@ pub(super) fn poll(s: &mut State) {
             }
         }
         if s.processes[INIT].status != Status::Dead {
+            // Init gave up a shutdown: 2 and up is the place of the app that did not close in time.
+            let late = word(s, INIT, 496);
+            if late != r.last_late {
+                runtime().last_late = late;
+                if let Some(slot) = late.checked_sub(2).and_then(|i| APPS.get(i as usize)) {
+                    print_number(b"WINDOW:APP_NOT_CLOSED:", *slot as u64);
+                }
+            }
             let mask = word(s, INIT, 400);
             let started = word(s, INIT, 440);
             let storage = volume::publication_state(s);

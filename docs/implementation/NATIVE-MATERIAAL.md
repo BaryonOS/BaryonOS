@@ -162,7 +162,9 @@ A second request goes on once that text was visible for a second. The desktop ma
 (`ANYWAY`, 0x80 with 9 or 10). Init then waits two seconds for each app and passes over
 one that does not close. Init may still not end an app: the kernel ends what is left
 three seconds after init is done and writes `WINDOW:APP_ENDED_AT_STOP:<slot>`. An
-interrupted write is then the same as a power cut. The choice holds for one stop. On the
+interrupted write is then the same as a power cut. When init gives up a shutdown because
+an app did not close in time, the kernel writes `WINDOW:APP_NOT_CLOSED:<slot>`. The disk
+trial then stops at once and names that app. The choice holds for one stop. On the
 lock page and the pages before the desktop nothing is forced. The case `stuck-disk` of
 `tools/run_disk_layouts.py` covers this with a disk that writes 1,024 bytes a second.
 

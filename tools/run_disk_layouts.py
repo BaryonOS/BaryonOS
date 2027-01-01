@@ -45,7 +45,15 @@ from update_disk import HEADER_COPY
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 SCOPE = volume_disk.scope_for(desktop.FEATURE)
 VOLUME_SLOT = 5  # the PCI device that the kernel uses for its volume
+NOT_CLOSED = re.compile(rb"WINDOW:APP_NOT_CLOSED:(\d+)\r?\n")
+APP_SLOTS = {3: "Files", 7: "Calculator", 9: "Photos", 10: "Spreadsheets", 11: "Diagnostics"}
 KERNEL_LINES = ("DISK:", "NVME:", "M1:FAIL", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "INSTALLER:START", "POWER:S5:WRITE")
+
+
+def not_closed(serial: bytes) -> str:
+    """The apps that did not close in time, so that the system cancelled the shutdown."""
+    slots = dict.fromkeys(map(int, NOT_CLOSED.findall(serial)))
+    return " and ".join(APP_SLOTS.get(slot, f"the app in slot {slot}") for slot in slots)
 
 
 def retable(path: Path, change) -> None:
@@ -708,7 +716,13 @@ class Machine:
             self.discard_at_shutdown()
         else:
             self.keys("f10")
-        self.until_or_picture(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel(), number)
+        self.until_or_picture(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel()
+                              or not self.stuck_stop and NOT_CLOSED.search(self.kernel()), number)
+        late = not_closed(self.kernel())
+        if late and not self.stuck_stop:
+            raise ValueError(f"the system cancelled the shutdown: {late} did not close in time")
+        if self.stuck_stop and late != "Files":
+            raise ValueError(f"the first request had to wait for Files only, not for {late or 'nothing'}")
         if self.slow_stop and time.monotonic() - asked < 5:
             raise ValueError("the disk was not slow enough to test the shutdown")
         if self.stuck_stop and b"WINDOW:APP_ENDED_AT_STOP:" not in self.kernel():
