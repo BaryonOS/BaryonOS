@@ -237,8 +237,8 @@ fn an_installed_disk_holds_the_medium_and_an_empty_data_partition() {
     assert!(bytes == want);
     let data = DATA_AT as usize * SECTOR..(CAPACITY as usize - 33) * SECTOR;
     assert!(bytes[data].iter().all(|byte| *byte == 0));
-    // The licence is behind the 104 sectors of the store, and alone in the rest of its partition.
-    let record = &bytes[184 * SECTOR..192 * SECTOR];
+    // The licence is behind the 72 sectors of the store, and alone in the rest of its partition.
+    let record = &bytes[152 * SECTOR..160 * SECTOR];
     assert_eq!(record[..32], *b"BARYON-LICENCE-10.1-draft\0\0\0\0\0\0\0");
     assert_eq!(record[32..64], sha2::Sha256::digest(LICENCE)[..]);
     assert!(record[64..].iter().all(|byte| *byte == 0));
@@ -574,9 +574,9 @@ fn a_stop_tells_what_is_on_the_disk() {
         let mut whole = Disk::new(start.clone());
         run(&mut whole, 2, &mut usb(), |_| ()).unwrap();
         let requests = whole.log.len();
-        // The headers are gone after the first flush, or after the four of the old copy.
+        // The headers are gone after the first flush, or after the three of the old copy.
         let mut flushes = (0..requests).filter(|i| whole.log[*i] == Request::Flush);
-        let cleared = flushes.nth(if used { 4 } else { 0 }).unwrap();
+        let cleared = flushes.nth(if used { 3 } else { 0 }).unwrap();
         for at in 0..=2 * requests {
             let mut disk = Disk::new(start.clone());
             let approved = approve(&mut disk, &mut usb());
@@ -682,22 +682,21 @@ fn names_that_are_not_random_are_refused() {
 fn the_store_has_the_release_recovery_and_token_and_nothing_of_the_installer() {
     let (mut disk, mut medium) = (Disk::blank(), usb());
     run(&mut disk, 1, &mut medium, |_| ()).unwrap();
-    // The store of the small layout: a header, four slots, the policy inbox, the request
-    // for a recovery start, the confirmation, two policies, two slots and a header, of 8
-    // sectors each. What the medium has in a place that no installation reads is not copied.
+    // The store of the small layout: a header, four slots, the request for a recovery start,
+    // two slots and a header, of 8 sectors each. A request on the medium is not copied.
     let store = 80 * SECTOR;
-    let mut source = vec![0; 104 * SECTOR];
+    let mut source = vec![0; 72 * SECTOR];
     for (i, sector) in source.chunks_mut(SECTOR).enumerate() {
         medium.read(Part::Store, i as u64, sector).unwrap();
     }
-    let mut want = vec![0; 104 * SECTOR];
+    let mut want = vec![0; 72 * SECTOR];
     want[..8 * SECTOR].copy_from_slice(&source[..8 * SECTOR]);
     want[8 * SECTOR..16 * SECTOR].copy_from_slice(&source[24 * SECTOR..32 * SECTOR]);
     want[32 * SECTOR..40 * SECTOR].copy_from_slice(&source[32 * SECTOR..40 * SECTOR]);
     want[24 * SECTOR..][..16].copy_from_slice(b"BARYON-INSTALL-1");
     want[24 * SECTOR + 16..][..32].fill(1);
-    want[96 * SECTOR..].copy_from_slice(&source[96 * SECTOR..]);
-    assert!(disk.bytes[store..store + 104 * SECTOR] == want);
+    want[64 * SECTOR..].copy_from_slice(&source[64 * SECTOR..]);
+    assert!(disk.bytes[store..store + 72 * SECTOR] == want);
     assert_eq!(
         Ids::from_random(core::array::from_fn(|i| i as u8), [0; 32]),
         None

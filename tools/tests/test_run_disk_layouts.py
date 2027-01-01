@@ -11,16 +11,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hw_inventory_image as esp
 import install_disk as disk
 import run_disk_layouts as layouts
-try:
-    from test_install_disk import firmware
-except ModuleNotFoundError:  # Imported from another directory, as `tools.tests.…`.
-    from tools.tests.test_install_disk import firmware
 
 
 class DiskTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        store, image = b"synthetic store".ljust(disk.STORE_SECTORS * 512, b"\x5a"), firmware()
+        store, image = b"synthetic store".ljust(disk.STORE_SECTORS * 512, b"\x5a"), esp.product_image(b"kernel", b"loader")
         for name, value in (("store_image", store), ("boot_image", image)):
             patch = unittest.mock.patch.object(layouts, name, return_value=value)
             patch.start()
@@ -251,29 +247,6 @@ class SaveTests(unittest.TestCase):
 
 
 class VerdictTests(unittest.TestCase):
-    def test_the_disk_with_other_partitions_keeps_no_place_of_the_installer(self):
-        store = b"synthetic store".ljust(disk.STORE_SECTORS * 512, b"\x5a")
-        with tempfile.TemporaryDirectory() as folder, \
-                unittest.mock.patch.object(layouts, "store_image", return_value=store), \
-                unittest.mock.patch.object(layouts, "boot_image", return_value=firmware()):
-            path = Path(folder) / "disk.img"
-            data = layouts.among_others(path)
-            with path.open("rb") as file:
-                _, entries, first, last = disk._gpt(file, path.stat().st_size // 512)
-                rows = [struct.unpack_from("<16s16sQQ", entries, at * 128) for at in range(8)]
-                own = {row[0]: row[2:] for row in (rows[1], rows[3], rows[5])}
-                place, end = own[esp.ESP_TYPE.bytes_le]
-                esp.check_loaders(disk._read(file, place, end - place + 1))
-                held = own[disk.STORE_TYPE.bytes_le]
-                self.assertEqual(disk._read(file, held[0], disk.STORE_SECTORS), store)
-        self.assertEqual((data[0], data[0] + data[1] - 1), own[disk.DATA_TYPE.bytes_le])
-        self.assertFalse({2048, 133_120, 921_600} & {at for at, _ in own.values()})
-        self.assertEqual(rows[7], (bytes(16), bytes(16), 0, 0))
-        spans = sorted(row[2:] for row in rows[:7])
-        self.assertTrue(first <= spans[0][0] and spans[-1][1] <= last)
-        self.assertTrue(all(left[1] < right[0] for left, right in zip(spans, spans[1:])))
-        self.assertTrue(all(at % 2048 == 0 and (end + 1) % 2048 == 0 for at, end in spans))
-
     def test_uncertain_disk_identity_stops_before_handover(self):
         for case, reason in (("clone", "COPY"), ("unreadable-peer", "OTHER_UNREAD"),
                              ("copy-before-error", "COPY"), ("copy-after-error", "COPY")):

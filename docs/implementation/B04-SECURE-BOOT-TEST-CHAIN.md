@@ -50,11 +50,10 @@ directory with its own copy of the variable store and slot store.
 | `wrong-key` | signed with an ephemeral RSA-2048 key (generated and deleted per run) | as `unsigned` |
 | `tampered` | snakeoil-signed, then one bit of the COFF `TimeDateStamp` flipped | as `unsigned` |
 | `kernel-digest` | snakeoil-signed; slot-B kernel image corrupted | B03 `bad-digest` sequence: `BOOT:SLOT:B:REJECTED:DIGEST`, fallback to slot A, raw exit 33 |
-| `second-file` | snakeoil-signed; only `\EFI\BARYON\BOOTX64.EFI` is there and a boot entry names it | B03 `install` sequence, raw exit 33 |
 
 The firmware is pinned: the runner refuses to start unless the secboot CODE and
 snakeoil VARS template match the recorded sha256 of ovmf 2025.11-3ubuntu7.3.
-A boot verdict (`signed`, `kernel-digest`, `second-file`) counts only when the same invocation
+A boot verdict (`signed`, `kernel-digest`) counts only when the same invocation
 also contains a passing refusal case with identical CODE, VARS template and
 per-run VARS hashes; otherwise it is reported as unproven and fails. Running
 `--case signed` alone therefore exits non-zero by design.

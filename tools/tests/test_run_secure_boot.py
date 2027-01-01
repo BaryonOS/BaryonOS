@@ -164,30 +164,6 @@ class KeyCleanupTests(unittest.TestCase):
                 self.assertEqual(run.call_args.args[0][0], "sbsign")
                 self.assertFalse((work / "signing-key.pem").exists(), case)
 
-    def test_the_signed_loader_gets_its_exact_length(self):
-        with tempfile.TemporaryDirectory() as temp:
-            work = Path(temp)
-            (work / "loader.efi").write_bytes(b"MZ")
-            seen = []
-
-            def fake_sign(env, source, out, key, cert):
-                seen.append(source.stat().st_size)
-                out.write_bytes(source.read_bytes() + b"s" * 1512)
-
-            with unittest.mock.patch.object(sb, "sign", side_effect=fake_sign):
-                sb.sign_filled({}, work / "loader.efi", work / "out.efi", work, work)
-            self.assertEqual(seen, [4_194_304, 4_194_304 - 1512])
-            self.assertEqual((work / "out.efi").stat().st_size, 4_194_304)
-            self.assertFalse((work / "filled.efi").exists())
-            growing = iter(range(1000, 2000))
-
-            def never_the_same(env, source, out, key, cert):
-                out.write_bytes(bytes(source.stat().st_size + next(growing)))
-
-            with unittest.mock.patch.object(sb, "sign", side_effect=never_the_same), \
-                    self.assertRaisesRegex(ValueError, "exact length"):
-                sb.sign_filled({}, work / "loader.efi", work / "out.efi", work, work)
-
     def test_wrong_key_must_verify_against_its_own_cert(self):
         # Wrong-key proves refusal only of a validly signed foreign-key image.
         with tempfile.TemporaryDirectory() as temp:
@@ -200,7 +176,7 @@ class KeyCleanupTests(unittest.TestCase):
                     Path(command[command.index("-keyout") + 1]).write_text("TEST KEY")
                     Path(command[command.index("-out") + 1]).write_text("TEST CERT")
                 elif command[0] == "sbsign":
-                    Path(command[command.index("--output") + 1]).write_bytes(b"MZ signed".ljust(sb.LOADER_BYTES, b"\0"))
+                    Path(command[command.index("--output") + 1]).write_bytes(b"MZ signed")
                 return subprocess.CompletedProcess(command, 0)
 
             with unittest.mock.patch.object(sb.subprocess, "run", side_effect=fake_run), \

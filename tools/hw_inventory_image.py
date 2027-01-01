@@ -40,9 +40,6 @@ FATS = 2
 ESP_TYPE = uuid.UUID("c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
 FAT_DATE = (0 << 9) | (1 << 5) | 1  # 1980-01-01, time 00:00:00
 EOC = 0x0FFFFFFF
-# The two loader files of an installation (ADR-KEPT-DISK-FORMAT-20261231, item 3).
-LOADER_BYTES = 4 * 1024 * 1024
-LOADERS = (("EFI", "BOOT", "BOOTX64.EFI"), ("EFI", "BARYON", "BOOTX64.EFI"))
 NAME = re.compile(r"[A-Z0-9_\-]{1,8}(\.[A-Z0-9_\-]{1,3})?")
 
 
@@ -111,65 +108,6 @@ def product_image(kernel: bytes, loader: bytes) -> bytes:
                    _short("kernel.elf"): kernel}, "Baryon OS")
 
 
-def filled(loader: bytes, room: int = 0) -> bytes:
-    """The loader with zeros behind it. A signature of `room` bytes brings it to its exact length."""
-    if len(loader) > LOADER_BYTES - room:
-        raise ImageError("the loader is larger than its place")
-    return loader.ljust(LOADER_BYTES - room, b"\0")
-
-
-def installation_image(esp: Path) -> bytes:
-    """The firmware volume of a medium or an installed disk: the loader of `esp` in both places."""
-    tree = _payload(Path(esp))
-    firmware = tree[_short("EFI")]
-    boot = firmware[_short("BOOT")]
-    boot[_short("BOOTX64.EFI")] = filled(boot[_short("BOOTX64.EFI")])
-    firmware[_short("BARYON")] = {_short("BOOTX64.EFI"): boot[_short("BOOTX64.EFI")]}
-    return _image(tree)
-
-
-def check_loaders(volume: bytes) -> None:
-    """Both loader files are the same, have the exact length, lie in one piece and start on 4,096 bytes."""
-    reserved, fats, size, root = (struct.unpack_from(kind, volume, at)[0]
-                                  for kind, at in (("<H", 14), ("<B", 16), ("<I", 36), ("<I", 44)))
-    if volume[82:90] != b"FAT32   " or struct.unpack_from("<HB", volume, 11) != (SECTOR, 1):
-        raise ImageError("no firmware volume of this system")
-    data = reserved + fats * size
-
-    def chain(cluster: int) -> list[int]:
-        found = []
-        while cluster < 0x0FFFFFF8:
-            if cluster < 2 or (data + cluster - 1) * SECTOR > len(volume) or len(found) > LOADER_BYTES // SECTOR:
-                raise ImageError("a file of the firmware volume is damaged")
-            found.append(cluster)
-            cluster = struct.unpack_from("<I", volume, reserved * SECTOR + cluster * 4)[0] & EOC
-        return found
-
-    def content(clusters: list[int]) -> bytes:
-        return b"".join(volume[(data + at - 2) * SECTOR:(data + at - 1) * SECTOR] for at in clusters)
-
-    files = []
-    for path in LOADERS:
-        clusters, length = chain(root), 0
-        for name in path:
-            entries = content(clusters)
-            entry = next((entries[at:at + 32] for at in range(0, len(entries), 32)
-                          if entries[at:at + 11] == _short(name)), None)
-            if entry is None:
-                raise ImageError(f"{'/'.join(path)} is missing")
-            high, low, length = struct.unpack_from("<H4xHI", entry, 20)
-            clusters = chain(high << 16 | low)
-        if length != LOADER_BYTES or len(clusters) * SECTOR != length:
-            raise ImageError(f"{'/'.join(path)} has another length")
-        if clusters != list(range(clusters[0], clusters[0] + len(clusters))):
-            raise ImageError(f"{'/'.join(path)} lies in pieces")
-        if (PART_START + data + clusters[0] - 2) % 8:
-            raise ImageError(f"{'/'.join(path)} does not start on 4096 bytes")
-        files.append(content(clusters))
-    if files[0] != files[1]:
-        raise ImageError("the two loader files differ")
-
-
 def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
     """Pack one in-memory ESP snapshot; every recorded hash must come from the same snapshot."""
     if not tree:
@@ -197,13 +135,6 @@ def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
         data.extend(blob.ljust(count * SECTOR, b"\0"))
         return first
 
-    def file(blob: bytes) -> int:
-        """A file starts on 4,096 bytes of the disk. The clusters before it stay free."""
-        free = -(PART_START + data_start + len(fat) - 2) % 8
-        fat.extend([0] * free)
-        data.extend(bytes(free * SECTOR))
-        return allocate(blob)
-
     # Clusters are assigned depth-first; each directory is reserved before its children.
     def directory(node: dict, is_root: bool, parent: int) -> int:
         entries = len(node) + (0 if is_root else 2)
@@ -215,7 +146,7 @@ def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
             if isinstance(value, dict):
                 records.append(_entry(key, 0x10, directory(value, False, 0 if is_root else cluster), 0))
             else:
-                records.append(_entry(key, 0x20, file(value) if value else 0, len(value)))
+                records.append(_entry(key, 0x20, allocate(value) if value else 0, len(value)))
         offset = (cluster - 2) * SECTOR
         blob = b"".join(records)
         data[offset:offset + len(blob)] = blob
@@ -223,7 +154,7 @@ def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
 
     if directory(tree, True, 0) != 2:
         raise ImageError("root directory must start at cluster 2")
-    used = sum(1 for cluster in fat[2:] if cluster)
+    used = len(fat) - 2
 
     boot = bytearray(SECTOR)
     boot[0:3] = b"\xEB\x58\x90"

@@ -1,9 +1,9 @@
 {
   "date": "2026-12-31",
-  "source_commit": "3467d11e03c1329183ca0abbd256af88ae5204ce",
-  "assessment_basis": "parent_commit",
-  "branch": "builder/kept-disk-format",
-  "task": "Second version of the update store and the firmware partition for a disk that may be kept (#1344, #2418)",
+  "source_commit": "921df3659364076157f32abdcd79b457625049c6",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/project-thread-ufkft9",
+  "task": "Give the exact places and bytes of the one disk change before the first installation that is kept (#1344, #2418, #1255)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The store has 64 MiB for each image, room for a policy and 16 sectors for each manifest. The firmware partition has two loader files of exactly 4 MiB. A disk with the older store stops with its own message. Installation, start, update, recovery and sign-in passed on virtual disks, also between partitions of other systems. No hardware run. No criterion is accepted."
+  "summary": "49/100 unchanged. One decision record and three amendments; nothing is built or run, so no criterion is affected."
 }

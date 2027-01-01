@@ -66,10 +66,10 @@ class RecoveryWrites(unittest.TestCase):
         struct.pack_into("<IIIQQ", self.manifest, 8, 1, 2, len(self.image), 2, 1)
         self.manifest[36:68] = hashlib.sha256(self.image).digest()
         self.manifest = bytes(self.manifest)
-        self.mapping = patch.dict(runner.rpb.disk.REGIONS, {"recovery-0": (2, 18)})
+        self.mapping = patch.dict(runner.rpb.disk.REGIONS, {"recovery-0": (2, 10)})
         self.mapping.start()
         self.addCleanup(self.mapping.stop)
-        self.blank = bytes(25 * 512)
+        self.blank = bytes(17 * 512)
 
     def written(self, before, stage):
         after = bytearray(before)
@@ -83,8 +83,8 @@ class RecoveryWrites(unittest.TestCase):
     def test_image_cut_then_manifest_cut_and_good_slot_retry_are_exact(self):
         image = self.written(self.blank, "image")
         whole = self.written(image, "whole")
-        self.assertEqual(image[2 * 512:18 * 512], bytes(16 * 512))
-        self.assertEqual(image[18 * 512:18 * 512 + len(self.image)], self.image)
+        self.assertEqual(image[2 * 512:10 * 512], bytes(8 * 512))
+        self.assertEqual(image[10 * 512:10 * 512 + len(self.image)], self.image)
         self.assertEqual(whole[2 * 512:2 * 512 + len(self.manifest)], self.manifest)
         for before, after, stage in [(self.blank, image, "image"), (image, whole, "whole"),
                                      (whole, whole, "whole"), (self.blank, self.blank, "none")]:
@@ -95,14 +95,14 @@ class RecoveryWrites(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(self.blank, whole, "image")
         partial = bytearray(self.written(self.blank, "image"))
-        partial[18 * 512 + len(self.image) - 1] ^= 1
+        partial[9 * 512 + len(self.image) - 1] ^= 1
         with self.assertRaises(ValueError):
             self.check(self.blank, bytes(partial), "image")
 
     def test_each_payload_padding_and_outside_byte_is_checked(self):
         whole = self.written(self.blank, "whole")
-        for at in [0, 2 * 512, 2 * 512 + len(self.manifest), 18 * 512,
-                   18 * 512 + len(self.image), len(whole) - 1]:
+        for at in [0, 2 * 512, 2 * 512 + len(self.manifest), 9 * 512,
+                   9 * 512 + len(self.image), len(whole) - 1]:
             with self.subTest(at=at), self.assertRaises(ValueError):
                 changed = bytearray(whole)
                 changed[at] ^= 1
@@ -245,7 +245,7 @@ class RecoveryWrites(unittest.TestCase):
                     self.assertEqual(result[label]["disk_sha256"], hashlib.sha256(content).hexdigest())
 
     def test_each_read_failure_preserves_pending_then_reuses_the_filled_slot(self):
-        for name, sector in (("recovery-read-manifest", 2), ("recovery-read-image", 18)):
+        for name, sector in (("recovery-read-manifest", 2), ("recovery-read-image", 10)):
             computer = Mock(minimum=1, normal=runner.NORMAL)
             computer.firmware.return_value = [[], [b"pending"], []]
             computer.start.return_value = ""

@@ -46,7 +46,7 @@ FEATURE = "native-nvme-probe"
 # The same trial with USB kept off, as in a trial installation. It has a build of its own and one case.
 USB_OFF = f"{FEATURE}-usb-off"
 NO_INTEL, INTEL = "ACPI:UNAVAILABLE:NO_DMAR", "ACPI:DISCOVERY:MCFG_DMAR"
-DISK_BYTES = 192 << 20
+DISK_BYTES = 64 << 20
 GUID = b"synthetic-disk-1"
 FIRST = 4096
 # Only an inbox sector, not an installed system. First 512 bytes of a 4096-byte sector.

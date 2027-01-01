@@ -27,7 +27,7 @@ use update_core::{
     sha256,
     test_policy::{verify_installer, verify_manifest, verify_medium, verify_recovery},
     trial_tpm::{EVENT_INSTALL, P_INSTALL},
-    manifest_in, verify_image, Manifest, Reject, HEADER_SECTORS, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_SECTORS,
+    verify_image, Manifest, Reject, HEADER_SECTORS, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_SECTORS,
     MAX_IMAGE_LEN, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, SLOT_A_MANIFEST,
 };
 
@@ -304,15 +304,15 @@ fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
     let manifest = bytes(INBOX_MANIFEST, MANIFEST_SECTORS)?;
     let image = bytes(INBOX_IMAGE, images[0])?;
     let check = || -> core::result::Result<u64, Reject> {
-        let manifest = verify_manifest(manifest_in(manifest)?)?;
+        let manifest = verify_manifest(manifest.first_chunk().ok_or(Reject::Format)?)?;
         let image = image
             .get(..manifest.image_length as usize)
             .ok_or(Reject::Format)?;
         loadable(&manifest, image)?;
         let recovery = verify_recovery(
             bytes(RECOVERY_INBOX_MANIFEST, MANIFEST_SECTORS)
-                .ok_or(Reject::Format)
-                .and_then(manifest_in)?,
+                .and_then(|bytes| bytes.first_chunk())
+                .ok_or(Reject::Format)?,
         )?;
         let recovery_image = bytes(RECOVERY_INBOX_IMAGE, images[1])
             .and_then(|image| image.get(..recovery.image_length as usize))

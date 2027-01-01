@@ -159,15 +159,10 @@ class Layout(unittest.TestCase):
         kernel = (ROOT / "kernel/src/m2/m3/update.rs").read_text()
         self.assertEqual(int(re.search(r"const SECTORS: u64 = ([\d_]+);", kernel).group(1)), disk.SERVICE_SECTORS)
         self.assertEqual(disk.RECOVERY_REQUEST, disk.SERVICE_SECTORS)
-        limit = re.search(r"pub const MAX_IMAGE_LEN: u32 = ([\d <]+);", core).group(1)
-        self.assertEqual(eval(limit), disk.MAX_IMAGE_LEN)
-        # ADR-KEPT-DISK-FORMAT-20261231, item 1. None of these changes on a disk that is kept.
-        self.assertEqual(disk.TABLE, (8, 24, 131072, 131096, 131112, 131072, 262184, 262200, 131072,
-                                      393272, 393288, 131072, 524568, 524584, 131072, 655656, 655672, 131072))
-        self.assertEqual((disk.POLICY_INBOX, disk.RECOVERY_REQUEST, disk.TRIAL_CONFIRMATION, disk.POLICY_0,
-                          disk.POLICY_1, disk.HEADER_COPY, disk.STORE_SECTORS),
-                         (524360, 524424, 524432, 524440, 524504, 786744, 786752))
         self.assertEqual(int(re.search(r"const CUT_AFTER_WRITES: u64 = (\d+);", kernel).group(1)), 64)
+        self.assertEqual(disk.HEADER_COPY, disk.HEADER_SECTORS + disk.REQUEST_SECTORS
+                         + 6 * (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS))
+        self.assertEqual(disk.RECOVERY_0_MANIFEST, disk.RECOVERY_REQUEST + disk.REQUEST_SECTORS)
         # The same bytes as in crates/update-core/tests/recovery_request.rs.
         self.assertEqual(disk.recovery_request(5)[:48].hex(), "424f53524543563105000000000000001896d7df50a3c836151eb4e032ea935d8d945ab407bcc1858a145fd0e043bf6e")
         self.assertEqual(disk.STORE_SECTORS, disk.HEADER_COPY + disk.HEADER_SECTORS)

@@ -25,11 +25,10 @@ def transcript() -> str:
         "BOOT:SIGNED:OK", "BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK",
         "KERNEL:IMAGE_VERSION:00000000000000000001", "UPDATE:MANIFEST:PASS",
         "UPDATE:POLICY_PROBE:COUNT:00000000000000000034",
-        "UPDATE:POLICY_PROBE:MASK:00000000017179869183",
-        "UPDATE:POLICY_PROBE:BEHIND_GRANT:00000000000000000005", "UPDATE:POLICY_PROBE:PASS", "UPDATE:READY",
+        "UPDATE:POLICY_PROBE:MASK:00000000017179869183", "UPDATE:POLICY_PROBE:PASS", "UPDATE:READY",
     ]
     for key, value in probe.EXPECTED_NUMBERS.items():
-        if key not in ("POLICY_PROBE:COUNT", "POLICY_PROBE:MASK", "POLICY_PROBE:BEHIND_GRANT", "IMAGE_VERSION"):
+        if key not in ("POLICY_PROBE:COUNT", "POLICY_PROBE:MASK", "IMAGE_VERSION"):
             lines.append(f"UPDATE:{key}:{value:020d}")
     lines.extend(["UPDATE:TICKS:00000000000000000123", "UPDATE:NO_BUNDLE",
                   "UPDATE:RESOURCES:PASS", "UPDATE:PASS", "M1:PASS"])
@@ -125,27 +124,22 @@ class ProbeOracle(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate(transcript() + "PANIC\n")
 
-    def test_missing_or_other_write_observations_are_rejected(self):
+    def test_missing_or_nonzero_write_observations_are_rejected(self):
         for key in ("SERVICE_WRITES", "SERVICE_FLUSHES", "BROKER:WRITES", "BROKER:FLUSHES"):
-            count = probe.EXPECTED_NUMBERS[key]
-            marker = f"UPDATE:{key}:{count:020d}\n"
-            for replacement in ("", f"UPDATE:{key}:{count + 1:020d}\n", marker + marker):
+            marker = f"UPDATE:{key}:{0:020d}\n"
+            for replacement in ("", f"UPDATE:{key}:{1:020d}\n", marker + marker):
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     evaluate(transcript().replace(marker, replacement))
 
     def test_nonempty_inbox_and_byte_changes_are_rejected_independently(self):
         store, manifest, image = fixture_store()
-        after = probe.written(store)
-        self.assertEqual(after[524_423 * 512:524_424 * 512], b"\x5a" * 512)
-        probe.check_store(store, after, manifest, image)
-        with self.assertRaisesRegex(ValueError, "changed"):
-            probe.check_store(store, store, manifest, image)
+        probe.check_store(store, store, manifest, image)
         changed = bytearray(store)
         changed[disk.INBOX_IMAGE * disk.SECTOR] = 1
         with self.assertRaisesRegex(ValueError, "changed"):
             probe.check_store(store, bytes(changed), manifest, image)
         with self.assertRaisesRegex(ValueError, "empty"):
-            probe.check_store(bytes(changed), probe.written(bytes(changed)), manifest, image)
+            probe.check_store(bytes(changed), bytes(changed), manifest, image)
 
     def test_exact_explicit_profiles_are_required(self):
         valid = {"loader_feature": "signed-policy-probe-test", "kernel_feature": "native-update-policy-probe",

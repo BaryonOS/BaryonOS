@@ -14,7 +14,7 @@ pub const MEDIUM_OFFSET: u64 = INSTALL_OFFSET + INSTALL_SIZE as u64;
 pub const MEDIUM_SIZE: usize = 24;
 /// The copy without the two images, in sectors of 512 bytes; the loader checks that
 /// `install-plan` agrees.
-pub const MEDIUM_BASE: u64 = 131_120;
+pub const MEDIUM_BASE: u64 = 131_104;
 /// Most sectors of one image: the loader starts no longer one, and its length is checked
 /// before it is used.
 pub const MEDIUM_IMAGE: u32 = 32_768;
@@ -122,7 +122,7 @@ mod tests {
 
     const START: u64 = 0x1_2345_6000;
     const IMAGES: [u32; 2] = [16, 4096];
-    const SECTORS: u64 = 131_120 + 16 + 4096;
+    const SECTORS: u64 = 131_104 + 16 + 4096;
     // Seven sectors more, in whole pages.
     const END: u64 = START + (SECTORS / 8 + 1) * PAGE_SIZE;
 
@@ -217,9 +217,9 @@ mod tests {
     #[test]
     fn the_length_of_an_image_has_a_limit() {
         let most = Medium::new(START, [MEDIUM_IMAGE; 2]).unwrap();
-        assert_eq!((most.sectors(), MEDIUM_IMAGE), (196_656, 32_768));
+        assert_eq!((most.sectors(), MEDIUM_IMAGE), (196_640, 32_768));
         let none = Medium::new(START, [0; 2]).unwrap();
-        assert_eq!(none.sectors(), 131_120);
+        assert_eq!(none.sectors(), 131_104);
         for images in [
             [MEDIUM_IMAGE + 8, 8],
             [8, MEDIUM_IMAGE + 8],

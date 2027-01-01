@@ -30,11 +30,9 @@ import run_materiaal_cold as cold
 import run_materiaal_preview as preview
 import run_product_boot as rpb
 import run_signed_desktop as desktop
-import run_tpm
-import tpm_seed
 import volume_disk
 from capture_graphics import encode_png
-from common import environment, firmware, source_hash, tpm_args
+from common import environment, firmware, source_hash
 from evidence_paths import report_error
 from run import intel_iommu_args
 from inventory_screen import stop_page
@@ -87,54 +85,8 @@ def other_over_data(rows):
     rows[3] = [OTHER_TYPE.bytes_le, uuid.uuid4().bytes_le, rows[2][2], rows[2][2] + install_disk.MIB - 1, 0, rows[2][5]]
 
 
-def among_others(path: Path) -> tuple[int, int]:
-    installed()(path)
-    return spread(path)["data"]
-
-
-def spread(path: Path) -> dict[str, tuple[int, int]]:
-    """An installed disk with our partitions in another order on the disk and in the table, each between partitions
-    of other systems. One of those has the type of a firmware partition. No place of the installer is left."""
-    mib = install_disk.MIB
-    entry = struct.Struct("<16s16sQQQ72s")
-    raw = path.read_bytes()
-    firmware, store, data = (list(entry.unpack_from(raw, 2 * SECTOR + at * entry.size)) for at in range(3))
-    total = len(raw) // SECTOR + 16 * mib
-    with path.open("wb") as file:
-        file.truncate(total * SECTOR)
-        rows, at = [], 5 * mib
-        for kind, own in ((esp_image.ESP_TYPE, store), (OTHER_TYPE, data), (OTHER_TYPE, firmware), (OTHER_TYPE, None)):
-            other = hashlib.sha256(at.to_bytes(8, "little")).digest() * (mib * SECTOR // 32)
-            rows.append([kind.bytes_le, uuid.uuid4().bytes_le, at, at + mib - 1, 0, "Other".encode("utf-16-le")])
-            file.seek(at * SECTOR)
-            file.write(other)
-            at += mib
-            if own:
-                old, count = own[2], own[3] - own[2] + 1
-                file.seek(at * SECTOR)
-                file.write(raw[old * SECTOR:(old + count) * SECTOR])
-                own[2:4] = at, at + count - 1
-                at += count
-        table = [rows[2], data, rows[0], firmware, rows[3], store, rows[1]]
-        entries = b"".join(entry.pack(*row) for row in table).ljust(TABLE * SECTOR, b"\0")
-        file.seek(0)
-        file.write(raw[:SECTOR])
-        file.seek(454 + 4)
-        file.write(struct.pack("<I", total - 1))
-        disk = struct.unpack_from(install_disk.HEADER, raw, SECTOR)[9]
-        for head, other, place in ((1, total - 1, 2), (total - 1, 1, total - 1 - TABLE)):
-            fields = [b"EFI PART", 0x10000, 92, 0, 0, head, other, 2 + TABLE, total - 2 - TABLE, disk, place, 128, 128,
-                      zlib.crc32(entries)]
-            fields[3] = zlib.crc32(struct.pack(install_disk.HEADER, *fields))
-            file.seek(place * SECTOR)
-            file.write(entries)
-            file.seek(head * SECTOR)
-            file.write(struct.pack(install_disk.HEADER, *fields))
-    return {name: (row[2], row[3] - row[2] + 1) for name, row in (("firmware", firmware), ("store", store), ("data", data))}
-
-
 def boot_image() -> bytes:
-    return esp_image.installation_image(rpb.OUT / "esp-desktop")
+    return esp_image.build_image(rpb.OUT / "esp-desktop")
 
 
 def store_image() -> bytes:
@@ -199,20 +151,6 @@ def store_damaged(path: Path) -> None:
             file.write(bytes(SECTOR))
 
 
-def store_older(path: Path) -> None:
-    """The store of the last version before this one, in the smaller partition that it had."""
-    def smaller(rows) -> None:
-        rows[1][3] = rows[1][2] + 97 * install_disk.MIB - 1
-    installed(smaller)(path)
-    first = 65 * install_disk.MIB
-    with path.open("r+b") as file:
-        file.seek(first * SECTOR)
-        header = bytearray(file.read(SECTOR))
-        header[:12] = b"BOSSLOT1" + (4).to_bytes(4, "little")
-        file.seek(first * SECTOR)
-        file.write(header)
-
-
 def empty(path: Path) -> None:
     """Zeroes: a volume service that reached this disk would format it."""
     with path.open("xb") as file:
@@ -256,8 +194,7 @@ def volume(path: Path) -> tuple[int, int]:
 PLACES = {"bridge": ("virtio-blk-pci", "bus=bridge"), "nvme": ("nvme", "addr=0x9"), "nvme-bridge": ("nvme", "bus=bridge"),
           "nvme-4096": ("nvme", "addr=0x9,logical_block_size=4096,physical_block_size=4096")}
 # The loader stops for these reasons and starts no kernel.
-OLDER = "store-older"
-STOPS = ("NO_STORE", "OLD_STORE", "SECTOR_SIZE", "COPY", "OTHER_UNREAD")
+STOPS = ("NO_STORE", "SECTOR_SIZE", "COPY", "OTHER_UNREAD")
 DISK = ("disk", VOLUME_SLOT, 1, installed())
 UNREADABLE = ("other", "nvme", None, cloned)
 SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
@@ -353,8 +290,6 @@ CASES = {
     # The store of another disk never stands in for a damaged one on the start disk.
     "store-damaged": ([("disk", VOLUME_SLOT, 0, store_damaged), ("other", 9, None, installed())],
                       "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
-    OLDER: ([("disk", VOLUME_SLOT, 0, store_older)], "OLD_STORE", ["BOOT:FAIL:OLD_STORE"], None),
-    "among-others": ([("disk", VOLUME_SLOT, 0, among_others)], "", [CAPTURED], "disk"),
     "no-volume": (SPLIT, "", [], None),
     "separate": ([("volume", VOLUME_SLOT, None, volume), *SPLIT], "", [], "volume"),
 }
@@ -768,33 +703,7 @@ def quit_now(machine: Machine) -> None:
     machine.process.wait(timeout=20)
 
 
-def own_variables(variables: bytes) -> list[bytes]:
-    """Every record of Baryon OS in the firmware variables, with its state. The firmware also writes its own."""
-    records, at = [], -1
-    while (at := variables.find(rpb.FLOOR_GUID, at + 1)) >= 0:
-        start = at + 16 - rpb.VAR_HEADER
-        name, data = struct.unpack_from("<II", variables, start + 36)
-        records.append(variables[start:at + 16 + name + data])
-    return records
-
-
-def boot_registered(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
-    """The computer knows this TPM, as after an installation. The start changes neither the TPM nor what
-    Baryon OS keeps in the firmware."""
-    swtpm, tpm, firmware_file = run_tpm.swtpm(), run_tpm.fresh_state(), directory / "OVMF_VARS.fd"
-    facts = tpm_seed.seed(*swtpm, tpm, "update-provisioned")
-    firmware_file.write_bytes(desktop.registered((b"", firmware_file.read_bytes()), tpm)[1])
-    variables = own_variables(firmware_file.read_bytes())
-    with run_tpm.backend({}, tpm) as control:
-        result = boot(directory, number, case, qemu, timeout, tpm_args(control, directory))
-    if not variables or own_variables(firmware_file.read_bytes()) != variables:
-        raise ValueError("the start changed the firmware variables of Baryon OS")
-    if tpm_seed.snapshot(*swtpm, tpm) != facts:
-        raise ValueError("the start changed the TPM")
-    return result
-
-
-def boot(directory: Path, number: int, case: str, qemu: str, timeout: int, devices=()) -> dict:
+def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
     """One start and power-off. Every wait has the same deadline."""
     drives, reason, _, target = CASES[case]
     before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
@@ -809,7 +718,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int, devic
         images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
                   "image.file.driver=file,image.file.filename=other.img" + faults}
     usb = case == "usb-switch"
-    devices = USB_SWITCH if usb else physical() if case == HELD else devices
+    devices = USB_SWITCH if usb else physical() if case == HELD else ()
     with started(directory, number, drives, qemu, timeout, images=images, devices=devices,
                  ps2=not usb) as machine:
         machine.layout_diagnostics = True
@@ -866,8 +775,7 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
         try:
-            start = boot_registered if case == OLDER else boot
-            result = report[f"boot{number}"] = start(directory, number, case, qemu, timeout)
+            result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
         except TimeoutError:
             # QEMU has stopped. A missing or partial frame must never mask the timeout.
             if target:

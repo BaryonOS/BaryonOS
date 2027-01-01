@@ -27,7 +27,7 @@ impl WritableTarget for Image {
 
 struct Files([File; 2]);
 impl Medium for Files {
-    /// The length in each manifest in sectors, rounded up to 4096 bytes.
+    /// The length in each manifest, in blocks of 4096 bytes.
     fn images(&self) -> [u32; 2] {
         [INBOX, RECOVERY_INBOX].map(|sector| {
             let mut length = [0; 4];
