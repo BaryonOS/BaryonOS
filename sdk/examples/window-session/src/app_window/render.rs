@@ -11,6 +11,7 @@ use core::fmt::Write;
 use nieuw_os_graphics::{
     blend,
     icon::orbital::Symbol,
+    mark,
     text::labels::UI,
     tokens::{component::button_large as button, contrast, dark, light},
     Canvas, Font, Rect, Size, Weight,
@@ -143,7 +144,7 @@ impl View<'_> {
                 *y += font.height() as i32;
             });
         };
-        lines(&mut y, Kind::By, 0, UI.doc_by());
+        lines(&mut y, Kind::By, 24 * s, UI.doc_by());
         y += px(GAP);
         let (top, beside) = (y, (SIGN + GAP) * s);
         if failed {
@@ -290,7 +291,7 @@ impl View<'_> {
         c.stroke_rounded_rect(p, 24 * s, s, pal.edge);
         let app = WINDOWS.get(usize::from(self.shown.state.app));
         let app = apps::symbol(app.copied().unwrap_or(usize::MAX));
-        let (mut signed, mut first) = (false, true);
+        let (mut marked, mut signed, mut first) = (false, false, true);
         self.items(&mut |item| {
             let (r, font) = (item.bounds, self.font(item.kind));
             let sign = |x, y, side: u32| Rect::new(x, y, side * s, side * s);
@@ -319,6 +320,16 @@ impl View<'_> {
                     c.text(r.x, r.y, item.text, font, pal.ink);
                 }
                 Kind::By | Kind::Newest => {
+                    if item.kind == Kind::By && !core::mem::replace(&mut marked, true) {
+                        let colors = if matches!(theme, Theme::Light) {
+                            mark::ON_LIGHT
+                        } else {
+                            mark::ON_DARK
+                        };
+                        let y = r.y + (r.height as i32 - px(18)) / 2;
+                        let place = sign(r.x - px(24), y, 18);
+                        mark::draw(c, place, 6 * s, mark::Variant::Compact, colors);
+                    }
                     c.text(r.x, r.y, item.text, font, pal.muted);
                 }
                 Kind::Name => entry_label(c, r.x, r.y, item.text, font, pal.ink, r.width),

@@ -2718,9 +2718,12 @@ impl Scene {
             }
         }
         #[cfg(any(test, feature = "document-apps"))]
-        if let Event::Mouse { input, .. } = event {
+        if let Event::Mouse { input, x, y } = event {
             let press = input.buttons.bits() & input.changed.bits() != 0;
-            if press && !self.press_near_question(false, now) {
+            // A press beside the window in front is not one in its app.
+            let inside = self.windows[self.focused].body.contains(x as i32, y as i32);
+            let front = self.document_app_in_front().filter(|_| inside);
+            if press && !self.shell.app_window.press(front, false, now) {
                 self.discard_button_tail = true;
                 return Ok(AckDecision::Ignored);
             }

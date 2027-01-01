@@ -456,6 +456,30 @@ mod tests {
         d.show(3, "Budget.csv");
         assert_eq!(d.scene.shell.page(), Page::Desktop);
         assert_eq!(d.sent().unwrap().value, CLOSED);
+        // A click beside its window is not for it either.
+        for (inside, may) in [(false, 0), (true, 1)] {
+            let mut d = Desk::new();
+            let body = d.scene.windows[3].body;
+            let (x, y) = if inside {
+                (body.x as u32 + 20, body.y as u32 + 20)
+            } else {
+                (1, 700)
+            };
+            d.event(Event::Mouse {
+                input: ui_core::MouseEvent {
+                    buttons: ui_core::MouseButtons::checked(1).unwrap(),
+                    changed: ui_core::MouseButtons::checked(1).unwrap(),
+                    dx: 0,
+                    dy: 0,
+                    x_overflow: false,
+                    y_overflow: false,
+                },
+                x,
+                y,
+            });
+            d.get(Message::new(Kind::Check, 7));
+            assert_eq!(d.sent().unwrap().value, may);
+        }
         // A press on a page of the system is not for the app.
         let mut d = Desk::new();
         d.scene.shell.open(Page::Settings);
@@ -572,6 +596,31 @@ mod tests {
             }
         });
         assert_eq!(name, "“a?b? ?”");
+    }
+    /// The screen is repainted in parts, and no part may look different from the whole.
+    #[test]
+    fn a_part_looks_the_same_as_the_whole() {
+        for screen in [(1280, 720, 1), (1600, 1000, 2)] {
+            let (w, h, _) = screen;
+            let mut d = Desk::sized(screen);
+            d.asks(3);
+            d.read();
+            let backing = vec![0xff90_9090; (w * h * 4) as usize];
+            let mut whole = vec![0; (w * h) as usize];
+            let all = Rect::new(0, 0, w, h);
+            d.scene.render(all, &mut whole, &backing).unwrap();
+            for y in (0..h).step_by(40) {
+                for x in (0..w).step_by(80) {
+                    let mut part = vec![0; 80 * 40];
+                    let r = Rect::new(x as i32, y as i32, 80, 40);
+                    d.scene.render(r, &mut part, &backing).unwrap();
+                    for (row, line) in part.chunks(80).enumerate() {
+                        let at = ((y as usize + row) * w as usize) + x as usize;
+                        assert_eq!(line, &whole[at..at + 80], "{x},{y} row {row}");
+                    }
+                }
+            }
+        }
     }
     /// Every state at every size: nothing is cut, everything can be read, and the place of the
     /// keyboard is on the screen.

@@ -239,6 +239,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
+        #[cfg(any(test, feature = "document-apps"))]
+        if let Some(view) = self.app_question((width, height, scale)) {
+            return view.panel();
+        }
         if let Some(installer) = &self.installer {
             return install::render::view(installer, width, height, scale)
                 .map_or(Rect::new(0, 0, width, height), |view| view.panel().0);
