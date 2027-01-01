@@ -5462,6 +5462,16 @@
    "text": "Odaberite jedan za aplikaciju {app}. Escape za povratak.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Sada",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Prazno",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

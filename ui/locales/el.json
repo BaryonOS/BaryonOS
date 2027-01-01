@@ -5462,6 +5462,16 @@
    "text": "Επιλέξτε ένα για την εφαρμογή {app}. Escape: πίσω.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Τώρα",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Κενή",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

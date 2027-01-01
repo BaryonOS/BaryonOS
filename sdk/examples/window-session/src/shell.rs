@@ -824,6 +824,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// Activations and keys inherited from an earlier page wait for key-up.
     activators: u128,
     pub hidden: [bool; MAX_APPS],
+    desktop_mode: u8,
     desktop_restore: Option<[bool; MAX_APPS]>,
     pub(crate) desktop_focus: Option<u8>,
     /// The names that the desktop shows, from Files.
@@ -981,6 +982,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pressed: None,
             held_keys: 0,
             activators: 0,
+            desktop_mode: desktop::LIBRARY,
             desktop_restore: None,
             desktop_focus: None,
             documents: RecentDocuments::new(),

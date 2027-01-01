@@ -5462,6 +5462,16 @@
    "text": "Välj ett för {app}. Escape går tillbaka.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Nu",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Tom",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

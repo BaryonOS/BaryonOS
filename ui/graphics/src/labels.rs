@@ -1154,6 +1154,8 @@ catalog! {
     calculator_key_memory_subtract: "Subtract from memory", "Van geheugen aftrekken";
     calculator_key_memory_clear: "Clear memory", "Geheugen wissen";
     calculator_result: "Result", "Uitkomst";
+    desktop_now: "Now", "Nu";
+    desktop_empty: "Empty", "Leeg";
 }
 
 /// The words of the current language. Read them again for every frame.

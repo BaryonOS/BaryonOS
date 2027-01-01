@@ -5462,6 +5462,16 @@
    "text": "Scegline uno per {app}. Esc: indietro.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Ora",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Vuoto",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

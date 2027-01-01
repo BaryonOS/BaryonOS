@@ -5462,6 +5462,16 @@
    "text": "Wähle eines für {app}. Escape geht zurück.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Jetzt",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Leer",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

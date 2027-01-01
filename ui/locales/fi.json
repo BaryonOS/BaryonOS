@@ -5462,6 +5462,16 @@
    "text": "Valitse yksi sovellukselle {app}. Escape palaa.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Nyt",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Tyhjä",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }
