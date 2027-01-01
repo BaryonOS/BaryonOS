@@ -25,11 +25,10 @@ use zeroize::{Zeroize, Zeroizing};
 /// The epoch counters, one for each account (condition C5): owner range,
 /// directly after the indices of B03 REL-05 (0x0100_B300 to 0x0100_B31F). A
 /// request names one by its number, 0 to [`EPOCHS`] - 1, in its last byte.
-pub const EPOCH_FIRST: u32 = if cfg!(feature = "measure-index") {
-    MEASURE_FIRST
-} else {
-    0x0100_B320
-};
+#[cfg(not(feature = "measure-index"))]
+pub const EPOCH_FIRST: u32 = 0x0100_B320;
+#[cfg(feature = "measure-index")]
+pub const EPOCH_FIRST: u32 = MEASURE_FIRST;
 /// The two indices of the TPM measurement: its stand-in for a counter, and its note. No product
 /// makes them, and the installer refuses a TPM that still has one.
 pub const MEASURE_FIRST: u32 = 0x0100_B3F0;
