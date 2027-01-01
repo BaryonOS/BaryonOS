@@ -27,7 +27,7 @@ fn main() {
 
 #[cfg(target_os = "none")]
 mod firmware {
-    use arm64_early_boot::{discover, fdt};
+    use arm64_early_boot::{discover, fdt, screen::Screen};
     use core::arch::{asm, global_asm};
 
     /// The one line this program exists to print. "Baryon OS" is the product display name.
@@ -168,6 +168,20 @@ vectors:
             for &byte in MARKER {
                 uart.put(byte);
             }
+        }
+        if let Some(screen) = Screen::find(blob, (image, image_end), tree) {
+            let (mut at, end) = screen.range();
+            while at < end {
+                // SAFETY: cache maintenance on the validated buffer: no stale dirty line may be
+                // written back over the pixels, which bypass the cache while the MMU is off.
+                unsafe { asm!("dc civac, {}", in(reg) at) };
+                at += 16; // the smallest line the architecture permits
+            }
+            // SAFETY: a barrier; it orders the eviction before the pixels.
+            unsafe { asm!("dsb sy") };
+            screen.sign_of_life();
+            // SAFETY: a barrier; the pixels reach memory before the power-off call.
+            unsafe { asm!("dsb sy") };
         }
         let hypervisor_call = found
             .hypervisor_call
