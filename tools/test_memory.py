@@ -11,19 +11,19 @@ import test_memory_system as matrix
 
 
 def evidence(case="normal", image_pages=6):
-    lives = 16 if case == "oom" else 3
+    lives = 20 if case == "oom" else 3
     pages = 12800 if case == "oom" else (2048 - image_pages - 32) * lives
     values = dict(CLEAN_STARTS=lives, GROWN_PAGES=pages, ZERO_BYTES=pages * 4096,
-                  ARG_DENIED=7 * lives, QUOTA_DENIED=8 if case == "oom" else 6,
+                  ARG_DENIED=7 * lives, QUOTA_DENIED=10 if case == "oom" else 6,
                   PRIVATE_CHECKS=lives, COLLECTION_RUNS=lives, ALLOC_OOM_DENIED=lives,
                   FAULTS=int(case in ("nx", "guard", "peer")),
                   EXITS=lives - int(case in ("nx", "guard", "peer")),
-                  SLOT_REUSES=int(case != "oom"), OOM_FAILURES=8 if case == "oom" else 0,
+                  SLOT_REUSES=int(case != "oom"), OOM_FAILURES=10 if case == "oom" else 0,
                   OOM_RECOVERIES=int(case == "oom"), RETRY_ZERO_BYTES=4096 * int(case == "oom"),
                   PRESSURE_NORMAL=1, PRESSURE_ELEVATED=int(case == "oom"),
                   PRESSURE_CRITICAL=int(case == "oom"),
                   RECLAIM_OPPORTUNITIES=int(case == "oom"),
-                  RECLAIMED_PROCESSES=15 if case == "oom" else 0,
+                  RECLAIMED_PROCESSES=19 if case == "oom" else 0,
                   RECLAIMED_FRAMES=15205 if case == "oom" else 0,
                   PRESSURE_RECOVERED=int(case == "oom"),
                   TIMER_IRQS=19, LIVE_PROCESSES=0, FRAMES_RECOVERED=1, KERNEL_TABLES_RETAINED=10,
@@ -47,7 +47,7 @@ class EvidenceTests(unittest.TestCase):
         for case in m.CASES:
             with self.subTest(case=case):
                 result = m.validate_sequence("UEFI banner\n" + evidence(case), case, 6)
-                self.assertEqual(result["CLEAN_STARTS"], 16 if case == "oom" else 3)
+                self.assertEqual(result["CLEAN_STARTS"], 20 if case == "oom" else 3)
                 if case == "oom":
                     self.assertEqual(result["RECLAIMED_FRAMES"], 15205)
 
@@ -85,10 +85,10 @@ class EvidenceTests(unittest.TestCase):
 
     def test_oom_requires_actual_exhaustion_and_recovery(self):
         text = evidence("oom")
-        for name, value in (("OOM_FAILURES", 0), ("OOM_FAILURES", 17),
+        for name, value in (("OOM_FAILURES", 0), ("OOM_FAILURES", 21),
                             ("OOM_RECOVERIES", 0), ("RETRY_ZERO_BYTES", 0),
                             ("PRESSURE_ELEVATED", 0), ("PRESSURE_CRITICAL", 0),
-                            ("RECLAIM_OPPORTUNITIES", 0), ("RECLAIMED_PROCESSES", 14),
+                            ("RECLAIM_OPPORTUNITIES", 0), ("RECLAIMED_PROCESSES", 18),
                             ("RECLAIMED_FRAMES", 0), ("PRESSURE_RECOVERED", 0),
                             ("QUOTA_DENIED", 7), ("GROWN_PAGES", 100)):
             old = next(line for line in text.splitlines() if line.startswith(f"MEMORY:{name}:"))

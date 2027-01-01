@@ -309,14 +309,14 @@ fn go_backpressure_impl() {
     m.ready();
     s.step(0, &mut m.ports[0]).unwrap();
     let filler = Outgoing::new(1, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[0].send(m.config.app_control, &filler).unwrap();
     }
     m.ack(false);
     assert_eq!(s.step(1, &mut m.ports[0]), Ok(Phase::Go));
     assert_eq!(s.counts().focus_ack, 1);
     assert_eq!(s.counts().go_sent, 0);
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[1].receive(recv(m.app_recv)).unwrap();
     }
     assert_eq!(s.step(2, &mut m.ports[0]), Ok(Phase::Running));
@@ -548,7 +548,7 @@ fn stopped_reply_backpressure_impl() {
     m.app(wire::DONE);
     s.step(3, &mut m.ports[0]).unwrap();
     let filler = Outgoing::new(7, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[0]
             .send(m.config.controller.unwrap().reply, &filler)
             .unwrap();
@@ -564,7 +564,7 @@ fn stopped_reply_backpressure_impl() {
         .receive(recv(m.comp_recv))
         .unwrap_err()
         .is_again());
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[5].receive(recv(m.controller_recv)).unwrap();
     }
     assert_eq!(s.step(6, &mut m.ports[0]), Ok(Phase::Stopped));
@@ -680,13 +680,13 @@ fn startup_never_parks_impl() {
     assert_eq!(s.step(1, &mut m.ports[0]), Ok(Phase::Focus));
     run(s.wait_plan(1));
     let filler = Outgoing::new(1, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[0].send(m.config.app_control, &filler).unwrap();
     }
     m.ack(false);
     assert_eq!(s.step(2, &mut m.ports[0]), Ok(Phase::Go));
     run(s.wait_plan(2));
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[1].receive(recv(m.app_recv)).unwrap();
     }
     assert_eq!(s.step(3, &mut m.ports[0]), Ok(Phase::Running));
@@ -758,7 +758,7 @@ fn stop_reply_and_terminal_never_park_impl() {
     assert_eq!(s.step(3, &mut m.ports[0]), Ok(Phase::Retire));
     run(s.wait_plan(3));
     let filler = Outgoing::new(7, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[0]
             .send(m.config.controller.unwrap().reply, &filler)
             .unwrap();
@@ -766,7 +766,7 @@ fn stop_reply_and_terminal_never_park_impl() {
     m.ack(true);
     assert_eq!(s.step(4, &mut m.ports[0]), Ok(Phase::Reply));
     run(s.wait_plan(4));
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[5].receive(recv(m.controller_recv)).unwrap();
     }
     assert_eq!(s.step(5, &mut m.ports[0]), Ok(Phase::Stopped));

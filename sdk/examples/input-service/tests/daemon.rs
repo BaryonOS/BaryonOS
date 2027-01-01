@@ -446,7 +446,7 @@ fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
     let mut s = source(&m);
     let mut raw = Raw::default();
     let filler = Outgoing::new(1, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[0].send(send(m.requests[0]), &filler).unwrap();
     }
     assert!(m.ports[0]
@@ -457,7 +457,7 @@ fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
     assert_eq!(s.step(2, &mut raw, &mut m.ports[0]), Ok(Progress::Pending));
     assert_eq!(s.counts().send_again, 1);
     assert_eq!(raw.reads, 0);
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.step();
     }
     s.step(3, &mut raw, &mut m.ports[0]).unwrap();
@@ -518,7 +518,7 @@ fn pending_peek_survives_backpressure_and_focus_replaces_stale_reply_impl() {
     m.sample(2, 1, 0x1e);
     assert_eq!(m.policy.core().queued(), 1);
     let filler = Outgoing::new(1, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.policy_io.send(send(m.reply_send[3]), &filler).unwrap();
     }
     m.ports[3]
@@ -531,7 +531,7 @@ fn pending_peek_survives_backpressure_and_focus_replaces_stale_reply_impl() {
     assert_eq!(number(response.payload(), 24), 0);
     assert_eq!(m.policy.core().focus().unwrap().owner().identity(), 202);
     assert_eq!(m.policy.counts().stale, 1);
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[3].receive(recv(m.responses[3])).unwrap();
     }
     m.step();
@@ -546,7 +546,7 @@ fn pipelined_app_cannot_overwrite_pending_or_mutate_protected_routes_impl() {
     let mut m = Model::new();
     m.start();
     let filler = Outgoing::new(1, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.policy_io.send(send(m.reply_send[3]), &filler).unwrap();
     }
     m.ports[3]
@@ -561,7 +561,7 @@ fn pipelined_app_cannot_overwrite_pending_or_mutate_protected_routes_impl() {
     assert_eq!(m.policy.counts().pipelined, 1);
     assert_eq!(m.policy.counts().handled, handled + 1);
     assert!(!m.policy.core().is_online());
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[3].receive(recv(m.responses[3])).unwrap();
     }
     m.step();

@@ -382,12 +382,12 @@ fn control_ack_impl() {
     assert_eq!(c.state(), State::Focused);
     assert_eq!(c.counts(), (1, 1));
     let filler = Outgoing::new(1, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[2].send(send(m.registry_send), &filler).unwrap();
     }
     c.flush(2, send(m.registry_send), &mut m.ports[2]).unwrap();
     assert!(c.is_busy());
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[0].receive(recv(m.registry_recv)).unwrap();
     }
     c.flush(3, send(m.registry_send), &mut m.ports[2]).unwrap();
@@ -525,7 +525,7 @@ fn lost_reply_retires_only_surface_impl() {
     let mut m = Model::new();
     let (mut surface, _) = m.surface();
     let filler = Outgoing::new(1, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[2].send(send(m.comp_reply), &filler).unwrap();
     }
     let mut info = h(sur::Operation::Info);
@@ -553,7 +553,7 @@ fn lost_reply_retires_only_surface_impl() {
     // A failed display remains fatal even if its error reply also times out.
     let mut m = Model::new();
     let (mut surface, _) = m.surface();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[2].send(send(m.comp_reply), &filler).unwrap();
     }
     m.stage(&mut surface, &[0; 1024]);
@@ -672,7 +672,7 @@ fn retire_reply_deadline_starts_after_wipe_impl() {
         .unwrap_err()
         .is_again());
     let filler = Outgoing::new(1, &[]).unwrap();
-    for _ in 0..16 {
+    for _ in 0..capability_core::QUEUE_CAPACITY {
         m.ports[2].send(send(m.registry_send), &filler).unwrap();
     }
     c.finish_retire_wipe(500);
