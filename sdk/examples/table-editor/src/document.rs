@@ -962,7 +962,9 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// Use the text supplied by the window, even when a key produced no character.
     pub fn window_text(&mut self, event: KeyboardEvent, typed: &str, target_visible: bool) {
-        self.handle_key(event, Some(typed), target_visible);
+        if !crate::editor::shortcut_text(event, typed) {
+            self.handle_key(event, Some(typed), target_visible);
+        }
     }
 
     fn handle_key(&mut self, event: KeyboardEvent, text: Option<&str>, target_visible: bool) {

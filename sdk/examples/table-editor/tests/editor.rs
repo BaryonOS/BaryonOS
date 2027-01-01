@@ -1029,3 +1029,23 @@ fn a_cell_takes_the_text_of_the_layout_and_not_the_sign_of_the_key() {
     typed(&mut empty, E, alt_gr(), "€");
     assert_eq!(empty.draft(), None);
 }
+
+#[test]
+fn shortcut_text_neither_opens_nor_changes_a_cell() {
+    let mut editor = Editor::sample().unwrap();
+    let shortcut = KeyboardModifiers {
+        left_super: true,
+        ..alt_gr()
+    };
+    typed(&mut editor, E, shortcut, "€");
+    assert_eq!(editor.draft(), None);
+    typed(&mut editor, E, alt_gr(), "€");
+    let left_alt = KeyboardModifiers {
+        left_alt: true,
+        ..KeyboardModifiers::default()
+    };
+    for modifiers in [shortcut, left_alt, control()] {
+        typed(&mut editor, E, modifiers, "€");
+        assert_eq!((editor.draft(), editor.draft_caret()), (Some("€"), 3));
+    }
+}

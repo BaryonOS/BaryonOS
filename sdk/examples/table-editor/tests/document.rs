@@ -3467,6 +3467,12 @@ fn menu_search_and_the_wanted_result_take_the_text_of_the_layout() {
     };
     let (_, mut sheets) = opened(b"price,count,total\n2,3,=A2*B2\n");
     keys(&mut sheets, &[Menu]);
+    let shortcut = KeyboardModifiers {
+        right_super: true,
+        ..plain
+    };
+    typed(&mut sheets, D, shortcut, "d");
+    assert!(sheets.menu_query().is_empty());
     typed(&mut sheets, Semicolon, plain, "ö");
     typed(&mut sheets, Q, alt_gr, "@");
     typed(&mut sheets, LeftBracket, plain, "");
@@ -3481,6 +3487,7 @@ fn menu_search_and_the_wanted_result_take_the_text_of_the_layout() {
     keys(&mut sheets, &[Escape, Right, Right, Down, Menu]);
     sheets.choose(Action::Target);
     assert_eq!(sheets.ask(), Some(Ask::Target));
+    typed(&mut sheets, Digit3, shortcut, "3");
     // AZERTY: a digit needs Shift, and the same key without it is a letter.
     typed(&mut sheets, Digit1, shift, "1");
     typed(&mut sheets, Digit2, plain, "é");

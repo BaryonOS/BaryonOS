@@ -177,6 +177,12 @@ pub struct Editor {
     refusals: u64,
 }
 
+// Only Shift and AltGr can contribute layout text. Leave empty shortcuts intact.
+pub(crate) fn shortcut_text(event: KeyboardEvent, text: &str) -> bool {
+    let m = event.modifiers;
+    !text.is_empty() && (m.super_key() || m.left_alt || m.control())
+}
+
 impl Editor {
     /// Number columns must already hold canonical numbers below the header row.
     pub fn new(table: Table, kinds: Vec<Kind>) -> Result<Self, Refusal> {
@@ -699,7 +705,9 @@ impl Editor {
 
     /// The window supplies composed text, including an explicit empty string for a dead key.
     pub fn window_key(&mut self, event: KeyboardEvent, typed: &str) {
-        self.handle_key(event, Some(typed));
+        if !shortcut_text(event, typed) {
+            self.handle_key(event, Some(typed));
+        }
     }
 
     fn handle_key(&mut self, event: KeyboardEvent, text: Option<&str>) {
