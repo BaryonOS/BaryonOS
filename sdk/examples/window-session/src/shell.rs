@@ -1673,12 +1673,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => UI.product(),
         }
     }
-    /// Panel subtitle of the current page.
     /// Large letters leave no room below the buttons of these pages, so the notice takes the
     /// place of the line above them.
     pub(crate) fn says_above(&self) -> bool {
         let page = match self.page {
             Page::Users | Page::Session => true,
+            // With the keyboard on the screen the page gives up that line, see `compact_setup`.
+            Page::ProfileName | Page::Password | Page::Summary => self.keyboard.is_none(),
             // Two pages say above what happened to the computer or the password.
             Page::Auth => {
                 !self.sign_in_form() && !self.broker.recovery_copy() && self.reset != Reset::Done
@@ -1687,6 +1688,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         page && !self.notice().is_empty()
     }
+    /// Panel subtitle of the current page.
     pub fn detail(&self) -> &str {
         match self.page {
             _ if self.says_above() => self.notice(),

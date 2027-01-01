@@ -149,10 +149,11 @@ def difference(one: tuple, other: tuple) -> float:
 
 
 def page(picture: tuple) -> bool:
-    """Something is drawn from the top to the bottom."""
+    """Something is drawn from the top to the bottom, with light text on it."""
     _, height, pixels = picture
     row = len(pixels) // height
-    return all(any(pixels[y * row:][:row]) for y in range(0, height, 8))
+    light = len(pixels.translate(None, bytes(range(151))))
+    return light > 1000 and all(any(pixels[y * row:][:row]) for y in range(0, height, 8))
 
 
 def taskbar(picture: tuple) -> bool:
