@@ -104,7 +104,10 @@ impl<M: Machine> Inner<M> {
         if address.checked_add(u64::from(width)).is_none() {
             return self.refuse(space);
         }
-        if space == RegionSpace::SystemIO && PROGRESS_CODES.contains(&address) {
+        if space == RegionSpace::SystemIO
+            && address < PROGRESS_CODES.end
+            && address + u64::from(width) > PROGRESS_CODES.start
+        {
             return self.refuse(space);
         }
         let value = match space {
@@ -162,6 +165,9 @@ impl<M: Machine> Handler for Guard<M> {
         value: u64,
     ) -> Result<(), AmlError> {
         let mut inner = self.0.borrow_mut();
+        if address.checked_add(u64::from(width)).is_none() {
+            return inner.refuse(space);
+        }
         if space == RegionSpace::SystemIO
             && PROGRESS_CODES.contains(&address)
             && address + u64::from(width) <= PROGRESS_CODES.end

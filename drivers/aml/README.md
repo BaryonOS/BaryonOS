@@ -11,8 +11,10 @@ no image contains it, and nothing has been read from a physical computer with it
   a device register is refused, and that answer with it. A progress code to ports `0x80` to `0x83`
   is forgotten instead.
 - Names and serial numbers of a battery are never returned.
-- An answer with `started: false` comes from a device of which a start method failed. It may be
-  shown but never acted on, except that closing the lid may lock the screen.
+- An answer with `started: false` comes from a device of which a start method failed or never ran.
+  It may be shown but never acted on, except that closing the lid may lock the screen.
+- When the firmware changes only some bytes of a number that a table also wrote, the answer mixes
+  both, and a change that is undone between two questions is not seen. Never act on one reading.
 - "No battery" is certain only when `incomplete` and `skipped` are both 0.
 - `_PTS`, events, and switching the computer to ACPI mode are not here.
 

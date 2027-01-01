@@ -425,6 +425,33 @@ fn a_long_list_of_fields_counts_as_many_steps() {
 }
 
 #[test]
+fn accesses_at_the_edges() {
+    // Four bytes at once, from two below the progress codes.
+    let region = b"\x5b\x80PRTY\x01\x0a\x7e\x0a\x04";
+    let field = package(&[0x5b, 0x81], &[b"PRTY\x03PRTZ\x20"]);
+    let table_of =
+        |region: &[u8], field: &[u8], code: &[u8]| table(&[region, field, &lid(code)].concat());
+    let fake = machine();
+    let code = b"\xa4PRTZ";
+    let mut reader = Reader::new(&[&table_of(region, &field, code)], fake.clone()).unwrap();
+    assert_eq!(reader.lid_open(), Err(Error::Refused));
+    let asked = |fake: &Shared| {
+        fake.0
+            .borrow()
+            .asked
+            .iter()
+            .any(|(space, ..)| *space == Space::Port)
+    };
+    assert!(!asked(&fake));
+    // The last four bytes that there are: their end does not fit in 64 bits.
+    let region = b"\x5b\x80TOPR\x00\x0e\xf8\xff\xff\xff\xff\xff\xff\xff\x0a\x08";
+    let field = package(&[0x5b, 0x81], &[b"TOPR\x03\x00\x20TOPF\x20"]);
+    let code = b"\x70\x01TOPF\xa4\x01";
+    let mut reader = Reader::new(&[&table_of(region, &field, code)], machine()).unwrap();
+    assert_eq!(reader.lid_open(), Err(Error::Refused));
+}
+
+#[test]
 fn a_start_method_that_never_ends_leaves_time_for_the_rest() {
     let start = package(&[0x14], &[b"_INI\0", &package(&[0xa2], &[&[1]])]);
     let table = table(&[start, lid(&[0xa4, 1])].concat());
@@ -564,17 +591,16 @@ fn each_battery_answers_for_itself() {
         "{first:?}"
     );
     assert_eq!(reader.batteries(), first, "nothing is left of a failure");
-    // The bay that was empty at the start is asked again.
+    // The bays that were empty at the start are asked again. The first has a start method that never
+    // ran, the second has none.
     fake.0.borrow_mut().memory[0x80] = 0x1f;
     let later = reader.batteries();
-    let Ok(Answer {
-        value,
-        started: true,
-    }) = later[1]
-    else {
+    let (Ok(missed), Ok(good)) = (later[1], later[2]) else {
         panic!("{later:?}");
     };
-    assert_eq!(value.percent(), Some(75));
+    assert_eq!((missed.started, good.started), (false, true));
+    assert_eq!(good.value.percent(), Some(75));
+    assert_eq!(reader.counts().failed_starts, 1);
 }
 
 /// Damaged tables give an answer or an error, within the limits. `AML_ROUNDS` makes it longer.

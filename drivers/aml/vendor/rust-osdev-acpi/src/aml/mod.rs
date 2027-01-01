@@ -2497,7 +2497,6 @@ impl<H: Handler> Interpreter<H> {
         self.handler.write(region.space, region.place(offset, length)?, length as u8, value)
     }
 
-    /// Forget the names that a method made, unless the same method is still running further up.
     /// After an error: remove the names that the methods made, but not those of the first `keep`.
     fn give_up(&self, context: &MethodContext, above: &[MethodContext], keep: usize) {
         for context in above[keep..].iter().chain([context]) {
@@ -2508,6 +2507,7 @@ impl<H: Handler> Interpreter<H> {
         }
     }
 
+    /// Forget the names that a method made, unless the same method is still running further up.
     fn leave_method(&self, context: &MethodContext, above: &[MethodContext]) -> Result<(), AmlError> {
         let Some(scope) = context.method_scope() else {
             return Ok(());

@@ -70,12 +70,21 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REFUSED", 1)
             }
             Name (_BST, Package (4) { 1, 100, 2000, 12000 })
         }
+        // The same, without a start method that it could miss.
+        Device (BAT3)
+        {
+            Name (_HID, EisaId ("PNP0C0A"))
+            Method (_STA) { Return (BAY2) }
+            Name (_BIF, Package (13) { 1, 5000, 4000, 1, 12000, 0, 0, 1, 1, "", "", "", "" })
+            Name (_BST, Package (4) { 2, 100, 3000, 12000 })
+        }
         OperationRegion (BAYS, SystemMemory, 0x7F000080, 1)
         Field (BAYS, ByteAcc, NoLock, Preserve) { BAY2, 8 }
         Device (BAT2)
         {
             Name (_HID, EisaId ("PNP0C0A"))
             Method (_STA) { Return (BAY2) }
+            Method (_INI) { }
             Name (_BIF, Package (13) { 1, 5000, 4000, 1, 12000, 0, 0, 1, 1, "", "", "", "" })
             Name (_BST, Package (4) { 2, 100, 3000, 12000 })
         }

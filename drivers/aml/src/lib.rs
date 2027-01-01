@@ -127,7 +127,8 @@ pub enum Flow {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Answer<T> {
     pub value: T,
-    /// Whether the start methods for this device all worked. If not, show the value but do not act
+    /// Whether the start methods for this device all worked. Not so when one never ran because the
+    /// device was not there at the start. If not, show the value but do not act
     /// on it. Locking when the lid closes is the exception, because that is the safe side.
     pub started: bool,
 }
@@ -409,17 +410,18 @@ impl<M: Machine> Reader<M> {
         let status = self.status(path);
         // Not known is not the same as not there.
         let there = !matches!(status, Ok(status) if status & (PRESENT | WORKING) == 0);
+        let mut ran = true;
         let result = status.and_then(|status| {
+            let method = child(path, "_INI")?;
             if status & PRESENT == 0 {
+                ran = self.machine.namespace.lock().get(method).is_err();
                 return Ok(());
             }
-            self.machine
-                .evaluate_if_present(child(path, "_INI")?, vec![])
-                .map(drop)
+            self.machine.evaluate_if_present(method, vec![]).map(drop)
         });
         Start {
             there,
-            worked: self.started(result),
+            worked: self.started(result) && ran,
         }
     }
 
