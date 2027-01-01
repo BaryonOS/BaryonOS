@@ -54,6 +54,9 @@ pub struct Lengths {
     pub answer: usize,
 }
 
+/// The Name of a PAK as the TPM computes it: the hash algorithm and the SHA-256 of its area.
+pub type PakName = [u8; 34];
+
 /// What the kernel must copy, in full or not at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Copy {
@@ -90,16 +93,31 @@ struct Operation {
     stage: Stage,
 }
 
-/// Creating the keys, defining the epoch counter and sealing: operations 2, 3,
-/// 4 and 7. The kernel checks these numbers against the driver.
+/// Creating the keys, defining the epoch counter, sealing, also a share of the security keys,
+/// and signing for a new account: operations 2, 3, 4, 7, 8, 10 and 14. The signing ones take
+/// any PAK of the caller without a proof of what is stored, so they are only for an account that
+/// does not exist yet. The kernel checks these numbers against the driver.
 pub const fn enrols(number: u64) -> bool {
-    matches!(number, 2 | 3 | 4 | 7)
+    matches!(number, 2 | 3 | 4 | 7 | 8 | 10 | 14)
 }
 
-/// The TPM accepts this operation only with the right password of an account.
+/// The TPM accepts this operation only with the right password of an account, or it gives
+/// the share of the security keys.
 pub const fn signs_in(number: u64) -> bool {
-    number == 9
+    matches!(number, 9 | 15)
 }
+
+/// What a change of an existing account takes: a new PAK, sealing, the change itself and the
+/// check of its result. Nothing that the first ones make has an approval, and the change
+/// signs only after the TPM verified what is stored. So they need no enrolment right, but a
+/// confirmed ordinary start.
+pub const fn changes(number: u64) -> bool {
+    matches!(number, MAKE_PAK | 7 | 12 | 14 | 16 | REPLACE)
+}
+/// Makes a PAK.
+pub const MAKE_PAK: u64 = 2;
+/// Signs with a new PAK, which the kernel must have seen made.
+pub const REPLACE: u64 = 18;
 
 /// All that a recovery environment has: reading the PCRs and an epoch counter, sealing the
 /// same `U` under a new password, and renewing the approvals and the mark. An ordinary
@@ -117,6 +135,10 @@ pub struct AuthTpm {
     recovery: bool,
     /// The TPM said that this start is of the kind that this kernel is for.
     fits: Option<bool>,
+    /// A confirmed ordinary start, in a kernel that changes accounts.
+    confirmed: bool,
+    /// The Name of the last PAK that the TPM made, for the holder that asked for it.
+    pak: Option<(Holder, PakName)>,
     enroller: Option<u64>,
     /// Someone signed in: the enrolment right is worth nothing until the next start.
     signed_in: bool,
@@ -131,6 +153,8 @@ impl AuthTpm {
         Self {
             recovery,
             fits: None,
+            confirmed: false,
+            pak: None,
             enroller: None,
             signed_in: false,
             operation: None,
@@ -159,8 +183,28 @@ impl AuthTpm {
     /// What PCR 13 says of this start, read by the kernel. Only a recovery environment in a
     /// recovery start has the call, and only another kernel in another start. It is final:
     /// no process can extend PCR 13, and an extend never leads back.
-    pub fn start_known(&mut self, recovery_start: bool) -> bool {
+    ///
+    /// `confirmed`: it is the value of a confirmed ordinary start, and this kernel changes
+    /// accounts. Before this reading nothing is changed.
+    pub fn start_known(&mut self, recovery_start: bool, confirmed: bool) -> bool {
+        if self.fits.is_none() {
+            self.confirmed = confirmed && !recovery_start && !self.recovery;
+        }
         *self.fits.get_or_insert(recovery_start == self.recovery)
+    }
+
+    /// The TPM made this PAK for the operation that now ends. Before [`Self::finish`].
+    pub fn pak_made(&mut self, name: PakName) {
+        self.pak = self
+            .operation
+            .filter(|o| o.number == MAKE_PAK && !o.stop)
+            .and_then(|o| Some((o.holder?, name)));
+    }
+
+    /// The PAK that this holder had made in this start, for one [`REPLACE`]. A lock or a new
+    /// AUTH is another holder.
+    pub fn pak(&self, holder: Option<Holder>) -> Option<PakName> {
+        self.pak.filter(|(of, _)| Some(*of) == holder).map(|o| o.1)
     }
 
     /// The whole call. `holder` is the calling process if it is the AUTH
@@ -198,13 +242,15 @@ impl AuthTpm {
         let offered = if self.recovery {
             in_recovery(number)
         } else {
-            !renews(number)
+            !renews(number) && !matches!(number, 16 | REPLACE)
         };
-        if !offered || enrols(number) && self.enroller != Some(holder.pid) {
-            return Err(Denied::Access);
-        }
-        if enrols(number) && self.signed_in {
-            return Err(Denied::SignedIn);
+        if !(self.confirmed && changes(number)) {
+            if !offered || enrols(number) && self.enroller != Some(holder.pid) {
+                return Err(Denied::Access);
+            }
+            if enrols(number) && self.signed_in {
+                return Err(Denied::SignedIn);
+            }
         }
         let runs = matches!(
             self.stage(),
@@ -227,6 +273,9 @@ impl AuthTpm {
                 return Err(Denied::Busy);
             }
             copy(Copy::Request)?;
+            if matches!(number, MAKE_PAK | REPLACE) {
+                self.pak = None;
+            }
             self.operation = Some(Operation {
                 number,
                 holder: Some(holder),
@@ -706,8 +755,8 @@ mod tests {
         assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
 
         assert_eq!(
-            (1..=13).filter(|n| enrols(*n)).collect::<Vec<_>>(),
-            [2, 3, 4, 7]
+            (1..=20).filter(|n| enrols(*n)).collect::<Vec<_>>(),
+            [2, 3, 4, 7, 8, 10, 14]
         );
     }
 
@@ -794,11 +843,11 @@ mod tests {
         for recovery in [true, false] {
             m.tpm = AuthTpm::new(recovery);
             m.tpm.launched(AUTH.pid, true);
-            for number in 1..=13 {
+            for number in 1..=20 {
                 let args = [number, 4096, 0, 0, 0, 0];
                 let offered = match recovery {
                     true => [1, 6, 7, 11, 12].contains(&number),
-                    false => !matches!(number, 11 | 12),
+                    false => !matches!(number, 11 | 12 | 16 | 18),
                 };
                 let expected = if offered { 0 } else { Denied::Access as i64 };
                 assert_eq!(m.tpm.call(holder, args, lengths, 0, |_| Ok(())), expected);
@@ -821,7 +870,7 @@ mod tests {
                 "asked before the first command goes out"
             );
             m.tpm.begin();
-            assert_eq!(m.tpm.start_known(start), kernel == start);
+            assert_eq!(m.tpm.start_known(start, false), kernel == start);
             assert!(!m.tpm.start_unknown());
             if kernel != start {
                 m.tpm.finish(Outcome::Unavailable);
@@ -832,7 +881,147 @@ mod tests {
                 assert_eq!(m.copies.len(), copies, "nothing of the request is read");
             }
             // A later reading does not change it.
-            assert_eq!(m.tpm.start_known(!start), kernel == start);
+            assert_eq!(m.tpm.start_known(!start, true), kernel == start);
+            assert!(!m.tpm.confirmed);
+        }
+    }
+
+    const NONE: Lengths = Lengths {
+        request: 0,
+        reply: 0,
+        answer: 0,
+    };
+    const NAME: PakName = [0x5a; 34];
+    /// Submits `number` and forgets the operation again.
+    fn submit(m: &mut Machine, caller: Caller, number: u64) -> i64 {
+        let holder = m.signal.held_by(caller);
+        let args = [number, 4096, 0, 0, 0, 0];
+        let result = m.tpm.call(holder, args, Some(NONE), 0, |_| Ok(()));
+        m.tpm.operation = None;
+        result
+    }
+
+    /// Without the enrolment right and also after a sign-in, but only once the kernel has read
+    /// that this start is a confirmed ordinary one.
+    #[test]
+    fn an_account_changes_only_in_a_confirmed_ordinary_start() {
+        for recovery in [false, true] {
+            for start in [
+                None,
+                Some((false, false)),
+                Some((false, true)),
+                Some((true, true)),
+            ] {
+                let mut m = Machine::new(false);
+                m.tpm = AuthTpm::new(recovery);
+                m.tpm.launched(AUTH.pid, false);
+                if let Some((recovery_start, confirmed)) = start {
+                    m.tpm.start_known(recovery_start, confirmed);
+                }
+                let confirmed = !recovery && start == Some((false, true));
+                for signed_in in [false, true] {
+                    m.tpm.signed_in = signed_in;
+                    for number in [2, 7, 12, 14, 16, 18] {
+                        // A recovery environment checks what it renewed, and seals with the right.
+                        let renewed = recovery && number == 12 && m.tpm.fits != Some(false);
+                        let expected = match confirmed || renewed {
+                            true => 0,
+                            false => Denied::Access as i64,
+                        };
+                        let result = submit(&mut m, AUTH, number);
+                        assert_eq!(result, expected, "{recovery} {start:?} {number}");
+                    }
+                    // What makes an account, or signs without a proof, keeps its own rule.
+                    for number in [3, 4, 8, 10, 11] {
+                        let result = submit(&mut m, AUTH, number);
+                        if number != 11 || !recovery {
+                            assert_eq!(result, Denied::Access as i64, "{number}");
+                        }
+                    }
+                }
+                assert_eq!(submit(&mut m, NEXT, 7), Denied::Access as i64);
+            }
+        }
+        // The right that is over stays over for what makes an account.
+        let mut m = Machine::new(true);
+        m.tpm.start_known(false, true);
+        m.tpm.signed_in = true;
+        for number in [3, 4, 8, 10] {
+            assert_eq!(submit(&mut m, AUTH, number), Denied::SignedIn as i64);
+        }
+        m.tpm.signed_in = false;
+        for number in [3, 4, 8, 10] {
+            assert_eq!(submit(&mut m, AUTH, number), 0);
+        }
+        m.tpm.signed_in = true;
+        assert_eq!(submit(&mut m, AUTH, 7), 0);
+    }
+
+    #[test]
+    fn a_share_ends_the_enrolment_right_like_a_password() {
+        let mut m = Machine::new(true);
+        let holder = m.signal.held_by(AUTH);
+        let args = [15, 4096, 0, 0, 0, 0];
+        assert_eq!(m.tpm.call(holder, args, Some(NONE), 0, |_| Ok(())), 0);
+        m.tpm.begin();
+        m.tpm.finish(Outcome::Reply);
+        m.tpm.operation = None;
+        assert_eq!(submit(&mut m, AUTH, 4), Denied::SignedIn as i64);
+    }
+
+    #[test]
+    fn the_kernel_keeps_one_new_pak_for_one_use_by_one_holder() {
+        let made = || {
+            let mut m = Machine::new(false);
+            m.tpm.start_known(false, true);
+            let holder = m.signal.held_by(AUTH);
+            let args = [MAKE_PAK, 4096, 0, 0, 0, 0];
+            assert_eq!(m.tpm.call(holder, args, Some(NONE), 0, |_| Ok(())), 0);
+            m.tpm.begin();
+            m.tpm.pak_made(NAME);
+            m.tpm.finish(Outcome::Reply);
+            m.tpm.operation = None;
+            assert_eq!(m.tpm.pak(holder), Some(NAME));
+            m
+        };
+        let pak = |m: &Machine, caller| m.tpm.pak(m.signal.held_by(caller));
+        // Other operations leave it, a use and the next one end it.
+        for (number, kept) in [(7, true), (14, true), (16, true), (18, false), (2, false)] {
+            let mut m = made();
+            assert_eq!(submit(&mut m, AUTH, number), 0);
+            assert_eq!(pak(&m, AUTH).is_some(), kept, "{number}");
+        }
+        // A request that could not be read used nothing.
+        let mut m = made();
+        let holder = m.signal.held_by(AUTH);
+        let args = [REPLACE, 4096, 0, 0, 0, 0];
+        let fault = |_| Err(Denied::Fault);
+        let result = m.tpm.call(holder, args, Some(NONE), 0, fault);
+        assert_eq!((result, pak(&m, AUTH)), (Denied::Fault as i64, Some(NAME)));
+        // A lock, the end of AUTH and its successor.
+        let changes: [fn(&mut Machine); 3] = [
+            |m| m.signal.lock(),
+            |m| _ = m.signal.retired(SLOT),
+            |m| _ = m.signal.launched(SLOT, NEXT.pid),
+        ];
+        for change in changes {
+            let mut m = made();
+            change(&mut m);
+            assert_eq!([pak(&m, AUTH), pak(&m, NEXT)], [None, None]);
+        }
+        assert_eq!(made().tpm.pak(None), None);
+        // One that nobody waits for, that came too late or that another operation names.
+        for (number, gone, stop) in [(2, true, true), (2, false, true), (7, false, false)] {
+            let mut m = made();
+            m.tpm.operation = Some(Operation {
+                number,
+                holder: m.signal.held_by(AUTH).filter(|_| !gone),
+                deadline: 9,
+                stop,
+                stage: Stage::Running,
+            });
+            m.tpm.pak_made([1; 34]);
+            assert_eq!(pak(&m, AUTH), None, "{number} {gone} {stop}");
         }
     }
 
