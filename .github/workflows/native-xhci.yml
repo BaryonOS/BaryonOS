@@ -100,6 +100,7 @@ jobs:
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_xhci.py -v
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_usb_hid_probe.py -v
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_virtio_snd.py -v
+          python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_run_hda.py -v
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_run_nvme.py -v
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_run_nvme_look.py -v
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked -p boot-protocol -p kernel-core
@@ -158,6 +159,14 @@ jobs:
             python3 -B tools/tokenguard.py run -- python3 -B tools/run_h03_audio.py --case "$name"
           done
           python3 -B tools/tokenguard.py run -- python3 -B tools/run_h03_audio.py --case pcm-absent
+      - name: Kernel-only playback over Intel HD Audio behind an IOMMU
+        run: |
+          set -euo pipefail
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/xhci-native/hda"
+          python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature native-hda
+          python3 -B tools/tokenguard.py run -- python3 -B tools/run_hda.py
+          python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature test-h03-audio-hda
+          python3 -B tools/tokenguard.py run -- python3 -B tools/run_hda.py --case service-late --case service-gone
       - name: Kernel-only NVMe disk on bus 0 and behind a root port (issue 1755)
         run: |
           set -euo pipefail
@@ -166,6 +175,8 @@ jobs:
           python3 -B tools/tokenguard.py run -- python3 -B tools/run_nvme.py
           python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature native-nvme-probe-usb-off
           python3 -B tools/tokenguard.py run -- python3 -B tools/run_nvme.py --case intel-bus-512-kept-off
+          python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature native-hda-beside
+          python3 -B tools/tokenguard.py run -- python3 -B tools/run_nvme.py --case intel-bus-512-sound --case intel-bus-4096-sound --case intel-bus-512-sound-astray --case intel-bus-4096-sound-astray --case intel-bus-512-sound-recorded --case intel-bus-4096-sound-recorded --case intel-bus-512-sound-no-memory --case intel-bus-4096-sound-stays-on --case intel-bus-512-sound-fault --case intel-bus-4096-sound-power-off --case intel-bus-512-sound-restart
       - name: First look at one disk, which cannot write to it
         run: |
           set -euo pipefail
@@ -210,6 +221,21 @@ jobs:
             build/xhci-native/audio-pcm/h03-audio-pcm.json
             build/xhci-native/audio-right/h03-audio-right.json
             build/xhci-native/usb/usb-hid-neighbour-report.json
+            build/xhci-native/hda/hda-normal-report.json
+            build/xhci-native/hda/hda-no-iommu-report.json
+            build/xhci-native/hda/hda-no-device-report.json
+            build/xhci-native/hda/hda-two-cards-report.json
+            build/xhci-native/hda/hda-recorded-report.json
+            build/xhci-native/hda/hda-used-report.json
+            build/xhci-native/hda/hda-silent-codec-report.json
+            build/xhci-native/hda/hda-astray-report.json
+            build/xhci-native/hda/hda-astray-recorded-report.json
+            build/xhci-native/hda/hda-stays-on-report.json
+            build/xhci-native/hda/hda-fault-report.json
+            build/xhci-native/hda/hda-power-off-report.json
+            build/xhci-native/hda/hda-halfway-report.json
+            build/xhci-native/hda/hda-restart-report.json
+            build/xhci-native/hda/hda-cut-early-report.json
             build/xhci-native/snd/virtio-snd-normal-report.json
             build/xhci-native/snd/virtio-snd-no-device-report.json
             build/xhci-native/snd/virtio-snd-access-platform-report.json

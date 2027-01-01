@@ -11,21 +11,35 @@ import run_nvme as gate
 def serial(case: str) -> list[str]:
     boot = [gate.INTEL if line == gate.NO_INTEL and case.startswith("intel-") else line for line in gate.BOOT]
     ready = [gate.READY] * gate.works(case)
-    return ["BdsDxe: starting", *boot, *gate.expected_lines(case), *ready, *gate.END]
+    end = gate.variant(case)
+    ends = end in gate.SOUND_ENDS
+    longest = [gate.LONGEST + f"{gate.LIMIT_US:016x}"] * (gate.plays(case) and not ends)
+    final = [gate.FINAL[end]] if end in gate.FINAL else [] if ends else gate.END
+    return ["BdsDxe: starting", *longest, *boot, *gate.expected_lines(case), *ready, *final]
 
 
 class Nvme(unittest.TestCase):
     def test_only_the_exact_lines_pass(self):
         for case in gate.CASES:
             good = serial(case)
-            gate.check_serial(case, "\n".join(good), 33, False)
-            for exit_code, timed_out in ((35, False), (None, True), (33, True)):
+            right = gate.SOUND_ENDS.get(gate.variant(case), 33)
+            gate.check_serial(case, "\n".join(good), right, False)
+            for exit_code, timed_out in ((34, False), (None, True), (right, True)):
                 with self.assertRaises(ValueError):
                     gate.check_serial(case, "\n".join(good), exit_code, timed_out)
             for at in range(1, len(good)):
                 for bad in (good[:at] + good[at + 1:], good[:at] + [good[at]] + good[at:]):
                     with self.assertRaises(ValueError):
-                        gate.check_serial(case, "\n".join(bad), 33, False)
+                        gate.check_serial(case, "\n".join(bad), right, False)
+
+    def test_a_slow_tick_and_a_line_after_the_end_fail(self):
+        slow = "\n".join(serial("intel-bus-512-sound")).replace(f"{gate.LIMIT_US:016x}", f"{gate.LIMIT_US + 1:016x}")
+        with self.assertRaises(ValueError):
+            gate.check_serial("intel-bus-512-sound", slow, 33, False)
+        off = "intel-bus-4096-sound-power-off"
+        for wrong in ("NVME:TRANSFER:OK", "M2:FAIL:X"):
+            with self.assertRaises(ValueError):
+                gate.check_serial(off, "\n".join([*serial(off), wrong]), 0, False)
 
     def test_no_product_can_be_built_with_the_exception_of_the_trial(self):
         # Only this image counts the emulated USB controller as one of Intel.
@@ -64,6 +78,17 @@ class Nvme(unittest.TestCase):
         for case in (*gate.REFUSED, "flush-error", "two-disks"):
             with self.assertRaises(ValueError):
                 gate.check_serial(case, accepted, 33, False)
+
+    def test_only_counted_pauses_of_whole_periods_pass(self):
+        sound, pause = bytes(range(1, 241)) * 32, bytes(1920)
+        count = f"{gate.SILENT}{2:016x}"
+        self.assertEqual(gate.without_pauses(pause[:400] + sound[:3840] + pause * 2 + sound[3840:] + pause * 3, count),
+                         (pause[:400] + sound + pause * 3, 2))
+        for bad, line in ((sound[:1920] + pause * 3 + sound[1920:], count), (sound[:1920] + pause + sound[1920:], "")):
+            with self.assertRaises(ValueError):
+                gate.without_pauses(bad, line)
+        # Half a period of silence stays in the recording, where it is an error.
+        self.assertNotEqual(gate.without_pauses(sound[:1920] + pause[:960] + sound[1920:], count)[0], sound)
 
     def test_the_image_changes_only_where_the_kernel_writes(self):
         for case, sector in (("bus-512", 512), ("bus-4096", 4096)):

@@ -325,6 +325,8 @@ pub(crate) fn ready() -> bool {
 /// Callers run with IF=0 on the only CPU, so nothing runs between their
 /// checks and the PM1 write.
 pub(crate) fn off() {
+    #[cfg(feature = "native-hda")]
+    super::hda::cut();
     #[cfg(feature = "usb-input")]
     super::xhci::quiet();
     // SAFETY: Written once during discovery on this CPU; read-only from here.
@@ -469,6 +471,8 @@ fn last_page(_works: bool, _code: core::fmt::Arguments<'_>) {
     allow(dead_code)
 )]
 pub(crate) fn reset() {
+    #[cfg(feature = "native-hda")]
+    super::hda::cut();
     #[cfg(feature = "usb-input")]
     super::xhci::quiet();
     // SAFETY: Written once during discovery on this CPU; read-only from here.

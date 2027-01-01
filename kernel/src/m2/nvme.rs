@@ -637,9 +637,11 @@ pub fn marked(device: u8) -> bool {
     config().read_u32(place, 0) == Ok(EDU)
 }
 
+/// The registers of both test devices `edu`, behind those of a sound card.
+#[cfg(feature = "native-nvme-probe")]
+pub const NEIGHBOURS: u64 = paging::SND_MMIO + 8 * PAGE;
 /// Lets both test devices `edu` send their interrupt messages to the first entry of the table of
-/// the IOMMU, when the machine has them. They get no memory. Their registers go where those of a
-/// sound device would be.
+/// the IOMMU, when the machine has them. They get no memory.
 #[cfg(feature = "native-nvme-probe")]
 pub fn neighbour_interrupts(frames: &mut Frames<FRAME_COUNT>, paging: &mut Paging) {
     const FIRST_ENTRY: u32 = 0xfee0_0010;
@@ -661,7 +663,7 @@ pub fn neighbour_interrupts(frames: &mut Frames<FRAME_COUNT>, paging: &mut Pagin
         let head = read(at);
         assert!(head & 0x80_00ff == 0x80_0005);
         paging
-            .map_native_device(frames, paging::SND_MMIO + window, registers)
+            .map_native_device(frames, NEIGHBOURS + window, registers)
             .expect("neighbour");
         for (at, value) in [
             (4, 6),
@@ -678,7 +680,7 @@ pub fn neighbour_interrupts(frames: &mut Frames<FRAME_COUNT>, paging: &mut Pagin
     if iommu::state(9 << 3).is_some() {
         for device in 0..2 {
             // SAFETY: Mapped above. The register makes the test device send its message.
-            unsafe { ((paging::SND_MMIO + device * PAGE + 0x60) as *mut u32).write_volatile(1) };
+            unsafe { ((NEIGHBOURS + device * PAGE + 0x60) as *mut u32).write_volatile(1) };
         }
         serial::write(b"NVME:NEIGHBOUR:EARLY\n");
     }
