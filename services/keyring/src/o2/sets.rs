@@ -9,7 +9,7 @@ use super::records::{set_digests, State};
 use super::O2Error;
 use core::cmp::Ordering;
 
-/// One side's four slots in slot order `O2STATE03`, `O2SEAL04`, `O2APPR02`,
+/// One side's four slots in slot order `O2STATE03`, `O2SEAL05`, `O2APPR02`,
 /// `O2RCV01`, as read from domain 2; `None` is an empty slot.
 pub type Slots<'a> = [Option<&'a [u8]>; 4];
 

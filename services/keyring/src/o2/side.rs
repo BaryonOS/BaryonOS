@@ -13,7 +13,7 @@ const MAGIC: &[u8; 6] = b"O2SIDE";
 /// Raise it also when only the format of one of the four records changes: this number
 /// alone tells an older release `Newer`. A changed record in an unchanged side looks
 /// damaged to it.
-const VERSION: u16 = 4;
+const VERSION: u16 = 5;
 const HEADER: usize = MAGIC.len() + 2 + 4 * 2;
 /// The largest encoding of each record, in slot order.
 const RECORDS: [usize; 4] = [754, 926, 663, RCV_BYTES];

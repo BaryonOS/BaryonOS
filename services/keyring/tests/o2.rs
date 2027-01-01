@@ -304,8 +304,9 @@ fn records_round_trip_at_their_largest_and_fit_one_kib() {
     assert_eq!(State::decode(&bytes), Ok(s));
     let seal_bytes = encoded(|o| b.encode(o));
     assert_eq!(Seal::decode(&seal_bytes), Ok(b));
-    // `O2SEAL02` held `U` without a mask, `O2SEAL03` one from a password without a slow step.
-    for version in *b"23" {
+    // `O2SEAL02` held `U` without a mask, `O2SEAL03` one from a password without a slow step,
+    // `O2SEAL04` an `E` that was not tied to its epoch index.
+    for version in *b"234" {
         let mut older = seal_bytes.clone();
         older[7] = version;
         assert_eq!(Seal::decode(&older), Err(O2Error::Format));
@@ -577,35 +578,42 @@ fn a_set_is_complete_only_with_exactly_its_records() {
 
 #[test]
 fn the_epoch_secret_opens_only_under_its_u_salt_and_account() {
+    const NAME: [u8; 34] = [0x0B; 34];
     let mut d = drbg();
     let (salt, u, e) = (input32(&mut d), input32(&mut d), input32(&mut d));
-    let sealed = epoch::seal(&salt, &u, 42, &e, &mut d);
-    assert_eq!(*epoch::open(&sealed, &salt, &u, 42).unwrap(), e);
+    let sealed = epoch::seal(&salt, &u, 42, &NAME, &e, &mut d);
+    assert_eq!(*epoch::open(&sealed, &salt, &u, 42, &NAME).unwrap(), e);
     // A rotation of `U` re-seals the same `E` under `U'`; the old `U` no longer opens it.
     let u2 = input32(&mut d);
-    let resealed = epoch::seal(&salt, &u2, 42, &e, &mut d);
-    assert_eq!(*epoch::open(&resealed, &salt, &u2, 42).unwrap(), e);
+    let resealed = epoch::seal(&salt, &u2, 42, &NAME, &e, &mut d);
+    assert_eq!(*epoch::open(&resealed, &salt, &u2, 42, &NAME).unwrap(), e);
     assert_eq!(
-        epoch::open(&resealed, &salt, &u, 42).err(),
+        epoch::open(&resealed, &salt, &u, 42, &NAME).err(),
         Some(O2Error::Auth)
     );
     let other_salt = input32(&mut d);
     assert_eq!(
-        epoch::open(&sealed, &other_salt, &u, 42).err(),
+        epoch::open(&sealed, &other_salt, &u, 42, &NAME).err(),
         Some(O2Error::Auth)
     );
     assert_eq!(
-        epoch::open(&sealed, &salt, &u, 43).err(),
+        epoch::open(&sealed, &salt, &u, 43, &NAME).err(),
         Some(O2Error::Auth)
     );
     for bit in 0..SEALED_E_BYTES * 8 {
         let mut s = sealed;
         s[bit / 8] ^= 1 << (bit % 8);
         assert_eq!(
-            epoch::open(&s, &salt, &u, 42).err(),
+            epoch::open(&s, &salt, &u, 42, &NAME).err(),
             Some(O2Error::Auth),
             "bit {bit}"
         );
+    }
+    for bit in 0..34 * 8 {
+        let mut name = NAME;
+        name[bit / 8] ^= 1 << (bit % 8);
+        let out = epoch::open(&sealed, &salt, &u, 42, &name);
+        assert_eq!(out.err(), Some(O2Error::Auth), "another epoch index");
     }
 }
 
@@ -1167,21 +1175,21 @@ fn a_packed_side_refuses_every_altered_header_field_and_trailing_byte() {
     let set = largest_set(5, 77);
     let bytes = packed(&set);
     let refused = |data: &[u8]| assert_eq!(unpack(data), Err(O2Error::Format));
-    // Bit 2 makes version 0 of the current one.
+    // Bit 2 makes version 1 of the current one.
     for at in 0..7 {
         let mut altered = bytes.clone();
         altered[at] ^= 4;
         refused(&altered);
     }
-    // The versions before: with a P-256 key in the records, with `U` sealed bare, and with a
-    // password without a slow step.
-    for version in [1, 2, 3] {
+    // The versions before: with a P-256 key in the records, with `U` sealed bare, with a
+    // password without a slow step, and with `E` not tied to its epoch index.
+    for version in [1, 2, 3, 4] {
         let mut older = bytes.clone();
         older[6] = version;
         refused(&older);
     }
     // A newer version is told apart, whatever follows it.
-    for version in [5, 0x0101, u16::MAX] {
+    for version in [6, 0x0101, u16::MAX] {
         let mut newer = bytes.clone();
         newer[6..8].copy_from_slice(&version.to_le_bytes());
         newer[8..].fill(0xFF);

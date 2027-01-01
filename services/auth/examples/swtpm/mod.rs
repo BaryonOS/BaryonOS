@@ -4,7 +4,8 @@
 use auth_core::derive;
 use auth_core::keyed::{Keyed, Link};
 use auth_core::protector::{Derive, Fault, Secret, Tpm};
-use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
+use keyring_core::o2::policy;
+use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND, PAK_PUBLIC};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Look, Op};
 use nieuw_os_tpm_crb::orderly::{Orderly, Stop, IDLE};
 use std::io::{Read, Write};
@@ -37,6 +38,8 @@ pub struct Swtpm {
     pub checked: Option<[u8; 32]>,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
+    /// The Name of the PAK and the epoch number that the kernel saw made in this start.
+    pub made: (Option<[u8; 34]>, Option<u8>),
     derived: std::collections::HashMap<(Vec<u8>, [u8; 32]), Secret>,
     /// The name of its endorsement key, once [`Swtpm::enrolled`] was called.
     ek: Option<tpm_session::EkName>,
@@ -123,6 +126,7 @@ impl Swtpm {
             updates: 0,
             checked: None,
             now: 0,
+            made: (None, None),
             derived: Default::default(),
             ek: None,
             occupied: false,
@@ -236,6 +240,29 @@ impl Swtpm {
             &DIGEST_CLOSED
         });
         self.orderly = Orderly::new();
+        self.made = (None, None);
+    }
+    /// What the kernel keeps about an operation that succeeded, for [`Op::Adopt`].
+    fn keep(&mut self, op: Op, request: &[u8], reply: &[u8]) {
+        match op {
+            Op::CreatePak => self.made = (Some(policy::name(&reply[..PAK_PUBLIC])), None),
+            Op::DefineEpoch => self.made.1 = request.last().copied(),
+            _ => {}
+        }
+    }
+    /// What the kernel tells an exchange before it starts.
+    fn tell(&mut self, exchange: &mut Exchange) {
+        if let Some(pcr7) = self.checked {
+            exchange.checked(pcr7);
+        }
+        if self.recovery {
+            exchange.only_new();
+        }
+        if exchange.op() == Op::Adopt {
+            if let (Some(pak), Some(number)) = core::mem::take(&mut self.made) {
+                exchange.made(pak, number);
+            }
+        }
     }
     /// The kernel's extend at the end of a trial: `Branch::Open` becomes `Confirmed`.
     pub fn seal_phase(&mut self) {
@@ -421,15 +448,17 @@ impl Derive for Swtpm {
 impl Tpm for Swtpm {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         if let Some(ek) = self.ek {
+            let mut exchange = Exchange::keyed(op, &ek);
+            self.tell(&mut exchange);
             let mut link = Wire {
                 tpm: self,
-                exchange: Exchange::keyed(op, &ek),
+                exchange,
             };
-            if let Some(pcr7) = link.tpm.checked {
-                link.exchange.checked(pcr7);
-            }
             link.tpm.traffic.clear();
             let result = Keyed(&mut link).run(op, request, reply);
+            if result.is_ok() {
+                self.keep(op, request, reply);
+            }
             // What must stay between the service and the TPM. An authValue is the first part.
             let whole = !matches!(
                 op,
@@ -448,14 +477,13 @@ impl Tpm for Swtpm {
             return result;
         }
         let mut exchange = Exchange::new(op);
-        if let Some(pcr7) = self.checked {
-            exchange.checked(pcr7);
-        }
+        self.tell(&mut exchange);
         exchange.request_mut().copy_from_slice(request);
         exchange.start().expect("well-formed request");
         self.drive(&mut exchange)?;
         self.end(&exchange)?;
         reply.copy_from_slice(exchange.outcome().expect("just checked"));
+        self.keep(op, request, reply);
         Ok(())
     }
 }

@@ -66,6 +66,7 @@ the moment that a person signs in.
    the screen ends. A sign-in that ended meanwhile costs no attempt at the TPM. An enrolment derives a second time, as an independent check of the
    new records.
 7. `O2SEAL04` replaces `O2SEAL03` without conversion. The older one is refused with a readable message.
+   Since 1 January 2027 `O2SEAL05` replaces it, with the same derivation (ADR-O2-RECOVERY).
 8. Without the block there is no sign-in and no weaker setting. The screen says that the computer has too
    little memory, and the installer refuses before its first write. The recovery environment needs the
    block too. An update that starts on such a computer is not confirmed, so the previous release comes back.

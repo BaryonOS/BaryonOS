@@ -8,7 +8,8 @@
 //! `TPM2_Shutdown` follows. No secret is printed. Output: `CHECK` lines, then
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
 use auth_core::protector::{
-    enrol, reapprove, recover, renew, unlock, Account, Derive, Error, Fault, Secret, Set, Tpm,
+    adopt, enrol, reapprove, recover, renew, unlock, Account, Derive, Error, Fault, Secret, Set,
+    Tpm,
 };
 use auth_core::Name;
 use keyring_core::o2::records::{set_digests, Approval, Approvals, Blob, Seal, State, RECORD_MAX};
@@ -94,7 +95,14 @@ impl<'a> Overtaken<'a> {
     fn new(tpm: &'a mut Swtpm, slots: &Slots, u: &Secret) -> Self {
         let state = State::decode(slots[0].unwrap()).unwrap();
         let seal = Seal::decode(slots[1].unwrap()).unwrap();
-        let e = epoch_secret::open(&seal.sealed_e, &state.enrol_salt, u, state.account).unwrap();
+        let e = epoch_secret::open(
+            &seal.sealed_e,
+            &state.enrol_salt,
+            u,
+            state.account,
+            &state.epoch_name,
+        )
+        .unwrap();
         let private = seal.eao_private.as_slice();
         let mut padded = [0; codec::MAX_PRIVATE];
         padded[..private.len()].copy_from_slice(private);
@@ -121,6 +129,7 @@ impl Tpm for Overtaken<'_> {
 }
 
 const NEW: &[u8] = b"a new public TEST passphrase";
+const OTHER: &[u8] = b"another TEST passphrase";
 
 /// A forgotten password (ADR-O2-RECOVERY, D3). `set` belongs to `ACCOUNT`, and its
 /// password opened it last. `other` is a set of another account and its `U`. Leaves the
@@ -494,6 +503,183 @@ fn updated(tpm: &mut Swtpm, drbg: &mut Drbg, rk: &RecoveryKey, set: &Set) {
     println!("CHECK a second update and a forgotten password start from the older side");
 }
 
+/// The disk of an account in a computer with another TPM, with only the recovery key left.
+fn moved(
+    old_tpm: &mut Swtpm,
+    drbg: &mut Drbg,
+    rk: &RecoveryKey,
+    set: &Set,
+    dir: &Path,
+    other: &dyn Fn(&Path) -> Swtpm,
+) {
+    let old = set.slots();
+    let state = |set: &Set| State::decode(set.slots()[0].unwrap()).unwrap();
+    let start = |tpm: &mut Swtpm, recovery: bool| {
+        (tpm.recovery, tpm.checked) = (recovery, None);
+        tpm.rest_and_cut();
+        let mut pcrs = [0; 64];
+        tpm.run(Op::Pcrs, &[], &mut pcrs).unwrap();
+        tpm.checked = Some(pcrs[..32].try_into().unwrap());
+    };
+    let refused = |out: Result<Set, Error>| out.err().expect("nothing adopted");
+    let gone = |tpm: &mut Swtpm, number: u32| {
+        let owner_auth = codec::Password::new(&[]).unwrap();
+        let index = codec::NvIndex::new(EPOCH_FIRST + number).unwrap();
+        tpm.plain(codec::Request::NvUndefineSpace { index, owner_auth });
+    };
+    let u = recover(&old, rk).expect("the recovery key");
+
+    // Its own TPM, where the counter says whether the disk is an old copy.
+    start(old_tpm, true);
+    let before = old_tpm.signs;
+    let out = adopt(old_tpm, drbg, &old, &u, NEW, &[]);
+    assert_eq!(refused(out), Error::NotApproved);
+    assert_eq!(old_tpm.signs, before);
+    // A record that names another counter does not get past that.
+    let mut record = [0; RECORD_MAX];
+    let length = State {
+        epoch_name: [0x0B; 34],
+        ..State::decode(old[0].unwrap()).unwrap()
+    }
+    .encode(&mut record);
+    let altered = [Some(&record[..length]), old[1], old[2], old[3]];
+    assert!(recover(&altered, rk).is_err());
+    // A trust state that no TPM here can verify is not signed again, and a mixed set is not
+    // made whole.
+    let mut state_of_old = State::decode(old[0].unwrap()).unwrap();
+    state_of_old.mark.tss_seq = 1;
+    let length = state_of_old.encode(&mut record);
+    let altered = [Some(&record[..length]), old[1], old[2], old[3]];
+    let mixed = [old[0], old[1], old[3], old[3]];
+    for slots in [altered, mixed] {
+        let out = adopt(old_tpm, drbg, &slots, &u, NEW, &[]);
+        assert_eq!(refused(out), Error::Records(O2Error::Format));
+    }
+    start(old_tpm, false);
+    println!("CHECK the same TPM does not take its own account as a new one");
+
+    std::fs::create_dir(dir.join("other")).expect("an empty directory");
+    let mut new_tpm = other(&dir.join("other"));
+    let tpm = &mut new_tpm;
+    start(tpm, false);
+    assert!(unlock(tpm, &old, SECRET).is_err(), "only the disk is here");
+    assert_eq!(
+        refused(adopt(tpm, drbg, &old, &u, NEW, &[])),
+        Error::NotApproved
+    );
+    // Somebody on another disk uses the first number.
+    let name = Name::new(b"Bea").unwrap();
+    let account = Account {
+        number: 77,
+        name,
+        taken: &[],
+    };
+    let (theirs, their_u) = enrol(tpm, drbg, &account, OTHER, (1, rk)).expect("enrolment");
+    unlock(tpm, &theirs.slots(), OTHER).expect("their sign-in");
+    // Without the check of the loader nothing is signed.
+    start(tpm, true);
+    for checked in [None, Some([0xA5; 32])] {
+        tpm.checked = checked;
+        let before = tpm.signs;
+        let out = adopt(tpm, drbg, &old, &u, NEW, &[]);
+        assert_eq!(refused(out), Error::Tpm(Fault::Unavailable));
+        assert_eq!(tpm.signs, before);
+        gone(tpm, 1);
+    }
+    println!("CHECK another TPM takes no account in an ordinary start or without a check");
+
+    start(tpm, true);
+    let first = tpm.commands;
+    let tried = adopt(tpm, drbg, &old, &u, NEW, &[]).expect("another TPM");
+    let total = tpm.commands - first;
+    assert_eq!(state(&tried).epoch_index, EPOCH_FIRST + 1);
+    gone(tpm, 1);
+    let mut left = 0;
+    for cut in 0..total {
+        tpm.cut = Some(tpm.commands + cut);
+        let out = adopt(tpm, drbg, &old, &u, NEW, &[]);
+        assert_eq!(refused(out), Error::Tpm(Fault::Unavailable), "cut {cut}");
+        start(tpm, true);
+        // A cut after the counter was made costs one number.
+        let mut reply = [0; Op::EpochRead.reply_len()];
+        if tpm.run(Op::EpochRead, &[1], &mut reply) != Err(Fault::Refused(0x18B)) {
+            left += 1;
+            gone(tpm, 1);
+        }
+    }
+    assert!((1..total).contains(&left));
+    // Someone on the connection says that the counter of the other disk is not there.
+    tpm.change = Some(Box::new(|command, answer| {
+        if command[6..14] == [0, 0, 1, 0x69, 1, 0, 0xB3, 0x20] {
+            *answer = vec![0x80, 1, 0, 0, 0, 10, 0, 0, 1, 0x8B];
+        }
+    }));
+    let before = tpm.signs;
+    let out = adopt(tpm, drbg, &old, &u, NEW, &[]);
+    assert!(matches!(refused(out), Error::Tpm(_)));
+    assert_eq!(tpm.signs, before);
+    tpm.change = None;
+    // Nor does a service that asks for that number itself remove it.
+    tpm.run(Op::DefineEpoch, &[&[9; 32][..], &[0]].concat(), &mut [])
+        .expect_err("a number in use");
+    let mut reply = [0; Op::EpochRead.reply_len()];
+    tpm.run(Op::EpochRead, &[0], &mut reply).expect("it stays");
+    assert_eq!(reply[8..], state(&theirs).epoch_name);
+    // An index that was made and never written can be of an enrolment on another disk too.
+    tpm.run(Op::DefineEpoch, &[&[9; 32][..], &[1]].concat(), &mut [])
+        .expect("an index that nobody writes");
+    let past = adopt(tpm, drbg, &old, &u, NEW, &[]).expect("past that one");
+    assert_eq!(state(&past).epoch_index, EPOCH_FIRST + 2);
+    gone(tpm, 1);
+    gone(tpm, 2);
+    // All eight in use: nothing is made or removed.
+    let mut sets = Vec::new();
+    for number in 1..8 {
+        let set = adopt(tpm, drbg, &old, &u, NEW, &[]).expect("a free number");
+        assert_eq!(state(&set).epoch_index, EPOCH_FIRST + number);
+        sets.push(set);
+    }
+    let before = tpm.signs;
+    assert_eq!(refused(adopt(tpm, drbg, &old, &u, NEW, &[])), Error::Full);
+    assert_eq!(tpm.signs, before);
+    for number in 2..8 {
+        gone(tpm, number);
+    }
+    println!("CHECK {total} power cuts, {left} of them cost a number, and eight are full");
+
+    let kept = &sets[0];
+    let new = kept.slots();
+    assert_eq!(new[3], old[3], "the same recovery record");
+    assert!(*recover(&new, rk).expect("the same recovery key") == *u);
+    let (was, is) = (state(set), state(kept));
+    assert_eq!((is.account, is.rk_id), (was.account, was.rk_id));
+    assert!(is.name == was.name && is.pak_name != was.pak_name);
+    assert_eq!(
+        select(&old, &new, was.account, 0).expect("both").side,
+        Side::B
+    );
+    assert!(unlock(tpm, &new, NEW).is_err(), "not in a recovery start");
+    start(tpm, false);
+    let guess = unlock(tpm, &new, SECRET);
+    assert_eq!(guess.err(), Some(Error::WrongSecret), "the old password");
+    assert!(*unlock(tpm, &new, NEW).expect("the new password") == *u);
+    assert!(unlock(tpm, &old, SECRET).is_err());
+    assert!(*unlock(tpm, &theirs.slots(), OTHER).expect("the other disk") == *their_u);
+    // From now on it is an ordinary account of this TPM.
+    start(tpm, true);
+    let out = adopt(tpm, drbg, &new, &u, NEW, &[]);
+    assert_eq!(refused(out), Error::NotApproved);
+    renew(tpm, drbg, &new, &u, SECRET).expect("a forgotten password");
+    // The limit that the ADR names: the old computer still opens its own copy of the disk.
+    assert!(*unlock(old_tpm, &old, SECRET).expect("a known limit") == *u);
+    // Another one: who has the recovery key gets the old copy back in the old TPM by this detour.
+    start(old_tpm, true);
+    let back = adopt(old_tpm, drbg, &new, &u, NEW, &[]).expect("a known limit");
+    start(old_tpm, false);
+    assert!(*unlock(old_tpm, &back.slots(), NEW).expect("a known limit") == *u);
+    println!("CHECK the account opens in another TPM with a new password, files stay readable");
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let (binary, dir) = (
@@ -837,6 +1023,15 @@ fn main() {
         let index = |set: &Set| State::decode(set.slots()[0].unwrap()).unwrap().epoch_index;
         let (set, _) = add(&mut tpm, 9, SECRET, &[index(&set), index(&other)]).expect("a third");
         updated(&mut tpm, &mut drbg, &rk, &set);
+        let used = [index(&set), index(&other)];
+        let (set, _) = add(&mut tpm, 10, SECRET, &used).expect("another");
+        moved(&mut tpm, &mut drbg, &rk, &set, &dir, &|dir| {
+            let mut tpm = Swtpm::start(&binary, dir);
+            if let Some(kind) = kind {
+                tpm.enrolled(kind);
+            }
+            tpm
+        });
         if kind == Some(codec::EkKind::Rsa2048) {
             tpm.removed();
         }

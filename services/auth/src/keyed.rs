@@ -98,7 +98,7 @@ fn sized(bytes: &[u8], at: usize) -> Result<(&[u8], usize), Stop> {
 fn target(op: Op, request: &[u8]) -> Name {
     let (public, after) = match op {
         Op::EpochAdvance => (EAO_PUBLIC, 0),
-        Op::Approve | Op::Mark | Op::Renew | Op::Reapprove => (PAK_PUBLIC, 0),
+        Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt => (PAK_PUBLIC, 0),
         // It uses the PAK and only loads the object behind it.
         Op::Check => (PAK_PUBLIC, wrapped(SEALED_PUBLIC)),
         Op::Unseal => (SEALED_PUBLIC, 0),
@@ -194,7 +194,7 @@ fn talk(
                 }
                 // It only proves that the PAK takes this authValue, before the TPM verifies.
                 (Op::Renew | Op::Reapprove, 0x15d) if !core::mem::replace(&mut proved, true) => {}
-                (Op::Approve | Op::Mark | Op::Renew | Op::Reapprove, 0x15d) => {
+                (Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt, 0x15d) => {
                     // `TPMT_SIGNATURE` with an HMAC of SHA-256.
                     let mac = got.strip_prefix(&[0, 5, 0, 0x0b]).ok_or(Stop::Distrust)?;
                     let place = reply.get_mut(DIGEST * signatures..DIGEST * (signatures + 1));
@@ -233,10 +233,12 @@ fn talk(
                 (Op::Approve, 3, 0)
                 | (Op::Mark, 1, 0)
                 | (Op::Renew | Op::Reapprove, 4, 2)
+                | (Op::Adopt, 4, 0)
                 | (Op::Check, 0, 3) => Ok(()),
-                (Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Check, ..) => {
-                    Err(Stop::Ended(Fault::Unavailable))
-                }
+                (
+                    Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt | Op::Check,
+                    ..,
+                ) => Err(Stop::Ended(Fault::Unavailable)),
                 _ => Ok(()),
             };
         }
