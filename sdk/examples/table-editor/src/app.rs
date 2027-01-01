@@ -108,11 +108,7 @@ fn forged(turn: u32) -> Message {
     }
 }
 fn with_look(input: Input) -> Input {
-    if cfg!(feature = "send-trees") {
-        input.with_window_look_focus()
-    } else {
-        input.with_window_look()
-    }
+    input.with_window_text()
 }
 fn fail(step: u64) -> ! {
     support::put(240, step);
@@ -451,6 +447,7 @@ pub extern "C" fn table_main() -> ! {
                             {
                                 editor.window_key(
                                     key,
+                                    offer.text().as_str(),
                                     target_visible && presented == editor.generation(),
                                 );
                             }

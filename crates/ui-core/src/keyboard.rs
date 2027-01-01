@@ -228,6 +228,20 @@ pub fn us_character(key: PhysicalKey, shift: bool, caps: bool) -> Option<u8> {
     Some(if shift { shifted } else { plain })
 }
 
+/// The text of a press or a repeat on US English, for a service that knows no layout. No
+/// accents, and no text with Control, Alt or Super.
+pub fn us_text(event: KeyboardEvent) -> Option<char> {
+    let m = event.modifiers;
+    if !matches!(event.action, KeyAction::Press | KeyAction::Repeat)
+        || m.control()
+        || m.alt()
+        || m.super_key()
+    {
+        return None;
+    }
+    us_character(event.key, m.shift(), m.caps_lock).map(char::from)
+}
+
 /// The accent that Right Alt with `'` or `"` holds for the next character. Plain
 /// quotes remain printable. Callers decide when a held accent ends.
 pub fn us_accent(key: PhysicalKey, modifiers: KeyboardModifiers) -> Option<u8> {

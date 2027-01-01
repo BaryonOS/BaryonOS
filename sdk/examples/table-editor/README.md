@@ -113,10 +113,9 @@ scrollable rows in the window and keep the selected column. Home and End select 
 of the current row. Ctrl+arrows move to a table edge. Ctrl+Home and
 Ctrl+End select the first and last cell. Typing or Enter/F2 opens a draft.
 In a draft, Left, Right, Home and End move the caret. Backspace and Delete
-remove the preceding and following Unicode scalar respectively. Right Alt with
-`'` or `"` and then a vowel gives an accented letter, with the code of the text
-editor of Files (`ui_core::us_accent` and `ui_core::accented`); the limit of a
-cell counts bytes. Every character of the shared font (Inter) is shown as typed;
+remove the preceding and following Unicode scalar respectively. The desktop gives
+the text of a key on the chosen keyboard layout, with its accent, and a cell takes
+it as one step; the limit of a cell counts bytes. Every character of the shared font (Inter) is shown as typed;
 any other character gets the replacement sign without changing the underlying text. Enter commits the draft and Escape cancels it.
 The line above the grid shows the whole text of the cell as far as it fits, with
 `…` at a side that is cut off. To read a longer text, open the cell and move

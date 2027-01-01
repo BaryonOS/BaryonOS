@@ -2768,46 +2768,6 @@ fn a_change_of_the_system_theme_changes_only_the_colours() {
     }
 }
 
-type Step<'a> = &'a dyn Fn(&mut Sheets);
-
-#[test]
-fn an_accent_that_waits_ends_with_a_click_a_question_a_save_and_a_lost_window() {
-    use PhysicalKey::*;
-    let accent = KeyboardModifiers {
-        right_alt: true,
-        ..KeyboardModifiers::default()
-    };
-    let control = KeyboardModifiers {
-        left_control: true,
-        ..KeyboardModifiers::default()
-    };
-    let ends: [(&str, Step); 5] = [
-        ("nothing", &|_| {}),
-        ("click", &|sheets| sheets.click(None, false)),
-        ("window", &|sheets| sheets.cancel_input()),
-        ("question", &|sheets| {
-            sheets.request_close();
-            keys(sheets, &[Escape]);
-        }),
-        // Of an open cell without a change, so that no Enter is needed for it.
-        ("save", &|sheets| press(sheets, S, control)),
-    ];
-    for (name, end) in ends {
-        let (_host, mut sheets) = opened(TABLE);
-        if name != "save" {
-            edit(&mut sheets);
-        }
-        keys(&mut sheets, &[F2]);
-        press(&mut sheets, Quote, accent);
-        end(&mut sheets);
-        keys(&mut sheets, &[E]);
-        let draft = sheets.cells().draft().unwrap();
-        let last = draft[..sheets.cells().draft_caret()].chars().last();
-        let expected = if name == "nothing" { '\u{e9}' } else { 'e' };
-        assert_eq!(last, Some(expected), "{name}");
-    }
-}
-
 #[test]
 fn a_click_beside_an_open_menu_selects_nothing() {
     let (_host, mut sheets) = opened(b"a,b\nc,d\n");
@@ -3013,9 +2973,9 @@ fn target_requires_a_presented_change_and_keeps_the_formula() {
         action: KeyAction::Press,
         modifiers: KeyboardModifiers::default(),
     };
-    sheets.window_key(tab, false);
+    sheets.window_key(tab, "", false);
     assert_eq!(sheets.focus(), Action::NextTarget);
-    sheets.window_key(tab, false);
+    sheets.window_key(tab, "", false);
     assert_eq!(sheets.focus(), Action::Keep);
     sheets.choose(Action::NextTarget);
     assert_ne!(first.cell, sheets.target_proposal().unwrap().cell);
@@ -3031,9 +2991,9 @@ fn target_requires_a_presented_change_and_keeps_the_formula() {
         action: KeyAction::Press,
         modifiers: KeyboardModifiers::default(),
     };
-    sheets.window_key(enter, false);
+    sheets.window_key(enter, "", false);
     assert!(!sheets.is_unsaved());
-    sheets.window_key(enter, true);
+    sheets.window_key(enter, "", true);
     assert!(sheets.is_unsaved());
     assert_eq!(sheets.cells().table().cell(1, 2), Some("=A2*B2"));
     assert_eq!(host.borrow().sent(wire::BEGIN), 0);
@@ -3441,4 +3401,85 @@ fn command_search_never_treats_an_unreleased_shortcut_as_confirmation() {
     }
     keys(&mut sheets, &[Enter]);
     assert_eq!(sheets.cells().table().rows(), 2);
+}
+
+/// A key that gives `text` on another layout.
+fn typed(sheets: &mut Sheets, key: PhysicalKey, modifiers: KeyboardModifiers, text: &str) {
+    let event = KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers,
+    };
+    sheets.window_key(event, text, true);
+}
+
+#[test]
+fn menu_search_and_the_wanted_result_take_the_text_of_the_layout() {
+    use PhysicalKey::*;
+    let plain = KeyboardModifiers::default();
+    let shift = KeyboardModifiers {
+        left_shift: true,
+        ..plain
+    };
+    let alt_gr = KeyboardModifiers {
+        right_alt: true,
+        ..plain
+    };
+    let (_, mut sheets) = opened(b"price,count,total\n2,3,=A2*B2\n");
+    keys(&mut sheets, &[Menu]);
+    typed(&mut sheets, Semicolon, plain, "ö");
+    typed(&mut sheets, Q, alt_gr, "@");
+    typed(&mut sheets, LeftBracket, plain, "");
+    assert_eq!(sheets.menu_query(), "ö@");
+    keys(&mut sheets, &[Backspace, Backspace]);
+    // The limit counts letters, and refuses a letter as a whole.
+    for _ in 0..30 {
+        typed(&mut sheets, E, alt_gr, "€");
+    }
+    assert_eq!(sheets.menu_query(), "€".repeat(24));
+    assert_eq!(sheets.menu_result(), None);
+    keys(&mut sheets, &[Escape, Right, Right, Down, Menu]);
+    sheets.choose(Action::Target);
+    assert_eq!(sheets.ask(), Some(Ask::Target));
+    // AZERTY: a digit needs Shift, and the same key without it is a letter.
+    typed(&mut sheets, Digit1, shift, "1");
+    typed(&mut sheets, Digit2, plain, "é");
+    typed(&mut sheets, Digit2, shift, "2");
+    assert_eq!(sheets.target_text(), "12");
+}
+
+#[test]
+fn one_multibyte_letter_does_not_confirm_a_command() {
+    use PhysicalKey::*;
+    if std::env::var_os("OWN_PROCESS").is_none() {
+        assert!(std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "one_multibyte_letter_does_not_confirm_a_command"])
+            .env("OWN_PROCESS", "1")
+            .status()
+            .unwrap()
+            .success());
+        return;
+    }
+    let mut checked = false;
+    probe::in_every_language(|tag| {
+        let first = UI.sheets_insert_row().chars().next().unwrap();
+        if first.is_ascii() {
+            return;
+        }
+        let (_, mut sheets) = opened(b"a,b\nc,d\n");
+        keys(&mut sheets, &[Down, Menu]);
+        typed(
+            &mut sheets,
+            A,
+            KeyboardModifiers::default(),
+            &first.to_string(),
+        );
+        assert!(sheets.menu_result().is_some(), "{tag}");
+        assert_eq!(sheets.focus(), Action::Keep, "{tag}");
+        keys(&mut sheets, &[Enter]);
+        assert_eq!(sheets.ask(), None, "{tag}");
+        assert_eq!(sheets.cells().edits(), 0);
+        checked = true;
+    });
+    assert!(checked);
 }

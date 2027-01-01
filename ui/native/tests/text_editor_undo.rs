@@ -52,17 +52,16 @@ impl Keys {
         };
         self.send(ui, key, modifiers).unwrap();
     }
-    fn accent(&mut self, ui: &mut Controller<'_, Port>, shift: bool) {
-        self.send(
-            ui,
-            PhysicalKey::Quote,
-            KeyboardModifiers {
-                right_alt: true,
-                left_shift: shift,
-                ..KeyboardModifiers::default()
-            },
-        )
-        .unwrap();
+    /// A key that gives `text` on the layout of the person.
+    fn typed(
+        &mut self,
+        ui: &mut Controller<'_, Port>,
+        key: PhysicalKey,
+        modifiers: KeyboardModifiers,
+        text: &str,
+    ) {
+        let event = self.event(key, modifiers, KeyAction::Press);
+        ui.deliver_text(event, text).unwrap();
     }
     fn shift(&mut self, ui: &mut Controller<'_, Port>, key: PhysicalKey) {
         let modifiers = KeyboardModifiers {
@@ -91,8 +90,15 @@ fn scenario(run: fn()) {
         .unwrap();
 }
 
+fn alt_gr() -> KeyboardModifiers {
+    KeyboardModifiers {
+        right_alt: true,
+        ..Default::default()
+    }
+}
+
 #[test]
-fn us_accents_cancel_correct_and_save_as_utf8_without_changing_plain_quotes() {
+fn a_document_takes_the_text_of_the_layout_and_saves_it() {
     scenario(|| {
         let host = Host::new();
         host.borrow_mut().seed(0, b"Caf");
@@ -101,102 +107,95 @@ fn us_accents_cancel_correct_and_save_as_utf8_without_changing_plain_quotes() {
             let mut keys = Keys(0);
             ui.open(0).unwrap();
             keys.press(&mut ui, PhysicalKey::End);
-            for cancel in [PhysicalKey::Backspace, PhysicalKey::Escape] {
-                keys.accent(&mut ui, false);
-                keys.press(&mut ui, cancel);
-                assert_eq!(ui.view().contents, Some("Caf"));
-                assert_eq!(ui.view().focus, Focus::Document);
-                assert!(!ui.view().document_dirty);
-            }
-            keys.accent(&mut ui, true);
-            keys.press(&mut ui, PhysicalKey::E);
-            assert_eq!(ui.view().contents, Some("Cafë"));
-            keys.press(&mut ui, PhysicalKey::Backspace);
-            keys.accent(&mut ui, false);
-            keys.press(&mut ui, PhysicalKey::E);
-            keys.press(&mut ui, PhysicalKey::Quote);
-            keys.accent(&mut ui, true);
-            keys.shift(&mut ui, PhysicalKey::I);
-            assert_eq!(ui.view().contents, Some("Café'Ï"));
+            // A key that waits for the next letter types nothing and changes nothing.
+            keys.typed(&mut ui, PhysicalKey::LeftBracket, Default::default(), "");
+            keys.typed(&mut ui, PhysicalKey::Quote, alt_gr(), "");
+            assert_eq!(ui.view().contents, Some("Caf"));
+            assert!(!ui.view().document_dirty);
+            // A joined letter is one step of undo.
+            keys.typed(&mut ui, PhysicalKey::E, Default::default(), "é");
+            assert_eq!(ui.view().contents, Some("Café"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("Caf"));
+            keys.typed(&mut ui, PhysicalKey::E, Default::default(), "é");
+            // AZERTY: a digit with Shift, a sign with AltGr. Then German, Greek and Bulgarian.
+            keys.typed(
+                &mut ui,
+                PhysicalKey::Digit1,
+                KeyboardModifiers {
+                    left_shift: true,
+                    ..Default::default()
+                },
+                "1",
+            );
+            keys.typed(&mut ui, PhysicalKey::Digit0, alt_gr(), "@");
+            keys.typed(&mut ui, PhysicalKey::LeftBracket, Default::default(), "ü");
+            keys.typed(&mut ui, PhysicalKey::Minus, Default::default(), "ß");
+            keys.typed(&mut ui, PhysicalKey::D, Default::default(), "δ");
+            keys.typed(&mut ui, PhysicalKey::J, Default::default(), "й");
+            keys.typed(&mut ui, PhysicalKey::Q, Default::default(), "'q");
+            assert_eq!(ui.view().contents, Some("Café1@üßδй'q"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("Café1@üßδй'q"));
             ui.save().unwrap();
             while !ui.advance_save().unwrap() {}
         });
-        assert_eq!(host.borrow_mut().bytes(0), "Café'Ï".as_bytes());
+        assert_eq!(host.borrow_mut().bytes(0), "Café1@üßδй'q".as_bytes());
     });
 }
 
 #[test]
-fn incomplete_accent_never_follows_focus_or_an_input_rebind() {
+fn a_document_that_is_only_read_takes_no_text() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"a");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadOnly, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            for (modifiers, text) in [(alt_gr(), "€"), (Default::default(), "é")] {
+                let event = keys.event(PhysicalKey::E, modifiers, KeyAction::Press);
+                assert_eq!(
+                    ui.deliver_text(event, text),
+                    Err(Error::Storage(StorageError::ReadOnly))
+                );
+            }
+            assert_eq!(ui.view().contents, Some("a"));
+        });
+    });
+}
+
+#[test]
+fn a_name_and_a_search_take_whole_letters_up_to_their_limit() {
     scenario(|| {
         let host = Host::new();
         host.borrow_mut().seed(0, b"a");
         with_buffers(4096, |buffers| {
             let mut ui = controller(&host, EditMode::ReadWrite, buffers);
             let mut keys = Keys(0);
-            ui.open(0).unwrap();
-            keys.press(&mut ui, PhysicalKey::End);
-            keys.accent(&mut ui, false);
-            keys.press(&mut ui, PhysicalKey::Tab);
-            keys.shift(&mut ui, PhysicalKey::Tab);
-            keys.press(&mut ui, PhysicalKey::E);
-            keys.accent(&mut ui, true);
-            let mut plain_e = keys.event(
-                PhysicalKey::E,
-                KeyboardModifiers::default(),
-                KeyAction::Press,
-            );
-            plain_e.generation = 2;
-            ui.deliver(plain_e).unwrap();
-            let mut prefix = keys.event(
-                PhysicalKey::Quote,
-                KeyboardModifiers {
-                    right_alt: true,
-                    ..Default::default()
-                },
-                KeyAction::Press,
-            );
-            prefix.generation = 2;
-            ui.deliver(prefix).unwrap();
-            ui.rebind_input(INPUT_EPOCH + 1).unwrap();
-            plain_e.epoch = INPUT_EPOCH + 1;
-            plain_e.generation = 1;
-            plain_e.sequence = 1;
-            ui.deliver(plain_e).unwrap();
-            assert_eq!(ui.view().contents, Some("aeee"));
-        });
-    });
-}
-
-#[test]
-fn accent_commands_consume_repeats_and_unsupported_pairs_stay_literal() {
-    scenario(|| {
-        let host = Host::new();
-        host.borrow_mut().seed(0, b"z");
-        with_buffers(4096, |buffers| {
-            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
-            let mut keys = Keys(0);
-            ui.open(0).unwrap();
-            keys.press(&mut ui, PhysicalKey::End);
-            keys.accent(&mut ui, false);
-            ui.deliver(keys.event(
-                PhysicalKey::Quote,
-                KeyboardModifiers::default(),
-                KeyAction::Repeat,
-            ))
-            .unwrap();
+            ui.refresh().unwrap();
+            keys.control(&mut ui, PhysicalKey::F);
+            assert_eq!(ui.view().focus, Focus::Search);
+            keys.typed(&mut ui, PhysicalKey::E, alt_gr(), "€");
+            keys.typed(&mut ui, PhysicalKey::D, Default::default(), "δ");
+            assert_eq!(ui.view().workspace.query(), "€δ");
             keys.press(&mut ui, PhysicalKey::Backspace);
-            ui.deliver(keys.event(
-                PhysicalKey::Backspace,
-                KeyboardModifiers::default(),
-                KeyAction::Repeat,
-            ))
-            .unwrap();
-            assert_eq!(ui.view().contents, Some("z"));
-            keys.accent(&mut ui, true);
-            keys.press(&mut ui, PhysicalKey::Space);
-            keys.accent(&mut ui, false);
-            keys.press(&mut ui, PhysicalKey::Q);
-            assert_eq!(ui.view().contents, Some("z\"'q"));
+            assert_eq!(ui.view().workspace.query(), "€");
+            ui.open(0).unwrap();
+            ui.begin_rename().unwrap();
+            // The first sign replaces the selected name, also with AltGr.
+            keys.typed(&mut ui, PhysicalKey::Digit0, alt_gr(), "@");
+            keys.typed(&mut ui, PhysicalKey::Quote, Default::default(), "ä");
+            keys.typed(&mut ui, PhysicalKey::LeftBracket, Default::default(), "");
+            assert_eq!(ui.view().workspace.form(), "@ä");
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            assert_eq!(ui.view().workspace.form(), "@");
+            for _ in 0..volume_core::NAME {
+                keys.typed(&mut ui, PhysicalKey::E, alt_gr(), "€");
+            }
+            let fits = (volume_core::NAME - 1) / "€".len();
+            assert_eq!(ui.view().workspace.form(), format!("@{}", "€".repeat(fits)));
         });
     });
 }

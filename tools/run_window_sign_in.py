@@ -59,7 +59,12 @@ LATE, AFTER = "late words", "words of later"
 # The keys of a character where they are not the key of that name on a US keyboard.
 US = {" ": ("spc",)}
 AZERTY = {" ": ("spc",), "a": ("q",), "q": ("a",), "z": ("w",), "w": ("z",), "m": ("semicolon",),
-          "#": ("alt_r", "3"), **{digit: ("shift", digit) for digit in "0123456789"}}
+          "#": ("alt_r", "3"), "é": ("2",), "à": ("0",), "ç": ("9",), "@": ("alt_r", "0"), "€": ("alt_r", "e"),
+          "^": ("bracket_left",), **{digit: ("shift", digit) for digit in "0123456789"}}
+
+# German: the letters with two dots have keys of their own.
+QWERTZ = {" ": ("spc",), "z": ("y",), "y": ("z",), "#": ("backslash",), "ü": ("bracket_left",), "ö": ("semicolon",),
+          "ä": ("apostrophe",), "ß": ("minus",), "@": ("alt_r", "q"), "€": ("alt_r", "e"), "^": ("grave_accent",)}
 
 
 def guest_memory(pid: int, order: int | None = None, text: bytes = b"", mark: bytes = ORDER,
@@ -210,8 +215,9 @@ class First(Person):
             self.press("shift", "tab")
         self.press("ret")
         yield self.at(KEYS)
-        # The first layout with this letter, Enter to choose it and Enter to go on.
-        self.press(self.layout)
+        # To the layout, Enter to choose it and Enter to go on.
+        for key in self.layout:
+            self.press(key)
         self.press("ret")
         self.press("ret")
         yield self.at(TRY_KEYS)
@@ -878,6 +884,71 @@ class TypesOn(Look):
         self.gone(LATE, SECRET)
 
 
+class TypesInFiles(OnAzerty, Look):
+    """Types a document in Files on the chosen keyboard and keeps it. `^` waits for the next letter."""
+    keys, text = "déjà 12 @ reçu^e €", "déjà 12 @ reçuê €"
+
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        yield lambda: self.waited(5)  # keys while the desktop opens are dropped
+        self.press("spc")
+        yield from self.look("a new document", 5)
+        self.type(self.keys)
+        yield from self.look("typed on the chosen keyboard", 3)
+        if self.text.encode() not in guest_memory(self.pid):
+            raise RuntimeError("Files did not get the text of the chosen keyboard")
+        self.press("ctrl", "s")
+        yield from self.look("kept", 5)
+
+
+class ReadsInFiles(OnAzerty, Look):
+    """Nobody types the text in this start, so what is in memory comes from the disk."""
+    text = TypesInFiles.text
+
+    @classmethod
+    def records(cls, volume):
+        """The documents with the text. What Files keeps of unsaved text has other bytes around it."""
+        part = volume[volume_disk.FIRST * volume_disk.SECTOR:]
+        found = [entry["current"] for entry in volume_disk.choose(part, allow_v5=True)["entries"] if entry["present"]]
+        return [version["revision"] for version in found if volume_disk.content(part, version) == cls.text.encode()]
+
+    @classmethod
+    def prepare(cls, volume):
+        if cls.records(volume) != [1]:
+            raise ValueError("the start before did not save the document")
+        return volume
+
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        yield lambda: self.waited(5)
+        # The search has the list below it.
+        self.press("ctrl", "f")
+        self.press("down")
+        yield from self.look("the documents", 2)
+        self.press("ret")
+        yield from self.look("opened again", 5)
+        if self.text.encode() not in guest_memory(self.pid):
+            raise RuntimeError("the document does not have the text that was typed")
+
+
+class OnQwertz:
+    places, secret, layout = QWERTZ, "public test words #1", ("d", "down")  # after Dansk
+
+
+class FirstOnQwertz(OnQwertz, First):
+    pass
+
+
+class TypesOnQwertz(OnQwertz, TypesInFiles):
+    keys, text = "größe zypern 12 @ schön ^e €", "größe zypern 12 @ schön ê €"
+
+
+class ReadsOnQwertz(OnQwertz, ReadsInFiles):
+    text = TypesOnQwertz.text
+
+
 class CutMaking(Look):
     """The machine stops at once, and its power goes away. A software TPM proves nothing about its own memory."""
     def steps(self):
@@ -1377,6 +1448,8 @@ class NewerSettings(OnAzerty, Look):
 # The boots of each case; the first one gets its `volume`.
 CASES = {
     "azerty": (FirstOnAzerty, SecondOnAzerty),
+    "azerty-files": (FirstOnAzerty, TypesInFiles, ReadsInFiles),
+    "qwertz-files": (FirstOnQwertz, TypesOnQwertz, ReadsOnQwertz),
     "older-chip": (FirstOlder, Again),
     "goal": (Clock, ClockAgain),
     "other-keys": (First, OtherKeys, KeptKeys),

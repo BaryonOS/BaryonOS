@@ -12,7 +12,6 @@ pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
-use ui_core::{us_character, KeyAction, KeyboardEvent};
 
 /// Validated correlation expectations and already granted channels. Neither a
 /// client ID, expected PID nor a dimension grants authority; kernel metadata
@@ -60,15 +59,9 @@ impl Offer {
     pub fn text(&self) -> KeyText {
         self.text.unwrap_or_else(|| {
             let mut text = KeyText::default();
-            if let Event::Key(KeyboardEvent {
-                key,
-                action: KeyAction::Press | KeyAction::Repeat,
-                modifiers: m,
-            }) = self.event
-            {
-                if !(m.control() || m.alt() || m.super_key()) {
-                    text.0[0] = us_character(key, m.shift(), m.caps_lock).unwrap_or(0);
-                }
+            if let Event::Key(key) = self.event {
+                // All of it is ASCII.
+                text.0[0] = ui_core::us_text(key).map_or(0, |sign| sign as u8);
             }
             text
         })
