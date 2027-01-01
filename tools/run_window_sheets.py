@@ -290,7 +290,7 @@ def works(start, *, reopen: bool = False) -> None:
 
 
 QUESTION = (380, 70, 900, 420)  # where the system asks, above the windows
-LINE = (380, 2, 900, 58)  # what stays above Files while the person looks there
+LINE = (580, 2, 900, 58)  # what stays above Files while the person looks there, beside the messages
 
 
 def guest(d: Desktop) -> None:
@@ -371,7 +371,7 @@ def asks(start) -> None:
         d.settle()
         guest(d)
         d.until("the desktop after the lock", lambda: part(QUESTION) == empty)
-        above = part(LINE)  # it also tells that the clipboard is cleared
+        above = part(LINE)
         # Another table, from the list of Files. Enter stays down into the list, and chooses nothing there.
         shown = asked("ctrl+o")
         d.keys("tab", "tab", "tab")
