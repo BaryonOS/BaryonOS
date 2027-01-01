@@ -392,4 +392,74 @@ mod tests {
         shell.open(Page::Users);
         assert_eq!(shell.key_layout(false).name, "English (US)");
     }
+
+    /// Every chord of the desktop is at the letter, and not at the place of that letter on
+    /// US English.
+    #[test]
+    fn the_chords_of_the_desktop_follow_the_letter() {
+        use crate::scene::{trusted_shell_key, Scene};
+        use PhysicalKey::*;
+        let mut moved = 0;
+        for (number, layout) in (0..).zip(&LAYOUTS).filter(|(_, layout)| layout.latin) {
+            for (chord, letter) in [(L, "l"), (A, "a"), (D, "d"), (E, "e"), (I, "i"), (S, "s")] {
+                let types = |key: &PhysicalKey| {
+                    layout.text(&mut None, *key, Default::default(), &mut [0; 6]) == Some(letter)
+                };
+                let letters = [
+                    A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+                ];
+                let place = letters.into_iter().find(types).unwrap();
+                moved += usize::from(place != chord);
+                for key in [place, chord] {
+                    let mut scene = Scene::new(1280, 720, 1, [17, 29]).unwrap();
+                    scene.shell.open(Page::Desktop);
+                    scene.shell.setup.keys.chosen = Some(number);
+                    let modifiers = ui_core::KeyboardModifiers {
+                        left_super: true,
+                        ..Default::default()
+                    };
+                    let keys =
+                        scene.preview_keys(Some(nieuw_os_input_core::Event::Key(KeyboardEvent {
+                            key,
+                            action: KeyAction::Press,
+                            modifiers,
+                        })));
+                    scene.shell.strike(keys.struck.unwrap());
+                    let Some(nieuw_os_input_core::Event::Key(event)) = keys.event else {
+                        panic!();
+                    };
+                    let hit = key == place;
+                    assert_eq!(trusted_shell_key(event) && event.key == chord, hit);
+                    scene.shell.key(event, 1280, 720, 1);
+                    let page = scene.shell.page();
+                    match chord {
+                        L => assert_eq!(page == Page::Lock, hit, "{}", layout.name),
+                        A => assert_eq!(page == Page::Launcher, hit, "{}", layout.name),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        // The A of AZERTY.
+        assert_ne!(moved, 0);
+    }
+    /// A chord stays the key that it was; a field types the sign at its place.
+    #[test]
+    fn a_named_key_still_types_the_sign_at_its_place() {
+        let mut shell = Shell::new(true);
+        shell.open(Page::Keyboard);
+        shell.choose_keys(KEYS + 5);
+        shell.choose_keys(KEYS + 5);
+        for place in [PhysicalKey::Q, PhysicalKey::M, PhysicalKey::Semicolon] {
+            let mut event = KeyboardEvent {
+                key: place,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            };
+            let struck = shell.name_key(&mut event);
+            shell.strike(struck);
+            shell.key(event, 1280, 720, 1);
+        }
+        assert_eq!(shell.setup_typed(), "a,m");
+    }
 }

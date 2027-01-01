@@ -54,3 +54,4 @@ pub mod shell;
 #[cfg(any(test, feature = "sign-in"))]
 pub mod sign_in;
 pub mod sticky;
+pub mod typing;
