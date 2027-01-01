@@ -39,7 +39,7 @@ def generate(root):
             raise ValueError(f"invalid PCM geometry for {key}")
 
         name = "PCM_" + event["sound"].upper().replace(".", "_")
-        sounds[name] = asset, len(data)
+        sounds[name] = f'include_bytes!(concat!(env!("OUT_DIR"), "/{event["sound"]}.s16le"))'
         variants.append(key.title().replace(".", ""))
         entries.append(f'''Entry {{
             name: "{key}", category: Category::{event["volume"]},
@@ -49,11 +49,11 @@ def generate(root):
             focus: {str(event["focus"] == "allow").lower()},
             reduced: {str(event["reduced"]).lower()},
             repeats: {str("loop_ms" in event).lower()},
-            pcm: &{name},
+            packed: &{name},
         }}''')
     files = "\n".join(
-        f'static {name}: [u8; {size}] = *include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/sounds/2.0.0/{asset}"));'
-        for name, (asset, size) in sounds.items()
+        f"static {name}: [u8; {packed}.len()] = *{packed};"
+        for name, packed in sounds.items()
     )
     return f"""{files}
 #[repr(u8)]

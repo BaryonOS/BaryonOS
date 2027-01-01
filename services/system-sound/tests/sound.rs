@@ -1,5 +1,5 @@
 use nieuw_os_audio_player::wire;
-use nieuw_os_system_sound::{Output, Period, Profile, Session, SoundId, ALL};
+use nieuw_os_system_sound::{Output, Period, Profile, Session, SoundId, ALL, LEASE_MS};
 use nieuw_os_virtio_snd::{pcm, queue};
 use std::path::Path;
 
@@ -64,13 +64,13 @@ fn every_period_matches_the_release_and_fits_the_sdk_and_driver() {
                 assert_eq!(&request[9..n], &expected[offset..offset + 240]);
             }
             count += 1;
-            playing = session.next_period(Some(&out), &mut period);
+            playing = session.next_period(0, Some(&out), &mut period);
         }
         assert_eq!(playing, REPEATS.contains(&id), "{id:?}");
         if playing {
             assert_eq!(period.as_slice(), &original[..wire::PERIOD_BYTES]);
             session.stop();
-            playing = session.next_period(Some(&out), &mut period);
+            playing = session.next_period(0, Some(&out), &mut period);
         }
         assert!(!playing);
         assert!(period.iter().all(|&b| b == 0));
@@ -171,22 +171,22 @@ fn stop_route_loss_and_zero_gain_drop_the_remainder_and_erase_staging() {
         let now = i as u64 * 30_000;
         assert!(session.start(id, false, now, now, Some(&out), &mut period));
         if lost {
-            assert!(!session.next_period(None, &mut period));
+            assert!(!session.next_period(0, None, &mut period));
         } else {
             session.stop();
         }
-        assert!(!session.next_period(Some(&out), &mut period));
+        assert!(!session.next_period(0, Some(&out), &mut period));
         assert_eq!(period, [0; wire::PERIOD_BYTES]);
     }
     assert!(session.start(id, false, 60_000, 60_000, Some(&out), &mut period));
     out.system = 0;
-    assert!(!session.next_period(Some(&out), &mut period));
+    assert!(!session.next_period(0, Some(&out), &mut period));
     assert_eq!(period, [0; wire::PERIOD_BYTES]);
     out.system = 100;
-    assert!(!session.next_period(Some(&out), &mut period));
+    assert!(!session.next_period(0, Some(&out), &mut period));
     assert!(session.start(id, false, 90_000, 90_000, Some(&out), &mut period));
     assert!(!session.start(SoundId::Notice, false, 90_001, 90_001, None, &mut period));
-    assert!(!session.next_period(Some(&out), &mut period));
+    assert!(!session.next_period(0, Some(&out), &mut period));
     assert_eq!(period, [0; wire::PERIOD_BYTES]);
     for master in [0, 101, 255] {
         out.master = master;
@@ -250,7 +250,7 @@ fn reduced_mono_uses_only_the_chosen_category_and_never_boosts() {
             assert_eq!(&dest[..2], &mono.to_le_bytes());
             assert_eq!(&dest[2..], &mono.to_le_bytes());
         }
-        playing = session.next_period(Some(&out), &mut period);
+        playing = session.next_period(0, Some(&out), &mut period);
     }
     assert!(!playing);
 }
@@ -270,11 +270,11 @@ fn danger_replaces_a_ringing_call_with_a_short_fade_and_nothing_lower_does() {
     assert!(!session.start(Urgent, false, 10, 10, Some(&out), &mut p));
     assert!(!session.start(Security, false, 0, 1500, Some(&out), &mut p));
     let call = asset(CallIncoming);
-    assert!(session.next_period(Some(&out), &mut p));
+    assert!(session.next_period(0, Some(&out), &mut p));
     assert_eq!(p, call[wire::PERIOD_BYTES..2 * wire::PERIOD_BYTES]);
 
     for _ in 0..40 {
-        assert!(session.next_period(Some(&out), &mut p));
+        assert!(session.next_period(0, Some(&out), &mut p));
     }
     assert!(session.start(Security, false, 500, 500, Some(&out), &mut p));
     let old = &call[42 * wire::PERIOD_BYTES..43 * wire::PERIOD_BYTES];
@@ -291,10 +291,10 @@ fn danger_replaces_a_ringing_call_with_a_short_fade_and_nothing_lower_does() {
     assert!(old.iter().any(|&b| b != 0));
     for expected in asset(Security).chunks(wire::PERIOD_BYTES) {
         assert!(!session.start(AlarmClock, false, 600, 600, Some(&out), &mut p));
-        assert!(session.next_period(Some(&out), &mut p));
+        assert!(session.next_period(0, Some(&out), &mut p));
         assert_eq!(p, expected);
     }
-    assert!(!session.next_period(Some(&out), &mut p));
+    assert!(!session.next_period(0, Some(&out), &mut p));
 }
 
 #[test]
@@ -307,4 +307,34 @@ fn a_silenced_call_does_not_hold_back_a_danger_cue() {
     out.enabled[CallIncoming as usize] = Some(false);
     assert!(session.start(Security, false, 10, 10, Some(&out), &mut p));
     assert_eq!(p, asset(Security)[..wire::PERIOD_BYTES]);
+}
+
+#[test]
+fn a_repeating_cue_fades_out_when_its_lease_ends_and_a_single_one_has_none() {
+    use SoundId::*;
+    let out = full();
+    let mut p = [0; wire::PERIOD_BYTES];
+    for id in REPEATS {
+        let mut out = full();
+        out.enabled.fill(Some(true));
+        let mut session = Session::default();
+        assert!(!session.renew(id, false, 0));
+        assert!(session.start(id, false, 0, 0, Some(&out), &mut p));
+        assert!(session.next_period(LEASE_MS - 1, Some(&out), &mut p));
+        assert!(session.renew(id, false, LEASE_MS - 1));
+        assert!(session.next_period(LEASE_MS, Some(&out), &mut p));
+        assert!(session.next_period(2 * LEASE_MS - 1, Some(&out), &mut p));
+        assert_eq!(p[wire::PERIOD_BYTES - 4..], [0; 4]);
+        assert!(!session.next_period(2 * LEASE_MS, Some(&out), &mut p));
+        assert!(!session.renew(id, false, 2 * LEASE_MS));
+    }
+    // The lease of one cue is not kept by another, and danger plays to its end.
+    let mut session = Session::default();
+    assert!(session.start(Security, false, 0, 0, Some(&out), &mut p));
+    assert!(!session.renew(Security, false, 0) && !session.renew(AlarmClock, false, 0));
+    for expected in asset(Security).chunks(wire::PERIOD_BYTES).skip(1) {
+        assert!(session.next_period(u64::MAX, Some(&out), &mut p));
+        assert_eq!(p, expected);
+    }
+    assert!(!session.next_period(u64::MAX, Some(&out), &mut p));
 }

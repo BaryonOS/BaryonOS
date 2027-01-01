@@ -10,6 +10,10 @@ include!(concat!(env!("OUT_DIR"), "/sounds.rs"));
 
 pub type Period = [u8; 480 * 4];
 
+/// How long a repeating cue goes on without `renew`. An owner that ends or
+/// hangs then leaves no alarm or call ringing.
+pub const LEASE_MS: u64 = 3_000;
+
 enum Category {
     System,
     Interaction,
@@ -31,9 +35,10 @@ struct Entry {
     repeat_ms: u64,
     focus: bool,
     reduced: bool,
-    /// Plays again from the start until the caller stops it.
+    /// Plays again from the start until the caller stops it or its lease ends.
     repeats: bool,
-    pcm: &'static [u8],
+    /// Written by `pack` in `build.rs`.
+    packed: &'static [u8],
 }
 
 impl SoundId {
@@ -97,6 +102,7 @@ struct Playing {
     id: SoundId,
     background: bool,
     remaining: &'static [u8],
+    until_ms: u64,
 }
 
 pub struct Session {
@@ -113,6 +119,46 @@ impl Default for Session {
             notices_ms: [0; 3],
         }
     }
+}
+
+/// Takes one period from the front of `packed`; the format is at `pack` in
+/// `build.rs`. An order 3 error of right minus left still fits in 20 bits.
+fn unpack(packed: &mut &'static [u8], period: &mut Period) {
+    let mut at = 0;
+    let mut bit = || {
+        let value = packed[at / 8] >> (7 - at % 8) & 1;
+        at += 1;
+        i32::from(value)
+    };
+    for right in [false, true] {
+        let head = (0..8).fold(0, |sum, _| sum << 1 | bit());
+        let (order, k) = (head >> 4, head & 15);
+        let mut past = [0; 3];
+        for frame in period.as_chunks_mut::<4>().0 {
+            let mut code = 0;
+            while code < 24 && bit() == 1 {
+                code += 1;
+            }
+            let (high, low) = if code == 24 { (0, 20) } else { (code, k) };
+            let code = (0..low).fold(high, |sum, _| sum << 1 | bit());
+            let [a, b, c] = past;
+            let predicted = match order {
+                0 => 0,
+                1 => a,
+                2 => 2 * a - b,
+                _ => 3 * (a - b) + c,
+            };
+            let value = predicted + (code >> 1 ^ -(code & 1));
+            past = [value, a, b];
+            if right {
+                let left = i32::from(i16::from_le_bytes([frame[0], frame[1]]));
+                frame[2..].copy_from_slice(&((left + value) as i16).to_le_bytes());
+            } else {
+                frame[..2].copy_from_slice(&(value as i16).to_le_bytes());
+            }
+        }
+    }
+    *packed = &packed[at.div_ceil(8)..];
 }
 
 /// Ten milliseconds down to silence, so that a replaced cue does not click.
@@ -167,16 +213,17 @@ impl Session {
         if output.and_then(|out| out.gain(id, background)).is_none() {
             return false;
         }
-        let replaces = self.next_period(output, period);
+        let replaces = self.next_period(now_ms, output, period);
         if replaces {
             fade_out(period);
         }
         self.playing = Some(Playing {
             id,
             background,
-            remaining: entry.pcm,
+            remaining: entry.packed,
+            until_ms: now_ms.saturating_add(LEASE_MS),
         });
-        if !replaces && !self.next_period(output, period) {
+        if !replaces && !self.next_period(now_ms, output, period) {
             return false;
         }
         self.next_ms[id as usize] = next;
@@ -187,9 +234,28 @@ impl Session {
         true
     }
 
+    /// Keep the repeating cue that plays now going for another lease. False when
+    /// this cue does not play; its owner may then `start` it.
+    pub fn renew(&mut self, id: SoundId, background: bool, now_ms: u64) -> bool {
+        match &mut self.playing {
+            Some(playing) if playing.id == id && ENTRIES[id as usize].repeats => {
+                playing.background = background;
+                playing.until_ms = now_ms.saturating_add(LEASE_MS);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Call only after the previous commit. No output, end or a policy change
-    /// that silences the cue clears staging and consumes the remainder.
-    pub fn next_period(&mut self, output: Option<&Output>, period: &mut Period) -> bool {
+    /// that silences the cue clears staging and consumes the remainder. A
+    /// repeating cue whose lease has ended fades out in this period.
+    pub fn next_period(
+        &mut self,
+        now_ms: u64,
+        output: Option<&Output>,
+        period: &mut Period,
+    ) -> bool {
         period.fill(0);
         let Some(mut playing) = self.playing.take() else {
             return false;
@@ -200,30 +266,29 @@ impl Session {
         let Some(gain) = output.gain(playing.id, playing.background) else {
             return false;
         };
-        let Some((source, rest)) = playing
-            .remaining
-            .split_first_chunk::<{ size_of::<Period>() }>()
-        else {
+        if playing.remaining.is_empty() {
             return false;
-        };
-        for (frame, dest) in source
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(period.as_chunks_mut::<4>().0)
-        {
+        }
+        unpack(&mut playing.remaining, period);
+        for frame in period.as_chunks_mut::<4>().0 {
             let mut left = i32::from(i16::from_le_bytes([frame[0], frame[1]]));
             let mut right = i32::from(i16::from_le_bytes([frame[2], frame[3]]));
             if output.mono {
                 left = (left + right) / 2;
                 right = left;
             }
-            dest[..2].copy_from_slice(&((left * gain / 20_000) as i16).to_le_bytes());
-            dest[2..].copy_from_slice(&((right * gain / 20_000) as i16).to_le_bytes());
+            frame[..2].copy_from_slice(&((left * gain / 20_000) as i16).to_le_bytes());
+            frame[2..].copy_from_slice(&((right * gain / 20_000) as i16).to_le_bytes());
         }
         let entry = &ENTRIES[playing.id as usize];
-        if !rest.is_empty() || entry.repeats {
-            playing.remaining = if rest.is_empty() { entry.pcm } else { rest };
+        if entry.repeats && now_ms >= playing.until_ms {
+            fade_out(period);
+            return true;
+        }
+        if entry.repeats && playing.remaining.is_empty() {
+            playing.remaining = entry.packed;
+        }
+        if !playing.remaining.is_empty() {
             self.playing = Some(playing);
         }
         true
