@@ -967,10 +967,14 @@ impl Layout {
             height: self.documents.height,
         };
         let last = (view.list_scroll + self.list_rows()).min(view.objects.len()) - 1;
-        let open = Rect {
-            y: versions.y + versions.height + files::DETAIL_PAD,
-            width: 118 + (self.documents.height - files::TARGET),
-            ..versions
+        let open = if view.choosing {
+            versions
+        } else {
+            Rect {
+                y: versions.y + versions.height + files::DETAIL_PAD,
+                width: 118 + (self.documents.height - files::TARGET),
+                ..versions
+            }
         };
         let after = (view.list_scroll + 2).min(last);
         Some([
@@ -1043,6 +1047,22 @@ pub struct Frame<'a> {
     file_actions: Option<[FileAction; 3]>,
     rows: [Option<(usize, usize)>; MAX_TEXT_ROWS],
     caret: text::VisualPosition,
+}
+/// While the person chooses a document for an app, the only action is to give it.
+fn shown_actions<'a>(view: &View<'_>, all: &'a Option<[FileAction; 3]>) -> &'a [FileAction] {
+    let all = all.as_slice().as_flattened();
+    if view.choosing {
+        all.get(1..2).unwrap_or_default()
+    } else {
+        all
+    }
+}
+fn open_key(view: &View<'_>) -> Key {
+    if view.choosing {
+        Key::doc_give
+    } else {
+        Key::open_action
+    }
 }
 impl<'a> Frame<'a> {
     fn empty_library_copy(&self, available: u32) -> (&'static str, &'static str) {
@@ -1367,8 +1387,12 @@ impl<'a> Frame<'a> {
                         paint.percent = layout.text_percent;
                     }
                     paint.file_details(&self.view, layout, divider);
-                    for action in self.file_actions.as_slice().as_flattened() {
-                        paint.file_action(action, self.view.focus == action.focus);
+                    for action in shown_actions(&self.view, &self.file_actions) {
+                        paint.file_action(
+                            action,
+                            open_key(&self.view),
+                            self.view.focus == action.focus,
+                        );
                     }
                 } else if self.view.workspace.can_return_to_documents() {
                     paint.icon_button(
@@ -2347,10 +2371,10 @@ pub(crate) fn controls<'a>(
                     &bounds.unwrap_or_default(),
                     true,
                 );
-                for action in actions.as_slice().as_flattened() {
+                for action in shown_actions(view, &actions) {
                     if action.after == i {
                         let (id, key) = match action.focus {
-                            Focus::FileOpen(_) => (SemanticId::OpenDocument, Key::open_action),
+                            Focus::FileOpen(_) => (SemanticId::OpenDocument, open_key(view)),
                             Focus::FileRead(_) => (SemanticId::DocumentTool, Key::editor_read),
                             _ => (SemanticId::History, Key::fs_view_versions),
                         };
@@ -3968,7 +3992,7 @@ impl Paint<'_> {
         self.medium(x, y, ui.device(), p.muted);
     }
     #[inline(never)]
-    fn file_action(&mut self, action: &FileAction, focused: bool) {
+    fn file_action(&mut self, action: &FileAction, open_key: Key, focused: bool) {
         let ui: &'static Labels = &UI;
         let r = action.bounds;
         let open = matches!(action.focus, Focus::FileOpen(_));
@@ -3996,10 +4020,11 @@ impl Paint<'_> {
             return;
         }
         let (icon, label, x) = if open {
-            let width = self.measure(ui.open_action(), Size::Small, Weight::Regular);
+            let label = ui.text(open_key);
+            let width = self.measure(label, Size::Small, Weight::Regular);
             (
                 Icon::Material,
-                ui.open_action(),
+                label,
                 r.x + r.width.saturating_sub(width + 23) / 2,
             )
         } else if matches!(action.focus, Focus::FileRead(_)) {

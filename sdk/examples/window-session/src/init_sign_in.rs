@@ -45,6 +45,10 @@ impl SignIn {
         self.core.is_open()
     }
 
+    pub fn account(&self) -> u64 {
+        self.core.account()
+    }
+
     /// A lock, an answer or a notice waits for its next try.
     pub fn is_busy(&self) -> bool {
         self.core.is_busy()

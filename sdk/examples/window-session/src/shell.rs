@@ -3,6 +3,8 @@
 //! sign-in is decided only by an [`AuthBroker`] reply and ticket, and a profile
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
+#[cfg(any(test, feature = "document-apps"))]
+mod asking;
 mod blank;
 mod desktop;
 mod draw;
@@ -200,6 +202,8 @@ pub enum Page {
     // After the time, before the name.
     Keyboard,
     TryKeys,
+    // What may an app have? See `app_window`.
+    AppQuestion,
 }
 /// Why the field holds less than the person typed.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -846,6 +850,12 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_now: u64,
     /// Present only when the boot manifest names a project service.
     questions: Option<Questions>,
+    /// What may an app have? The question of the system about a document.
+    #[cfg(any(test, feature = "document-apps"))]
+    pub(crate) app_window: crate::app_window::AppWindow,
+    /// How much of its quiet line is on the screen.
+    #[cfg(any(test, feature = "document-apps"))]
+    quiet_drawn: u64,
     installer: Option<Installer>,
     wish: Option<install::Request>,
     /// The name in the question on the screen, as drawn.
@@ -989,6 +999,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             questions: None,
+            #[cfg(any(test, feature = "document-apps"))]
+            app_window: Default::default(),
+            #[cfg(any(test, feature = "document-apps"))]
+            quiet_drawn: 0,
             installer: None,
             wish: None,
             asking: TextBuf::new(),
@@ -1199,17 +1213,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if q.name().is_empty() {
                     name.set(UI.ask_unverified());
                 } else {
-                    let _ = name.write_char('“');
-                    // It is the client's text: nothing in it may steer the line
-                    // or look like the end of the quotation.
-                    for c in q.name().chars() {
-                        let steers = c.is_control()
-                            || matches!(c, '\u{a0}' | '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}'
-                                | '\u{201c}'..='\u{201f}' | '\u{2028}'..='\u{202e}'
-                                | '\u{2060}'..='\u{2069}' | '\u{feff}');
-                        let _ = name.write_char(if steers { '?' } else { c });
-                    }
-                    let _ = name.write_char('”');
+                    crate::question::quote(q.name(), name);
                 }
                 self.open(Page::Question);
             }
@@ -1342,7 +1346,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && (self.asked_by_settings()
                 || matches!(
                     self.page,
-                    Page::Launcher | Page::Search | Page::Settings | Page::Session
+                    Page::Launcher
+                        | Page::Search
+                        | Page::Settings
+                        | Page::Session
+                        | Page::AppQuestion
                 ))
     }
     /// Index into [`Shell::controls`] of the focused control.

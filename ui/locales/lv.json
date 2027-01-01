@@ -5367,6 +5367,101 @@
    "text": "Jaunākā versija nav CSV tabula. Jūsējā paliek atvērta.",
    "source": "1ce5c648",
    "status": "ai-verified"
+  },
+  "doc_ask": {
+   "text": "Lietotne {app} lūdz vienu dokumentu",
+   "source": "4e715c4a",
+   "status": "ai-verified"
+  },
+  "doc_by": {
+   "text": "Baryon OS jautā jums",
+   "source": "66f72b2d",
+   "status": "ai-verified"
+  },
+  "doc_look": {
+   "text": "Tikai skatīt",
+   "source": "1de76744",
+   "status": "ai-verified"
+  },
+  "doc_save": {
+   "text": "Skatīt un saglabāt",
+   "source": "32353dd7",
+   "status": "ai-verified"
+  },
+  "doc_newest": {
+   "text": "Jaunākais, ko lietotne var atvērt",
+   "source": "0406c6ad",
+   "status": "ai-verified"
+  },
+  "doc_none": {
+   "text": "Nekas nav gatavs došanai.",
+   "source": "4f38cc8a",
+   "status": "ai-verified"
+  },
+  "doc_changed": {
+   "text": "Šis dokuments mainījās, kamēr lasījāt. Skatieties vēlreiz.",
+   "source": "68b2f792",
+   "status": "ai-verified"
+  },
+  "doc_unverified": {
+   "text": "Šo nosaukumu nevarēja pārbaudīt.",
+   "source": "4de84c52",
+   "status": "ai-verified"
+  },
+  "doc_until": {
+   "text": "Tikai šis dokuments, līdz lietotne {app} tiek aizvērta.",
+   "source": "5f5621e3",
+   "status": "ai-verified"
+  },
+  "doc_failed": {
+   "text": "Šo dokumentu tagad nevar atvērt",
+   "source": "b3e0ddcc",
+   "status": "ai-verified"
+  },
+  "doc_given_none": {
+   "text": "Nekas netika dots.",
+   "source": "7610ce4a",
+   "status": "ai-verified"
+  },
+  "doc_give": {
+   "text": "Dot šo",
+   "source": "6792777d",
+   "status": "ai-verified"
+  },
+  "doc_other": {
+   "text": "Kaut ko citu",
+   "source": "cc728431",
+   "status": "ai-verified"
+  },
+  "doc_files": {
+   "text": "Izvēlēties lietotnē Faili",
+   "source": "529c731b",
+   "status": "ai-verified"
+  },
+  "doc_nothing": {
+   "text": "Neko",
+   "source": "67e1bca0",
+   "status": "ai-verified"
+  },
+  "doc_later": {
+   "text": "Vēlāk",
+   "source": "73b6e48a",
+   "status": "ai-verified"
+  },
+  "doc_ok": {
+   "text": "OK",
+   "source": "565339bc",
+   "status": "ai-verified"
+  },
+  "doc_waits": {
+   "text": "Gaida dokumentu. Nekas netika dots.",
+   "source": "95f61ca2",
+   "status": "ai-verified"
+  },
+  "doc_choose": {
+   "text": "Izvēlieties vienu lietotnei {app}. Escape: atgriezties.",
+   "source": "d3b97621",
+   "status": "ai-verified"
   }
  }
 }

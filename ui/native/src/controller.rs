@@ -27,7 +27,9 @@ use nieuw_os_input_core::{CancelReason, Event};
 pub(crate) use ui_core::us_character;
 use ui_core::{accented, us_accent};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
-use volume_core::{notice::Notice, PER_DOMAIN};
+use volume_core::{notice::Notice, question::Message, PER_DOMAIN};
+
+mod question;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Screen {
@@ -190,6 +192,8 @@ enum Question {
 pub struct View<'a> {
     pub draw_pointer: bool,
     pub high_contrast: bool,
+    /// The list is there to choose a document for an app.
+    pub choosing: bool,
     #[cfg(not(target_os = "none"))]
     pub desktop: Option<&'a crate::desktop::Desktop>,
     pub viewport: Viewport,
@@ -237,12 +241,7 @@ impl View<'_> {
     /// changed: Sheets has no way yet to show that it may only read. It takes the
     /// place of the reading mode, which has its own button above the text.
     pub(crate) fn opens_in_sheets(&self) -> bool {
-        let name = self.title;
-        self.sheets
-            && self.editable
-            && !self.protected
-            && name.len() > 4
-            && name[name.len() - 4..].eq_ignore_ascii_case(b".csv")
+        self.sheets && self.editable && !self.protected && question::is_table(self.title)
     }
     pub(crate) fn history_slots(&self) -> &'static [usize] {
         let Some(stat) = &self.workspace.metadata else {
@@ -577,6 +576,11 @@ pub struct Controller<'a, T> {
     asking: Option<(u32, Question)>,
     /// The documents whose names the desktop has.
     on_desktop: [ListEntry; DESKTOP_NAMES],
+    choosing: Option<question::Choosing>,
+    /// For init, about a question of the system.
+    answer: Option<Message>,
+    /// The number of the last question that gave a right, and the document.
+    given: (u32, u64),
 }
 
 impl<'a, T: Transport> Controller<'a, T> {
@@ -667,6 +671,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             history: History::default(),
             asking: None,
             on_desktop: [ListEntry::EMPTY; DESKTOP_NAMES],
+            choosing: None,
+            answer: None,
+            given: (0, 0),
         })
     }
 
@@ -724,44 +731,46 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Whether init got the notice. Without it no app would use the right.
     pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
-        if notice.again {
-            // Nothing changes on the screen here; without the notice Sheets says it.
-            return if sent {
-                Ok(())
-            } else {
-                self.document
-                    .end_in_app(notice.app.into(), notice.object, notice.revision)
-                    .map_err(|e| self.storage_failed(e))
-            };
-        }
-        if sent {
-            let grant = Some((notice.object, self.editable));
-            // The first table may have been deleted or offered again. Keep
-            // the other candidate until Sheets confirms which one it holds.
-            let other = self
-                .in_sheets
-                .filter(|(open, _)| *open != notice.object)
-                .or(self.offered.filter(|(open, _)| *open != notice.object));
-            self.in_sheets = other.or(grant);
-            self.offered = other.and(grant);
-            self.awaiting_table = false;
-            // Not two editors of one file, and no old copy that stays here.
-            self.document
-                .release()
-                .map_err(|e| self.storage_failed(e))?;
-            // Files no longer owns this draft or its return position.
-            self.place = None;
-            self.workspace.metadata = None;
-            self.history.clear();
-            self.request_back()?;
-            self.status = Status::OpenedInSheets;
-        } else {
+        if !sent {
             self.document
                 .end_in_app(notice.app.into(), notice.object, notice.revision)
                 .map_err(|e| self.storage_failed(e))?;
+        }
+        // A renewal never changes the screen. Sheets reports a failed renewal.
+        if notice.again {
+            return Ok(());
+        }
+        if sent {
+            self.gave(notice.object, self.editable);
+            // Not two editors of one file, and no old copy that stays here.
+            self.put_away().map_err(|e| self.storage_failed(e))?;
+            self.request_back()?;
+            self.status = Status::OpenedInSheets;
+        } else {
             self.status = Status::SheetsClosed;
         }
         self.invalidate()
+    }
+    /// Files no longer owns this draft or its return position.
+    fn put_away(&mut self) -> Result<(), StorageError> {
+        self.document.release()?;
+        self.place = None;
+        self.workspace.metadata = None;
+        self.history.clear();
+        Ok(())
+    }
+    /// Sheets has a right on this table.
+    fn gave(&mut self, object: u64, write: bool) {
+        let grant = Some((object, write));
+        // The first table may have been deleted or offered again. Keep
+        // the other candidate until Sheets confirms which one it holds.
+        let other = self
+            .in_sheets
+            .filter(|(open, _)| *open != object)
+            .or(self.offered.filter(|(open, _)| *open != object));
+        self.in_sheets = other.or(grant);
+        self.offered = other.and(grant);
+        self.awaiting_table = false;
     }
     fn open_in_sheets(&mut self) -> Result<(), Error> {
         if self.document.is_dirty() {
@@ -1159,6 +1168,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         View {
             draw_pointer: self.draw_pointer,
             high_contrast: self.high_contrast,
+            choosing: self.choosing.is_some(),
             #[cfg(not(target_os = "none"))]
             desktop: self.desktop.as_ref(),
             viewport: self.page(),
@@ -1481,6 +1491,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
                 self.filter_query()?;
+                self.question_rows();
                 if !self.editable && !self.read_only {
                     self.editable = true;
                     if self.focus == Focus::Refresh {
@@ -1527,6 +1538,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     #[inline(never)]
     fn ask_kept(&mut self) {
         if self.workspace.all_asked
+            || self.choosing.is_some()
             || !self.editable
             || self.screen != Screen::Material
             || self.document.is_dirty()
@@ -1883,6 +1895,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.status = self.idle_status;
         }
         self.filter_query()?;
+        self.question_rows();
         self.invalidate()
     }
     fn load_collections(&mut self) -> Result<(), Error> {
@@ -3228,6 +3241,13 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let entry = *self.objects[..self.object_count]
                     .get(index)
                     .ok_or(Error::InvalidInput)?;
+                if self.choosing.is_some() {
+                    if !matches!(focus, Focus::Object(_) | Focus::FileOpen(_)) {
+                        return Ok(());
+                    }
+                    self.focus = focus;
+                    return self.choose_row(&entry, matches!(focus, Focus::FileOpen(_)));
+                }
                 let reading = matches!(focus, Focus::FileRead(_));
                 match self.document.open_listed(&entry) {
                     Err(StorageError::ProjectDamaged) if !reading => {
@@ -4180,6 +4200,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             return match self.screen {
                 // Leave the query intact without arming a result for Delete.
                 Screen::Material if self.focus == Focus::Search => self.tab(false),
+                Screen::Material if self.is_choosing() => {
+                    self.leave_choice();
+                    Ok(())
+                }
                 Screen::ConfirmClose => self.activate_focus_semantically(Focus::KeepEditing),
                 Screen::Editor => self.activate_focus_semantically(Focus::Back),
                 _ => Ok(()),
@@ -4494,6 +4518,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 };
             }
             self.invalidate()?;
+        }
+        match envelope.event {
+            Event::Key(key) if key.action != KeyAction::Release => {
+                self.question_press(key.action == KeyAction::Repeat);
+            }
+            Event::Mouse { input, .. } if input.changed.bits() & input.buttons.bits() != 0 => {
+                self.question_press(false);
+            }
+            _ => {}
         }
         match envelope.event {
             Event::PointerLeave => self.cancel_pointer(),

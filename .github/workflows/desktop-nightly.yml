@@ -245,6 +245,23 @@ jobs:
           # The second trial starts from the disk of the first.
           python3 -B -u tools/run_signed_desktop.py --case release --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
           python3 -B -u tools/run_kept_text.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+      - name: An app asks for a document, and one forges the answers (#2517)
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          # With KVM: the person presses keys within a second of each other here.
+          NOS_QEMU_ACCEL: kvm
+        run: |
+          sudo chmod 0666 /dev/kvm
+          code=0
+          ask() { # build folder, kernel feature
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/$1"
+            { python3 -B -u tools/build.py --kernel-feature "$2" &&
+              python3 -B -u tools/run_window_sheets.py --ask --timeout 300 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin; } || code=1
+          }
+          ask ask native-window-session-net
+          BARYON_OS_TEST_ASKING=1 ask ask-forged test-window-session-net-recovery
+          exit "$code"
       - name: Deleted documents, versions and keys only
         if: ${{ !cancelled() }}
         env:

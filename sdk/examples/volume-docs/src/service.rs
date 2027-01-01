@@ -561,7 +561,8 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             let token_bound = message.tag() == upload::TAG;
             let length = payload.len().min(wire::SIZE);
             body[..length].copy_from_slice(&payload[..length]);
-            // Only the kernel-named domain may close storage or report on a process: this
+            // Only the kernel-named domain may close storage, report on a process or end a
+            // right of another: this
             // ELF also serves profiles where the other ingress is an ordinary app.
             let named = support::word(104) == domain as u64 + 1;
             let report = matches!(
@@ -576,7 +577,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 Some(Status::Invalid)
             } else if (report || wire::header(&body).operation == wire::SHUTDOWN) && !named {
                 Some(Status::Access)
-            } else if report {
+            } else if report && wire::header(&body).count == 0 {
                 // Also without a volume, so that a new process gets its answers.
                 wire::validate_request(&body, epoch, domain)
                     .and_then(|h| {

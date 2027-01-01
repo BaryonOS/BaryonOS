@@ -28,6 +28,8 @@ pub struct Documents<T: Transport> {
     /// can hold a right on two documents, and gives back what it does not use.
     notices: [[Option<Notice>; 2]; DOCUMENT_APPS],
     held: Option<(u8, u64)>,
+    /// Rights to end while their app goes on, until the service has heard it.
+    ending: [Option<Notice>; 2],
 }
 impl<T: Transport> Documents<T> {
     pub fn new(store: Client<T>, apps: [u8; DOCUMENT_APPS]) -> Self {
@@ -42,6 +44,7 @@ impl<T: Transport> Documents<T> {
             retry: 0,
             notices: [[None; 2]; DOCUMENT_APPS],
             held: None,
+            ending: [None; 2],
         }
     }
     /// The kernel replaced the volume service. The new one knows no right and no end.
@@ -50,6 +53,7 @@ impl<T: Transport> Documents<T> {
         // STARTED for a process that has since ended would block its END_GRANT.
         self.unknown = 0;
         (self.store, self.ended, self.retry) = (store, 0, 0);
+        self.ending = [None; 2];
     }
     /// Take a notice that Files sent. False for one that names no living app.
     pub fn opened(&mut self, bytes: &[u8], gone: u8) -> bool {
@@ -59,6 +63,13 @@ impl<T: Transport> Documents<T> {
         let app = usize::from(notice.app);
         if app >= DOCUMENT_APPS || self.apps[app] & !gone == 0 {
             return false;
+        }
+        // A new grant from Files already replaced the old binding. A delayed
+        // END_GRANT cannot distinguish them even if the revision stayed the same.
+        if !notice.again {
+            for ending in &mut self.ending {
+                ending.take_if(|old| old.app == notice.app && old.object == notice.object);
+            }
         }
         // A newer right on the same document replaced the older one.
         // shortcut: a third notice drops the first, whose right then lasts until the app
@@ -71,9 +82,37 @@ impl<T: Transport> Documents<T> {
         *if first.is_none() { first } else { second } = Some(notice);
         true
     }
+    /// A question must not grant a replacement while a named end can still run.
+    pub fn can_ask(&self) -> bool {
+        self.ending.iter().all(Option::is_none)
+    }
+    /// Nobody waits for this right any more: end it with the next `end_rights`. The app
+    /// does not hear of it, also when its notice was waiting.
+    pub fn end_right(&mut self, right: Notice) {
+        for notice in self.notices.iter_mut().flatten() {
+            notice.take_if(|n| {
+                (n.app, n.object, n.revision) == (right.app, right.object, right.revision)
+            });
+        }
+        for notices in &mut self.notices {
+            notices.sort_unstable_by_key(Option::is_none);
+        }
+        // shortcut: a third one before the service answers waits for the end of the app;
+        // init has one question at a time.
+        if let Some(free) = self.ending.iter_mut().find(|e| e.is_none()) {
+            *free = Some(right);
+        }
+    }
     /// The document apps, one bit for each in init's list of apps.
     pub fn apps(&self) -> u8 {
         self.apps[..FILES].iter().fold(0, |all, app| all | app)
+    }
+    /// The number of the document app at this place in init's list of apps.
+    pub fn app(&self, place: usize) -> Option<u8> {
+        let app = self.apps[..FILES]
+            .iter()
+            .position(|bit| u32::from(*bit).checked_shr(place as u32) == Some(1))?;
+        Some(app as u8)
     }
     /// Only the registered Sheets process may confirm its current object to Files.
     pub fn confirm(&mut self, sender: Option<usize>, bytes: &[u8], gone: u8) -> bool {
@@ -114,6 +153,16 @@ impl<T: Transport> Documents<T> {
     /// the app left in the queue still count, and its unfinished save can keep
     /// another app waiting.
     pub fn end_rights(&mut self, gone: u8, now: u64) {
+        for ending in &mut self.ending {
+            let Some(right) = ending.filter(|_| now >= self.retry) else {
+                continue;
+            };
+            let app = usize::from(right.app);
+            match self.store.end_right(OWN, app, right.object, right.revision) {
+                Ok(()) => *ending = None,
+                Err(_) => self.retry = now + RETRY_TICKS,
+            }
+        }
         for (app, bit) in self.apps.into_iter().enumerate() {
             if now < self.retry {
                 continue;
@@ -220,6 +269,8 @@ mod tests {
     struct Service {
         silent: bool,
         seen: Vec<(u16, u64, u64)>,
+        /// The document and the revision of the last request.
+        named: Option<(u32, u64)>,
     }
     struct Link(Rc<RefCell<Service>>);
     impl Transport for Link {
@@ -227,10 +278,13 @@ mod tests {
             let h = wire::validate_request(request, 7, 1).unwrap();
             let mut service = self.0.borrow_mut();
             service.seen.push((h.operation, h.object, h.aux));
+            service.named = Some((h.count, h.revision));
             if service.silent {
                 return Err(Status::Unknown);
             }
-            Ok(wire::error_reply(&h, 7, Status::Ok, 0))
+            let mut reply = wire::Header::new(h.operation, h.request_id, 7, h.object);
+            reply.revision = h.revision;
+            Ok(wire::encode(&reply, &[]))
         }
     }
 
@@ -240,6 +294,9 @@ mod tests {
         // App 0 of the service is init's app 3, app 1 is init's app 2.
         let store = Client::new(Link(service.clone()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 1 << 2]);
+        let app = |place| d.app(place);
+        assert_eq!([2, 3].map(app), [Some(1), Some(0)]);
+        assert_eq!([0, 1, 4, 8, 99].map(app), [None; 5]);
         // The Calculator and an app without documents have no right.
         d.end_rights(0b1_0010, 10);
         assert!(service.borrow().seen.is_empty());
@@ -341,6 +398,68 @@ mod tests {
         assert!(d.opened(&notice(0, 2), 0));
         d.pass_on(1 << 3, |_, _| panic!("an ended app reads nothing"));
         d.pass_on(0, |_, _| panic!("the notice is gone"));
+    }
+
+    #[test]
+    fn a_replacement_does_not_inherit_the_cancelled_rights_retry() {
+        let service = Rc::new(RefCell::new(Service::default()));
+        let mut d = Documents::new(Client::new(Link(service.clone()), 7, 1), [1 << 3, 0]);
+        let right = Notice {
+            app: 0,
+            object: 2,
+            revision: 5,
+            again: false,
+        };
+        d.end_right(right);
+        service.borrow_mut().silent = true;
+        d.end_rights(0, 10);
+        assert_eq!(service.borrow().seen.len(), 1);
+        assert!(!d.can_ask());
+        service.borrow_mut().silent = false;
+        assert!(d.opened(&right.encode(), 0));
+        assert!(d.can_ask());
+        d.end_rights(0, 10 + RETRY_TICKS);
+        assert_eq!(service.borrow().seen.len(), 1);
+    }
+
+    #[test]
+    fn one_right_ends_while_its_app_goes_on() {
+        let service = Rc::new(RefCell::new(Service::default()));
+        let mut d = Documents::new(Client::new(Link(service.clone()), 7, 1), [1 << 3, 0]);
+        let right = |object| Notice {
+            app: 0,
+            object,
+            revision: 5,
+            again: false,
+        };
+        for object in [2, 4] {
+            assert!(d.opened(&right(object).encode(), 0));
+        }
+        d.end_right(right(2));
+        // The app does not hear of it, and the other document is next.
+        let mut sent = Vec::new();
+        d.pass_on(0, |_, bytes| {
+            sent.push(bytes.to_vec());
+            true
+        });
+        assert_eq!(sent, [right(4).encode().to_vec()]);
+        // A silent service hears it later, once.
+        service.borrow_mut().silent = true;
+        d.end_rights(0, 10);
+        service.borrow_mut().silent = false;
+        service.borrow_mut().seen.clear();
+        for now in 11..11 + 2 * RETRY_TICKS {
+            d.end_rights(0, now);
+        }
+        assert_eq!(service.borrow().seen, [(wire::END_GRANT, 8, 0)]);
+        assert_eq!(service.borrow().named, Some((3, 5)));
+        assert_eq!(d.ended(), 0);
+        // A new service has no rights.
+        d.end_right(right(2));
+        let new = Rc::new(RefCell::new(Service::default()));
+        d.rebind(Client::new(Link(new.clone()), 7, 1));
+        d.end_rights(0, 100);
+        assert!(new.borrow().seen.is_empty());
     }
 
     #[test]

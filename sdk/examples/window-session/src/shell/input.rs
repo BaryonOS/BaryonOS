@@ -100,6 +100,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.lock();
             return Effect::take(true, Command::None);
         }
+        #[cfg(any(test, feature = "document-apps"))]
+        if self.page == Page::AppQuestion {
+            return self.app_question_key(key);
+        }
         if self.page == Page::Desktop {
             if key.modifiers.super_key() {
                 if !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper) {
@@ -470,6 +474,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let request = installer.pointer(control, down, up, self.service_now);
             return self.wished(request);
         }
+        #[cfg(any(test, feature = "document-apps"))]
+        if let Some(effect) =
+            self.app_question_pointer(position, held, down, (width, height, scale))
+        {
+            return effect;
+        }
         if down {
             if self.finish_accent() {
                 return Effect::take(true, Command::None);
@@ -723,6 +733,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .is_some_and(|target| self.settings.skips(target))
     }
     pub fn cancel_pointer(&mut self) {
+        #[cfg(any(test, feature = "document-apps"))]
+        self.app_window.point(None, false);
         self.pressed = None;
         self.pressed_key = None;
         self.repeat_at = None;

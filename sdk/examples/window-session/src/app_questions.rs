@@ -102,6 +102,8 @@ impl Questions {
         if !possible && !matches!(from, From::App(_)) {
             self.end(false, 0, now);
         }
+        // The receive loop runs before the periodic poll, including at the deadline.
+        self.poll(now);
         match (from, m.kind) {
             (From::App(app), Kind::Ask) if usize::from(app) < DOCUMENT_APPS => {
                 self.ask(app, m.save, possible, now);
@@ -239,7 +241,13 @@ impl Questions {
                 }
                 self.end(true, 0, now);
             }
-            CLOSED => self.end(false, 0, now),
+            CLOSED => {
+                // It did not appear, or a lock ended it: the person can open it again.
+                if open.reminder {
+                    self.later[usize::from(open.app)] = Some(open.save);
+                }
+                self.end(false, 0, now);
+            }
             _ => {}
         }
     }
@@ -296,6 +304,10 @@ impl Questions {
                 self.paused[at] = now + PAUSE;
             }
         }
+        if open.reminder && open.shown == 0 {
+            // Nobody saw it, so the person can open it again.
+            self.later[at] = Some(open.save);
+        }
         if !open.reminder {
             self.to_app[at] = Some(Message::new(Kind::None, 0));
         }
@@ -338,6 +350,11 @@ impl Questions {
     pub fn display_replaced(&mut self, now: u64) {
         self.person_changed(now);
         self.to_display = None;
+    }
+    /// A message waits for its next try.
+    pub fn is_busy(&self) -> bool {
+        let apps = self.to_app.iter().any(Option::is_some);
+        apps || self.to_files.is_some() || self.to_display.is_some()
     }
     /// Send what waits. `send` says whether it went out; if not, the next call tries again.
     pub fn pass_on(&mut self, mut send: impl FnMut(From, &[u8]) -> bool) {
@@ -685,6 +702,31 @@ mod tests {
         }
     }
     #[test]
+    fn replies_at_the_deadline_do_not_need_a_poll_first() {
+        let mut t = Trial::default();
+        let propose = t.checked();
+        t.now += PROPOSAL;
+        let late = Message {
+            object: 2,
+            revision: 9,
+            ..Message::new(Kind::Proposed, propose.number)
+        };
+        t.send(From::Files, late.named(b"Budget.csv"));
+        assert_eq!(t.take(From::Display, Kind::Show).revision, 0);
+    }
+
+    #[test]
+    fn a_right_received_at_the_deadline_ends_before_the_next_poll() {
+        let mut t = Trial::default();
+        let show = t.shown();
+        t.choose(show, THIS);
+        let give = t.take(From::Files, Kind::Give);
+        t.now += GIVE;
+        assert_eq!(t.give(give, GIVEN, DOCUMENT), News::End(notice(DOCUMENT)));
+        t.none();
+    }
+
+    #[test]
     fn a_silent_files_gives_a_question_without_a_proposal() {
         let mut t = Trial::default();
         let propose = t.checked();
@@ -779,6 +821,36 @@ mod tests {
         t.choose(show, NOTHING);
         // The app had its answer at "later".
         assert!(!t.out.iter().any(|(to, _)| *to == From::App(0)));
+        t.out.clear();
+        // It ends before anybody saw it: the reminder is still there.
+        t.now += PAUSE;
+        let show = t.shown();
+        t.choose(show, LATER);
+        t.send(From::Display, remind);
+        t.q.stop(t.now);
+        t.flush();
+        t.out.clear();
+        t.send(From::Display, remind);
+        t.take(From::Files, Kind::Propose);
+        t.now += PROPOSAL;
+        t.q.poll(t.now);
+        t.flush();
+        let show = t.take(From::Display, Kind::Show);
+        t.choose(show, NOTHING);
+        t.out.clear();
+        // The window could not appear, because another page opened first.
+        t.now += PAUSE;
+        let show = t.shown();
+        t.choose(show, LATER);
+        for answer in [CLOSED, NOTHING] {
+            t.out.clear();
+            t.send(From::Display, remind);
+            t.now += PROPOSAL;
+            t.q.poll(t.now);
+            t.flush();
+            let show = t.take(From::Display, Kind::Show);
+            t.choose(show, answer);
+        }
         t.out.clear();
         // Once: the reminder is used.
         t.send(From::Display, remind);

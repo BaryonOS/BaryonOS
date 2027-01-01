@@ -649,6 +649,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     app_trees = trees_selection == "1"
     if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor" and kernel_feature != WINDOW_SIGN_IN_FEATURE:
         raise ValueError(f"BARYON_OS_APP_TREES requires NOS_FORMAT_APP=table-editor or {WINDOW_SIGN_IN_FEATURE}")
+    # TEST only: Sheets asks for a document and forges every answer (run_window_sheets.py --ask).
+    asking = os.environ.get("BARYON_OS_TEST_ASKING", "0") == "1"
+    if asking and kernel_feature != WINDOW_RECOVERY_FEATURE:
+        raise ValueError(f"BARYON_OS_TEST_ASKING requires {WINDOW_RECOVERY_FEATURE}")
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users
@@ -680,6 +684,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
             document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
             app_trees=app_trees,
+            asking=asking,
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()

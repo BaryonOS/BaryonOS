@@ -189,7 +189,7 @@ def native_workspace(example: Path, environment: dict, features: str):
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
                 image_viewer=False, auth=False, assist=False, project_keys=False,
                 document_close=False, auth_tpm_test=False, installer=False, installer_test=False, sign_in=False,
-                try_session=False, trial=False, console=False, app_trees=False):
+                try_session=False, trial=False, console=False, app_trees=False, asking=False):
     if auth and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("AUTH requires its separate window-session build profile")
     if assist and (not window_session or auth or probe or fault_injection or session_preview
@@ -284,6 +284,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and app_trees: command.append("--app-trees")
             if package == "table-editor" and app_trees: command += ["--sample", "--send-trees"]
             if package == "window-session" and session_preview: command.append("--session-preview")
+            if asking and package == "table-editor": command.append("--test-asking")
             if save_conflict and package == "materiaal": command.append("--test-save-conflict")
             # The kernel of these profiles asks for the probe; the product has none.
             if fault_injection and package == "materiaal": command.append("--window-probe")
@@ -321,5 +322,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
               "probe_controller": probe, "apps": applications}
     if save_conflict:
         report["save_conflict_fixture"] = True
+    if asking:
+        report["asking_fixture"] = True
     publish_json(output / "build-report.json", report)
     return extra_env, report
