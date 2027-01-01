@@ -171,7 +171,9 @@ class Computer:
         devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", *devices,
                    *self.extra, *service.tpm_args(self.tpm / "ctrl.sock", self.directory)]
         return layouts.started(self.directory, self.starts, (), self.trial.qemu, self.trial.args.timeout,
-                               devices=devices, base_env=self.trial.env, ps2=self.built_in_keyboard, **more)
+                               # Also for the disk: a key from a password takes 64 MiB (#2401).
+                               devices=devices, memory=medium.MEMORY, base_env=self.trial.env,
+                               ps2=self.built_in_keyboard, **more)
 
     def from_medium(self, *done: bytes, keys=(), early=(), after=()) -> bytes:
         """Start the installation medium and choose Install. `early` are keys from before the page of the trial,
@@ -180,7 +182,7 @@ class Computer:
                    f"if=none,id=medium,format=raw,snapshot=on,file={self.trial.medium}",
                    *medium.medium_device("usb", "0x9", "NOS-MEDIUM")]
         with run_tpm.backend({}, self.tpm, base_env=self.trial.env), \
-                self.running(devices, memory=medium.MEMORY) as machine:
+                self.running(devices) as machine:
             machine.until(lambda: b"BOOT:INSTALLER_PREVIEW:READY" in machine.lines())
             machine.pause(1)
             machine.keys("f8")
@@ -227,11 +229,15 @@ class Computer:
             for character in sign_in.SECRET:
                 machine.keys("spc" if character == " " else character.lower())
             machine.keys("ret")
-            machine.pause(15)
             screen = f"signed-in-{self.starts}.ppm"
-            machine.control.command("screendump", {"filename": screen})
-            machine.pause(1)
-            return desktop_open((self.directory / screen).read_bytes())
+            # Without KVM the desktop is still being drawn after 15 seconds.
+            for _ in range(12):
+                machine.pause(5)
+                machine.control.command("screendump", {"filename": screen})
+                machine.pause(1)
+                if desktop_open((self.directory / screen).read_bytes()):
+                    return True
+            return False
 
     def slot(self, manifest: int) -> bytes:
         with self.disk.open("rb") as file:
