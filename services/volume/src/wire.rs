@@ -378,20 +378,7 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
     validate_for_volume(body, epoch, domain, OBJECTS as u32)
 }
 
-/// Only personal document operations may use the mounted volume's extra IDs.
-pub(crate) fn validate_for_volume(
-    body: &[u8; SIZE],
-    epoch: u64,
-    domain: usize,
-    documents: u32,
-) -> Result<Header, Status> {
-    let h = header(body);
-    if u16::from_le_bytes([body[0], body[1]]) != VERSION || body[4..8] != [0; 4] {
-        return Err(Status::Invalid);
-    }
-    if !served(h.operation) {
-        return Err(Status::NoSys);
-    }
+fn validate_target(h: &Header, epoch: u64, domain: usize, documents: u32) -> Result<(), Status> {
     if h.epoch != epoch || h.status != 0 || h.request_id == 0 {
         return Err(Status::Invalid);
     }
@@ -418,6 +405,46 @@ pub(crate) fn validate_for_volume(
     {
         return Err(Status::Range);
     }
+    Ok(())
+}
+
+fn valid_grant(h: &Header) -> bool {
+    h.revision != 0
+        && h.length == 0
+        && h.name_length == 0
+        && h.count <= 1
+        && h.aux < DOCUMENT_APPS as u64
+}
+
+/// Preflight a local GRANT before encoding with empty data and token zero.
+/// Received messages still require full wire and upload validation.
+pub fn validate_grant_header(h: &Header, epoch: u64, domain: usize) -> Result<(), Status> {
+    if h.operation != GRANT {
+        return Err(Status::Invalid);
+    }
+    validate_target(h, epoch, domain, OBJECTS as u32)?;
+    if valid_grant(h) {
+        Ok(())
+    } else {
+        Err(Status::Invalid)
+    }
+}
+
+/// Only personal document operations may use the mounted volume's extra IDs.
+pub(crate) fn validate_for_volume(
+    body: &[u8; SIZE],
+    epoch: u64,
+    domain: usize,
+    documents: u32,
+) -> Result<Header, Status> {
+    let h = header(body);
+    if u16::from_le_bytes([body[0], body[1]]) != VERSION || body[4..8] != [0; 4] {
+        return Err(Status::Invalid);
+    }
+    if !served(h.operation) {
+        return Err(Status::NoSys);
+    }
+    validate_target(&h, epoch, domain, documents)?;
     let length = h.length as usize;
     if length > DATA || body[64 + length..].iter().any(|byte| *byte != 0) {
         return Err(Status::Invalid);
@@ -479,13 +506,7 @@ pub(crate) fn validate_for_volume(
                 && h.count == 0
                 && h.aux == 0
         }
-        GRANT => {
-            h.revision != 0
-                && length == 0
-                && h.name_length == 0
-                && h.count <= 1
-                && h.aux < DOCUMENT_APPS as u64
-        }
+        GRANT => valid_grant(&h),
         END_GRANT => {
             base && length == 0
                 && h.name_length == 0

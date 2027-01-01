@@ -109,7 +109,11 @@ impl<T: Transport> Controller<'_, T> {
         }
         answer
     }
-    /// The answer for init, once. A list that the person left is "back".
+    /// A failed send needs another turn even without new input.
+    pub fn answer_pending(&self) -> bool {
+        self.answer.is_some()
+    }
+    /// The answer for init, once per attempt. A list that the person left is "back".
     pub fn take_answer(&mut self) -> Option<Message> {
         if !matches!(self.screen, Screen::Material | Screen::Filter) {
             self.leave_choice();
@@ -119,10 +123,19 @@ impl<T: Transport> Controller<'_, T> {
     /// Whether init got `answer`. Without it no app would use the right.
     pub fn answered(&mut self, answer: Message, sent: bool) {
         if answer.value != GIVEN || answer.kind != Kind::Given {
+            if !sent {
+                self.answer = Some(answer);
+            }
             return;
         }
         let (object, revision) = (answer.object, answer.revision);
         if !sent {
+            // End the grant once. Only a refusal may outlive that cleanup.
+            self.answer = Some(Message {
+                app: answer.app,
+                value: REFUSED,
+                ..Message::new(Kind::Given, answer.number)
+            });
             let ended = self
                 .document
                 .end_in_app(answer.app.into(), object, revision);

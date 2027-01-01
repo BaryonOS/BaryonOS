@@ -450,3 +450,37 @@ fn escape_and_another_page_go_back_to_the_question() {
         assert_ne!(ui.view().status, Status::OpenedInSheets);
     });
 }
+
+#[test]
+fn a_full_init_queue_never_replays_a_right_or_strands_the_choice() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        choosing(ui, true);
+        Keys(0).press(ui, 1000, PhysicalKey::Escape);
+        let back = ui.take_answer().unwrap();
+        assert_eq!(back.value, BACK);
+        ui.answered(back, false);
+        assert_eq!(ui.take_answer(), Some(back));
+        ui.answered(back, true);
+        assert_eq!(ui.take_answer(), None);
+
+        let grant = ask(ui, give(THIS, 2, 1, true)).unwrap();
+        assert_eq!(grant.value, GIVEN);
+        ui.answered(grant, false);
+        let refusal = ui.take_answer().unwrap();
+        assert_eq!(
+            refusal,
+            Message {
+                value: REFUSED,
+                app: grant.app,
+                ..Message::new(Kind::Given, grant.number)
+            }
+        );
+        assert_eq!(Message::decode(&refusal.encode()), Some(refusal));
+        ui.answered(refusal, false);
+        assert_eq!(ui.take_answer(), Some(refusal));
+        ui.answered(refusal, false);
+        assert_eq!(ask(ui, Message::new(Kind::Stop, grant.number)), None);
+        assert_eq!(grants(host, wire::GRANT).len(), 1);
+        assert_eq!(grants(host, wire::END_GRANT).len(), 1);
+    });
+}
