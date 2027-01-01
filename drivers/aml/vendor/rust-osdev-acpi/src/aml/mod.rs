@@ -419,16 +419,10 @@ impl<H: Handler> Interpreter<H> {
                             buffer_size.clone().unwrap_transparent_reference().as_integer()? as usize;
 
                         let buffer_len = context.remaining(*start_pc, *pkg_length)?;
-                        let mut buffer = vec![0; object_size(buffer_size)?];
-
-                        /*
-                         * Copy the supplied elements into the buffer, avoiding a pathological case
-                         * where more elements are supplied than the buffer's size
-                         */
-                        let to_copy = usize::min(buffer_size, buffer_len);
-                        buffer[0..to_copy].copy_from_slice(
+                        let mut buffer = vec![0; object_size(buffer_size.max(buffer_len))?];
+                        buffer[..buffer_len].copy_from_slice(
                             &context.current_block.stream()
-                                [context.current_block.pc..(context.current_block.pc + to_copy)],
+                                [context.current_block.pc..(context.current_block.pc + buffer_len)],
                         );
                         context.current_block.pc += buffer_len;
 
@@ -952,7 +946,7 @@ impl<H: Handler> Interpreter<H> {
                     let alias = context.namestring()?;
 
                     let mut namespace = self.namespace.lock();
-                    let object = namespace.get(source.resolve(&context.current_scope)?)?.clone();
+                    let (_, object) = namespace.search(&source, &context.current_scope)?;
                     let alias = alias.resolve(&context.current_scope)?;
                     namespace.create_alias(alias, object)?;
                 }

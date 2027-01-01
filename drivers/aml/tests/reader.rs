@@ -761,3 +761,116 @@ fn implicit_integer_stores_use_the_dsdt_revision() {
         );
     }
 }
+
+#[test]
+fn reviewed_alias_sources_search_ancestor_scopes() {
+    let interpreter = review_interpreter(2);
+    let answer = interpreter.evaluate("\\_SB.LIDA._LID".parse().unwrap(), vec![]);
+    assert!(
+        matches!(answer.as_ref().map(|value| value.as_integer()), Ok(Ok(7))),
+        "{answer:?}"
+    );
+    let table = include_bytes!("tables/review2572.aml");
+    let mut reader = Reader::new(&[table], machine()).unwrap();
+    assert_eq!(reader.lid_open(), Ok(Some(sure(true))));
+}
+
+#[test]
+fn reviewed_implicit_string_stores_use_hexadecimal_width_and_stopping_rules() {
+    use aml_interpreter::aml::object::Object;
+    for (revision, long, tail) in [
+        (1, 0x1234_5678, 0xffff_ffff),
+        (2, 0x1234_5678_9abc_def0, u64::MAX),
+    ] {
+        let interpreter = review_interpreter(revision);
+        for (text, expected) in [
+            ("0", 0),
+            ("10", 16),
+            ("aBcDrest", 0xabcd),
+            ("0x10", 0),
+            ("not hex", 0),
+            ("12\0FF", 0x12),
+            ("123456789ABCDEF01", long),
+            ("FFFFFFFFFFFFFFFFF", tail),
+        ] {
+            let answer = interpreter.evaluate(
+                "\\SSTR".parse().unwrap(),
+                vec![Object::String(text.into()).wrap()],
+            );
+            assert!(
+                matches!(answer.as_ref().map(|value| value.as_integer()), Ok(Ok(value)) if value == expected),
+                "revision {revision}, {text:?}: {answer:?}"
+            );
+        }
+        let before = interpreter
+            .evaluate("\\WORD".parse().unwrap(), vec![])
+            .unwrap()
+            .as_integer()
+            .unwrap();
+        assert!(interpreter
+            .evaluate(
+                "\\SSTR".parse().unwrap(),
+                vec![Object::String(String::new()).wrap()]
+            )
+            .is_err());
+        assert_eq!(
+            interpreter
+                .evaluate("\\WORD".parse().unwrap(), vec![])
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            before
+        );
+    }
+}
+
+#[test]
+fn reviewed_string_store_preserves_non_integer_destinations() {
+    use aml_interpreter::aml::{object::Object, IntegerSize};
+    for width in [IntegerSize::FourBytes, IntegerSize::EightBytes] {
+        let mut buffer = Object::Buffer(vec![0; 4]);
+        buffer
+            .replace_with_implicit_casting(Object::String("10".into()), width)
+            .unwrap();
+        assert_eq!(buffer.as_buffer().unwrap(), &[b'1', b'0', 0, 0]);
+        let mut string = Object::String("old".into());
+        string
+            .replace_with_implicit_casting(Object::String("10".into()), width)
+            .unwrap();
+        assert!(matches!(string, Object::String(ref value) if value == "10"));
+    }
+}
+
+#[test]
+fn reviewed_buffer_initializers_set_the_minimum_size_and_obey_the_limit() {
+    use aml_interpreter::aml::{object::Object, AmlError, Interpreter, Limit, MAX_OBJECT};
+    let interpreter = review_interpreter(2);
+    for size in [0, 2, 4, 6] {
+        let answer = interpreter
+            .evaluate(
+                "\\BUFR".parse().unwrap(),
+                vec![Object::Integer(size).wrap()],
+            )
+            .unwrap();
+        let mut expected = vec![0x11, 0x22, 0x33, 0x44];
+        expected.resize(usize::max(size as usize, 4), 0);
+        assert_eq!(answer.as_buffer().unwrap(), &expected);
+    }
+    assert!(matches!(
+        interpreter.evaluate(
+            "\\BUFR".parse().unwrap(),
+            vec![Object::Integer(MAX_OBJECT as u64 + 1).wrap()]
+        ),
+        Err(AmlError::TooMuch(Limit::Size))
+    ));
+    // An undersized declaration must not bypass the limit via a longer initializer.
+    let initializer = vec![0x11; MAX_OBJECT + 1];
+    let code = package(&[0x11], &[&[0], &initializer]);
+    let method = package(&[0x14], &[b"BIGB\0", &[0xa4], &code]);
+    let interpreter = Interpreter::new(Free, 2);
+    interpreter.load_table(&method).unwrap();
+    assert!(matches!(
+        interpreter.evaluate("\\BIGB".parse().unwrap(), vec![]),
+        Err(AmlError::TooMuch(Limit::Size))
+    ));
+}

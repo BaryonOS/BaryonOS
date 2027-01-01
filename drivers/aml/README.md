@@ -58,3 +58,11 @@ no device tables. These changes do not relax host access permissions or add nati
 The applicable semantics are ACPI 6.6 sections 5.3 (namespace and method lifetime) and 19.6 (ASL
 Alias, Match and Store): https://uefi.org/specs/ACPI/6.6/05_ACPI_Software_Programming_Model.html
 and https://uefi.org/specs/ACPI/6.6/19_ASL_Reference.html.
+
+Additional review corrections apply ancestor-scope search to the source of `Alias` while resolving
+its destination directly. Implicit String-to-Integer stores follow the ACPI conversion table:
+hexadecimal digits, at most eight or sixteen characters according to DSDT width, stopping at the
+first non-hexadecimal character; an empty string is rejected. This deliberately replaces the
+unsourced byte-copy compatibility comment for that conversion, without changing explicit
+`ToInteger` or stores into non-integer destinations. `Buffer` now keeps the complete initializer
+and bounds the larger of its evaluated size and initializer length before allocation.

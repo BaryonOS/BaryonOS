@@ -454,13 +454,24 @@ impl Object {
     }
 
     /// Replace this object's contents with that of a `new` object, applying implicit casting rules
-    /// as needed. This follows the NT interpreter's creative interpretation of implicit casts, which is
-    /// effectively a byte-wise transmutation. A buffer keeps its length, unless it's empty.
+    /// as needed. String-to-integer uses ACPI's width-bounded hexadecimal conversion; other
+    /// destinations retain the existing byte-wise casts. A buffer keeps its length, unless empty.
     pub fn replace_with_implicit_casting(
         &mut self,
         new: Object,
         integer_size: IntegerSize,
     ) -> Result<(), AmlError> {
+        if let (Object::Integer(value), Object::String(source)) = (&mut *self, &new) {
+            if source.is_empty() {
+                return Err(AmlError::InvalidImplicitCast { from: ObjectType::String, to: ObjectType::Integer });
+            }
+            *value = source
+                .chars()
+                .take(integer_size as usize * 2)
+                .map_while(|digit| digit.to_digit(16))
+                .fold(0, |value, digit| (value << 4) | u64::from(digit));
+            return Ok(());
+        }
         let new_bytes = match new {
             Object::Integer(value) => &value.to_le_bytes(),
             Object::String(ref value) => value.as_bytes(),
