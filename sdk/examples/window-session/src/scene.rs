@@ -10,7 +10,8 @@ use nieuw_os_graphics::tokens::{
     dark::HORIZON_ORBIT_TINT,
 };
 use nieuw_os_graphics::{cursor, theme, Canvas, Font, Rect, Size, Weight};
-/// Removing kept text takes some 200 writes: about two seconds on a hard disk.
+/// Removing kept text takes some 200 writes: about two seconds on a hard disk. A stop that
+/// waits longer says so.
 const STOP_WAIT: u64 = 5 * MONOTONIC_HZ;
 /// So long no write may run before a stop that waited goes on.
 const STOP_REST: u64 = MONOTONIC_HZ / 5;
@@ -20,7 +21,7 @@ pub(crate) const POINTER_STYLE: cursor::Style = cursor::Style {
     halo: 0xffffff,
 };
 use nieuw_os_input_core::Event;
-use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+use nieuw_os_sdk_runtime::{app_control::STOP_LIMIT, clock::MONOTONIC_HZ};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{Cursor, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -33,6 +34,7 @@ use crate::settings;
 use crate::shell::Shell;
 use crate::shell::{desktop_shortcut, Chrome};
 use crate::sticky::{Row, Stay, StickyKeys};
+use crate::typing::Struck;
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
@@ -266,6 +268,8 @@ pub struct PreviewedKeys {
     pub event: Option<Event>,
     /// The event is a release that the desktop still gets; the offer has to wait.
     pub owed: bool,
+    /// For `Shell::strike`.
+    pub struck: Option<Struck>,
     pub sticky: StickyKeys,
 }
 
@@ -2634,6 +2638,12 @@ impl Scene {
                 (input.dx, input.dy) = (0, 0);
             }
         }
+        if self.shell.blocks_apps()
+            || matches!(event, Event::Cancel(_))
+            || matches!(event, Event::Mouse { input, .. } if input.changed.bits() != 0)
+        {
+            self.shell.typing.drop_accent();
+        }
         self.person_acts(event, now);
         let activity = match event {
             Event::Key(key) if key.action == KeyAction::Press => {
@@ -2833,8 +2843,9 @@ impl Scene {
     ) -> Result<(), Invalid> {
         // `revoke_new_cover` must not cancel once more for this cover.
         self.cover = self.cover_now();
-        // Nor does a key that stays down go along to another page.
+        // Nor does a key that stays down or an accent go along to another page.
         self.let_go(damage);
+        self.shell.typing.drop_accent();
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }
@@ -2997,7 +3008,7 @@ impl Scene {
 
     /// The stop to send to init now. `storage` as in `storage_allows_stop`. Apps also write
     /// by themselves, such as Files that removes kept text after a save. The user did not
-    /// see that write and need not ask again: the stop waits for it, up to `STOP_WAIT`. One
+    /// see that write and need not ask again: the stop waits for it, up to `STOP_LIMIT`. One
     /// removal is several requests, and an app inside it answers no stop: hence `STOP_REST`.
     pub fn stop_due(
         &mut self,
@@ -3019,17 +3030,25 @@ impl Scene {
         if !matches!(storage, 1 | 2) {
             *busy = Some(now);
         }
-        if busy.is_some_and(|at| now.saturating_sub(at) < STOP_REST)
+        let waited = now.saturating_sub(*since);
+        let waits = busy.is_some_and(|at| now.saturating_sub(at) < STOP_REST)
             && self.shell.page() != crate::shell::Page::Installer
-            && now.saturating_sub(*since) < STOP_WAIT
-        {
+            && waited < STOP_LIMIT;
+        if waits && (waited < STOP_WAIT || self.shell.says_stopping()) {
             return Ok(None);
         }
         let operation = *operation;
-        self.stop = None;
         let (previous, blocked) = (self.focused, self.shell.blocks_apps());
         damage.mark(Rect::new(0, 0, self.width, self.height));
-        let ready = self.prepare_session_stop(storage)?;
+        let ready = if waits {
+            // Closing this page calls the stop off.
+            self.shell.say_stopping();
+            *page = self.shell.page();
+            false
+        } else {
+            self.stop = None;
+            self.prepare_session_stop(storage)?
+        };
         if self.shell.blocks_apps() != blocked {
             self.revoke_cover_input(damage, owners, queues, clipboard)?;
         } else {
@@ -4040,9 +4059,16 @@ impl Scene {
         // What is typed while the lock drains the queue is dropped, so it starts nothing.
         let on = self.shell.settings().input.sticky_keys && !self.drain_after_lock;
         let release = sticky.release(offered.as_ref(), on);
+        let owed = release.is_some();
+        let mut event = release.or_else(|| offered.and_then(|event| sticky.map(event, on)));
+        let struck = match &mut event {
+            Some(Event::Key(key)) => Some(self.shell.name_key(key)),
+            _ => None,
+        };
         PreviewedKeys {
-            owed: release.is_some(),
-            event: release.or_else(|| offered.and_then(|event| sticky.map(event, on))),
+            owed,
+            event,
+            struck,
             sticky,
         }
     }

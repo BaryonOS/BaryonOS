@@ -8,8 +8,16 @@ use nieuw_os_input_core::{
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 
 use crate::settings::Theme;
+use crate::typing::Text;
 use nieuw_os_graphics::text::labels::UI;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, PhysicalKey};
+use zeroize::Zeroize;
+
+fn text_bytes(text: Text) -> [u8; 8] {
+    let mut bytes = [0; 8];
+    bytes[..text.len()].copy_from_slice(&text);
+    bytes
+}
 
 /// A settings reply arriving mid-drag must not change the matching release.
 #[derive(Clone, Copy, Default)]
@@ -66,7 +74,8 @@ struct Item {
     sequence: u64,
     generation: u64,
     event: Event,
-    extra: Look,
+    /// Bytes 64 to 71 of the reply: the look of an appearance, or the text of a key.
+    extra: [u8; 8],
 }
 pub struct Queue {
     retired: bool,
@@ -223,7 +232,7 @@ impl Queue {
     fn reset(
         &mut self,
         reason: CancelReason,
-        arriving: Option<(Event, Look)>,
+        arriving: Option<(Event, [u8; 8])>,
     ) -> Result<(), Error> {
         if self.retired {
             return Ok(());
@@ -232,7 +241,7 @@ impl Queue {
             .generation
             .checked_add(1)
             .ok_or(Error::CounterExhausted)?;
-        let mut kept: [Option<(Event, Look)>; 2] = [None; 2];
+        let mut kept: [Option<(Event, [u8; 8])>; 2] = [None; 2];
         let queued = (0..self.length).filter_map(|n| self.items[(self.head + n) % CAPACITY]);
         for (event, extra) in queued.map(|item| (item.event, item.extra)).chain(arriving) {
             if matches!(event, Event::Appearance { .. }) {
@@ -246,7 +255,7 @@ impl Queue {
         self.next
             .checked_add(1 + kept.iter().flatten().count() as u64)
             .ok_or(Error::CounterExhausted)?;
-        self.items = [None; CAPACITY];
+        (0..CAPACITY).for_each(|at| self.wipe(at));
         self.head = 0;
         self.length = 0;
         self.offered = None;
@@ -306,7 +315,7 @@ impl Queue {
         if previous.is_some_and(|old| (old == Theme::Contrast) == high_contrast)
             && !matches!(
                 self.peek,
-                Some(Operation::PeekLook | Operation::PeekLookFocus)
+                Some(Operation::PeekLook | Operation::PeekLookFocus | Operation::PeekText)
             )
             && !(self.peek == Some(Operation::PeekTheme) && theme_changed)
         {
@@ -317,7 +326,7 @@ impl Queue {
                 for n in (0..self.length).rev() {
                     if let Some(item) = &mut self.items[(self.head + n) % CAPACITY] {
                         if matches!(item.event, Event::Appearance { .. }) {
-                            item.extra = look;
+                            item.extra = look.encode();
                             break;
                         }
                     }
@@ -325,7 +334,7 @@ impl Queue {
             }
             return Ok(());
         }
-        self.push_with(Event::Appearance { high_contrast }, look)
+        self.push_with(Event::Appearance { high_contrast }, look.encode())
     }
     /// The press and the release of one key from the on-screen keyboard. Without room for
     /// both the app gets neither, so no key can stay down.
@@ -333,14 +342,25 @@ impl Queue {
         if self.retired || self.length + 2 > CAPACITY || self.next.checked_add(2).is_none() {
             return;
         }
-        for action in [KeyAction::Press, KeyAction::Release] {
+        let text = crate::typing::board_text(key, modifiers);
+        for (action, extra) in [
+            (KeyAction::Press, text_bytes(text)),
+            (KeyAction::Release, [0; 8]),
+        ] {
             let event = Event::Key(KeyboardEvent {
                 key,
                 action,
                 modifiers,
             });
-            let _ = self.push(event);
+            let _ = self.push_with(event, extra);
         }
+    }
+    /// Not for an app that asks without text. Before its first question it can be either.
+    pub fn takes_text(&self) -> bool {
+        self.peek.is_none_or(|op| op == Operation::PeekText)
+    }
+    pub fn push_key(&mut self, key: KeyboardEvent, text: Text) -> Result<(), Error> {
+        self.push_with(Event::Key(key), text_bytes(text))
     }
     /// Only for the queue of Files (`recent_documents.rs`).
     pub fn ask_documents(&mut self, list: u64, line: u8) -> Result<(), Error> {
@@ -373,9 +393,9 @@ impl Queue {
             .map(|item| item.event)
     }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
-        self.push_with(event, Look::default())
+        self.push_with(event, [0; 8])
     }
-    fn push_with(&mut self, event: Event, extra: Look) -> Result<(), Error> {
+    fn push_with(&mut self, event: Event, extra: [u8; 8]) -> Result<(), Error> {
         if self.retired {
             return Ok(());
         }
@@ -445,7 +465,8 @@ impl Queue {
             Operation::Peek
             | Operation::PeekTheme
             | Operation::PeekLook
-            | Operation::PeekLookFocus => {
+            | Operation::PeekLookFocus
+            | Operation::PeekText => {
                 self.peek = Some(request.operation);
                 Ok(self.offer(request))
             }
@@ -455,7 +476,7 @@ impl Queue {
                 {
                     return Ok(wire::failure(request, self.id, Error::StaleAck));
                 }
-                self.items[self.head] = None;
+                self.wipe(self.head);
                 self.head = (self.head + 1) % CAPACITY;
                 self.length -= 1;
                 self.offered = None;
@@ -497,7 +518,7 @@ impl Queue {
         let operation = u16::from_le_bytes([reply[6], reply[7]]) & !wire::REPLY;
         // 1: no event. An error says nothing of the focus.
         let empty = reply[24..32] == 1u64.to_le_bytes();
-        if operation == Operation::PeekLookFocus as u16
+        if (operation == Operation::PeekLookFocus as u16 || operation == Operation::PeekText as u16)
             && empty
             && self.length == 0
             && reply[40] == 0
@@ -519,21 +540,34 @@ impl Queue {
         if let Some(item) = item.filter(|i| matches!(i.event, Event::Appearance { .. })) {
             match request.operation {
                 Operation::PeekTheme => {
-                    reply[42] = u8::from(item.extra.light);
-                    reply[43..45].copy_from_slice(&item.extra.language);
+                    // As in `Look::encode`.
+                    reply[42] = item.extra[2] & 1;
+                    reply[43..45].copy_from_slice(&item.extra[4..6]);
                 }
-                Operation::PeekLook | Operation::PeekLookFocus => {
-                    reply[Look::AT].copy_from_slice(&item.extra.encode())
+                Operation::PeekLook | Operation::PeekLookFocus | Operation::PeekText => {
+                    reply[Look::AT].copy_from_slice(&item.extra)
                 }
                 _ => {}
             }
         }
+        if let (Some(item), Operation::PeekText) = (item, request.operation) {
+            if matches!(item.event, Event::Key(_)) {
+                reply[wire::TEXT].copy_from_slice(&item.extra);
+            }
+        }
         reply
+    }
+    /// What the person typed does not stay behind in an empty place.
+    fn wipe(&mut self, at: usize) {
+        if let Some(item) = &mut self.items[at] {
+            item.extra.zeroize();
+        }
+        self.items[at] = None;
     }
     pub fn retire(&mut self) {
         self.retired = true;
         self.sleeps = None;
-        self.items = [None; CAPACITY];
+        (0..CAPACITY).for_each(|at| self.wipe(at));
         self.head = 0;
         self.length = 0;
         self.offered = None;
@@ -556,7 +590,8 @@ impl Queue {
         if (operation != Operation::Peek as u16
             && operation != Operation::PeekTheme as u16
             && operation != Operation::PeekLook as u16
-            && operation != Operation::PeekLookFocus as u16)
+            && operation != Operation::PeekLookFocus as u16
+            && operation != Operation::PeekText as u16)
             || status > 1
         {
             return Ok(*prepared);
@@ -572,7 +607,11 @@ impl Queue {
             return Err(Error::WrongRole);
         }
         let mut reply = self.offer(request);
-        if request.operation == Operation::PeekLookFocus && self.length == 0 {
+        if matches!(
+            request.operation,
+            Operation::PeekLookFocus | Operation::PeekText
+        ) && self.length == 0
+        {
             reply[40] = u8::from(focused && !self.lost_focus);
         }
         Ok(reply)
@@ -1215,5 +1254,42 @@ mod tests {
         q.retire();
         assert!(!q.must_wake(true));
         assert!(!q.sleep(42, &later));
+    }
+
+    #[test]
+    fn only_an_app_that_asks_for_text_gets_it_and_nothing_stays_behind() {
+        let key = ui_core::KeyboardEvent {
+            key: PhysicalKey::E,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        };
+        let text = [0xc3, 0xaa, 0, 0, 0, 0];
+        for op in [
+            Operation::Peek,
+            Operation::PeekTheme,
+            Operation::PeekLook,
+            Operation::PeekLookFocus,
+            Operation::PeekText,
+        ] {
+            let mut q = Queue::new(42, 1, 7).unwrap();
+            q.push_key(key, text).unwrap();
+            let offer = q.handle(42, &req(op, 1, 0)).unwrap();
+            let sent = if op == Operation::PeekText {
+                text
+            } else {
+                [0; 6]
+            };
+            assert_eq!(offer[wire::TEXT][..6], sent);
+            assert!(offer[70..].iter().all(|byte| *byte == 0));
+        }
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.push_tap(PhysicalKey::A, KeyboardModifiers::default());
+        q.push_key(key, text).unwrap();
+        assert_eq!(q.items[0].unwrap().extra[0], b'a');
+        assert_eq!(q.items[1].unwrap().extra[0], 0, "a release types nothing");
+        q.cancel(CancelReason::Resync).unwrap();
+        assert!(q.items.iter().flatten().all(|item| item.extra == [0; 8]));
+        let empty = q.handle(42, &req(Operation::PeekText, 1, 0)).unwrap();
+        assert_eq!(empty[40], 3);
     }
 }

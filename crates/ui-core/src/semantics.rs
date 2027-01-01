@@ -644,7 +644,8 @@ impl<'b> Assembler<'b> {
         }
     }
     /// Cancel any unfinished snapshot without allowing its generation to be replayed.
-    /// Nothing of it is left. Without one this does nothing, so a flood costs one erasure.
+    /// Nothing is left in the buffer, also not of a complete one. An empty buffer costs nothing,
+    /// so a flood costs one erasure.
     pub fn discard(&mut self) {
         self.retired = self.retired.max(self.active);
         self.restart();

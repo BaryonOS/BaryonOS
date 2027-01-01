@@ -90,8 +90,9 @@ const ADDRESS_VALID: u32 = 1 << 31;
 // Wake
 const WUC: u32 = 0x5800;
 const WUFC: u32 = 0x5808;
-/// Bit 22 must be set by software.
+/// Bit 22 must be set by software. The lower six let the card pass the caches of the processor by.
 const GCR: u32 = 0x5b00;
+const NO_SNOOP: u32 = 0x3f;
 const GCR_FIX: u32 = 1 << 22;
 
 /// What a card that is gone answers to every read.
@@ -132,11 +133,18 @@ pub(crate) enum State {
     Quarantined(Error),
 }
 
+/// A group address, or none at all, is no address of a card.
+pub(crate) fn unicast(address: [u8; 6]) -> bool {
+    address[0] & 1 == 0 && address != [0; 6]
+}
+
 /// One card. Its frames are in `rings.rs`.
 pub struct Card<H> {
     pub(crate) hardware: H,
     pub(crate) pool: Pool,
     pub(crate) state: State,
+    /// The link was up at the last look, and it counts as up.
+    seen: bool,
     up: bool,
     /// Next receive entry to look at.
     pub(crate) receive: u32,
@@ -156,6 +164,7 @@ impl<H: Hardware> Card<H> {
             hardware,
             pool: pool.checked()?,
             state: State::Unknown,
+            seen: false,
             up: false,
             receive: 0,
             held: None,
@@ -186,7 +195,7 @@ impl<H: Hardware> Card<H> {
         self.state = State::Quieting {
             until: now_ms.saturating_add(QUIET_MS),
         };
-        self.up = false;
+        (self.seen, self.up) = (false, false);
         self.held = None;
         self.until = None;
         Ok(())
@@ -262,8 +271,7 @@ impl<H: Hardware> Card<H> {
             State::Quarantined(error) => return Err(error),
             _ => return Err(Error::Invalid),
         }
-        // A group address, or none at all, is no address of a card.
-        if address[0] & 1 != 0 || address == [0; 6] {
+        if !unicast(address) {
             return Err(Error::Invalid);
         }
         self.fill_rings();
@@ -276,7 +284,7 @@ impl<H: Hardware> Card<H> {
 
         card.write(CTRL, CTRL_RUN);
         let strap = card.read(GCR);
-        card.write(GCR, strap | GCR_FIX);
+        card.write(GCR, strap & !NO_SNOOP | GCR_FIX);
         for register in FLOW.into_iter().chain([WUC, WUFC, RXCSUM, RFCTL]) {
             card.write(register, 0);
         }
@@ -335,7 +343,9 @@ impl<H: Hardware> Card<H> {
 
     /// The cable. A link that was up and is lost, however short, closes the card until a reset:
     /// the card may still hold a frame and would send it when the cable returns, perhaps to
-    /// another network. Between the return and this call it can do so, so call this often. A new link counts as up at the first call without a change before it.
+    /// another network. Between the return and this call it can do so, so call this often. A new
+    /// link counts as up at the first call without a change before it. If it changes earlier and a
+    /// frame came in, that is a loss too.
     pub fn link(&mut self) -> Result<Link, Error> {
         self.running()?;
         // First the state, then the changes: what happens in between is seen now, what comes
@@ -345,13 +355,19 @@ impl<H: Hardware> Card<H> {
         if status == GONE {
             return Err(self.quarantine(Error::Offline));
         }
-        let up = status & 2 != 0 && causes & LINK_CHANGED == 0;
-        if self.up && !up {
+        let (up, changed) = (status & 2 != 0, causes & LINK_CHANGED != 0);
+        // Before a link counts as up nothing was sent, but a frame can have come over another one.
+        let lost = if self.up {
+            changed || !up
+        } else {
+            self.arrived() && (!up || changed && self.seen)
+        };
+        if lost {
             return Err(self.stop(Error::Offline));
         }
-        self.up = up;
+        (self.seen, self.up) = (up, up && !changed);
         Ok(Link {
-            up,
+            up: self.up,
             full_duplex: status & 1 != 0,
             megabits: [10, 100, 1000, 1000][(status >> 6 & 3) as usize],
         })

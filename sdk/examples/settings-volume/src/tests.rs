@@ -766,6 +766,23 @@ mod service {
     }
 
     #[test]
+    fn two_later_records_of_one_generation_are_damage() {
+        let mut service = Svc::new(Slots([later_record(); 2], None), PEER);
+        let get = Request {
+            op: OP_GET,
+            id: 1,
+            epoch: 9,
+            value: 0,
+        };
+        let reply = service.handle(PEER, 0, TAG, &get.encode()).unwrap();
+        assert_eq!(
+            parse_reply(&reply, get),
+            Some((DEFAULTED, encode(defaults())))
+        );
+        assert!(damaged(&reply) && !later(&reply));
+    }
+
+    #[test]
     fn only_a_damaged_store_says_that_choices_are_hidden() {
         let request = |op, id, value| Request {
             op,

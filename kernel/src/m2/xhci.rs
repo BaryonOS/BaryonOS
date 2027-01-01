@@ -1220,7 +1220,7 @@ fn prepare(
         frames,
         paging,
         lease,
-        root_bridge(&route),
+        route.bridges(),
         &[&grants[0], &grants[1]],
     )?;
     CONTAINED.store(true, Ordering::Release);
