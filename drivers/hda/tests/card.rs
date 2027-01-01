@@ -517,6 +517,23 @@ fn close_at_any_moment_never_takes_an_old_answer_for_a_new_one() {
 }
 
 #[test]
+fn a_close_during_the_repeated_question_about_the_plug_leaves_its_answer_out() {
+    // The plug is asked again every 500 ms of an open output.
+    for ticks in 495..505 {
+        let m = Machine::new();
+        let mut card = opened(&m, Kind::Speaker);
+        for _ in 0..ticks {
+            m.change(|w| w.advance(1_000));
+            card.tick().unwrap();
+        }
+        card.close().unwrap();
+        until(&m, &mut card, Status::Closed);
+        // Taken for the answer to the first command, it would leave the pin on.
+        assert_eq!(m.change(|w| w.pins[SPEAKER]) & 0x40, 0, "{ticks}");
+    }
+}
+
+#[test]
 fn a_plug_that_goes_in_or_out_ends_the_sound_and_never_moves_it() {
     for plugged in [true, false] {
         let m = Machine::new();
