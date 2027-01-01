@@ -81,8 +81,8 @@ RECORD_PATHS = ("docs/verification/", "docs/history/", "docs/progress/", "docs/h
 RECORD_RULES = {
     "computer-model": [re.compile(  # consumer processors and graphics cards
         r"(?i)\b(?:Ryzen(?:\(TM\)|™)?(?:[ -]?(?:Threadripper|AI|PRO|Max\+?|HX|[3579]))*[ -]?\d{3,4}[A-Z0-9]*|"
-        r"Core(?:\(TM\)|™)? ?(?:i[3579][ -]|Ultra [3579] )\d{3,5}[A-Z]*|i[3579]-\d{4,5}[A-Z]*|"
-        r"(?:GeForce|Radeon)(?:\(TM\)|™)?(?: RTX| GTX| RX| Pro)? ?(?:[A-Z]?\d{4}|\d{3}M)(?: ?XTX?| Ti| Super)*|"
+        r"Core(?:\(TM\)|™)? ?(?:i[3579][ -]|Ultra [3579] )\d{3,5}[A-Z0-9]*|i[3579]-\d{4,5}[A-Z0-9]*|"
+        r"(?:GeForce|Radeon)(?:\(TM\)|™)?(?: RTX| GTX| RX| Pro)? ?(?:[A-Z]?\d{4}|\d{3}M?)(?: ?XTX?| Ti| Super)*|"
         r"GTX ?\d{3,4})\b")],
 }
 # Rules on a whole added file rather than a line; their findings are reported at line 0.

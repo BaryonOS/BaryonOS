@@ -458,6 +458,16 @@ jobs:
         run: |
           set -o pipefail
           python3 -B -u tools/run_sign_in_update.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" | tee build/sign-in-update.txt
+      - name: The reader of the screen reads the window of an application (#1309, TEST build)
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+          # Another build of the same images: keep those of the steps before.
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/r
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --trees --case reader-window | tee build/sign-in-reader.txt
       - name: Try the desktop from USB without changing the computer (#667)
         if: ${{ !cancelled() }}
         env:
@@ -504,6 +514,7 @@ jobs:
           path: |
             build/sign-in.txt
             build/sign-in-update.txt
+            build/sign-in-reader.txt
             build/t/run/try-desktop/report.json
             build/t/run/try-desktop/*/serial.txt
             build/p/run/product-boot/desktop-release.json

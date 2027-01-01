@@ -4703,12 +4703,12 @@ mod tests {
             let (mut scene, mut views) = (opened(true), Views::new());
             let mut room = [0; ROOM];
             let mut reading = Reading::new(&mut room);
-            let first = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let first = scene.answer_reader(&mut views, 40, &reading.request(), open, None);
             let (piece, length) = first.unwrap();
             assert_eq!(reading.take(&piece[..length]), Ok(None));
             scene.shell.lock();
             if asks {
-                let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+                let next = scene.answer_reader(&mut views, 40, &reading.request(), open, None);
                 assert_eq!(next, None);
             } else {
                 scene.cover_view(&mut views);
@@ -4716,7 +4716,7 @@ mod tests {
             assert!(views.is_empty());
             // Nothing comes back when the desktop does.
             let scene = opened(true);
-            let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let next = scene.answer_reader(&mut views, 40, &reading.request(), open, None);
             assert_eq!(next, None);
         }
     }
