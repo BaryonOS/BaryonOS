@@ -541,6 +541,29 @@ mod documents {
     }
 
     #[test]
+    fn document_heading_survives_a_tile_ending_before_the_first_card() {
+        for percent in nieuw_os_input_core::wire::TEXT_STEPS {
+            let (scene, _) = desktop(1280, 720, 1, percent, &NAMES);
+            let (_, card) = &shown(&scene, (1280, 720, 1))[0];
+            let height = scene.shell.font(Size::Small, Weight::Regular, 1).height() + 6;
+            let draw = |rows| {
+                let rect = Rect::new(card.x, card.y - height as i32, card.width, rows);
+                let mut pixels = std::vec![0; (rect.width * rows) as usize];
+                let mut canvas = nieuw_os_graphics::Canvas::new(rect, &mut pixels).unwrap();
+                scene
+                    .shell
+                    .draw_desktop(&mut canvas, (1280, 720, 1), 0, None, None);
+                pixels
+            };
+            let together = draw(height + card.height);
+            let alone = draw(height);
+            let heading = &together[..alone.len()];
+            assert!(heading.iter().any(|&pixel| pixel != 0));
+            assert!(alone == heading, "missing heading at {percent}%");
+        }
+    }
+
+    #[test]
     fn the_names_stand_in_order_and_over_nothing_else() {
         for (w, h, s) in [
             (800, 500, 1),
