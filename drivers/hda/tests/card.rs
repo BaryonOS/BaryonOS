@@ -53,6 +53,12 @@ struct World {
     // Faults
     standstill: bool,
     fifo: u16,
+    /// Time that passes after a look at the position.
+    lag: u64,
+    /// The next answer, and the reset bit of the stream: both come only when time passes.
+    answers: Vec<(u32, u32)>,
+    reset: Option<u8>,
+    ignore_bme: bool,
     ignore_stop: bool,
     drop_register: Option<usize>,
 }
@@ -132,14 +138,27 @@ impl World {
             return;
         }
         let answer = self.verb((command >> 20 & 0x7f) as usize, command & 0xf_ffff);
-        let next = (self.get16(0x58) + 1) % 256;
-        self.set_word(RIRB + u64::from(next) * 8, answer);
-        self.set_word(RIRB + u64::from(next) * 8 + 4, codec);
-        self.regs[0x58..0x5a].copy_from_slice(&next.to_le_bytes());
+        self.answers.push((answer, codec));
     }
     fn advance(&mut self, us: u64) {
         let (old, now) = (self.now, self.now + us);
         self.now = now;
+        for (answer, codec) in std::mem::take(&mut self.answers) {
+            let next = (self.get16(0x58) + 1) % 256;
+            self.set_word(RIRB + u64::from(next) * 8, answer);
+            self.set_word(RIRB + u64::from(next) * 8 + 4, codec);
+            self.regs[0x58..0x5a].copy_from_slice(&next.to_le_bytes());
+        }
+        if let Some(reset) = self.reset.take() {
+            self.regs[STREAM] = reset;
+            if reset != 0 {
+                self.regs[STREAM + 1..STREAM + 0x20].fill(0);
+                self.at = 0;
+                self.fetched.clear();
+                let fifo = self.fifo.to_le_bytes();
+                self.regs[STREAM + 0x10..STREAM + 0x12].copy_from_slice(&fifo);
+            }
+        }
         if self.regs[STREAM] & 2 == 0 || self.pci & 4 == 0 || self.standstill {
             return;
         }
@@ -164,10 +183,20 @@ impl World {
             self.heard.push((frame, [pin(PHONES), pin(SPEAKER)]));
             self.at = (self.at + 1) % length;
         }
-        let at = (self.at * 4) as u32;
+        // At the end of the ring the position is its length (3.3.37).
+        let at = if self.at == 0 { length } else { self.at } as u32 * 4;
         self.regs[STREAM + 4..STREAM + 8].copy_from_slice(&at.to_le_bytes());
     }
     fn write(&mut self, at: usize, bytes: &[u8]) {
+        let resets = self.reset.is_some() || self.regs[STREAM] & 1 != 0;
+        if at == STREAM && (bytes[0] | self.regs[STREAM]) & 1 != 0 {
+            self.reset = Some(bytes[0] & 1);
+            return;
+        }
+        assert!(
+            !resets || !(STREAM..STREAM + 0x20).contains(&at),
+            "the stream is in reset"
+        );
         for (at, &value) in (at..).zip(bytes) {
             if self.drop_register == Some(at) {
                 continue;
@@ -196,13 +225,6 @@ impl World {
             8 => {
                 let present = self.present.to_le_bytes();
                 self.regs[0x0e..0x10].copy_from_slice(&present);
-            }
-            STREAM if bytes[0] & 1 != 0 => {
-                self.regs[STREAM + 4..STREAM + 0x20].fill(0);
-                self.at = 0;
-                self.fetched.clear();
-                let fifo = self.fifo.to_le_bytes();
-                self.regs[STREAM + 0x10..STREAM + 0x12].copy_from_slice(&fifo);
             }
             _ => {}
         }
@@ -237,6 +259,10 @@ impl Machine {
             commands: 0,
             standstill: false,
             fifo: 191,
+            lag: 0,
+            answers: Vec::new(),
+            reset: None,
+            ignore_bme: false,
             ignore_stop: false,
             drop_register: None,
         })))
@@ -268,7 +294,11 @@ impl Access for Machine {
         self.0.borrow().pci
     }
     fn pci_write_command(&mut self, value: u16) {
-        self.change(|w| w.pci = value);
+        self.change(|w| {
+            if !w.ignore_bme {
+                w.pci = value;
+            }
+        });
     }
     fn read8(&self, at: u64) -> u8 {
         self.0.borrow().regs[at as usize]
@@ -277,7 +307,13 @@ impl Access for Machine {
         self.0.borrow().get16(at as usize)
     }
     fn read32(&self, at: u64) -> u32 {
-        self.0.borrow().get32(at as usize)
+        self.change(|w| {
+            let value = w.get32(at as usize);
+            if at as usize == STREAM + 4 {
+                w.advance(w.lag);
+            }
+            value
+        })
     }
     fn write8(&mut self, at: u64, value: u8) {
         self.change(|w| w.write(at as usize, &[value]));
@@ -309,6 +345,12 @@ fn until(m: &Machine, card: &mut Card<Machine>, status: Status) {
         m.change(|w| w.advance(1_000));
     }
     panic!("{:?} instead of {status:?}", card.status());
+}
+fn fails(m: &Machine, card: &mut Card<Machine>) -> Option<Error> {
+    (0..1_000).find_map(|_| {
+        m.change(|w| w.advance(1_000));
+        card.tick().err()
+    })
 }
 fn opened(m: &Machine, kind: Kind) -> Card<Machine> {
     let mut card = m.card();
@@ -363,18 +405,19 @@ fn a_long_sound_comes_out_of_the_speaker_complete_and_without_a_gap() {
 
 #[test]
 fn a_late_caller_gives_silence_and_then_whole_periods_again() {
-    for wait in 1..100 {
+    for (wait, fifo) in (1..100).flat_map(|wait| [(wait, 191), (wait, 1_727)]) {
         let m = Machine::new();
+        m.change(|w| (w.fifo, w.lag) = (fifo, 900));
         let mut card = opened(&m, Kind::Speaker);
         assert!(card.submit(period(0)).unwrap());
         m.change(|w| w.advance(wait * 500));
         assert!(card.submit(period(1)).unwrap());
         assert!(card.submit(period(2)).unwrap());
         for _ in 0..8 {
-            m.change(|w| w.advance(10_000));
+            m.change(|w| w.advance(9_000));
             card.tick().unwrap();
         }
-        assert_eq!(sound(&m.heard()), frames(0..3), "{wait} half ms");
+        assert_eq!(sound(&m.heard()), frames(0..3), "{wait} half ms, {fifo}");
         assert_eq!(card.counts().late, 0);
     }
 }
@@ -427,7 +470,7 @@ fn close_and_stop_end_the_sound_and_leave_none_in_memory() {
             until(&m, &mut card, Status::Closed);
             assert_eq!(m.change(|w| (w.stream, w.pci & 4)), (0, 4));
         }
-        assert_eq!(m.heard(), []);
+        assert_eq!((m.heard(), card.queued()), (vec![], 0));
         assert!(m.sound_is_wiped());
         assert_eq!(card.submit(period(0)), Err(Error::State));
         if !stop {
@@ -445,15 +488,17 @@ fn close_and_stop_end_the_sound_and_leave_none_in_memory() {
 fn close_at_any_moment_never_takes_an_old_answer_for_a_new_one() {
     for steps in 0..60 {
         let m = Machine::new();
-        m.change(|w| w.plug = true);
         let mut card = m.card();
         until(&m, &mut card, Status::Closed);
         card.open().unwrap();
         for _ in 0..steps {
+            m.change(|w| w.advance(1));
             card.tick().unwrap();
         }
+        // The headphones go in only after the close, with a question about them under way.
         card.close().unwrap();
         until(&m, &mut card, Status::Closed);
+        m.change(|w| w.plug = true);
         card.open().unwrap();
         until(&m, &mut card, Status::Open(Kind::Headphones));
         card.submit(period(0)).unwrap();
@@ -580,8 +625,12 @@ fn a_stream_that_fails_is_a_fault_and_stop_still_works() {
         });
         assert_eq!(found, Some(error));
         assert!(card.submit(period(1)).is_err());
+        // Also before the caller comes with `stop`, and without a clock it cannot be confirmed.
+        assert_eq!(m.change(|w| w.regs[STREAM] & 2), 0);
         if error == Error::Clock {
-            continue; // Without time there is no confirmed stop.
+            assert_eq!(card.stop(), Err(error));
+            assert_eq!(m.change(|w| w.pci & 4), 0);
+            continue;
         }
         card.stop().unwrap();
         for _ in 0..3 {
@@ -615,16 +664,16 @@ fn settings_that_do_not_hold_or_a_greedy_stream_give_no_sound() {
         until(&m, &mut card, Status::Closed);
         m.change(|w| w.drop_register = Some(STREAM + register));
         card.open().unwrap();
-        let error = (0..1_000).find_map(|_| card.tick().err());
+        let error = fails(&m, &mut card);
         assert_eq!(error, Some(Error::Readback), "{register:#x}");
         assert_eq!(m.change(|w| w.regs[STREAM] & 2), 0);
     }
     let m = Machine::new();
-    m.change(|w| w.fifo = 1_921);
+    m.change(|w| w.fifo = 1_729);
     let mut card = m.card();
     until(&m, &mut card, Status::Closed);
     card.open().unwrap();
-    let error = (0..1_000).find_map(|_| card.tick().err());
+    let error = fails(&m, &mut card);
     assert_eq!(error, Some(Error::Unsupported));
 }
 
@@ -641,7 +690,7 @@ fn a_stream_that_does_not_stop_is_never_called_closed() {
             card.close().unwrap();
         }
         let error = (0..300).find_map(|_| {
-            m.change(|w| w.now += 1_000);
+            m.change(|w| w.advance(1_000));
             card.tick().err()
         });
         assert_eq!(error, Some(Error::Timeout));
@@ -669,4 +718,37 @@ fn a_cut_silences_at_once_and_closes_for_good() {
     let m = Machine::new();
     m.card().cut();
     assert_eq!(m.change(|w| w.pci), 2);
+}
+
+#[test]
+fn a_start_that_fails_is_never_called_stopped() {
+    let m = Machine::new();
+    m.change(|w| (w.pci, w.ignore_bme) = (6, true));
+    let mut card = m.card();
+    assert_eq!(card.tick(), Err(Error::Readback));
+    assert_eq!(card.stop(), Err(Error::Readback));
+    assert!(card.tick().is_err());
+    assert_ne!(card.status(), Status::Stopped);
+}
+
+#[test]
+fn a_cut_without_an_output_stream_stays_inside_the_registers() {
+    let m = Machine::new();
+    m.change(|w| w.regs[..2].copy_from_slice(&[1, 0x01]));
+    let mut card = m.card();
+    for _ in 0..3 {
+        card.tick().unwrap();
+        m.change(|w| w.advance(1_000));
+    }
+    m.change(|w| w.regs[STREAM] = 2);
+    card.cut();
+    assert_eq!(m.change(|w| (w.regs[STREAM], w.pci & 4)), (2, 0));
+}
+
+#[test]
+fn a_codec_costs_one_tick_for_each_question() {
+    let m = Machine::new();
+    let mut card = m.card();
+    until(&m, &mut card, Status::Closed);
+    m.change(|w| assert!(w.now / 1_000 < w.commands as u64 + 20, "{}", w.now));
 }

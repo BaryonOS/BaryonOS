@@ -316,6 +316,10 @@ impl<A: Access> Controller<A> {
         if let Err(error) = result {
             self.error = Some(error);
             self.phase = Phase::Failed;
+            // The ring would play on and repeat until the caller comes with `stop`.
+            if !self.stream.is_off() {
+                let _ = self.w8(self.stream_register(0), 0);
+            }
         }
         result
     }
@@ -603,14 +607,14 @@ impl<A: Access> Controller<A> {
         self.record(result)
     }
     fn stop_inner(&mut self, budget: Budget) -> Result<(), Error> {
-        self.operation(budget)?;
-        // Take DMA away before trusting anything that the controller reports.
+        // Take DMA away before trusting the clock or anything that the controller reports.
         if !self.stream.is_off() {
             self.w8(self.stream_register(0), 0)?;
         }
         self.w8(0x4c, 0)?;
         self.w8(0x5c, 0)?;
         self.pci(self.access.pci_command() & !BME)?;
+        self.operation(budget)?;
         let (capabilities, streams) = self.capabilities()?;
         // Another count would leave streams out of the check.
         if self.gcap != 0 && capabilities != self.gcap {
@@ -625,7 +629,8 @@ impl<A: Access> Controller<A> {
     /// afterwards the controller stays closed.
     pub fn cut(&mut self) {
         if self.entered {
-            if self.gcap != 0 {
+            // Without an output stream that register can lie outside the mapped span.
+            if self.gcap >> 12 != 0 {
                 let control = self.stream_register(0);
                 self.access.write8(control, 0);
             }
@@ -850,10 +855,11 @@ impl<A: Access> Controller<A> {
                 let stream = if self.stream.is_off() {
                     0
                 } else {
-                    self.access.read8(self.stream_register(0)) & RUN
+                    self.access.read8(self.stream_register(0)) & STREAM_BUSY
                 };
                 if corb | rirb | stream == 0 {
                     self.wipe()?;
+                    self.stream = self.stream.ended();
                     self.phase = Phase::Stopped;
                     return Ok(Progress::Stopped);
                 }

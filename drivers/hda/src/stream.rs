@@ -2,8 +2,8 @@
 //!
 //! The controller goes round the ring by itself and cannot be told where the sound ends. So each
 //! period is silenced as soon as it is played: a caller that is late gives silence. Only when the
-//! whole ring passes without a look can it repeat, and then at most what was queued.
-use crate::{Access, Controller, Error, Phase, FORMAT, PAGE, RUN};
+//! whole ring passes without a look does it repeat what was queued, until the next look.
+use crate::{Access, Controller, Error, Phase, FORMAT, PAGE, RUN, STREAM_BUSY};
 
 /// 480 frames of four bytes.
 pub const PERIOD_BYTES: usize = 1_920;
@@ -99,6 +99,12 @@ impl Stream {
     };
     pub(crate) fn is_off(&self) -> bool {
         self.state == State::Off
+    }
+    pub(crate) fn ended(&self) -> Self {
+        Self {
+            counts: self.counts,
+            ..Self::OFF
+        }
     }
     /// The period for new sound: after the newest, or else as early as the controller allows.
     fn next(&self) -> u8 {
@@ -198,12 +204,9 @@ impl<A: Access> Controller<A> {
                 self.stream.state = State::Ready;
                 return Ok(true);
             }
-            State::Stopping if control & RUN == 0 => {
+            State::Stopping if control & STREAM_BUSY == 0 => {
                 self.wipe()?;
-                self.stream = Stream {
-                    counts: self.stream.counts,
-                    ..Stream::OFF
-                };
+                self.stream = self.stream.ended();
                 return Ok(false);
             }
             State::Enter | State::Leave | State::Stopping => {
@@ -256,8 +259,8 @@ impl<A: Access> Controller<A> {
             return Err(Error::Readback);
         }
         self.stream.ahead = self.access.read16(self.stream_register(FIFO)).into();
-        // It would fetch sound that cannot be written in time.
-        if self.stream.ahead > PERIOD {
+        // It would fetch even the period after the next before that can be written.
+        if self.stream.ahead > PERIOD - MARGIN {
             return Err(Error::Unsupported);
         }
         Ok(())

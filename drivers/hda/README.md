@@ -92,17 +92,18 @@ that need settings of their maker.
 ## Playback
 
 `card::Card` is the whole card for one caller: `tick` starts it, explores the codecs and then
-watches it; `open`, `submit`, `close` and `stop` do the rest. One `tick` asks at most one
-question and never waits. `stream` holds the output stream below it.
+watches it; `open`, `submit`, `close` and `stop` do the rest. One `tick` takes at most one
+answer and asks at most one question, and never waits. The card is about 7 KiB, so it belongs in
+a fixed place and not on a small stack. `stream` holds the output stream below it.
 
 | Subject | Rule |
 |---|---|
 | Sound | 48 kHz, 16 bit, stereo, in periods of 480 frames. At most four wait; a fifth is refused, not dropped |
 | Ring | Eight periods, so that the controller never reaches the end. Each is silenced after it played, and new sound never goes where the controller already fetches |
-| Late caller | Silence, then whole periods again. After 60 ms without a look everything that waited is dropped, because the position could have passed the ring; it can then repeat at most what was queued |
-| Fault | No position for 100 ms, a stream that stops by itself, a faulty list or a position outside the ring ends the use of the card |
+| Late caller | Silence, then whole periods again. After 60 ms without a look everything that waited is dropped, because the position could have passed the ring. Without any look the ring repeats what was queued, until the next look |
+| Fault | No position for 100 ms, a stream that stops by itself, a faulty list or a position outside the ring ends the use of the card. The stream goes off with the error, and the caller follows with `stop` |
 | Choice | A plug that the codec sees comes first: headphones, then line out. Without one the speaker, then any other output |
-| Headphones | Only named as such when their plug is seen. If they are plugged in but do not work, there is no output instead of the speaker |
+| Headphones | Only named as such when their plug is seen. Only the first headphone output and the first line out of a codec are known. If the first plug that is seen does not work, there is no output instead of another one |
 | Plug in or out | Looked at twice a second while sound plays. Any change ends the sound; it never moves by itself to another output |
 | `close`, `stop` | The stream goes off and reads as off, then its sound is wiped. `stop` also takes bus mastering away |
 | `cut` | For a kernel that stops: stream and bus mastering off in two writes, without a check |
@@ -138,7 +139,7 @@ converter and one output pin, which cannot be turned off; so other routes are sh
 only on written-out and random codecs in `tests/codec.rs`.
 
 A second test plays two parts of two seconds and compares the recording of QEMU with them:
-every frame is equal, in order and complete. `tests/card.rs` shows plugs, faults, late callers
+every frame is equal, in order and complete; silence between them is not counted. `tests/card.rs` shows plugs, faults, late callers
 and several outputs on a controller and a codec of our own making.
 
 It does not demonstrate a native guest, real firmware, production DMA isolation

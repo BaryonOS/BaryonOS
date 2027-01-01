@@ -265,6 +265,14 @@ impl Map {
         }
     }
 
+    /// Begins again for another codec, without a second map on the stack.
+    pub fn reset(&mut self) {
+        (self.step, self.node, self.end) = (Step::Groups, 0, 0);
+        (self.group, self.first) = (0, 0);
+        self.defaults = Widget::NONE;
+        self.widgets.fill(Widget::NONE);
+    }
+
     /// The next question, or `None` when the map is complete. The same question comes back until it
     /// is answered; the one about power also until the codec is on, so the caller needs a limit.
     pub fn question(&self) -> Option<(u8, Verb)> {

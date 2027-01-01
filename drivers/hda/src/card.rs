@@ -32,9 +32,10 @@ pub enum Status {
     /// `submit` takes sound. Headphones are only named when the codec sees their plug.
     Open(Kind),
     /// Nothing can be heard: no codec has an output, or the outputs refused their settings, or the
-    /// headphones did while they are plugged in. `open` can try again when there is an output.
+    /// one with a plug in it did. `open` can try again when there is an output.
     NoOutput,
-    /// After `stop`: the controller no longer reaches memory.
+    /// After `stop`: the controller no longer reaches memory. A card that never had a `tick` stays
+    /// as the firmware left it.
     Stopped,
 }
 
@@ -44,12 +45,16 @@ enum Job {
     Start,
     /// Questions for the map of this codec.
     Explore,
+    /// The way to each kind of output. One in a tick: a strange codec makes it slow.
+    Route(usize),
     Closed,
     /// Plug state of each kind before the choice.
     Sense(usize),
     /// Commands of the route by number.
     Connect(usize),
     Prepare,
+    /// Closed while the stream was being made ready.
+    Cancel,
     Unmute(usize),
     /// This output does not work; another one comes when its stream is off.
     Drop,
@@ -64,8 +69,9 @@ enum Job {
 pub struct Card<A: Access> {
     controller: Controller<A>,
     job: Job,
-    /// The command that is under way.
-    asked: Option<(u8, Verb)>,
+    /// A command is under way, and whether `close` left it behind: then its answer is too old.
+    asked: bool,
+    stale: bool,
     replugged: bool,
     map: Map,
     codec: u8,
@@ -92,7 +98,8 @@ impl<A: Access> Card<A> {
         Self {
             controller: Controller::new(access, layout, generation),
             job: Job::New,
-            asked: None,
+            asked: false,
+            stale: false,
             replugged: false,
             map: Map::new(),
             codec: 0,
@@ -107,7 +114,7 @@ impl<A: Access> Card<A> {
     }
     pub fn status(&self) -> Status {
         match self.job {
-            Job::New | Job::Start | Job::Explore => Status::Starting,
+            Job::New | Job::Start | Job::Explore | Job::Route(_) => Status::Starting,
             Job::Closed if self.replugged => Status::Replugged,
             Job::Closed => Status::Closed,
             Job::Open => Status::Open(self.kind()),
@@ -149,17 +156,20 @@ impl<A: Access> Card<A> {
         }
         self.controller.submit(frame)
     }
-    /// Silence at once; what waits is dropped. `tick` until `Closed`.
+    /// Silence at once; what waits is dropped. `tick` until `Closed`, or it is still `NoOutput`.
     pub fn close(&mut self) -> Result<(), Error> {
+        self.stale |= self.asked;
         match self.job {
-            Job::Open | Job::Unmute(_) | Job::Prepare => {
+            // A reset of the stream must end first.
+            Job::Prepare => self.job = Job::Cancel,
+            Job::Open | Job::Unmute(_) => {
                 self.controller.close_stream()?;
                 self.job = Job::Mute(0);
             }
             // Nothing sounds yet, and the next `open` sets everything again.
-            Job::Sense(_) | Job::Connect(_) | Job::NoOutput => self.job = Job::Closed,
+            Job::Sense(_) | Job::Connect(_) => self.job = Job::Closed,
             Job::Drop => self.job = Job::Mute(0),
-            Job::Closed | Job::Mute(_) | Job::End => {}
+            Job::Closed | Job::Cancel | Job::Mute(_) | Job::End | Job::NoOutput => {}
             _ => return Err(Error::State),
         }
         Ok(())
@@ -189,11 +199,20 @@ impl<A: Access> Card<A> {
             }
             return Ok(self.status());
         }
+        // The answer of one question and the next question, so that a codec costs one tick for each.
+        let asked = self.asked;
+        self.step()?;
+        if asked && !self.asked {
+            self.step()?;
+        }
+        Ok(self.status())
+    }
+    fn step(&mut self) -> Result<(), Error> {
         let ready = self.controller.stream_poll()?;
         match self.job {
             Job::New => {
-                self.controller.start(budget(START_US))?;
                 self.job = Job::Start;
+                self.controller.start(budget(START_US))?;
             }
             Job::Start => {
                 if let Progress::Ready { .. } = self.controller.poll()? {
@@ -202,6 +221,17 @@ impl<A: Access> Card<A> {
                 }
             }
             Job::Explore => self.explore()?,
+            Job::Route(at) => match KINDS.get(at) {
+                Some(&kind) => {
+                    self.routes[at] = self.map.route(kind);
+                    self.job = Job::Route(at + 1);
+                }
+                None if self.routes.iter().any(Option::is_some) => self.job = Job::Closed,
+                None => {
+                    self.job = Job::Explore;
+                    self.next_codec(self.codec + 1);
+                }
+            },
             Job::Sense(at) => self.sense(at)?,
             Job::Connect(at) => {
                 let commands = self.route().and_then(|route| {
@@ -219,6 +249,10 @@ impl<A: Access> Card<A> {
                 }
             }
             Job::Prepare if ready => self.job = Job::Unmute(0),
+            Job::Cancel if ready => {
+                self.controller.close_stream()?;
+                self.job = Job::Mute(0);
+            }
             Job::Unmute(at) => {
                 let command = self
                     .route()
@@ -227,7 +261,7 @@ impl<A: Access> Card<A> {
                     Step::Pending => {}
                     Step::Next => self.job = Job::Unmute(at + 1),
                     Step::End => {
-                        self.sensed = self.controller.clock()?;
+                        self.sensed = self.clock()?;
                         self.job = Job::Open;
                     }
                     Step::Refused => {
@@ -253,9 +287,13 @@ impl<A: Access> Card<A> {
             Job::End if self.controller.stream.is_off() => self.job = Job::Closed,
             _ => {}
         }
-        Ok(self.status())
+        Ok(())
     }
 
+    fn clock(&mut self) -> Result<u64, Error> {
+        let now = self.controller.clock();
+        self.controller.record(now)
+    }
     fn fail(&mut self, error: Error) -> Error {
         let _ = self.controller.record::<()>(Err(error));
         error
@@ -269,28 +307,23 @@ impl<A: Access> Card<A> {
         match (from..15).find(|codec| self.controller.codecs() >> codec & 1 != 0) {
             Some(codec) => {
                 self.codec = codec;
-                self.map = Map::new();
+                self.map.reset();
                 self.explore_until = None;
             }
             None => self.job = Job::NoOutput,
         }
     }
     fn explore(&mut self) -> Result<(), Error> {
-        let now = self.controller.clock()?;
+        let now = self.clock()?;
         let until = *self
             .explore_until
             .get_or_insert(now.saturating_add(EXPLORE_US));
-        if self.asked.is_none() && now > until {
+        if !self.asked && now > until {
             self.next_codec(self.codec + 1);
             return Ok(());
         }
         let Some((node, verb)) = self.map.question() else {
-            self.routes = KINDS.map(|kind| self.map.route(kind));
-            if self.routes.iter().any(Option::is_some) {
-                self.job = Job::Closed;
-            } else {
-                self.next_codec(self.codec + 1);
-            }
+            self.job = Job::Route(0);
             return Ok(());
         };
         match self.ask(node, verb)? {
@@ -320,12 +353,11 @@ impl<A: Access> Card<A> {
     }
     fn choose(&mut self) {
         let works = |&at: &usize| self.routes[at].is_some() && !self.refused[at];
-        // Who plugged something in does not expect the speaker, also when the plug does not work.
+        // Who plugged headphones in does not expect another output, also when they do not work.
         // Without a plug anything will do: a plug that is not reported still gives sound.
-        let choice = if self.plugged.contains(&true) {
-            (0..KINDS.len()).find(|at| self.plugged[*at] && works(at))
-        } else {
-            [2, 1, 0].into_iter().find(works)
+        let choice = match self.plugged.iter().position(|&plugged| plugged) {
+            Some(first) => Some(first).filter(works),
+            None => [2, 1, 0].into_iter().find(works),
         };
         self.job = match choice {
             Some(chosen) => {
@@ -343,8 +375,8 @@ impl<A: Access> Card<A> {
 
     /// While sound plays: one plug after the other, twice a second.
     fn watch(&mut self) -> Result<(), Error> {
-        let now = self.controller.clock()?;
-        if self.asked.is_none() && self.watch == 0 && now.saturating_sub(self.sensed) < PLUG_US {
+        let now = self.clock()?;
+        if !self.asked && self.watch == 0 && now.saturating_sub(self.sensed) < PLUG_US {
             return Ok(());
         }
         let Some(route) = self.routes.get(self.watch) else {
@@ -384,19 +416,19 @@ impl<A: Access> Card<A> {
     /// Sends the command of this step once, and gives its answer when it is there. A command that
     /// `close` left behind is ended first.
     fn ask(&mut self, node: u8, verb: Verb) -> Result<Answer, Error> {
-        if self.asked.is_none() {
+        if !self.asked {
             self.controller
                 .command(self.codec, node, verb, budget(ANSWER_US))?;
-            self.asked = Some((node, verb));
+            self.asked = true;
         }
         let answer = match self.controller.poll()? {
             Progress::Response(value) => Answer::Value(value),
             Progress::Silent => Answer::Silent,
             _ => return Ok(Answer::Pending),
         };
-        let other = self.asked.take() != Some((node, verb));
+        self.asked = false;
         Ok(match answer {
-            Answer::Value(_) if other => Answer::Pending,
+            Answer::Value(_) if core::mem::take(&mut self.stale) => Answer::Pending,
             answer => answer,
         })
     }
