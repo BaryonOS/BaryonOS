@@ -310,7 +310,7 @@ jobs:
         timeout-minutes: 12
         env:
           # In copy-boots, swapped-last, no-data, nvme-held, nvme-silent, clone and large-sectors the disk is refused. The remaining cases of the test are not run here.
-          CASES: one usb-switch other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data nvme nvme-bridge nvme-slow nvme-held nvme-silent clone large-sectors
+          CASES: one usb-switch slow-disk other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data nvme nvme-bridge nvme-slow nvme-held nvme-silent clone large-sectors
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
