@@ -137,6 +137,9 @@ fn finds_file_systems_without_a_table_in_an_mbr_and_in_a_gpt() {
             let old = made(0).image.block(0)[..446].to_vec();
             fat.image.put(0, 0, &old);
             mbr(&mut fat.image, &[(0x0c, 100, total)]);
+            // The mark of the partition to start from, and rubbish in an unused entry.
+            fat.image.put(0, 446, &[0x80]);
+            fat.image.put(0, 446 + 16, &[1]);
             found(fat, 0, 4);
 
             let mut fat = made(100);
@@ -157,7 +160,8 @@ fn the_number_of_clusters_decides_the_kind() {
         (65524, false, None),
         (65525, true, None),
         // The fields of the other kind.
-        (65524, true, Some(Error::Volume)),
+        (65524, true, Some(Error::SmallFat32)),
+        (4084, true, Some(Error::SmallFat32)),
         (65525, false, Some(Error::Volume)),
         // Higher numbers are marks.
         (0x0fff_fff5, true, None),
@@ -264,14 +268,33 @@ fn suspicious_names_stay_visible_with_a_mark() {
         (".", path),
         ("two\nlines", control),
         ("photo\u{202e}gpj.exe", control),
-        ("zero\u{200b}width", control),
     ] {
         assert_eq!(
             names(&named(text, NAME, 0, 0)),
             [(text.to_string(), doubts)]
         );
     }
+    for letter in "\u{ad}\u{61c}\u{180e}\u{200b}\u{200f}\u{2028}\u{202e}\u{2060}\u{2066}\u{2069}\
+                   \u{206a}\u{206f}\u{3164}\u{fe00}\u{fe0f}\u{feff}\u{fff9}\u{fffb}\u{e0000}\
+                   \u{e0041}\u{e007f}\u{7f}\u{85}"
+        .chars()
+    {
+        let text = format!("a{letter}b");
+        assert_eq!(names(&named(&text, NAME, 0, 0)), [(text, control)]);
+    }
+    let forbidden = Doubts {
+        forbidden: true,
+        ..Doubts::default()
+    };
+    for letter in ":*?\"<>|".chars() {
+        let text = format!("a{letter}b");
+        assert_eq!(names(&named(&text, NAME, 0, 0)), [(text, forbidden)]);
+    }
     for (name, text, doubts) in [
+        (b"A\n\r\t\x0c   TXT", "A\n\r\t\u{c}.TXT", control),
+        (b"A       T\n ", "A.T\n", control),
+        (b"\n          ", "\n", control),
+        (b"A:B        ", "A:B", forbidden),
         (b"A/B     TXT", "A/B.TXT", path),
         (b"..         ", "..", path),
         (b"           ", "", path),
@@ -283,6 +306,86 @@ fn suspicious_names_stay_visible_with_a_mark() {
         let found = names(&[short(name, 0x20, 0, 0)]);
         assert_eq!(found, [(text.to_string(), doubts)]);
     }
+}
+
+#[test]
+fn the_lower_case_marks_of_windows_are_used() {
+    for (mark, text) in [
+        (0x08, "readme\u{fffd}.TXT"),
+        (0x10, "README\u{fffd}.txt"),
+        (0x18, "readme\u{fffd}.txt"),
+        (0xe7, "README\u{fffd}.TXT"),
+    ] {
+        let mut entry = short(b"README\x90 TXT", 0x20, 0, 0);
+        entry[12] = mark;
+        assert_eq!(names(&[entry])[0].0, text);
+    }
+}
+
+#[test]
+fn only_a_real_name_of_the_volume_is_hidden() {
+    let label = Doubts {
+        label: true,
+        ..Doubts::default()
+    };
+    let shown = |attributes, start, size| {
+        // The parts before the label belong to the label, not to the file after it.
+        let mut entries = long(&utf16("long name"), NAME);
+        entries.push(short(b"LABEL      ", attributes, start, size));
+        entries.push(short(NAME, 0x20, 0, 0));
+        let mut found = names(&entries);
+        let plain = ("NAME~1.TXT".to_string(), Doubts::default());
+        assert_eq!(found.pop(), Some(plain));
+        found.pop().map(|(name, mut doubts)| {
+            assert!(doubts.broken_long_name);
+            doubts.broken_long_name = false;
+            (name, doubts)
+        })
+    };
+    let marked = Some(("LABEL".to_string(), label));
+    assert_eq!(shown(0x08, 0, 0), None);
+    assert_eq!(shown(0x28, 0, 0), None);
+    assert_eq!(shown(0x08, 10, 0), marked);
+    assert_eq!(shown(0x08, 0x10000, 0), marked);
+    assert_eq!(shown(0x08, 0, 1), marked);
+    assert_eq!(shown(0x18, 0, 0), marked);
+}
+
+#[test]
+fn links_are_hidden_only_where_they_belong() {
+    let dot = |start| short(b".          ", 0x10, start, 0);
+    let dots = |start| short(b"..         ", 0x10, start, 0);
+    let seen = |entries: &[[u8; 32]]| -> Vec<(String, u32)> {
+        let mut fat = Fat::new(512, false, 1, 0);
+        fat.directory(&[20], entries);
+        fat.root(&[dot(20), dots(20), short(b"SUB        ", 0x10, 20, 77)]);
+        with(&mut fat.image, |volume| {
+            let root = volume.root();
+            let top = list(volume, root).unwrap();
+            let names: Vec<_> = top.iter().map(|entry| entry.name()).collect();
+            assert_eq!(names, [".", "..", "SUB"]);
+            assert!(top[0].doubts.path && top[1].doubts.path);
+            // What stands at the size of a directory means nothing.
+            assert_eq!(top[2].size, 0);
+            let sub = volume.directory(&top[2]).unwrap();
+            let inside = list(volume, sub).unwrap();
+            let name = |entry: &fat_reader::Entry| (entry.name().to_string(), entry.place);
+            inside.iter().map(name).collect()
+        })
+    };
+    let at = |name: &str, place| (name.to_string(), place);
+    assert_eq!(seen(&[dot(20), dots(0)]), []);
+    assert_eq!(seen(&[dots(0), dot(20)]), [at("..", 0), at(".", 1)]);
+    // A file with such a name is no link.
+    let file = short(b".          ", 0x20, 10, 5);
+    assert_eq!(seen(&[file, dots(0), dot(20)]), [at(".", 0), at(".", 2)]);
+}
+
+#[test]
+fn a_long_name_with_other_bits_in_the_attributes_is_still_one() {
+    let mut entries = named("long name", NAME, 0, 0);
+    entries[0][11] = 0xcf;
+    assert_eq!(names(&entries), [("long name".into(), Doubts::default())]);
 }
 
 #[test]
@@ -361,6 +464,8 @@ fn files_with_the_same_name_are_opened_by_their_place() {
 fn a_full_directory_without_an_end_mark_ends_with_its_room() {
     for fat32 in [false, true] {
         let mut fat = Fat::new(512, fat32, 1, 0);
+        // Behind the root of FAT16 stands a file that looks like more entries.
+        fat.fill(&[if fat32 { 9 } else { 2 }], &short(NAME, 0x20, 0, 0));
         fat.root(&vec![short(NAME, 0x20, 0, 0); 512]);
         let count = with(&mut fat.image, |volume| {
             let root = volume.root();

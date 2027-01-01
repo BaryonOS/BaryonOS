@@ -2,9 +2,14 @@
 
 use crate::{le16, le32, Blocks, Disk, Entry, Error, Partition};
 
+/// Tells the volumes of this program apart: the number of the disk and the first block.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Tag(u64, u64);
+
 /// An open file system. It borrows the disk, so that only one walk reads at a time.
 pub struct Volume<'d, B> {
     pub(crate) disk: &'d mut Disk<B>,
+    pub(crate) tag: Tag,
     /// First block of the allocation table that counts.
     fat: u64,
     /// Bytes for one cluster in the table: 2 in FAT16 and 4 in FAT32.
@@ -24,9 +29,10 @@ pub(crate) enum Root {
 }
 
 /// A file and how far its chain was followed, so that reading on does not start again.
-/// Use it only with the volume that it came from.
+/// Another volume refuses it.
 #[derive(Clone, Debug)]
 pub struct File {
+    tag: Tag,
     start: u32,
     size: u32,
     /// Cluster number `index` of the file. 0: not followed yet.
@@ -40,6 +46,17 @@ impl File {
     }
 }
 
+/// Whether the sector has the marks and the possible values of a FAT file system. NTFS has no
+/// reserved sectors and exFAT has zeros here, so neither passes.
+pub(crate) fn is_fat(sector: &[u8]) -> bool {
+    sector[510..512] == [0x55, 0xaa]
+        && matches!(sector[0], 0xeb | 0xe9)
+        && matches!(le16(sector, 11), 512 | 1024 | 2048 | 4096)
+        && sector[13].is_power_of_two()
+        && le16(sector, 14) != 0
+        && sector[16] != 0
+}
+
 impl<B: Blocks> Disk<B> {
     /// Opens the file system in `partition`. The number of clusters decides between FAT16 and
     /// FAT32, as Microsoft's description demands; the text in the sector decides nothing.
@@ -48,14 +65,7 @@ impl<B: Blocks> Disk<B> {
         let sector = self.load(partition.start)?;
         let (bytes, cluster_blocks) = (u64::from(le16(sector, 11)), u32::from(sector[13]));
         let (reserved, fats) = (u64::from(le16(sector, 14)), u64::from(sector[16]));
-        // NTFS has no reserved sectors and exFAT has zeros here, so both end at this check.
-        if sector[510..512] != [0x55, 0xaa]
-            || !matches!(sector[0], 0xeb | 0xe9)
-            || !matches!(bytes, 512 | 1024 | 2048 | 4096)
-            || !cluster_blocks.is_power_of_two()
-            || reserved == 0
-            || fats == 0
-        {
+        if !is_fat(sector) {
             return Err(Error::NotFat);
         }
         if bytes != size {
@@ -74,6 +84,9 @@ impl<B: Blocks> Disk<B> {
         }
         let clusters = (total - data) / u64::from(cluster_blocks);
         let fat32 = clusters >= 65525;
+        if !fat32 && short(22) == 0 && entries == 0 {
+            return Err(Error::SmallFat32);
+        }
         if clusters < 4085 {
             return Err(Error::Fat12);
         }
@@ -106,6 +119,7 @@ impl<B: Blocks> Disk<B> {
             }
         };
         let volume = Volume {
+            tag: Tag(self.number, partition.start),
             fat: partition.start + reserved + active * fat_blocks,
             width,
             root,
@@ -122,6 +136,14 @@ impl<B: Blocks> Disk<B> {
 }
 
 impl<B: Blocks> Volume<'_, B> {
+    pub(crate) fn own(&self, tag: Tag) -> Result<(), Error> {
+        if tag == self.tag {
+            Ok(())
+        } else {
+            Err(Error::OtherVolume)
+        }
+    }
+
     /// A cluster that can hold data: 0 and 1 do not exist and the count has an end.
     pub(crate) fn check(&self, cluster: u32) -> Result<u32, Error> {
         // `clusters` is below 2^28.
@@ -155,15 +177,16 @@ impl<B: Blocks> Volume<'_, B> {
         self.cluster_blocks * self.disk.size as u32
     }
 
-    /// The block with byte `at` of a cluster that was checked.
-    pub(crate) fn block(&self, cluster: u32, at: u32) -> u64 {
-        self.data
-            + u64::from(cluster - 2) * u64::from(self.cluster_blocks)
-            + u64::from(at) / self.disk.size as u64
+    /// The block with byte `at` of a cluster. The cluster is checked here too, because the
+    /// volume can have been opened again since, with other numbers in its first sector.
+    pub(crate) fn block(&self, cluster: u32, at: u32) -> Result<u64, Error> {
+        let before = u64::from(self.check(cluster)? - 2) * u64::from(self.cluster_blocks);
+        Ok(self.data + before + u64::from(at) / self.disk.size as u64)
     }
 
     /// Opens the file of an entry. Nothing is looked up by name, because names can be double.
     pub fn file(&self, entry: &Entry) -> Result<File, Error> {
+        self.own(entry.tag)?;
         if entry.directory {
             return Err(Error::WrongKind);
         }
@@ -174,6 +197,7 @@ impl<B: Blocks> Volume<'_, B> {
             }
         }
         Ok(File {
+            tag: self.tag,
             start: entry.start,
             size: entry.size,
             cluster: 0,
@@ -184,9 +208,10 @@ impl<B: Blocks> Volume<'_, B> {
     /// Reads from `offset` until `into` is full or the file ends, and returns the number of
     /// bytes. After an error `into` can hold a part, which does not count.
     ///
-    /// A chain that runs in a circle has no end. So the last bytes of a file come only if its
-    /// chain ends there: who read a file to its end without an error saw no cluster twice.
+    /// The size of the file ends the walk, also in a chain that runs in a circle. A chain that
+    /// ends before the size is an error.
     pub fn read(&mut self, file: &mut File, offset: u64, into: &mut [u8]) -> Result<usize, Error> {
+        self.own(file.tag)?;
         let left = u64::from(file.size).saturating_sub(offset);
         let wanted = left.min(into.len() as u64) as usize;
         let size = self.disk.size;
@@ -196,27 +221,18 @@ impl<B: Blocks> Volume<'_, B> {
             let at = (offset + done as u64) as u32;
             let (index, within) = (at / self.cluster_bytes(), at % self.cluster_bytes());
             if file.cluster == 0 || index < file.index {
-                self.arrive(file, file.start, 0)?;
+                (file.cluster, file.index) = (file.start, 0);
             }
             while file.index < index {
-                let next = self.following(file.cluster)?.ok_or(Error::Chain)?;
-                self.arrive(file, next, file.index + 1)?;
+                file.cluster = self.following(file.cluster)?.ok_or(Error::Chain)?;
+                file.index += 1;
             }
-            let block = self.disk.load(self.block(file.cluster, within))?;
+            let block = self.disk.load(self.block(file.cluster, within)?)?;
             let from = within as usize % size;
             let part = (size - from).min(wanted - done);
             into[done..done + part].copy_from_slice(&block[from..from + part]);
             done += part;
         }
         Ok(done)
-    }
-
-    fn arrive(&mut self, file: &mut File, cluster: u32, index: u32) -> Result<(), Error> {
-        let last = (file.size - 1) / self.cluster_bytes();
-        if index == last && self.following(cluster)?.is_some() {
-            return Err(Error::Chain);
-        }
-        (file.cluster, file.index) = (cluster, index);
-        Ok(())
     }
 }

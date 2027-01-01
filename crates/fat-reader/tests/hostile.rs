@@ -47,20 +47,27 @@ fn a_broken_chain_is_an_error() {
                 // Shorter than the file: no zeros instead.
                 (10, END),
                 (11, END),
-                // In a circle, at once and after the whole file.
-                (10, 10),
-                (11, 10),
-                (12, 10),
-                (12, 12),
-                // Longer than the file, or its end is not marked.
-                (12, 13),
-                (12, 0),
-                (12, bad),
+                (11, 0),
             ] {
                 let mut fat = fat.clone();
                 fat.link(cluster, next);
                 let got = file(&mut fat.image);
                 assert_eq!(got, Err(Error::Chain), "{cluster} to {next:#x}");
+            }
+            // The size ends the walk, whatever stands after it, and also in a circle.
+            let (one, all) = (bytes(3 * size, 5)[..size].to_vec(), bytes(3 * size, 5));
+            for (cluster, next, expected) in [
+                (12, 13, all.clone()),
+                (12, 0, all.clone()),
+                (12, 10, all.clone()),
+                (10, 10, one.repeat(3)),
+                (11, 10, [&all[..2 * size], &one].concat()),
+            ] {
+                let mut fat = fat.clone();
+                fat.link(cluster, next);
+                fat.image.reads = 0;
+                assert_eq!(file(&mut fat.image), Ok(expected), "{cluster} to {next}");
+                assert!(fat.image.reads < 20);
             }
             for start in [0, 1, fat.clusters + 2] {
                 let mut fat = fat.clone();
@@ -225,6 +232,15 @@ fn a_partition_outside_the_disk_is_refused() {
             (6, 100, 0),
         ],
     );
+    // An entry from block 0 is one bad place, not the end of the table.
+    let mut other = fat.image.clone();
+    mbr(&mut other, &[(0x17, 0, 50), (6, 100, count - 100)]);
+    let mut disk = Disk::new(&mut other).unwrap();
+    let table = disk.table().unwrap();
+    assert_eq!(table.places(), 4);
+    assert_eq!(disk.partition(&table, 0), Err(Error::Table));
+    assert!(disk.partition(&table, 1).unwrap().is_some());
+
     let mut disk = Disk::new(&mut fat.image).unwrap();
     let table = disk.table().unwrap();
     assert!(disk.partition(&table, 0).unwrap().is_some());
@@ -352,17 +368,114 @@ fn a_block_that_cannot_be_read_is_never_used() {
 #[test]
 fn a_failed_read_does_not_leave_its_bytes_under_another_number() {
     let mut fat = Fat::new(512, true, 1, 0);
-    fat.fill(&[10], b"one block");
-    fat.root(&[short(NAME, 0x20, 10, 9)]);
-    fat.image.bad = Some(fat.data + 8);
+    fat.fill(&[10, 11], &bytes(600, 1));
+    fat.root(&[short(NAME, 0x20, 10, 600)]);
+    fat.image.bad = Some(fat.data + 9);
     with(&mut fat.image, |volume| {
         let root = volume.root();
         let entries = list(volume, root).unwrap();
         // The second time starts with the table block that was read just before the failure.
         for _ in 0..2 {
-            assert_eq!(contents(volume, &entries[0], 9), Err(Error::Read));
+            let mut file = volume.file(&entries[0]).unwrap();
+            let got = volume.read(&mut file, 512, &mut [0; 9]);
+            assert_eq!(got, Err(Error::Read));
         }
     });
+}
+
+#[test]
+fn another_volume_refuses_what_is_not_its_own() {
+    // The same place on another disk, and another place on the same disk.
+    let (small, mut large) = (sample(512, false, 100), sample(512, true, 100));
+    let take = |image: &mut Image| {
+        with(image, |volume| {
+            let root = volume.root();
+            let entries = list(volume, root).unwrap();
+            let mut file = volume.file(&entries[0]).unwrap();
+            volume.read(&mut file, 0, &mut [0; 4]).unwrap();
+            (root, file, entries)
+        })
+    };
+    let both = |volume: &mut fat_reader::Volume<&mut Image>, taken| {
+        let (mut root, mut file, entries): (_, _, Vec<fat_reader::Entry>) = taken;
+        let other = Some(Error::OtherVolume);
+        assert_eq!(volume.next(&mut root).err(), other);
+        assert_eq!(volume.read(&mut file, 0, &mut [0; 4]).err(), other);
+        assert_eq!(volume.file(&entries[0]).err(), other);
+        assert_eq!(volume.directory(&entries[1]).err(), other);
+    };
+    let mut first = small.clone();
+    mbr(&mut first.image, &[(6, 100, small.total as u32)]);
+    mbr(&mut large.image, &[(6, 100, large.total as u32)]);
+    let taken = take(&mut first.image);
+    with(&mut large.image, |volume| both(volume, taken));
+    let taken = take(&mut large.image);
+    with(&mut first.image, |volume| both(volume, taken));
+
+    let second = 100 + small.total;
+    let mut image = small.image.clone();
+    image.count += small.total;
+    for (block, bytes) in &small.image.blocks {
+        image.blocks.insert(block + small.total, bytes.clone());
+    }
+    let total = small.total as u32;
+    mbr(&mut image, &[(6, 100, total), (6, second as u32, total)]);
+    let mut disk = Disk::new(&mut image).unwrap();
+    let table = disk.table().unwrap();
+    let parts = [0, 1].map(|place| disk.partition(&table, place).unwrap().unwrap());
+    let mut volume = disk.open(&parts[0]).unwrap();
+    let root = volume.root();
+    let entries = list(&mut volume, root).unwrap();
+    let mut file = volume.file(&entries[0]).unwrap();
+    both(
+        &mut disk.open(&parts[1]).unwrap(),
+        (root, file.clone(), entries),
+    );
+    // Its own volume takes it, also when that was opened again.
+    let mut again = disk.open(&parts[0]).unwrap();
+    assert_eq!(again.read(&mut file, 0, &mut [0; 4]), Ok(4));
+}
+
+#[test]
+fn a_disk_that_changes_its_first_sector_gets_no_block_outside_the_partition() {
+    struct Changing<'a>([&'a mut Image; 2], &'a std::cell::Cell<usize>);
+    impl Blocks for Changing<'_> {
+        fn size(&self) -> usize {
+            512
+        }
+        fn count(&self) -> u64 {
+            1 << 20
+        }
+        fn read(&mut self, block: u64, into: &mut [u8]) -> Result<(), ReadFailed> {
+            (&mut *self.0[self.1.get()]).read(block, into)
+        }
+    }
+    let (mut large, mut small) = (Fat::new(512, true, 1, 0), Fat::new(512, false, 1, 0));
+    large.fill(&[60000], b"far");
+    large.root(&[short(NAME, 0x20, 60000, 3)]);
+    let now = std::cell::Cell::new(0);
+    let mut disk = Disk::new(Changing([&mut large.image, &mut small.image], &now)).unwrap();
+    let table = disk.table().unwrap();
+    let partition = disk.partition(&table, 0).unwrap().unwrap();
+    let mut volume = disk.open(&partition).unwrap();
+    let mut root = volume.root();
+    let entries = list(&mut volume, root).unwrap();
+    let mut file = volume.file(&entries[0]).unwrap();
+    assert_eq!(volume.read(&mut file, 0, &mut [0; 3]), Ok(3));
+    let fixed = {
+        now.set(1);
+        let mut volume = disk.open(&partition).unwrap();
+        assert_eq!(volume.read(&mut file, 0, &mut [0; 3]), Err(Error::Chain));
+        // Another block takes the place of the first sector, so that it is read again.
+        let root = volume.root();
+        assert!(volume.next(&mut root.clone()).unwrap().is_none());
+        root
+    };
+    // The fixed root of FAT16 has no cluster, which FAT32 must not count with.
+    now.set(0);
+    let mut volume = disk.open(&partition).unwrap();
+    root = fixed;
+    assert_eq!(volume.next(&mut root).err(), Some(Error::Chain));
 }
 
 /// A small fixed generator, so that a failure comes back.
@@ -381,9 +494,15 @@ impl Random {
 fn explore(image: &mut Image, clusters: u64) -> u64 {
     let limit = |before: u64, after: u64, most: u64| assert!(after - before <= most);
     let reads = std::cell::Cell::new(0);
+    // The blocks that may be read now.
+    let allowed = std::cell::Cell::new((0, u64::MAX));
     let size = image.size;
     let mut opened = 0;
-    struct Counted<'a>(&'a mut Image, &'a std::cell::Cell<u64>);
+    struct Counted<'a>(
+        &'a mut Image,
+        &'a std::cell::Cell<u64>,
+        &'a std::cell::Cell<(u64, u64)>,
+    );
     impl Blocks for Counted<'_> {
         fn size(&self) -> usize {
             self.0.size
@@ -393,17 +512,21 @@ fn explore(image: &mut Image, clusters: u64) -> u64 {
         }
         fn read(&mut self, block: u64, into: &mut [u8]) -> Result<(), ReadFailed> {
             self.1.set(self.1.get() + 1);
+            let (start, end) = self.2.get();
+            assert!((start..end).contains(&block), "{block} is outside");
             (&mut *self.0).read(block, into)
         }
     }
-    let mut disk = Disk::new(Counted(image, &reads)).unwrap();
+    let mut disk = Disk::new(Counted(image, &reads, &allowed)).unwrap();
     let table = disk.table();
     limit(0, reads.get(), 2 + 256);
     let Ok(table) = table else { return 0 };
     for place in 0..table.places().min(8) {
+        allowed.set((0, u64::MAX));
         let Ok(Some(partition)) = disk.partition(&table, place) else {
             continue;
         };
+        allowed.set((partition.start(), partition.start() + partition.blocks()));
         let Ok(mut volume) = disk.open(&partition) else {
             continue;
         };
