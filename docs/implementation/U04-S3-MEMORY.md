@@ -147,3 +147,23 @@ step "Flashes in each theme". Cancel the run after that step; only a run on `mai
 - A smaller tree, such as that of an ordinary window, and a physical computer.
 - The trial image, the recovery image and the desktop to try have other options; their pages were not counted.
 - A was built only to count pages: no run, and the tests that compare Dutch and English were not changed.
+
+## Reader wake trial in the TEST image
+
+At `1ad686c83785`, `tools/run_window_sign_in.py --trees --case reader-window`
+ran twice with the same signed desktop ELF and source fingerprint
+`9aa3ead038abfb28fd8289432e93d67e71a5034455527ad500e3f4b7cd78520d`.
+Both starts per run exited with status 0. Each key required a wake and a newer
+complete Sheets tree matching the window, length and digest on the screen.
+
+| QEMU | Quiet interval | Focus moves | Ordinary edits | 37,969-byte tree |
+|---|---:|---|---|---|
+| KVM | 32 s | 0, 0, 0, 0 | 0, 0, 0, 0 | 2, 2, 1, 1 |
+| TCG | 33 s | 1, 0, 1, 1 | 1, 0, 0, 1 | 16, 16, 14, 16 |
+
+Each quiet interval contained three wait registrations, zero reader queries
+and zero wakes. The last three columns count 10 ms guest ticks from the
+reader's first request to completion. Zero means both samples fell in one
+tick. These measurements exclude time before that request and cannot
+establish key-to-speech latency. The 65,536-byte limit and late final pieces
+were tested separately on the host. Speech and physical devices remain open.
