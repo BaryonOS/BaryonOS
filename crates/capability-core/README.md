@@ -40,8 +40,8 @@ rights returns `Invalid`. All error values are exactly -1 through -11 via
 
 ## Ownership, revocation and lifetime
 
-- 16 processes, 255 usable slots per process, 1,024 nodes, maximum depth eight.
-- 96 endpoint records, at most six allocated records per owner, 16 FIFO
+- 20 processes, 255 usable slots per process, 1,024 nodes, maximum depth eight.
+- 120 endpoint records, at most six allocated records per owner, 20 FIFO
   messages per endpoint and at most two transferred capabilities per message.
 - TRANSFER creates a new derived node without moving the source handle.
   RECV is never transferred; an owned local derivation may retain RECV.
@@ -92,7 +92,7 @@ Rust 1.90.0, Windows MSVC host, separate target directory
 | KS-12 | Local numeric handle collision, cross-process lookup, stale slot/generation |
 | KS-13 | Rights attenuation, zero rights, missing DERIVE/TRANSFER/SEND, RECV transfer, combined error order; both transferred capabilities fully validated before depth quota |
 | KS-14 | A→B→C, child before parent in the node table, revoke before/after delivery, whole-message cancellation |
-| KS-15 | Queue16, slots255, two slots required for receive, 1,024 nodes and two-capability send with one node free, depth8/9, owner/global object quotas, maximum slot/node/object generations |
+| KS-15 | Queue20, slots255, two slots required for receive, 1,024 nodes and two-capability send with one node free, depth8/9, owner/global object quotas, maximum slot/node/object generations |
 | KS-16 | Last RECV, tombstones, revoked before closed, sender exit with queued capabilities, issued rights and complete reclamation |
 | Extra | Strictly monotonic PID/row reuse, exact error numbers, 800 deterministic mixed transactions with full snapshots and invariants |
 
@@ -121,7 +121,7 @@ kernel dependency managed by the lead agent, together with callers.
 
 ## M5 — typed read-only BlockDevice
 
-Four additional object records sit alongside the existing 96 endpoint records;
+Four additional object records sit alongside the existing 120 endpoint records;
 endpoint capacity is not reduced. `BlockScope {device,first_sector,
 sector_count}` is immutable per object and checked for zero/overflow before
 creation. Relative sectors are checked and translated through
