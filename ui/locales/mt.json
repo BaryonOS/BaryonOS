@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Qabbad tastiera jew maws direttament ma' dan il-kompjuter. Imbagħad dan l-iskrin jingħalaq waħdu.",
-   "source": "cfe93dac",
+   "text": "Qabbad tastiera jew maws direttament ma' dan il-kompjuter. Jekk ma jiġri xejn, ipprova port USB ieħor. Dan l-iskrin jingħalaq waħdu hekk kif it-tastiera jew il-maws jaħdem.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -4411,6 +4411,71 @@
   "calculator_memory_full": {
    "text": "Il-memorja mimlija. L-ewwel battalha.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Ħassar",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Iftaħ il-parentesi",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Agħlaq il-parentesi",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Virgola deċimali",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Minus",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Immultiplikat bi",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Diviż bi",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Ugwali għal",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Żid mal-memorja",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Naqqas mill-memorja",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Ħassar il-memorja",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Riżultat",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {
