@@ -84,7 +84,7 @@ pub const SEARCH: u16 = 24;
 /// (VOLUME-ENDPOINT-BINDINGS.md 3.4).
 pub const GRANT: u16 = 25;
 /// End a grant of document app `aux`: the one on document `count` minus one that was
-/// given at `revision`, or all (0 and 0). An app can end only its own. From init (domain 1) it says that the process has ended, and `aux` can be `FILES`.
+/// given at `revision`, or all (0 and 0). An app can end only its own. From init (domain 1) "all" says that the process has ended, and `aux` can be `FILES`.
 pub const END_GRANT: u16 = 26;
 /// Init only: the kernel started a new process in place `aux`, whose last process init
 /// reported with END_GRANT. The number of the new process is never in the request.
@@ -489,11 +489,11 @@ pub(crate) fn validate_for_volume(
         END_GRANT => {
             base && length == 0
                 && h.name_length == 0
-                // In domain 0 the document plus one and the revision that was granted, or
-                // 0 and 0 for all.
+                // The document plus one and the revision that was granted, or 0 and 0 for all.
                 && (h.count == 0 && h.revision == 0
-                    || domain == 0 && h.count != 0 && h.count <= PER_DOMAIN as u32 && h.revision != 0)
-                && (h.aux < DOCUMENT_APPS as u64 || domain == 1 && h.aux == FILES as u64)
+                    || h.count != 0 && h.count <= PER_DOMAIN as u32 && h.revision != 0)
+                && (h.aux < DOCUMENT_APPS as u64
+                    || domain == 1 && h.aux == FILES as u64 && h.count == 0)
         }
         STARTED => {
             base && domain == 1
