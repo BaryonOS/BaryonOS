@@ -211,8 +211,10 @@ one new snapshot. A broker that asks without end cannot fill the queue of the se
 costs one snapshot in each turn and keeps the compositor awake. Trees of applications, deltas, announcements and actions are not built.
 
 **Between an application and the compositor** the messages exist as a library
-(`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them; nothing sends
-them yet. The rules follow the Builder's verdict on #1309 (1 January 2027)
+(`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them. Only a TEST build
+uses them: with `BARYON_OS_APP_TREES=1`, Sheets sends the tree of its window and the compositor keeps it
+(`sdk/examples/window-session/src/app_tree.rs`), and no reader gets it. In the product nothing sends
+or takes them. The rules follow the Builder's verdict on #1309 (1 January 2027)
 and replace the list above where they differ:
 
 - The compositor keeps one tree, of the window with the keyboard focus, and not one for each
@@ -229,16 +231,21 @@ and replace the list above where they differ:
   one that is on its way.
 - An application sends by itself, after it drew a change and when it gets the focus. No answer
   says whether somebody reads: applications must not learn who uses assistive technology.
+- A piece that comes before the answer to the last message of that application gets no answer and
+  ends the tree. The answer to a piece goes after the next picture, so at most one piece of each
+  application counts in a turn, after input and drawing.
+- When a window becomes the active one, the 16 messages that fit in the queue may be older. Until
+  they are out, or the queue was empty, a piece must come again after 50 ms.
+- An application whose tree was erased hears at least once that the keyboard was elsewhere, also
+  when its window is back before it asks. It then sends again.
 - The check refuses a secret field that contradicts itself. It cannot see that an application
   describes a secret as ordinary text; for applications that stays a rule to follow.
 
-Open for the step that connects this to the compositor: refuse a message that comes before the
-answer to the last one, and end that tree; a fixed maximum of these messages in each turn, after
-input and drawing; a focus event to the window when it comes back after a lock or a page that
-erased its tree, so that it sends again; before that, drop every message that waited, because
-the compositor then no longer knows which trees are old, and a small one fits in one piece; window and generation on every view, and a reader that
-erases its copy when they change; an application that sends its latest state and not every step
-between. Before the product: the measurements and the room in the compositor, the setting of
+`tools/run_table_editor.py --trees` compares the tree in the compositor with the one that the host
+makes of the same window, and lets Sheets send a part, a bad tree and a flood while another window
+gets a key. Open for the step that gives the tree to the reader: a lock halfway a tree, with no text
+left in writable memory; a new process in the same window; window and generation on every view, and a
+reader that erases its copy when they change. Before the product: the measurements and the room in the compositor, the setting of
 section 8.2, without which the reader gets no tree of an application, and how the reader hears
 of a change.
 
