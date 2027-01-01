@@ -559,8 +559,8 @@ comparison only. Case 149 moved from Later to Base through the
 The [scope amendment of 23 December 2026](../decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions)
 adds these cases. Base here means required for the first complete PC version.
 The [amendment of 1 January 2027](../decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20270101-games)
-sets the order for games. The order, the steps and the checks are the
-implementation reading of these decisions. The first installable image does not
+sets the order for games. The order, the steps, the checks and the move of
+case 405 to Later are the implementation reading of these decisions. The first installable image does not
 wait for these cases. Each step is useful by
 itself and can ship without the next one. The table of additions above counts
 the review of functions and does not include cases 403 to 408.
