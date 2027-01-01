@@ -3093,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "Los cambios no se conservan hasta que vuelva la versión más reciente.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Aún no hay elecciones guardadas.",
    "source": "8c7b94f6",

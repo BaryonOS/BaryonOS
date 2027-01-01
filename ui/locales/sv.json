@@ -3093,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "Ändringar behålls inte förrän den nyare versionen är tillbaka.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Inga val har sparats än.",
    "source": "8c7b94f6",

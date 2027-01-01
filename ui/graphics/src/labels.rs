@@ -540,7 +540,7 @@ catalog! {
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
-    settings_newer: "Changes are not kept until the newer version is back.", "Changes are not kept until the newer version is back.";
+    settings_newer: "Changes are not kept until the newer version is back.", "Wijzigingen worden niet bewaard totdat de nieuwere versie terug is.";
     none_saved: "No choices are saved yet.", "Er zijn nog geen keuzes bewaard.";
     no_access: "This version cannot show yet which apps can use what.", "Deze versie kan nog niet laten zien welke app wat kan gebruiken.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
