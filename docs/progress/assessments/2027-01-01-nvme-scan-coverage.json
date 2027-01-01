@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "733375dc0b6cad60eb09ed65efa47f65bc430db4",
+  "assessment_basis": "tested_commit",
+  "branch": "codex/dq-r370",
+  "task": "Check the ordered coverage of the first emulated NVMe scan on an empty installation target",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Retained installer traces passed host replay. The new check rejected repeated ranges even when the count stayed the same. This establishes command coverage only. No new native or physical acceptance."
+}
