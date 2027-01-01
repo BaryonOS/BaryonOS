@@ -132,7 +132,7 @@ def validate_build(frozen: str, trees: bool = False) -> dict:
     manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
     if (manifest.get("kernel_feature"), manifest.get("loader_feature"), manifest.get("source_sha256"),
             manifest.get("source_fingerprint_version")) != (FEATURE, "desktop-mode", frozen, 3):
-        raise ValueError(f"Build {'NOS_APP_TREES=1 ' * trees}NOS_FORMAT_APP=table-editor tools/build.py --kernel-feature "
+        raise ValueError(f"Build {'BARYON_OS_APP_TREES=1 ' * trees}NOS_FORMAT_APP=table-editor tools/build.py --kernel-feature "
                          f"{FEATURE} on this unchanged source first")
     path = private_path(ELF, regular=True)
     if manifest.get("format_app") != {"name": "table-editor-app", "slot": "calculator",
@@ -475,7 +475,7 @@ if __name__ == "__main__":
     parser.add_argument("--smoke", action="store_true", required=True,
                         help="The only mode: draw, focus, type the script, compare, F10")
     parser.add_argument("--trees", action="store_true",
-                        help="Also the tree of the window in the compositor; needs a build with NOS_APP_TREES=1")
+                        help="Also the tree of the window in the compositor; needs a build with BARYON_OS_APP_TREES=1")
     parser.add_argument("--timeout", type=int, default=900, help="Total setup and guest budget in seconds")
     parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
     parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))

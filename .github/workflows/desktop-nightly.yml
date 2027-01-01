@@ -204,7 +204,7 @@ jobs:
           done
           # Still Sheets: a TEST build in which it gives the tree of its window to the compositor (#1309).
           export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/app-trees"
-          { NOS_APP_TREES=1 python3 -B -u tools/build.py --kernel-feature native-window-session-probe &&
+          { BARYON_OS_APP_TREES=1 python3 -B -u tools/build.py --kernel-feature native-window-session-probe &&
             python3 -B -u tools/run_table_editor.py --smoke --trees; } || code=1
           unset NOS_FORMAT_APP
           export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/machine"

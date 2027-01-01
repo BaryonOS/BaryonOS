@@ -212,7 +212,7 @@ costs one snapshot in each turn and keeps the compositor awake. Trees of applica
 
 **Between an application and the compositor** the messages exist as a library
 (`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them. Only a TEST build
-uses them: with `NOS_APP_TREES=1`, Sheets sends the tree of its window and the compositor keeps it
+uses them: with `BARYON_OS_APP_TREES=1`, Sheets sends the tree of its window and the compositor keeps it
 (`sdk/examples/window-session/src/app_tree.rs`), and no reader gets it. In the product nothing sends
 or takes them. The rules follow the Builder's verdict on #1309 (1 January 2027)
 and replace the list above where they differ:
