@@ -167,7 +167,9 @@ impl ReadOnlyTarget for Disk {
     fn zero(&mut self, first: u64, count: u64) -> Option<bool> {
         let mut answer = [0xff];
         let length = count * SECTOR as u64;
-        request(self.0, &mut answer, || native::block_zero(self.0, first, length))?;
+        request(self.0, &mut answer, || {
+            native::block_zero(self.0, first, length)
+        })?;
         match answer {
             [0] => Some(false),
             [1] => Some(true),
