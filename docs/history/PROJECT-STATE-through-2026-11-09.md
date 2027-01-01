@@ -2064,7 +2064,7 @@ De oude verifier telde9 archives terwijl de bestaande SDKzeroize10 oplevert;
 hersteld naar de exacte tien namen, met behoud van alle objects-/broncontroles.
 
 **Lokale hardware:** geautoriseerde chat `01a19c13-c83d-7781-8f61-de0541ac6d95`
-rapporteert Windows 11 25H2, Ryzen 9 9950X3D,64 GiB. De bytegelijke QMPhelper
+rapporteert Windows 11, <computer>. De bytegelijke QMPhelper
 slaagt 6/6 op PS 5.1/PS 7.6. De 51d-nativebaseline slaagt 6/6 (3WHPX/3TCG).
 De eindmeting op `344dc0a` slaagt 6/6 (3 WHPX/3 TCG), 48 appbeelden exact.
 WHPX gebruikerskeuze 6,625 s gemiddeld (6,481–6,823), gast→desktop 4,070 s
