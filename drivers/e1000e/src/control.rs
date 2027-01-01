@@ -90,8 +90,9 @@ const ADDRESS_VALID: u32 = 1 << 31;
 // Wake
 const WUC: u32 = 0x5800;
 const WUFC: u32 = 0x5808;
-/// Bit 22 must be set by software.
+/// Bit 22 must be set by software. The lower six let the card pass the caches of the processor by.
 const GCR: u32 = 0x5b00;
+const NO_SNOOP: u32 = 0x3f;
 const GCR_FIX: u32 = 1 << 22;
 
 /// What a card that is gone answers to every read.
@@ -276,7 +277,7 @@ impl<H: Hardware> Card<H> {
 
         card.write(CTRL, CTRL_RUN);
         let strap = card.read(GCR);
-        card.write(GCR, strap | GCR_FIX);
+        card.write(GCR, strap & !NO_SNOOP | GCR_FIX);
         for register in FLOW.into_iter().chain([WUC, WUFC, RXCSUM, RFCTL]) {
             card.write(register, 0);
         }
