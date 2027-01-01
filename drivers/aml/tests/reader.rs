@@ -3539,3 +3539,266 @@ fn reviewed_resource_concatenation_treats_empty_operands_as_endtag_only_template
         }
     }
 }
+
+fn install_test_unit_writer(
+    interpreter: &aml_interpreter::aml::Interpreter<IndexHost>,
+    bits: usize,
+    access: u8,
+) {
+    use aml_interpreter::aml::{
+        object::{FieldFlags, FieldUnit, FieldUnitKind, Object},
+        op_region::{OpRegion, RegionSpace},
+    };
+    let region = Object::OpRegion(OpRegion {
+        space: RegionSpace::SystemMemory,
+        base: 0x1000,
+        length: 0x10,
+    })
+    .wrap();
+    let field = Object::FieldUnit(FieldUnit {
+        kind: FieldUnitKind::Normal { region },
+        flags: FieldFlags(access | 0x10),
+        bit_index: 64,
+        bit_length: bits,
+    })
+    .wrap();
+    interpreter
+        .namespace
+        .lock()
+        .insert("\\BFT0".parse().unwrap(), field)
+        .unwrap();
+    let method = package(&[0x14], &[b"BFST\x01", b"\x70\x68BFT0\xa4\x01"]);
+    interpreter.load_table(&method).unwrap();
+}
+#[test]
+fn reviewed_buffer_field_units_write_the_whole_source_and_zero_extend_final_chunks() {
+    use aml_interpreter::aml::object::Object;
+    for (method, bytes, width, expected) in [
+        ("\\SS08", vec![1, 2], 1, vec![1, 2]),
+        ("\\SC08", vec![1, 2], 1, vec![1, 2]),
+        ("\\SS16", vec![0x11, 0x22, 0x33], 2, vec![0x2211, 0x33]),
+    ] {
+        let (interpreter, host) = index_interpreter();
+        let original = host.0.borrow().bytes;
+        let answer =
+            interpreter.evaluate(method.parse().unwrap(), vec![Object::Buffer(bytes).wrap()]);
+        assert!(answer.is_ok(), "{method}: {answer:?}");
+        assert_eq!(answer.unwrap().as_integer().unwrap(), 1);
+        let state = host.0.borrow();
+        assert_eq!(
+            state
+                .data_writes
+                .iter()
+                .map(|&(_, _, value)| value)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(state
+            .data_writes
+            .iter()
+            .all(|&(at, w, _)| at == 0 && w == width));
+        let final_bytes = expected.last().unwrap().to_le_bytes();
+        assert_eq!(
+            &state.bytes[..usize::from(width)],
+            &final_bytes[..usize::from(width)]
+        );
+        assert_eq!(
+            &state.bytes[usize::from(width)..],
+            &original[usize::from(width)..]
+        );
+        assert_eq!(state.locks, [true, false]);
+    }
+    let (interpreter, host) = index_interpreter();
+    install_test_unit_writer(&interpreter, 64, 4);
+    interpreter
+        .evaluate(
+            "\\BFST".parse().unwrap(),
+            vec![Object::Buffer((1..=9).collect()).wrap()],
+        )
+        .unwrap();
+    assert_eq!(
+        host.0.borrow().data_writes,
+        [(0, 8, 0x0807_0605_0403_0201), (0, 8, 9)]
+    );
+    assert_eq!(&host.0.borrow().bytes[..8], &9u64.to_le_bytes());
+    let (interpreter, host) = index_interpreter();
+    interpreter
+        .evaluate(
+            "\\SS08".parse().unwrap(),
+            vec![Object::Integer(0x0201).wrap()],
+        )
+        .unwrap();
+    assert_eq!(
+        host.0.borrow().data_writes,
+        [(0, 1, 1)],
+        "Integer writes retain their single truncated field write"
+    );
+}
+#[test]
+fn reviewed_buffer_field_units_split_nonbyte_widths_and_preserve_zero_width_empty_behavior() {
+    use aml_interpreter::aml::object::Object;
+    for (bits, access, source, width, expected) in [
+        (3, 1, vec![0xab], 1, vec![0x33, 0x35, 0x32]),
+        (12, 2, vec![0x21, 0x43, 0x65], 2, vec![0x3321, 0x3654]),
+    ] {
+        let (interpreter, host) = index_interpreter();
+        install_test_unit_writer(&interpreter, bits, access);
+        let original = host.0.borrow().bytes;
+        interpreter
+            .evaluate(
+                "\\BFST".parse().unwrap(),
+                vec![Object::Buffer(source).wrap()],
+            )
+            .unwrap();
+        let state = host.0.borrow();
+        assert_eq!(
+            state
+                .data_writes
+                .iter()
+                .map(|&(_, _, v)| v)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(state
+            .data_writes
+            .iter()
+            .all(|&(at, w, _)| at == 0 && w == width));
+        let value = expected.last().unwrap().to_le_bytes();
+        assert_eq!(
+            &state.bytes[..usize::from(width)],
+            &value[..usize::from(width)]
+        );
+        assert_eq!(
+            &state.bytes[usize::from(width)..],
+            &original[usize::from(width)..]
+        );
+        assert_eq!(state.locks, [true, false]);
+    }
+    let (interpreter, host) = index_interpreter();
+    interpreter
+        .evaluate(
+            "\\SS16".parse().unwrap(),
+            vec![Object::Buffer(vec![]).wrap()],
+        )
+        .unwrap();
+    assert_eq!(host.0.borrow().data_writes, [(0, 2, 0)]);
+    let (interpreter, host) = index_interpreter();
+    let original = host.0.borrow().bytes;
+    install_test_unit_writer(&interpreter, 0, 1);
+    interpreter
+        .evaluate(
+            "\\BFST".parse().unwrap(),
+            vec![Object::Buffer(vec![1, 2]).wrap()],
+        )
+        .unwrap();
+    assert!(host.0.borrow().data_reads.is_empty());
+    assert!(host.0.borrow().data_writes.is_empty());
+    assert_eq!(host.0.borrow().bytes, original);
+    assert_eq!(host.0.borrow().locks, [true, false]);
+}
+#[test]
+fn reviewed_buffer_field_units_preserve_bounds_refusals_and_partial_error_cleanup() {
+    use aml_interpreter::aml::{object::Object, AmlError, Limit, MAX_OBJECT};
+    let (interpreter, host) = index_interpreter();
+    assert!(matches!(
+        interpreter.evaluate(
+            "\\SS08".parse().unwrap(),
+            vec![Object::Buffer(vec![1; MAX_OBJECT + 1]).wrap()]
+        ),
+        Err(AmlError::TooMuch(Limit::Size))
+    ));
+    assert!(host.0.borrow().data_writes.is_empty());
+    assert!(host.0.borrow().locks.is_empty());
+    for step_failure in [false, true] {
+        for unlock_failure in [false, true] {
+            let (interpreter, host) = index_interpreter();
+            {
+                let mut state = host.0.borrow_mut();
+                state.unlock_fails = unlock_failure;
+                if step_failure {
+                    state.stop_after_first = true;
+                } else {
+                    state.fail_after = Some(1);
+                }
+            }
+            let result = interpreter.evaluate(
+                "\\SS08".parse().unwrap(),
+                vec![Object::Buffer(vec![1, 2, 3]).wrap()],
+            );
+            if unlock_failure {
+                assert!(matches!(
+                    result,
+                    Err(AmlError::TooMuch(Limit::FirmwareLock))
+                ));
+            } else if step_failure {
+                assert!(matches!(result, Err(AmlError::TooMuch(Limit::Steps))));
+            } else {
+                assert!(matches!(result, Err(AmlError::Refused(_))));
+            }
+            assert_eq!(host.0.borrow().data_writes, [(0, 1, 1)]);
+            assert_eq!(
+                host.0.borrow().bytes[0],
+                1,
+                "earlier chunks are not rolled back"
+            );
+            assert_eq!(host.0.borrow().locks, [true, false]);
+        }
+    }
+    let (interpreter, host) = index_interpreter();
+    let original = host.0.borrow().bytes;
+    assert!(matches!(
+        interpreter.evaluate(
+            "\\SSIO".parse().unwrap(),
+            vec![Object::Buffer(vec![1, 2]).wrap()]
+        ),
+        Err(AmlError::Refused(_))
+    ));
+    assert!(host.0.borrow().data_writes.is_empty());
+    host.0.borrow_mut().selected = 31;
+    assert!(matches!(
+        interpreter.evaluate(
+            "\\SS16".parse().unwrap(),
+            vec![Object::Buffer(vec![1, 2]).wrap()]
+        ),
+        Err(AmlError::Refused(_))
+    ));
+    assert!(host.0.borrow().data_writes.is_empty());
+    assert_eq!(host.0.borrow().bytes, original);
+    let refused = review_interpreter(2);
+    assert!(matches!(
+        refused.evaluate(
+            "\\SS08".parse().unwrap(),
+            vec![Object::Buffer(vec![1, 2]).wrap()]
+        ),
+        Err(AmlError::Refused(_))
+    ));
+}
+#[test]
+fn reviewed_buffer_field_units_detach_sources_before_handler_callbacks() {
+    use aml_interpreter::aml::object::{Object, ReferenceKind};
+    let (interpreter, host) = index_interpreter();
+    let interpreter = Rc::new(interpreter);
+    let weak = Rc::downgrade(&interpreter);
+    let source = Object::Buffer(vec![1, 2, 3]).wrap();
+    let alias = source.clone();
+    host.0.borrow_mut().action = Some(Rc::new(move || {
+        let reference = Object::Reference {
+            kind: ReferenceKind::RefOf,
+            inner: alias.clone(),
+        }
+        .wrap();
+        weak.upgrade()
+            .unwrap()
+            .evaluate("\\RCOP".parse().unwrap(), vec![reference])
+            .map(|_| ())
+    }));
+    interpreter
+        .evaluate("\\SS08".parse().unwrap(), vec![source.clone()])
+        .unwrap();
+    assert_eq!(source.as_integer().unwrap(), 8);
+    assert_eq!(
+        host.0.borrow().data_writes,
+        [(0, 1, 1), (0, 1, 2), (0, 1, 3)]
+    );
+    assert_eq!(host.0.borrow().locks, [true, false]);
+}

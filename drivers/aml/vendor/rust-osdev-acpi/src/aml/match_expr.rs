@@ -16,7 +16,13 @@ pub fn do_match(
     integer_size: IntegerSize,
     mut resolve: impl FnMut(&WrappedObject) -> Result<WrappedObject, AmlError>,
 ) -> Result<u64, AmlError> {
-    for (idx, row) in search_package.get(start_index as usize..).unwrap_or_default().iter().enumerate() {
+    let Ok(start) = usize::try_from(start_index) else {
+        return Ok(ONES);
+    };
+    let Some(rows) = search_package.get(start..) else {
+        return Ok(ONES);
+    };
+    for (idx, row) in rows.iter().enumerate() {
         let row = resolve(row)?;
         let row = row.try_read()?;
         match &*row {
@@ -192,5 +198,36 @@ mod tests {
         ));
         drop(write);
         assert_eq!(ONES, do_match(&pkg, &MatchOp::MTR, 0, &MatchOp::MTR, 0, 0));
+    }
+}
+
+#[cfg(test)]
+mod start_index_tests {
+    use super::*;
+    use alloc::vec;
+    use core::cell::Cell;
+
+    #[test]
+    fn out_of_range_u64_starts_never_resolve_package_elements() {
+        let package = vec![Object::Integer(1).wrap(), Object::Integer(1).wrap()];
+        for (start, expected, lookups) in [
+            (0, 0, 1),
+            (1, 1, 1),
+            (2, ONES, 0),
+            (u64::from(u32::MAX), ONES, 0),
+            (u64::from(u32::MAX) + 1, ONES, 0),
+            (u64::from(u32::MAX) + 2, ONES, 0),
+            (u64::MAX, ONES, 0),
+        ] {
+            let resolved = Cell::new(0);
+            let result =
+                do_match(&package, &MatchOp::MEQ, 1, &MatchOp::MTR, 0, start, IntegerSize::EightBytes, |row| {
+                    resolved.set(resolved.get() + 1);
+                    Ok(row.clone())
+                })
+                .unwrap();
+            assert_eq!(result, expected, "start {start}, target usize width {}", usize::BITS);
+            assert_eq!(resolved.get(), lookups);
+        }
     }
 }

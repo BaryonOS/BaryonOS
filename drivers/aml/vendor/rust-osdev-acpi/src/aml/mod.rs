@@ -2479,7 +2479,34 @@ impl<H: Handler> Interpreter<H> {
     }
 
     fn do_field_write(&self, field: &FieldUnit, value: WrappedObject) -> Result<(), AmlError> {
-        self.with_field_lock(field, || self.do_field_write_unlocked(field, value))
+        // Detach only a bounded Buffer source before any lock or field-handler callback.
+        let buffer = match &*value.try_read()? {
+            Object::Buffer(bytes) => {
+                object_size(bytes.len())?;
+                Some(bytes.clone())
+            }
+            _ => None,
+        };
+        self.with_field_lock(field, || {
+            let Some(buffer) = buffer else {
+                return self.do_field_write_unlocked(field, value);
+            };
+            // Preserve the existing single-write empty/zero-width behavior without a zero-step loop.
+            if buffer.is_empty() || field.bit_length == 0 {
+                return self.do_field_write_unlocked(field, Object::Buffer(buffer).wrap());
+            }
+            let bits = buffer.len().checked_mul(8).ok_or(AmlError::TooMuch(Limit::Size))?;
+            let mut offset = 0;
+            while offset < bits {
+                self.handler.step()?;
+                let chunk_bits = field.bit_length.min(bits - offset);
+                let mut chunk = vec![0; object_size(chunk_bits.div_ceil(8))?];
+                object::copy_bits(&buffer, offset, &mut chunk, 0, chunk_bits);
+                self.do_field_write_unlocked(field, Object::Buffer(chunk).wrap())?;
+                offset = offset.checked_add(chunk_bits).ok_or(AmlError::TooMuch(Limit::Size))?;
+            }
+            Ok(())
+        })
     }
 
     /// Some fields are shared with the firmware and ask for its lock.

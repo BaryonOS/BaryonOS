@@ -171,3 +171,14 @@ pending event, infinite timeouts are refused with the existing sleep-limit error
 host component has no indefinite-wait authority; no polling or longer timeout is introduced.
 The direct `_OSI` wrong-type regression confirms a String type error, not a borrow conflict;
 no namespace or native-callback change is required.
+
+Buffer writes to operation-region fields consume the entire bounded, detached source in
+field-bit-sized pieces, lower bits first, reusing the same field and existing unlocked access
+path. The last partial piece is zero extended; non-byte field widths are not rounded to bytes.
+One existing field lock spans the pieces, each piece checks the unchanged step budget, and
+partial writes plus unlock-error priority retain the existing failure semantics. Empty buffers
+and zero-width fields retain the previous single-call behavior rather than entering a zero-step
+loop. Integer and String write rules remain distinct; no handler/range/space permission expands.
+Match converts its u64 start to usize with a checked conversion and validates the package slice
+before any lookup. Its portable boundary regression runs on the host; it is not evidence that
+a 32-bit target was executed.
