@@ -2799,7 +2799,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         self.assertEqual(self.forgotten_rust_tests(scripts, listed), sorted(self.UNRUN_RUST_TESTS),
                          "run the test in a workflow, or give the reason in UNRUN_RUST_TESTS")
         # Each kind of omission is seen.
-        for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale", "ui/graphics/tests/text_size.rs"),
+        for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale,compact-atlas", "ui/graphics/tests/text_size.rs"),
                                   ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
                                   ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs::owned_reader_reads_and_quiesces")):
             with self.subTest(removed=removed):
