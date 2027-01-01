@@ -9,7 +9,7 @@
 - One notification is one sound. Only something that waits for an answer or lasts may be longer: a call, an alarm, a timer, danger or a lost device.
 - A person must recognise the sound from another room, without the screen. Every sound therefore has its own source, not only its own rhythm.
 - Calm is the norm. Only danger is rough, and it never resembles the alarm clock.
-- Rare events share the sound of their kind: everything that failed sounds the same. `sound` in [events.json](events.json) names it.
+- Rare events share the sound of their kind: most failures sound the same. `sound` in [events.json](events.json) names it.
 - One pulse of 80 ms, one tonal root and short rooms keep the set together. Calls share a low purr.
 
 ## Rules for playback
@@ -31,12 +31,12 @@
 | `message` | One drop, upwards | `notice`, `message`, `important`, `mail` | -29 | 440 ms |
 | `reminder` | One touch of glass | `reminder`, `break.due`, `child.time` | -26 | 1800 ms |
 | `timer` | Tick, tock, and the spring runs off | `timer` | -23 | 2610 ms |
-| `security` | A rough horn that sinks | `urgent`, `security`, `boot.blocked` | -19 | 3220 ms |
-| `file.failed` | Something falls and stays down | `error`, `file.failed`, `install.failed`, `update.failed`, `backup.failed` | -28 | 340 ms |
+| `security` | A rough horn that sinks | `urgent`, `security`, `phishing`, `boot.blocked` | -19 | 3220 ms |
+| `file.failed` | Something falls and stays down | `error`, `file.failed`, `install.failed`, `update.failed`, `backup.failed`, `sos.retrying` | -28 | 340 ms |
 | `battery.low` | One tone that sags | `battery.low` | -26 | 830 ms |
 | `battery.critical` | A motor that stalls | `battery.critical` | -22.5 | 1780 ms |
 | `call.incoming` | Somebody calls from a distance, twice, then a long rest | `call.incoming`, `call.unknown` | -24 | repeats |
-| `call.outgoing` | A low purr, then a rest | `call.outgoing`, `sos.retrying` | -31 | repeats |
+| `call.outgoing` | A low purr, then a rest | `call.outgoing` | -31 | repeats |
 | `call.waiting` | One short purr | `call.waiting` | -31 | 540 ms |
 | `call.joined` | One tone that opens | `call.joined` | -30 | 640 ms |
 | `call.recording` | A key goes down and a recorder comes up to speed | `call.recording` | -26 | 1010 ms |
@@ -47,7 +47,7 @@
 | `alarm.clock.more` | The same figure, fuller | `alarm.clock.more` | -22 | repeats |
 | `device.find` | Whistles that shoot up | `device.find` | -19 | repeats |
 
-Some events in this table start off; `default` in `events.json` decides for each event.
+Some events in this table start off; `default` in `events.json` decides for each event. Six events that started on in 1.3.0 now start off: `welcome`, `notice`, `important`, `recovered`, `device.connected` and `device.disconnected`.
 
 ## Sounds that start off
 
@@ -62,11 +62,11 @@ Some events in this table start off; `default` in `events.json` decides for each
 | `toggle.on` | A small switch, up | `toggle.on`, `access.on` | -33 | 200 ms |
 | `toggle.off` | A small switch, down | `toggle.off`, `access.off` | -33 | 210 ms |
 | `drop` | A soft thud | `drop` | -32 | 170 ms |
-| `done` | A box that shuts softly | `complete`, `recovered`, `file.done`, `backup.done`, `update.done`, `install.done`, `sync.restored`, `activity.finished` | -29 | 860 ms |
-| `refused` | A handle that does not give | `unavailable`, `denied`, `auth.failed`, `key.timeout`, `key.blocked`, `phishing` | -29 | 290 ms |
+| `done` | A box that shuts softly | `complete`, `recovered`, `file.done`, `backup.done`, `update.done`, `install.done`, `sync.restored`, `device.safe`, `activity.finished` | -29 | 860 ms |
+| `refused` | A handle that does not give | `unavailable`, `denied`, `auth.failed`, `key.timeout`, `key.blocked` | -29 | 290 ms |
 | `question` | A plucked string that keeps hanging | `permission`, `autopilot`, `install.ready`, `recovery.ready`, `storage.low`, `sync.conflict`, `proposal.stale`, `child.request`, `share.incoming`, `key.touch` | -28 | 1090 ms |
 | `connected` | A plug clicks in | `device.connected`, `network.connected`, `charge.started`, `pair.done` | -30 | 430 ms |
-| `disconnected` | A plug is pulled | `device.disconnected`, `network.disconnected`, `charge.stopped`, `app.removed`, `permission.revoked`, `device.safe` | -30 | 410 ms |
+| `disconnected` | A plug is pulled | `device.disconnected`, `network.disconnected`, `charge.stopped`, `app.removed`, `permission.revoked` | -30 | 410 ms |
 | `photo` | A shutter | `capture`, `photo` | -31 | 230 ms |
 | `call.ended` | The purr sinks | `call.ended`, `call.dropped` | -31 | 540 ms |
 | `mic.muted` | A hand over the microphone | `mic.muted` | -32 | 220 ms |
@@ -87,7 +87,7 @@ The start sound begins with its first hit. Hits fall at 0, 0.48, 0.96 and 1.28 s
 ```bash
 cd src
 python3 -B sounds.py   # NumPy, SciPy and FFmpeg
-python3 -B check.py    # files, hashes, levels and the hits of the start sound
+python3 -B check.py    # files, samples, hashes, levels and the hits of the start sound
 ```
 
 Other versions of NumPy or SciPy can change the last bit of a sample, and with it the hashes.
