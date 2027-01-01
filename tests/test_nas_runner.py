@@ -140,7 +140,7 @@ class NasRunnerTests(unittest.TestCase):
         kernel = (runner.ROOT / "kernel/src/m2/m3.rs").read_text()
         operations = re.findall(r'b"(BLOCK:TIMEOUT:OP:[A-Z]+)\\n"', kernel)
         numbers = re.findall(r'print_number\(b"(BLOCK:TIMEOUT:[A-Z_]+:)"', kernel)
-        self.assertEqual((len(operations), len(numbers)), (4, 6))
+        self.assertEqual((len(operations), len(numbers)), (5, 6))
         serial = "\n".join([*operations, *(f"{label}{7:020d}" for label in numbers)]) + "\n"
         self.assertEqual(runner.safe_serial_evidence(serial), serial)
 
