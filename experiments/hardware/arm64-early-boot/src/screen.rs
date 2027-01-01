@@ -52,7 +52,7 @@ impl Screen {
     ///
     /// # Safety
     /// The drawing methods write to the address this returns. `blob` must be the tree handed over
-    /// for the machine this runs on, with physical addresses in use (MMU off), and `image` and
+    /// for the machine this runs on, with physical addresses in use (MMU off or an identity map), and `image` and
     /// `tree` the ranges this program and the blob really occupy. The checks here bound what a
     /// wrong tree can do; they cannot know whether the memory it names exists.
     pub unsafe fn find(blob: &[u8], image: (u64, u64), tree: (u64, u64)) -> Option<Screen> {
@@ -130,9 +130,14 @@ impl Screen {
         }))
     }
 
+    /// The first byte of the picture and the one after its last.
+    pub fn range(&self) -> (u64, u64) {
+        (self.base, self.base + self.stride * self.height)
+    }
+
     /// An address in every cache line that holds a part of the picture.
     pub fn lines(&self) -> impl Iterator<Item = u64> {
-        let end = self.base + self.stride * self.height;
+        let (_, end) = self.range();
         (self.base & !(LINE - 1)..end).step_by(LINE as usize)
     }
 
@@ -141,7 +146,7 @@ impl Screen {
             let at = self.base + y * self.stride + x * 4;
             // SAFETY: `find` checked that the buffer is aligned, lies in one reserved region of RAM and
             // is clear of this program and the tree; x and y are inside it. Only the firmware
-            // calls this, with physical addresses (MMU off).
+            // calls this, with physical addresses (MMU off or an identity map).
             unsafe { (at as *mut u32).write_volatile(colour) };
         }
     }
