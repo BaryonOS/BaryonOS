@@ -169,7 +169,7 @@ impl WrappedObject {
     /// Returns a tuple containing:
     /// - The object that should be modified
     /// - A boolean indicating whether an implicit cast should occur before the store
-    pub(crate) fn unwrap_ref_for_store(self) -> Result<(WrappedObject, bool), AmlError> {
+    pub(crate) fn unwrap_ref_for_store(self, token: &ObjectToken) -> Result<(WrappedObject, bool), AmlError> {
         let Object::Reference { kind: outer_kind, .. } = *self else {
             return Err(AmlError::ObjectNotOfExpectedType { expected: ObjectType::Reference, got: self.typ() });
         };
@@ -177,6 +177,27 @@ impl WrappedObject {
         // If we're storing directly to an Arg then the strange Windows NT behaviour for strings
         // doesn't apply. (see the comments in `Interpreter<H>::do_store` for more)
         let store_to_arg = outer_kind == ReferenceKind::Arg;
+
+        if store_to_arg {
+            let mut value = self.clone();
+            for _ in 0..MAX_REFERENCES {
+                match &*value {
+                    Object::Reference {
+                        kind: ReferenceKind::Arg | ReferenceKind::Local | ReferenceKind::Named,
+                        inner,
+                    } => {
+                        value = inner.clone();
+                    }
+                    Object::Reference { .. } => break,
+                    _ => {
+                        let new_inner = Object::Uninitialized.wrap();
+                        // SAFETY: token serializes mutation and no borrow of self is retained.
+                        unsafe { self.gain_mut(token) }.set_arg_inner(new_inner.clone());
+                        return Ok((new_inner, false));
+                    }
+                }
+            }
+        }
 
         // Set once we've unwrapped through a true reference. This helps decide whether the target
         // should be overwritten in full, or if an implicit cast to the target type is needed.
@@ -301,7 +322,7 @@ impl fmt::Display for WrappedObject {
 }
 
 impl Object {
-    /// Repoint an `Arg` reference at a new object, for use during a CopyObject operation
+    /// Repoint an `Arg` reference at a new object during Store or CopyObject
     ///
     /// See [`WrappedObject::unwrap_ref_for_copyobject`] for details.
     fn set_arg_inner(&mut self, new_inner: WrappedObject) {
@@ -835,7 +856,7 @@ mod tests {
         let ref_of = Object::Reference { kind: ReferenceKind::RefOf, inner: local0 }.wrap();
         let local1 = Object::Reference { kind: ReferenceKind::Local, inner: ref_of }.wrap();
 
-        let target = local1.unwrap_ref_for_store();
+        let target = local1.unwrap_ref_for_store(&token());
         let target = target.unwrap();
 
         let target_obj = &*target.0;
@@ -854,10 +875,11 @@ mod tests {
         let local0 = Object::Reference { kind: ReferenceKind::Local, inner: Object::Integer(1).wrap() }.wrap();
         let arg0 = Object::Reference { kind: ReferenceKind::Arg, inner: local0.clone() }.wrap();
 
-        let target = arg0.unwrap_ref_for_store();
+        let target = arg0.clone().unwrap_ref_for_store(&token());
         let (target, implicit_cast_reqd) = target.unwrap();
 
-        assert!(Arc::ptr_eq(&target.0, &local0.0));
+        assert_arg_rebound(&arg0, &target, &local0);
+        assert_eq!(local0.clone().unwrap_reference().as_integer().unwrap(), 1);
         assert!(!implicit_cast_reqd);
     }
 
@@ -871,7 +893,7 @@ mod tests {
         let ref_of = Object::Reference { kind: ReferenceKind::RefOf, inner: local0 }.wrap();
         let arg0 = Object::Reference { kind: ReferenceKind::Arg, inner: ref_of }.wrap();
 
-        let target = arg0.unwrap_ref_for_store();
+        let target = arg0.unwrap_ref_for_store(&token());
         let (target, implicit_cast_reqd) = target.unwrap();
 
         let target_obj = &*target;
@@ -891,7 +913,7 @@ mod tests {
         let ref_of = Object::Reference { kind: ReferenceKind::RefOf, inner: arg0 }.wrap();
         let inner_local = Object::Reference { kind: ReferenceKind::Local, inner: ref_of }.wrap();
 
-        let target = inner_local.unwrap_ref_for_store();
+        let target = inner_local.unwrap_ref_for_store(&token());
         let (target, implicit_cast_reqd) = target.unwrap();
 
         assert!(Arc::ptr_eq(&target.0, &string.0));

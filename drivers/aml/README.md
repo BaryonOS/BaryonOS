@@ -66,3 +66,11 @@ first non-hexadecimal character; an empty string is rejected. This deliberately 
 unsourced byte-copy compatibility comment for that conversion, without changing explicit
 `ToInteger` or stores into non-integer destinations. `Buffer` now keeps the complete initializer
 and bounds the larger of its evaluated size and initializer length before allocation.
+
+Further review corrections rebind ordinary `ArgX` slots on direct `Store`, while retaining
+write-through for actual references and shared buffer/package element operations. Existing named
+package elements now keep an object reference without executing methods or reading fields; missing
+names retain deferred resolution, including across tables. `Scope` searches ancestor levels for
+single names, resolves qualified/root/parent paths exactly, and refuses missing levels instead of
+creating them. The argument distinction follows ACPI 6.6 section 19.3.5.8.1 and the object storing
+and copying tables; this change does not revise the interpreter's separate local-variable rules.

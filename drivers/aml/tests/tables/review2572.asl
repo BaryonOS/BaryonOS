@@ -41,4 +41,59 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REV2572", 1)
     Method (SSTR, 1) { Store (Arg0, WORD); Return (WORD) }
     Method (ISTR, 1) { Store (Arg0, WORD); Return (WORD) }
     Method (WIDT) { Store (Buffer (8) { 0, 0, 0, 0, 1, 0, 0, 0 }, WORD); Return (WORD) }
+
+    Name (FLAG, 0)
+    Name (ABUF, Buffer (2) { 3, 4 })
+    Name (APKG, Package (2) { 3, 4 })
+    Name (ASTR, "orig")
+    Method (ASGN, 1) { Store (One, Arg0); Return (Arg0) }
+    Method (SCAL) { FLAG = 0; Return (ASGN (FLAG)) }
+    Method (AREF) { FLAG = 0; ASGN (RefOf (FLAG)); Return (FLAG) }
+    Method (LOCL) { Local0 = 0; ASGN (Local0); Return (Local0) }
+    Method (LREF) { Local0 = 0; ASGN (RefOf (Local0)); Return (Local0) }
+    Method (REBF, 1) { Store (Buffer (2) { 7, 8 }, Arg0) }
+    Method (REBP, 1) { Store (Package (2) { 7, 8 }, Arg0) }
+    Method (IDXW, 1) { Store (9, Index (Arg0, 0)) }
+    Method (IBUF) { REBF (ABUF); Return (ABUF) }
+    Method (IPKG) { REBP (APKG); Return (APKG) }
+    Method (IMUT) { IDXW (APKG); IDXW (ABUF) }
+    Method (IREF) { Return (ASGN (Index (APKG, 1))) }
+    Method (ISST) { Return (ASGN (ASTR)) }
+
+    Name (RATE, 999)
+    Method (RETP) {
+        Name (RATE, 100)
+        Alias (RATE, RAAL)
+        Return (Package (5) { 2, RATE, 50, 11000, Package (1) { RAAL } })
+    }
+    External (LATR, IntObj)
+    Method (FRET) { Return (Package (1) { LATR }) }
+    Name (FWD0, Package (1) { FVAL })
+    Name (FVAL, 55)
+    OperationRegion (PORT, SystemIO, 0x70, 1)
+    Field (PORT, ByteAcc, NoLock, Preserve) { REG0, 8 }
+    Name (FLDP, Package (1) { REG0 })
+
+    Scope (\_SB) {
+        Device (BATL) {
+            Name (_HID, EisaId ("PNP0C0A"))
+            Name (_STA, 0x1F)
+            Name (_BIF, Package (13) { 0, 1000, 900, 1, 11000, 50, 20, 1, 1, "", "", "", "" })
+            Method (_BST) { Name (RATE, 100); Return (Package (4) { 2, RATE, 50, 11000 }) }
+        }
+        Device (PCX0) {
+            Name (_ADR, 0)
+            Device (BAT0) {
+                Name (_ADR, 0)
+                Device (SUB0) { Name (_ADR, 0) }
+            }
+            Device (DEV0) {
+                Name (_ADR, 1)
+                Scope (BAT0) { Name (VAL0, 7) }
+                Scope (^BAT0) { Name (VAL2, 9) }
+            }
+        }
+    }
+    Scope (\_SB.PCX0.BAT0) { Name (VAL1, 8) }
+    Scope (\) { Name (ROOT, 9) }
 }

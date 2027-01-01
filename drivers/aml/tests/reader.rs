@@ -874,3 +874,160 @@ fn reviewed_buffer_initializers_set_the_minimum_size_and_obey_the_limit() {
         Err(AmlError::TooMuch(Limit::Size))
     ));
 }
+
+#[test]
+fn reviewed_scalar_argument_stores_rebind_without_changing_caller_objects() {
+    use aml_interpreter::aml::object::Object;
+    let interpreter = review_interpreter(2);
+    let ask = |name: &str| interpreter.evaluate(name.parse().unwrap(), vec![]);
+    let assigned = ask("\\SCAL");
+    assert!(
+        matches!(assigned.as_ref().map(|value| value.as_integer()), Ok(Ok(1))),
+        "{assigned:?}"
+    );
+    let caller = ask("\\FLAG");
+    assert!(
+        matches!(caller.as_ref().map(|value| value.as_integer()), Ok(Ok(0))),
+        "{caller:?}"
+    );
+    for (name, value) in [("\\LOCL", 0), ("\\AREF", 1), ("\\LREF", 1), ("\\ISST", 1)] {
+        assert_eq!(ask(name).unwrap().as_integer().unwrap(), value, "{name}");
+    }
+    assert!(matches!(&*ask("\\ASTR").unwrap(), Object::String(value) if value == "orig"));
+    // Whole-buffer/package assignment rebinds ArgX; element mutation still shares the object.
+    assert_eq!(ask("\\IBUF").unwrap().as_buffer().unwrap(), &[3, 4]);
+    let package = ask("\\IPKG").unwrap();
+    let Object::Package(ref elements) = *package else {
+        panic!("not a package")
+    };
+    assert_eq!(elements[0].as_integer().unwrap(), 3);
+    ask("\\IMUT").unwrap();
+    assert_eq!(ask("\\ABUF").unwrap().as_buffer().unwrap(), &[9, 4]);
+    assert_eq!(elements[0].as_integer().unwrap(), 9);
+    assert_eq!(
+        interpreter
+            .resolve_name_path(ask("\\IREF").unwrap())
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+        1
+    );
+    assert_eq!(elements[1].as_integer().unwrap(), 1);
+}
+
+#[test]
+fn reviewed_returned_packages_keep_local_objects_without_eager_io() {
+    use aml_interpreter::aml::object::Object;
+    let interpreter = review_interpreter(2);
+    let returned = interpreter
+        .evaluate("\\RETP".parse().unwrap(), vec![])
+        .unwrap();
+    let Object::Package(ref elements) = *returned else {
+        panic!("not a package")
+    };
+    let rate = interpreter.resolve_name_path(elements[1].clone());
+    assert!(
+        matches!(rate.as_ref().map(|value| value.as_integer()), Ok(Ok(100))),
+        "{rate:?}"
+    );
+    let Object::Package(ref nested) = *elements[4] else {
+        panic!("not nested")
+    };
+    assert_eq!(
+        interpreter
+            .resolve_name_path(nested[0].clone())
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+        100
+    );
+    assert!(interpreter
+        .evaluate("\\RETP.RATE".parse().unwrap(), vec![])
+        .is_err());
+    let field_package = interpreter
+        .evaluate("\\FLDP".parse().unwrap(), vec![])
+        .unwrap();
+    let Object::Package(ref field_elements) = *field_package else {
+        panic!("not a field package")
+    };
+    // Free refuses I/O; construction must retain the field object without reading it.
+    assert!(matches!(
+        &*interpreter
+            .resolve_name_path(field_elements[0].clone())
+            .unwrap(),
+        Object::FieldUnit(_)
+    ));
+    let forward = interpreter
+        .evaluate("\\FRET".parse().unwrap(), vec![])
+        .unwrap();
+    let Object::Package(ref forward_elements) = *forward else {
+        panic!("not a forward package")
+    };
+    assert!(interpreter
+        .resolve_name_path(forward_elements[0].clone())
+        .is_err());
+    interpreter.load_table(b"\x08LATR\x0a\x4d").unwrap();
+    assert_eq!(
+        interpreter
+            .resolve_name_path(forward_elements[0].clone())
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+        77
+    );
+    let static_forward = interpreter
+        .evaluate("\\FWD0".parse().unwrap(), vec![])
+        .unwrap();
+    let Object::Package(ref static_elements) = *static_forward else {
+        panic!("not a forward package")
+    };
+    assert_eq!(
+        interpreter
+            .resolve_name_path(static_elements[0].clone())
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+        55
+    );
+    let table = include_bytes!("tables/review2572.aml");
+    let mut reader = Reader::new(&[table], machine()).unwrap();
+    assert_eq!(reader.batteries()[0].unwrap().value.rate, Some(100));
+}
+
+#[test]
+fn reviewed_scope_uses_existing_ancestor_and_exact_qualified_levels() {
+    use aml_interpreter::aml::namespace::AmlName;
+    let interpreter = review_interpreter(2);
+    for (name, expected) in [
+        ("\\_SB.PCX0.BAT0.VAL0", 7),
+        ("\\_SB.PCX0.BAT0.VAL1", 8),
+        ("\\_SB.PCX0.BAT0.VAL2", 9),
+        ("\\ROOT", 9),
+    ] {
+        let answer = interpreter.evaluate(name.parse().unwrap(), vec![]);
+        assert!(
+            matches!(answer.as_ref().map(|value| value.as_integer()), Ok(Ok(value)) if value == expected),
+            "{name}: {answer:?}"
+        );
+    }
+    let root = AmlName::root();
+    assert!(interpreter
+        .namespace
+        .lock()
+        .search_for_level(&"\\_SB.PCX0.DEV0.BAT0".parse().unwrap(), &root)
+        .is_err());
+    let current = "\\_SB.PCX0.DEV0".parse().unwrap();
+    assert!(interpreter
+        .namespace
+        .lock()
+        .search_for_level(&"BAT0.SUB0".parse().unwrap(), &current)
+        .is_err());
+    // Missing absolute scopes must not be manufactured by loading another block.
+    let missing = package(&[0x10], &[b"\\MIS0", b"\x08DATA\x01"]);
+    assert_eq!(interpreter.load_table(&missing).unwrap(), 1);
+    assert!(interpreter
+        .namespace
+        .lock()
+        .search_for_level(&"\\MIS0".parse().unwrap(), &root)
+        .is_err());
+}

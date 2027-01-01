@@ -321,7 +321,12 @@ impl Namespace {
                 }
             }
         } else {
-            Ok(level_name.clone())
+            let name = level_name.resolve(starting_scope)?.normalize_absolute()?;
+            if name == AmlName::root() {
+                return Ok(name);
+            }
+            let (level, last_seg) = self.get_level_for_path(&name)?;
+            if level.children.contains_key(&last_seg) { Ok(name) } else { Err(AmlError::LevelDoesNotExist(name)) }
         }
     }
 

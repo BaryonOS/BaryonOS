@@ -989,8 +989,7 @@ impl<H: Handler> Interpreter<H> {
 
                     let remaining_length = context.remaining(start_pc, pkg_length)?;
 
-                    let new_scope = name.resolve(&context.current_scope)?;
-                    self.namespace.lock().add_level(new_scope.clone(), NamespaceLevelKind::Scope)?;
+                    let new_scope = self.namespace.lock().search_for_level(&name, &context.current_scope)?;
 
                     let old_scope = mem::replace(&mut context.current_scope, new_scope);
                     context.start_new_block(BlockKind::Scope { old_scope }, remaining_length)?;
@@ -1386,16 +1385,15 @@ impl<H: Handler> Interpreter<H> {
                             }
                         }
                         ResolveBehaviour::AsPackageElements => {
-                            /*
-                             * NameStrings in packages can refer to objects that are defined later,
-                             * including ones in another table. Keep the name and the scope it
-                             * appeared in, so resolution doesn't depend on table load order, or on
-                             * the scope the package is eventually used from. Store it directly;
-                             * indexing the package creates a reference to the element when needed.
-                             */
-                            context.contribute_arg(Argument::Object(
-                                Object::NamePath { name, scope: context.current_scope.clone() }.wrap(),
-                            ));
+                            // Existing objects must survive method-name cleanup; absent names stay deferred.
+                            let object = match self.namespace.lock().search(&name, &context.current_scope) {
+                                Ok((_, object)) => Object::Reference { kind: ReferenceKind::Named, inner: object },
+                                Err(AmlError::ObjectDoesNotExist(_) | AmlError::LevelDoesNotExist(_)) => {
+                                    Object::NamePath { name, scope: context.current_scope.clone() }
+                                }
+                                Err(error) => return Err(error),
+                            };
+                            context.contribute_arg(Argument::Object(object.wrap()));
                         }
                         ResolveBehaviour::Placeholder => {
                             return Err(AmlError::Malformed);
@@ -2141,7 +2139,7 @@ impl<H: Handler> Interpreter<H> {
 
         match unsafe { target.gain_mut(&token) } {
             Object::Reference { .. } => {
-                let (target_object, implicit_cast_reqd) = target.unwrap_ref_for_store()?;
+                let (target_object, implicit_cast_reqd) = target.unwrap_ref_for_store(&token)?;
 
                 if !implicit_cast_reqd {
                     let copy = self.copy_of(&object)?;
