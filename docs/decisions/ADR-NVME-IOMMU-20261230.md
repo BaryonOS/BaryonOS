@@ -1,6 +1,6 @@
 # ADR-NVME-IOMMU-20261230 — The NVMe disk reaches only its own memory
 
-**Status:** Proposed for virtual machines. A physical disk remains held, and nothing here was tried on hardware.
+**Status:** Proposed for virtual machines. A physical disk remains held. On 1 January 2027 one physical disk was started, identified and stopped behind an IOMMU on one computer; no sector was read or written. Everything else here was tried in virtual machines only.
 
 ## Context
 

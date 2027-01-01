@@ -25,7 +25,7 @@ The hold goes in a change of its own. The project owner approves it for one name
 3. Memory that the firmware reserved for another device behind the same unit has an agreed answer: see "Memory that the firmware reserved for USB" in ADR-NVME-IOMMU-20261230. It exists since 31 December 2026, for the built-in USB controller only.
 4. The picture does not need the unit of the disk, or the disk stays closed. This check exists since 31 December 2026.
 5. An orderly shutdown of the controller at power-off and restart, with a report when it fails. It exists since 31 December 2026: see "Stopping the disk".
-6. Time limits that fit real controllers. They exist since 31 December 2026: see "Time limits". Two things are open: no physical disk was measured, and a disk may need up to 60 s for its first start after a loss of power, where the kernel stops at 30 s. Before the hold goes that is decided, or the disk of that computer reports a shorter time.
+6. Time limits that fit real controllers. They exist since 31 December 2026: see "Time limits". Two things are open: one physical disk was started, identified and stopped on 1 January 2027, within these limits, but its reads, writes and a start after a loss of power were not measured, and a disk may need up to 60 s for its first start after a loss of power, where the kernel stops at 30 s. Before the hold goes that is decided, or the disk of that computer reports a shorter time.
 7. The trials with a SATA disk beside the target, which exist since this change, also with a copy of an installed disk on SATA and for an update.
 8. A read-only inventory of that computer that gives the same answer as the rules above, and shows that its SATA controller hides no NVMe disk.
 
