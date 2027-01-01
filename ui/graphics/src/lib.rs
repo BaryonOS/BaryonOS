@@ -76,6 +76,8 @@ pub struct Canvas<'a> {
     pixels: &'a mut [u32],
 }
 impl<'a> Canvas<'a> {
+    const RGB_MASK: u32 = 0x00ff_ffff;
+
     pub fn new(rect: Rect, pixels: &'a mut [u32]) -> Result<Self, Error> {
         if rect.width == 0
             || rect.height == 0
@@ -100,7 +102,7 @@ impl<'a> Canvas<'a> {
         self.rect
     }
     pub fn clear(&mut self, color: u32) {
-        self.pixels.fill(color & 0x00ff_ffff);
+        self.pixels.fill(color & Self::RGB_MASK);
     }
     pub fn pixel(&mut self, x: i32, y: i32, color: u32) {
         self.blend_pixel(x, y, color, 255);
@@ -146,7 +148,7 @@ impl<'a> Canvas<'a> {
         let row = (y - self.rect.y) as usize * self.rect.width as usize;
         let start = row + (left - self.rect.x) as usize;
         let end = row + (right - self.rect.x) as usize;
-        self.pixels[start..end].fill(color & 0x00ff_ffff);
+        self.pixels[start..end].fill(color & Self::RGB_MASK);
     }
     pub fn fill_rect(&mut self, r: Rect, color: u32) {
         if let Some((l, t, right, bottom)) = self.clipped(r) {
