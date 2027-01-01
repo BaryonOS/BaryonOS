@@ -5297,6 +5297,101 @@
    "text": "Den nyare versionen är inte en CSV-tabell. Din förblir öppen.",
    "source": "1ce5c648",
    "status": "ai-verified"
+  },
+  "doc_ask": {
+   "text": "{app} ber om ett enda dokument",
+   "source": "4e715c4a",
+   "status": "ai-verified"
+  },
+  "doc_by": {
+   "text": "Baryon OS frågar dig",
+   "source": "66f72b2d",
+   "status": "ai-verified"
+  },
+  "doc_look": {
+   "text": "Bara titta",
+   "source": "1de76744",
+   "status": "ai-verified"
+  },
+  "doc_save": {
+   "text": "Titta och spara",
+   "source": "32353dd7",
+   "status": "ai-verified"
+  },
+  "doc_newest": {
+   "text": "Det nyaste som appen kan öppna",
+   "source": "0406c6ad",
+   "status": "ai-verified"
+  },
+  "doc_none": {
+   "text": "Det finns inget redo att ge.",
+   "source": "4f38cc8a",
+   "status": "ai-verified"
+  },
+  "doc_changed": {
+   "text": "Det här dokumentet ändrades medan du läste. Titta igen.",
+   "source": "68b2f792",
+   "status": "ai-verified"
+  },
+  "doc_unverified": {
+   "text": "Det här namnet kunde inte kontrolleras.",
+   "source": "4de84c52",
+   "status": "ai-verified"
+  },
+  "doc_until": {
+   "text": "Bara det här dokumentet, tills {app} stängs.",
+   "source": "5f5621e3",
+   "status": "ai-verified"
+  },
+  "doc_failed": {
+   "text": "Det här dokumentet kan inte öppnas nu",
+   "source": "b3e0ddcc",
+   "status": "ai-verified"
+  },
+  "doc_given_none": {
+   "text": "Inget har getts.",
+   "source": "7610ce4a",
+   "status": "ai-verified"
+  },
+  "doc_give": {
+   "text": "Ge det här",
+   "source": "6792777d",
+   "status": "ai-verified"
+  },
+  "doc_other": {
+   "text": "Något annat",
+   "source": "cc728431",
+   "status": "ai-verified"
+  },
+  "doc_files": {
+   "text": "Välj i Filer",
+   "source": "529c731b",
+   "status": "ai-verified"
+  },
+  "doc_nothing": {
+   "text": "Inget",
+   "source": "67e1bca0",
+   "status": "ai-verified"
+  },
+  "doc_later": {
+   "text": "Senare",
+   "source": "73b6e48a",
+   "status": "ai-verified"
+  },
+  "doc_ok": {
+   "text": "OK",
+   "source": "565339bc",
+   "status": "ai-verified"
+  },
+  "doc_waits": {
+   "text": "Väntar på ett dokument. Inget har getts.",
+   "source": "95f61ca2",
+   "status": "ai-verified"
+  },
+  "doc_choose": {
+   "text": "Välj ett för {app}. Escape går tillbaka.",
+   "source": "d3b97621",
+   "status": "ai-verified"
   }
  }
 }

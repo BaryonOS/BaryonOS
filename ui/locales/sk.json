@@ -5297,6 +5297,101 @@
    "text": "Novšia verzia nie je tabuľka CSV. Vaša zostáva otvorená.",
    "source": "1ce5c648",
    "status": "ai-verified"
+  },
+  "doc_ask": {
+   "text": "Aplikácia {app} žiada o jeden dokument",
+   "source": "4e715c4a",
+   "status": "ai-verified"
+  },
+  "doc_by": {
+   "text": "Baryon OS sa vás pýta",
+   "source": "66f72b2d",
+   "status": "ai-verified"
+  },
+  "doc_look": {
+   "text": "Len prezerať",
+   "source": "1de76744",
+   "status": "ai-verified"
+  },
+  "doc_save": {
+   "text": "Prezerať a ukladať",
+   "source": "32353dd7",
+   "status": "ai-verified"
+  },
+  "doc_newest": {
+   "text": "Najnovší, ktorý aplikácia dokáže otvoriť",
+   "source": "0406c6ad",
+   "status": "ai-verified"
+  },
+  "doc_none": {
+   "text": "Nič nie je pripravené na odovzdanie.",
+   "source": "4f38cc8a",
+   "status": "ai-verified"
+  },
+  "doc_changed": {
+   "text": "Tento dokument sa zmenil, kým ste čítali. Pozrite sa znova.",
+   "source": "68b2f792",
+   "status": "ai-verified"
+  },
+  "doc_unverified": {
+   "text": "Tento názov sa nepodarilo overiť.",
+   "source": "4de84c52",
+   "status": "ai-verified"
+  },
+  "doc_until": {
+   "text": "Len tento dokument, kým sa aplikácia {app} nezavrie.",
+   "source": "5f5621e3",
+   "status": "ai-verified"
+  },
+  "doc_failed": {
+   "text": "Tento dokument sa teraz nedá otvoriť",
+   "source": "b3e0ddcc",
+   "status": "ai-verified"
+  },
+  "doc_given_none": {
+   "text": "Nič nebolo odovzdané.",
+   "source": "7610ce4a",
+   "status": "ai-verified"
+  },
+  "doc_give": {
+   "text": "Odovzdať tento",
+   "source": "6792777d",
+   "status": "ai-verified"
+  },
+  "doc_other": {
+   "text": "Niečo iné",
+   "source": "cc728431",
+   "status": "ai-verified"
+  },
+  "doc_files": {
+   "text": "Vybrať v Súboroch",
+   "source": "529c731b",
+   "status": "ai-verified"
+  },
+  "doc_nothing": {
+   "text": "Nič",
+   "source": "67e1bca0",
+   "status": "ai-verified"
+  },
+  "doc_later": {
+   "text": "Neskôr",
+   "source": "73b6e48a",
+   "status": "ai-verified"
+  },
+  "doc_ok": {
+   "text": "OK",
+   "source": "565339bc",
+   "status": "ai-verified"
+  },
+  "doc_waits": {
+   "text": "Čaká na dokument. Nič nebolo odovzdané.",
+   "source": "95f61ca2",
+   "status": "ai-verified"
+  },
+  "doc_choose": {
+   "text": "Vyberte jeden pre aplikáciu {app}. Escape vracia späť.",
+   "source": "d3b97621",
+   "status": "ai-verified"
   }
  }
 }

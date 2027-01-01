@@ -5297,6 +5297,101 @@
    "text": "Η νεότερη έκδοση δεν είναι πίνακας CSV. Ο δικός σας μένει ανοιχτός.",
    "source": "1ce5c648",
    "status": "ai-verified"
+  },
+  "doc_ask": {
+   "text": "Η εφαρμογή {app} ζητά ένα μόνο έγγραφο",
+   "source": "4e715c4a",
+   "status": "ai-verified"
+  },
+  "doc_by": {
+   "text": "Το Baryon OS σάς ρωτά",
+   "source": "66f72b2d",
+   "status": "ai-verified"
+  },
+  "doc_look": {
+   "text": "Μόνο προβολή",
+   "source": "1de76744",
+   "status": "ai-verified"
+  },
+  "doc_save": {
+   "text": "Προβολή και αποθήκευση",
+   "source": "32353dd7",
+   "status": "ai-verified"
+  },
+  "doc_newest": {
+   "text": "Το νεότερο που μπορεί να ανοίξει η εφαρμογή",
+   "source": "0406c6ad",
+   "status": "ai-verified"
+  },
+  "doc_none": {
+   "text": "Δεν υπάρχει κάτι έτοιμο να δοθεί.",
+   "source": "4f38cc8a",
+   "status": "ai-verified"
+  },
+  "doc_changed": {
+   "text": "Αυτό το έγγραφο άλλαξε ενώ διαβάζατε. Δείτε ξανά.",
+   "source": "68b2f792",
+   "status": "ai-verified"
+  },
+  "doc_unverified": {
+   "text": "Δεν ήταν δυνατός ο έλεγχος αυτού του ονόματος.",
+   "source": "4de84c52",
+   "status": "ai-verified"
+  },
+  "doc_until": {
+   "text": "Μόνο αυτό το έγγραφο, μέχρι να κλείσει η εφαρμογή {app}.",
+   "source": "5f5621e3",
+   "status": "ai-verified"
+  },
+  "doc_failed": {
+   "text": "Αυτό το έγγραφο δεν μπορεί να ανοίξει τώρα",
+   "source": "b3e0ddcc",
+   "status": "ai-verified"
+  },
+  "doc_given_none": {
+   "text": "Δεν δόθηκε τίποτα.",
+   "source": "7610ce4a",
+   "status": "ai-verified"
+  },
+  "doc_give": {
+   "text": "Να δοθεί αυτό",
+   "source": "6792777d",
+   "status": "ai-verified"
+  },
+  "doc_other": {
+   "text": "Κάτι άλλο",
+   "source": "cc728431",
+   "status": "ai-verified"
+  },
+  "doc_files": {
+   "text": "Επιλογή στα Αρχεία",
+   "source": "529c731b",
+   "status": "ai-verified"
+  },
+  "doc_nothing": {
+   "text": "Τίποτα",
+   "source": "67e1bca0",
+   "status": "ai-verified"
+  },
+  "doc_later": {
+   "text": "Αργότερα",
+   "source": "73b6e48a",
+   "status": "ai-verified"
+  },
+  "doc_ok": {
+   "text": "OK",
+   "source": "565339bc",
+   "status": "ai-verified"
+  },
+  "doc_waits": {
+   "text": "Περιμένει ένα έγγραφο. Δεν δόθηκε τίποτα.",
+   "source": "95f61ca2",
+   "status": "ai-verified"
+  },
+  "doc_choose": {
+   "text": "Επιλέξτε ένα για την εφαρμογή {app}. Escape: πίσω.",
+   "source": "d3b97621",
+   "status": "ai-verified"
   }
  }
 }

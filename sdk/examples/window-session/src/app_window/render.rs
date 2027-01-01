@@ -176,9 +176,14 @@ impl View<'_> {
             }
             let (bold, small) = (self.font(Kind::Name), self.font(Kind::Newest));
             let newest = !failed && real.is_some();
-            let text = (bold.height() + if newest { small.height() } else { 0 }) as i32;
-            let high = text.max(px(SIGN)) + px(2 * GAP);
             let (left, inner) = (x + beside as i32 + px(GAP), width - beside - 2 * GAP * s);
+            let mut text = bold.height() as i32;
+            if newest {
+                wrap(small, UI.doc_newest(), inner, |_| {
+                    text += small.height() as i32
+                });
+            }
+            let high = text.max(px(SIGN)) + px(2 * GAP);
             let row = y + (high - text) / 2;
             let mut put = |kind, bounds, text: &str| out(Item { kind, bounds, text });
             put(Kind::Card, Rect::new(x, y, width, high as u32), "");
@@ -187,9 +192,13 @@ impl View<'_> {
                 Rect::new(left, row, inner, bold.height()),
                 name.as_str(),
             );
-            let below = Rect::new(left, row + bold.height() as i32, inner, small.height());
+            let mut below = row + bold.height() as i32;
             if newest {
-                put(Kind::Newest, below, UI.doc_newest());
+                wrap(small, UI.doc_newest(), inner, |text| {
+                    let bounds = Rect::new(left, below, inner, small.height());
+                    put(Kind::Newest, bounds, text);
+                    below += small.height() as i32;
+                });
             }
             y += high + px(GAP);
         }

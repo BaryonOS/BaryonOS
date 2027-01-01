@@ -53,6 +53,7 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.reset_failed(),
             UI.reset_unknown(),
             UI.keyboard_not_ascii(),
+            UI.doc_waits(),
             UI.keyboard_cleared(),
             &format!(
                 "{}8{}",
