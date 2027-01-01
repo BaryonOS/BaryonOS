@@ -502,7 +502,7 @@ extern "C" fn run() -> ! {
         snd::run(_discovery, &map, frames, &mut paging);
         #[cfg(not(feature = "test-h03-audio-hda"))]
         if let Some(opened) = hda_probe::open(_discovery, &map, frames, &mut paging) {
-            hda_probe::run(opened, || {});
+            hda_probe::run(opened, |_| {});
         }
     }
     #[cfg(feature = "native-window-session-net")]

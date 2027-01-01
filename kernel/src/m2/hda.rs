@@ -66,8 +66,8 @@ static TAKEN: AtomicBool = AtomicBool::new(false);
 static PLACE: AtomicU16 = AtomicU16::new(NONE);
 const NONE: u16 = u16::MAX;
 const STILL_OPEN: &[u8] = b"HDA:STILL_OPEN\n";
-/// Beside the function, and also part of `NONE`: the driver is out. Only bus mastering goes off, and the IOMMU is left alone. It waits, and
-/// its tables can be half written at the moment of a fault.
+/// Beside the function, and also part of `NONE`: the driver is out. Only bus mastering goes off. The
+/// IOMMU is left alone: it waits, and its tables can be half written at the moment of a fault.
 const CUT: u16 = 1 << 8;
 
 /// A caller keeps the reference for one step only.
@@ -329,6 +329,8 @@ fn memory_for(
             paging.map(frames, at, page, true, false);
         }
     }
+    #[cfg(feature = "native-hda-beside")]
+    super::hda_probe::use_up(frames);
     let mut domain = iommu::establish(discovery, frames, paging, lease, None, &grants.each_ref())
         .map_err(|_| Refused::Isolation)?;
     if !super::hda_probe::records() {

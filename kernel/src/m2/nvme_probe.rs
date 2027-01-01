@@ -407,9 +407,34 @@ impl Trial {
     #[cfg(feature = "native-hda-beside")]
     fn sound(&mut self, lost: bool) {
         self.keyboard();
-        let opened = self.sound.take().unwrap_or_else(|| stop(b"NO_SOUND"));
+        match self.sound.take() {
+            Some(opened) => self.beside(opened, lost),
+            // The card found no memory. The disk was there before it, and goes on.
+            None if super::hda_probe::no_memory() => {
+                if !super::hda_probe::kept_off() {
+                    stop(b"SOUND_REACHES");
+                }
+                self.holds(FIRST, 3, 1);
+            }
+            None => stop(b"NO_SOUND"),
+        }
+        if lost {
+            return self.stops_all();
+        }
+        self.write(FIRST, 1, 1);
+        if !self.flush()
+            || iommu::state(self.requester) != Some((true, Ok(None)))
+            || iommu::state(USB) != Some((true, Ok(None)))
+        {
+            stop(b"SOUND_BLAMED");
+        }
+        serial::write(b"NVME:SOUND_BESIDE:OK\n");
+    }
+
+    #[cfg(feature = "native-hda-beside")]
+    fn beside(&mut self, opened: super::hda_probe::Opened, lost: bool) {
         let neighbour = nvme::marked(11);
-        super::hda_probe::run(opened, || {
+        super::hda_probe::run(opened, |halfway| {
             if neighbour {
                 if !lost && iommu::pending() {
                     stop(b"SOUND_RECORDED");
@@ -422,18 +447,24 @@ impl Trial {
             if !lost {
                 self.holds(FIRST, 3, 1);
             }
+            if halfway {
+                // Not flushed: the disk may still hold it when the computer ends.
+                self.write(FIRST + 20, 1, 5);
+                if let Some(end) = super::hda_probe::ending() {
+                    // The sound first, because the card goes on by itself while the disk stops.
+                    super::hda::cut();
+                    if super::hda::runs() {
+                        stop(b"SOUND_GOES_ON");
+                    }
+                    if self.shut_down().is_err() {
+                        stop(b"SHUTDOWN");
+                    }
+                    serial::write(b"NVME:SHUT_DOWN:IN_SILENCE\n");
+                    end();
+                    stop(b"STILL_ON");
+                }
+            }
         });
-        if lost {
-            return self.stops_all();
-        }
-        self.write(FIRST, 1, 1);
-        if !self.flush()
-            || iommu::state(self.requester) != Some((true, Ok(None)))
-            || iommu::state(USB) != Some((true, Ok(None)))
-        {
-            stop(b"SOUND_BLAMED");
-        }
-        serial::write(b"NVME:SOUND_BESIDE:OK\n");
     }
 
     fn usb_stops(&self) {

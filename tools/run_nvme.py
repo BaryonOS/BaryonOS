@@ -39,7 +39,7 @@ from run import intel_iommu
 from common import BUILD, ROOT, environment, firmware, save_json, sha256, source_hash
 from install_disk import INBOX_MANIFEST, TOKEN_MAGIC
 from evidence_paths import qemu_report_command, report_error
-from run_hda import check_sound
+from run_hda import FINAL, LIMIT_US, LONGEST, check_sound
 from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, audiodev, bounded, check_firmware_unchanged,
                             check_output_bound, fixture_machine, parse_wav, qemu_path, run_bounded, stage_firmware)
 
@@ -106,7 +106,14 @@ ENDS[KEPT_OFF] = (0, "m")
 BESIDE = "native-hda-beside"
 SOUND = {"intel-bus-512-sound": (0, "h"), "intel-bus-4096-sound": (1, "h"), "intel-bus-512-sound-astray": (0, "h"),
          "intel-bus-4096-sound-astray": (1, "h"), "intel-bus-512-sound-recorded": (0, "H"),
-         "intel-bus-4096-sound-recorded": (1, "H")}
+         "intel-bus-4096-sound-recorded": (1, "H"), "intel-bus-512-sound-no-memory": (0, "h"),
+         "intel-bus-4096-sound-stays-on": (1, "h"), "intel-bus-512-sound-fault": (0, "h"),
+         "intel-bus-4096-sound-power-off": (1, "h"), "intel-bus-512-sound-restart": (0, "h")}
+# The test devices that choose what the card or the computer does: as in run_hda.py, but from place 20 on.
+SOUND_MARKS = {"sound": (), "astray": (11, 23), "recorded": (11, 23, 20), "no-memory": (30,),
+               "stays-on": (24,), "fault": (25,), "power-off": (26,), "restart": (28,)}
+# The computer ends halfway the sound, with the exit code of QEMU.
+SOUND_ENDS = {"fault": 35, "power-off": 0, "restart": 0}
 ENDS |= SOUND
 BUILDS = {KEPT_OFF: USB_OFF} | dict.fromkeys(SOUND, BESIDE)
 KINDS = ("data 0x0", "data 0x400", "data 0x500", "data 0x700")  # ordinary, NMI, INIT, old controller
@@ -196,6 +203,9 @@ def expected_image(case: str, before: bytes) -> bytes:
     for first, count, round_ in ((FIRST, 16, 1), (FIRST + 3, 1, 2), (FIRST + 6, 4, 3), (FIRST + 16, 1, 4)):
         for sector in range(first, first + count):
             after[sector * 512:(sector + 1) * 512] = pattern(sector, round_)
+    if plays(case):
+        # Written halfway the sound and not flushed.
+        after[(FIRST + 20) * 512:(FIRST + 21) * 512] = pattern(FIRST + 20, 5)
     after[TOKEN:TOKEN + 512] = bytes(512)
     return bytes(after)
 
@@ -250,6 +260,8 @@ def expected_lines(case: str) -> list[str]:
                     "USB:SUPPORT:U0", "USB:OFF", "NVME:NEIGHBOUR:STOPS_ALL", "NVME:CLOSED"]
         if case in SOUND:
             lines += ["NVME:USB_BESIDE:OK", *sound(case)]
+            if variant(case) in SOUND_ENDS:
+                return lines
             if ENDS[case][1] == "H":
                 return [*lines, "USB:STOPPED:0000000000000006", "USB:SUPPORT:U0", "USB:OFF", "NVME:NEIGHBOUR:STOPS_ALL",
                         "NVME:CLOSED"]
@@ -263,10 +275,26 @@ def expected_lines(case: str) -> list[str]:
     return [*lines, "NVME:CLOSED"]
 
 
+def variant(case: str) -> str:
+    """What the card or the computer does in a case with sound."""
+    return case.split("-sound-")[1] if "-sound-" in case else "sound"
+
+
+def plays(case: str) -> bool:
+    return case in SOUND and variant(case) in ("sound", "stays-on", *SOUND_ENDS)
+
+
 def sound(case: str) -> list[str]:
-    if case.endswith("sound"):
-        return ["HDA:READY", "HDA:OUTPUT:LINE", f"HDA:PLAYED:{200:016x}", f"HDA:STARVED:{0:016x}", f"HDA:LATE:{0:016x}",
-                "HDA:STOPPED", "HDA:CLOSED"]
+    if variant(case) == "no-memory":
+        return []
+    if plays(case):
+        lines = ["HDA:READY", "HDA:OUTPUT:LINE"]
+        if variant(case) == "fault":
+            return [*lines, "HDA:FAULT", "M2:FAIL:KERNEL_EXCEPTION", "HDA:CUT"]
+        if variant(case) in SOUND_ENDS:
+            return [*lines, "HDA:CUT", "NVME:SHUT_DOWN:IN_SILENCE"]
+        return [*lines, f"HDA:PLAYED:{200:016x}", f"HDA:STARVED:{0:016x}", f"HDA:LATE:{0:016x}",
+                "HDA:STOP:NOT_CONFIRMED" if variant(case) == "stays-on" else "HDA:STOPPED", "HDA:CLOSED"]
     return [f"HDA:ASTRAY:{'RECORDED' if ENDS[case][1] == 'H' else 'REFUSED'}", "HDA:CLOSED"]
 
 
@@ -326,7 +354,7 @@ def start(case: str) -> list[str]:
         before.append("IOMMU:DISK:OTHER_PORTS:NOT_CLOSED")
     # Two other devices sent interrupts while USB waited for its reset and before the disk had its pages.
     early = ["NVME:NEIGHBOUR:EARLY"] * (case == "intel-bus-512-neighbour")
-    after = ["HDA:BEGIN", "HDA:CONTAINED"] * (case in SOUND)
+    after = ["HDA:BEGIN", "HDA:REFUSED:ISOLATION" if variant(case) == "no-memory" else "HDA:CONTAINED"] * (case in SOUND)
     return [*before, *disk, *usb, *after] if place(case) % 2 else [*before, *usb, *early, *disk, *after]
 
 
@@ -358,10 +386,15 @@ def check_refused(trace: str, sender: int) -> None:
 
 
 def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
-    if timed_out or raw_exit != 33:
-        raise ValueError(f"raw exit {raw_exit} (timed_out={timed_out}), expected 33")
+    end = variant(case) if case in SOUND else ""
+    wanted = SOUND_ENDS.get(end, 33)
+    if timed_out or raw_exit != wanted:
+        raise ValueError(f"raw exit {raw_exit} (timed_out={timed_out}), expected {wanted}")
     lines = stdout.splitlines()
-    if any(marker in line for line in lines for marker in FAILURES):
+    longest = [int(line.removeprefix(LONGEST), 16) for line in lines if line.startswith(LONGEST)]
+    if len(longest) != (plays(case) and end not in SOUND_ENDS) or any(time > LIMIT_US for time in longest):
+        raise ValueError(f"a tick of the sound took too long, or its time is missing: {longest}")
+    if end != "fault" and any(marker in line for line in lines for marker in FAILURES):
         raise ValueError("failure marker present")
     if lines.count(BOOT[0]) != 1:
         raise ValueError("missing or repeated EBS handoff")
@@ -374,7 +407,13 @@ def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
         raise ValueError("the keyboard was not found exactly once, or without USB")
     lines = [line for line in lines if line != READY]
     boot = [INTEL if line == NO_INTEL and case.startswith("intel-") else line for line in BOOT]
-    expected = [*boot, *expected_lines(case), *END]
+    expected = [*boot, *expected_lines(case), *([] if end in SOUND_ENDS else END)]
+    if end in FINAL:
+        # What follows is the text of the power-off or the restart itself, up to the write that does it.
+        rest = lines[len(expected):]
+        lines = lines[:len(expected)]
+        if rest.count(FINAL[end]) != 1 or not all(line.startswith(FINAL[end].removesuffix("WRITE")) for line in rest):
+            raise ValueError(f"unexpected lines at the end: {rest}")
     if lines != expected:
         raise ValueError(f"unexpected lines after the handoff: {lines}")
 
@@ -404,9 +443,7 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
             # An instruction takes a fixed time. A read of the disk does not: on a busy computer the sound can pause.
             args += ["-icount", "shift=3,sleep=off", *audiodev(rel), "-device", "ich9-intel-hda,id=hda,addr=0x1b",
                      "-device", "hda-output,bus=hda.0,audiodev=snd0"]
-            # The neighbour, and what the card does, as in run_hda.py but from place 20 on.
-            marks = [11, 23, 20][:0 if case.endswith("sound") else 3 if case.endswith("recorded") else 2]
-            args += [item for at in marks for item in ("-device", f"edu,addr={at:#x}")]
+            args += [item for at in SOUND_MARKS[variant(case)] for item in ("-device", f"edu,addr={at:#x}")]
         args += ["-trace", "amdvi_ir_*"] * (case.startswith("amd-") and case.endswith("-interrupt"))
         # The kernel of the trial reads these places: firmware that forbids the table, a queue without an answer.
         args += [item for name, at in (("forbidden", 13), ("no-answer", 14), ("reserved", 15), ("silent", 16),
@@ -518,9 +555,10 @@ def run_case(case: str, timeout: int) -> dict:
         if case in SOUND:
             wav = run_dir / "out.wav"
             heard = parse_wav(wav.read_bytes()) if wav.exists() and wav.stat().st_size else b""
-            if case.endswith("sound"):
+            if plays(case):
                 heard, report["pauses"] = without_pauses(heard, stdout)
-            report["sound"] = check_sound("normal" if case.endswith("sound") else "astray", heard)
+            report["sound"] = check_sound(
+                "astray" if not plays(case) else variant(case) if variant(case) in SOUND_ENDS else "normal", heard)
         if case != "no-device" and disk.read_bytes() != expected_image(case, before):
             raise ValueError("the image does not hold exactly the expected sectors")
         if source_hash() != frozen or sha256(manifest_path) != manifest_hash:

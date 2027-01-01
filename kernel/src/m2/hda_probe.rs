@@ -44,7 +44,11 @@ const RESTART: u32 = 1 << 8;
 /// The sound is cut while the card starts, and the kernel goes on.
 const CUT_EARLY: u32 = 1 << 9;
 /// The sound service ends while its sound plays.
+#[cfg(feature = "test-h03-audio-hda")]
 const SERVICE_GONE: u32 = 1 << 10;
+/// No page is free when the card gets its entry in the IOMMU.
+#[cfg(feature = "native-hda-beside")]
+const NO_MEMORY: u32 = 1 << 10;
 static CASE: AtomicU32 = AtomicU32::new(0);
 static GUARD: AtomicU64 = AtomicU64::new(0);
 
@@ -61,6 +65,47 @@ fn is(case: u32) -> bool {
 #[cfg(feature = "test-h03-audio-hda")]
 pub fn service_gone() -> bool {
     is(SERVICE_GONE)
+}
+#[cfg(feature = "native-hda-beside")]
+pub fn no_memory() -> bool {
+    is(NO_MEMORY)
+}
+/// Nothing gives these pages back: the disk and USB have all that they need.
+#[cfg(feature = "native-hda-beside")]
+pub fn use_up(frames: &mut Frames<FRAME_COUNT>) {
+    if is(NO_MEMORY) {
+        let mut pages = [0; 256];
+        while frames
+            .allocate_many(Owner::Kernel, &mut pages, |_| {})
+            .is_ok()
+        {}
+        while frames.allocate(Owner::Kernel, |_| {}).is_ok() {}
+    }
+}
+/// Whether a card that got no entry reaches nothing. Its place is the one in tools/run_nvme.py.
+#[cfg(feature = "native-hda-beside")]
+pub fn kept_off() -> bool {
+    let place = PciAddress {
+        segment: 0,
+        bus: 0,
+        device: 27,
+        function: 0,
+    };
+    // SAFETY: CPL0 on the one CPU, IF=0, and the value is dropped here.
+    let command = unsafe { Mechanism1::new() }.read_u32(place, 4);
+    matches!(iommu::state(27 << 3), Some((false, Ok(None))))
+        && command.is_ok_and(|command| command & 6 == 0)
+}
+/// How the computer ends halfway the sound, when the trial of the disk does that.
+#[cfg(feature = "native-hda-beside")]
+pub fn ending() -> Option<fn()> {
+    if is(POWER_OFF) {
+        Some(power::off)
+    } else if is(RESTART) {
+        Some(power::reset)
+    } else {
+        None
+    }
 }
 pub fn records() -> bool {
     is(RECORDS)
@@ -138,10 +183,11 @@ struct Trial<F> {
     clock: Clock,
     next: u64,
     longest: u64,
-    /// What else the computer does after each tick.
+    halfway: bool,
+    /// What else the computer does after each tick. True: half of the sound was given.
     beside: F,
 }
-impl<F: FnMut()> Trial<F> {
+impl<F: FnMut(bool)> Trial<F> {
     /// The next tick of the kernel.
     fn tick(&mut self) -> Option<Status> {
         while self.clock.now_us() < self.next {
@@ -152,7 +198,7 @@ impl<F: FnMut()> Trial<F> {
         self.next = before + TICK_US;
         let status = self.sound.tick();
         self.longest = self.longest.max(self.clock.now_us() - before);
-        (self.beside)();
+        (self.beside)(self.halfway);
         status
     }
     fn until(&mut self, wanted: impl Fn(Status) -> bool) -> Option<Status> {
@@ -181,6 +227,13 @@ impl<F: FnMut()> Trial<F> {
                 if sent == PERIODS / 2 || sent == PERIODS {
                     break;
                 }
+            }
+            self.halfway = sent == PERIODS / 2;
+            #[cfg(feature = "native-hda-beside")]
+            if self.halfway && (is(FAULT) || ending().is_some()) {
+                // One more: a silent period that still plays is not counted yet.
+                let silent = self.sound.card().counts().silent;
+                serial::hex(b"HDA:SILENT:", u64::from(silent) + 1);
             }
             if self.tick().is_none() {
                 stop(b"SOUND_LOST");
@@ -284,7 +337,7 @@ pub fn open(
     })
 }
 
-pub fn run(opened: Opened, beside: impl FnMut()) {
+pub fn run(opened: Opened, beside: impl FnMut(bool)) {
     let Opened {
         sound,
         clock,
@@ -298,6 +351,7 @@ pub fn run(opened: Opened, beside: impl FnMut()) {
         clock,
         next: clock.now_us(),
         longest: 0,
+        halfway: false,
         beside,
     };
     if is(CUT_EARLY) {
