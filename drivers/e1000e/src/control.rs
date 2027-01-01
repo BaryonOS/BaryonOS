@@ -143,6 +143,8 @@ pub struct Card<H> {
     pub(crate) hardware: H,
     pub(crate) pool: Pool,
     pub(crate) state: State,
+    /// The link was up at the last look, and it counts as up.
+    seen: bool,
     up: bool,
     /// Next receive entry to look at.
     pub(crate) receive: u32,
@@ -162,6 +164,7 @@ impl<H: Hardware> Card<H> {
             hardware,
             pool: pool.checked()?,
             state: State::Unknown,
+            seen: false,
             up: false,
             receive: 0,
             held: None,
@@ -192,7 +195,7 @@ impl<H: Hardware> Card<H> {
         self.state = State::Quieting {
             until: now_ms.saturating_add(QUIET_MS),
         };
-        self.up = false;
+        (self.seen, self.up) = (false, false);
         self.held = None;
         self.until = None;
         Ok(())
@@ -341,8 +344,8 @@ impl<H: Hardware> Card<H> {
     /// The cable. A link that was up and is lost, however short, closes the card until a reset:
     /// the card may still hold a frame and would send it when the cable returns, perhaps to
     /// another network. Between the return and this call it can do so, so call this often. A new
-    /// link counts as up at the first call without a change before it, but it can be lost from the
-    /// first call that sees it.
+    /// link counts as up at the first call without a change before it. If it changes earlier and a
+    /// frame came in, that is a loss too.
     pub fn link(&mut self) -> Result<Link, Error> {
         self.running()?;
         // First the state, then the changes: what happens in between is seen now, what comes
@@ -353,13 +356,18 @@ impl<H: Hardware> Card<H> {
             return Err(self.quarantine(Error::Offline));
         }
         let (up, changed) = (status & 2 != 0, causes & LINK_CHANGED != 0);
-        // A frame without a link came from one that no call has seen.
-        if self.up && (changed || !up) || changed && !up && self.arrived() {
+        // Before a link counts as up nothing was sent, but a frame can have come over another one.
+        let lost = if self.up {
+            changed || !up
+        } else {
+            self.arrived() && (!up || changed && self.seen)
+        };
+        if lost {
             return Err(self.stop(Error::Offline));
         }
-        self.up = up;
+        (self.seen, self.up) = (up, up && !changed);
         Ok(Link {
-            up: up && !changed,
+            up: self.up,
             full_duplex: status & 1 != 0,
             megabits: [10, 100, 1000, 1000][(status >> 6 & 3) as usize],
         })

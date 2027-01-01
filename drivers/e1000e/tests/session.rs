@@ -105,6 +105,7 @@ fn the_card_reaches_memory_only_between_a_reset_and_a_stop() {
     work.tick(now + 100_000);
     assert_eq!(way.0.borrow().log, "COC");
     work.start();
+    assert!(!work.closed(), "it starts again");
     until_open(&mut work, &way, now + 100_010);
     assert_eq!(way.0.borrow().log, "COCO");
 }
@@ -248,7 +249,9 @@ fn whatever_fails_closes_the_way_and_stays() {
         // At the first start, and after a loss.
         for later in [false, true] {
             let (mut work, bus, way, mut now) = if later {
-                up()
+                let (mut work, bus, way, now) = up();
+                work.send(60, 50).unwrap();
+                (work, bus, way, now)
             } else {
                 let (work, bus, way) = new();
                 (work, bus, way, 0)
@@ -262,6 +265,12 @@ fn whatever_fails_closes_the_way_and_stays() {
             }
             assert_eq!(work.link(), Err(error), "{place} {later}");
             assert!(way.0.borrow().log.ends_with('C') && !way.0.borrow().open);
+            let frame = if later {
+                Ok(Sent::Unknown)
+            } else {
+                Err(Error::Invalid)
+            };
+            assert_eq!(work.sent(), frame);
             bus.writes();
             work.start();
             work.close();
@@ -272,8 +281,10 @@ fn whatever_fails_closes_the_way_and_stays() {
     }
     let (mut work, bus, way, now) = up();
     way.0.borrow_mut().escaped = true;
+    work.send(60, 50).unwrap();
     bus.writes();
     work.tick(now + 10);
+    assert_eq!(work.sent(), Ok(Sent::Unknown));
     assert_eq!(work.link(), Err(Error::Io));
     assert!(!way.0.borrow().open);
     // A frame that is still in the card stays there.
@@ -305,7 +316,23 @@ fn a_stop_or_start_in_the_middle_is_kept() {
 }
 
 #[test]
-fn a_link_that_goes_before_it_counts_as_up_is_lost_too() {
+fn a_change_before_the_link_counts_as_up_needs_no_reset_without_a_frame() {
+    let (mut work, bus, way) = new();
+    work.start();
+    let now = until_open(&mut work, &way, 0);
+    for step in 1..9 {
+        bus.cable(step % 4 != 0, true);
+        work.tick(now + step * 10);
+        assert_eq!(work.link(), Err(Error::Busy));
+    }
+    bus.cable(true, false);
+    work.tick(now + 90);
+    assert_eq!(work.link(), Ok(true));
+    assert_eq!(way.0.borrow().log, "CO");
+}
+
+#[test]
+fn a_frame_from_before_the_link_counts_as_up_goes_with_a_change() {
     for seen in [true, false] {
         let (mut work, bus, way) = new();
         work.start();
@@ -318,7 +345,7 @@ fn a_link_that_goes_before_it_counts_as_up_is_lost_too() {
         assert_eq!(work.received(), Ok(None), "not up yet");
         assert!(!work.can_send());
         // After the first link this can be another one. Without it no frame can have come.
-        bus.cable(seen, true);
+        bus.cable(seen, seen);
         work.tick(now + 20);
         assert_eq!(work.link(), Ok(false), "{seen}");
         assert!(
@@ -373,7 +400,20 @@ fn a_pause_is_for_a_lost_link_and_cannot_be_skipped() {
     work.tick(now + 10);
     bus.cable(true, true);
     work.tick(now + 20);
-    assert!(until_open(&mut work, &way, now + 30) >= now + 2_020);
+    let now = until_open(&mut work, &way, now + 30);
+    assert!(now >= 2_020, "{now}");
+    // A steady link before an own stop ends the long pauses.
+    bus.cable(true, false);
+    work.tick(now + 10);
+    work.tick(now + 60_010);
+    work.close();
+    work.start();
+    let now = until_open(&mut work, &way, now + 60_020);
+    bus.cable(true, false);
+    work.tick(now + 10);
+    bus.cable(true, true);
+    work.tick(now + 20);
+    assert_eq!(until_open(&mut work, &way, now + 30), now + 1_020);
 }
 
 #[test]

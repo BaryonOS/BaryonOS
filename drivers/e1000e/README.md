@@ -23,8 +23,8 @@ pages and not the one with 0x102c.
 `Session` does all of this. The caller gives it registers and memory (`Hardware`) and the way of the
 card to memory (`Access`: PCI command register and IOMMU), and calls it once per tick.
 
-1. All pages of the pool to zero and bus mastering off. `start`, then `tick` on every tick of the kernel. No call waits, except for 10 microseconds after
-   the reset bit.
+1. All pages of the pool to zero and bus mastering off. `start`, then `tick` on every tick of the
+   kernel. No call waits, except for 10 microseconds after the reset bit.
 2. `link` tells whether the cable works: unknown until the card says so, for at most 5 seconds.
 3. `received` gives the place of a frame: copy it, then `release`. Each call looks at one
    descriptor, so the caller decides how much work a flood can cost.

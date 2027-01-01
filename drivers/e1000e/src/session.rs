@@ -17,8 +17,8 @@ const NEGOTIATION_MS: u64 = 5_000;
 
 /// The way of the card to memory. Both calls take effect before they return.
 pub trait Access {
-    /// Comes only after [`Self::close`], while the card is reset. Checks that nobody changed the settings of the card, lets it reach the pool, and then turns
-    /// bus mastering on.
+    /// Comes only after [`Self::close`], while the card is reset. Checks that nobody changed the
+    /// settings of the card, lets it reach the pool, and then turns bus mastering on.
     fn open(&mut self) -> Result<(), Error>;
     /// Turns bus mastering off, and then takes the pool away, also when the first did not succeed.
     /// It can come twice, or before the first [`Self::open`].
@@ -221,7 +221,8 @@ impl<H: Hardware, A: Access> Session<H, A> {
         self.card.received()
     }
 
-    /// Gives the buffer back, after the copy. Without a frame this does nothing: a lost link took it.
+    /// Gives the buffer back, after the copy. Without a frame this does nothing: a lost link took
+    /// it.
     pub fn release(&mut self) -> Result<(), Error> {
         match self.phase {
             Phase::Running(_) if self.card.held.is_some() => self.card.release(),
@@ -240,17 +241,16 @@ impl<H: Hardware, A: Access> Session<H, A> {
     }
 
     fn lost(&mut self) {
+        self.reset();
+        self.pause = (self.pause * 2).clamp(PAUSE_MS.0, PAUSE_MS.1);
+        self.resume = self.now.saturating_add(self.pause);
+        self.link = Some(false);
+    }
+    fn reset(&mut self) {
         let steady = |since| self.now.saturating_sub(since) >= STEADY_MS;
         if self.up_since.take().is_some_and(steady) {
             self.pause = 0;
         }
-        self.pause = (self.pause * 2).clamp(PAUSE_MS.0, PAUSE_MS.1);
-        self.resume = self.now.saturating_add(self.pause);
-        self.link = Some(false);
-        self.reset();
-    }
-    fn reset(&mut self) {
-        self.up_since = None;
         self.cut();
         let begun = self.card.begin_reset(self.now);
         self.next(begun, Phase::Quieting);
