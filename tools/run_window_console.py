@@ -319,7 +319,7 @@ def held(machine: Machine, report: dict) -> None:
     machine.keys("meta_l", down=True)
     machine.keys("a")
     machine.keys("meta_l", down=False)
-    menu = machine.until("menu", lambda picture: difference(before, picture) >= 0.05)
+    menu = machine.until("menu", lambda picture: difference(before, picture) >= 0.05, still=2)
     report["menu"] = difference(before, menu)
     if report["menu_from_held_key"] > 0.02:
         raise ValueError("the desktop and a key that was held at ENTRY")

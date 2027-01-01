@@ -40,6 +40,7 @@ SETUP_HINTS = {
     "launch": "Check QEMU execution permissions and launch prerequisites",
 }
 SERVICES_READY = "WINDOW:INITMASK:00000000000000000255"
+SETTINGS_SHOWN = "WINDOW:SETTINGS:SHOWN:00000000000000000000"
 FORBIDDEN = ("FAIL", "PANIC", "WINDOW:FAULT_SLOT:", "WINDOW:RESTART_GENERATION:")
 SERIAL_LIMIT = 4 * 1024 * 1024
 FIELDS = ("DESKTOP", "SERVICE_CASES", "REPLIES", "REQUESTS", "MAX_WORK", "CANCELLATIONS",
@@ -234,7 +235,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 return b"".join(pixels[(y * width + 220) * 3:(y * width + 710) * 3] for y in range(150, 189))
 
             wait_for(SERVICES_READY)
-            settled(screen, deadline)  # the desktop still draws when the services are ready
+            # The services are ready before the desktop is drawn, and a slow machine stops for
+            # seconds between two parts of one screen.
+            wait_for(SETTINGS_SHOWN)
+            settled(screen, deadline, pause=2.5)
             for chord in ("meta_l+a", *["down"] * 5):
                 net.press_drawn(control, directory, chord)
             before = settled(lambda: capture("selected"), deadline)
