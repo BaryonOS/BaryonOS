@@ -2081,16 +2081,31 @@ fn pairing_requires_room_for_both_focus_changes_before_any_resize() {
 
 #[test]
 fn sheets_can_open_after_double_text_and_keep_a_manual_resize() {
-    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 41, 53, 65, 77]);
+    for count in [5, 6] {
+        for steps in [&[200][..], &[125, 150, 200][..]] {
+            for close_after in 0..steps.len() {
+                check_sheets_growth(count, steps, close_after);
+            }
+        }
+    }
+}
+
+fn check_sheets_growth(count: usize, steps: &[u16], close_after: usize) {
+    let epochs = [17, 29, 41, 53, 65, 77];
+    let mut desk = Desk::with_epochs(1280, 720, 1, &epochs[..count]);
     let apply = |desk: &mut Desk| {
         for _ in 0..3 {
             desk.scene.settle_board(false, &mut desk.damage);
             settle(desk);
         }
     };
-    desk.scene.close_leaf(3, &mut desk.damage).unwrap();
-    confirmed_size(&mut desk, 200);
-    apply(&mut desk);
+    for (step, &percent) in steps.iter().enumerate() {
+        if step == close_after {
+            desk.scene.close_leaf(3, &mut desk.damage).unwrap();
+        }
+        confirmed_size(&mut desk, percent);
+        apply(&mut desk);
+    }
     desk.scene.ask_open(3);
     desk.scene.compact(&mut desk.backing);
     assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
