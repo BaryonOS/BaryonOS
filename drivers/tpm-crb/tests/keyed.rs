@@ -4,7 +4,7 @@
 use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, EK_POINT, MAX_COMMAND};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, PHASES};
 
-const OPS: [Op; 13] = [
+const OPS: [Op; 14] = [
     Op::Pcrs,
     Op::CreatePak,
     Op::CreateEao,
@@ -17,6 +17,7 @@ const OPS: [Op; 13] = [
     Op::Mark,
     Op::Renew,
     Op::Reapprove,
+    Op::Adopt,
     Op::Check,
 ];
 const RETRY: u32 = 0x922;
@@ -25,7 +26,7 @@ const FIRST: usize = EK_POINT + DIGEST;
 
 /// These ask again right after the start of the session; the others first send
 /// commands that need no authorization.
-const ASK_AGAIN: [Op; 9] = [
+const ASK_AGAIN: [Op; 10] = [
     Op::Pcrs,
     Op::CreatePak,
     Op::CreateEao,
@@ -34,6 +35,7 @@ const ASK_AGAIN: [Op; 9] = [
     Op::Approve,
     Op::Renew,
     Op::Reapprove,
+    Op::Adopt,
     Op::Check,
 ];
 

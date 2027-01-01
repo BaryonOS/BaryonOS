@@ -879,13 +879,22 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
     return report
 
 
+def chosen(cases: list[str] | None, half: int | None) -> list[str]:
+    """Half 1 and half 2 together are every case and chain once. They take turns, so both take about as long."""
+    every = [name for name in (*CASES, *CHAINS) if name != ENFORCING]
+    return cases or (every[half - 1::2] if half else every)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--case", action="append", choices=sorted((CASES | CHAINS).keys() - {ENFORCING}),
                         help="default: every case and chain")
+    parser.add_argument("--half", type=int, choices=(1, 2), help="one half of every case and chain")
     parser.add_argument("--enforcing", action="store_true", help=f"only {ENFORCING}, on firmware that enforces Secure Boot")
     parser.add_argument("--jobs", type=int, default=4, help="virtual machines at the same time")
     args = parser.parse_args()
+    if args.half and (args.case or args.enforcing):
+        parser.error("--half goes without --case and --enforcing")
     if not OUT.is_relative_to(ROOT):
         # shortcut: run_update.qemu_command passes repository-relative paths; extend it if external builds are needed
         raise SystemExit("error: NOS_BUILD_DIR must lie inside the repository for this runner")
@@ -903,7 +912,7 @@ def main() -> int:
         with ThreadPoolExecutor(args.jobs) as pool:
             results = list(pool.map(lambda name: (run_case if name in CASES else run_chain)(
                 name, env, qemu, template, seeded, frozen), [ENFORCING] if args.enforcing else
-                args.case or [name for name in (*CASES, *CHAINS) if name != ENFORCING]))
+                chosen(args.case, args.half)))
     finally:
         from build import build
         try:

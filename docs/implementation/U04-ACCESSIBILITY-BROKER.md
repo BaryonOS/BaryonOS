@@ -210,6 +210,38 @@ compositor also use. Before it handles outside input, or gets speech, braille or
 `ASSIST_ACT`, it gets an endpoint of its own, served after the services, with at most one new
 snapshot in each turn. Trees of applications, deltas, announcements and actions are not built.
 
+**Between an application and the compositor** the messages exist as a library
+(`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them; nothing sends
+them yet. The rules follow the Builder's verdict on #1309 (1 January 2027)
+and replace the list above where they differ:
+
+- The compositor keeps one tree, of the window with the keyboard focus, and not one for each
+  surface. A review of another window needs its focus first, and a live message of a window
+  behind is not announced; it has to come as a notification.
+- There is one buffer of 64 KiB. A new tree erases the one before, and a tree that breaks a rule
+  leaves none, so N-A2 no longer keeps the previous tree here. The limit stays 512 nodes, and the
+  check needs no room for the nodes.
+- Every piece names its epoch, generation, offset and the whole length, so there is no separate
+  `BEGIN` or `COMMIT`. Every piece gets one answer. A tree may begin 50 ms after the last piece
+  of the tree before, also when that one was refused or never finished. Another window, or the
+  same one back in front, does not wait.
+- Another window, process or size, a lock, and a page that no reader may see erase the tree, also
+  one that is on its way.
+- An application sends by itself, after it drew a change and when it gets the focus. No answer
+  says whether somebody reads: applications must not learn who uses assistive technology.
+- The check refuses a secret field that contradicts itself. It cannot see that an application
+  describes a secret as ordinary text; for applications that stays a rule to follow.
+
+Open for the step that connects this to the compositor: refuse a message that comes before the
+answer to the last one, and end that tree; a fixed maximum of these messages in each turn, after
+input and drawing; a focus event to the window when it comes back after a lock or a page that
+erased its tree, so that it sends again; before that, drop every message that waited, because
+the compositor then no longer knows which trees are old, and a small one fits in one piece; window and generation on every view, and a reader that
+erases its copy when they change; an application that sends its latest state and not every step
+between. Before the product: the measurements and the room in the compositor, the setting of
+section 8.2, without which the reader gets no tree of an application, and how the reader hears
+of a change.
+
 ## 7. Event channel
 
 The compositor derives events by comparing committed trees; applications do not emit
@@ -433,7 +465,7 @@ here.
 | ID | Attack or fault | Expected |
 |---|---|---|
 | N-A1 | SEM1 message from a process that is not the surface owner | refused before decode; no tree change |
-| N-A2 | Tree naming another surface's id, bounds outside the surface, cyclic parent, duplicate id, dangling relation | refused; previous tree kept |
+| N-A2 | Tree naming another surface's id, bounds outside the surface, cyclic parent, duplicate id, dangling relation | refused; previous tree kept, or none between an application and the compositor (section 6) |
 | N-A3 | Over-limit node count, text length or message size | refused or coalesced; UI thread not blocked |
 | N-A4 | `ACT` with a stale generation, an unadvertised action or a disabled node | refused by the app's revalidation; no side effect |
 | N-A5 | `ACT` or read without `ASSIST-*`, or with the previous session epoch | refused by the compositor |
