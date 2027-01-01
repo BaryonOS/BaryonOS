@@ -7,6 +7,7 @@ use nieuw_os_graphics::{
     Rect,
 };
 use nieuw_os_window_session::{
+    places::drawn,
     scene::{Scene, MAX_PIXELS},
     shell::Page,
 };
@@ -69,10 +70,17 @@ fn every_page_stays_readable_with_the_emergency_letters() {
             Page::Launcher,
             Page::Search,
             Page::Settings,
+            Page::Place,
+            Page::Time,
         ] {
             scene.shell.open(page);
             check(&scene, &format!("{page:?}"));
         }
+        // A name of a place loses only its accents.
+        assert_eq!(
+            "Chișinău".chars().map(drawn).collect::<String>(),
+            "Chisinau"
+        );
         let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
         scene.shell.hold();
         scene.shell.connect_installer(w, h, scale);

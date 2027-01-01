@@ -323,7 +323,7 @@ pub struct Scene {
     blanked: bool,
     /// Covers everything, also a dark screen: nobody can press a key to see it.
     no_input: crate::no_input::NoInput,
-    sticky: StickyKeys,
+    pub(crate) sticky: StickyKeys,
     dimmed: bool,
     discard_button_tail: bool,
     pub width: u32,
@@ -740,6 +740,12 @@ impl Scene {
             && !self.shell.blocks_apps()
             && !self.overlay_is_open()
             && !self.switcher_is_open()
+    }
+    /// The surface of the active window; none while a page or a choice is over the windows.
+    #[cfg(feature = "app-trees")]
+    pub fn active_geometry(&self) -> Option<Geometry> {
+        self.keyboard_focus_visible(self.focused)
+            .then(|| self.windows[self.focused].geometry)
     }
     fn minimize_state(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count {
@@ -2492,6 +2498,8 @@ impl Scene {
     pub fn begin_turn(&mut self, now: u64) {
         (self.last_activity, self.lit) = (Some(now), None);
         (self.blanked, self.dimmed) = (false, false);
+        // The desktop did not see which keys went up while the other process had the keyboard.
+        self.sticky = StickyKeys::default();
         self.shell.signed_in_elsewhere();
     }
 

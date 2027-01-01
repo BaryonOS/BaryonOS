@@ -1194,6 +1194,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let pal = k.palette;
         let small = self.font(Size::Small, Weight::Regular, scale);
         if !self.sign_in_form() && !self.says_above() {
+            let ground = if self.page == Page::Search {
+                k.dock_bar
+            } else {
+                pal.surface
+            };
             self.draw_notice(
                 c,
                 p,
@@ -1203,7 +1208,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     k.danger
                 },
-                (!self.entry_page()).then_some(pal.surface),
+                (!self.entry_page()).then_some(ground),
             );
         }
         // The line is about signing in, which the recovery copy does not offer.

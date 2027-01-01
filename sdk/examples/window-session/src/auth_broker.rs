@@ -175,6 +175,7 @@ impl<C: Channel> Broker<C> {
                     Some(Cause::Disk) => Unread::Drive,
                     Some(Cause::Records) => Unread::Damaged,
                     Some(Cause::Newer) => Unread::Newer,
+                    Some(Cause::LittleMemory) => Unread::LittleMemory,
                     _ => Unread::Unknown,
                 }),
                 Some(Answer::Accounts(retry)) => {
@@ -471,7 +472,8 @@ impl<C: Channel> Desk<C> {
 fn stopped_by(cause: Cause, extra: &[u8]) -> AuthFailure {
     match cause {
         // Only first use is refused for these.
-        Cause::TrialStart | Cause::SignedIn => AuthFailure::ServiceFailure,
+        // The list said the last one before anybody could try.
+        Cause::TrialStart | Cause::SignedIn | Cause::LittleMemory => AuthFailure::ServiceFailure,
         Cause::NoTpm => AuthFailure::HardwareRemoved,
         Cause::TpmSilent => AuthFailure::HardwareUnavailable,
         Cause::NotApproved => AuthFailure::StartChanged,
@@ -862,7 +864,7 @@ mod tests {
     #[test]
     fn a_sign_in_tells_why_it_cannot_be_done_now() {
         use AuthFailure::*;
-        let seen: [_; 11] = core::array::from_fn(|byte| {
+        let seen: [_; 12] = core::array::from_fn(|byte| {
             let byte = byte as u8 + 1;
             let extra: &[u8] = if byte == 5 { &[5, 17, 1] } else { &[byte] };
             Cause::read(extra).map(|cause| (cause as usize, stopped_by(cause, extra)))
@@ -878,11 +880,12 @@ mod tests {
             RandomUnavailable,
             RecordsNewer,
             ServiceFailure,
+            ServiceFailure,
         ];
         for (at, failure) in expected.into_iter().enumerate() {
             assert_eq!(seen[at], Some((at + 1, failure)));
         }
-        assert!(seen[10].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
+        assert!(seen[11].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
     }
 
     #[test]

@@ -13,6 +13,8 @@ host-cli = []
 locale-nl = ["nieuw-os-graphics/locale-nl", "nieuw-os-spreadsheet/locale-nl"]
 # Test profile only: start with the built-in table instead of empty.
 sample = []
+# TEST only: gives the tree of its window to the compositor.
+send-trees = []
 try-session = ["nieuw-os-graphics/try-session"]
 # Native ring-3 shell only (A-FMT-1 format-app slot); the host library is unchanged.
 native = ["dep:nieuw-os-surface-protocol", "dep:nieuw-os-sdk-runtime",

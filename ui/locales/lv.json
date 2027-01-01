@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Šim datoram ir pārāk maz atmiņas Baryon OS vajadzībām.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Dators nedod drošus nejaušus skaitļus. Mēģiniet vēlreiz vai restartējiet.",
    "source": "d41ed3ab",
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Konfidencialitāte un drošība",
+   "text": "Konfidencialitāte, drošība",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Instalējiet jaunāko drošības mikroshēmas (TPM) programmaparatūru no šī datora ražotāja, izmantojot sistēmu, kas tajā ir tagad. Pēc tam vēlreiz startējiet datoru no šī diska.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS vajag datoru ar vismaz 512 MB atmiņas. Nekas netika mainīts.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

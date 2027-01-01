@@ -222,7 +222,12 @@ pub const CONTINUE: u8 = 0x01;
 /// O2 epoch counter (#1060 @afcee9a3: K C5 with B's NO_DA amendment, K GO
 /// #1080 c7584774170): TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA. The
 /// index authValue stays empty and writes stay policy-only (K's condition).
-pub const EPOCH_ATTRIBUTES: u32 = 0x0204_0018;
+pub const EPOCH_ATTRIBUTES: u32 = if cfg!(feature = "measure-index") {
+    // An ordinary index: a counter leaves a trace in the TPM after its removal.
+    0x0204_0008
+} else {
+    0x0204_0018
+};
 /// O2 PAK template head: keyedHash, SHA-256, fixedTPM | fixedParent |
 /// sensitiveDataOrigin | userWithAuth | noDA | sign (restricted and decrypt
 /// clear), empty authPolicy, HMAC-SHA-256. The TPM makes the key and never

@@ -14,21 +14,22 @@ pub const FLOOR: u64 = 256 << 20;
 const CEILING: u64 = 1 << 52;
 
 /// The lowest place for the block, or none on a computer with too little memory.
-/// `map` is the complete checked memory map: each range with its type and attributes.
+/// `map` is the complete checked memory map: each range with its type and attributes. `kept` is
+/// what the kernel keeps and what the firmware reserved for devices.
 ///
 /// shortcut: a block over two adjoining ranges of the map is not found; join them first when
 /// a computer with enough memory has no single range that is large enough.
 pub fn place(
     map: impl IntoIterator<Item = (Range, u32, u64)>,
-    retained: &[Range],
+    kept: impl Iterator<Item = Range> + Clone,
 ) -> Option<Range> {
     map.into_iter()
         .filter(|(_, memory_type, attributes)| ordinary(*memory_type, *attributes))
-        .filter_map(|(range, ..)| within(range, retained))
+        .filter_map(|(range, ..)| within(range, kept.clone()))
         .min_by_key(|block| block.start)
 }
 
-fn within(range: Range, retained: &[Range]) -> Option<Range> {
+fn within(range: Range, kept: impl Iterator<Item = Range> + Clone) -> Option<Range> {
     let mut start = range.start.max(FLOOR);
     loop {
         start = start.checked_next_multiple_of(ALIGN)?;
@@ -37,7 +38,7 @@ fn within(range: Range, retained: &[Range]) -> Option<Range> {
             return None;
         }
         let block = Range { start, end };
-        match retained.iter().find(|kept| kept.overlaps(block)) {
+        match kept.clone().find(|kept| kept.overlaps(block)) {
             // It ends after `start`, so every round moves on.
             Some(kept) => start = kept.end,
             None => return Some(block),
@@ -58,7 +59,7 @@ mod tests {
         }
     }
     fn found(map: &[(Range, u32, u64)], retained: &[Range]) -> Option<u64> {
-        let block = place(map.iter().copied(), retained)?;
+        let block = place(map.iter().copied(), retained.iter().copied())?;
         assert_eq!(block.end - block.start, LENGTH);
         assert!(block.start >= FLOOR && block.start.is_multiple_of(ALIGN));
         assert!(retained.iter().all(|kept| !kept.overlaps(block)));
@@ -128,14 +129,17 @@ mod tests {
     fn the_end_of_the_address_space_is_no_place() {
         let top = !(crate::PAGE - 1);
         for start in [CEILING - LENGTH + ALIGN, CEILING, top - LENGTH, top - ALIGN] {
-            assert_eq!(place([(Range { start, end: top }, 7, WB)], &[]), None);
+            assert_eq!(
+                place([(Range { start, end: top }, 7, WB)], [].into_iter()),
+                None
+            );
         }
         let last = Range {
             start: CEILING - LENGTH,
             end: top,
         };
         assert_eq!(
-            place([(last, 7, WB)], &[]).map(|block| block.end),
+            place([(last, 7, WB)], [].into_iter()).map(|block| block.end),
             Some(CEILING)
         );
     }

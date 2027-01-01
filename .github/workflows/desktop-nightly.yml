@@ -168,7 +168,7 @@ jobs:
     # One start of each app that no other job starts, compared with its picture, and the machine of
     # the full test release with 2 and 8 GiB (#1853). Without KVM, like the gates.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       NOS_QEMU_MACHINE: pc-q35-8.2
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
@@ -202,6 +202,10 @@ jobs:
             { python3 -B -u tools/build.py --kernel-feature native-window-session-probe &&
               python3 -B -u "tools/$runner.py" --smoke; } || code=1
           done
+          # Still Sheets: a TEST build in which it gives the tree of its window to the compositor (#1309).
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/app-trees"
+          { BARYON_OS_APP_TREES=1 python3 -B -u tools/build.py --kernel-feature native-window-session-probe &&
+            python3 -B -u tools/run_table_editor.py --smoke --trees; } || code=1
           unset NOS_FORMAT_APP
           export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/machine"
           python3 -B -u tools/build.py || code=1
@@ -383,6 +387,11 @@ jobs:
           CARGO_NET_OFFLINE: 'true'
           NOS_QEMU_ACCEL: kvm
         run: python3 -B -u tools/run_trial_installation.py --timeout 600 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Measure a virtual TPM, and cut the power at each write to it
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -B -u tools/run_tpm_measure.py
+          python3 -B -u tools/run_tpm_measure.py --rsa
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -393,6 +402,8 @@ jobs:
           path: |
             build/i/run/trial-installation/*/report.json
             build/i/run/trial-installation/*/*/serial-*.txt
+            build/i/tpm-measure*-report.json
+            build/i/run/measure-*/serial.txt
             build/i/run/installer-kernel/*.json
             build/i/run/installer-kernel/*/*serial.txt
 
@@ -438,7 +449,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build
-          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen ended-open reader-bare older-chip computer computer-tpm-only computer-tpm-repeats | tee build/sign-in.txt
+          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen ended-open reader-bare ended-deriving lock-deriving little-memory less-memory device-memory older-chip computer computer-tpm-only computer-tpm-repeats | tee build/sign-in.txt
       - name: Sign-in across signed updates and recovery
         if: ${{ !cancelled() }}
         env:

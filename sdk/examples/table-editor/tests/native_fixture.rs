@@ -6,8 +6,9 @@ use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::Buffers;
 use nieuw_os_sdk_runtime::{Error, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
 use nieuw_os_table_editor::document::{Action, Document, Target};
-use nieuw_os_table_editor::document_view::View;
+use nieuw_os_table_editor::document_view::{sem1, View};
 use nieuw_os_table_editor::editor::Editor;
+use ui_core::semantics::{encode, wire, Node, MAX_NODES};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 /// Must match SCRIPT in tools/run_table_editor.py (QEMU qcodes there).
@@ -190,6 +191,24 @@ fn body(sheets: &Sheets) -> Vec<u8> {
         .collect()
 }
 
+/// The compositor counts on it to know which pieces are from before (`Desk::show`).
+#[test]
+fn a_queue_of_the_kernel_holds_what_the_rules_of_trees_expect() {
+    assert_eq!(usize::from(wire::QUEUE), capability_core::QUEUE_CAPACITY);
+}
+
+/// What the app sends with `send-trees`.
+fn tree(sheets: &Sheets) -> Vec<u8> {
+    let view = View::new(&sheets.0, BODY.0, BODY.1, 1);
+    let mut text = vec![0; sem1::TEXT_BYTES];
+    let mut nodes = vec![Node::default(); MAX_NODES];
+    let mut out = vec![0; wire::ROOM];
+    let count = view.sem1_nodes(&mut text, &mut nodes).unwrap();
+    let length = encode(&nodes[..count], BODY, &mut out).unwrap();
+    out.truncate(length);
+    out
+}
+
 #[test]
 fn smoke_script_oracles() {
     let mut editor = sample();
@@ -210,6 +229,7 @@ fn smoke_script_oracles() {
     assert_eq!(editor.table().cell(2, 1), Some("12.00"));
     assert_eq!((editor.draft(), editor.refusal()), (None, None));
     let edited = body(&editor);
+    let edited_tree = tree(&editor);
     assert_ne!(initial, edited);
     enter(&mut editor, &formula());
     assert_eq!((editor.edits(), editor.refusals()), (3, 1));
@@ -251,6 +271,7 @@ fn smoke_script_oracles() {
     write(&mut editor, TEXT);
     assert_eq!(editor.draft(), Some(TEXT));
     let typed = body(&editor);
+    let typed_tree = tree(&editor);
     // The text is kept, and then its cell is selected again.
     let cell = |target| match target {
         Some(Target::Cell(at, _)) => Some(at),
@@ -265,11 +286,13 @@ fn smoke_script_oracles() {
     assert_eq!(cell(editor.click(CLICKS[2], true)), Some((1, 0)));
     assert_eq!((editor.cursor(), editor.table().rows()), ((1, 0), 5));
     let menu = body(&editor);
+    let menu_tree = tree(&editor);
     let choice = editor.click(CLICKS[3], false);
     assert_eq!(choice, Some(Target::Action(Action::InsertRow)));
     assert_eq!((editor.edits(), editor.refusals()), (12, 1));
     assert_eq!((editor.cursor(), editor.table().rows()), ((2, 0), 6));
     let chosen = body(&editor);
+    let chosen_tree = tree(&editor);
     // Below the line that shows the formula, the grid is that of a plain 12.
     let mut plain = sample();
     for key in SCRIPT {
@@ -291,5 +314,9 @@ fn smoke_script_oracles() {
         std::fs::write(directory.join("mouse.rgb"), &mouse).unwrap();
         std::fs::write(directory.join("menu.rgb"), &menu).unwrap();
         std::fs::write(directory.join("chosen.rgb"), &chosen).unwrap();
+        std::fs::write(directory.join("edited.sem1"), &edited_tree).unwrap();
+        std::fs::write(directory.join("typed.sem1"), &typed_tree).unwrap();
+        std::fs::write(directory.join("menu.sem1"), &menu_tree).unwrap();
+        std::fs::write(directory.join("chosen.sem1"), &chosen_tree).unwrap();
     }
 }

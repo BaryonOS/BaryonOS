@@ -29,7 +29,7 @@ import install_order
 from release_image_gate import TRIAL_MARK
 import run_product_boot as rpb
 import run_tpm
-from run_signed_desktop import TABLE_USED, table_machine
+from run_signed_desktop import TABLE_USED, reserve_for_device, table_machine
 import run_window_session_net as net
 import tpm_seed
 
@@ -40,7 +40,9 @@ RELEASE_FEATURE = "native-window-session-product"  # What the medium installs.
 OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
 MEDIUM = 512 * 1024 * 1024
-MEMORY = "512M"  # The loader keeps 80 MiB of the medium above the first 256 MiB.
+MEMORY = "512M"  # The loader keeps 96 MiB of the medium above the first 256 MiB.
+# No room for that copy; and room for it, but not for the 64 MiB in which a password becomes a key (#2401).
+SMALL = {"little-memory": "256M", "no-key-memory": "416M"}
 SECTOR = 2048
 MARK = b"INSTALLER-PROBE1"  # Then the 32 bytes of the token, and zeroes.
 PENDING, REGISTERED = (name.encode("utf-16-le") for name in ("BaryonOsPending\0", "BaryonOsRegistered\0"))
@@ -74,7 +76,7 @@ def sized(expected: list[str], size: int) -> list[str]:
     return [line.replace(SEEN, f"INSTALLER:TARGET:{size // 512:020d}") for line in expected]
 
 
-SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 12: "C8", 13: "C9", 128: "D2"}
+SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 12: "C8", 13: "C9", 14: "C10", 128: "D2"}
 # Changes in the copied bytes, or in the separate manifest that covers them.
 STORE_START = esp_image.PART_START + install_disk.FIRMWARE
 CHANGES = {"changed-firmware": STORE_START - 1, "changed-header": STORE_START,
@@ -87,7 +89,7 @@ REASONS = {**dict.fromkeys((*CHANGES, *SIGNED_CASES, "missing-proof", "release-a
            "old-release": 7,
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
            "endorsement-password": 10,
-           **dict.fromkeys(LIMITS, 12), "hidden-p384": 11, "weak-key": 13}
+           **dict.fromkeys(LIMITS, 12), "hidden-p384": 11, "weak-key": 13, "no-key-memory": 14, "device-memory": 14}
 # What someone between the computer and its TPM changes.
 CHANGED_TPM = {"hidden-p384": "hidden", "weak-key": "weak"}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
@@ -296,10 +298,10 @@ def digest(path: Path, skip: int | None = None) -> str:
     return result.hexdigest()
 
 
-def record(name: bytes, data: bytes, attributes: int = 3) -> bytes:
+def record(name: bytes, data: bytes, attributes: int = 3, guid: bytes = rpb.FLOOR_GUID) -> bytes:
     """An edk2 AUTHENTICATED_VARIABLE_HEADER (NV and boot services), the name and the data."""
     header = struct.pack("<HBBIQ16sIII", 0x55AA, rpb.VAR_ADDED, 0, attributes, 0, bytes(16), 0, len(name), len(data))
-    return (header + rpb.FLOOR_GUID + name + data).ljust(rpb.VAR_HEADER + len(name) + len(data) + 3 & ~3, b"\xff")
+    return (header + guid + name + data).ljust(rpb.VAR_HEADER + len(name) + len(data) + 3 & ~3, b"\xff")
 
 
 def posed(variables: bytes, records: bytes) -> bytes:
@@ -425,7 +427,7 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int, whole: bo
 def prepare_proof(env: dict, esp: str, case: str = "") -> None:
     store = inbox_store(case)
     version = 3 if case == "wrong-proof-version" else 2
-    sign_copy(env, store, esp_image.build_image(rpb.OUT / f"esp-{esp}"), version, whole=case == "whole-places")
+    sign_copy(env, store, esp_image.installation_image(rpb.OUT / f"esp-{esp}"), version, whole=case == "whole-places")
     start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
     (rpb.OUT / f"copy-{case or esp}.bin").write_bytes(store[start:start + rpb.disk.MANIFEST_LEN])
 
@@ -453,7 +455,7 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
         start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
         proof = name if name in (*SIGNED_CASES, "account") else esp
         store[start:start + rpb.disk.MANIFEST_LEN] = (rpb.OUT / f"copy-{proof}.bin").read_bytes()
-    firmware_part = esp_image.build_image(rpb.OUT / f"esp-{esp}")
+    firmware_part = esp_image.installation_image(rpb.OUT / f"esp-{esp}")
     check_one_kind(firmware_part, bytes(store))
     path.unlink(missing_ok=True)
     install_disk.write(path, bytes(store), firmware_part, SIZE if normal else MEDIUM,
@@ -507,7 +509,7 @@ def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
     # A system that starts by itself, but not from a disk that is only the target.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i1")
-    install_disk.write(OUT / "installed.img", bytes(store), esp_image.build_image(rpb.OUT / "esp-installer"), SIZE)
+    install_disk.write(OUT / "installed.img", bytes(store), esp_image.installation_image(rpb.OUT / "esp-installer"), SIZE)
     save_json(OUT / "build.json", dict(source_sha256=source_hash(), kernel_feature=FEATURE,
                                           release_feature=RELEASE_FEATURE if account else FEATURE))
 
@@ -619,7 +621,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                ]
-    command[command.index("-m") + 1] = "256M" if name == "little-memory" else MEMORY
+    command[command.index("-m") + 1] = SMALL.get(name, MEMORY)
+    if name == "device-memory":  # The firmware reserved everything above 256 MiB, and only its DMAR table says so.
+        command += reserve_for_device(directory, 256 << 20, 512 << 20)
     source = "format=raw,cache=writeback,file=medium.img" + (",readonly=on" if name == "read-only-medium" else "")
     if name == "medium-read-error":
         # In the release, which the loader reads last.

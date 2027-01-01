@@ -302,6 +302,9 @@ KERNEL_FEATURES += ["native-nvme-probe", "native-nvme-probe-usb-off"]
 LOOK_FEATURE = "native-nvme-look"
 LOOK_FEATURES = (LOOK_FEATURE, "test-look-no-answer", "test-look-no-stop")
 KERNEL_FEATURES += LOOK_FEATURES
+# Measures the TPM of one computer, whose key BARYON_TRIAL_EK_NAME names (kernel/src/m2/tpm_measure.rs). The same loader.
+MEASURE_FEATURE = "native-tpm-measure"
+KERNEL_FEATURES += [MEASURE_FEATURE]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 # R4c: the weight-pool profile builds the same users plus its own reference digest.
@@ -473,7 +476,7 @@ def build_qsim_job_user():
     return {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}, report
 
 
-def trial_name(loader_feature):
+def trial_name(loader_feature, kernel_feature=None):
     """The file with the name of the one computer of a trial installation (issue #2398), or None.
 
     No receipt, log or message contains the name or this path.
@@ -486,7 +489,7 @@ def trial_name(loader_feature):
         return None
     if not value:
         raise ValueError("BARYON_TRIAL_EK_NAME is empty")
-    if loader_feature != SIGNED_DESKTOP_LOADER:
+    if loader_feature != SIGNED_DESKTOP_LOADER and kernel_feature != MEASURE_FEATURE:
         raise ValueError("BARYON_TRIAL_EK_NAME belongs only to the signed desktop loader")
     path = Path(value).resolve()
     if path.is_relative_to(ROOT.resolve()):
@@ -523,7 +526,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     # shortcut: equal start and end fingerprints miss an edit reverted mid-build;
     # build from a private source snapshot if this must bind the compiled bytes.
     source_at_start = source_hash()
-    trial = trial_name(loader_feature)
+    trial = trial_name(loader_feature, kernel_feature)
+    # Beside another feature `trial_name` refuses the setting.
+    if trial is None and MEASURE_FEATURE in (kernel_feature or "").split(","):
+        raise ValueError(f"{MEASURE_FEATURE} works on one computer only: BARYON_TRIAL_EK_NAME must name its key")
+    measured, trial = (trial, None) if kernel_feature == MEASURE_FEATURE else (None, trial)
     if native_smp_handoff_required(kernel_feature):
         if loader_feature not in (None, "smp-handoff"):
             raise ValueError("native SMP needs the matching SMP handoff loader")
@@ -565,7 +572,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             raise ValueError(f"{LOOK_FEATURE} is a single-feature profile")
         if "BARYON_LOOK_TARGET" not in os.environ:
             raise ValueError(f"{LOOK_FEATURE} works on one computer only: BARYON_LOOK_TARGET must name it")
-    if kernel_feature in (*HWINV_FEATURES, *LOOK_FEATURES):
+    if kernel_feature in (*HWINV_FEATURES, *LOOK_FEATURES, MEASURE_FEATURE):
         if loader_feature not in (None, "hw-inventory"):
             raise ValueError("native-hw-inventory requires the hw-inventory loader (SecureBoot handoff)")
         loader_feature = "hw-inventory"
@@ -599,6 +606,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if use_document_session and (not use_sdk or kernel_feature not in
                                 ("milestone-m6c", "test-m6c-recover")):
         raise ValueError("Document session requires NOS_SDK_RUNTIME=1 and the M6c normal/recover fixture")
+    # TEST only: Sheets gives the tree of its window to the compositor (run_table_editor.py --trees).
+    app_trees = os.environ.get("BARYON_OS_APP_TREES", "0") == "1"
+    if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor":
+        raise ValueError("BARYON_OS_APP_TREES requires NOS_FORMAT_APP=table-editor")
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users
@@ -629,6 +640,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
             document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
+            app_trees=app_trees,
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()
@@ -646,14 +658,6 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # only the TEST build names its fault feature.
             qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
                                                **({"test_features": ["test-write-fault"]} if write_fault else {})}
-        if kernel_feature in WINDOW_FEATURES:
-            # Whole pages, because the kernel maps them as they are (window_language.rs).
-            language_file = TARGET / "languages.bin"
-            run_logged([sys.executable, "-B", str(ROOT / "tools/language_resource.py"), str(language_file)],
-                       "build-language-file")
-            size = language_file.stat().st_size
-            os.truncate(language_file, size + -size % 4096)
-            extra_env["NOS_LANGUAGE_FILE"] = str(language_file.resolve())
         if kernel_feature == WINDOW_DOCUMENTS_FEATURE:
             target = TARGET / "document-probe"
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/volume-docs/build.py"), "--document-probe"],
@@ -939,6 +943,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         app_target = TARGET / f"format-{format_app}"
         # The product apps start empty; this test slot has no document to open.
         content = {"image-viewer": ["--test-picture"], "table-editor": ["--sample"]}.get(format_app, [])
+        if app_trees:
+            content.append("--send-trees")
         run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"), *content],
                    f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app_elf = BUILD / f"users/format-app/{binary}.elf"
@@ -948,7 +954,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # The calculator no longer ships in this image, so calculator gates refuse it.
         qsim_report["apps"] = [app for app in qsim_report["apps"] if app["name"] != "calculator-app"]
         format_app = {"name": binary, "slot": "calculator",
-                      "sha256": sha256(app_elf), "elf": inspect_user(app_elf)}
+                      "sha256": sha256(app_elf), "elf": inspect_user(app_elf),
+                      **({"test_features": ["app-trees"]} if app_trees else {})}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
@@ -969,6 +976,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 document_session=use_document_session).resolve())
     refuse_dest_dialog(kernel_feature, extra_env, os.environ)
     if kernel_feature in WINDOW_FEATURES:
+        # Whole pages, because the kernel maps them as they are (window_language.rs).
+        language_file = TARGET / "languages.bin"
+        run_logged([sys.executable, "-B", str(ROOT / "tools/language_resource.py"), str(language_file)],
+                   "build-language-file")
+        size = language_file.stat().st_size
+        os.truncate(language_file, size + -size % 4096)
+        extra_env["NOS_LANGUAGE_FILE"] = str(language_file.resolve())
         users = sorted({value for name, value in extra_env.items() if name.endswith("_ELF")})
         run_logged([sys.executable, "-B", str(ROOT / "tools/check_stack_depth.py"), *users], f"stack-depth-{label}")
     # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
@@ -983,6 +997,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # profiles use only the layout of the update store and link no signature code.
             flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"',
                               "--cfg", 'sha2_backend="soft"']
+        if package == "os-kernel" and measured:
+            # The services of the sign-in run here in the kernel, which saves no vector registers.
+            flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"', "--cfg", 'sha2_backend="soft"',
+                              "--cfg", 'chacha20_backend="soft"', "--cfg", 'poly1305_backend="soft"']
+            extra_env = {"BARYON_TRIAL_EK_NAME": str(measured)}
         args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:

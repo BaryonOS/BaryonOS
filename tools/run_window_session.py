@@ -40,9 +40,9 @@ AUTH_TPM_FEATURE = "test-window-session-auth-tpm"
 AUTH_TPM_CASES = tuple(f"WINDOW:AUTHTPM:{case}:PASS".encode()
                        for case in ("ENROL", "UNLOCK", "WRONG_SECRET", "WRONG_LENGTH", "UNKNOWN_OPERATION",
                                     "BUSY", "BAD_POINTER", "AFTER_LOCK", "FOREIGN_CALLER", "LOCK",
-                                    "AUTH_ENDED"))
+                                    "LAST_WRONG", "AUTH_ENDED"))
 # Issue 2401: the memory for the derivation, used by AUTH and wiped by the kernel after its end. It lies
-# above 256 MiB, so the boots that end in a power cut have too little memory for it and go on without it.
+# above 256 MiB. The boots that end in a power cut do not reach the end of AUTH.
 AUTH_BLOCK_CASES = (b"WINDOW:AUTHTPM:BLOCK:PASS", b"WINDOW:AUTHTPM:BLOCK_WIPED:PASS")
 # Issue 1675: power cuts after a sign-in; the TPM may count none of them. The last boot
 # enters a wrong secret, the right one and a wrong one, and ends in a power-off: without
@@ -796,9 +796,9 @@ def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
         raise ValueError("The kernel gave up the TPM")
     if not auth_tpm_rests(raw, cut):
         raise ValueError("The kernel did not send TPM2_Shutdown after the last right secret")
-    # One rest follows the last right secret, and none the wrong one that ends the session.
-    if not cut and [line for line in lines[lines.index(cases[7]):]
-                    if line in (b"TPMCRB:CLEAR", last)] != [b"TPMCRB:CLEAR", last]:
+    # The rest after the last right secret, and one during the derivation of the wrong one, which
+    # the TPM has not seen then. None after the wrong one, although a derivation follows it too.
+    if not cut and b"TPMCRB:CLEAR" in lines[lines.index(cases[-2]):]:
         raise ValueError("The kernel sent TPM2_Shutdown after a wrong secret")
     stops = [line for line in lines if line.startswith((b"TPMCRB:STOP:", b"POWER:S5:WRITE"))]
     if stops != ([] if cut else [b"TPMCRB:STOP:WITHHELD", b"POWER:S5:WRITE"]):
@@ -812,7 +812,7 @@ def auth_tpm_rests(raw: bytes, cut: bool) -> bool:
     lines = raw.split(b"\n")[:-1]
     cases, right = (AUTH_TPM_CASES[:2], 1) if cut else (AUTH_TPM_CASES, 7)
     return (all(case in lines for case in (cases if cut else (*cases, *AUTH_BLOCK_CASES)))
-            and b"TPMCRB:CLEAR" in lines[lines.index(cases[right]):])
+            and b"TPMCRB:CLEAR" in lines[lines.index(cases[right]):None if cut else lines.index(cases[-2])])
 
 
 def check_assist_shutdown(raw: bytes, status: int) -> None:
@@ -1007,7 +1007,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     immutable = {p.relative_to(directory).as_posix(): sha256(p) for p in directory.rglob("*")
                  if p.is_file() and p.name not in {"OVMF_VARS.fd", "volume.img"}}
     originals = {str(p): sha256(p) for p in (code, variables, bios_rom, vga_rom)}
-    memory = 512 if tpm and not tpm_cut else 256
+    memory = 512 if tpm else 256
     command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", f"{memory}M",
                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
                "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",

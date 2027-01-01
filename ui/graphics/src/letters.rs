@@ -206,6 +206,10 @@ impl<'a> LetterSet<'a> {
     }
     fn position(&self, character: char) -> Option<usize> {
         read(character as usize);
+        // `check_characters` made sure that a set starts with these, in order.
+        if (' '..='~').contains(&character) {
+            return Some(character as usize - ' ' as usize);
+        }
         let (mut low, mut high) = (0, self.chars.len() / 4);
         while low < high {
             let middle = low + (high - low) / 2;
@@ -235,8 +239,7 @@ impl<'a> LetterSet<'a> {
     }
     /// The glyph of the character at `position` in one of the `SIZES`.
     fn glyph(&self, size: usize, position: usize) -> Glyph {
-        let at = (size * (self.chars.len() / 4) + position) * 12;
-        glyph(&self.glyphs[at..at + 12])
+        glyph(&self.glyphs.as_chunks().0[size * (self.chars.len() / 4) + position])
     }
 }
 
@@ -246,14 +249,17 @@ fn read(_what: usize) {
     crate::probe::letter_read(_what);
 }
 
-fn glyph(record: &[u8]) -> Glyph {
+/// A page reads thousands of these for a frame, so this has no bounds check for each field.
+#[inline]
+fn glyph(record: &[u8; 12]) -> Glyph {
+    let [o0, o1, o2, o3, l0, l1, t0, t1, width, height, a0, a1] = *record;
     Glyph {
-        offset: u32_at(record, 0),
-        left: u16_at(record, 4) as i16,
-        top: u16_at(record, 6) as i16,
-        width: record[8],
-        height: record[9],
-        advance: u16_at(record, 10),
+        offset: u32::from_le_bytes([o0, o1, o2, o3]),
+        left: i16::from_le_bytes([l0, l1]),
+        top: i16::from_le_bytes([t0, t1]),
+        width,
+        height,
+        advance: u16::from_le_bytes([a0, a1]),
     }
 }
 

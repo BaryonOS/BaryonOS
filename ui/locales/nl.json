@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Deze computer heeft te weinig geheugen voor Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.",
    "source": "d41ed3ab",
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Installeer de nieuwste firmware voor de beveiligingschip (TPM) van de maker van deze computer, met het systeem dat er nu op staat. Start daarna de computer opnieuw vanaf deze schijf.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS heeft een computer met minstens 512 MB geheugen nodig. Er is niets veranderd.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

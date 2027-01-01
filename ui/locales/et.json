@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Sellel arvutil on Baryon OS-i jaoks liiga vähe mälu.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "See arvuti ei anna turvalisi juhuarve. Proovi uuesti või taaskäivita.",
    "source": "d41ed3ab",
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Paigalda turvakiibi (TPM) uusim püsivara selle arvuti tootjalt, kasutades süsteemi, mis praegu arvutis on. Seejärel käivita arvuti uuesti sellelt kettalt.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS vajab arvutit, millel on vähemalt 512 MB mälu. Midagi ei muudetud.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

@@ -1365,18 +1365,22 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
-    def test_two_parts_run_every_product_boot_step(self):
+    def test_three_parts_run_every_product_boot_step(self):
         """A step whose part does not exist, or a part without its step, would not run."""
         job = self.workflows[".github/workflows/signed-updates.yml"]["jobs"]["b03-product-boot"]
         self.assertEqual({part["part"]: part["check"] for part in job["strategy"]["matrix"]["include"]},
-                         {"modes": "b03-product-boot", "start": "b03-product-boot-start"})
+                         {"modes": "b03-product-boot", "modes-2": "b03-product-boot-2", "start": "b03-product-boot-start"})
         self.assertEqual(job["name"], "${{ matrix.check }}")
         runs = [(step["run"], step["if"]) for step in job["steps"] if "| tee" in step.get("run", "")]
-        for (run, condition), (tool, part) in zip(runs, (
-                ("run_product_boot", "modes"), ("run_first_start", "start"), ("run_window_session", "start")), strict=True):
+        for (run, condition), (tool, part) in zip(runs, (("run_product_boot", "!= 'start'"), (
+                "run_first_start", "== 'start'"), ("run_window_session", "== 'start'")), strict=True):
             self.assertIn(f"tools/{tool}.py", run)
             self.assertIn("pipefail", run)
-            self.assertEqual(condition, f"${{{{ matrix.part == '{part}' }}}}")
+            self.assertEqual(condition, f"${{{{ matrix.part {part} }}}}")
+        modes = next(step for step in job["steps"] if "run_product_boot" in step.get("run", ""))
+        self.assertEqual(modes["env"], {"HALF": "${{ matrix.part == 'modes' && '1' || '2' }}"})
+        self.assertIn('run_product_boot.py --half "$HALF"', modes["run"])
+        self.assertEqual(modes["timeout-minutes"], "15")
 
     def test_two_parts_run_every_signed_desktop_case(self):
         """A new case that no part names would not run. The disk tests use what the case `release` leaves."""
@@ -2795,7 +2799,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         self.assertEqual(self.forgotten_rust_tests(scripts, listed), sorted(self.UNRUN_RUST_TESTS),
                          "run the test in a workflow, or give the reason in UNRUN_RUST_TESTS")
         # Each kind of omission is seen.
-        for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale", "ui/graphics/tests/text_size.rs"),
+        for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale,compact-atlas", "ui/graphics/tests/text_size.rs"),
                                   ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
                                   ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs::owned_reader_reads_and_quiesces")):
             with self.subTest(removed=removed):

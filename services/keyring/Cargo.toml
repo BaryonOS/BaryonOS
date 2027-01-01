@@ -23,6 +23,10 @@ chacha20-legacy = { package = "chacha20", version = "=0.9.1", default-features =
 hkdf = { version = "=0.12.4", default-features = false }
 sha2 = { version = "=0.10.9", default-features = false }
 
+[features]
+# See `measure-index` of `nieuw-os-tpm-crb`.
+measure-index = []
+
 [lints.rust.unexpected_cfgs]
 level = "warn"
 check-cfg = [

@@ -303,7 +303,7 @@ fn the_first_choices_fit_in_every_language_at_every_size() {
                 press(&mut shell, Enter);
                 assert_eq!(shell.page(), Page::Time);
                 check(&shell, size, &at("settings-time"));
-                // The name of this place has letters outside basic Latin.
+                // The letters of Chișinău come from the language file, as on the page itself.
                 press(&mut shell, PhysicalKey::Escape);
                 press(&mut shell, PhysicalKey::Up);
                 press(&mut shell, Enter);

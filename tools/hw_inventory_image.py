@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Deterministic raw GPT disk with one FAT32 ESP. The CLI is for H06-T6 HW-INV, and with --look for the first look at a disk.
+"""Deterministic raw GPT disk with one FAT32 ESP. The CLI is for H06-T6 HW-INV, with --look for the first look at a disk
+and with --measure for the measurement of a TPM.
 
 Packs the ESP directory of a paired native-hw-inventory/hw-inventory build into a
 fixed-size raw image (protective MBR, GPT, one EFI system partition formatted as
@@ -39,10 +40,17 @@ FATS = 2
 ESP_TYPE = uuid.UUID("c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
 FAT_DATE = (0 << 9) | (1 << 5) | 1  # 1980-01-01, time 00:00:00
 EOC = 0x0FFFFFFF
+# The two loader files of an installation (ADR-KEPT-DISK-FORMAT-20261231, item 3).
+LOADER_BYTES = 4 * 1024 * 1024
+LOADERS = (("EFI", "BOOT", "BOOTX64.EFI"), ("EFI", "BARYON", "BOOTX64.EFI"))
 NAME = re.compile(r"[A-Z0-9_\-]{1,8}(\.[A-Z0-9_\-]{1,3})?")
 
 
-INVENTORY, LOOK = "native-hw-inventory", "native-nvme-look"
+INVENTORY, LOOK, MEASURE = "native-hw-inventory", "native-nvme-look", "native-tpm-measure"
+# The name of the partition, the file, and what the record says.
+KINDS = {INVENTORY: ("BaryonOS HW-INV", "hw-inventory.img", "HW-INV"),
+         LOOK: ("BaryonOS DISK LOOK", "disk-look.img", "first look at a DISK"),
+         MEASURE: ("BaryonOS TPM MEASURE", "tpm-measure.img", "measurement of a TPM")}
 
 
 class ImageError(ValueError):
@@ -103,6 +111,65 @@ def product_image(kernel: bytes, loader: bytes) -> bytes:
                    _short("kernel.elf"): kernel}, "Baryon OS")
 
 
+def filled(loader: bytes, room: int = 0) -> bytes:
+    """The loader with zeros behind it. A signature of `room` bytes brings it to its exact length."""
+    if len(loader) > LOADER_BYTES - room:
+        raise ImageError("the loader is larger than its place")
+    return loader.ljust(LOADER_BYTES - room, b"\0")
+
+
+def installation_image(esp: Path) -> bytes:
+    """The firmware volume of a medium or an installed disk: the loader of `esp` in both places."""
+    tree = _payload(Path(esp))
+    firmware = tree[_short("EFI")]
+    boot = firmware[_short("BOOT")]
+    boot[_short("BOOTX64.EFI")] = filled(boot[_short("BOOTX64.EFI")])
+    firmware[_short("BARYON")] = {_short("BOOTX64.EFI"): boot[_short("BOOTX64.EFI")]}
+    return _image(tree)
+
+
+def check_loaders(volume: bytes) -> None:
+    """Both loader files are the same, have the exact length, lie in one piece and start on 4,096 bytes."""
+    reserved, fats, size, root = (struct.unpack_from(kind, volume, at)[0]
+                                  for kind, at in (("<H", 14), ("<B", 16), ("<I", 36), ("<I", 44)))
+    if volume[82:90] != b"FAT32   " or struct.unpack_from("<HB", volume, 11) != (SECTOR, 1):
+        raise ImageError("no firmware volume of this system")
+    data = reserved + fats * size
+
+    def chain(cluster: int) -> list[int]:
+        found = []
+        while cluster < 0x0FFFFFF8:
+            if cluster < 2 or (data + cluster - 1) * SECTOR > len(volume) or len(found) > LOADER_BYTES // SECTOR:
+                raise ImageError("a file of the firmware volume is damaged")
+            found.append(cluster)
+            cluster = struct.unpack_from("<I", volume, reserved * SECTOR + cluster * 4)[0] & EOC
+        return found
+
+    def content(clusters: list[int]) -> bytes:
+        return b"".join(volume[(data + at - 2) * SECTOR:(data + at - 1) * SECTOR] for at in clusters)
+
+    files = []
+    for path in LOADERS:
+        clusters, length = chain(root), 0
+        for name in path:
+            entries = content(clusters)
+            entry = next((entries[at:at + 32] for at in range(0, len(entries), 32)
+                          if entries[at:at + 11] == _short(name)), None)
+            if entry is None:
+                raise ImageError(f"{'/'.join(path)} is missing")
+            high, low, length = struct.unpack_from("<H4xHI", entry, 20)
+            clusters = chain(high << 16 | low)
+        if length != LOADER_BYTES or len(clusters) * SECTOR != length:
+            raise ImageError(f"{'/'.join(path)} has another length")
+        if clusters != list(range(clusters[0], clusters[0] + len(clusters))):
+            raise ImageError(f"{'/'.join(path)} lies in pieces")
+        if (PART_START + data + clusters[0] - 2) % 8:
+            raise ImageError(f"{'/'.join(path)} does not start on 4096 bytes")
+        files.append(content(clusters))
+    if files[0] != files[1]:
+        raise ImageError("the two loader files differ")
+
+
 def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
     """Pack one in-memory ESP snapshot; every recorded hash must come from the same snapshot."""
     if not tree:
@@ -130,6 +197,13 @@ def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
         data.extend(blob.ljust(count * SECTOR, b"\0"))
         return first
 
+    def file(blob: bytes) -> int:
+        """A file starts on 4,096 bytes of the disk. The clusters before it stay free."""
+        free = -(PART_START + data_start + len(fat) - 2) % 8
+        fat.extend([0] * free)
+        data.extend(bytes(free * SECTOR))
+        return allocate(blob)
+
     # Clusters are assigned depth-first; each directory is reserved before its children.
     def directory(node: dict, is_root: bool, parent: int) -> int:
         entries = len(node) + (0 if is_root else 2)
@@ -141,7 +215,7 @@ def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
             if isinstance(value, dict):
                 records.append(_entry(key, 0x10, directory(value, False, 0 if is_root else cluster), 0))
             else:
-                records.append(_entry(key, 0x20, allocate(value) if value else 0, len(value)))
+                records.append(_entry(key, 0x20, file(value) if value else 0, len(value)))
         offset = (cluster - 2) * SECTOR
         blob = b"".join(records)
         data[offset:offset + len(blob)] = blob
@@ -149,7 +223,7 @@ def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
 
     if directory(tree, True, 0) != 2:
         raise ImageError("root directory must start at cluster 2")
-    used = len(fat) - 2
+    used = sum(1 for cluster in fat[2:] if cluster)
 
     boot = bytearray(SECTOR)
     boot[0:3] = b"\xEB\x58\x90"
@@ -247,23 +321,24 @@ def _publish(pairs: list[tuple[Path, bytes]]) -> None:
 def write_image(build_directory: Path = BUILD, output: Path | None = None, feature: str = INVENTORY) -> dict:
     """Write the image (default <build>/hw-inventory.img) and its <stem>-image.json record.
 
-    The look starts a disk, so it is made only on request and never carries the names of the inventory."""
+    The look starts a disk and the measurement writes to a TPM, so they are made only on request and never carry the
+    names of the inventory."""
     build_directory = Path(build_directory).resolve(strict=True)
     esp, manifest, frozen = checked_esp(build_directory, feature)
-    look = feature == LOOK
+    partition, name, what = KINDS[feature]
     tree = _payload(esp)  # one read: the image, `files` and the artifact check use this snapshot
     files = _manifest(tree)
     if (files.get("KERNEL.ELF") != manifest["kernel"]["sha256"]
             or files.get("EFI/BOOT/BOOTX64.EFI") != manifest["loader"]["sha256"] or len(files) != 2):
         raise ImageError("HW-INV ESP changed while it was read")
-    image = _image(tree, "BaryonOS DISK LOOK") if look else _image(tree)
-    output = build_directory / ("disk-look.img" if look else "hw-inventory.img") if output is None else Path(output)
+    image = _image(tree, partition)
+    output = build_directory / name if output is None else Path(output)
 
     def git(*arguments: str) -> str:
         return subprocess.check_output(["git", *arguments], cwd=ROOT, text=True).strip()
 
     record = dict(
-        scope=f"Host-built {'first look at a DISK' if look else 'HW-INV'} removable-media image; QEMU-tested only, not a physical boot or hardware record",
+        scope=f"Host-built {what} removable-media image; QEMU-tested only, not a physical boot or hardware record",
         image=output.name, image_sha256=sha256_bytes(image), image_bytes=len(image),
         layout=dict(sector=SECTOR, partition_table="gpt", esp_first_lba=PART_START, esp_last_lba=PART_END,
                     filesystem="fat32", sectors_per_cluster=1, names="8.3 upper-case"),
@@ -279,8 +354,12 @@ def write_image(build_directory: Path = BUILD, output: Path | None = None, featu
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=BUILD)
-    parser.add_argument("--look", action="store_true", help="the image that starts one disk, not the inventory")
-    args = parser.parse_args()
-    result = write_image(args.build_dir, feature=LOOK if args.look else INVENTORY)
-    print(f"{'DISK LOOK' if args.look else 'HW-INV'} image {result['image_sha256']} ({result['image_bytes']} bytes); "
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--look", dest="feature", action="store_const", const=LOOK,
+                      help="the image that starts one disk, not the inventory")
+    kind.add_argument("--measure", dest="feature", action="store_const", const=MEASURE,
+                      help="the image that measures the TPM of one computer, not the inventory")
+    feature = (args := parser.parse_args()).feature or INVENTORY
+    result = write_image(args.build_dir, feature=feature)
+    print(f"{KINDS[feature][2]} image {result['image_sha256']} ({result['image_bytes']} bytes); "
           f"clean_checkout={result['clean_checkout']}")

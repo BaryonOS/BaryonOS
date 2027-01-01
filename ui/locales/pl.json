@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Ten komputer ma za mało pamięci dla Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Brak bezpiecznych liczb losowych. Spróbuj znów lub uruchom ponownie.",
    "source": "d41ed3ab",
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Prywatność i bezpieczeństwo",
+   "text": "Prywatność i ochrona",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Zainstaluj najnowsze oprogramowanie układowe chipu zabezpieczającego (TPM) od producenta tego komputera, używając systemu, który jest na nim teraz. Potem uruchom komputer ponownie z tego dysku.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS wymaga komputera z co najmniej 512 MB pamięci. Nic nie zostało zmienione.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

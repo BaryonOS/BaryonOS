@@ -46,7 +46,7 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
 DENIED, THROTTLED, LOCKED, UNAVAILABLE = 1, 2, 3, 4  # statuses there, without their sign
-TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
+TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER, LITTLE_MEMORY = 1, 2, 3, 4, 5, 7, 8, 9, 11  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE, READER_END, READER_BARE = range(1, 15)  # orders to the kernel; with 256 * operation: while AUTH handles that request
@@ -492,8 +492,8 @@ class Look(First):
         self.type(key.replace("-", ""))
         return key
 
-    def order(self, number, operation=0):
-        guest_memory(self.pid, 256 * operation + number)
+    def order(self, number, operation=0, deriving=False):
+        guest_memory(self.pid, 256 * operation + number + (deriving << 63))
 
     def told(self, op, status, cause=0):
         """The last reply to a request `op` of the screen had this status and cause."""
@@ -583,14 +583,16 @@ class After(Look):
 
 
 class EndedOpen(Look):
+    deriving = False
+
     def steps(self):
         yield from self.form()
-        self.order(END, VERIFY)
-        self.type(SECRET)
+        self.order(END, VERIFY, self.deriving)
+        self.type(WRONG if self.deriving else SECRET)
         self.press("ret")
         yield self.ended()
         yield from self.look("AUTH ended while it checked the password")
-        self.gone(SECRET)
+        self.gone(SECRET, WRONG)
         if self.page != AUTH:
             yield from self.form()
         yield from self.enter()
@@ -606,6 +608,11 @@ class EndedOpen(Look):
         yield from self.enter()
         yield lambda: self.waited(2)
         self.gone(SECRET)
+
+
+class EndedDeriving(EndedOpen):
+    """The first end comes in the middle of the derivation, with the memory full of what came from the password."""
+    deriving = True
 
 
 class ReaderEnded(Look, Second):
@@ -671,18 +678,25 @@ class ScreenEnded(Look):
 
 
 class Raised(Look):
+    deriving = False
+
     def steps(self):
         yield from self.form()
-        self.order(LOCK_NOW, VERIFY)
-        self.type(SECRET)
+        self.order(LOCK_NOW, VERIFY, self.deriving)
+        self.type(WRONG if self.deriving else SECRET)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:EPOCH_RAISED" in self.serial
         yield from self.look("a lock while AUTH checked the password", 10)
+        self.gone(SECRET, WRONG)
         if self.page == DESKTOP:
             raise RuntimeError("a sign-in from before a lock opened the desktop")
         if self.page != AUTH:
             yield from self.form()
         yield from self.enter()
+
+
+class RaisedDeriving(Raised):
+    deriving = True
 
 
 class TypesOn(Look):
@@ -931,8 +945,10 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
-    # The memory in which AUTH works with a password lies above 256 MiB.
-    command[command.index("-m") + 1] = "512M"
+    if memory := getattr(person, "memory", None):
+        command[command.index("-m") + 1] = memory
+    if reserved := getattr(person, "reserved", None):
+        command += rsd.reserve_for_device(directory, *reserved)
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
     if clock := getattr(person, "clock", None):
@@ -1017,8 +1033,53 @@ class RepeatedTpm(NoProcessorSource):
     random = run_tpm.BadRandom("repeated")
 
 
-class NewerVolume(Look):
-    """A newer version wrote the volume. That is no damage: nothing is offered and nothing is written."""
+class Unread(Look):
+    """The list says why nobody can sign in. Nothing is offered and nothing is written."""
+    def lists(self):
+        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
+        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
+
+    def steps(self):
+        yield self.at(LOCK, USERS)
+        if self.page == LOCK:
+            self.press("ret")
+        yield self.at(USERS)
+        yield from self.look(self.why)
+        self.told(LIST, UNAVAILABLE, self.cause)
+        lists = self.lists()
+        self.press("ret")  # Read again, the only choice beside Back.
+        yield lambda: self.lists() > lists
+        yield from self.look(f"{self.why} read again")
+        self.told(LIST, UNAVAILABLE, self.cause)
+        if self.page != USERS:
+            raise RuntimeError(f"page {self.page} for {self.why}")
+
+
+class LittleMemory(Unread):
+    """With 256 MiB everything else works, but a password cannot become a key."""
+    memory, cause, why = "256M", LITTLE_MEMORY, "too little memory"
+
+
+class MovedBlock(First):
+    """The firmware reserved the first place of the block and the end of the general pool for a device, and its
+    memory map does not say so."""
+    memory, reserved = "512M", (240 << 20, 320 << 20)
+
+    def steps(self):
+        yield from super().steps()
+        if b"M2:POOL:DEVICE_MEMORY_TAKEN_OUT" not in self.serial:
+            raise RuntimeError("memory of a device stayed in the general pool")
+
+
+class DeviceMemory(Unread):
+    """The same for all memory above 256 MiB: nothing is left in which a password can become a key."""
+    memory, reserved, cause, why = "512M", (256 << 20, 512 << 20), LITTLE_MEMORY, "memory reserved for a device"
+
+
+class NewerVolume(Unread):
+    """A newer version wrote the volume. That is no damage."""
+    cause, why = NEWER, "a volume of a newer version"
+
     @staticmethod
     def prepare(volume):
         sectors, sealed = bytearray(volume), 0
@@ -1033,25 +1094,6 @@ class NewerVolume(Look):
         if not sealed:
             raise RuntimeError("no table copy has a sealed header")
         return bytes(sectors)
-
-    def lists(self):
-        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
-        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
-
-    def steps(self):
-        yield self.at(LOCK, USERS)
-        if self.page == LOCK:
-            self.press("ret")
-        yield self.at(USERS)
-        yield from self.look("a volume of a newer version")
-        self.told(LIST, UNAVAILABLE, NEWER)
-        lists = self.lists()
-        self.press("ret")  # Read again, the only choice beside Back.
-        yield lambda: self.lists() > lists
-        yield from self.look("a volume of a newer version read again")
-        self.told(LIST, UNAVAILABLE, NEWER)
-        if self.page != USERS:
-            raise RuntimeError(f"page {self.page} for a volume of a newer version")
 
 
 class Clock(First):
@@ -1123,6 +1165,11 @@ CASES = {
     "reader-ended": (First, ReaderEnded),
     "reader-bare": (First, ReaderBare),
     "lock-during": (First, Raised),
+    "ended-deriving": (First, EndedDeriving),
+    "lock-deriving": (First, RaisedDeriving),
+    "little-memory": (LittleMemory,),
+    "less-memory": (First, LittleMemory),
+    "device-memory": (MovedBlock, DeviceMemory),
     "types-on": (First, TypesOn),
     "cut-making": (CutMaking, After),
     "cut-shown": (CutShown, First),
@@ -1161,6 +1208,8 @@ def play(case, report, state, env, *machine) -> None:
     wrong = {"goal": [0, 1], "azerty": [0, 1], "other-keys": [0, 0, 1]}
     if case in wrong and [result["tpm_failed_attempts"] for result in report["boots"]] != wrong[case]:
         raise ValueError("the TPM did not count exactly the one wrong password")
+    if case.endswith("-deriving") and any(result["tpm_failed_attempts"] for result in report["boots"]):
+        raise ValueError("a password whose derivation was stopped cost an attempt at the TPM")
     if case == "delay" and report["boots"][1]["tpm_failed_attempts"] < 6:
         raise ValueError("the TPM did not count the wrong passwords of the earlier start")
 

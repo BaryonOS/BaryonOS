@@ -514,6 +514,9 @@ fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
     }
 }
 
+/// A counter protects each account. `measure-index` would make it an index that can go back.
+#[cfg(feature = "product-boot-test")]
+const _: () = assert!(nieuw_os_tpm_crb::o2::EPOCH_FIRST == 0x0100_B320);
 #[cfg(feature = "trial-installation")]
 use nieuw_os_tpm_crb::o2::EPOCH_FIRST;
 #[cfg(feature = "trial-installation")]

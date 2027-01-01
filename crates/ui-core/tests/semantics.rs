@@ -29,6 +29,8 @@ fn enc(nodes: &[Node]) -> Result<Vec<u8>, Error> {
 }
 
 fn dec(bytes: &[u8]) -> Result<Vec<Node<'_>>, Error> {
+    let same = decode(bytes, SURFACE, &mut vec![Node::default(); MAX_NODES]);
+    assert_eq!(check(bytes, SURFACE), same);
     let mut out = vec![Node::default(); MAX_NODES + 1];
     let count = decode(bytes, SURFACE, &mut out)?;
     out.truncate(count);

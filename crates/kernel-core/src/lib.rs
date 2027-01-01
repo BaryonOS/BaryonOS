@@ -179,6 +179,21 @@ impl<const N: usize> Frames<N> {
         }
     }
 
+    /// Take the free pages that touch `range` out of the pool, for memory that turns out to be
+    /// somebody else's. A page that is in use already stays where it is. Returns how many it took.
+    pub fn withdraw(&mut self, range: Range) -> usize {
+        let mut taken = 0;
+        let last = core::cmp::min(range.end.div_ceil(PAGE), N as u64);
+        for i in core::cmp::min(range.start / PAGE, last)..last {
+            let owner = &mut self.owners[i as usize];
+            if *owner == Owner::Free {
+                *owner = Owner::Reserved;
+                taken += 1;
+            }
+        }
+        taken
+    }
+
     /// Return the recorded owner of one page-aligned address in the pool.
     pub fn owner(&self, address: u64) -> Result<Owner, Error> {
         Ok(self.owners[self.index(address)?])
@@ -692,6 +707,32 @@ mod tests {
             p.admit(Range::pages(4096, 1).unwrap(), t, a, &[]);
             assert_eq!(p.owner(4096), Ok(Owner::Reserved));
         }
+    }
+    #[test]
+    fn only_free_pages_leave_the_pool() {
+        let mut p = pool::<8>();
+        let used = p.allocate(Owner::Kernel, |_| {}).unwrap();
+        assert_eq!(used, PAGE);
+        // A part of a page counts as the page, and the range may end outside the pool.
+        let part = Range {
+            start: 0,
+            end: 2 * PAGE + 1,
+        };
+        assert_eq!(p.withdraw(part), 1);
+        p.withdraw(Range {
+            start: 7 * PAGE,
+            end: 1 << 52,
+        });
+        let owners = [0, 1, 2, 3, 6, 7].map(|page| p.owner(page * PAGE).unwrap());
+        let (kept, free) = (Owner::Reserved, Owner::Free);
+        assert_eq!(owners, [kept, Owner::Kernel, kept, free, free, kept]);
+        let before = p.availability();
+        assert_eq!(p.withdraw(Range { start: 0, end: 0 }), 0);
+        p.withdraw(Range {
+            start: 8 * PAGE,
+            end: 9 * PAGE,
+        });
+        assert_eq!(p.availability(), before);
     }
     #[test]
     fn ovmf_cache_capabilities_are_not_special_memory() {

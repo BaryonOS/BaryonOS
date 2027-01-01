@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "9e1c5e239eacc416a59f4bd3542de5f880066e9b",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/desktop-shared-letters",
+  "task": "Draw the desktop with the letters of the language file (#2509)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The desktop program uses 1,952 of its 2,016 pages with the place search and the clock in it, and draws secrets only with letters of its own. An installation with an account also passes without hardware acceleration. It draws as fast as with letters of its own. No criterion is accepted by this alone."
+}

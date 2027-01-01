@@ -170,6 +170,8 @@ pub enum Cannot {
     ChipLimits,
     /// The TPM makes keys that can be broken (CVE-2017-15361).
     ChipWeak,
+    /// Too little memory to turn a password into a key.
+    Memory,
 }
 impl Cannot {
     /// From the loader registration reason or a kernel refusal.
@@ -184,6 +186,7 @@ impl Cannot {
             11 => Self::ChipOld,
             12 => Self::ChipLimits,
             13 => Self::ChipWeak,
+            14 => Self::Memory,
             SECTOR_SIZE => Self::SectorSize,
             _ => Self::Unknown,
         }
@@ -200,6 +203,7 @@ impl Cannot {
             Self::ChipOld => "C7",
             Self::ChipLimits => "C8",
             Self::ChipWeak => "C9",
+            Self::Memory => "C10",
             Self::NoDrive => "D1",
             Self::SectorSize => "D2",
             Self::MatchingMedia => "D3",

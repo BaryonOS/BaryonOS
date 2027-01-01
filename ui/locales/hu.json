@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Ebben a számítógépben túl kevés a memória a Baryon OS-hez.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "A gép nem ad biztonságos véletlen számokat. Próbálja újra, vagy indítsa újra.",
    "source": "d41ed3ab",
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Adatvédelem és biztonság",
+   "text": "Adatvédelem, biztonság",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Telepítse a biztonsági chip (TPM) legújabb firmware-ét a számítógép gyártójától, a gépen jelenleg lévő rendszerrel. Ezután indítsa el újra a számítógépet erről a lemezről.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "A Baryon OS-hez legalább 512 MB memóriával rendelkező számítógép kell. Semmi sem változott.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
