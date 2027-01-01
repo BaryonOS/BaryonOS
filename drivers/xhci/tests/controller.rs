@@ -16,6 +16,8 @@ const STATUS: usize = OPERATIONAL + 4;
 const CRCR: usize = OPERATIONAL + 0x18;
 const PORTS: usize = 4; // 1 and 2 are USB 3, 3 and 4 are USB 2
 const REGISTERS: usize = 0x1000;
+/// Three for the scratchpad, and one for the blocks of a stick.
+const PAGES: usize = 40 + cfg!(feature = "usb-storage") as usize;
 
 #[derive(Clone)]
 struct Usb {
@@ -113,6 +115,9 @@ struct Slot {
     rings: [Option<(u64, u32)>; 32],
     /// Entry, buffer and length of a transfer that waits for a report.
     waiting: [Option<(u64, u64, u32)>; 32],
+    halted: [bool; 32],
+    /// The next packet of a bulk endpoint is an odd one.
+    odd: [bool; 32],
 }
 
 struct World {
@@ -184,6 +189,10 @@ struct World {
     stop_wrong_slot: bool,
     stop_reply: Option<(u8, u32)>,
     tt_stops: Vec<(usize, u32, u32, u64)>,
+    /// The next command of this kind fails with this code.
+    fail_command: Option<(u32, u32)>,
+    #[cfg(feature = "usb-storage")]
+    sticks: BTreeMap<usize, usb_stick::Stick>,
 }
 #[derive(Clone)]
 struct Model(Rc<RefCell<World>>);
@@ -449,6 +458,8 @@ impl World {
     fn tick(&mut self, now: u64) {
         self.clock = now;
         self.tick_hubs();
+        #[cfg(feature = "usb-storage")]
+        self.tick_sticks();
         if self.registers[STATUS / 4] & 1 == 0 && self.command.0 != 0 && now >= self.busy {
             self.run_commands();
         }
@@ -544,6 +555,8 @@ impl World {
                 ports: 0,
                 rings: [None; 32],
                 waiting: [None; 32],
+                halted: [false; 32],
+                odd: [false; 32],
             });
             return (1, free);
         }
@@ -551,6 +564,10 @@ impl World {
             return (11, slot);
         };
         let mut code = 1;
+        if let Some((_, code)) = self.fail_command.take_if(|(failing, _)| *failing == kind) {
+            self.slots[slot] = Some(state);
+            return (code, slot);
+        }
         match kind {
             10 => {
                 let left = |other: &Slot| parent(other.port).is_some_and(|p| p.0 == state.port);
@@ -624,8 +641,25 @@ impl World {
                     let high = self.word(input + 64) >> 20 & 15 == 3;
                     assert!(!strict || think == u32::from(high) * 3);
                 }
+                let dropped = self.word(input);
+                for index in (2..32).filter(|index| dropped >> index & 1 == 1) {
+                    let quiet = state.waiting[index].is_none();
+                    assert!(!strict || quiet, "an endpoint goes while it runs");
+                    assert!(!strict || !state.halted[index], "it is reset first");
+                    state.rings[index] = None;
+                    state.odd[index] = false;
+                }
                 for index in (2..32).filter(|index| added >> index & 1 == 1) {
                     let dequeue = self.long(endpoint(index) + 8);
+                    let bulk = if index % 2 == 1 { 6 } else { 2 };
+                    if self.word(endpoint(index) + 4) >> 3 & 7 == bulk {
+                        assert!(!strict || self.word(input + 64) >> 27 >= index as u32);
+                        assert!(!strict || state.rings[index as usize].is_none());
+                        assert!(!strict || self.word(endpoint(index) + 4) >> 16 == 512);
+                        assert_eq!(self.word(endpoint(index)), 0);
+                        state.rings[index as usize] = Some((dequeue & !1, dequeue as u32 & 1));
+                        continue;
+                    }
                     let kind = if index % 2 == 1 { 7 } else { 3 };
                     assert_eq!(self.word(endpoint(index) + 4) >> 3 & 7, kind);
                     let interval = self.word(endpoint(index)) >> 16;
@@ -638,9 +672,17 @@ impl World {
                 }
             }
             13 => assert!(!strict || self.word(endpoint(1) + 4) >> 16 == 64),
+            14 => {
+                let index = (entry[3] >> 16 & 31) as usize;
+                if !std::mem::take(&mut state.halted[index]) {
+                    code = 19;
+                }
+            }
             15 => {
                 let index = (entry[3] >> 16 & 31) as usize;
-                if index == 1 {
+                if state.halted[index] {
+                    code = 19;
+                } else if index == 1 {
                     let recovery = !self.tt_dirty.is_empty();
                     let (reply, endpoint_state) = if recovery {
                         self.stop_reply.take().unwrap_or_else(|| {
@@ -704,6 +746,8 @@ impl World {
             }
             let device = self.usb.get_mut(&state.port);
             match kind {
+                // A halted endpoint does nothing.
+                1 if state.halted[target] => break,
                 1 => state.waiting[target] = Some((at, buffer, entry[2] & 0x1_ffff)),
                 2 => {
                     setup = buffer.to_le_bytes();
@@ -770,6 +814,10 @@ impl World {
                     None => {
                         if matches!(setup[0], 0x20 | 0x23) {
                             self.hub_answer(state.port, setup);
+                        }
+                        #[cfg(feature = "usb-storage")]
+                        if let Some(stick) = self.sticks.get_mut(&state.port) {
+                            stick.request(setup);
                         }
                         self.event([at as u32, 1 << 24, event]);
                     }
@@ -896,8 +944,8 @@ impl Model {
         Self(Rc::new(RefCell::new(World {
             forbid_writes: false,
             registers,
-            dma_pages: (0..40).collect(),
-            memory: vec![[0xaaaa_aaaa; PAGE_BYTES / 4]; 40],
+            dma_pages: (0..PAGES).collect(),
+            memory: vec![[0xaaaa_aaaa; PAGE_BYTES / 4]; PAGES],
             usb: BTreeMap::new(),
             hub_ports: BTreeMap::new(),
             hub_resets: Vec::new(),
@@ -943,6 +991,9 @@ impl Model {
             stop_wrong_slot: false,
             stop_reply: None,
             tt_stops: Vec::new(),
+            fail_command: None,
+            #[cfg(feature = "usb-storage")]
+            sticks: BTreeMap::new(),
         })))
     }
     fn set<T>(&self, change: impl FnOnce(&mut World) -> T) -> T {
@@ -1001,7 +1052,7 @@ struct Run {
 }
 impl Run {
     fn new(model: Model) -> Self {
-        assert_eq!(pages_needed(&model), Ok(40));
+        assert_eq!(pages_needed(&model), Ok(PAGES));
         assert_eq!(take_over(&model).0, Ok(true));
         Self {
             controller: Controller::start(model.clone(), 7, 0).unwrap(),
@@ -1495,11 +1546,11 @@ fn disjoint_usb2_ranges_each_admit_a_keyboard() {
 fn distinct_dma_pages_need_no_order_and_spare_pages_do_not_count() {
     let model = Model::new();
     model.set(|w| {
-        w.registers[2] = 2 << 27; // Only two scratchpads, so page 39 is spare.
-        w.dma_pages.swap(0, 38);
-        w.dma_pages[39] = w.dma_pages[0];
+        w.registers[2] = 2 << 27; // Only two scratchpads, so the last page is spare.
+        w.dma_pages.swap(0, PAGES - 2);
+        w.dma_pages[PAGES - 1] = w.dma_pages[0];
     });
-    assert_eq!(pages_needed(&model), Ok(39));
+    assert_eq!(pages_needed(&model), Ok(PAGES - 1));
     assert!(Controller::start(model, 7, 0).is_ok());
 }
 
@@ -1519,7 +1570,7 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
     assert_eq!(refused(|w| w.memory.truncate(23)), Error::Pages);
     assert_eq!(refused(|w| w.dma_pages[1] = 0), Error::Pages);
     assert_eq!(refused(|w| w.dma_pages[4] = 2), Error::Pages);
-    assert_eq!(refused(|w| w.dma_pages[39] = 2), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[PAGES - 1] = 2), Error::Pages);
     assert_eq!(refused(|w| w.registers[2] = u32::MAX), Error::Unsupported);
     let no_small_pages = |w: &mut World| w.registers[(OPERATIONAL + 8) / 4] = 2;
     assert_eq!(refused(no_small_pages), Error::Unsupported);
@@ -3321,6 +3372,684 @@ mod security_key {
                     world.report(3, 4, &[5; 64], 1, 0);
                     world.take(3, 4, 1);
                 });
+            }
+        }
+    }
+}
+
+#[cfg(feature = "usb-storage")]
+mod usb_stick {
+    use super::*;
+    use nieuw_os_usb_core::boot_session::Lifetime;
+    use nieuw_os_xhci_probe::controller::{Size, StickFault, StickGone};
+    use std::collections::VecDeque;
+
+    /// What a stick does with a command.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    enum Mode {
+        Good,
+        /// It says that it is not ready.
+        Busy,
+        /// It answers nothing any more until a reset.
+        Silent,
+        /// It halts in place of each answer.
+        Stall,
+        /// It halts in place of the data, and its status comes late.
+        StallData,
+        /// It halts both endpoints and forgets the command.
+        Refuse,
+        /// It does not take the command until a reset.
+        Deaf,
+        /// It says that this place on the disk is bad.
+        Bad,
+        /// Half of the data comes, and the status says so.
+        Short,
+        /// The last byte of the status, which would say how it ended, is missing.
+        ShortStatus,
+        /// The status comes in place of the data.
+        NoData,
+        /// The transfer of the data ends with this code and so many missing bytes.
+        Code(u32, u32),
+    }
+    /// By the number of the command, and its first byte.
+    type Behaviour = fn(usize, u8) -> Mode;
+    enum Reply {
+        Bytes(Vec<u8>),
+        Halt,
+        Code(u32, u32),
+    }
+    pub struct Stick {
+        mode: Behaviour,
+        commands: usize,
+        replies: VecDeque<Reply>,
+        /// To the device, and from it.
+        halted: [bool; 2],
+        odd: [bool; 2],
+        requests: Vec<[u8; 8]>,
+        bad: bool,
+    }
+    const BLOCKS: u32 = 1000;
+    const OUT: usize = 4; // endpoint 2 to the device
+    const IN: usize = 3; // endpoint 1 from the device
+
+    fn block(number: u32) -> Vec<u8> {
+        (0..512)
+            .map(|i| (number * 31 + i * 7 + i / 256 + 1) as u8)
+            .collect()
+    }
+    impl Stick {
+        pub fn request(&mut self, setup: [u8; 8]) {
+            match setup {
+                // A new configuration starts all over (USB 2.0, 9.1.1.5).
+                [0, 9, ..] => {
+                    (self.halted, self.odd) = ([false; 2], [false; 2]);
+                    return self.replies.clear();
+                }
+                [0x21, 0xff, 0, 0, 0, 0, 0, 0] => {
+                    self.replies.clear();
+                    self.commands += usize::from(self.is_deaf());
+                }
+                [2, 1, 0, 0, address @ (0x81 | 2), 0, 0, 0] => {
+                    let from = usize::from(address >> 7);
+                    (self.halted[from], self.odd[from]) = (false, false);
+                }
+                _ => return,
+            }
+            self.requests.push(setup);
+        }
+        fn is_deaf(&self) -> bool {
+            (self.mode)(self.commands + 1, u8::MAX) == Mode::Deaf
+        }
+        fn command(&mut self, bytes: &[u8]) {
+            assert_eq!((&bytes[..4], bytes.len()), (&b"USBC"[..], 31));
+            self.commands += 1;
+            let length = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+            let mut data = match bytes[15] {
+                0x12 => vec![0; 36],
+                0 => vec![],
+                0x25 => [(BLOCKS - 1).to_be_bytes(), 512u32.to_be_bytes()].concat(),
+                3 => {
+                    let mut sense = vec![0; 18];
+                    (sense[0], sense[2], sense[12]) = (0x70, 2 + u8::from(self.bad), 4);
+                    sense
+                }
+                0x28 => {
+                    let first = u32::from_be_bytes(bytes[17..21].try_into().unwrap());
+                    let count = u32::from(bytes[22]) << 8 | u32::from(bytes[23]);
+                    (first..first + count).flat_map(block).collect()
+                }
+                other => panic!("command {other:#x}"),
+            };
+            assert_eq!(data.len(), length);
+            let mode = (self.mode)(self.commands, bytes[15]);
+            let mut status = [&b"USBS"[..], &bytes[4..8], &[0; 5]].concat();
+            if mode == Mode::StallData {
+                status[8..12].copy_from_slice(&(length as u32).to_le_bytes());
+            }
+            if mode == Mode::Busy && bytes[15] == 0 {
+                status[12] = 1;
+            }
+            self.bad = mode == Mode::Bad;
+            if self.bad {
+                status[12] = 1;
+            }
+            if mode == Mode::Short {
+                data.truncate(length / 2);
+                status[8..12].copy_from_slice(&(length as u32 / 2).to_le_bytes());
+            }
+            match mode {
+                Mode::Silent => return,
+                Mode::NoData => {}
+                Mode::Code(code, left) => self.replies.push_back(Reply::Code(code, left)),
+                Mode::Stall => return self.replies.extend([Reply::Halt, Reply::Halt, Reply::Halt]),
+                Mode::Refuse => return self.halted = [true; 2],
+                Mode::StallData | Mode::Bad if length != 0 => self.replies.push_back(Reply::Halt),
+                _ if length != 0 => self
+                    .replies
+                    .push_back(Reply::Bytes(std::mem::take(&mut data))),
+                _ => {}
+            }
+            status.truncate(13 - usize::from(mode == Mode::ShortStatus));
+            self.replies.push_back(Reply::Bytes(status));
+        }
+    }
+
+    impl World {
+        /// Each stick does one transfer in a millisecond.
+        pub fn tick_sticks(&mut self) {
+            let ports: Vec<_> = self.sticks.keys().copied().collect();
+            for port in ports {
+                let here = |s: &Option<Slot>| s.as_ref().is_some_and(|s| s.port == port);
+                let Some(number) = self.slots.iter().position(here) else {
+                    continue;
+                };
+                let mut slot = self.slots[number].take().unwrap();
+                let mut stick = self.sticks.remove(&port).unwrap();
+                for (from, target) in [OUT, IN].into_iter().enumerate() {
+                    let Some((at, buffer, length)) = slot.waiting[target] else {
+                        continue;
+                    };
+                    let strict = self.noise == 0;
+                    assert!(
+                        !strict || slot.odd[target] == stick.odd[from],
+                        "lost packets"
+                    );
+                    let reply = match from {
+                        _ if stick.halted[from] => Reply::Halt,
+                        0 if stick.is_deaf() => continue,
+                        0 => {
+                            let words = (0..8).map(|i| self.word(buffer + i * 4).to_le_bytes());
+                            let bytes = words.collect::<Vec<_>>().concat();
+                            if strict || bytes.starts_with(b"USBC") && length == 31 {
+                                stick.command(&bytes[..length as usize]);
+                            }
+                            Reply::Bytes(vec![0; length as usize])
+                        }
+                        _ => match stick.replies.pop_front() {
+                            Some(reply) => reply,
+                            None => continue,
+                        },
+                    };
+                    slot.waiting[target] = None;
+                    let (code, left) = match reply {
+                        Reply::Halt => {
+                            stick.halted[from] = true;
+                            slot.halted[target] = true;
+                            (6, length)
+                        }
+                        // 4.10.2: after one of these the endpoint is halted.
+                        Reply::Code(code, left) => {
+                            slot.halted[target] = matches!(code, 3 | 4);
+                            (code, left)
+                        }
+                        Reply::Bytes(bytes) => {
+                            let odd = bytes.len().div_ceil(512).max(1) % 2 == 1;
+                            slot.odd[target] ^= odd;
+                            stick.odd[from] ^= odd;
+                            let sent = bytes.len().min(length as usize);
+                            if from == 1 {
+                                self.bytes(buffer, &bytes[..sent]);
+                            }
+                            let left = length - sent as u32;
+                            (if left == 0 { 1 } else { 13 }, left)
+                        }
+                    };
+                    self.event([at as u32, code << 24 | left, transfer_event(number, target)]);
+                    break;
+                }
+                self.slots[number] = Some(slot);
+                self.sticks.insert(port, stick);
+            }
+        }
+        fn plug_stick(&mut self, port: usize, mode: Behaviour) {
+            let stick = Stick {
+                mode,
+                commands: 0,
+                replies: VecDeque::new(),
+                halted: [false; 2],
+                odd: [false; 2],
+                requests: Vec::new(),
+                bad: false,
+            };
+            self.sticks.insert(port, stick);
+            self.plug(port, storage(3));
+        }
+        fn pull_stick(&mut self, port: usize) {
+            self.sticks.remove(&port);
+            self.pull(port);
+        }
+    }
+
+    fn storage(speed: u32) -> Usb {
+        let mut bytes = vec![9, 4, 0, 0, 2, 8, 6, 0x50, 0];
+        bytes.extend([7, 5, 0x81, 2, 0, 2, 0, 7, 5, 2, 2, 0, 2, 0]);
+        usb(speed, 64, &[bytes])
+    }
+    fn good(_: usize, _: u8) -> Mode {
+        Mode::Good
+    }
+    /// The start takes three commands, so the fourth is the first read.
+    fn first_read(mode: Mode, command: usize) -> Mode {
+        if command == 4 {
+            mode
+        } else {
+            Mode::Good
+        }
+    }
+    fn first(mode: Mode, command: usize) -> Mode {
+        if command == 1 {
+            mode
+        } else {
+            Mode::Good
+        }
+    }
+    fn with_stick(mode: Behaviour) -> Run {
+        let model = Model::new();
+        model.set(|world| world.plug_stick(3, mode));
+        Run::new(model)
+    }
+    /// Blocks of the stick that are anywhere in the memory of the controller.
+    fn traces(run: &Run) -> usize {
+        let word =
+            |at: usize, bytes: &[u8]| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        run.model.set(|world| {
+            let mut found = 0;
+            for number in 0..16 {
+                let block = block(number);
+                let start: Vec<_> = (0..8).map(|i| word(i * 4, &block)).collect();
+                found += world
+                    .memory
+                    .iter()
+                    .flat_map(|page| page.windows(8))
+                    .filter(|w| **w == start)
+                    .count();
+            }
+            found
+        })
+    }
+    impl Run {
+        fn stick(&mut self) -> Lifetime {
+            assert_eq!(self.events(400), []);
+            let (stick, size) = self.controller.stick().expect("a stick");
+            let (blocks, block_bytes) = (BLOCKS, 512);
+            assert_eq!(
+                size,
+                Size {
+                    blocks,
+                    block_bytes
+                }
+            );
+            stick
+        }
+        /// Reads, and waits for the end.
+        fn blocks(
+            &mut self,
+            stick: Lifetime,
+            first: u32,
+            count: u16,
+        ) -> Result<Vec<u8>, StickGone> {
+            assert_eq!(self.controller.stick_read(stick, first, count), Ok(true));
+            let mut bytes = [0; PAGE_BYTES];
+            for _ in 0..40_000 {
+                if let Some(length) = self.controller.stick_take(stick, &mut bytes)? {
+                    return Ok(bytes[..length].to_vec());
+                }
+                self.events(1);
+            }
+            panic!("no end");
+        }
+    }
+
+    #[test]
+    fn a_stick_is_read_long_after_its_rings_wrap() {
+        for hub_first in [false, true] {
+            let mut run = if hub_first {
+                let mut run = Run::with(3, hub(3));
+                assert_eq!(run.events(1_000), []);
+                run.model.set(|world| world.plug_stick(behind(3, 2), good));
+                run
+            } else {
+                with_stick(good)
+            };
+            let stick = run.stick();
+            for first in 0..150 {
+                let count = (first % 8 + 1) as u16;
+                let wanted: Vec<_> = (first..first + u32::from(count)).flat_map(block).collect();
+                assert!(run.blocks(stick, first, count) == Ok(wanted));
+            }
+            assert!(run.blocks(stick, BLOCKS - 1, 1) == Ok(block(BLOCKS - 1)));
+            for (first, count) in [(0, 0), (0, 9), (BLOCKS, 1), (BLOCKS - 1, 2), (u32::MAX, 1)] {
+                assert_eq!(run.controller.stick_read(stick, first, count), Ok(false));
+            }
+            // One at a time, and the last one must be taken.
+            assert_eq!(run.controller.stick_read(stick, 1, 1), Ok(true));
+            assert_eq!(run.controller.stick_read(stick, 2, 1), Ok(false));
+            run.events(10);
+            assert_eq!(run.controller.stick_read(stick, 2, 1), Ok(false));
+            let mut bytes = [0; PAGE_BYTES];
+            assert_eq!(run.controller.stick_take(stick, &mut bytes), Ok(Some(512)));
+            assert!(bytes[..512] == block(1) && bytes[512..] == [0; PAGE_BYTES - 512]);
+            assert_eq!(run.controller.stick_take(stick, &mut bytes), Ok(None));
+        }
+    }
+
+    #[test]
+    fn the_end_of_another_entry_is_not_the_end_of_this_one() {
+        let mut run = with_stick(|command, _| first_read(Mode::Silent, command));
+        let stick = run.stick();
+        assert_eq!(run.controller.stick_read(stick, 5, 1), Ok(true));
+        run.events(20);
+        let waiting = |world: &World| {
+            let slots = world.slots.iter().enumerate();
+            let mut found = slots.filter_map(|(at, slot)| Some((at, slot.as_ref()?.waiting[IN]?)));
+            found.next().expect("the stick owes the data")
+        };
+        let (number, entry) = run.model.set(|world| waiting(world));
+        for pointer in [entry.0 - 16, entry.0 + 16, 0] {
+            run.model
+                .set(|world| world.event([pointer as u32, 1 << 24, transfer_event(number, IN)]));
+            run.events(5);
+            assert_eq!(run.model.set(|world| waiting(world)), (number, entry));
+            let mut bytes = [0; PAGE_BYTES];
+            assert_eq!(run.controller.stick_take(stick, &mut bytes), Ok(None));
+        }
+    }
+
+    #[test]
+    fn a_recovery_has_the_order_of_the_standard_and_the_stick_goes_on() {
+        const RESET: [u8; 8] = [0x21, 0xff, 0, 0, 0, 0, 0, 0];
+        const FROM: [u8; 8] = [2, 1, 0, 0, 0x81, 0, 0, 0];
+        const TO: [u8; 8] = [2, 1, 0, 0, 2, 0, 0, 0];
+        const PLAIN: &[[u8; 8]] = &[RESET, FROM, TO];
+        const AFTER_HALT: &[[u8; 8]] = &[FROM, RESET, FROM, TO];
+        // In the first command, so that the same stick can go on.
+        let starts: [(Behaviour, &[[u8; 8]]); 13] = [
+            (|n, _| first(Mode::Silent, n), PLAIN),
+            (|n, _| first(Mode::Deaf, n), PLAIN),
+            (|n, _| first(Mode::Refuse, n), AFTER_HALT),
+            (|n, _| first(Mode::StallData, n), AFTER_HALT),
+            (|n, _| first(Mode::Stall, n), &[FROM, FROM, RESET, FROM, TO]),
+            (|n, _| first(Mode::NoData, n), PLAIN),
+            (|n, _| first(Mode::ShortStatus, n), PLAIN),
+            (|n, _| first(Mode::Code(3, 36), n), AFTER_HALT),
+            (|n, _| first(Mode::Code(4, 36), n), AFTER_HALT),
+            (|n, _| first(Mode::Code(5, 36), n), PLAIN),
+            (|n, _| first(Mode::Code(1, 37), n), PLAIN),
+            (|n, _| first(Mode::Code(13, 0xff_ffff), n), PLAIN),
+            (|n, _| if n == 3 { Mode::Short } else { Mode::Good }, PLAIN),
+        ];
+        for (mode, requests) in starts {
+            let mut run = with_stick(mode);
+            assert_eq!(run.events(7_000), []);
+            let stick = run.stick();
+            assert!(run.blocks(stick, 3, 1) == Ok(block(3)));
+            run.model
+                .set(|world| assert_eq!(world.sticks[&3].requests, requests));
+        }
+    }
+
+    #[test]
+    fn a_bad_stick_takes_no_key_from_the_keyboard_beside_it() {
+        let modes: [(Behaviour, StickFault); 6] = [
+            (|_, _| Mode::Silent, StickFault::NotReady),
+            (|_, _| Mode::Stall, StickFault::NotReady),
+            (|_, _| Mode::Busy, StickFault::NotReady),
+            (|n, _| first_read(Mode::Silent, n), StickFault::Changed),
+            (
+                |n, _| if n > 3 { Mode::Stall } else { Mode::Good },
+                StickFault::Changed,
+            ),
+            (
+                |n, _| if n > 3 { Mode::Refuse } else { Mode::Good },
+                StickFault::Changed,
+            ),
+        ];
+        for (case, (mode, fault)) in modes.into_iter().enumerate() {
+            let mut run = with_stick(mode);
+            run.model.set(|world| world.plug(4, keyboard()));
+            let (mut refused, mut taps, mut asked) = (0, 0, false);
+            let events = run.events(600);
+            assert!(
+                events.iter().any(|event| matches!(event, Event::Ready(_))),
+                "{case} {events:?}"
+            );
+            for _ in 0..3_000 {
+                if let Some((stick, _)) = run.controller.stick().filter(|_| !asked) {
+                    assert_eq!(run.controller.stick_read(stick, 0, 8), Ok(true));
+                    asked = true;
+                }
+                for (report, key) in [(KEY_A, (&[4][..], &[][..])), ([0; 8], (&[][..], &[4][..]))] {
+                    assert!(run.model.set(|w| w.report(4, 1, &report, 1, 0)), "{case}");
+                    let events = run.events(5);
+                    let (input, other): (Vec<_>, Vec<_>) = events
+                        .iter()
+                        .partition(|event| matches!(event, Event::Input { .. }));
+                    assert_eq!(input.len(), 1, "{case}");
+                    assert_eq!(keys(input[0]), key);
+                    for event in other {
+                        let reason = Reason::Stick(fault);
+                        assert_eq!(*event, Event::Refused { port: 3, reason }, "{case}");
+                        refused += 1;
+                    }
+                }
+                taps += 1;
+            }
+            assert_eq!((refused, taps), (1, 3_000), "{case}");
+            assert_eq!(run.controller.stick(), None);
+            // Only the keyboard has a slot, and the port can get another stick.
+            assert_eq!(run.model.set(|w| w.slots.iter().flatten().count()), 1);
+            run.model.set(|world| {
+                world.pull_stick(3);
+                world.plug_stick(3, good);
+            });
+            let stick = run.stick();
+            assert!(run.blocks(stick, 9, 1) == Ok(block(9)));
+        }
+    }
+
+    #[test]
+    fn a_bad_place_gives_no_bytes_and_the_other_blocks_still_come() {
+        // Also after the rings wrapped, when old entries are left in them.
+        let mut run = with_stick(|n, _| if n % 7 == 0 { Mode::Bad } else { Mode::Good });
+        run.events(1_000);
+        let (stick, _) = run.controller.stick().unwrap();
+        let (mut bad, mut good) = (0, 0);
+        for first in 0..200 {
+            match run.blocks(stick, first, 2).unwrap() {
+                bytes if bytes.is_empty() => bad += 1,
+                bytes => {
+                    assert!(bytes == [block(first), block(first + 1)].concat());
+                    good += 1;
+                }
+            }
+        }
+        assert!(bad > 20 && good > 100, "{bad} {good}");
+    }
+
+    #[test]
+    fn blocks_that_are_not_complete_are_never_given() {
+        for mode in [
+            (|n, _| first_read(Mode::Short, n)) as Behaviour,
+            |n, _| first_read(Mode::NoData, n),
+            |n, _| first_read(Mode::Code(13, 512), n),
+            |n, _| first_read(Mode::Code(5, 0), n),
+        ] {
+            let mut run = with_stick(mode);
+            let stick = run.stick();
+            assert_eq!(run.blocks(stick, 0, 8), Err(StickGone));
+            let reason = Reason::Stick(StickFault::Changed);
+            assert_eq!(run.events(100), [Event::Refused { port: 3, reason }]);
+            assert_eq!(traces(&run), 0);
+        }
+    }
+
+    #[test]
+    fn a_recovery_that_fails_starts_the_stick_again() {
+        // Stop, reset and configure the endpoint; then the request to the stick.
+        for (kind, code) in [(15, 17), (12, 17), (0, 6)] {
+            for mode in [(|n, _| first_read(Mode::Bad, n)) as Behaviour, |n, _| {
+                first_read(Mode::Silent, n)
+            }] {
+                let mut run = with_stick(mode);
+                let old = run.stick();
+                run.model.set(|world| {
+                    world.fail_command = Some((kind, code));
+                    if kind == 0 {
+                        let faults = &mut world.usb.get_mut(&3).unwrap().faults;
+                        faults.extend([(1, code as u8), (0xff, code as u8)]);
+                    }
+                });
+                assert_eq!(run.blocks(old, 0, 8), Err(StickGone));
+                let model = &run.model;
+                model.set(|world| world.usb.get_mut(&3).unwrap().faults.clear());
+                let stick = run.stick();
+                assert!(stick.generation > old.generation);
+                assert!(run.blocks(stick, 1, 1) == Ok(block(1)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_stick_that_works_again_gets_all_its_attempts_back() {
+        let mut run = with_stick(good);
+        for _ in 0..8 {
+            let stick = run.stick();
+            assert!(run.blocks(stick, 1, 1) == Ok(block(1)));
+            // The port turns itself off.
+            run.model.set(|world| {
+                world.registers[port_register(3)] &= !2;
+                world.port(3, 1 << 18);
+            });
+        }
+    }
+
+    #[test]
+    fn a_stick_that_leaves_during_a_read_disturbs_no_key() {
+        for root in [false, true] {
+            for wait in 0..8 {
+                let mut run = Run::with(4, hub(3));
+                run.events(1_000);
+                let at = if root { 3 } else { behind(4, 2) };
+                run.model.set(|world| {
+                    world.plug(behind(4, 1), keyboard());
+                    world.plug_stick(at, good);
+                });
+                let events = run.events(1_500);
+                assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+                let (stick, _) = run.controller.stick().unwrap();
+                assert_eq!(run.controller.stick_read(stick, 0, 8), Ok(true));
+                run.events(wait);
+                run.model.set(|world| world.pull_stick(at));
+                for turn in 0..200 {
+                    let report = if turn % 2 == 0 { KEY_A } else { [0; 8] };
+                    assert!(run.model.set(|w| w.report(behind(4, 1), 1, &report, 1, 0)));
+                    let events = run.events(2);
+                    assert_eq!(events.len(), 1, "{wait} {turn} {events:?}");
+                    assert_eq!(keys(&events[0]).0.len(), 1 - turn % 2);
+                }
+                assert_eq!(traces(&run), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_busy_stick_gets_its_time_and_a_stopped_controller_gives_nothing() {
+        // Five times not ready, with a pause after each.
+        let mut run = with_stick(|n, _| if n < 15 { Mode::Busy } else { Mode::Good });
+        assert_eq!(run.events(600), []);
+        assert_eq!(run.controller.stick(), None);
+        run.events(400);
+        let stick = run.stick();
+        // The limit of the start says nothing about later.
+        run.events(21_000);
+        assert!(run.blocks(stick, 1, 1) == Ok(block(1)));
+        assert_ne!(traces(&run), 0);
+        assert_eq!(run.controller.stick_read(stick, 1, 1), Ok(true));
+        run.controller.begin_stop(run.now);
+        assert_eq!(run.controller.stick(), None);
+        assert_eq!(run.controller.stick_read(stick, 1, 1), Err(StickGone));
+        run.controller.stick_forget(stick);
+        assert_eq!(traces(&run), 0);
+    }
+
+    #[test]
+    fn a_stick_can_leave_at_every_moment() {
+        for moment in (0..330).step_by(3) {
+            let mut run = with_stick(if moment % 2 == 0 {
+                good
+            } else {
+                |n, _| first_read(Mode::Stall, n)
+            });
+            let mut old = None;
+            for _ in 0..moment {
+                run.events(1);
+                old = run.controller.stick().map(|stick| stick.0).or(old);
+                if let Some(stick) = old {
+                    let _ = run.controller.stick_read(stick, 0, 8);
+                }
+            }
+            run.model.set(|world| world.pull_stick(3));
+            run.events(100);
+            assert_eq!(run.controller.stick(), None);
+            assert_eq!(traces(&run), 0, "the buffer is wiped");
+            assert!(run.model.set(|w| w.slots.iter().all(Option::is_none)));
+            run.model.set(|world| world.plug_stick(3, good));
+            let stick = run.stick();
+            if let Some(old) = old {
+                assert_eq!(run.controller.stick_read(old, 0, 1), Err(StickGone));
+                assert_eq!(
+                    run.controller.stick_take(old, &mut [0; PAGE_BYTES]),
+                    Err(StickGone)
+                );
+            }
+            assert!(run.blocks(stick, 0, 8) == Ok((0..8).flat_map(block).collect()));
+        }
+    }
+
+    #[test]
+    fn what_was_read_is_not_for_the_next_user() {
+        let mut run = with_stick(good);
+        let stick = run.stick();
+        for wait in 0..12 {
+            assert_eq!(run.controller.stick_read(stick, 0, 8), Ok(true));
+            run.events(wait);
+            run.controller.stick_forget(stick);
+            run.events(12);
+            assert_eq!(traces(&run), 0, "{wait}");
+            assert_eq!(
+                run.controller.stick_take(stick, &mut [0; PAGE_BYTES]),
+                Ok(None)
+            );
+            assert!(run.blocks(stick, 5, 1) == Ok(block(5)));
+            run.controller.stick_forget(stick);
+        }
+    }
+
+    #[test]
+    fn a_second_stick_a_slow_stick_and_a_stick_that_types_are_no_stick() {
+        let mut run = with_stick(good);
+        let stick = run.stick();
+        run.model.set(|world| world.plug_stick(4, good));
+        let reason = Reason::SecondStick;
+        assert_eq!(run.events(400), [Event::Refused { port: 4, reason }]);
+        assert!(run.blocks(stick, 1, 1) == Ok(block(1)));
+
+        let mut run = Run::with(3, storage(1));
+        let reason = Reason::NoInput;
+        assert_eq!(run.events(400), [Event::Refused { port: 3, reason }]);
+
+        let mut both = vec![9, 4, 1, 0, 2, 8, 6, 0x50, 0];
+        both.extend([7, 5, 0x82, 2, 0, 2, 0, 7, 5, 3, 2, 0, 2, 0]);
+        let mut run = Run::with(3, usb(3, 64, &[interface(0, 1, 1, 8), both]));
+        run.ready();
+        assert_eq!(run.controller.stick(), None);
+        let events = run.report(1, &KEY_A, 1, 0);
+        assert_eq!(keys(&events[0]), (&[4][..], &[][..]));
+    }
+
+    #[test]
+    fn without_a_confirmed_stop_the_controller_ends() {
+        let mut run = with_stick(|n, _| first_read(Mode::Silent, n));
+        let stick = run.stick();
+        assert_eq!(run.controller.stick_read(stick, 0, 8), Ok(true));
+        run.model.set(|world| world.dead_commands = true);
+        assert_eq!(run.events(4_990), []);
+        assert_eq!(run.poll(6_000), Err(Error::Timeout));
+    }
+
+    #[test]
+    fn noise_never_reaches_memory_outside_the_pages() {
+        for seed in 1..60 {
+            let mut run = with_stick(good);
+            let stick = run.stick();
+            run.model
+                .set(|world| (world.noise, world.seed) = (400, seed));
+            for first in 0..200 {
+                let _ = run.controller.stick_read(stick, first, 8);
+                let _ = run.controller.stick_take(stick, &mut [0; PAGE_BYTES]);
+                if run.poll(4).is_err() {
+                    break;
+                }
             }
         }
     }

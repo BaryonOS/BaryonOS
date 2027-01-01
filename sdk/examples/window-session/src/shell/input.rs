@@ -218,11 +218,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::take(true, Command::None);
         }
         let field = self.field_action(self.focus);
+        let place = self.typing.place(key.key);
         // Right Alt is AltGr for a key that has a sign there. Outside a field Space presses the
         // row with the focus, and a chord may not do that.
         let types = self
             .key_layout(!self.edits_query() && self.page != Page::Launcher)
-            .text(&mut None, key.key, key.modifiers, &mut [0; 6])
+            .text(&mut None, place, key.modifiers, &mut [0; 6])
             .is_some()
             && (field.is_some() || key.key != PhysicalKey::Space || !key.modifiers.alt());
         let shortcut =
@@ -274,7 +275,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Keyboard && types && key.key != PhysicalKey::Space {
             let mut out = [0; 6];
             let layout = self.key_layout(true);
-            let text = layout.text(&mut None, key.key, key.modifiers, &mut out);
+            let text = layout.text(&mut None, place, key.modifiers, &mut out);
             if let Some(letter) = text.and_then(|text| text.chars().next()) {
                 self.jump_keys(letter);
             }
@@ -303,7 +304,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 _ => {
                     // Do not silently drop punctuation from a sentence before matching it.
                     let layout = self.key_layout(false);
-                    let text = layout.text(&mut self.accent, key.key, key.modifiers, &mut out);
+                    let text = layout.text(&mut self.accent, place, key.modifiers, &mut out);
                     if self.accent.is_some() {
                         // As for a letter: the next key is for the field, not for a result.
                         self.place_query_caret(self.caret);
@@ -323,8 +324,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let layout = self.key_layout(self.page != Page::TryKeys);
             if key.key == PhysicalKey::Backspace {
                 self.edit_field(action, true, None);
-            } else if let Some(text) =
-                layout.text(&mut self.accent, key.key, key.modifiers, &mut out)
+            } else if let Some(text) = layout.text(&mut self.accent, place, key.modifiers, &mut out)
             {
                 self.type_text(action, text);
             }

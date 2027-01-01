@@ -78,6 +78,8 @@ pub(super) struct Keeper {
     next: u64,
     found: Option<Kept>,
     look: u64,
+    /// The held text was no longer needed at the last look.
+    unneeded: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -141,11 +143,16 @@ impl<T: Transport> DocumentSession<'_, T> {
     /// Keep the unsaved text for after a power cut, or remove what was kept once nothing is
     /// unsaved. The caller has no other work now, and gives the time in ticks.
     ///
-    /// The first new text is written within `LOOK` ticks, changed text once in `KEEP`. An
+    /// The first new text is written within `LOOK` ticks, changed text once in `KEEP`. Text
+    /// that was saved or discarded goes at once, so little is left to do at a shutdown. An
     /// error leaves the open text and the document as they are; the next attempt waits as
     /// long as after a write.
     pub fn keep_unsaved(&mut self, now: u64) {
-        if now >= self.keeper.look {
+        // Once: a disk that refuses the removal is asked again after the usual wait.
+        let unneeded = self.keeper.held.is_some() && !self.is_dirty();
+        let first = unneeded && !self.keeper.unneeded;
+        self.keeper.unneeded = unneeded;
+        if now >= self.keeper.look || first {
             // A read-only volume refuses this too. A damaged one may recover.
             let wait = if core::mem::take(&mut self.session.refused) {
                 REFUSED

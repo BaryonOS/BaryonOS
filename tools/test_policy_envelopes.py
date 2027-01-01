@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """B03-P2: independent loader/ring-3 authentication of immutable TEST vectors.
 
-This is a read-only cryptographic probe, not a policy transition or native bundle
-ingress. The regular signed image boots with an empty inbox. The slot image must
-remain byte-identical and the broker must observe no write/flush. The ordinary
+This is a cryptographic probe, not a policy transition or native bundle ingress. The
+regular signed image boots with an empty inbox. The slot image must remain
+byte-identical, except for the one write to the last sector of the policy inbox that the
+service may do and the broker must count. The ordinary
 signed loader may advance its existing image floor in disposable OVMF variables.
 The unchanged eighteen-stage tools/test_update.py gate remains required separately.
 """

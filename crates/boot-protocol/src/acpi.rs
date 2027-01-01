@@ -325,6 +325,8 @@ pub struct Discovery {
     /// Physical address of the DMAR table, 0 without one. Its structures are not checked for
     /// anyone who reads it again.
     pub dmar_table: u64,
+    /// Address of the first IVRS table, also of a damaged one, or zero.
+    pub ivrs_table: u64,
     /// As `fadt`, for the watchdog action table (`WDAT`).
     pub wdat: u64,
     pub tpm: TpmTable,
@@ -347,6 +349,7 @@ impl Discovery {
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
             dmar_table: 0,
+            ivrs_table: 0,
             wdat: 0,
             tpm: TpmTable::Absent,
         }
@@ -454,6 +457,14 @@ impl Discovery {
         self.ivrs.as_ref()?.unit_for_id(id)
     }
 
+    /// Whether the firmware wants some memory to stay reachable for the device with this ID behind
+    /// an AMD unit. Without that table, no.
+    pub fn amd_memory_for(&self, id: u16) -> bool {
+        self.ivrs
+            .as_ref()
+            .is_some_and(|table| table.has_memory_for(id))
+    }
+
     /// Compare the registers of the IOMMUs with the memory map. The table can name any
     /// address, and the driver writes there: not to memory, so also not to the kernel or to
     /// a page table, and not to the configuration space of PCI or to another unit. The map
@@ -527,6 +538,7 @@ impl Discovery {
         self.madt.pcat_compat = false;
         self.fadt = 0;
         self.dmar_table = 0;
+        self.ivrs_table = 0;
         self.wdat = 0;
         self.tpm = TpmTable::Absent;
     }
@@ -709,6 +721,9 @@ fn discover_tables(
         } else if signature == b"IVRS" {
             // Damaged, too long or named twice: no AMD IOMMU, other inventory stays.
             let first = !core::mem::replace(&mut result.has_ivrs, true);
+            if first {
+                result.ivrs_table = address;
+            }
             result.ivrs = table_length(&header)
                 .ok()
                 .filter(|length| first && *length <= MAX_TABLE_SIZE)

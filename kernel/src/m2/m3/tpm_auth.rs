@@ -10,12 +10,15 @@ use crate::{
 use core::ptr;
 use kernel_core::{
     auth_signal::{Caller, Holder},
-    auth_tpm::{enrols, in_recovery, signs_in, AuthTpm, Copy, Denied, Lengths, Outcome},
+    auth_tpm::{
+        changes, enrols, in_recovery, signs_in, AuthTpm, Copy, Denied, Lengths, Outcome, MAKE_PAK,
+        REPLACE,
+    },
     user::CopyPlan,
 };
 use nieuw_os_tpm_crb::{
     codec::{self, MAX_COMMAND, MAX_RESPONSE},
-    o2::{Answer, Exchange, Op, ANSWER_MAX, LOOK, RECOVERY as RECOVERY_START, REQUEST_MAX},
+    o2::{Answer, Exchange, Op, ANSWER_MAX, LOOK, PHASES, RECOVERY as RECOVERY_START, REQUEST_MAX},
     transport::{Failure, Fault, Poll, RawPoll, Ticket},
     zeroize::Zeroizing,
 };
@@ -28,9 +31,9 @@ const _: () = assert!(
         && !enrols(Op::Pcrs as u64)
         && !enrols(Op::EpochAdvance as u64)
         && !enrols(Op::EpochRead as u64)
-        && !enrols(Op::Approve as u64)
+        && enrols(Op::Approve as u64)
         && !enrols(Op::Unseal as u64)
-        && !enrols(Op::Mark as u64)
+        && enrols(Op::Mark as u64)
         && !enrols(Op::Renew as u64)
         && !enrols(Op::Check as u64)
         && !enrols(Op::Interval as u64)
@@ -44,6 +47,21 @@ const _: () = assert!(
         && !in_recovery(Op::Unseal as u64)
         && !in_recovery(Op::Interval as u64)
         && signs_in(Op::Unseal as u64)
+        && enrols(Op::SealShare as u64)
+        && signs_in(Op::Share as u64)
+        && MAKE_PAK == Op::CreatePak as u64
+        && REPLACE == Op::Replace as u64
+        && changes(Op::CreatePak as u64)
+        && changes(Op::Seal as u64)
+        && changes(Op::SealShare as u64)
+        && changes(Op::Check as u64)
+        && changes(Op::Change as u64)
+        && changes(Op::Replace as u64)
+        && !changes(Op::CreateEao as u64)
+        && !changes(Op::DefineEpoch as u64)
+        && !changes(Op::Approve as u64)
+        && !changes(Op::Mark as u64)
+        && !changes(Op::Renew as u64)
 );
 /// Only a profile that makes accounts launches AUTH with the enrolment right.
 const ENROL: bool = cfg!(any(
@@ -179,6 +197,7 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
         answer: ANSWER_MAX,
     });
     let service = service();
+    let pak = service.core.pak(holder);
     let exchange = &mut service.exchange;
     let result = service
         .core
@@ -188,6 +207,9 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
                 let plans = plans(state, slot, args[1], op.keyed_request().len(), false)?;
                 // Never without the session: no authValue and no `U` comes here.
                 let exchange = exchange.insert(Exchange::keyed(op, crate::m2::endorsement()));
+                if let Some(pak) = pak.filter(|_| op == Op::Replace) {
+                    exchange.made(pak, None);
+                }
                 let blocks = exchange.request_mut().chunks_mut(BLOCK);
                 for (bytes, plan) in blocks.zip(plans.iter().flatten()) {
                     m4::read_plan_into(plan, bytes);
@@ -395,6 +417,9 @@ pub(super) fn advance(
                 let mut outcome = match exchange.outcome() {
                     Ok(_) => {
                         r.orderly.succeeded(exchange.op());
+                        if let Some(pak) = exchange.new_pak() {
+                            service.core.pak_made(pak);
+                        }
                         Outcome::Reply
                     }
                     Err(Some(code)) => Outcome::Refused(code),
@@ -402,8 +427,10 @@ pub(super) fn advance(
                 };
                 if let Some(start) = service.start.take() {
                     let fits = start.outcome().is_ok_and(|pcrs| {
-                        let recovery = pcrs[pcrs.len() - RECOVERY_START.len()..] == RECOVERY_START;
-                        let fits = service.core.start_known(recovery);
+                        let pcr13 = &pcrs[pcrs.len() - RECOVERY_START.len()..];
+                        let confirmed = cfg!(feature = "security-key") && pcr13 == PHASES[0];
+                        let recovery = pcr13 == RECOVERY_START;
+                        let fits = service.core.start_known(recovery, confirmed);
                         if !fits {
                             serial::write(b"TPMCRB:SIGN_IN:OTHER_START\n");
                         } else if RECOVERY {

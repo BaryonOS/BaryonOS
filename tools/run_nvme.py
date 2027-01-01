@@ -95,6 +95,9 @@ ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
          "intel-bus-512-held-reset-reserved": (0, "f"),
          "intel-port-4096-no-check-reserved": (3, "m"),
          "intel-bus-512-others": (0, "q"), "amd-bus-4096-others": (1, "c"),
+         "amd-bus-512-asked-absent": (0, "c"), "amd-port-4096-asked-absent": (3, "c"),
+         # QEMU 11.2 records each refused access on AMD. The kernel asks the unit to record none for a refused device,
+         # so a QEMU that follows that needs other ends for these four. That is no fault of the kernel.
          "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a"),
          "amd-bus-512-interrupt": (0, "I"), "amd-bus-4096-interrupt": (1, "I")}
 # USB is never started, and nothing reserves memory for it. When its controller may reach memory again, the disk closes.
@@ -120,9 +123,12 @@ IOMMU |= KEPT
 # Another port of bus 0 does not close, so neither the disk nor USB gets an entry.
 STAYS_OPEN = {"intel-bus-512-stays-open": 0, "intel-port-4096-stays-open": 3}
 IOMMU |= STAYS_OPEN
+# On AMD the firmware asks that the disk, or the port above it, can still reach some memory. The disk then stays closed.
+ASKED = {"amd-bus-4096-asked-disk": 1, "amd-port-512-asked-port": 2}
+IOMMU |= ASKED
 LAST = 6144 * 512
 REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
-CASES = (*PASSING, *REFUSED, *NO_ANSWER, *KEPT, *STAYS_OPEN, "no-device", "two-disks")
+CASES = (*PASSING, *REFUSED, *NO_ANSWER, *KEPT, *STAYS_OPEN, *ASKED, "no-device", "two-disks")
 VARIABLE = ("HANDOVER:MS:", "USB:PAGES:", "USB:FIRMWARE:STATUS:")
 # The firmware takes the USB controller back while it is reset. Neither USB nor the disk works then.
 IN_RESET = "intel-bus-512-in-reset-reserved"
@@ -154,7 +160,7 @@ def table(size: int, sector: int, guid: bytes) -> dict[int, bytes]:
 
 def place(case: str) -> int:
     # Every refused disk is behind a root port with a 512-byte record, so the port and the disk close again.
-    return (PASSING | NO_ANSWER | KEPT | STAYS_OPEN).get(case, 2)
+    return (PASSING | NO_ANSWER | KEPT | STAYS_OPEN | ASKED).get(case, 2)
 
 
 def image(case: str) -> bytes:
@@ -201,7 +207,7 @@ def expected_lines(case: str) -> list[str]:
         return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
                 "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", *start(case)]
-    if case in (*NO_ANSWER, *KEPT, *STAYS_OPEN):
+    if case in (*NO_ANSWER, *KEPT, *STAYS_OPEN, *ASKED):
         return [*lines, "NVME:REFUSED:ISOLATION"]
     lines.append("NVME:FOUND:RUNNING")
     if case == IN_RESET:
@@ -259,7 +265,7 @@ def taken_back(owner: bool = False, interrupts: bool = False, register: bool = T
 
 
 def works(case: str) -> bool:
-    return keyboard(case) and case not in (IN_RESET, HELD_RESET)
+    return keyboard(case) and case not in (IN_RESET, HELD_RESET, *ASKED)
 
 
 def keyboard(case: str) -> bool:
@@ -290,7 +296,7 @@ def start(case: str) -> list[str]:
         ports = ["IOMMU:DISK:PORTS:UNCHECKED:0000000000000005" if case in NO_CHECK else "IOMMU:DISK:PORTS:CHECKED"]
         if PLACES[place(case)][1]:
             before = ports
-        if case in KEPT:
+        if case in (*KEPT, *ASKED):
             disk = ["IOMMU:DISK:REFUSED:0000000000000000"]
         elif case in STAYS_OPEN:
             disk = []
@@ -369,7 +375,7 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
         # The kernel of the trial reads these places: firmware that forbids the table, a queue without an answer.
         args += [item for name, at in (("forbidden", 13), ("no-answer", 14), ("reserved", 15), ("silent", 16),
                                          ("untold", 17), ("unbuilt", 15), ("in-reset-reserved", 18), ("held-reset-reserved", 20),
-                                         ("stays-open", 19))
+                                         ("stays-open", 19), ("asked-absent", 22), ("asked-disk", 23), ("asked-port", 23))
                  if case.endswith(name)
                  for item in ("-device", f"edu,addr={at:#x}")]
     device, port, sector = PLACES[place(case)]

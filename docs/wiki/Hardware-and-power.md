@@ -10,7 +10,7 @@ A key press needs a device path, an input service and a session that knows which
 |---|---|---|
 | Block device | Does a reset leave the service able to distinguish success from an uncertain write? | [Device evidence](https://github.com/BaryonOS/BaryonOS/blob/main/docs/verification/m5/ACCEPTANCE.md) |
 | Display | Does the mode change preserve a usable surface, focus and readable controls? | [Modesetting](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NATIVE-DISPI-MODESET.md) and [graphics](https://github.com/BaryonOS/BaryonOS/blob/main/ui/graphics/README.md) |
-| Audio | Does the event reach the correct output and respect silent operation? | [Audio broker](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/AUDIO-BROKER-WIRE.md) and [sound integration](https://github.com/BaryonOS/BaryonOS/blob/main/ui/sounds/1.3.0/docs/NATIVE.md) |
+| Audio | Does the event reach the correct output and respect silent operation? | [Audio broker](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/AUDIO-BROKER-WIRE.md) and [sound integration](https://github.com/BaryonOS/BaryonOS/blob/main/ui/sounds/2.0.0/README.md) |
 | Network | What happens when a link drops during a transfer? | [Network integration](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NATIVE-NET-INTEGRATION.md) |
 | Storage after wake | Is the intended volume mounted and its binding valid? | [Remount requirements](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/VOLUME-POST-WAKE-REMOUNT.md) |
 

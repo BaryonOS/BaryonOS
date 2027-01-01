@@ -12,7 +12,7 @@ The [assistive broker design](https://github.com/BaryonOS/BaryonOS/blob/main/doc
 
 ## What a sound confirms
 
-[Baryon OS Sound 1.3.0](https://github.com/BaryonOS/BaryonOS/blob/main/ui/sounds/1.3.0/README.md) supplies 59 event identifiers, recordings and reproducible sources. A success sound belongs after confirmation. A muted system must convey the same outcome visually or through an accessible alternative. The [native integration notes](https://github.com/BaryonOS/BaryonOS/blob/main/ui/sounds/1.3.0/docs/NATIVE.md), [UI checklist](https://github.com/BaryonOS/BaryonOS/blob/main/ui/sounds/1.3.0/docs/UI-checklist.md) and [host checks](https://github.com/BaryonOS/BaryonOS/blob/main/docs/progress/assessments/2026-12-20-sound-1-3-0.json) separate audio assets from playback in the OS.
+The [system sounds 2.0.0](https://github.com/BaryonOS/BaryonOS/blob/main/ui/sounds/2.0.0/README.md) give 96 events one of 39 sounds, with sources. A success sound belongs after confirmation. A muted system must convey the same outcome visually or through an accessible alternative. The same page holds the rules for playback and for the parts that will ask for a sound. The sounds are data: nothing in the operating system plays them yet.
 
 ## What requires participants?
 
