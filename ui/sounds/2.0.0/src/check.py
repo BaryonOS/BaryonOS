@@ -11,6 +11,8 @@ from scipy.signal import stft
 
 from sounds import LOOPS, PERIOD, SOUNDS, SR, kmax
 
+if not __debug__:
+    raise SystemExit('run this check without -O')
 ROOT = Path(__file__).resolve().parents[1]
 START = (0, .48, .96, 1.28)  # the three balls and the triangle
 
@@ -32,6 +34,7 @@ for e in {e['sound']: e for e in events}.values():
     assert abs(x).max() < .9, e['sound']
     if e['sound'] in LOOPS:
         assert e['pad'] == 0 and e['loop_ms'] * SR // 1000 == e['frames'], e['sound']
+        assert abs(np.r_[x[:1], x[-48:]]).max() < 1e-4, (e['sound'], 'clicks where it repeats')
     if e['sound'] == 'startup':
         _, t, z = stft(np.r_[np.zeros(960), x.mean(1)], SR, nperseg=480, noverlap=432, boundary=None)
         rise = np.maximum(np.diff(np.log1p(3e4 * abs(z)), axis=1), 0).sum(0); t = t[1:] - .02

@@ -1,9 +1,9 @@
 {
   "date": "2027-01-01",
-  "source_commit": "f6959651dd4334c1936d227b9b3574785a785620",
-  "branch": "claude/project-thread-8kye0g",
-  "task": "System sounds 2.0.0 as an asset package",
+  "source_commit": "288a20b05d0e02eeded5dd1edb1d768121f9cf87",
+  "branch": "claude/system-sounds-179880743029885",
+  "task": "System sounds 2.0.0 and their binding in the sound crate",
   "previous_score": 49,
-  "summary": "49/100 unchanged. 39 system sounds for 96 events, with their source, rules and checks. Only files: the sound crate still binds 1.3.0, the product image has no audio and nobody has tested the sounds with participants. No criterion is accepted.",
+  "summary": "49/100 unchanged. 39 system sounds for 96 events, with their source, rules and checks. The sound crate binds them, repeats calls and alarms and lets danger replace a call; the product image has no audio and nobody has tested the sounds with participants. No criterion is accepted.",
   "assessment_basis": "tested_commit"
 }

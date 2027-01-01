@@ -31,6 +31,8 @@ struct Entry {
     repeat_ms: u64,
     focus: bool,
     reduced: bool,
+    /// Plays again from the start until the caller stops it.
+    repeats: bool,
     pcm: &'static [u8],
 }
 
@@ -113,8 +115,19 @@ impl Default for Session {
     }
 }
 
+/// Ten milliseconds down to silence, so that a replaced cue does not click.
+fn fade_out(period: &mut Period) {
+    for (index, sample) in period.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let left = 479 - (index / 2) as i32;
+        *sample = ((i32::from(i16::from_le_bytes(*sample)) * left / 480) as i16).to_le_bytes();
+    }
+}
+
 impl Session {
     /// Stage the first period now or drop the result. No queue or replay.
+    /// A cue with a higher priority replaces the current one: the first period
+    /// then fades the old cue out and the new one follows. A replaced call or
+    /// alarm does not resume by itself; its owner starts it again.
     /// Times are from the same monotonic clock. The caller must bound busy
     /// retries and retain the staged period until commit or cancellation.
     pub fn start(
@@ -135,8 +148,11 @@ impl Session {
                 .is_none()
             {
                 self.stop();
+                return false;
             }
-            return false;
+            if entry.priority <= ENTRIES[playing.id as usize].priority {
+                return false;
+            }
         }
         if now_ms
             .checked_sub(committed_ms)
@@ -149,12 +165,19 @@ impl Session {
         let Some(next) = now_ms.checked_add(entry.repeat_ms) else {
             return false;
         };
+        if output.and_then(|out| out.gain(id, background)).is_none() {
+            return false;
+        }
+        let replaces = self.next_period(output, period);
+        if replaces {
+            fade_out(period);
+        }
         self.playing = Some(Playing {
             id,
             background,
             remaining: entry.pcm,
         });
-        if !self.next_period(output, period) {
+        if !replaces && !self.next_period(output, period) {
             return false;
         }
         self.next_ms[id as usize] = next;
@@ -199,8 +222,9 @@ impl Session {
             dest[..2].copy_from_slice(&((left * gain / 20_000) as i16).to_le_bytes());
             dest[2..].copy_from_slice(&((right * gain / 20_000) as i16).to_le_bytes());
         }
-        if !rest.is_empty() {
-            playing.remaining = rest;
+        let entry = &ENTRIES[playing.id as usize];
+        if !rest.is_empty() || entry.repeats {
+            playing.remaining = if rest.is_empty() { entry.pcm } else { rest };
             self.playing = Some(playing);
         }
         true
