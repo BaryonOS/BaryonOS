@@ -770,8 +770,7 @@ class ReaderWindow(Look, Second):
         self.press("esc")
         self.type("ful")
         yield from self.read_times("letter in the fullest window", lambda length: length == 37969, *"labc")
-        self.press("esc")
-        yield lambda: few(self.reads_now()[0]["length"]) or self.waited(60)
+        yield from self.read_times("return to an ordinary window", few, "esc")
 
     def find(self, step):
         """How often the text is in the writable pages of each process, by slot."""

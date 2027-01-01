@@ -1629,7 +1629,7 @@ fn run() -> ! {
                     question.payload(),
                     native::assist_of(boot.observe, question.sender())
                         .ok()
-                        .filter(|_| opened),
+                        .filter(|_| opened && ours),
                 );
             } else if question.tag() == view::TAG {
                 #[cfg(not(feature = "app-trees"))]
@@ -2439,11 +2439,11 @@ fn run() -> ! {
             trees.expire(now);
             follow_tree!();
             #[cfg(feature = "sign-in")]
-            wake_reader(
-                &boot,
-                &mut waiting,
-                if ours { trees.now() } else { Some(0) },
-            );
+            if opened && ours {
+                wake_reader(&boot, &mut waiting, trees.now());
+            } else {
+                waiting.clear();
+            }
         }
         let quiescent = CompositorState {
             ingress_empty,
