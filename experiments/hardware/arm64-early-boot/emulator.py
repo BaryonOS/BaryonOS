@@ -162,10 +162,11 @@ def qemu_tree(kernel, dtb, s0_path, timeout=20):
     return rc, out, (s0.read_text(errors="replace") if s0.exists() else "")
 
 
-def qemu_screen(tmp, dtb, kernel=BIN, timeout=20):
-    """Boot until the guest powers off, then return the framebuffer with a 4 KiB margin each side."""
+def qemu_screen(tmp, dtb, kernel=BIN, timeout=20, machine="virt", mapped=None):
+    """Boot until the guest powers off, then return the framebuffer with a 4 KiB margin each side.
+    `mapped` collects what the guest's own translation makes of a few addresses."""
     sock, dump = tmp / "qmp", tmp / "pixels"
-    cmd = [QEMU, "-M", "virt", "-cpu", "cortex-a57", "-m", "256", "-nic", "none", "-display", "none",
+    cmd = [QEMU, "-M", machine, "-cpu", "cortex-a57", "-m", "256", "-nic", "none", "-display", "none",
            "-serial", "none", "-monitor", "none", "-kernel", str(kernel), "-dtb", str(dtb),
            "-no-reboot", "-no-shutdown", "-S", "-qmp", f"unix:{sock},server=on,wait=off"]
     process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
@@ -206,6 +207,8 @@ def qemu_screen(tmp, dtb, kernel=BIN, timeout=20):
                 time.sleep(0.05)
             if reasons != ["guest-shutdown"]:
                 raise RuntimeError(f"not a power-off: {reasons}")
+            for address in mapped or ():
+                mapped[address] = ask("human-monitor-command", **{"command-line": f"gva2gpa {address:#x}"}).strip()
             ask("pmemsave", val=FB - 4096, size=FB_STRIDE * FB_H + 8192, filename=str(dump))
         return dump.read_bytes()
     finally:
@@ -329,6 +332,25 @@ def main():
                 results.append(report("screen: reset is refused", False, "a reset passed"))
             except (RuntimeError, OSError) as error:
                 results.append(report("screen: reset is refused", "guest-reset" in str(error), str(error)))
+
+        # The picture is drawn through a map of the program and the picture only: with translation
+        # off every address would answer with itself. The same at EL1 and EL2.
+        last = FB + FB_STRIDE * FB_H - 1
+        for name, machine in (("EL1", "virt"), ("EL2", "virt,virtualization=on")):
+            tree = compile_dts(tmp, SCREEN_DTS, "screen")
+            if tree is None:
+                results.append(report(f"screen: mapped {name}", False, "dtc not found"))
+                continue
+            (tmp / "qmp").unlink(missing_ok=True)
+            inside, outside = (FB, last), (FB - 1, (last | 4095) + 1, 0x0900_0000)
+            mapped = dict.fromkeys(inside + outside)
+            try:
+                got = qemu_screen(tmp, tree, machine=machine, mapped=mapped)
+                ok = (got == expected_picture() and all(mapped[a] == f"gpa: {a:#x}" for a in inside)
+                      and all(mapped[a] == "Unmapped" for a in outside))
+                results.append(report(f"screen: mapped {name}", ok, str(mapped)))
+            except (RuntimeError, OSError) as error:
+                results.append(report(f"screen: mapped {name}", False, str(error)))
 
         # 7-8. Screen: the exact picture in a reserved buffer, and no write at all without it.
         for name, text, want in (
