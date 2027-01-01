@@ -131,7 +131,7 @@ fn write(editor: &mut Sheets, text: &str) {
         };
         editor
             .0
-            .window_key(event, ch.encode_utf8(&mut [0; 4]), true);
+            .window_text(event, ch.encode_utf8(&mut [0; 4]), true);
     }
 }
 fn enter(editor: &mut Sheets, text: &str) {

@@ -2768,6 +2768,46 @@ fn a_change_of_the_system_theme_changes_only_the_colours() {
     }
 }
 
+type Step<'a> = &'a dyn Fn(&mut Sheets);
+
+#[test]
+fn an_accent_that_waits_ends_with_a_click_a_question_a_save_and_a_lost_window() {
+    use PhysicalKey::*;
+    let accent = KeyboardModifiers {
+        right_alt: true,
+        ..KeyboardModifiers::default()
+    };
+    let control = KeyboardModifiers {
+        left_control: true,
+        ..KeyboardModifiers::default()
+    };
+    let ends: [(&str, Step); 5] = [
+        ("nothing", &|_| {}),
+        ("click", &|sheets| sheets.click(None, false)),
+        ("window", &|sheets| sheets.cancel_input()),
+        ("question", &|sheets| {
+            sheets.request_close();
+            keys(sheets, &[Escape]);
+        }),
+        // Of an open cell without a change, so that no Enter is needed for it.
+        ("save", &|sheets| press(sheets, S, control)),
+    ];
+    for (name, end) in ends {
+        let (_host, mut sheets) = opened(TABLE);
+        if name != "save" {
+            edit(&mut sheets);
+        }
+        keys(&mut sheets, &[F2]);
+        press(&mut sheets, Quote, accent);
+        end(&mut sheets);
+        keys(&mut sheets, &[E]);
+        let draft = sheets.cells().draft().unwrap();
+        let last = draft[..sheets.cells().draft_caret()].chars().last();
+        let expected = if name == "nothing" { '\u{e9}' } else { 'e' };
+        assert_eq!(last, Some(expected), "{name}");
+    }
+}
+
 #[test]
 fn a_click_beside_an_open_menu_selects_nothing() {
     let (_host, mut sheets) = opened(b"a,b\nc,d\n");
@@ -2973,9 +3013,9 @@ fn target_requires_a_presented_change_and_keeps_the_formula() {
         action: KeyAction::Press,
         modifiers: KeyboardModifiers::default(),
     };
-    sheets.window_key(tab, "", false);
+    sheets.window_key(tab, false);
     assert_eq!(sheets.focus(), Action::NextTarget);
-    sheets.window_key(tab, "", false);
+    sheets.window_key(tab, false);
     assert_eq!(sheets.focus(), Action::Keep);
     sheets.choose(Action::NextTarget);
     assert_ne!(first.cell, sheets.target_proposal().unwrap().cell);
@@ -2991,9 +3031,9 @@ fn target_requires_a_presented_change_and_keeps_the_formula() {
         action: KeyAction::Press,
         modifiers: KeyboardModifiers::default(),
     };
-    sheets.window_key(enter, "", false);
+    sheets.window_key(enter, false);
     assert!(!sheets.is_unsaved());
-    sheets.window_key(enter, "", true);
+    sheets.window_key(enter, true);
     assert!(sheets.is_unsaved());
     assert_eq!(sheets.cells().table().cell(1, 2), Some("=A2*B2"));
     assert_eq!(host.borrow().sent(wire::BEGIN), 0);
@@ -3410,7 +3450,7 @@ fn typed(sheets: &mut Sheets, key: PhysicalKey, modifiers: KeyboardModifiers, te
         action: KeyAction::Press,
         modifiers,
     };
-    sheets.window_key(event, text, true);
+    sheets.window_text(event, text, true);
 }
 
 #[test]

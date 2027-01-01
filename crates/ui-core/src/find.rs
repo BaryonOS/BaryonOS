@@ -1,15 +1,24 @@
 //! A name or a label that a person looks for by typing. Capitals do not count, in any letter
 //! set, and the last form of a Greek sigma is the same letter. An accent does count.
 
-fn small(text: &str) -> impl Iterator<Item = char> + '_ {
-    text.chars()
-        .flat_map(char::to_lowercase)
+fn small(letter: char) -> impl Iterator<Item = char> {
+    letter
+        .to_lowercase()
         .map(|sign| if sign == 'ς' { 'σ' } else { sign })
 }
 
 pub fn starts_with(text: &str, term: &str) -> bool {
-    let mut text = small(text);
-    small(term).all(|sign| text.next() == Some(sign))
+    let mut term = term.chars().flat_map(small).peekable();
+    for letter in text.chars() {
+        // A prefix can end between letters, never halfway through a lowercase expansion.
+        if term.peek().is_none() {
+            return true;
+        }
+        if !small(letter).all(|sign| term.next() == Some(sign)) {
+            return false;
+        }
+    }
+    term.next().is_none()
 }
 
 pub fn contains(text: &str, term: &str) -> bool {
@@ -35,5 +44,8 @@ mod tests {
         }
         assert!(starts_with("École", "éc") && !starts_with("L'École", "éc"));
         assert!(!contains("École", "ec") && !contains("Budget", "budgets") && !contains("", "a"));
+        assert!(!starts_with("İzmir", "i"));
+        assert!(!contains("AİB", "ai"));
+        assert!(starts_with("İzmir", "i\u{307}z"));
     }
 }

@@ -355,19 +355,18 @@ class Second(First):
         yield self.at(LOCK)
 
 
-class OnAzerty:
-    """The person chooses the French keyboard in first use. From there every text is typed by the places of that
-    keyboard, so on another layout the recovery key would be refused and the second start, which reads the choice
-    from the disk, would not open."""
-    places, secret, layout = AZERTY, "public test words #1", "f"
+# First use chooses the keyboard. Every later start must read it from disk
+# for the same physical keys to enter the test password.
+FRENCH = AZERTY, "public test words #1", "f"
+GERMAN = QWERTZ, "public test words #1", ("d", "down")  # after Dansk
 
 
-class FirstOnAzerty(OnAzerty, First):
-    pass
+class FirstOnAzerty(First):
+    places, secret, layout = FRENCH
 
 
-class SecondOnAzerty(OnAzerty, Second):
-    pass
+class SecondOnAzerty(Second):
+    places, secret, layout = FRENCH
 
 
 class OtherKeys(First):
@@ -884,8 +883,9 @@ class TypesOn(Look):
         self.gone(LATE, SECRET)
 
 
-class TypesInFiles(OnAzerty, Look):
+class TypesInFiles(Look):
     """Types a document in Files on the chosen keyboard and keeps it. `^` waits for the next letter."""
+    places, secret, layout = FRENCH
     keys, text = "déjà 12 @ reçu^e €", "déjà 12 @ reçuê €"
 
     def steps(self):
@@ -902,8 +902,9 @@ class TypesInFiles(OnAzerty, Look):
         yield from self.look("kept", 5)
 
 
-class ReadsInFiles(OnAzerty, Look):
+class ReadsInFiles(Look):
     """Nobody types the text in this start, so what is in memory comes from the disk."""
+    places, secret, layout = FRENCH
     text = TypesInFiles.text
 
     @classmethod
@@ -933,19 +934,17 @@ class ReadsInFiles(OnAzerty, Look):
             raise RuntimeError("the document does not have the text that was typed")
 
 
-class OnQwertz:
-    places, secret, layout = QWERTZ, "public test words #1", ("d", "down")  # after Dansk
+class FirstOnQwertz(First):
+    places, secret, layout = GERMAN
 
 
-class FirstOnQwertz(OnQwertz, First):
-    pass
-
-
-class TypesOnQwertz(OnQwertz, TypesInFiles):
+class TypesOnQwertz(TypesInFiles):
+    places, secret, layout = GERMAN
     keys, text = "größe zypern 12 @ schön ^e €", "größe zypern 12 @ schön ê €"
 
 
-class ReadsOnQwertz(OnQwertz, ReadsInFiles):
+class ReadsOnQwertz(ReadsInFiles):
+    places, secret, layout = GERMAN
     text = TypesOnQwertz.text
 
 
@@ -1372,9 +1371,10 @@ class ClockAgain(Second):
         self.note("place and clock kept")
 
 
-class NewerSettings(OnAzerty, Look):
+class NewerSettings(Look):
     """Back from a newer version, which stored text of 200 per cent, high contrast and a lock after a minute. The
     choices count from the first page on, the password is typed on the keys of the person, and a change is refused."""
+    places, secret, layout = FRENCH
     chosen = {2: b"\xc8\x00", 4: b"\x01", 6: b"\x60"}  # `Settings::to_word` in sdk/settings-core/src/lib.rs
 
     @staticmethod

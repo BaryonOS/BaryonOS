@@ -445,7 +445,7 @@ pub extern "C" fn table_main() -> ! {
                                 && presented == editor.generation()
                                 && gap.as_ref().is_some_and(|shown| editor.gap_key(shown, key)))
                             {
-                                editor.window_key(
+                                editor.window_text(
                                     key,
                                     offer.text().as_str(),
                                     target_visible && presented == editor.generation(),

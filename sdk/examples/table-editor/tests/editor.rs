@@ -719,7 +719,8 @@ fn a_click_keeps_the_draft_or_stays_with_the_reason() {
     assert_eq!(editor.table().cell(1, 1), Some("7.00"));
     assert_eq!(editor.edits(), before.0 + 1);
     assert!(editor.generation() > before.1);
-    // The same cell again, or no cell, is no change.
+    // The same cell again, or no cell, is no change; an accent ends.
+    accent(&mut editor, false, &[]);
     let before = editor.generation();
     editor.select((2, 0), (0, 0));
     editor.select((99, 0), (0, 0));
@@ -774,6 +775,18 @@ fn a_character_that_the_font_does_not_have_gets_the_replacement_sign() {
     assert_eq!(actual.table().cell(0, 0), Some("Aß界🦀Z"));
 }
 
+/// Right Alt with `'` or `"`, and then `keys`.
+fn accent(editor: &mut Editor, left_shift: bool, then: &[PhysicalKey]) {
+    let modifiers = KeyboardModifiers {
+        right_alt: true,
+        left_shift,
+        ..KeyboardModifiers::default()
+    };
+    press(editor, RightAlt, modifiers);
+    press(editor, Quote, modifiers);
+    keys(editor, then);
+}
+
 /// A key that gives `text` on another layout.
 fn typed(editor: &mut Editor, key: PhysicalKey, modifiers: KeyboardModifiers, text: &str) {
     editor.window_key(
@@ -802,32 +815,41 @@ fn repeat(editor: &mut Editor, key: PhysicalKey) {
 }
 
 #[test]
-fn a_cell_takes_the_text_of_the_layout_and_not_the_sign_of_the_key() {
+fn accents_are_typed_as_in_the_text_editor_of_files() {
     let mut editor = Editor::sample().unwrap();
     // The first character opens the cell, as any other does.
-    typed(&mut editor, E, KeyboardModifiers::default(), "é");
+    accent(&mut editor, false, &[E]);
     assert_eq!((editor.draft(), editor.draft_caret()), (Some("é"), 2));
-    // AZERTY: a digit with Shift, a letter without it, and a sign with AltGr.
-    typed(&mut editor, Digit1, shift(), "1");
-    typed(&mut editor, Digit7, KeyboardModifiers::default(), "è");
-    typed(&mut editor, Digit0, alt_gr(), "@");
-    typed(&mut editor, D, KeyboardModifiers::default(), "δ");
-    typed(&mut editor, Quote, alt_gr(), "'q");
-    assert_eq!(editor.draft(), Some("é1è@δ'q"));
-    // A key that types nothing here, such as one that waits for a letter.
-    typed(&mut editor, LeftBracket, KeyboardModifiers::default(), "");
-    typed(&mut editor, E, alt_gr(), "");
-    repeat(&mut editor, Backspace);
-    keys(&mut editor, &[Backspace, Backspace]);
-    assert_eq!(editor.draft(), Some("é1è@"));
-    keys(&mut editor, &[Enter]);
-    assert_eq!(editor.table().cell(0, 0), Some("é1è@"));
-    // A sign with AltGr opens a cell too; without a table there is nothing to type in.
-    typed(&mut editor, E, alt_gr(), "€");
-    assert_eq!(editor.draft(), Some("€"));
+    accent(&mut editor, true, &[LeftShift]);
+    press(&mut editor, O, shift());
+    accent(&mut editor, false, &[Q]);
+    accent(&mut editor, true, &[Space]);
+    assert_eq!(editor.draft(), Some("éÖ'q\""));
+    keys(&mut editor, &[Backspace, Backspace, Backspace, Backspace]);
+    assert_eq!(editor.draft(), Some("é"));
+    // Escape and Backspace drop only the accent, also when they are held.
+    for key in [Escape, Backspace] {
+        accent(&mut editor, false, &[key]);
+        repeat(&mut editor, key);
+        assert_eq!(editor.draft(), Some("é"));
+        keys(&mut editor, &[A, Backspace]);
+        assert_eq!(editor.draft(), Some("é"));
+    }
+    accent(&mut editor, false, &[]);
+    repeat(&mut editor, Quote);
+    keys(&mut editor, &[I, Enter]);
+    assert_eq!(editor.table().cell(0, 0), Some("éí"));
+    // Any other key ends the accent; without a table there is nothing to type in.
+    accent(&mut editor, false, &[Right, Left, E]);
+    assert_eq!(editor.draft(), Some("e"));
+    keys(&mut editor, &[Escape]);
+    accent(&mut editor, false, &[]);
+    editor.drop_accent();
+    keys(&mut editor, &[E]);
+    assert_eq!(editor.draft(), Some("e"));
     let mut empty = Editor::new(Table::import(b"", Limits::default()).unwrap(), vec![]).unwrap();
-    typed(&mut empty, E, alt_gr(), "€");
-    assert_eq!(empty.draft(), None);
+    accent(&mut empty, false, &[Insert, E]);
+    assert_eq!(empty.draft(), Some("e"));
 }
 
 #[test]
@@ -835,13 +857,13 @@ fn the_cell_limit_counts_bytes_and_caps_lock_counts() {
     let mut editor = Editor::sample().unwrap();
     editor.set(0, 0, &"x".repeat(255)).unwrap();
     keys(&mut editor, &[F2]);
-    for text in ["é", "'q", "€"] {
-        typed(&mut editor, E, KeyboardModifiers::default(), text);
+    for second in [E, Q] {
+        accent(&mut editor, false, &[second]);
         assert_eq!(editor.refusal(), Some(Refusal::Table(Error::FieldLimit)));
         assert_eq!(editor.draft().map(str::len), Some(255));
     }
     keys(&mut editor, &[Backspace]);
-    typed(&mut editor, E, KeyboardModifiers::default(), "é");
+    accent(&mut editor, false, &[E]);
     assert_eq!(
         (editor.refusal(), editor.draft().map(str::len)),
         (None, Some(256))
@@ -977,4 +999,33 @@ fn shifted_digits_commit_as_literal_symbols() {
     }
     keys(&mut editor, &[Enter]);
     assert_eq!(editor.table().cell(1, 0), Some("!@#$%^&*()"));
+}
+
+#[test]
+fn a_cell_takes_the_text_of_the_layout_and_not_the_sign_of_the_key() {
+    let mut editor = Editor::sample().unwrap();
+    // The first character opens the cell, as any other does.
+    typed(&mut editor, E, KeyboardModifiers::default(), "é");
+    assert_eq!((editor.draft(), editor.draft_caret()), (Some("é"), 2));
+    // AZERTY: a digit with Shift, a letter without it, and a sign with AltGr.
+    typed(&mut editor, Digit1, shift(), "1");
+    typed(&mut editor, Digit7, KeyboardModifiers::default(), "è");
+    typed(&mut editor, Digit0, alt_gr(), "@");
+    typed(&mut editor, D, KeyboardModifiers::default(), "δ");
+    typed(&mut editor, Quote, alt_gr(), "'q");
+    assert_eq!(editor.draft(), Some("é1è@δ'q"));
+    // A key that types nothing here, such as one that waits for a letter.
+    typed(&mut editor, LeftBracket, KeyboardModifiers::default(), "");
+    typed(&mut editor, E, alt_gr(), "");
+    repeat(&mut editor, Backspace);
+    keys(&mut editor, &[Backspace, Backspace]);
+    assert_eq!(editor.draft(), Some("é1è@"));
+    keys(&mut editor, &[Enter]);
+    assert_eq!(editor.table().cell(0, 0), Some("é1è@"));
+    // A sign with AltGr opens a cell too; without a table there is nothing to type in.
+    typed(&mut editor, E, alt_gr(), "€");
+    assert_eq!(editor.draft(), Some("€"));
+    let mut empty = Editor::new(Table::import(b"", Limits::default()).unwrap(), vec![]).unwrap();
+    typed(&mut empty, E, alt_gr(), "€");
+    assert_eq!(empty.draft(), None);
 }

@@ -16,7 +16,7 @@ use nieuw_os_spreadsheet::{
     typed_number, Address, Calculation, Cell, Error as FormulaError, Shift, Value as Calculated,
     MAX_INPUT,
 };
-use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+use ui_core::{accented, us_accent, us_character, KeyAction, KeyboardEvent, PhysicalKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -165,6 +165,10 @@ pub struct Editor {
     /// First row and column in view at the last click or page movement; see `render::first`.
     view: (usize, usize),
     viewport: Option<(u32, nieuw_os_graphics::Scale)>,
+    /// Only raw US keys compose here. Window text is already composed.
+    accent: Option<u8>,
+    /// Repeats of a key that held or dropped an accent do nothing.
+    spent: Option<PhysicalKey>,
     refusal: Option<Refusal>,
     history: History,
     unrecorded: bool,
@@ -210,6 +214,8 @@ impl Editor {
             caret: 0,
             view: (0, 0),
             viewport: None,
+            accent: None,
+            spent: None,
             refusal: None,
             history: History::default(),
             unrecorded: false,
@@ -685,17 +691,18 @@ impl Editor {
         self.viewport = Some((height, scale.into()));
     }
 
-    /// On US English, for a caller without a layout.
-    pub fn key(&mut self, event: KeyboardEvent) {
-        let mut sign = [0; 4];
-        let typed = ui_core::us_text(event).map_or("", |text| text.encode_utf8(&mut sign));
-        self.window_key(event, typed);
-    }
-
     /// One key from the focused-app input stream. Releases are ignored.
     /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
-    /// `typed` is the text of the key on the layout of the person.
+    pub fn key(&mut self, event: KeyboardEvent) {
+        self.handle_key(event, None);
+    }
+
+    /// The window supplies composed text, including an explicit empty string for a dead key.
     pub fn window_key(&mut self, event: KeyboardEvent, typed: &str) {
+        self.handle_key(event, Some(typed));
+    }
+
+    fn handle_key(&mut self, event: KeyboardEvent, text: Option<&str>) {
         if !matches!(event.action, KeyAction::Press | KeyAction::Repeat)
             || (event.action == KeyAction::Repeat
                 && matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter))
@@ -704,8 +711,33 @@ impl Editor {
         }
         let (key, m) = (event.key, event.modifiers);
         let (shift, control) = (m.shift(), m.control());
-        // AltGr counts as Alt, and types signs.
-        let alt = typed.is_empty() && (m.alt() || m.super_key());
+        let mut sign = [0; 2];
+        let (typed, alt) = if let Some(text) = text {
+            self.drop_accent();
+            self.spent = None;
+            (text, text.is_empty() && (m.alt() || m.super_key()))
+        } else {
+            if event.action == KeyAction::Press {
+                self.spent = None;
+            } else if self.spent == Some(key) {
+                return;
+            }
+            let accent = match key {
+                PhysicalKey::LeftShift | PhysicalKey::RightShift => None,
+                _ => self.accent.take(),
+            };
+            let held = us_accent(key, m).filter(|_| self.table.rows() > 0);
+            if held.is_some()
+                || accent.is_some() && matches!(key, PhysicalKey::Escape | PhysicalKey::Backspace)
+            {
+                self.accent = held;
+                self.spent = Some(key);
+                return;
+            }
+            let raw = us_character(key, shift, m.caps_lock)
+                .map_or("", |byte| accented(accent, byte, &mut sign));
+            (raw, m.alt() || m.super_key())
+        };
         let result = if self.draft.is_some() {
             if control || alt {
                 return;
@@ -747,6 +779,7 @@ impl Editor {
     /// A click on a cell, with the first row and column that the person saw. An open
     /// cell is kept first, as with Enter; if that is refused, the cursor stays.
     pub fn select(&mut self, at: (usize, usize), view: (usize, usize)) {
+        self.accent = None;
         let notice = self.draft.is_none();
         if at == self.cursor() && !notice || self.table.cell(at.0, at.1).is_none() {
             return;
@@ -803,6 +836,11 @@ impl Editor {
         value: &str,
     ) -> Result<(), Error> {
         self.table.set_cell(row, column, value)
+    }
+
+    /// The person did something else than type the next character.
+    pub fn drop_accent(&mut self) {
+        self.accent = None;
     }
 
     fn editing_key(

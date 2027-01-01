@@ -518,6 +518,36 @@ impl<T: Transport> Session<T> {
 mod tests {
     use super::*;
     use nieuw_os_sdk_runtime::Handle;
+    #[test]
+    fn fallback_text_is_only_for_a_press_or_repeat() {
+        use ui_core::{KeyAction::*, KeyboardEvent, PhysicalKey};
+
+        for (action, expected) in [(Press, "a"), (Repeat, "a"), (Release, ""), (Pulse, "")] {
+            let offer = Offer {
+                event: Event::Key(KeyboardEvent {
+                    key: PhysicalKey::A,
+                    action,
+                    modifiers: Default::default(),
+                }),
+                text: None,
+                look: Look::default(),
+                epoch: 1,
+                sequence: 1,
+                generation: 1,
+            };
+            assert_eq!(offer.text().as_str(), expected);
+            assert_eq!(
+                Offer {
+                    text: Some(KeyText::default()),
+                    ..offer
+                }
+                .text()
+                .as_str(),
+                ""
+            );
+        }
+    }
+
     struct Never {
         sends: usize,
         closes: usize,

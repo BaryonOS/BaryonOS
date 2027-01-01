@@ -952,14 +952,20 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// On US English, for a caller without a layout.
     pub fn key(&mut self, event: KeyboardEvent) {
-        let mut sign = [0; 4];
-        let typed = ui_core::us_text(event).map_or("", |text| text.encode_utf8(&mut sign));
-        self.window_key(event, typed, true);
+        self.window_key(event, true);
     }
 
-    /// Only a complete preview in the presented frame can authorize Use. `typed` is the text of
-    /// the key on the layout of the person.
-    pub fn window_key(&mut self, event: KeyboardEvent, typed: &str, target_visible: bool) {
+    /// Only a complete preview in the presented frame can authorize Use.
+    pub fn window_key(&mut self, event: KeyboardEvent, target_visible: bool) {
+        self.handle_key(event, None, target_visible);
+    }
+
+    /// Use the text supplied by the window, even when a key produced no character.
+    pub fn window_text(&mut self, event: KeyboardEvent, typed: &str, target_visible: bool) {
+        self.handle_key(event, Some(typed), target_visible);
+    }
+
+    fn handle_key(&mut self, event: KeyboardEvent, text: Option<&str>, target_visible: bool) {
         use PhysicalKey::*;
         if self.ask == Some(Ask::Target)
             && self.focus == Action::UseTarget
@@ -971,6 +977,10 @@ impl<'a, T: Transport> Document<'a, T> {
         let press = event.action == KeyAction::Press;
         let m = event.modifiers;
         if self.ask.is_some() {
+            let mut sign = [0; 4];
+            let typed = text.unwrap_or_else(|| {
+                ui_core::us_text(event).map_or("", |c| c.encode_utf8(&mut sign))
+            });
             if press
                 && matches!(self.ask, Some(Ask::Menu | Ask::Find))
                 && self.find(event.key, m, typed)
@@ -1070,12 +1080,13 @@ impl<'a, T: Transport> Document<'a, T> {
                 _ => self.write,
             }
         {
-            self.cell_key(event, typed);
+            self.cell_key(event, text);
         }
     }
 
     /// A click with the left or the right button.
     pub fn click(&mut self, target: Option<Target>, right: bool) {
+        self.cells.drop_accent();
         match target {
             Some(Target::Pinned(action))
                 if !right
@@ -1141,15 +1152,19 @@ impl<'a, T: Transport> Document<'a, T> {
                 ..KeyboardModifiers::default()
             },
         };
-        self.cell_key(event, "");
+        self.cell_key(event, None);
     }
 
     /// A key for the cells. Undo and redo also go past a table that was replaced.
-    fn cell_key(&mut self, event: KeyboardEvent, typed: &str) {
+    fn cell_key(&mut self, event: KeyboardEvent, text: Option<&str>) {
         if self.swaps(event) {
             return self.swap();
         }
-        self.cells.window_key(event, typed);
+        if let Some(typed) = text {
+            self.cells.window_key(event, typed);
+        } else {
+            self.cells.key(event);
+        }
     }
 
     fn swaps(&self, event: KeyboardEvent) -> bool {
@@ -1390,10 +1405,12 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// The keyboard went to another window, or keys were lost.
     pub fn cancel_input(&mut self) {
+        self.cells.drop_accent();
         self.cancel_search();
     }
 
     fn save(&mut self) {
+        self.cells.drop_accent();
         self.changes += 1;
         let conflicted = self.is_conflicted();
         if !conflicted && !self.can_save() {
@@ -1478,6 +1495,7 @@ impl<'a, T: Transport> Document<'a, T> {
         if ask != Ask::Target {
             self.goal = Goal::default();
         }
+        self.cells.drop_accent();
         self.ask = Some(ask);
         self.focus = Action::Keep;
     }
