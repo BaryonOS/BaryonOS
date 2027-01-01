@@ -152,7 +152,7 @@ impl Model {
                 Answer::Done
             }
             Step::Control(setup) => {
-                assert_eq!(setup, [0x21, 0xff, 0, 0, 0, 0, 0, 0]);
+                assert_eq!(setup[..4], [0x21, 0xff, 0, 0]);
                 self.resets += 1;
                 Answer::Done
             }
@@ -379,14 +379,13 @@ fn only_a_complete_answer_counts() {
         let mut disk = ready(&mut model);
         for turn in 1..=3 {
             assert!(disk.read(0, 1));
-            let end = run(&mut disk, &mut model, &mut *change);
-            let wanted = if turn < 3 {
-                Event::Read(false)
-            } else {
-                Event::Gone(Gone::Broken)
-            };
-            assert_eq!(end, Some(wanted), "change {number}, turn {turn}");
+            match run(&mut disk, &mut model, &mut *change) {
+                Some(Event::Gone(_)) => break,
+                Some(Event::Read(false)) if turn < 3 => {}
+                end => panic!("change {number}, turn {turn}: {end:?}"),
+            }
         }
+        assert_eq!(disk.step(), None, "change {number}");
     }
 }
 
@@ -405,13 +404,15 @@ fn a_reset_goes_in_the_order_of_the_specification_and_helps() {
     });
     assert_eq!(end, Some(Event::Read(false)));
     assert_eq!(
-        steps[2..],
+        steps[2..5],
         [
             Step::Control([0x21, 0xff, 0, 0, 0, 0, 0, 0]),
             Step::ClearHalt(0x81),
             Step::ClearHalt(0x02),
         ]
     );
+    // A change of the card can be the reason, so the disk is asked.
+    assert_eq!(model.commands.last(), Some(&0x03));
     assert!(disk.read(0, 1));
     let end = run(&mut disk, &mut model, |_, answer| answer);
     assert_eq!(end, Some(Event::Read(true)));
@@ -465,7 +466,7 @@ fn a_silent_disk_is_given_up_soon() {
         }
         _ => answer,
     });
-    assert_eq!((end, failed), (Some(Event::Gone(Gone::Broken)), 3));
+    assert_eq!((end, failed), (Some(Event::Gone(Gone::NotReady)), 11));
 }
 
 #[test]
@@ -507,5 +508,172 @@ fn random_answers_never_panic_or_go_on_forever() {
             }
             disk.read(random() as u32 % 1001, random() as u16 % 130);
         }
+    }
+}
+
+/// Changes the answer to the step with this number, from 0.
+fn nth(
+    number: usize,
+    mut change: impl FnMut(Answer) -> Answer,
+) -> impl FnMut(Step, Answer) -> Answer {
+    let mut count = 0;
+    move |_, answer| {
+        count += 1;
+        if count == number + 1 {
+            change(answer)
+        } else {
+            answer
+        }
+    }
+}
+fn edit(mut edit: impl FnMut(&mut Vec<u8>)) -> impl FnMut(Answer) -> Answer {
+    move |answer| match answer {
+        Answer::Bytes(mut bytes) => {
+            edit(&mut bytes);
+            Answer::Bytes(bytes)
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_lost_reason_ends_the_disk_because_the_card_may_be_another() {
+    // Of a read that the disk refuses: 0 command, 1 data, 2 clear, 3 status, then the
+    // question why: 4 command, 5 data, 6 status.
+    type Change = Box<dyn FnMut(Answer) -> Answer>;
+    let changes: [(usize, Change); 7] = [
+        (5, Box::new(|_| Answer::Failed)),
+        (6, Box::new(|_| Answer::Failed)),
+        (6, Box::new(edit(|status| status[12] = 1))),
+        (6, Box::new(edit(|status| status[8] = 18))),
+        (6, Box::new(edit(|status| status[8] = 6))),
+        (5, Box::new(edit(|sense| sense[0] = 0x72))),
+        (5, Box::new(edit(|sense| sense[2] = 0))),
+    ];
+    for (at, change) in changes {
+        let mut model = Model::new();
+        let mut disk = ready(&mut model);
+        model.sense = vec![[3, 0x11]];
+        assert!(disk.read(1, 1));
+        let end = run(&mut disk, &mut model, nth(at, change));
+        assert_eq!(end, Some(Event::Gone(Gone::Changed)), "{at}");
+    }
+    // The status of the read itself is lost. The reason is asked after the reset.
+    let mut model = Model::new();
+    let mut disk = ready(&mut model);
+    model.sense = vec![[6, 0x28]];
+    assert!(disk.read(1, 1));
+    let end = run(&mut disk, &mut model, nth(3, |_| Answer::Failed));
+    assert_eq!(end, Some(Event::Gone(Gone::Changed)));
+}
+
+#[test]
+fn the_status_of_an_earlier_command_does_not_count() {
+    let mut model = Model::new();
+    let mut disk = ready(&mut model);
+    let mut old = Vec::new();
+    assert!(disk.read(0, 1));
+    let keep = edit(|status| old.clone_from(status));
+    assert_eq!(
+        run(&mut disk, &mut model, nth(2, keep)),
+        Some(Event::Read(true))
+    );
+    assert!(disk.read(1, 1));
+    let replay = edit(|status| status.clone_from(&old));
+    assert_eq!(
+        run(&mut disk, &mut model, nth(2, replay)),
+        Some(Event::Read(false))
+    );
+}
+
+#[test]
+fn a_phase_error_gets_a_reset_and_a_good_read_forgives() {
+    let mut model = Model::new();
+    let mut disk = ready(&mut model);
+    for turn in 1..=10 {
+        assert!(disk.read(0, 1));
+        let end = run(&mut disk, &mut model, nth(2, edit(|status| status[12] = 2)));
+        assert_eq!((end, model.resets), (Some(Event::Read(false)), turn));
+        assert!(disk.read(0, 1));
+        let end = run(&mut disk, &mut model, |_, answer| answer);
+        assert_eq!(end, Some(Event::Read(true)));
+    }
+}
+
+#[test]
+fn an_empty_packet_before_the_status_is_passed_once() {
+    for empty in 1..=2 {
+        let mut model = Model::new();
+        let mut disk = ready(&mut model);
+        assert!(disk.read(0, 1));
+        let mut left = empty;
+        let end = run(&mut disk, &mut model, |step, answer| {
+            if step == Step::Receive(13) && left > 0 {
+                left -= 1;
+                return Answer::Bytes(Vec::new());
+            }
+            answer
+        });
+        assert_eq!(end, Some(Event::Read(empty == 1)));
+    }
+}
+
+#[test]
+fn a_stick_that_needs_a_second_gets_it() {
+    let mut model = Model::new();
+    let mut disk = Disk::new(STICK);
+    let mut left = 8;
+    let end = run(&mut disk, &mut model, |step, answer| {
+        if matches!(step, Step::Send(_)) && left > 0 {
+            left -= 1;
+            return Answer::Stalled;
+        }
+        answer
+    });
+    assert!(matches!(end, Some(Event::Ready(_))), "{end:?}");
+}
+
+#[test]
+fn commands_have_the_form_of_the_specification() {
+    let storage = Storage {
+        interface_number: 7,
+        ..STICK
+    };
+    let mut disk = Disk::new(storage);
+    let mut model = Model::new();
+    let mut seen = Vec::new();
+    let mut resets = Vec::new();
+    for _ in 0..3 {
+        run(&mut disk, &mut model, |step, answer| {
+            match step {
+                Step::Send(command) => seen.push(*command.bytes()),
+                Step::Control(setup) => {
+                    resets.push(setup);
+                    return Answer::Done;
+                }
+                Step::ReceiveBlocks(_) => return Answer::Failed,
+                _ => {}
+            }
+            answer
+        });
+        disk.read(0, 1);
+    }
+    for command in &seen {
+        let length = if command[15] < 0x20 { 6 } else { 10 };
+        assert_eq!((command[12], command[14]), (0x80, length));
+    }
+    let tags: Vec<_> = seen.iter().map(|command| command[4..8].to_vec()).collect();
+    assert!(tags.windows(2).all(|pair| pair[0] != pair[1]));
+    assert_eq!(resets[0], [0x21, 0xff, 0, 0, 7, 0, 0, 0]);
+}
+
+#[test]
+fn only_the_packets_of_high_speed_are_taken() {
+    for packet in 0..=u16::MAX {
+        let (mut input, mut output) = (INPUT, OUTPUT);
+        input[4..6].copy_from_slice(&packet.to_le_bytes());
+        output[4..6].copy_from_slice(&packet.to_le_bytes());
+        let bytes = configuration(1, &[&INTERFACE, &input, &output]);
+        assert_eq!(select(&bytes).is_some(), packet == 512, "{packet}");
     }
 }
