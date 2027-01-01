@@ -305,8 +305,22 @@ criterion H02. The next steps on it, each with its own review and the owner's ag
    picture, the time, the pointer, typing, Calculator, the menu and Settings worked. Shut down closed the
    desktop, but the computer stayed on ([#2464](https://github.com/BaryonOS/BaryonOS/pull/2464)). The input
    was the built-in keyboard and touchpad, which are not on USB, so this says nothing about the USB driver.
-3. The same desktop with that repair: does the computer turn off, and does a USB mouse work?
-4. A USB start (`H02-USB`): keyboard and mouse, then unplug and plug in again. It writes to no disk.
+3. The same desktop with that repair. Done on 1 January 2027, with an image of commit `e3d42ba667`: the
+   computer turned itself off after Shut down. No USB mouse or keyboard was connected, so USB input is
+   still not tried on this computer.
+4. The same desktop with USB taken from the firmware and kept off, as a trial installation needs it. Done
+   on 1 January 2027, with an image of commit `69c17d8310`: Settings gave code `U10` (kept off as intended),
+   the built-in keyboard and touchpad worked, and the computer turned itself off and stayed off.
+5. A first look at the NVMe disk ([ADR-NVME-ANY-PLACE-20261231](../decisions/ADR-NVME-ANY-PLACE-20261231.md)).
+   Done once on 1 January 2027, with an image of commit `7becae96ce`. It ended with `LOOK:COMPLETE`: USB was
+   released, the other ports closed, the port above the disk checked the source of requests, and the IOMMU
+   contained the disk. The disk started, said what it is and stopped. The program has no read or write
+   command, so this says nothing about reading, writing or an installation. The system that was
+   already on that disk started normally afterwards.
+6. A USB start (`H02-USB`): keyboard and mouse, then unplug and plug in again. It writes to no disk.
+
+Found in step 3 and not repaired yet: the desktop showed the local time of the computer's clock as UTC. Another
+system on the same computer had set that clock to local time.
 
 ## Physical test protocols
 
