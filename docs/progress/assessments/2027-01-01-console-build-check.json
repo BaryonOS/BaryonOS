@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "dcd2297477c31fcf70153ca1de8587d1a4d08426",
+  "branch": "claude/console-build-check",
+  "task": "Build the profile with the pages before a session on every pull request that builds the desktop (#1717)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One more build in the shortest desktop job. It shows app code in the program that asks for secrets before a change lands, not in the nightly round. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
