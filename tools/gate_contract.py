@@ -60,7 +60,9 @@ def guest_expectation(phase, group):
         if group == "private-address-spaces-preemption-fairness-cleanup":
             required = MILESTONE_MARKERS["m3"]
         elif group.removeprefix("test-m3-") in M3_USER_PAGE_CASES:
-            required = BOOT_MARKERS + M2_AUDIT_MARKERS + ("M3:FAULT:USER_PAGE:PASS",)
+            # The firmware's tables are open to programs until the kernel has its own.
+            required = (BOOT_MARKERS + M2_AUDIT_MARKERS[:2] + ("M3:FIRMWARE_TABLES_OPEN",)
+                        + M2_AUDIT_MARKERS[2:] + ("M3:FAULT:USER_PAGE:PASS",))
         elif group.startswith("test-m3-") and group.removeprefix("test-m3-") in M3_CASES:
             case = group.removeprefix("test-m3-")
             observed = (M3_EVENT_MARKERS.get(

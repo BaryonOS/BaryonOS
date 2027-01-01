@@ -402,8 +402,15 @@ extern "C" fn run() -> ! {
     arch::stray_interrupt();
     #[cfg(feature = "test-m3-syscall")]
     arch::leave_syscall_on();
+    #[cfg(any(
+        feature = "test-m3-user-read",
+        feature = "test-m3-user-write",
+        feature = "test-m3-user-exec"
+    ))]
+    arch::open_firmware_tables();
     arch::protection();
     arch::activate(paging.root);
+    arch::page_protection();
     #[cfg(feature = "framebuffer")]
     crate::framebuffer::activated();
     #[cfg(feature = "firmware-screen")]

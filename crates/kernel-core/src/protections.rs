@@ -3,7 +3,8 @@
 //! One pure function decides, so host tests can feed it processors that nobody here has. No
 //! answer counts as open. Under a hypervisor the plan is only what the host reports. Bits:
 //! Intel's list of CPUID and architectural MSRs (version 8.0), Linux `cpufeatures.h`,
-//! `scattered.c` and `msr-index.h`; models: the tables in Linux `cpu/common.c` and `cpu/amd.c`.
+//! `scattered.c` and `msr-index.h`; models: the tables in Linux
+//! `cpu/common.c` and `cpu/amd.c`, compared on 1 January 2027 with versions 7.0 to 7.2.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Maker {
