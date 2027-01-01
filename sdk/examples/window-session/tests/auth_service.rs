@@ -507,7 +507,9 @@ impl Tpm for Model {
                     }
                 }
             }
-            Op::SealShare | Op::Share | Op::Change | Op::Replace => panic!("this service has no security keys"),
+            Op::SealShare | Op::Share | Op::Change | Op::Replace => {
+                panic!("this service has no security keys")
+            }
             Op::Interval => reply.copy_from_slice(&self.interval.ok_or(REFUSED)?.to_le_bytes()),
             Op::Mark => {
                 let (counter, _) = self.epoch(number)?;
