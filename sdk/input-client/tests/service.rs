@@ -567,7 +567,7 @@ fn only_real_send_eagain_retries_before_enqueue_and_receive_eagain_never_resends
     {
         let mut m = model.borrow_mut();
         let send = m.app_send;
-        for _ in 0..16 {
+        for _ in 0..capability_core::QUEUE_CAPACITY {
             m.engine.send(CLIENT, send, &Message::new()).unwrap();
         }
         m.queue_full = true;

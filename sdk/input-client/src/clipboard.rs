@@ -34,6 +34,12 @@ impl Text {
         self.length == 0
     }
 }
+impl core::str::FromStr for Text {
+    type Err = Error;
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Self::try_from(text)
+    }
+}
 impl TryFrom<&str> for Text {
     type Error = Error;
     fn try_from(text: &str) -> Result<Self, Error> {
@@ -450,6 +456,19 @@ mod tests {
         let text = Text::try_from(decoded.text).unwrap();
         assert_eq!(text.as_str(), request.text);
         assert_eq!(text.len(), 6);
+    }
+    #[test]
+    fn parsing_preserves_the_existing_text_conversion_contract() {
+        for input in ["", "é", &"é".repeat(MAX_TEXT / 2)] {
+            assert_eq!(
+                input.parse::<Text>().unwrap().as_str(),
+                Text::try_from(input).unwrap().as_str()
+            );
+        }
+        assert_eq!(
+            "x".repeat(MAX_TEXT + 1).parse::<Text>().err(),
+            Some(Error::TooLong)
+        );
     }
     #[test]
     fn maximum_body_is_in_bytes_and_oversize_encoding_clears_scratch() {

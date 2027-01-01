@@ -22,7 +22,7 @@ Work on the desktop is a chain of short steps. A key goes from the input source 
 ## What follows from the rules
 
 - A process counts as computing once for each tick of time that it uses, however it divides that time over its turns. A test checks this for 10,000 ticks with random steps.
-- When every process computes until the tick, the order is the plain rotation of before. The milestone test M3 checks that order for 16 processes.
+- When every process computes until the tick, the order is the plain rotation of before. The milestone test M3 checks that order for every process that can exist (20 since 1 January 2027).
 - A process that gives up its turn just before the tick gains nothing, because its time counts. Under the plain rotation such a process left almost nothing to the process after it.
 - Services that ask again and again leave a computing process about half of the time or more, because of the limit in rule 3. With steps of 3 microseconds they leave it more than 95%.
 - While every tick comes on time, a process V that always computes gets no less time than any other process, up to a constant. The argument has three steps:

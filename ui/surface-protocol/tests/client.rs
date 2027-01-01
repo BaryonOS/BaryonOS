@@ -37,7 +37,7 @@ enum Fault {
     ExitPeer,
 }
 struct Host {
-    engine: Engine,
+    engine: Box<Engine>,
     receiver: Receiver,
     send: u64,
     receive: u64,
@@ -67,7 +67,7 @@ impl Host {
         Self::configured(true)
     }
     fn configured(retained: bool) -> Rc<RefCell<Self>> {
-        let mut engine = Engine::new();
+        let mut engine = Box::new(Engine::new());
         for pid in 1..=3 {
             engine.register(pid).unwrap();
         }

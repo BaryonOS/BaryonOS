@@ -48,6 +48,9 @@ fn destination(e: &mut Engine) -> (u64, u64) {
     (root, send)
 }
 
+/// As many processes as the tables hold.
+const FULL: u64 = MAX_PROCESSES as u64;
+
 #[test]
 fn m6_explicit_write_flush_roots_preserve_legacy_rights_and_type_boundary() {
     run(|e| {
@@ -167,8 +170,8 @@ fn m6_queued_write_authority_revoke_exit_and_generation_remain_bounded() {
 #[test]
 fn m6_writable_objects_do_not_reduce_endpoint_or_separate_block_quota() {
     run(|e| {
-        setup(e, 16);
-        for pid in 1..=16 {
+        setup(e, FULL);
+        for pid in 1..=FULL {
             for _ in 0..MAX_OWNED_ENDPOINTS {
                 e.create_endpoint(pid).unwrap();
             }
@@ -235,14 +238,14 @@ fn ks10_wire_exact_offsets_canonical_fields_and_misaligned_byte_source() {
 #[test]
 fn monotone_process_identity_quota_and_process_row_reuse() {
     run(|e| {
-        setup(e, 16);
-        assert_atomic(e, Error::Quota, |e| e.register(17));
+        setup(e, FULL);
+        assert_atomic(e, Error::Quota, |e| e.register(FULL + 1));
         e.exit(1).unwrap();
         e.register(65536).unwrap();
         assert_atomic(e, Error::Invalid, |e| e.register(1));
         assert_atomic(e, Error::Invalid, |e| e.register(0));
         assert_atomic(e, Error::Invalid, |e| e.register(65536));
-        assert_eq!(e.stats().processes, 16);
+        assert_eq!(e.stats().processes, MAX_PROCESSES);
     });
 }
 
@@ -378,30 +381,54 @@ fn a_sender_leaves_a_place_for_each_other_sender() {
 
 #[test]
 fn a_sender_without_a_message_can_always_send() {
-    run(|e| {
-        setup(e, 5);
-        let root = e.create_endpoint(5).unwrap();
-        let handles = [1, 2, 3, 4].map(|pid| e.bootstrap_delegate(5, root, pid, SEND).unwrap());
-        let mut queued = [0_u32; 5];
-        let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
-        for _ in 0..20_000 {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            // Three of five steps send, so the queue is mostly full. The owner sends too.
-            let sender = (seed >> 8) as usize % 5;
-            if seed % 5 < 2 {
-                if let Ok(message) = e.receive(5, root) {
-                    queued[message.sender_pid as usize - 1] -= 1;
+    for senders in [4, MAX_PROCESSES - 1] {
+        run(move |e| {
+            let owner = senders as u64 + 1;
+            setup(e, owner);
+            let root = e.create_endpoint(owner).unwrap();
+            let handles: Vec<_> = (1..owner)
+                .map(|pid| e.bootstrap_delegate(owner, root, pid, SEND).unwrap())
+                .collect();
+            let mut queued = [0_u32; MAX_PROCESSES];
+            let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+            let mut refused = 0;
+            for _ in 0..20_000 {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                // Few steps read, so the queue is mostly full. The owner sends too.
+                let sender = (seed >> 8) as usize % (senders + 1);
+                if seed.is_multiple_of(owner) {
+                    if let Ok(message) = e.receive(owner, root) {
+                        queued[message.sender_pid as usize - 1] -= 1;
+                    }
+                    continue;
                 }
-            } else if sender == 4 {
-                queued[4] += u32::from(e.send(5, root, &Message::new()).is_ok());
-            } else {
-                let sent = e.send(sender as u64 + 1, handles[sender], &Message::new());
-                assert!(sent.is_ok() || queued[sender] != 0);
-                queued[sender] += u32::from(sent.is_ok());
+                let handle = handles.get(sender).copied().unwrap_or(root);
+                let sent = e.send(sender as u64 + 1, handle, &Message::new()).is_ok();
+                assert!(sent || sender == senders || queued[sender] != 0);
+                queued[sender] += u32::from(sent);
+                refused += u32::from(!sent);
             }
+            assert!(refused > 1_000);
+        });
+    }
+}
+
+#[test]
+fn every_other_process_finds_a_place_at_once() {
+    run(|e| {
+        setup(e, FULL);
+        let root = e.create_endpoint(FULL).unwrap();
+        let handles: Vec<_> = (1..FULL)
+            .map(|pid| e.bootstrap_delegate(FULL, root, pid, SEND).unwrap())
+            .collect();
+        // The first one takes all that it may.
+        while e.send(1, handles[0], &Message::new()).is_ok() {}
+        for (pid, handle) in (2..).zip(&handles[1..]) {
+            e.send(pid, *handle, &Message::new()).unwrap();
         }
+        assert_eq!(e.stats().queued_messages, QUEUE_CAPACITY);
     });
 }
 
@@ -410,7 +437,7 @@ fn ks11_snapshot_fifo_and_queue_quota() {
     run(|e| {
         setup(e, 2);
         let (root, dest) = destination(e);
-        for tag in 0..16 {
+        for tag in 0..QUEUE_CAPACITY as u64 {
             let mut m = Message::new();
             m.tag = tag;
             m.len = 1;
@@ -421,7 +448,7 @@ fn ks11_snapshot_fifo_and_queue_quota() {
             assert_eq!(m.tag, 999);
         }
         assert_atomic(e, Error::Again, |e| e.send(1, dest, &Message::new()));
-        for tag in 0..16 {
+        for tag in 0..QUEUE_CAPACITY as u64 {
             let m = e.receive(2, root).unwrap();
             assert_eq!(m.sender_pid, 1);
             assert_eq!(m.tag, tag);
@@ -755,14 +782,14 @@ fn ks15_slot_node_object_max_generation_retire_without_aba() {
 #[test]
 fn one_process_at_its_endpoint_limit_leaves_the_others_their_share() {
     run(|e| {
-        setup(e, 16);
+        setup(e, FULL);
         for _ in 0..MAX_OWNED_ENDPOINTS {
             e.create_endpoint(1).unwrap();
         }
         // The seventh is refused although the table has room.
         assert!(e.available_endpoints() > 0);
         assert_atomic(e, Error::Quota, |e| e.create_endpoint(1));
-        for pid in 2..=16 {
+        for pid in 2..=FULL {
             for _ in 0..MAX_OWNED_ENDPOINTS {
                 e.create_endpoint(pid).unwrap();
             }
@@ -773,15 +800,15 @@ fn one_process_at_its_endpoint_limit_leaves_the_others_their_share() {
 #[test]
 fn endpoint_owner_and_global_quotas_recover_after_close() {
     run(|e| {
-        setup(e, 16);
+        setup(e, FULL);
         let mut all = Vec::new();
-        for pid in 1..=16 {
+        for pid in 1..=FULL {
             for _ in 0..MAX_OWNED_ENDPOINTS {
                 all.push((pid, e.create_endpoint(pid).unwrap()));
             }
         }
         assert_eq!(e.stats().endpoints, MAX_ENDPOINTS);
-        for pid in 1..=16 {
+        for pid in 1..=FULL {
             assert_atomic(e, Error::Quota, |e| e.create_endpoint(pid));
         }
         for (pid, h) in all {
@@ -795,25 +822,25 @@ fn endpoint_owner_and_global_quotas_recover_after_close() {
 #[test]
 fn closed_object_tombstones_hold_global_capacity_without_retargeting() {
     run(|e| {
-        setup(e, 16);
+        setup(e, FULL);
         let mut foreign = Vec::new();
-        for pid in 1..=16 {
+        for pid in 1..=FULL {
             for _ in 0..MAX_OWNED_ENDPOINTS {
                 let root = e.create_endpoint(pid).unwrap();
-                foreign.push((pid, e.bootstrap_delegate(pid, root, 16, SEND).unwrap()));
+                foreign.push((pid, e.bootstrap_delegate(pid, root, FULL, SEND).unwrap()));
             }
         }
         e.exit(1).unwrap();
-        e.register(17).unwrap();
+        e.register(FULL + 1).unwrap();
         // New owner has no objects of its own: this is the global object bound,
         // not the independent owner limit.
-        assert_atomic(e, Error::Quota, |e| e.create_endpoint(17));
+        assert_atomic(e, Error::Quota, |e| e.create_endpoint(FULL + 1));
         let old = foreign[0].1;
-        assert_atomic(e, Error::Revoked, |e| e.check_endpoint(16, old, SEND));
-        e.close(16, old).unwrap();
-        let fresh = e.create_endpoint(17).unwrap();
-        e.check_endpoint(17, fresh, RECV).unwrap();
-        assert_atomic(e, Error::BadHandle, |e| e.check_endpoint(16, old, SEND));
+        assert_atomic(e, Error::Revoked, |e| e.check_endpoint(FULL, old, SEND));
+        e.close(FULL, old).unwrap();
+        let fresh = e.create_endpoint(FULL + 1).unwrap();
+        e.check_endpoint(FULL + 1, fresh, RECV).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_endpoint(FULL, old, SEND));
     });
 }
 
@@ -929,8 +956,8 @@ fn m5_revoked_queued_block_cap_cancels_complete_mixed_type_message() {
 #[test]
 fn m5_block_quota_is_separate_from_all_endpoint_objects() {
     run(|e| {
-        setup(e, 16);
-        for pid in 1..=16 {
+        setup(e, FULL);
+        for pid in 1..=FULL {
             for _ in 0..MAX_OWNED_ENDPOINTS {
                 e.create_endpoint(pid).unwrap();
             }

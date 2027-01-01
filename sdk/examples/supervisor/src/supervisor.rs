@@ -22,7 +22,7 @@ use nieuw_os_sdk_runtime::{
 };
 
 const LIMIT: usize = 400_000;
-const QUOTA_WORKERS: usize = 15;
+const QUOTA_WORKERS: usize = 19;
 
 // Evidence words read by the kernel (see kernel supervisor.rs SUP_WORDS).
 const EV_RESTARTS: u64 = 400;

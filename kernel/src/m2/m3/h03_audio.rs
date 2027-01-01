@@ -1072,6 +1072,10 @@ mod ipc {
         use super::*;
         use capability_core::QUEUE_CAPACITY;
 
+        // One row that the probe runs once for each place in a queue. The row after it must
+        // see Again, so a run with fewer or more turns fails.
+        const FILL: u64 = (QUEUE_CAPACITY as u64) << 32;
+
         // Indexes into `Plan::marks`.
         const AGAIN_ROW: usize = 0; // client 0: send to the full data ingress
         const REFUSE_ROW: usize = 1; // client 0: attachment to the full ingress
@@ -1079,7 +1083,7 @@ mod ipc {
         const RESUME_ROW: usize = 3; // client 0: data send after the drain
         const BROKER_FLUSH: usize = 4; // broker: receive Flush
         const OTHER_DATA: usize = 5; // broker: client 1 data before the drain
-        const DRAIN_FIRST: usize = 6; // broker: first of QUEUE_CAPACITY receives
+        const DRAIN_FIRST: usize = 6; // broker: the receives of a full queue
         const BROKER_RESUME: usize = 7; // broker: receive the resumed data
         const TABLE_FIRST: usize = 8; // broker: derive refused, table full
         const TABLE_LAST: usize = 9; // broker: derive refused, still full
@@ -1138,9 +1142,7 @@ mod ipc {
                 count: 0,
             };
             refuse(state, &mut s, b.ingress_send[0]);
-            for _ in 0..QUEUE_CAPACITY {
-                s.send(state, pcm_in, PCM, 0);
-            }
+            s.call(state, 0x20, pcm_in, PCM, 320, 0, 0, FILL);
             plan().marks[AGAIN_ROW] = s.send(state, pcm_in, PCM, AGAIN);
             // Capless refusal precedes the full-queue check (CE4 snapshot holds).
             plan().marks[REFUSE_ROW] = s.send(state, pcm_in, ONE_CAP, ACCESS);
@@ -1173,7 +1175,7 @@ mod ipc {
                 count: 0,
             };
             plan().marks[TABLE_FIRST] = s.call(state, 0x11, filler, SEND, 0, QUOTA, 0, 0);
-            // Client 0 sends Flush only after its 17th data send saw Again and
+            // Client 0 sends Flush only after its data send to the full queue saw Again and
             // the broker does not drain before this receive, so Flush arrives
             // while the data lane is full.
             plan().marks[BROKER_FLUSH] = s.call(
@@ -1203,9 +1205,7 @@ mod ipc {
             s.send(state, b.reply_send[1], REPLY, 0);
             // Flush: discard exactly the queued data, no retry, then empty.
             plan().marks[DRAIN_FIRST] = s.count;
-            for _ in 0..QUEUE_CAPACITY {
-                s.call(state, 0x21, b.ingress_recv[0][1], OUT, 320, 0, 4, 0);
-            }
+            s.call(state, 0x21, b.ingress_recv[0][1], OUT, 320, 0, 4, FILL);
             s.call(state, 0x21, b.ingress_recv[0][1], OUT, 320, AGAIN, 0, 0);
             s.send(state, b.reply_send[0], FACK, 0);
             plan().marks[BROKER_RESUME] = s.call(
@@ -1274,12 +1274,9 @@ mod ipc {
             serial::write(b"H03:FULL:RECEIVER_TABLE:PASS\n");
             let c0 = CLIENTS[0];
             let [control, pcm_in] = p.ingress[0];
-            // The saturating sends follow the four refusal rows directly.
+            // The row with the saturating sends follows the four refusal rows directly.
             let again = p.marks[AGAIN_ROW];
-            let saturated = again == 2 * LANES + QUEUE_CAPACITY
-                && p.rows[c0][2 * LANES..again]
-                    .iter()
-                    .all(|r| is(*r, 0x20, pcm_in, 0));
+            let saturated = again == 2 * LANES + 1 && is(p.rows[c0][2 * LANES], 0x20, pcm_in, 0);
             if !saturated || !is(row(p, c0, AGAIN_ROW), 0x20, pcm_in, AGAIN) {
                 fail(b"FULL_SATURATED");
             }
@@ -1306,23 +1303,15 @@ mod ipc {
                 fail(b"FULL_OTHER_CLIENT");
             }
             serial::write(b"H03:FULL:OTHER_CLIENT:PASS\n");
-            let drained = p.rows[BROKER][first..first + QUEUE_CAPACITY]
-                .iter()
-                .all(|r| is(*r, 0x21, p.recv[0][1], 0));
-            if !drained
-                || !is(
-                    p.rows[BROKER][first + QUEUE_CAPACITY],
-                    0x21,
-                    p.recv[0][1],
-                    AGAIN,
-                )
+            if !is(p.rows[BROKER][first], 0x21, p.recv[0][1], 0)
+                || !is(p.rows[BROKER][first + 1], 0x21, p.recv[0][1], AGAIN)
             {
                 fail(b"FULL_DRAIN");
             }
             serial::write(b"H03:FULL:DRAINED:PASS\n");
             if !is(row(p, c0, RESUME_ROW), 0x20, pcm_in, 0)
                 || !is(row(p, BROKER, BROKER_RESUME), 0x21, p.recv[0][1], 0)
-                || p.marks[BROKER_RESUME] <= first + QUEUE_CAPACITY
+                || p.marks[BROKER_RESUME] <= first + 1
             {
                 fail(b"FULL_RESUME");
             }

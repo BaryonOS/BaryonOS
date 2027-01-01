@@ -753,10 +753,20 @@ fn finish(s: &mut State) -> ! {
             );
         }
         _ => {
-            require(spawns_ok == 15 && spawn_quota_errors == 1, b"QUOTA_SPAWNS");
-            require(ev.spawns == 15 && ev.spawn_quota == 1, b"QUOTA_KERNEL");
-            require(ev.kills == 15 && killed_confirmed == 15, b"QUOTA_KILLS");
-            require(ev.max_live == 16 && ev.orphans_reaped == 0, b"QUOTA_LIVE");
+            const OTHERS: u64 = MAX_PROCESS_OBJECTS as u64 - 1;
+            require(
+                spawns_ok == OTHERS && spawn_quota_errors == 1,
+                b"QUOTA_SPAWNS",
+            );
+            require(ev.spawns == OTHERS && ev.spawn_quota == 1, b"QUOTA_KERNEL");
+            require(
+                ev.kills == OTHERS && killed_confirmed == OTHERS,
+                b"QUOTA_KILLS",
+            );
+            require(
+                ev.max_live == OTHERS + 1 && ev.orphans_reaped == 0,
+                b"QUOTA_LIVE",
+            );
         }
     }
     if case() != NORMAL {

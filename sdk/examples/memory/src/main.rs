@@ -356,7 +356,7 @@ pub extern "C" fn memory_main() -> ! {
     let generation = support::word(GENERATION);
     check((1..=2).contains(&generation), 2);
     check(
-        support::word(SLOT) < if support::word(CASE) == 4 { 16 } else { 2 },
+        support::word(SLOT) < if support::word(CASE) == 4 { 20 } else { 2 },
         4,
     );
     // SAFETY: Initial kernel-supplied private heap is mapped zeroed and unused.
