@@ -98,6 +98,10 @@ impl Questions {
         let Some(m) = Message::decode(bytes) else {
             return News::Foreign;
         };
+        // An answer that was under way at a lock gives nothing: a right in it ends.
+        if !possible && !matches!(from, From::App(_)) {
+            self.end(false, 0, now);
+        }
         match (from, m.kind) {
             (From::App(app), Kind::Ask) if usize::from(app) < DOCUMENT_APPS => {
                 self.ask(app, m.save, possible, now);
@@ -258,13 +262,16 @@ impl Questions {
         let chosen = open.step == Step::Other
             || (m.object, m.revision) == (open.proposal.object, open.proposal.revision);
         match m.value {
-            GIVEN if has_right && chosen && m.app == open.app => {
-                self.refused[usize::from(open.app)] = 0;
+            GIVEN if has_right && chosen && (m.app, m.save) == (open.app, open.save) => {
+                let at = usize::from(open.app);
+                self.refused[at] = 0;
+                // "Still open" after the notice would make the app wait for nothing.
+                self.to_app[at] = None;
                 self.open = None;
                 self.to_display = Some(Message::new(Kind::Stop, m.number));
                 return News::Open(notice);
             }
-            // Another document or app than the person chose.
+            // Another document, app or kind of right than the person chose.
             GIVEN => {
                 self.end(false, 1, now);
                 if has_right {
@@ -306,7 +313,7 @@ impl Questions {
             _ => {}
         }
     }
-    /// The screen is locked, Files has ended, or the system stops.
+    /// The screen is locked, Files has ended, or the system stops. Reminders stay.
     pub fn stop(&mut self, now: u64) {
         self.end(false, 0, now);
     }
@@ -321,11 +328,16 @@ impl Questions {
             self.later[usize::from(app)] = None;
         }
     }
+    /// Somebody signed out or another person signs in: a question or a reminder is never
+    /// for the next person.
+    pub fn person_changed(&mut self, now: u64) {
+        self.end(false, 0, now);
+        self.later = [None; DOCUMENT_APPS];
+    }
     /// Another display service, which knows no question and no reminder.
     pub fn display_replaced(&mut self, now: u64) {
-        self.end(false, 0, now);
+        self.person_changed(now);
         self.to_display = None;
-        self.later = [None; DOCUMENT_APPS];
     }
     /// Send what waits. `send` says whether it went out; if not, the next call tries again.
     pub fn pass_on(&mut self, mut send: impl FnMut(From, &[u8]) -> bool) {
@@ -415,6 +427,7 @@ mod tests {
             let given = Message {
                 value,
                 app: give.app,
+                save: give.save && value == GIVEN,
                 object,
                 revision,
                 ..Message::new(Kind::Given, give.number)
@@ -521,6 +534,108 @@ mod tests {
             );
             t.none();
         }
+    }
+    #[test]
+    fn a_wider_or_narrower_right_than_was_shown_ends() {
+        for choice in [THIS, OTHER] {
+            let mut t = Trial::default();
+            let show = t.shown();
+            t.choose(show, choice);
+            let give = t.take(From::Files, Kind::Give);
+            assert!(give.save);
+            let news = t.give(
+                Message {
+                    save: false,
+                    ..give
+                },
+                GIVEN,
+                DOCUMENT,
+            );
+            assert_eq!(news, News::End(notice(DOCUMENT)));
+            t.none();
+        }
+        // The person was shown "read".
+        let mut t = Trial::default();
+        t.send(From::App(0), Message::new(Kind::Ask, 0));
+        let check = t.take(From::Display, Kind::Check);
+        let yes = Message {
+            value: 1,
+            ..Message::new(Kind::Checked, check.number)
+        };
+        t.send(From::Display, yes);
+        t.now += PROPOSAL;
+        t.q.poll(t.now);
+        t.flush();
+        let show = t.take(From::Display, Kind::Show);
+        t.choose(show, OTHER);
+        let list = t.take(From::Files, Kind::Give);
+        assert!(!show.save && !list.save);
+        let news = t.give(Message { save: true, ..list }, GIVEN, DOCUMENT);
+        assert_eq!(news, News::End(notice(DOCUMENT)));
+    }
+    #[test]
+    fn an_answer_read_after_a_lock_gives_nothing() {
+        for answer in [Kind::Choice, Kind::Given] {
+            let mut t = Trial::default();
+            let show = t.shown();
+            let (from, message, news) = if answer == Kind::Choice {
+                let choice = Message {
+                    kind: Kind::Choice,
+                    value: THIS,
+                    ..show
+                };
+                (From::Display, choice.bare(), News::Taken)
+            } else {
+                t.choose(show, THIS);
+                let give = t.take(From::Files, Kind::Give);
+                let given = Message {
+                    kind: Kind::Given,
+                    value: GIVEN,
+                    ..give
+                };
+                (From::Files, given, News::End(notice(DOCUMENT)))
+            };
+            assert_eq!(t.q.receive(from, &message.encode(), false, 0), news);
+            t.flush();
+            assert!(!t.out.iter().any(|(_, m)| m.kind == Kind::Give));
+            t.none();
+            // The person did not refuse anything.
+            assert_eq!(t.q.refused, [0; DOCUMENT_APPS]);
+        }
+    }
+    #[test]
+    fn a_reminder_outlives_a_lock_but_not_the_person() {
+        for changes in [false, true] {
+            let mut t = Trial::default();
+            let show = t.shown();
+            t.choose(show, LATER);
+            t.none();
+            if changes {
+                t.q.person_changed(0);
+            } else {
+                t.q.stop(0);
+            }
+            t.send(From::Display, Message::new(Kind::Remind, 0));
+            assert_eq!(t.out.is_empty(), changes);
+        }
+        let mut t = Trial::default();
+        t.shown();
+        t.q.person_changed(0);
+        t.flush();
+        t.none();
+    }
+    #[test]
+    fn nothing_waits_for_an_app_that_has_its_right() {
+        let mut t = Trial::default();
+        let show = t.shown();
+        t.choose(show, THIS);
+        let give = t.take(From::Files, Kind::Give);
+        // The app asks again, and its queue is full.
+        let ask = Message::new(Kind::Ask, 0).encode();
+        t.q.receive(From::App(0), &ask, true, 0);
+        t.q.pass_on(|to, _| to != From::App(0));
+        assert_eq!(t.give(give, GIVEN, DOCUMENT), News::Open(notice(DOCUMENT)));
+        assert!(!t.out.iter().any(|(to, _)| *to == From::App(0)));
     }
     #[test]
     fn every_end_without_a_choice_is_none_and_a_late_right_ends() {

@@ -28,7 +28,7 @@ pub enum Kind {
     Choice,
     /// Init to Files: give this document (`THIS`), or show the list (`OTHER`).
     Give,
-    /// Its answer. `value` is a result below.
+    /// Its answer. `value` is a result below; `save` is the right that was given.
     Given,
     /// Init to Files and the display service: the question is over. `value` 1, for the
     /// display service only: the chosen document cannot be opened now.
@@ -118,7 +118,8 @@ impl Message {
             34 => (Show, 0, true, true, true, true, true),
             35 => (Choice, CLOSED, true, false, true, true, false),
             36 => (Give, OTHER, true, true, true, true, false),
-            37 => (Given, REFUSED, true, true, false, true, false),
+            // Only a right that was given is to read or to save.
+            37 => (Given, REFUSED, true, true, bytes[1] == GIVEN, true, false),
             38 => (Stop, 1, true, false, false, false, false),
             39 => (Remind, 0, false, true, false, false, false),
             _ => return Option::None,
@@ -184,5 +185,14 @@ mod tests {
             assert_eq!(Message::decode(&wrong), None, "{at}");
         }
         assert_eq!(show.named(&[b'x'; NAME + 1]), show);
+        for value in BACK..=REFUSED {
+            let given = Message {
+                value,
+                save: true,
+                ..Message::new(Kind::Given, 3)
+            };
+            let decoded = Message::decode(&given.encode());
+            assert_eq!(decoded, (value == GIVEN).then_some(given));
+        }
     }
 }
