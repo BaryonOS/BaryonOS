@@ -105,7 +105,9 @@ still goes first.
 - The policy is the highest of what is left and the one in the proof, compared as in item 3 of
   ADR-B03-PRODUCT-POLICY-20261231. The loader must find it with that digest.
 - Before the first write two things must be on the disk, both verified under that policy: a release that
-  the loader would start at that floor, and a recovery image at or above it. The recovery image may still
+  the loader would start at that floor, and a recovery image at or above the version of that release, because
+  a release above the floor starts as a trial, and that waits for such an image. Beside an open trial whose
+  release is gone, a lower release does not count: the next start would refuse it. The recovery image may still
   be in its inbox. Then the loader first puts it in a recovery slot, as at a first registration, and
   reads it back. When one of the two is missing, the loader writes nothing and says which version is
   needed. Without this check a registration could end complete on a computer where nothing starts.
@@ -131,6 +133,9 @@ Without an intact base the indices of this system are made new, in two steps:
   lose it. Then it removes `CONFIRM`, `FLOOR`, the policy record, `LREC`, the anchor domains and everything
   that is damaged. `GEN` stays when its public area is right, because its value says nothing. The anchor
   domains start again from the beginning, and network permissions are not restored (REL-05 section 10.5).
+  Every removal comes before the first index is made. An index whose public area is right can also be
+  written over, and one that already has exactly the content of a new one stays. Otherwise a start after
+  the new policy record, with `FLOOR` still to come, would remove that record again without end.
 
 Without this rule somebody could remove `FLOOR`, make an account of their own with an older recovery
 image and get a lower floor, while the account of the owner still opens. The same holds for the policy
