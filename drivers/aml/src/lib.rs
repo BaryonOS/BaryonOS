@@ -14,10 +14,10 @@ use alloc::{vec, vec::Vec};
 pub use aml_interpreter::aml::Limit;
 use aml_interpreter::aml::{
     namespace::{AmlName, NamespaceLevelKind},
-    object::Object,
+    object::{Object, ObjectType},
     Interpreter,
 };
-use aml_interpreter::AmlError;
+use aml_interpreter::{AmlError, RegionSpace};
 use core::str::FromStr;
 use guard::Guard;
 
@@ -317,19 +317,34 @@ impl<M: Machine> Reader<M> {
         // Every device depends on the controllers and on the two methods at the root. Those can ask
         // whether the controllers are connected, so these come first.
         let mut common = true;
-        let mut connected = Vec::new();
+        let mut controllers = Vec::new();
+        let mut initial_complete = true;
+        let mut attempted = Vec::new();
+        let mut ec_seen = false;
+        let mut ec_problem = false;
         self.machine.handler.begin_part(LOADING, last);
-        let controllers: Vec<_> = all
-            .iter()
-            .map(|path| (path, self.kind(path)))
-            .take_while(|(_, kind)| !matches!(kind, Err(error) if out_of_reach(error)))
-            .filter(|(_, kind)| matches!(kind, Ok(Some(Kind::Controller))))
-            .map(|(path, _)| path.clone())
-            .take(MAX_DEVICES)
-            .collect();
-        for path in controllers {
-            common &= self.connect(&path, last);
-            connected.push(path);
+        for path in &all {
+            match self.kind(path) {
+                Ok(Some(Kind::Controller)) => Self::remember_controller(&mut controllers, path),
+                Err(error) if out_of_reach(&error) => {
+                    initial_complete = false;
+                    break;
+                }
+                Err(_) => initial_complete = false,
+                _ => {}
+            }
+        }
+        match self.ec_scopes() {
+            Ok((present, scopes)) => {
+                ec_seen |= present;
+                if initial_complete && controllers.len() == 1 {
+                    common &= self.connect_scopes(&scopes, &mut attempted, last);
+                }
+            }
+            Err(error) => {
+                common &= self.ec_incomplete(error);
+                ec_problem = true;
+            }
         }
         for root in ["\\_INI", "\\_SB._INI"] {
             self.machine.handler.begin_part(STARTING, last);
@@ -339,30 +354,49 @@ impl<M: Machine> Reader<M> {
         }
         let mut found = Vec::new();
         self.machine.handler.begin_part(LOADING, last);
+        let mut final_complete = true;
         for path in all {
             let kind = match self.kind(&path) {
                 Ok(kind) => kind,
                 Err(error) if out_of_reach(&error) => {
                     self.counts.incomplete += 1;
+                    final_complete = false;
                     break;
                 }
                 Err(_) => {
                     self.counts.skipped += 1;
+                    final_complete = false;
                     None
                 }
             };
             if let Some(kind) = kind {
+                if kind == Kind::Controller {
+                    Self::remember_controller(&mut controllers, &path);
+                }
                 if found.len() == MAX_DEVICES {
                     self.counts.incomplete += 1;
+                    final_complete = false;
                     break;
                 }
                 found.push((path, kind));
             }
         }
-        // One that could not be recognised before the root started.
-        for (path, kind) in &found {
-            if *kind == Kind::Controller && !connected.contains(path) {
-                common &= self.connect(path, last);
+        // A newly visible second controller is ambiguous even if an earlier notification ran.
+        match self.ec_scopes() {
+            Ok((present, scopes)) => {
+                ec_seen |= present;
+                if ec_seen && (controllers.len() != 1 || !final_complete) {
+                    if !ec_problem {
+                        common &= self.ec_incomplete(AmlError::LibUnimplemented);
+                    }
+                } else if !ec_problem && controllers.len() == 1 {
+                    common &= self.connect_scopes(&scopes, &mut attempted, last);
+                }
+            }
+            Err(error) => {
+                if !ec_problem {
+                    common &= self.ec_incomplete(error);
+                }
             }
         }
         // ACPI 6.5, 6.5.1: from the top down; `_INI` only where a device is there, and nothing at all
@@ -410,13 +444,105 @@ impl<M: Machine> Reader<M> {
         }
     }
 
-    /// Says that space 3, the controller, can be used.
-    fn connect(&mut self, path: &AmlName, last: u64) -> bool {
-        self.machine.handler.begin_part(STARTING, last);
-        let connected = [3, 1].map(|value| Object::Integer(value).wrap()).to_vec();
-        let result =
-            child(path, "_REG").and_then(|path| self.machine.evaluate_if_present(path, connected));
-        self.started(result.map(drop))
+    /// Two distinct identities already prove that the one-slot host interface is ambiguous.
+    fn remember_controller(controllers: &mut Vec<AmlName>, path: &AmlName) {
+        if controllers.len() < 2 && !controllers.contains(path) {
+            controllers.push(path.clone());
+        }
+    }
+
+    /// Select declaration scopes, never ancestors or aliases of the region declaration.
+    /// These bounds check the existing host slot's shape; notification separately requires one controller.
+    fn ec_scopes(&self) -> Result<(bool, Vec<AmlName>), AmlError> {
+        let mut present = false;
+        let mut scopes = Vec::new();
+        self.machine.namespace.lock().traverse(|path, level| {
+            aml_interpreter::Handler::step(&self.machine.handler)?;
+            let mut here = false;
+            for (flags, value) in level.values.values() {
+                aml_interpreter::Handler::step(&self.machine.handler)?;
+                if flags.is_alias() {
+                    continue;
+                }
+                if let Object::OpRegion(region) = &*value.try_read()? {
+                    if region.space == RegionSpace::EmbeddedControl {
+                        present = true;
+                        here = true;
+                        // The existing host slot represents only controller registers0..255.
+                        if region.base >= 256
+                            || !region
+                                .base
+                                .checked_add(region.length)
+                                .is_some_and(|end| end <= 256)
+                        {
+                            return Err(AmlError::OutsideRegion);
+                        }
+                    }
+                }
+            }
+            if here {
+                if let Some((_, (_, method))) = level
+                    .values
+                    .iter()
+                    .find(|(name, _)| name.as_str() == "_REG")
+                {
+                    match &*method.try_read()? {
+                        Object::Method { flags, .. } | Object::NativeMethod { flags, .. } => {
+                            if flags.arg_count() != 2 {
+                                return Err(AmlError::MethodArgCountIncorrect);
+                            }
+                        }
+                        other => {
+                            return Err(AmlError::ObjectNotOfExpectedType {
+                                expected: ObjectType::Method,
+                                got: other.typ(),
+                            })
+                        }
+                    }
+                    if scopes.len() == MAX_DEVICES {
+                        return Err(AmlError::TooMuch(Limit::Size));
+                    }
+                    scopes.push(path.clone());
+                }
+            }
+            Ok(true)
+        })?;
+        Ok((present, scopes))
+    }
+
+    fn ec_incomplete(&mut self, error: AmlError) -> bool {
+        self.counts.incomplete += 1;
+        self.started(Err(error))
+    }
+
+    fn connect_scopes(
+        &mut self,
+        scopes: &[AmlName],
+        attempted: &mut Vec<AmlName>,
+        last: u64,
+    ) -> bool {
+        let mut worked = true;
+        for scope in scopes {
+            if attempted.contains(scope) {
+                continue;
+            }
+            if attempted.len() == MAX_DEVICES {
+                return self.ec_incomplete(AmlError::TooMuch(Limit::Size));
+            }
+            attempted.push(scope.clone());
+            self.machine.handler.begin_part(STARTING, last);
+            let result = if aml_interpreter::Handler::nanos_since_boot(&self.machine.handler) > last
+            {
+                Err(AmlError::TooMuch(Limit::Time))
+            } else {
+                let connected = [3, 1].map(|value| Object::Integer(value).wrap()).to_vec();
+                child(scope, "_REG")
+                    .and_then(|path| self.machine.evaluate_if_present(path, connected))
+                    .map(drop)
+            };
+            worked &= self.started(result);
+        }
+        worked
     }
 
     fn start_one(&mut self, path: &AmlName, last: u64) -> Start {

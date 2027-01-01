@@ -178,7 +178,10 @@ fn firmware_memory_is_never_written() {
 fn a_broken_program_costs_only_its_answer() {
     let fake = machine();
     let mut reader = Reader::new(&[HOSTILE], fake.clone()).unwrap();
-    assert_eq!(reader.counts().incomplete, 0);
+    // CHSE is an EC region without a controller: initialization is explicitly incomplete,
+    // while each later bounded question still reports its own error independently.
+    assert_eq!(reader.counts().incomplete, 1);
+    assert_eq!(reader.counts().failed_starts, 1);
     let expected = [
         ("endless loop", Error::Limit(Limit::Steps)),
         ("endless calls", Error::Limit(Limit::Steps)),
@@ -3801,4 +3804,312 @@ fn reviewed_buffer_field_units_detach_sources_before_handler_callbacks() {
         [(0, 1, 1), (0, 1, 2), (0, 1, 3)]
     );
     assert_eq!(host.0.borrow().locks, [true, false]);
+}
+
+#[derive(Clone, Copy)]
+enum RegBody {
+    Good,
+    Missing,
+    Alias,
+    Error,
+    Deadline,
+    Write,
+    WrongType,
+    WrongArity,
+}
+#[derive(Clone, Copy)]
+enum EcProviders {
+    None,
+    Single,
+    Multiple,
+    Nested,
+    LateSingle,
+    LateSecond,
+}
+fn reg_scope_fixture(
+    providers: EcProviders,
+    regions: bool,
+    body: RegBody,
+    extra: usize,
+    bad_range: bool,
+) -> Vec<u8> {
+    fn num(n: u8) -> Vec<u8> {
+        match n {
+            0 => vec![0],
+            1 => vec![1],
+            _ => vec![0x0a, n],
+        }
+    }
+    fn name(path: &str) -> Vec<u8> {
+        let root = path.starts_with('\\');
+        let parts: Vec<_> = path.trim_start_matches('\\').split('.').collect();
+        let mut result = if root { vec![b'\\'] } else { vec![] };
+        if parts.len() == 2 {
+            result.push(0x2e);
+        } else if parts.len() > 2 {
+            result.extend_from_slice(&[0x2f, parts.len() as u8]);
+        }
+        for part in parts {
+            assert_eq!(part.len(), 4);
+            result.extend_from_slice(part.as_bytes());
+        }
+        result
+    }
+    fn method(id: &str, args: u8, code: &[u8]) -> Vec<u8> {
+        package(&[0x14], &[id.as_bytes(), &[args], code])
+    }
+    fn device(id: &str, code: &[u8]) -> Vec<u8> {
+        package(&[0x5b, 0x82], &[id.as_bytes(), code])
+    }
+    fn sum() -> Vec<u8> {
+        b"\x72CHCNPCNT\0".to_vec()
+    }
+    fn equal(a: Vec<u8>, b: Vec<u8>) -> Vec<u8> {
+        [vec![0x93], a, b].concat()
+    }
+    fn conjunction(a: Vec<u8>, b: Vec<u8>) -> Vec<u8> {
+        [vec![0x90], a, b].concat()
+    }
+    fn region(space: u8, bad: bool) -> Vec<u8> {
+        [
+            b"\x5b\x80ERAM".as_slice(),
+            &[space],
+            if bad { b"\x0b\x00\x01" } else { b"\0" },
+            b"\x01",
+        ]
+        .concat()
+    }
+    fn reg(counter: &str, body: RegBody) -> Vec<u8> {
+        if matches!(body, RegBody::Missing) {
+            return vec![];
+        }
+        if matches!(body, RegBody::Alias) {
+            return b"\x06\\REGM_REG".to_vec();
+        }
+        if matches!(body, RegBody::WrongType) {
+            return b"\x08_REG\0".to_vec();
+        }
+        let prefix: Vec<u8> = match body {
+            RegBody::Error => b"\x78\x01\0\0\0".to_vec(),
+            RegBody::Deadline => b"\x5b\x22\x0b\xf4\x01".to_vec(),
+            RegBody::Write => b"\x70\x01REGV".to_vec(),
+            _ => vec![],
+        };
+        let code = [prefix, vec![0x75], counter.as_bytes().to_vec()].concat();
+        let condition = b"\x90\x93\x68\x0a\x03\x93\x69\x01";
+        let conditional = package(&[0xa0], &[condition, &code]);
+        method(
+            "_REG",
+            if matches!(body, RegBody::WrongArity) {
+                1
+            } else {
+                2
+            },
+            &conditional,
+        )
+    }
+    fn hid(dynamic: bool) -> Vec<u8> {
+        if dynamic {
+            method("_HID", 0, b"\xa4DYNH")
+        } else {
+            b"\x08_HID\x0dPNP0C09\0".to_vec()
+        }
+    }
+    let mut prefix = vec![];
+    for id in ["CHCN", "PCNT", "PARN", "ACNT", "OCNT", "ROOT", "DEPD"] {
+        prefix.extend_from_slice(&[vec![0x08], id.as_bytes().to_vec(), vec![0]].concat());
+    }
+    prefix.extend_from_slice(b"\x08DYNH\x0d\0");
+    let good_method = reg("CHCN", RegBody::Good);
+    let mut shared = good_method.clone();
+    shared[5..9].copy_from_slice(b"REGM"); // package uses four-byte PkgLength.
+    prefix.extend(shared);
+    let mut child = vec![];
+    if regions {
+        child.extend(region(3, bad_range));
+        child.extend_from_slice(b"\x5b\x80RAM2\x03\x0a\x02\x01");
+        child.extend(package(&[0x5b, 0x81], &[b"ERAM\x01REGV\x08"]));
+    }
+    child.extend(reg("CHCN", body));
+    let child = device("CHLD", &child);
+    let mut ec = vec![];
+    if !matches!(providers, EcProviders::None) {
+        ec.extend(hid(matches!(providers, EcProviders::LateSingle)));
+    }
+    ec.extend(reg("PARN", RegBody::Good));
+    ec.extend(child);
+    let second = device("EC01", &hid(matches!(providers, EcProviders::LateSecond)));
+    if matches!(providers, EcProviders::Nested) {
+        ec.extend(second.clone());
+    }
+    prefix.extend(device("EC00", &ec));
+    if matches!(providers, EcProviders::Multiple | EcProviders::LateSecond) {
+        prefix.extend(second);
+    }
+    let peer = [
+        if regions { region(3, false) } else { vec![] },
+        reg("PCNT", RegBody::Good),
+    ]
+    .concat();
+    prefix.extend(device("PEER", &peer));
+    let alias = if regions {
+        [vec![0x06], name("\\EC00.CHLD.ERAM"), b"COPY".to_vec()].concat()
+    } else {
+        vec![]
+    };
+    prefix.extend(device(
+        "ALIA",
+        &[alias, reg("ACNT", RegBody::Good)].concat(),
+    ));
+    prefix.extend(device(
+        "OSPC",
+        &[region(0, false), reg("OCNT", RegBody::Good)].concat(),
+    ));
+    for index in 0..extra {
+        prefix.extend(device(
+            &format!("R{index:03}"),
+            &[region(3, false), reg("CHCN", RegBody::Good)].concat(),
+        ));
+    }
+    let mut root_ini = [vec![0x70], sum(), b"ROOT".to_vec()].concat();
+    if matches!(providers, EcProviders::LateSingle | EcProviders::LateSecond) {
+        root_ini.extend_from_slice(b"\x70\x0dPNP0C09\0DYNH");
+    }
+    prefix.extend(method("_INI", 0, &root_ini));
+    let expected_child = if !regions || matches!(body, RegBody::Missing) {
+        0
+    } else {
+        1
+    };
+    let expected_peer = u8::from(regions);
+    let total = expected_child + expected_peer;
+    let initial = if matches!(providers, EcProviders::LateSingle) {
+        0
+    } else {
+        total
+    };
+    let mut condition = equal(name("CHCN"), num(expected_child));
+    for (id, value) in [
+        ("PCNT", expected_peer),
+        ("PARN", 0),
+        ("ACNT", 0),
+        ("OCNT", 0),
+        ("ROOT", initial),
+        ("DEPD", total),
+    ] {
+        condition = conjunction(condition, equal(name(id), num(value)));
+    }
+    let dep_ini = method("_INI", 0, &[vec![0x70], sum(), b"DEPD".to_vec()].concat());
+    let lid_method = method("_LID", 0, &[vec![0xa4], condition].concat());
+    prefix.extend(device(
+        "LID0",
+        &[b"\x08_HID\x0dPNP0C0D\0".to_vec(), dep_ini, lid_method].concat(),
+    ));
+    table(&prefix)
+}
+#[test]
+fn reviewed_ec_reg_notifies_exact_child_and_peer_defining_scopes_once_before_initializers() {
+    for body in [RegBody::Good, RegBody::Alias, RegBody::Missing] {
+        let input = reg_scope_fixture(EcProviders::Single, true, body, 0, false);
+        let fake = machine();
+        let mut reader = Reader::new(&[&input], fake.clone()).unwrap();
+        let answer = reader.lid_open();
+        assert_eq!(
+            answer,
+            Ok(Some(sure(true))),
+            "{answer:?}: {:?}",
+            reader.counts()
+        );
+        let counts = reader.counts();
+        assert_eq!(
+            (counts.incomplete, counts.skipped, counts.failed_starts),
+            (0, 0, 0)
+        );
+        assert!(
+            fake.0.borrow().asked.is_empty(),
+            "notification names/metadata must not perform device I/O"
+        );
+    }
+}
+#[test]
+fn reviewed_ec_reg_requires_single_binding_but_does_not_penalize_absent_ec_regions() {
+    for providers in [
+        EcProviders::None,
+        EcProviders::Multiple,
+        EcProviders::Nested,
+    ] {
+        let input = reg_scope_fixture(providers, true, RegBody::Good, 0, false);
+        let mut reader = Reader::new(&[&input], machine()).unwrap();
+        let answer = reader.lid_open().unwrap().unwrap();
+        assert!(!answer.started);
+        assert!(!answer.value);
+        assert!(reader.counts().incomplete > 0);
+        assert!(reader.counts().failed_starts > 0);
+    }
+    for providers in [
+        EcProviders::None,
+        EcProviders::Single,
+        EcProviders::Multiple,
+    ] {
+        let input = reg_scope_fixture(providers, false, RegBody::Good, 0, false);
+        let mut reader = Reader::new(&[&input], machine()).unwrap();
+        assert_eq!(reader.lid_open(), Ok(Some(sure(true))));
+        assert_eq!(reader.counts().incomplete, 0);
+        assert_eq!(reader.counts().failed_starts, 0);
+    }
+}
+#[test]
+fn reviewed_ec_reg_second_pass_deduplicates_and_marks_late_controller_ambiguity() {
+    let input = reg_scope_fixture(EcProviders::LateSingle, true, RegBody::Good, 0, false);
+    let mut reader = Reader::new(&[&input], machine()).unwrap();
+    assert_eq!(
+        reader.lid_open(),
+        Ok(Some(sure(true))),
+        "late singleton binds only after root initialization"
+    );
+    let input = reg_scope_fixture(EcProviders::LateSecond, true, RegBody::Good, 0, false);
+    let mut reader = Reader::new(&[&input], machine()).unwrap();
+    assert_eq!(
+        reader.lid_open(),
+        Ok(Some(Answer {
+            value: true,
+            started: false
+        })),
+        "earlier once-only notifications do not prove final binding"
+    );
+    assert!(reader.counts().incomplete > 0);
+    assert!(reader.counts().failed_starts > 0);
+}
+#[test]
+fn reviewed_ec_reg_failures_bounds_and_deadlines_never_claim_success() {
+    for body in [
+        RegBody::Error,
+        RegBody::Deadline,
+        RegBody::Write,
+        RegBody::WrongType,
+        RegBody::WrongArity,
+    ] {
+        let input = reg_scope_fixture(EcProviders::Single, true, body, 0, false);
+        let fake = machine();
+        let before = fake.0.borrow().controller;
+        let mut reader = Reader::new(&[&input], fake.clone()).unwrap();
+        let answer = reader.lid_open().unwrap().unwrap();
+        assert!(!answer.started);
+        assert!(reader.counts().failed_starts > 0);
+        assert_eq!(fake.0.borrow().controller, before);
+        if matches!(body, RegBody::Write) {
+            assert!(reader.counts().refused > 0);
+        }
+        if matches!(body, RegBody::Deadline) {
+            assert!(fake.0.borrow().now >= 500_000_000);
+            assert!(fake.0.borrow().now < 5_000_000_000);
+        }
+    }
+    for (extra, bad_range) in [(33, false), (0, true)] {
+        let input = reg_scope_fixture(EcProviders::Single, true, RegBody::Good, extra, bad_range);
+        let mut reader = Reader::new(&[&input], machine()).unwrap();
+        assert!(!reader.lid_open().unwrap().unwrap().started);
+        assert!(reader.counts().incomplete > 0);
+        assert!(reader.counts().failed_starts > 0);
+    }
 }

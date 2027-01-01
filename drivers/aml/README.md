@@ -182,3 +182,17 @@ loop. Integer and String write rules remain distinct; no handler/range/space per
 Match converts its u64 start to usize with a checked conversion and validates the package slice
 before any lookup. Its portable boundary regression runs on the host; it is not evidence that
 a 32-bit target was executed.
+
+EC startup notification uses actual non-aliased EmbeddedControl OpRegion definition scopes,
+with an exact local two-argument `_REG` name (a valid method alias is allowed). Other address
+spaces, aliases of region declarations, and unpaired ancestor methods are not notification
+sources. The current Machine interface has one logical controller slot and no controller ID:
+only one unambiguous selected controller can bind that slot. Declared ranges must fit its
+existing 0..255 register shape; these numeric checks grant no access, and every handler access
+may still be refused. EC writes remain refused.
+The defining scopes can be children or peers of that controller. Notifications are bounded
+and attempted once across both discovery passes, before the dependent initializers. A later
+second controller or incomplete binding is reported as incomplete/failed startup; earlier
+notification attempts do not establish final binding. No EC definitions means unrelated devices
+are unaffected. This is a bounded read-only host contract, not physical EC readiness, multiple-
+controller support, ECDT integration or a new kernel permission.
