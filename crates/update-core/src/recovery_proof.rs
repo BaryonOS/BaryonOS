@@ -338,8 +338,13 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
     // The firmware says that a version worked only when the TPM cannot.
     let worked = left.floor.map_or(found.uefi_floor, |f| f.floor);
     if floor > worked && floor <= refused {
-        // As the floor this version would start again.
-        floor = refused.saturating_add(1);
+        // As the floor this version would start again. The lowest release above it that is here
+        // starts as the floor also when no recovery image for its trial is there.
+        floor = (found.slots.iter().flatten())
+            .map(|s| s.version)
+            .filter(|version| *version > refused)
+            .min()
+            .unwrap_or(refused.saturating_add(1));
     }
     // As `trial::step` chooses: at the floor only the release that the TPM remembers.
     let known = left
@@ -393,7 +398,10 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
             .find(|(_, is)| *is == index)
             .map(|(at, _)| *at)
     };
-    let step = if left.floor.is_none() && i.other {
+    let step = if left.trial.is_some() && !trial_stays {
+        // Before the confirmation goes: without that the version would count as refused.
+        Step::Trial(new)
+    } else if left.floor.is_none() && i.other {
         Step::RemoveOthers
     } else if let Some(place) = first(Index::Foreign) {
         Step::Remove(place)

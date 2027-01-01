@@ -216,6 +216,10 @@ impl Computer {
     }
     /// The version that an ordinary start of the product runs now.
     fn starts(&self) -> Option<u64> {
+        self.starts_beside(9)
+    }
+    /// The same with this version of the recovery image.
+    fn starts_beside(&self, recovery: u64) -> Option<u64> {
         let bytes = |index| match index {
             Index::Written(b) => Some(b),
             _ => None,
@@ -236,7 +240,7 @@ impl Computer {
             },
             HEALTH_LIST_1,
             true,
-            &[release(9), None],
+            &[release(recovery), None],
             1,
             true,
         );
@@ -590,6 +594,10 @@ fn a_refused_version_stays_refused() {
         }
     }
     assert_eq!((c.end().refused(), c.end().starts()), (5, Some(6)));
+    // Also when its trial would wait for a recovery image.
+    c.slots[1] = release(7);
+    let end = c.end();
+    assert_eq!((end.starts_beside(5), end.tpm_floor()), (Some(7), 7));
     // Version 6 was refused too.
     let mut both = c;
     both.slots[0] = None;
@@ -668,6 +676,17 @@ fn a_cut_raise_of_the_floor_is_not_behind() {
         .encode(),
     );
     assert_eq!(late.end().starts(), Some(6));
+    // Without FLOOR its confirmation goes, but it is never taken for refused.
+    late.indices.floor = Index::Absent;
+    for slots in [[release(5), release(6)], [None, release(6)]] {
+        for uefi_floor in [0, 5] {
+            (late.slots, late.uefi_floor) = (slots, uefi_floor);
+            for cut in late.run().unwrap() {
+                assert!(cut.proof == Seen::Absent || cut.run().is_ok());
+            }
+            assert_eq!((late.end().refused(), late.end().starts()), (0, Some(6)));
+        }
+    }
     c.indices.confirm = Index::Unwritten;
     assert_eq!(c.starts(), None);
     assert_eq!((c.end().tpm_floor(), c.end().starts()), (6, Some(6)));
