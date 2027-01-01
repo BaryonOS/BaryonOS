@@ -235,7 +235,8 @@ and replace the list above where they differ:
 Open for the step that connects this to the compositor: refuse a message that comes before the
 answer to the last one, and end that tree; a fixed maximum of these messages in each turn, after
 input and drawing; a focus event to the window when it comes back after a lock or a page that
-erased its tree, so that it sends again; window and generation on every view, and a reader that
+erased its tree, so that it sends again; before that, drop every message that waited, because
+the compositor then no longer knows which trees are old, and a small one fits in one piece; window and generation on every view, and a reader that
 erases its copy when they change; an application that sends its latest state and not every step
 between. Before the product: the measurements and the room in the compositor, the setting of
 section 8.2, without which the reader gets no tree of an application, and how the reader hears
