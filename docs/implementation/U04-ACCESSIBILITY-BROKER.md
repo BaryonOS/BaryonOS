@@ -194,6 +194,54 @@ identity.
 - **Update rate:** at most one committed snapshot or delta per presented frame per
   surface; extra updates coalesce to the latest.
 
+**As built, between the compositor and the broker**
+(`sdk/examples/window-session/src/view.rs`): only a snapshot of the shell, and the broker
+asks for each piece. A request with generation, offset and length zero asks for a new
+snapshot; the first answer names all three. Each answer carries its generation, offset
+and the whole length in the header, so there is no separate `BEGIN` or `COMMIT`: the
+broker decodes after the last piece. The compositor holds one snapshot of at most 16 KiB,
+erases it after the last piece and as soon as the lock or a sign-in page shows, and sends an answer once without waiting.
+At every request it asks `0xD5 assist_of` about the sender that the kernel names. It
+answers only a sender with `ASSIST_READ` in an active session, and later pieces only in
+the same session with the same unlock and switch epochs. Every other request gets no
+answer. A shell that shows the lock, a list of users, a request for authentication, the setup or
+the recovery key has no snapshot. The compositor has one endpoint on which only the
+broker sends. It reads one message there in each turn, after those of the services, so at most
+one new snapshot. A broker that asks without end cannot fill the queue of the services. It
+costs one snapshot in each turn and keeps the compositor awake. Trees of applications, deltas, announcements and actions are not built.
+
+**Between an application and the compositor** the messages exist as a library
+(`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them; nothing sends
+them yet. The rules follow the Builder's verdict on #1309 (1 January 2027)
+and replace the list above where they differ:
+
+- The compositor keeps one tree, of the window with the keyboard focus, and not one for each
+  surface. A review of another window needs its focus first, and a live message of a window
+  behind is not announced; it has to come as a notification.
+- There is one buffer of 64 KiB. A new tree erases the one before, and a tree that breaks a rule
+  leaves none, so N-A2 no longer keeps the previous tree here. The limit stays 512 nodes, and the
+  check needs no room for the nodes.
+- Every piece names its epoch, generation, offset and the whole length, so there is no separate
+  `BEGIN` or `COMMIT`. Every piece gets one answer. A tree may begin 50 ms after the last piece
+  of the tree before, also when that one was refused or never finished. Another window, or the
+  same one back in front, does not wait.
+- Another window, process or size, a lock, and a page that no reader may see erase the tree, also
+  one that is on its way.
+- An application sends by itself, after it drew a change and when it gets the focus. No answer
+  says whether somebody reads: applications must not learn who uses assistive technology.
+- The check refuses a secret field that contradicts itself. It cannot see that an application
+  describes a secret as ordinary text; for applications that stays a rule to follow.
+
+Open for the step that connects this to the compositor: refuse a message that comes before the
+answer to the last one, and end that tree; a fixed maximum of these messages in each turn, after
+input and drawing; a focus event to the window when it comes back after a lock or a page that
+erased its tree, so that it sends again; before that, drop every message that waited, because
+the compositor then no longer knows which trees are old, and a small one fits in one piece; window and generation on every view, and a reader that
+erases its copy when they change; an application that sends its latest state and not every step
+between. Before the product: the measurements and the room in the compositor, the setting of
+section 8.2, without which the reader gets no tree of an application, and how the reader hears
+of a change.
+
 ## 7. Event channel
 
 The compositor derives events by comparing committed trees; applications do not emit
@@ -333,8 +381,10 @@ Lock has two separate requirements (B, C4):
   at each opening of a session, whether or not a screen reader is in use, and ends the
   process at the lock, at sign-out and at the end of the sign-in service. Its pages are
   erased before reuse and the next sign-in starts a new one. A broker that faults stays
-  away until then. It holds `ASSIST_READ` only and serves nothing yet: the
-  `SESSION_OBSERVE` handle of the compositor, the session view and speech are not built.
+  away until then. It also ends with its compositor, and the next compositor gets a new
+  one. It holds `ASSIST_READ`, one endpoint to ask the compositor and one for the answers.
+  The compositor is the only holder of `SESSION_OBSERVE`. The broker reads one view of
+  the shell (section 6), checks it and erases it; speech and braille are not built.
 - **Before a product S3 (OQ1 erasure):** the broker's memory that held session
   plaintext, including utterance text and PCM in the broker's domain, is zeroised; the
   broker then reports clean, otherwise S3 refuses with a visible reason. This is U's
@@ -415,7 +465,7 @@ here.
 | ID | Attack or fault | Expected |
 |---|---|---|
 | N-A1 | SEM1 message from a process that is not the surface owner | refused before decode; no tree change |
-| N-A2 | Tree naming another surface's id, bounds outside the surface, cyclic parent, duplicate id, dangling relation | refused; previous tree kept |
+| N-A2 | Tree naming another surface's id, bounds outside the surface, cyclic parent, duplicate id, dangling relation | refused; previous tree kept, or none between an application and the compositor (section 6) |
 | N-A3 | Over-limit node count, text length or message size | refused or coalesced; UI thread not blocked |
 | N-A4 | `ACT` with a stale generation, an unadvertised action or a disabled node | refused by the app's revalidation; no side effect |
 | N-A5 | `ACT` or read without `ASSIST-*`, or with the previous session epoch | refused by the compositor |

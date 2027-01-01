@@ -252,6 +252,15 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
     return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 
+def reserve_for_device(directory: Path, start: int, end: int) -> list[str]:
+    """A DMAR table that names `start..end` as memory of device 2, without a unit. The memory map stays as it is, as
+    with firmware that forgot to list it there."""
+    scope = bytes((1, 8, 0, 0, 0, 0, 2, 0))
+    region = struct.pack("<HHHHQQ", 1, 24 + len(scope), 0, 0, start, end - 1) + scope
+    (directory / "dmar.bin").write_bytes(bytes((38, *bytes(11))) + region)
+    return ["-acpitable", "sig=DMAR,rev=1,oem_id=BARYON,oem_table_id=TEST,data=dmar.bin"]
+
+
 def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qemu: str, roms: tuple,
             control: Path | None = None) -> list[str]:
     """Make the run directory of one boot and return the QEMU command; `volume` names a new volume or is an image."""
@@ -265,11 +274,14 @@ def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qe
         (directory / "volume.img").write_bytes(volume)
     else:
         volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
+    args = net.machine_args("default")
+    # The memory in which the sign-in service works with a password lies above 256 MiB (#2401).
+    args[args.index("-m") + 1] = "512M"
     # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
     esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
             "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if directory.name == "desktop-recovery"
            else ["-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp"])
-    command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
+    command = [qemu, "-L", ".", *args, "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none",
                # Leaves the first slot to the ESP, as in the seed boot: OVMF 2024.02 tries its shell before a moved disk.
                "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",

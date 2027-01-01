@@ -153,7 +153,7 @@ def scenario(s: Session, one: SimulatedKey, two: SimulatedKey, passed: list[str]
     one.plug()
     here = s.questions()
     two.plug()
-    time.sleep(3)
+    two.known()
     s.type("n")
     if int(s.wait("KEYTEST:SERVICE:([0-9]+)")[1]) != here:
         raise ValueError("The next process does not look past this key")

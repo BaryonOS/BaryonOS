@@ -707,20 +707,39 @@ where
     Ok(None)
 }
 
+/// Is the RSA EK with this Name at our own place? What [`remove`] would take out. It makes no key.
+pub fn kept<F, E>(submit: &mut F, name: &EkName) -> Result<bool, Error<E>>
+where
+    F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, E>,
+{
+    match plain(
+        submit,
+        Request::ReadEk {
+            place: EkPlace::Own,
+        },
+    ) {
+        Ok(Response::EndorsementStored(public)) => Ok(ek_name(&public) == *name),
+        Ok(_) | Err(Error::Tpm(Codec::Protocol | Codec::Tpm(EMPTY))) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Takes the RSA EK with this Name out of our own place. Anything else there, and the same key at
 /// the place of other systems, stays.
 pub fn remove<F, E>(submit: &mut F, name: &EkName) -> Result<(), Error<E>>
 where
     F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, E>,
 {
-    let place = EkPlace::Own;
-    match plain(submit, Request::ReadEk { place }) {
-        Ok(Response::EndorsementStored(public)) if ek_name(&public) == *name => {}
-        Ok(_) | Err(Error::Tpm(Codec::Protocol | Codec::Tpm(EMPTY))) => return Ok(()),
-        Err(error) => return Err(error),
+    if !kept(submit, name)? {
+        return Ok(());
     }
     plain(submit, Request::RemoveOwnEk)?;
-    match plain(submit, Request::ReadEk { place }) {
+    match plain(
+        submit,
+        Request::ReadEk {
+            place: EkPlace::Own,
+        },
+    ) {
         Err(Error::Tpm(Codec::Tpm(EMPTY))) => Ok(()),
         Err(error) => Err(error),
         Ok(_) => Err(Codec::Protocol.into()),

@@ -5,11 +5,12 @@
 //! writes are `PENDING`, and before that the removal of the `REGISTERED` of a
 //! registration that this `PENDING` shows to be unfinished.
 use super::{
-    super::{disk::OtherStorage, screen, serial, tpm_probe, Firmware, Result},
+    super::{disk::OtherStorage, pci_root, screen, serial, tpm_probe, Firmware, Result},
     cut, fail, floor, image, loadable, manifest, media, report_recovery, Loaded, Store,
     FLOOR_ATTRIBUTES, FLOOR_GUID, FLOOR_NAME, MIN_RECOVERY_VERSION,
 };
 use boot_protocol::{
+    acpi::{self, PhysicalRead},
     boot_disk::BootDisk,
     endorsement::Endorsement,
     install::Install,
@@ -433,6 +434,51 @@ fn tpm_step((step, number): tpm_probe::Fail) {
     serial::write(b"\n");
 }
 
+/// Reads only the tables that the kernel reads too.
+struct Tables<'a>(&'a boot_protocol::MemoryMap<'a>);
+impl PhysicalRead for Tables<'_> {
+    fn read(&mut self, address: u64, output: &mut [u8]) -> core::result::Result<(), acpi::Error> {
+        if !acpi::readable(self.0, address, output.len()) {
+            return Err(acpi::Error::Address);
+        }
+        pci_root::Physical.read(address, output)
+    }
+}
+
+/// Whether the installed system has the memory in which a password becomes a key (#2401), by
+/// the rule of its kernel. What this loader holds now counts as taken, so a later start has at
+/// least as much. It reads the tables with the code of the kernel: memory that the firmware
+/// reserved for a device does not count, and without readable tables there is none. `None`: the
+/// firmware gives no usable map.
+fn derives(fw: &Firmware) -> Option<bool> {
+    const CAPACITY: usize = 65536;
+    static mut MAP: [u64; CAPACITY / 8] = [0; CAPACITY / 8];
+    let buffer = core::ptr::addr_of_mut!(MAP).cast::<efi::MemoryDescriptor>();
+    let mut size = CAPACITY;
+    let (mut key, mut stride, mut version) = (0, 0, 0);
+    // SAFETY: Before EBS, one thread and one call of this function. The static backing gives
+    // alignment and the whole capacity, and no Rust reference to it exists.
+    let status = unsafe {
+        (fw.services().get_memory_map)(&mut size, buffer, &mut key, &mut stride, &mut version)
+    };
+    if status != efi::Status::SUCCESS || size > CAPACITY {
+        return None;
+    }
+    // SAFETY: The firmware wrote `size` bytes there, and nothing writes them later.
+    let bytes = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
+    let map = boot_protocol::MemoryMap::new(bytes, u32::try_from(stride).ok()?, version).ok()?;
+    let ranges = (0..map.len()).filter_map(|index| {
+        let d = map.descriptor(index)?;
+        let range = kernel_core::Range::pages(d.physical_start, d.number_of_pages).ok()?;
+        Some((range, d.memory_type, d.attributes))
+    });
+    let discovery = acpi::discover(&fw.acpi_handoff, &mut Tables(&map));
+    let place = |devices| kernel_core::derivation::place(ranges, devices);
+    Some(discovery.device_memory().is_some_and(|devices| {
+        place(devices.map(|(start, end)| kernel_core::Range { start, end })).is_some()
+    }))
+}
+
 /// The token, once `PENDING` holds its hash. No refusal before the first write
 /// changes anything.
 fn prepare(
@@ -441,12 +487,35 @@ fn prepare(
     found: &Found,
 ) -> core::result::Result<[u8; 32], Refusal> {
     let start = medium(found)?;
+    if !derives(fw).ok_or(Refusal::Store)? {
+        return Err(Refusal::LittleMemory);
+    }
     let tpm = tpm.ok_or(Refusal::NoTpm)?;
     let mut token = [0; 32];
     tpm_probe::random(fw, b"baryon-os loader install token v1", &mut token).map_err(|_| Refusal::NoRandom)?;
+    let (locked, limits) = tpm.limits().map_err(|reason| {
+        tpm_step(reason);
+        Refusal::TpmRefuses
+    })?;
+    if locked || !limits.hold() {
+        tpm_step((b"LIMITS", u64::from(limits.attempts) << 32 | u64::from(limits.seconds)));
+        return Err(Refusal::TpmLimits);
+    }
+    // A TPM without P-384 keeps the key that is made next, so what can refuse goes first.
+    let owned = tpm.owner_password().and_then(|set| Ok(set || tpm.owner_off()?));
+    if owned.map_err(|reason| {
+        tpm_step(reason);
+        Refusal::TpmRefuses
+    })? {
+        tpm_step((b"OWNER", 0));
+        return Err(Refusal::TpmRefuses);
+    }
     // The first start of the new disk needs both, and by then the disk is erased.
-    tpm.endorsement()
-        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name, true))
+    #[cfg(feature = "trial-installation")]
+    let name = Ok(super::trial_installation::BOUND);
+    #[cfg(not(feature = "trial-installation"))]
+    let name = tpm.endorsement();
+    name.and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name, true))
         .map_err(|error| {
             let refusal = match error {
                 tpm_session::Error::NoTemplate | tpm_session::Error::Hidden => Refusal::TpmOld,
@@ -457,14 +526,7 @@ fn prepare(
             tpm_step(tpm_probe::session_fail(error));
             refusal
         })?;
-    let (locked, limits) = tpm.limits().map_err(|reason| {
-        tpm_step(reason);
-        Refusal::TpmRefuses
-    })?;
-    if locked || !limits.hold() {
-        tpm_step((b"LIMITS", u64::from(limits.attempts) << 32 | u64::from(limits.seconds)));
-        return Err(Refusal::TpmLimits);
-    }
+    // After the key, which takes room in the TPM too.
     tpm.accepts(&found.indices, cut).map_err(|reason| {
         tpm_step(reason);
         Refusal::TpmRefuses

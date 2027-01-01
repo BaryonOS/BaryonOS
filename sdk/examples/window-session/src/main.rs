@@ -19,6 +19,8 @@ use nieuw_os_input_core::{
     CancelReason,
 };
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
+#[cfg(feature = "sign-in")]
+use nieuw_os_sdk_runtime::Handle;
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
 use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
@@ -32,7 +34,8 @@ use nieuw_os_window_session::shell::Page;
 use nieuw_os_window_session::{
     app_exit::{session_opened, SESSION_LOCKED},
     auth_broker::{native::Link, Broker},
-    boot::AUTH_AT,
+    boot::{AUTH_AT, READER_AT},
+    view::{self, Views},
 };
 use nieuw_os_window_session::{
     app_exit::{
@@ -67,6 +70,22 @@ unsafe impl<T> Sync for Single<T> {}
 static AUTH: Single<Link> = Single(Link::new());
 #[cfg(feature = "sign-in")]
 static SIGN_IN: Single<Broker<&'static Link>> = Single(Broker::new(&AUTH.0));
+#[cfg(feature = "sign-in")]
+static VIEWS: Single<core::cell::RefCell<Views>> = Single(core::cell::RefCell::new(Views::new()));
+/// The reader of the screen asks for a piece of the view. One attempt to answer: this never
+/// waits for it, and it asks again.
+#[cfg(feature = "sign-in")]
+#[inline(never)]
+fn show_reader(boot: &Bootstrap, opened: bool, scene: &Scene, sender: u64, request: &[u8]) {
+    let asked = (native::assist_of(boot.observe, sender).ok()).filter(|_| opened);
+    let answer = scene.answer_reader(&mut VIEWS.0.borrow_mut(), sender, request, asked);
+    let to = Handle::from_raw(support::word(READER_AT as u64));
+    if let (Some((bytes, length)), Ok(to)) = (answer, to) {
+        if let Ok(message) = Outgoing::new(view::TAG, &bytes[..length]) {
+            let _ = native::send(SendEndpoint::from_handle(to), &message);
+        }
+    }
+}
 
 struct Backing(UnsafeCell<[u32; MAX_PIXELS]>);
 // SAFETY: One thread acquires this private allocation once in nonreturning
@@ -1490,6 +1509,8 @@ fn run() -> ! {
                 }
             }
         }
+        #[cfg(feature = "sign-in")]
+        scene.cover_view(&mut VIEWS.0.borrow_mut());
         for _ in 0..4 {
             let Some(reply) = services.and_then(service_reply) else {
                 break;
@@ -1515,6 +1536,17 @@ fn run() -> ! {
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
                 changed |= scene.note_lost_change();
+            }
+        }
+        // After the services, and one question in each turn: a reader that asks without end
+        // does not fill their queue and costs one view in each turn.
+        #[cfg(feature = "sign-in")]
+        if let Ok(question) = native::receive(boot.asked) {
+            received_this_pass = true;
+            if question.cap_count() != 0 {
+                let _ = native::close_received_caps(&question);
+            } else if question.tag() == view::TAG {
+                show_reader(&boot, opened, scene, question.sender(), question.payload());
             }
         }
         if changed {
@@ -1750,6 +1782,7 @@ fn run() -> ! {
                 #[cfg(feature = "sign-in")]
                 if message.payload() == SESSION_LOCKED {
                     opened = false;
+                    VIEWS.0.borrow_mut().clear();
                     // Not a second time after a lock of the person: that asked for this one.
                     presentation
                         .abort(&mut display, &mut damage)
@@ -2242,10 +2275,16 @@ fn run() -> ! {
             support::put(BETWEEN, 1);
         }
         if input_calls {
-            let mut from = [boot.ingress, boot.input_reply, boot.ingress];
+            let mut from = [boot.ingress; 4];
+            from[1] = boot.input_reply;
             let mut count = 2;
             if let Some(services) = services {
                 from[count] = services;
+                count += 1;
+            }
+            #[cfg(feature = "sign-in")]
+            {
+                from[count] = boot.asked;
                 count += 1;
             }
             let ready = idle

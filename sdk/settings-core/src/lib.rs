@@ -143,18 +143,6 @@ impl Zone {
         Some(Self(number))
     }
 
-    /// The next of the five zones on the row in Settings; `None` cannot be chosen.
-    /// The row shows UTC for `None`, so the step after it is the same.
-    pub fn next(self) -> Self {
-        if self == Self::None {
-            Self::Azores
-        } else if self.0 < Self::Eastern.0 {
-            Self(self.0 + 1)
-        } else {
-            Self::Utc
-        }
-    }
-
     /// Seconds to add to `unix` for the time on the clock.
     pub fn offset(self, unix: i64) -> i64 {
         zones::offset(self.0, unix).unwrap_or(0)

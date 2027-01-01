@@ -178,7 +178,7 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(self.failed(self.PANIC, "panic"), set())
         self.assertEqual(self.failed(self.M2, "m2-fault"), set())
         self.assertEqual(self.failed("M2:PASS\nM1:PASS\nHWINV:BEGIN\nHWINV:FAIL:FIXTURE\n", "hwinv-fail"), set())
-        self.assertEqual(self.failed("BdsDxe: loading\nStopped before the inventory began: KERNEL_OPEN\nM1:FAIL:KERNEL_OPEN\n", "missing-kernel"), set())
+        self.assertEqual(self.failed("BdsDxe: loading\nStopped before the program began: KERNEL_OPEN\nM1:FAIL:KERNEL_OPEN\n", "missing-kernel"), set())
 
     def test_each_check_detects_its_own_deviation(self):
         self.assertEqual(self.failed(self.PANIC, "panic", alive=False), {"halted_without_exit_port"})

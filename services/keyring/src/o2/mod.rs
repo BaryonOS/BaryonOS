@@ -100,37 +100,22 @@ pub fn eao_auth(enrol_salt: &[u8; 32], e: &[u8; 32], account: u64) -> Zeroizing<
     hkdf(enrol_salt, e, EPOCH_INFO, &account.to_le_bytes())
 }
 
-/// Sealed-object authValue: `HKDF(salt, IKM = user secret, info =
-/// "baryon-o2-authvalue-v1" ‖ account u64 LE)`. Guessing resistance comes from
-/// the TPM's dictionary-attack lockout (`noDA` clear), not from this KDF.
-pub fn seal_auth(
-    salt: &[u8; 32],
-    user_secret: &[u8],
-    account: u64,
-) -> Result<Zeroizing<[u8; 32]>, O2Error> {
-    if user_secret.is_empty() {
-        return Err(O2Error::EmptySecret);
-    }
-    Ok(hkdf(salt, user_secret, AUTH_INFO, &account.to_le_bytes()))
+/// Sealed-object authValue: `HKDF(salt, IKM = key, info =
+/// "baryon-o2-authvalue-v1" ‖ account u64 LE)`. `key` is what the slow derivation of AUTH
+/// made of the password and the same salt. The TPM limits the guesses (`noDA` clear); the
+/// derivation makes a guess dear for whoever no longer needs the TPM.
+pub fn seal_auth(salt: &[u8; 32], key: &[u8; 32], account: u64) -> Zeroizing<[u8; 32]> {
+    hkdf(salt, key, AUTH_INFO, &account.to_le_bytes())
 }
 
 /// Masks `U` in place for the sealed object, and a second time takes the mask off:
-/// XOR with `HKDF(salt, IKM = user secret, info = "baryon-o2-seal-pad-v1" ‖
-/// account u64 LE)`. So `U` itself never goes to the TPM, and a recorded
-/// enrolment gives it only to someone who also has the user secret. Every sealed
+/// XOR with `HKDF(salt, IKM = key, info = "baryon-o2-seal-pad-v1" ‖
+/// account u64 LE)`, with the `key` of [`seal_auth`]. So `U` itself never goes to the TPM, and a recorded
+/// enrolment gives it only to someone who also has the password. Every sealed
 /// object needs a `salt` of its own: two values under one pad reveal their XOR.
-pub fn mask(
-    u: &mut [u8; 32],
-    salt: &[u8; 32],
-    user_secret: &[u8],
-    account: u64,
-) -> Result<(), O2Error> {
-    if user_secret.is_empty() {
-        return Err(O2Error::EmptySecret);
-    }
-    let pad = hkdf(salt, user_secret, PAD_INFO, &account.to_le_bytes());
+pub fn mask(u: &mut [u8; 32], salt: &[u8; 32], key: &[u8; 32], account: u64) {
+    let pad = hkdf(salt, key, PAD_INFO, &account.to_le_bytes());
     u.iter_mut().zip(pad.iter()).for_each(|(u, p)| *u ^= p);
-    Ok(())
 }
 
 pub fn policy_ref(generation: u32) -> [u8; POLICY_REF_BYTES] {

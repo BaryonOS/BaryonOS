@@ -129,7 +129,7 @@ impl InitState {
 
 /// The most endpoints in one wait: those of the compositor.
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
-const MOST: usize = 3;
+const MOST: usize = 4;
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub struct NativeIdle;
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]

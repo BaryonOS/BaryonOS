@@ -106,7 +106,7 @@ FIXTURES = {
     # must then halt silently, so no failure marker can follow and the log stays truncated.
     "serial-timeout": ("test-hwinv-serial-timeout", ("M2:PASS", "HWINV:BEGIN", SERIAL_TIMEOUT_ARMED), None),
     # Loader M1:FAIL before ExitBootServices, on the unmodified production build.
-    "missing-kernel": ("native-hw-inventory", ("Stopped before the inventory began: KERNEL_OPEN", "M1:FAIL:KERNEL_OPEN"),
+    "missing-kernel": ("native-hw-inventory", ("Stopped before the program began: KERNEL_OPEN", "M1:FAIL:KERNEL_OPEN"),
                        "kernel.elf"),
 }
 KERNEL_SCREEN = ("panic", "m2-fault", "hwinv-fail")  # fixtures that end with a picture of the kernel

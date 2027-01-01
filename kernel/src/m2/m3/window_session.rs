@@ -246,15 +246,25 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // reusing nodes/frames reclaimed by teardown. Each extra app adds two reply
 // channels (two endpoints) and at most eight nodes; the settings link adds two
 // channels (window_settings.rs), and the project link four handles on
-// endpoints that exist by then (window_projects.rs).
+// endpoints that exist by then (window_projects.rs). With a sign-in the compositor has one
+// endpoint for the reader of the screen (window_reader.rs): its two handles and the root
+// that they keep.
 const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
 const GROUP_NODES: usize = 48
     + 8 * EXTRA_APPS
     + 6 * SETTINGS_LINK
-    + cfg!(feature = "test-window-session-assist") as usize
+    + cfg!(any(
+        feature = "test-window-session-assist",
+        feature = "native-sign-in"
+    )) as usize
+    + 3 * cfg!(feature = "native-sign-in") as usize
     + 8 * CONSOLE as usize
     + 4 * cfg!(feature = "test-window-session-projects") as usize;
-const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK + CONSOLE as usize;
+const GROUP_ENDPOINTS: usize = 12
+    + 2 * EXTRA_APPS
+    + 2 * SETTINGS_LINK
+    + CONSOLE as usize
+    + cfg!(feature = "native-sign-in") as usize;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
 /// app self-exit path). 256 + 8 * j and 304 + 8 * j: extra app j's control
@@ -1091,6 +1101,8 @@ fn construct_group(s: &State) {
         projects::link(s, comp, answers, r.generation);
         #[cfg(feature = "native-sign-in")]
         sign_in::link(s, comp, answers);
+        #[cfg(feature = "native-sign-in")]
+        reader::observer(s, comp);
         // The links took the engine themselves.
         m4::engine().close(comp, answers).unwrap();
     }
@@ -1158,6 +1170,10 @@ fn construct_group(s: &State) {
 /// compositor Process can request replacement. Old/stale/foreign caps never
 /// select a PID, slot, image, root or app channel. All rejection is read-only.
 pub(super) fn restart(s: &mut State, slot: usize, a: [u64; 6]) -> (i64, u64) {
+    // The reader of a screen that ended goes first: its place counts for the new group. This
+    // follows the state of the session, as each tick does, and not what is asked here.
+    #[cfg(feature = "native-sign-in")]
+    reader::follow(s);
     match restart_checked(s, slot, a) {
         Ok(cap) => (0, cap),
         Err(code) => (code, 0),
@@ -1376,7 +1392,8 @@ fn reader_left(s: &State, slot: usize, how: u8, code: u64) -> bool {
     if slot != ASSIST_SLOT || !cfg!(feature = "native-sign-in") {
         return false;
     }
-    m4::engine().process_died(s.processes[slot].pid, how, code);
+    #[cfg(feature = "native-sign-in")]
+    reader::gone(s, how, code);
     #[cfg(feature = "test-window-session-sign-in")]
     serial::write(b"WINDOW:READER:ENDED\n");
     true
@@ -2184,6 +2201,8 @@ pub(super) fn poll(s: &mut State) {
             s.cleanup(role);
         }
     }
+    #[cfg(feature = "native-auth-tpm")]
+    derivation::finish();
     let stats = m4::engine().stats();
     require(
         stats.processes == 0

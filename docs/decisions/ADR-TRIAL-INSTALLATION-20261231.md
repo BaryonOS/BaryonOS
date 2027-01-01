@@ -132,7 +132,8 @@ do not start any more when the factory keys are gone. It is the next step, with 
    trial computer needs it.
 3. A measurement without an account: how long the commands take, whether a cancelled command ends in
    time, whether PCR 7 is the same at each start, and whether an orderly stop prevents a counted
-   attempt.
+   attempt. `native-tpm-measure` does this ([TPM2-CRB.md](../contracts/TPM2-CRB.md)); it writes to the TPM
+   and removes that again, so a physical TPM needs its own approval of the project owner.
 4. The trial installation. Each of these needs its own approval of the project owner for that
    computer: erasing the disk and lifting its hold, a TPM clear, a change in the firmware.
 

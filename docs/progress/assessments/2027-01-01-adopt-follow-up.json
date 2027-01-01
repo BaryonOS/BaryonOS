@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "bf1c26221f2928dccb9c5dd041d19863091edec7",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Follow-up of the review of new keys in another TPM (#1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The sign-in library now has its own error for a new approval that needs a new password, and two decisions say more precisely when counters are removed and which pages are taken early. No criterion is affected.",
+  "assessment_basis": "tested_commit"
+}

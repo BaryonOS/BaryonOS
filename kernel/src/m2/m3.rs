@@ -3063,7 +3063,8 @@ fn event(source: *const u64) -> *const u64 {
             || matches!(number, 0xd0..=0xd4)
             || cfg!(any(
                 feature = "test-session-assist",
-                feature = "test-window-session-assist"
+                feature = "test-window-session-assist",
+                feature = "native-sign-in"
             )) && number == 0xd5;
         #[cfg(any(
             feature = "test-session-principal",
@@ -3075,7 +3076,8 @@ fn event(source: *const u64) -> *const u64 {
         if matches!(number, 0xd0..=0xd4)
             || cfg!(any(
                 feature = "test-session-assist",
-                feature = "test-window-session-assist"
+                feature = "test-window-session-assist",
+                feature = "native-sign-in"
             )) && number == 0xd5
         {
             let (rax, rdx) = session::syscall(state, current, number, args);

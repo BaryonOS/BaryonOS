@@ -470,6 +470,7 @@ pub(crate) fn parse(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
                 {
                     return Err(Error::Dmar);
                 }
+                result.memory_for_devices.add(base, limit + 1);
                 if read_u16(structure, 6)? == 0 {
                     let mut named = Named::NONE;
                     // Memory for nobody is as unclear as a name that cannot be read.

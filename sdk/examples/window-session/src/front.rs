@@ -386,6 +386,20 @@ mod tests {
         assert_eq!(front.shell.page(), Page::Users);
     }
 
+    /// Ctrl and Alt of Ctrl+Alt+Delete go up while the desktop has no keyboard.
+    #[cfg(not(feature = "sign-in"))]
+    #[test]
+    fn the_first_key_of_a_turn_has_no_modifier_of_the_one_before() {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        for key in [PhysicalKey::LeftControl, PhysicalKey::LeftAlt] {
+            scene.sticky.map(stroke(key, KeyAction::Press), true);
+        }
+        scene.shell.lock();
+        scene.begin_turn(5);
+        let first = stroke(PhysicalKey::A, KeyAction::Press);
+        assert_eq!(scene.sticky.map(first, true), Some(first));
+    }
+
     /// A long wait on the pages before a session does not lock the desktop that follows.
     #[cfg(not(feature = "sign-in"))]
     #[test]

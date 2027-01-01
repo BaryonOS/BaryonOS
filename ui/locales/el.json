@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Αυτός ο υπολογιστής έχει πολύ λίγη μνήμη για το Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Δεν υπάρχουν ασφαλείς τυχαίοι αριθμοί. Δοκιμάστε ξανά ή επανεκκινήστε.",
    "source": "d41ed3ab",
@@ -2848,6 +2853,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Ονόματα εγγράφων στην επιφάνεια εργασίας · Ενεργό",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Ονόματα εγγράφων στην επιφάνεια εργασίας · Ανενεργό",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Κύριο κουμπί ποντικιού · Αριστερό",
    "source": "8abf8376",
@@ -3138,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Ρύθμιση ρολογιού",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Ζώνη ώρας · Παγκόσμια ώρα (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Ζώνη ώρας · Αζόρες",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Ζώνη ώρας · Λισαβόνα, Λονδίνο",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Ζώνη ώρας · Βερολίνο, Παρίσι",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Ζώνη ώρας · Αθήνα, Ελσίνκι",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3903,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Μη κενός ή εν μέρει μη αναγνώσιμος. Δεν γράφεται τίποτα εκεί.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Τι υπάρχει σε αυτόν",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Γίνεται ανάγνωση του πίνακα αυτού του δίσκου.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Αυτά αναφέρει ο πίνακας του δίσκου. Το Baryon OS δεν ελέγχει τι υπάρχει πραγματικά εκεί, ούτε στον χώρο εκτός των τμημάτων.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Αυτός ο δίσκος δεν αποκρίνεται ή δεν είναι πλέον ο ίδιος. Επιστρέψτε και κάντε νέο έλεγχο.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Δεν βρέθηκε πίνακας τμημάτων. Μπορεί παρ' όλα αυτά να υπάρχει κάτι σε αυτόν τον δίσκο.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Το Baryon OS δεν κατανοεί τον πίνακα αυτού του δίσκου. Μπορεί παρ' όλα αυτά να υπάρχει κάτι σε αυτόν.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Ο πίνακας αυτού του δίσκου είναι κατεστραμμένος ή ελλιπής. Μπορεί παρ' όλα αυτά να υπάρχει κάτι σε αυτόν.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Αρχεία που εκκινούν ένα σύστημα",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Δεσμευμένο από ένα σύστημα",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Ανάκτηση συστήματος",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Αρχεία ή σύστημα",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Κλειδωμένο ή μέρος κάτι μεγαλύτερου",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Μοιάζει με Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Άγνωστο τμήμα",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Χώρος εκτός των τμημάτων",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Προηγούμενα τμήματα",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Περισσότερα τμήματα",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Αυτός ο δίσκος δεν αποκρίνεται. Δεν γράφεται τίποτα σε αυτόν.",
    "source": "0dee58a2",
@@ -3916,6 +4006,46 @@
   "ins_why_twice": {
    "text": "Αυτός ο δίσκος δεν μπορεί να διακριθεί από κάποιον άλλον.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Νέος έλεγχος αυτού του δίσκου",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Ο αριθμός του δίσκου τελειώνει σε",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Ο δίσκος δεν δίνει αριθμό.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Εικονικός",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Αυτός ο δίσκος δίνει λανθασμένες απαντήσεις. Δεν γράφεται τίποτα σε αυτόν.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Αυτός ο δίσκος χρησιμοποιεί μέγεθος τομέα που το Baryon OS δεν υποστηρίζει ακόμη.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Η σύνδεση αυτού του δίσκου δεν μπορεί να γίνει ασφαλής, γι' αυτό ο δίσκος δεν ανοίχτηκε.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Το Baryon OS δεν υποστηρίζει ακόμη αυτό το είδος δίσκου.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Εγκαταστήστε το νεότερο υλικολογισμικό για το τσιπ ασφαλείας (TPM) από τον κατασκευαστή αυτού του υπολογιστή, με το σύστημα που υπάρχει τώρα σε αυτόν. Έπειτα ξεκινήστε ξανά τον υπολογιστή από αυτόν τον δίσκο.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Το Baryon OS χρειάζεται υπολογιστή με τουλάχιστον 512 MB μνήμης. Δεν άλλαξε τίποτα.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
