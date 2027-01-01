@@ -1114,6 +1114,14 @@ pub static UI: Current = Current;
 pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
+/// The languages that the letters in use can draw. The emergency set has no accents.
+fn own_languages() -> &'static [&'static Labels] {
+    if super::only_emergency() {
+        &LANGUAGES[..1]
+    } else {
+        &LANGUAGES
+    }
+}
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
 /// The language file, and the languages of it that have been used. Their numbers follow
 /// those of `LANGUAGES`. A language is checked once; its texts stay in the file.
@@ -1121,25 +1129,39 @@ static FILE: FillOnce<Resource<'static>> = FillOnce::new();
 static CHECKED: [FillOnce<Labels>; 22] = [const { FillOnce::new() }; 22];
 
 /// Offer the languages of the language file from now on. On a fault, and without a
-/// file, there are the languages of the image only.
+/// file, there are the languages of the image only. A program that holds only the emergency
+/// set draws from the file at once, and refuses a file without good letters.
 pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
-    FILE.set(Resource::parse(file)?);
+    let file = Resource::parse(file)?;
+    #[cfg(feature = "compact-atlas")]
+    super::draw_letters(&file, "latin")?;
+    FILE.set(file);
     Ok(())
+}
+/// The letters for the languages of the image.
+fn draw_own() {
+    #[cfg(feature = "compact-atlas")]
+    if let Some(file) = FILE.get() {
+        // Checked when the file was opened.
+        let _ = super::draw_letters(file, "latin");
+        return;
+    }
+    super::draw_built_in();
 }
 
 /// Choose the language of every later frame, and its letters. Without a choice, or
 /// with a language that is missing or damaged, that is the language of the image.
 /// True when the words are now other ones: then draw everything again.
 pub fn set_language(tag: Option<&str>) -> bool {
-    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag() == tag);
+    let own = |tag| own_languages().iter().position(|l| l.language_tag() == tag);
     let index = match tag.map(|tag| own(tag).ok_or(tag)) {
         Some(Err(tag)) => from_file(tag),
         built_in => {
-            super::draw_built_in();
+            draw_own();
             built_in.and_then(Result::ok)
         }
     };
-    let index = index.unwrap_or(OWN);
+    let index = index.unwrap_or(if super::only_emergency() { 0 } else { OWN });
     LANGUAGE.swap(index, Ordering::Relaxed) != index
 }
 
@@ -1158,7 +1180,7 @@ pub fn draw_every_name(on: bool) {
     match FILE.get().filter(|_| on) {
         // On a fault the letters of the image stay.
         Some(file) => drop(super::draw_letters(file, "latin")),
-        None => super::draw_built_in(),
+        None => draw_own(),
     }
 }
 
@@ -1178,14 +1200,14 @@ fn from_file(tag: &str) -> Option<usize> {
     };
     let index = read();
     if index.is_none() {
-        super::draw_built_in();
+        draw_own();
     }
     index
 }
 
 /// The tags that can be chosen: those of the image and then those of the file.
 pub fn languages() -> impl Iterator<Item = &'static str> {
-    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag());
+    let built_in = own_languages().iter().map(|labels| labels.language_tag());
     let file = FILE.get().into_iter().flat_map(|file| file.languages());
     built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag() != *tag)))
 }
