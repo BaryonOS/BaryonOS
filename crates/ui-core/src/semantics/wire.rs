@@ -4,8 +4,9 @@
 //!
 //! One message is one piece of a tree, and every piece gets one answer, so an application
 //! that waits for it has at most one message in the queue that it shares. [`Desk`] does not
-//! see that queue: who receives the messages has to refuse one too many. The answers say nothing about a
-//! reader: an application must not learn that somebody uses assistive technology.
+//! see that queue: who receives the messages tells it what came out ([`Desk::received`]) and
+//! which message was one too many ([`Desk::extra`]). The answers say nothing about a reader:
+//! an application must not learn that somebody uses assistive technology.
 //!
 //! ```text
 //!   off  size  field (little-endian)
@@ -30,6 +31,8 @@ pub const MESSAGE: usize = HEADER + CHUNK;
 pub const ROOM: usize = 64 * 1024;
 /// Time after any piece before another tree may begin, in ticks of 10 ms.
 pub const PAUSE: u64 = 5;
+/// The most messages that one endpoint of the kernel holds; a test of Sheets compares them.
+pub const QUEUE: u8 = 16;
 const PIECE: u16 = 1;
 const ANSWER: u16 = 1 | 1 << 15;
 
@@ -40,7 +43,8 @@ pub enum Status {
     /// The window is not the active one, or has another size now. The application sends
     /// its tree again when it gets the focus or has drawn that size.
     Away = 1,
-    /// Within `PAUSE` of the piece before: this first piece may come again after that.
+    /// Too early: within `PAUSE` of the piece before, or right after the window became the
+    /// active one. This piece may come again after `PAUSE`.
     Soon = 2,
     /// This tree is over and nothing of it is left. A newer one may come after `PAUSE`.
     Refused = 3,
@@ -166,6 +170,8 @@ pub struct Desk<'b> {
     whole: bool,
     /// No tree may begin before this tick.
     rest: u64,
+    /// So many messages may still come that waited before the window became the active one.
+    old: u8,
 }
 impl<'b> Desk<'b> {
     pub fn new(room: &'b mut [u8; ROOM]) -> Self {
@@ -174,6 +180,7 @@ impl<'b> Desk<'b> {
             pieces: Assembler::new(room),
             whole: false,
             rest: 0,
+            old: 0,
         }
     }
     /// The active window, or `None` at a lock and while a page shows that no reader may
@@ -187,6 +194,21 @@ impl<'b> Desk<'b> {
         // The next process counts its trees from the start.
         self.pieces.retired = 0;
         self.rest = 0;
+        self.old = QUEUE + 1;
+    }
+    /// One message of any kind came out of the queue, or the queue was empty. Call this before
+    /// [`Self::accept`]: no piece counts that was sent before the window became the active one,
+    /// for example one from just before a lock.
+    pub fn received(&mut self, empty: bool) {
+        self.old = if empty { 0 } else { self.old.saturating_sub(1) };
+    }
+    /// A piece of `sender` that it sent without waiting for the answer to the one before. It
+    /// gets no answer, and the tree is over.
+    pub fn extra(&mut self, sender: u64, now: u64) {
+        if self.active.is_some_and(|active| active.process == sender) {
+            self.erase();
+            self.rest = now.saturating_add(PAUSE);
+        }
     }
     fn erase(&mut self) {
         // A flood of bad pieces then costs one erasure, not one each.
@@ -206,7 +228,7 @@ impl<'b> Desk<'b> {
         let (header, piece) = Header::decode(PIECE, message)?;
         let status = match self.active {
             Some(active) if (active.process, active.epoch) == (sender, header.epoch) => {
-                if header.offset == 0 && now < self.rest {
+                if self.old != 0 || header.offset == 0 && now < self.rest {
                     Status::Soon
                 } else {
                     self.rest = now.saturating_add(PAUSE);

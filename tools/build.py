@@ -606,6 +606,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if use_document_session and (not use_sdk or kernel_feature not in
                                 ("milestone-m6c", "test-m6c-recover")):
         raise ValueError("Document session requires NOS_SDK_RUNTIME=1 and the M6c normal/recover fixture")
+    # TEST only: Sheets gives the tree of its window to the compositor (run_table_editor.py --trees).
+    app_trees = os.environ.get("NOS_APP_TREES", "0") == "1"
+    if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor":
+        raise ValueError("NOS_APP_TREES requires NOS_FORMAT_APP=table-editor")
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users
@@ -636,6 +640,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
             document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
+            app_trees=app_trees,
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()
@@ -945,6 +950,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         app_target = TARGET / f"format-{format_app}"
         # The product apps start empty; this test slot has no document to open.
         content = {"image-viewer": ["--test-picture"], "table-editor": ["--sample"]}.get(format_app, [])
+        if app_trees:
+            content.append("--send-trees")
         run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"), *content],
                    f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app_elf = BUILD / f"users/format-app/{binary}.elf"
@@ -954,7 +961,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # The calculator no longer ships in this image, so calculator gates refuse it.
         qsim_report["apps"] = [app for app in qsim_report["apps"] if app["name"] != "calculator-app"]
         format_app = {"name": binary, "slot": "calculator",
-                      "sha256": sha256(app_elf), "elf": inspect_user(app_elf)}
+                      "sha256": sha256(app_elf), "elf": inspect_user(app_elf),
+                      **({"test_features": ["app-trees"]} if app_trees else {})}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):

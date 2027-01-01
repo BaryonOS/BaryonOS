@@ -59,6 +59,12 @@ use nieuw_os_window_session::{
     surface::TrackedReceiver as Receiver,
     window_size,
 };
+#[cfg(feature = "app-trees")]
+mod app_tree;
+#[cfg(feature = "app-trees")]
+use app_tree::Trees;
+#[cfg(feature = "app-trees")]
+use ui_core::semantics::wire::TAG as TREE;
 use ui_core::{KeyAction, PhysicalKey};
 
 #[cfg(feature = "sign-in")]
@@ -570,7 +576,15 @@ fn flush_reply(
             }
         };
         match result {
-            Ok(()) => false,
+            Ok(()) => {
+                if let ReplyWork::Message(_, message, _) = &work {
+                    let bytes = message.as_bytes();
+                    if bytes[8..16] == wire::TAG.to_le_bytes() {
+                        queue.sent(bytes[64..64 + wire::SIZE].try_into().unwrap());
+                    }
+                }
+                false
+            }
             Err(e) if e.is_again() => {
                 *pending = Some(work);
                 return false;
@@ -777,6 +791,20 @@ fn run() -> ! {
     let mut presentation = Presentation::default();
     let mut pending_slots: [PendingReply; MAX_APPS] = core::array::from_fn(|_| None);
     let pending = &mut pending_slots[..boot.app_count];
+    // SAFETY: Only here, once: `run` does not return.
+    #[cfg(feature = "app-trees")]
+    let mut trees = unsafe { Trees::new() };
+    #[cfg(feature = "app-trees")]
+    macro_rules! follow_tree {
+        () => {
+            if let Some(index) = trees.follow(scene, |index| boot.apps[index].pid) {
+                queues[index].lose_focus();
+            }
+        };
+    }
+    // Apart from the other replies: a long tree holds up no shortcut, close or deadline.
+    #[cfg(feature = "app-trees")]
+    let mut tree_answers: [PendingReply; MAX_APPS] = core::array::from_fn(|_| None);
     let mut close_requests = CloseRequests::default();
     let mut clipboard = Clipboard::new();
     let mut clear_chord = ClearChord::default();
@@ -815,6 +843,8 @@ fn run() -> ! {
             {
                 clear_chord = ClearChord::default();
                 last_buttons = 0;
+                #[cfg(feature = "app-trees")]
+                follow_tree!();
             }
         };
     }
@@ -1652,6 +1682,8 @@ fn run() -> ! {
         damage.track_title_controls(scene);
         // Without a change on the screen there is no copy time to include: one sample is enough.
         let paints = damage.has_pending();
+        #[cfg(feature = "app-trees")]
+        follow_tree!();
         if ours {
             repaint(
                 scene,
@@ -1727,6 +1759,31 @@ fn run() -> ! {
                 );
             }
         }
+        #[cfg(feature = "app-trees")]
+        for (index, answer) in tree_answers[..boot.app_count].iter_mut().enumerate() {
+            if flush_reply(
+                index,
+                now,
+                answer,
+                &mut queues[index],
+                &mut surfaces[index],
+                &mut io,
+                &mut ReplyContext {
+                    boot: &boot,
+                    clipboard: &mut clipboard,
+                    scene,
+                },
+            ) {
+                pending[index] = None;
+                retire_rejected(
+                    index,
+                    &mut rejected,
+                    [&mut app_pointer_capture, &mut app_pointer_hover],
+                    scene,
+                    &mut damage,
+                );
+            }
+        }
         // An app that sleeps hears once that something waits; it then asks as always. An end of
         // the app shows at its next answer, so only a full queue counts here.
         for (index, queue) in queues.iter_mut().enumerate() {
@@ -1746,12 +1803,16 @@ fn run() -> ! {
                 Ok(m) => m,
                 Err(e) if e.is_again() => {
                     ingress_empty = true;
+                    #[cfg(feature = "app-trees")]
+                    trees.received(true);
                     break;
                 }
                 Err(_) => fail(28),
             };
             received = received.checked_add(1).unwrap_or_else(|| fail(29));
             received_this_pass = true;
+            #[cfg(feature = "app-trees")]
+            trees.received(false);
             if message.cap_count() != 0 {
                 let _ = native::close_received_caps(&message);
                 rejected += 1;
@@ -1854,6 +1915,10 @@ fn run() -> ! {
                         queues[index] = Queue::new(app.pid, app.client, app.input_epoch)
                             .unwrap_or_else(|_| fail(11));
                         pending[index] = None;
+                        #[cfg(feature = "app-trees")]
+                        {
+                            tree_answers[index] = None;
+                        }
                         clipboard.restart(index);
                         if previous != index {
                             // Outside the input loop: keys and a held button of the app
@@ -1906,6 +1971,10 @@ fn run() -> ! {
                             continue;
                         }
                         pending[index] = None;
+                        #[cfg(feature = "app-trees")]
+                        {
+                            tree_answers[index] = None;
+                        }
                         if !scene.is_retired(index) {
                             // Every retirement path already released the app once.
                             release_app(&boot, index, &mut surfaces[index], &mut queues[index]);
@@ -1951,6 +2020,16 @@ fn run() -> ! {
                 rejected += 1;
                 continue;
             };
+            // What came before in this turn may have covered the window.
+            #[cfg(feature = "app-trees")]
+            follow_tree!();
+            #[cfg(feature = "app-trees")]
+            if message.tag() == TREE && (pending[index].is_some() || tree_answers[index].is_some())
+            {
+                trees.extra(message.sender(), now);
+                rejected += 1;
+                continue;
+            }
             if pending[index].is_some() {
                 rejected += 1;
                 continue;
@@ -1961,6 +2040,17 @@ fn run() -> ! {
                 rejected += 1;
                 continue;
             };
+            // The answer goes after the next picture, so one piece of an app counts per turn.
+            #[cfg(feature = "app-trees")]
+            if message.tag() == TREE {
+                if let Some(answer) = trees.accept(message.sender(), now, message.payload()) {
+                    let answer = Outgoing::new(TREE, &answer).unwrap_or_else(|_| fail(31));
+                    tree_answers[index] = Some(ReplyWork::Message(surface_reply, answer, now));
+                } else {
+                    rejected += 1;
+                }
+                continue;
+            }
             if message.tag() == sur::TAG {
                 let epoch = sur::Header::decode_versioned(message.payload()).map(|(h, _)| h.epoch);
                 if let Some(geometry) = epoch.ok().and_then(|e| scene.bind_size(index, e)) {
@@ -2252,7 +2342,10 @@ fn run() -> ! {
         let quiescent = CompositorState {
             ingress_empty,
             received: received_this_pass,
+            #[cfg(not(feature = "app-trees"))]
             reply_pending: pending.iter().any(Option::is_some),
+            #[cfg(feature = "app-trees")]
+            reply_pending: pending.iter().chain(&tree_answers).any(Option::is_some),
             input_pending: queues.iter().any(Queue::has_pending) || close_requests.has_pending(),
             input_backlog,
             surface_pending: surfaces.iter().any(Receiver::has_pending),

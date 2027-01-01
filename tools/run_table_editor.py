@@ -12,6 +12,9 @@ inserts a row above a cell that a formula refers to and compares the moved formu
 Then it types a long text with accents, keeps it with a click on another cell, selects it
 with a click, and inserts a row with the menu of the right mouse button.
 F10 shuts down.
+With --trees the app also gives the tree of its window (U04 slice S3) to the compositor, which
+must hold exactly the tree that the host makes, and nothing of a window that is covered or not
+active, or of an app that sends a part, a bad tree or a flood. TEST only: no reader gets it.
 A pass needs real kernel markers and raw QEMU exit 33. The oracle is rendered
 on the host by the same crate's view code, so the comparison proves native
 execution, keyboard and mouse delivery and pixel transport, not an independent font or
@@ -21,8 +24,10 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import stat
+import struct
 import subprocess
 import time
 import uuid
@@ -66,11 +71,23 @@ CHORDS = {"=": ("equal",), "(": ("shift", "9"), ")": ("shift", "0"), "/": ("slas
 # ACTIVE=draft open, ANSWER_LOW/ANSWER_HIGH=rows/columns.
 EXPECTED = {"EVALUATIONS": 2, "FAILURES": 1, "CURRENT": 3, "CARET": 2, "ACTIVE": 0,
             "ANSWER_LOW": 5, "ANSWER_HIGH": 3}
+# --trees: the counts of sdk/examples/window-session/src/app_tree.rs, as 64-bit words behind this mark.
+TREE_MARK = b"SEM1TREE" + bytes(0xff ^ byte for byte in b"SEM1TREE")
+TREE_COUNTS = ("whole", "length", "digest", "extra", "taken", "away", "soon", "refused", "begun", "took")
+TREE_STATES = ("edited", "typed", "menu", "chosen")
+MEMORY = 256 << 20
 END = b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"
 
 
 def outcome(snapshot: dict) -> dict:
     return {field: snapshot.get(field) for field in EXPECTED}
+
+
+def fnv1a(data: bytes) -> int:
+    total = 0xcbf29ce484222325
+    for byte in data:
+        total = (total ^ byte) * 0x100000001b3 % 2**64
+    return total
 
 
 def last_number(raw: bytes, name: str) -> int:
@@ -106,19 +123,21 @@ def generate_oracle(directory: Path, deadline: float) -> dict:
             raise ValueError("Wrong table-editor oracle size")
     if len(set(frames.values())) != 10:
         raise ValueError("Oracle frames do not differ")
-    return dict(command=command, exit=result.returncode, frames=frames,
+    trees = {name: private_path(directory / f"{name}.sem1", regular=True).read_bytes() for name in TREE_STATES}
+    return dict(command=command, exit=result.returncode, frames=frames, trees=trees,
                 sha256={name: sha256(directory / f"{name}.rgb") for name in frames})
 
 
-def validate_build(frozen: str) -> dict:
+def validate_build(frozen: str, trees: bool = False) -> dict:
     manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
     if (manifest.get("kernel_feature"), manifest.get("loader_feature"), manifest.get("source_sha256"),
             manifest.get("source_fingerprint_version")) != (FEATURE, "desktop-mode", frozen, 3):
-        raise ValueError("Build NOS_FORMAT_APP=table-editor tools/build.py --kernel-feature "
+        raise ValueError(f"Build {'NOS_APP_TREES=1 ' * trees}NOS_FORMAT_APP=table-editor tools/build.py --kernel-feature "
                          f"{FEATURE} on this unchanged source first")
     path = private_path(ELF, regular=True)
     if manifest.get("format_app") != {"name": "table-editor-app", "slot": "calculator",
-                                      "sha256": sha256(path), "elf": inspect_user(path)}:
+                                      "sha256": sha256(path), "elf": inspect_user(path),
+                                      **({"test_features": ["app-trees"]} if trees else {})}:
         raise ValueError("Table editor identity differs from the build manifest")
     if any(app["name"] == "calculator-app" for app in manifest["materiaal"]["apps"]):
         raise ValueError("Calculator still listed in the format-app image")
@@ -138,7 +157,7 @@ def check_wait(process: subprocess.Popen, deadline: float, phase: str) -> None:
         raise TimeoutError(f"Table editor timed out waiting for {phase}")
 
 
-def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
+def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> dict:
     private_path(BUILD)
     directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
     created = False
@@ -151,7 +170,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                         "accessibility claim.")
     start = time.monotonic()
     deadline = start + timeout
-    process = control = None
+    process = control = tree_at = None
 
     def wait_frame(name: str, ready) -> dict:
         """Poll until the slot snapshot satisfies `ready` and the screen body equals the oracle."""
@@ -222,6 +241,94 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         """The pointer is drawn on the screen, so it leaves the body before a comparison."""
         move(CALCULATOR_BODY[0] - 40, CALCULATOR_BODY[1] + 200)
 
+    def memory(start: int, size: int) -> bytes:
+        path = directory / "memory.bin"
+        control.command("pmemsave", {"val": start, "size": size, "filename": path.name})
+        try:
+            return private_path(path, regular=True).read_bytes()
+        finally:
+            path.unlink()
+
+    def tree_counts() -> dict:
+        nonlocal tree_at
+        if tree_at is None:
+            places = [found.start() for found in re.finditer(re.escape(TREE_MARK), memory(0, MEMORY))]
+            if len(places) != 1:
+                raise ValueError(f"The counts of the compositor are at {len(places)} places")
+            tree_at = places[0] + len(TREE_MARK)
+        return dict(zip(TREE_COUNTS, struct.unpack("<10Q", memory(tree_at, 80))))
+
+    def wait_counts(name: str, ready) -> dict:
+        while not ready(counts := tree_counts()):
+            check_wait(process, deadline, f"{name}: {counts}")
+            time.sleep(0.1)
+        report.setdefault("trees", []).append({"state": name, **counts})
+        return counts
+
+    def wait_tree(name: str, state: str | None = None) -> None:
+        """Byte for byte the tree that the host makes of the same window."""
+        if trees:
+            tree = oracle["trees"][state or name]
+            wait_counts(name, lambda now: (now["length"], now["digest"]) == (len(tree), fnv1a(tree)))
+
+    def no_tree(name: str, ready=lambda now: True) -> dict:
+        return wait_counts(name, lambda now: now["length"] == 0 and ready(now))
+
+    def tap(code: str) -> None:
+        control.command("send-key", {"keys": [{"type": "qcode", "data": code}], "hold-time": 1})
+
+    def focus(slot: int) -> None:
+        tap("f6")
+        wait_compositor(f"focus {slot}", FOCUSED=slot)
+
+    def play_trees() -> None:
+        """What the compositor must not keep, and an app that does not keep to the rules."""
+        before = tree_counts()
+        write("half")
+        # The trees of the letters before it come whole; then nothing may move any more.
+        now, still = tree_counts(), 0
+        while still < 10:
+            check_wait(process, deadline, "the first piece only")
+            time.sleep(0.2)
+            last, now = now, tree_counts()
+            still = still + 1 if now == last else 0
+        if now["length"] or now["taken"] <= before["taken"]:
+            raise ValueError(f"The compositor shows a part of a tree: {now}")
+        report["trees"].append({"state": "the first piece only", **now})
+        send("esc")
+        wait_tree("after the first piece only", "chosen")
+        before = tree_counts()
+        write("bad")
+        no_tree("a tree that breaks a rule", lambda now: now["refused"] > before["refused"])
+        send("esc")
+        wait_tree("after a tree that breaks a rule", "chosen")
+        tap("f3")
+        no_tree("the search over the windows")
+        tap("esc")
+        wait_tree("after the search", "chosen")
+        focus(0)
+        no_tree("another window")
+        focus(1)
+        wait_tree("back from the other window", "chosen")
+        before = tree_counts()
+        write("flood")
+        wait_counts("a flood", lambda now: now["extra"] > before["extra"] + 1000)
+        # Keys still move the keyboard to another window, and that window gets its own.
+        started = time.monotonic()
+        focus(0)
+        no_tree("a flood from behind", lambda now: now["away"] > before["away"] + 10)
+        raw = serial(directory / "serial.txt")
+        acks = last_number(raw, "WINDOW:MATERIAL:INPUT_ACKS")
+        tap("left")
+        wait_serial("a key in the other window", lambda raw: last_number(raw, "WINDOW:MATERIAL:INPUT_ACKS") >= acks + 2)
+        report["flood_s"] = time.monotonic() - started
+        # It still goes on, so the key did not wait for its end.
+        acknowledged = tree_counts()
+        wait_counts("the flood after the key", lambda now: now["extra"] > acknowledged["extra"] + 100)
+        focus(1)
+        send("esc")
+        wait_tree("after the flood", "chosen")
+
     try:
         directory = private_path(directory)
         directory.mkdir(parents=True, exist_ok=False)
@@ -231,7 +338,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         frozen = source_hash()
         report.update(source_sha256=frozen,
                       source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
-        manifest = validate_build(frozen)
+        manifest = validate_build(frozen, trees)
         env = environment()
         executable = shutil.which("qemu-system-x86_64", path=env["PATH"])
         if executable is None:
@@ -280,6 +387,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             for key in SCRIPT:
                 send(key)
             report["edited"] = wait_frame("edited", lambda s: outcome(s) == EXPECTED)
+            wait_tree("edited")
             enter(FORMULA)
             report["formula_frame"] = wait_frame("formula", lambda s: outcome(s) == {**EXPECTED, "EVALUATIONS": 3})
             for moves, text in SIGNS:
@@ -299,6 +407,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             write(TEXT)
             report["typed"] = wait_frame("typed", lambda s: outcome(s) == {
                 **EXPECTED, "EVALUATIONS": 10, "CURRENT": 0, "CARET": 1, "ACTIVE": 1})
+            wait_tree("typed")
             click(CLICKS[0])
             wait_outcome(EVALUATIONS=11, CURRENT=2, CARET=2)
             click(CLICKS[1])
@@ -309,10 +418,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             park()
             report["menu"] = wait_frame("menu", lambda s: outcome(s) == {
                 **EXPECTED, "EVALUATIONS": 11, "CURRENT": 1, "CARET": 0})
+            wait_tree("menu")
             click(CLICKS[3])
             park()
             report["chosen"] = wait_frame("chosen", lambda s: outcome(s) == {
                 **EXPECTED, "EVALUATIONS": 12, "CURRENT": 2, "CARET": 0, "ANSWER_LOW": 6})
+            wait_tree("chosen")
+            if trees:
+                play_trees()
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=remaining(deadline))
             raw = serial(directory / "serial.txt")
@@ -321,7 +434,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 raise ValueError("Missing actual cleanup/normal exit")
             if numbers(raw, "WINDOW:FAULT_SLOT") or numbers(raw, "WINDOW:RESTARTS") not in ([], [0]):
                 raise ValueError("Unexpected fault or restart")
-            if source_hash() != frozen or validate_build(frozen) != manifest:
+            if source_hash() != frozen or validate_build(frozen, trees) != manifest:
                 raise ValueError("Source or build changed during the run")
             remaining(deadline)
             report.update(passed=True, markers=[m.decode() for m in END.split()],
@@ -361,8 +474,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", required=True,
                         help="The only mode: draw, focus, type the script, compare, F10")
+    parser.add_argument("--trees", action="store_true",
+                        help="Also the tree of the window in the compositor; needs a build with NOS_APP_TREES=1")
     parser.add_argument("--timeout", type=int, default=900, help="Total setup and guest budget in seconds")
     parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
     parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))
     args = parser.parse_args()
-    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom)["passed"] else 1)
+    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom, trees=args.trees)["passed"] else 1)
