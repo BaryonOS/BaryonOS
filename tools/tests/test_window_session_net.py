@@ -1276,6 +1276,13 @@ class SettingsRecovery(unittest.TestCase):
                     runner.press_drawn(guest, Path(temporary), key)
                 self.assertEqual([arguments["keys"] for arguments in guest.sent], [[key] for key in MOTION])
 
+    def test_a_chord_goes_down_as_one_press(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
+            guest = DrawingGuest(Path(temporary), [], 1)
+            runner.press_drawn(guest, Path(temporary), "meta_l+a")
+        self.assertEqual([arguments["keys"] for arguments in guest.sent],
+                         [[{"type": "qcode", "data": "meta_l"}, {"type": "qcode", "data": "a"}]])
+
     def test_the_deadline_names_the_key_and_the_failure_of_the_guest(self):
         for answers in (0, 1, 2, 50):  # at the first picture, at the key, and during the wait
             with self.subTest(answers=answers), tempfile.TemporaryDirectory() as temporary, \
