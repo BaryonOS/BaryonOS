@@ -5,8 +5,10 @@
 //!
 //! No I/O. [`Adapter`] says which request to send next, judges the answers and follows the cable.
 //! [`Blocks`] packs and unpacks the frames. They share only the sizes that were agreed, so they
-//! can run in different processes. Everything from the device is untrusted. Section numbers refer to "Network Control Model Devices", revision 1.0 with
-//! errata 1, or with the letter E to "Ethernet Control Model Devices", revision 1.2.
+//! can run in different processes. Everything from the device is untrusted.
+//!
+//! Section numbers refer to "Network Control Model Devices", revision 1.0 with errata 1, or with
+//! the letter E to "Ethernet Control Model Devices", revision 1.2.
 //!
 //! The adapter gets an address that the computer chose, and nothing here reads its own one. One
 //! that cannot take another address is asked for every frame, and [`Blocks::frame`] leaves out
@@ -266,8 +268,9 @@ pub enum Step {
     /// ready, then call [`Adapter::finished`].
     Open,
     /// The cable came out. Stop both bulk endpoints, throw away what is in them and the
-    /// [`Blocks`], and choose setting 0 of the data interface, then call [`Adapter::finished`]. That empties the
-    /// adapter, so that no frame of one network arrives in another.
+    /// [`Blocks`], and choose setting 0 of the data interface. Then call [`Adapter::finished`].
+    /// That empties the adapter, so that no frame of one network arrives in another. A device
+    /// can cause this again and again, so the caller limits how often.
     Close,
     /// Nothing. Frames can go both ways when [`Adapter::blocks`] gives something.
     Run,
