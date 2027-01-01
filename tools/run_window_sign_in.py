@@ -489,6 +489,35 @@ class StoreEnded(EndedSaving):
         self.gone(SECRET, key, key.replace("-", ""))
 
 
+class SlowMaking(Look):
+    """The TPM is too slow while AUTH makes the account. The screen says so, no account opens, and a second try works."""
+    random = run_tpm.SlowCommands()
+
+    def steps(self):
+        key = yield from self.confirm()
+        self.random.slow = True
+        try:
+            self.press("ret")
+            yield from self.look("the TPM was too slow for the account", 60)
+            if not self.random.spoiled or self.page == DESKTOP:
+                raise RuntimeError("the account was made by a TPM that is too slow")
+            self.told(CONFIRM, UNAVAILABLE, TPM_SILENT)
+            self.gone(SECRET, key, key.replace("-", ""))
+        finally:
+            self.random.slow = False
+        if self.page != USERS:
+            raise RuntimeError(f"page {self.page} after an account that was not made")
+        self.press("ret")
+        yield self.at(WELCOME)
+        yield from self.fill()
+        yield from self.ask()
+        while (again := self.key()) is None:
+            yield lambda: self.waited(1)
+        if again == key:
+            raise RuntimeError("the second try shows the recovery key of the first")
+        yield from self.finish(again)
+
+
 class After(Look):
     """The account was saved whole or not at all; both ways end at a desktop."""
     saved = False
@@ -989,6 +1018,7 @@ CASES = {
     "cut-defined": (CutDefined, First),
     "cut-saving": (CutSaving, After),
     "cut-saved": (CutSaved, AfterSaved),
+    "tpm-slow": (SlowMaking, Second),
     "tpm-silent": (First, Silent, Again),
     "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),

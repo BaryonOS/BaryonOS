@@ -179,6 +179,7 @@ class Computer:
         self.disk = self.directory / "target.img"
         service.clone_disk(source / "target.img", self.disk)
         self.tpm, self.extra, self.built_in_keyboard = run_tpm.fresh_state(), (), True
+        self.control = "ctrl.sock"
         if not new_tpm:
             self.use_tpm(tpm)
 
@@ -218,7 +219,7 @@ class Computer:
     def running(self, devices: list, **more):
         self.starts += 1
         devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", *devices,
-                   *self.extra, *service.tpm_args(self.tpm / "ctrl.sock", self.directory)]
+                   *self.extra, *service.tpm_args(self.tpm / self.control, self.directory)]
         return layouts.started(self.directory, self.starts, (), self.trial.qemu, self.trial.args.timeout,
                                devices=devices, base_env=self.trial.env, ps2=self.built_in_keyboard,
                                computer=self.trial.args.no_sign, **more)
@@ -616,6 +617,39 @@ def case_other_tpm(trial: Trial) -> None:
     trial.check("the kernel for another TPM stops with its own code", b"M1:FAIL:OTHER_TPM" in raw and SAME not in raw)
     layouts.untouched((computer.directory / "trace.txt").read_text(errors="replace"))
     trial.check("only the loader used the disk, and only its own part", layouts.outside(computer.disk, store) == others)
+
+
+def case_slow_tpm(trial: Trial) -> None:
+    """The TPM is too slow while the account is made. The end of the trial still takes everything away."""
+    bench = new_installation(trial, "slow", ended_trial(trial, "slow-ended"))
+    computer = Computer(trial, "slow-making", new_tpm=True)
+    shutil.copyfile(bench.directory / "OVMF_VARS.fd", computer.directory / "OVMF_VARS.fd")
+    computer.use_tpm(bench.tpm)
+    computer.replace_disk(bench.target)
+    slow, key = run_tpm.SlowCommands(), sign_in.First.key
+    service.Held(computer.tpm, slow).start()
+
+    def then_slow(person):
+        # Only the account is made slowly: from the moment that its recovery key is on the screen.
+        found = key(person)
+        slow.slow = slow.slow or found is not None
+        return found
+
+    computer.control = "held.sock"
+    with run_tpm.backend({}, computer.tpm, base_env=trial.env), \
+            computer.running(service.target_device("nvme", False)) as machine, \
+            mock.patch.object(sign_in.First, "key", then_slow):
+        machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
+        machine.pause(5)
+        service.sign_in(machine, 1)
+        machine.pause(30)
+        machine.control.command("screendump", {"filename": "slow.ppm"})
+        machine.pause(1)
+        shown = desktop_open((computer.directory / "slow.ppm").read_bytes())
+    computer.control = "ctrl.sock"
+    trial.check("the TPM was too slow and no account opened", slow.spoiled > 2 and not shown)
+    computer.from_medium(ENDED, UNFINISHED, KEPT, keys=["f9"])
+    trial.check("the trial ends and nothing is left", nothing_left(computer.facts()))
 
 
 def case_no_random_source(trial: Trial) -> None:
