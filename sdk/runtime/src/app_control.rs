@@ -11,7 +11,8 @@ pub const STOP_CHECK: u8 = 26;
 pub const STOP_ANSWERED: u8 = 27;
 /// From Files: it waits for the disk, which can need longer than `CONTROL_TICKS` (#2498).
 /// While a stop waits for Files, its time starts again.
-pub const DISK_BUSY: u8 = 28;
+/// The numbers 28 to 39 on this channel are for the questions of apps.
+pub const DISK_BUSY: u8 = 40;
 
 /// Reject future timestamps as well as requests init has given up.
 pub fn current(sent: u64, now: u64) -> bool {

@@ -148,7 +148,7 @@ finds every window as it was. Text typed in Files between its answer and STOP5
 still refuses the stop; Sheets has ended then.
 
 An app gets two seconds to answer a stop. While Files waits for the disk it says so
-every half second (`DISK_BUSY`, 28), and then its two seconds start again (#2498).
+every half second (`DISK_BUSY`, 40), and then its two seconds start again (#2498).
 The storage service limits each wait. Init takes this message only from Files, and only
 while a stop waits for Files, so no app can hold up a shutdown for another one. A
 request that came during such a wait still counts when Files reads it. The desktop
