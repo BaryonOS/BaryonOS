@@ -1,10 +1,11 @@
 use crate::aml::{
-    AmlError,
-    object::{Package, WrappedObject},
+    AmlError, IntegerSize,
+    object::{Object, Package, WrappedObject},
 };
 
 const ONES: u64 = !0;
 
+#[allow(clippy::too_many_arguments)] // The AML operands, integer width and resolver are explicit.
 pub fn do_match(
     search_package: &Package,
     op_a: &MatchOp,
@@ -12,11 +13,19 @@ pub fn do_match(
     op_b: &MatchOp,
     operand_b: u64,
     start_index: u64,
+    integer_size: IntegerSize,
     mut resolve: impl FnMut(&WrappedObject) -> Result<WrappedObject, AmlError>,
 ) -> Result<u64, AmlError> {
     for (idx, row) in search_package.get(start_index as usize..).unwrap_or_default().iter().enumerate() {
         let row = resolve(row)?;
-        let Ok(v) = row.try_read()?.as_integer() else {
+        let row = row.try_read()?;
+        match &*row {
+            Object::String(text) if text.is_empty() => continue,
+            Object::Buffer(bytes) if bytes.is_empty() => continue,
+            Object::Integer(_) | Object::String(_) | Object::Buffer(_) => {}
+            _ => continue,
+        }
+        let Ok(v) = row.to_integer_implicit(integer_size) else {
             continue;
         };
 
@@ -54,11 +63,10 @@ pub enum MatchOp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aml::object::Object;
     use alloc::{string::ToString, vec};
 
     fn do_match(pkg: &Package, a: &MatchOp, av: u64, b: &MatchOp, bv: u64, start: u64) -> u64 {
-        super::do_match(pkg, a, av, b, bv, start, |row| Ok(row.clone())).unwrap()
+        super::do_match(pkg, a, av, b, bv, start, IntegerSize::EightBytes, |row| Ok(row.clone())).unwrap()
     }
 
     #[test]
@@ -73,7 +81,7 @@ mod tests {
     }
 
     #[test]
-    fn skips_strings() {
+    fn skips_nonmatching_convertible_strings() {
         let pkg = [
             Object::Integer(0),
             Object::String("1".to_string()),
@@ -113,5 +121,76 @@ mod tests {
     fn offset_works_correctly() {
         let pkg = &([1, 1, 1, 1].iter().map(|i| Object::Integer(*i as u64).wrap()).collect());
         assert_eq!(2, do_match(pkg, &MatchOp::MEQ, 1, &MatchOp::MTR, 0, 2));
+    }
+
+    #[test]
+    fn converts_hex_strings_and_little_endian_buffers() {
+        let pkg = vec![Object::String("10".into()).wrap(), Object::Buffer(vec![0x34, 0x12]).wrap()];
+        assert_eq!(0, do_match(&pkg, &MatchOp::MEQ, 0x10, &MatchOp::MTR, 0, 0));
+        assert_eq!(1, do_match(&pkg, &MatchOp::MGE, 0x1234, &MatchOp::MLE, 0x1234, 0));
+        assert_eq!(ONES, do_match(&pkg, &MatchOp::MEQ, 0x10, &MatchOp::MTR, 0, 1));
+        assert_eq!(0, do_match(&pkg, &MatchOp::MTR, 0, &MatchOp::MTR, 0, 0));
+    }
+
+    #[test]
+    fn buffer_conversion_respects_integer_width_and_truncation() {
+        let pkg = vec![Object::Buffer(vec![1, 2, 3, 4, 5, 6, 7, 8, 9]).wrap()];
+        for (width, value) in
+            [(IntegerSize::FourBytes, 0x0403_0201), (IntegerSize::EightBytes, 0x0807_0605_0403_0201)]
+        {
+            assert_eq!(
+                0,
+                super::do_match(&pkg, &MatchOp::MEQ, value, &MatchOp::MTR, 0, 0, width, |row| Ok(row.clone()))
+                    .unwrap()
+            );
+            assert_eq!(
+                ONES,
+                super::do_match(&pkg, &MatchOp::MEQ, value + 1, &MatchOp::MTR, 0, 0, width, |row| Ok(row.clone()))
+                    .unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn empty_and_nondata_elements_do_not_match_even_unconditionally() {
+        let pkg = vec![
+            Object::String("".into()).wrap(),
+            Object::Buffer(vec![]).wrap(),
+            Object::Uninitialized.wrap(),
+            Object::Package(vec![Object::Integer(1).wrap()]).wrap(),
+            Object::BufferField { buffer: Object::Buffer(vec![1]).wrap(), offset: 0, length: 8 }.wrap(),
+        ];
+        assert_eq!(ONES, do_match(&pkg, &MatchOp::MTR, 0, &MatchOp::MTR, 0, 0));
+        assert_eq!(ONES, do_match(&pkg, &MatchOp::MEQ, 0, &MatchOp::MTR, 0, 0));
+    }
+
+    #[test]
+    fn nonhex_terminates_implicit_string_conversion_without_error() {
+        let pkg = vec![Object::String("z".into()).wrap(), Object::String("10z".into()).wrap()];
+        assert_eq!(0, do_match(&pkg, &MatchOp::MEQ, 0, &MatchOp::MTR, 0, 0));
+        assert_eq!(1, do_match(&pkg, &MatchOp::MEQ, 0x10, &MatchOp::MTR, 0, 1));
+    }
+
+    #[test]
+    fn resolution_and_borrow_failures_are_not_conversion_mismatches() {
+        use crate::aml::object::ObjectToken;
+        let pkg = vec![Object::Uninitialized.wrap()];
+        assert!(matches!(
+            super::do_match(&pkg, &MatchOp::MTR, 0, &MatchOp::MTR, 0, 0, IntegerSize::EightBytes, |_| Err(
+                AmlError::Malformed
+            )),
+            Err(AmlError::Malformed)
+        ));
+        // SAFETY: this test owns its objects and no interpreter uses this token.
+        let token = unsafe { ObjectToken::create_interpreter_token() };
+        let write = pkg[0].try_write(&token).unwrap();
+        assert!(matches!(
+            super::do_match(&pkg, &MatchOp::MTR, 0, &MatchOp::MTR, 0, 0, IntegerSize::EightBytes, |row| Ok(
+                row.clone()
+            )),
+            Err(AmlError::BorrowConflict)
+        ));
+        drop(write);
+        assert_eq!(ONES, do_match(&pkg, &MatchOp::MTR, 0, &MatchOp::MTR, 0, 0));
     }
 }

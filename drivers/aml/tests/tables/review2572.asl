@@ -227,4 +227,50 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REV2572", 1)
         BankField (BNRG, BSEL, Local0, ByteAcc, NoLock, Preserve) { BVRD, 8 }
         Return (BVRD)
     }
+
+    OperationRegion (IXRG, SystemMemory, 0x1000, 0x10)
+    Field (IXRG, QWordAcc, NoLock, WriteAsZeros) { IXSL, 64, IXDT, 64 }
+    IndexField (IXSL, IXDT, ByteAcc, NoLock, Preserve) { Offset (1), IFB0, 8 }
+    Method (IRB0) { Return (IFB0) }
+    Method (IWB0, 1) { Store (Arg0, IFB0); Return (One) }
+    IndexField (IXSL, IXDT, ByteAcc, NoLock, Preserve) { Offset (1), IFB1, 16 }
+    Method (IRB1) { Return (IFB1) }
+    Method (IWB1, 1) { Store (Arg0, IFB1); Return (One) }
+    IndexField (IXSL, IXDT, WordAcc, NoLock, Preserve) { Offset (1), IFW0, 8 }
+    Method (IRW0) { Return (IFW0) }
+    Method (IWW0, 1) { Store (Arg0, IFW0); Return (One) }
+    IndexField (IXSL, IXDT, WordAcc, NoLock, Preserve) { Offset (1), IFW1, 16 }
+    Method (IRW1) { Return (IFW1) }
+    Method (IWW1, 1) { Store (Arg0, IFW1); Return (One) }
+    IndexField (IXSL, IXDT, DWordAcc, NoLock, Preserve) { Offset (3), IFD0, 8 }
+    Method (IRD0) { Return (IFD0) }
+    Method (IWD0, 1) { Store (Arg0, IFD0); Return (One) }
+    IndexField (IXSL, IXDT, DWordAcc, NoLock, Preserve) { Offset (3), IFD1, 16 }
+    Method (IRD1) { Return (IFD1) }
+    Method (IWD1, 1) { Store (Arg0, IFD1); Return (One) }
+    IndexField (IXSL, IXDT, QWordAcc, NoLock, Preserve) { Offset (7), IFQ0, 8 }
+    Method (IRQ0) { Return (IFQ0) }
+    Method (IWQ0, 1) { Store (Arg0, IFQ0); Return (One) }
+    IndexField (IXSL, IXDT, QWordAcc, NoLock, Preserve) { Offset (7), IFQ1, 16 }
+    Method (IRQ1) { Return (IFQ1) }
+    Method (IWQ1, 1) { Store (Arg0, IFQ1); Return (One) }
+    IndexField (IXSL, IXDT, WordAcc, NoLock, Preserve) { Offset (40), IFOR, 8 }
+    Method (IROR) { Return (IFOR) }
+    Method (IWOR, 1) { Store (Arg0, IFOR); Return (One) }
+
+    Field (IXRG, ByteAcc, Lock, Preserve) { Offset (8), SF08, 8 }
+    Field (IXRG, WordAcc, Lock, Preserve) { Offset (8), SF16, 16 }
+    Field (IXRG, ByteAcc, Lock, Preserve) { Offset (8), SF03, 3 }
+    Method (SS08, 1) { Store (Arg0, SF08); Return (One) }
+    Method (SS16, 1) { Store (Arg0, SF16); Return (One) }
+    Method (SS03, 1) { Store (Arg0, SF03); Return (One) }
+    Method (SC08, 1) { CopyObject (Arg0, SF08); Return (One) }
+    OperationRegion (SPR0, SystemIO, 0x1000, 0x10)
+    Field (SPR0, ByteAcc, Lock, Preserve) { Offset (8), SP08, 8 }
+    Method (SSIO, 1) { Store (Arg0, SP08); Return (One) }
+
+    Name (CBDT, Buffer (2) { 0xAA, 0xBB })
+    CreateWordField (CBDT, Zero, CBDF)
+    Method (CBF0, 1) { CopyObject (Arg0, CBDF); Return (CBDT) }
+    Method (SBF0, 1) { Store (Arg0, CBDF); Return (CBDT) }
 }

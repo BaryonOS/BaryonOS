@@ -307,14 +307,46 @@ impl<H: Handler> Interpreter<H> {
                         let source2_guard = source2.try_read()?;
                         let source2 = source2_guard.as_buffer()?;
                         let result = {
-                            fn strip_end_tag(buf: &[u8]) -> &[u8] {
-                                if buf.len() >= 2 && buf[buf.len() - 2] == 0x79 {
-                                    buf.split_at(buf.len() - 2).0
-                                } else {
-                                    buf
+                            // Validate descriptor boundaries, not descriptor-specific payload semantics.
+                            fn strip_end_tag(buf: &[u8]) -> Result<&[u8], AmlError> {
+                                object_size(buf.len())?;
+                                if buf.is_empty() {
+                                    return Ok(buf);
                                 }
+                                let mut at = 0usize;
+                                while at < buf.len() {
+                                    let tag = buf[at];
+                                    let size = if tag & 0x80 == 0 {
+                                        usize::from(tag & 7) + 1
+                                    } else {
+                                        let header_end = at.checked_add(3).ok_or(AmlError::Malformed)?;
+                                        if header_end > buf.len() {
+                                            return Err(AmlError::Malformed);
+                                        }
+                                        usize::from(u16::from_le_bytes([buf[at + 1], buf[at + 2]]))
+                                            .checked_add(3)
+                                            .ok_or(AmlError::Malformed)?
+                                    };
+                                    let end = at.checked_add(size).ok_or(AmlError::Malformed)?;
+                                    if end > buf.len() {
+                                        return Err(AmlError::Malformed);
+                                    }
+                                    if tag == 0x79 {
+                                        if end != buf.len() {
+                                            return Err(AmlError::Malformed);
+                                        }
+                                        if buf[at + 1] != 0
+                                            && buf.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte)) != 0
+                                        {
+                                            return Err(AmlError::Malformed);
+                                        }
+                                        return Ok(&buf[..at]);
+                                    }
+                                    at = end;
+                                }
+                                Err(AmlError::Malformed)
                             }
-                            let (first, second) = (strip_end_tag(source1), strip_end_tag(source2));
+                            let (first, second) = (strip_end_tag(source1)?, strip_end_tag(source2)?);
                             object_size(
                                 first
                                     .len()
@@ -366,8 +398,7 @@ impl<H: Handler> Interpreter<H> {
                     Opcode::Wait => {
                         extract_args!(op => [Argument::Object(sync_object), Argument::Object(timeout)]);
                         let sync_object = sync_object.clone().unwrap_reference()?;
-                        let timeout =
-                            u64::min(timeout.clone().unwrap_transparent_reference()?.as_integer()?, 0xffff);
+                        let timeout = timeout.clone().unwrap_transparent_reference()?.as_integer()?;
 
                         let counter = match &*sync_object.try_read()? {
                             Object::Event(counter) => counter.clone(),
@@ -379,12 +410,17 @@ impl<H: Handler> Interpreter<H> {
                             }
                         };
                         {
-                            // One thread: nobody can signal while we wait.
-                            let signalled = counter.load(Ordering::Acquire) > 0;
+                            let mut signalled = counter.load(Ordering::Acquire) > 0;
+                            if !signalled {
+                                // The bounded host adapter has no authority for an indefinite wait.
+                                if timeout >= 0xffff {
+                                    return Err(AmlError::TooMuch(Limit::Sleep));
+                                }
+                                self.handler.sleep(timeout)?;
+                                signalled = counter.load(Ordering::Acquire) > 0;
+                            }
                             if signalled {
                                 counter.fetch_sub(1, Ordering::AcqRel);
-                            } else {
-                                self.handler.sleep(timeout)?;
                             }
                             context.contribute_arg(Argument::Object(self.truth(!signalled).wrap()));
                         }
@@ -839,6 +875,7 @@ impl<H: Handler> Interpreter<H> {
                             opcode_b,
                             operand_b.clone().unwrap_transparent_reference()?.as_integer()?,
                             start_index.clone().unwrap_transparent_reference()?.as_integer()?,
+                            self.integer_size,
                             |row| self.resolve_name_path(row.clone()),
                         )?;
 
@@ -2342,7 +2379,27 @@ impl<H: Handler> Interpreter<H> {
                             Object::FieldUnit(field) => field.clone(),
                             _ => return Err(AmlError::Malformed),
                         };
-                        self.do_field_write(&field, object.clone())?;
+                        let characters = match &*object.try_read()? {
+                            Object::String(text) => {
+                                object_size(text.len())?;
+                                Some(text.as_bytes().to_vec())
+                            }
+                            _ => None,
+                        };
+                        if let Some(characters) = characters {
+                            self.with_field_lock(&field, || {
+                                for character in characters {
+                                    self.handler.step()?;
+                                    self.do_field_write_unlocked(
+                                        &field,
+                                        Object::Integer(u64::from(character)).wrap(),
+                                    )?;
+                                }
+                                Ok(())
+                            })?;
+                        } else {
+                            self.do_field_write(&field, object.clone())?;
+                        }
                     }
                     typ => return Err(AmlError::InvalidOperationOnObject { op: Operation::Store, typ }),
                 }
@@ -2358,6 +2415,12 @@ impl<H: Handler> Interpreter<H> {
         let dst = target.unwrap_ref_for_copyobject(&self.object_token.lock())?;
         let object = object.unwrap_transparent_reference()?;
         let typ = dst.try_read()?.typ();
+        if matches!(typ, ObjectType::FieldUnit | ObjectType::BufferField) {
+            let source_type = object.try_read()?.typ();
+            if !matches!(source_type, ObjectType::Integer | ObjectType::Buffer) {
+                return Err(AmlError::ObjectNotOfExpectedType { expected: ObjectType::Integer, got: source_type });
+            }
+        }
         match typ {
             ObjectType::BufferField => {
                 let value = object.try_read()?.to_buffer(self.integer_size)?;
@@ -2475,7 +2538,7 @@ impl<H: Handler> Interpreter<H> {
                 let FieldUnitKind::Normal { region } = &data.kind else {
                     return Err(AmlError::Malformed);
                 };
-                let reg_idx = field.bit_index / 8;
+                let reg_idx = object::align_down(field.bit_index, access_width_bits) / 8;
                 (region.clone(), reg_idx)
             }
         };
@@ -2568,7 +2631,7 @@ impl<H: Handler> Interpreter<H> {
                 let FieldUnitKind::Normal { region: data_region } = &data.kind else {
                     return Err(AmlError::Malformed);
                 };
-                let reg_idx = field.bit_index / 8;
+                let reg_idx = object::align_down(field.bit_index, access_width_bits) / 8;
                 (data_region.clone(), reg_idx)
             }
         };

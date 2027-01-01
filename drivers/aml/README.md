@@ -142,3 +142,32 @@ self-store and overlapping buffer fields. This is host-library evidence, not nat
 Malformed UTF-8 string literals now fail with `Malformed` before decoded allocation; the raw
 size guard bounds valid UTF-8 because its encoded length is unchanged. This intentionally
 replaces lossy decoding, including the earlier bounded-publication-only B9 behavior.
+
+Indexed fields align their initial selector byte offset to the declared AccessType boundary
+before applying the existing within-access bit offset. Read and write keep the same access
+width, selector increments, field locking, update rules and handler permission checks. Synthetic
+register-model tests cover Byte/Word/DWord/QWord accesses, upper bytes and boundary crossings;
+they grant no access to real operation regions.
+
+Match keeps its existing Integer MatchObject scope and implicitly converts plain Integer,
+String and Buffer package data using the DSDT width. Empty/nonconvertible data do not match;
+name-resolution and checked-borrow errors still propagate. No field access is added.
+Store alone accepts String sources for operation-region fields: bounded detached encoded bytes
+are written successively to the same field under one existing field lock, with a step-budget
+check per byte. A later error stops the operation and attempts to release the lock, but earlier
+character writes may remain. If unlock also fails, the existing unlock-error priority is retained. CopyObject separately permits only Integer/Buffer sources for fields,
+including BufferFields; explicit converters and ordinary Store do not use that restriction.
+
+Resource concatenation checks bounded descriptor framing before removing the final EndTag:
+small and large item lengths must stay inside the buffer, and the EndTag must occur on a
+boundary at the end. Nonzero checksums require a zero wrapping sum; zero retains ACPI's
+unchecked-checksum convention, including the existing zero-checksum output. This is not a
+complete descriptor-type or payload validator and confers no resource or hardware authority.
+As required by ConcatenateResTemplate, an empty operand is treated as EndTag-only; exactly
+one-byte operands and other malformed nonempty framing remain refused.
+Finite Wait retains one bounded host sleep and rechecks the event once afterwards, consuming
+at most one signal. An already-pending event also satisfies an infinite timeout. Without a
+pending event, infinite timeouts are refused with the existing sleep-limit error because this
+host component has no indefinite-wait authority; no polling or longer timeout is introduced.
+The direct `_OSI` wrong-type regression confirms a String type error, not a borrow conflict;
+no namespace or native-callback change is required.
