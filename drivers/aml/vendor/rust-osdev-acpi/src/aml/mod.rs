@@ -130,7 +130,10 @@ impl<H: Handler> Interpreter<H> {
                     | AmlError::InternalError(_)
                     | AmlError::IllegalOpcode(_)
                     | AmlError::RunOutOfStream),
-                ) => return Err(error),
+                ) => {
+                    self.give_up(&context, &above, 1);
+                    return Err(error);
+                }
                 Err(error) => {
                     trace!("Skipping a statement: {:?}", error);
                     // The table itself is at the bottom; methods that it called are given up.
@@ -154,9 +157,10 @@ impl<H: Handler> Interpreter<H> {
 
         let object = self.namespace.lock().get(path.clone())?.clone();
         match &*object {
-            Object::Method { .. } => {
-                let context = MethodContext::new_from_method(object, args, path.clone())?;
-                self.namespace.lock().add_level(path, NamespaceLevelKind::MethodLocals)?;
+            Object::Method { scope, .. } => {
+                let scope = scope.clone();
+                let context = MethodContext::new_from_method(object, args, scope.clone())?;
+                self.namespace.lock().enter_method(scope)?;
                 self.do_execute_method(context)
             }
             Object::NativeMethod { f, .. } => f(&args),
@@ -674,7 +678,7 @@ impl<H: Handler> Interpreter<H> {
                             return Err(AmlError::MethodStackExceeded);
                         }
 
-                        extract_args!(op[0..2] => [Argument::Object(method), Argument::Namestring(method_scope)]);
+                        extract_args!(op[0..2] => [Argument::Object(method), Argument::Namestring(_method_scope)]);
                         let args = op.arguments[2..]
                             .iter()
                             .map(|arg| {
@@ -686,12 +690,9 @@ impl<H: Handler> Interpreter<H> {
                             })
                             .collect::<Result<Vec<_>, _>>()?;
 
-                        if let Object::Method { .. } = **method {
-                            let new_context =
-                                MethodContext::new_from_method(method.clone(), args, method_scope.clone())?;
-                            self.namespace
-                                .lock()
-                                .add_level(method_scope.clone(), NamespaceLevelKind::MethodLocals)?;
+                        if let Object::Method { ref scope, .. } = **method {
+                            let new_context = MethodContext::new_from_method(method.clone(), args, scope.clone())?;
+                            self.namespace.lock().enter_method(scope.clone())?;
 
                             let old_context = mem::replace(context, new_context);
                             context_stack.push(old_context);
@@ -792,7 +793,8 @@ impl<H: Handler> Interpreter<H> {
                             opcode_b,
                             operand_b.clone().unwrap_transparent_reference().as_integer()?,
                             start_index.clone().unwrap_transparent_reference().as_integer()?,
-                        );
+                            |row| self.resolve_name_path(row.clone()),
+                        )?;
 
                         context.contribute_arg(Argument::Object(Object::Integer(self.int(result)).wrap()));
                         context.retire_op(op);
@@ -1060,7 +1062,9 @@ impl<H: Handler> Interpreter<H> {
                     context.current_block.pc += code_len;
 
                     let name = name.resolve(&context.current_scope)?;
-                    self.namespace.lock().insert(name, Object::Method { code, flags }.wrap())?;
+                    self.namespace
+                        .lock()
+                        .insert(name.clone(), Object::Method { code, flags, scope: name }.wrap())?;
                 }
                 Opcode::External => {
                     let _name = context.namestring()?;
@@ -2156,7 +2160,7 @@ impl<H: Handler> Interpreter<H> {
                             // Copied first: both can be the same object.
                             let copy = (*object).clone();
                             let target_object = unsafe { target_object.gain_mut(&token) };
-                            target_object.replace_with_implicit_casting(copy)?;
+                            target_object.replace_with_implicit_casting(copy, self.integer_size)?;
                         }
                         Object::Package(_) if matches!(*object, Object::Package(_)) => {
                             let copy = self.copy_of(&object)?;
@@ -2499,23 +2503,18 @@ impl<H: Handler> Interpreter<H> {
         self.handler.write(region.space, region.place(offset, length)?, length as u8, value)
     }
 
-    /// After an error: remove the names that the methods made, but not those of the first `keep`.
+    /// Unwind invocation journals, including names outside the method's own subtree.
     fn give_up(&self, context: &MethodContext, above: &[MethodContext], keep: usize) {
-        for context in above[keep..].iter().chain([context]) {
-            if let Some(scope) = context.method_scope() {
-                // Gone already when the same method is there twice.
-                let _ = self.namespace.lock().remove_level(scope.clone());
+        for context in [context].into_iter().chain(above.get(keep..).unwrap_or_default().iter().rev()) {
+            if context.method_scope().is_some() {
+                self.namespace.lock().leave_method();
             }
         }
     }
 
-    /// Forget the names that a method made, unless the same method is still running further up.
-    fn leave_method(&self, context: &MethodContext, above: &[MethodContext]) -> Result<(), AmlError> {
-        let Some(scope) = context.method_scope() else {
-            return Ok(());
-        };
-        if !above.iter().any(|context| context.method_scope() == Some(scope)) {
-            self.namespace.lock().remove_level(scope.clone())?;
+    fn leave_method(&self, context: &MethodContext, _above: &[MethodContext]) -> Result<(), AmlError> {
+        if context.method_scope().is_some() {
+            self.namespace.lock().leave_method();
         }
         Ok(())
     }
@@ -2715,7 +2714,7 @@ impl MethodContext {
         args: Vec<WrappedObject>,
         scope: AmlName,
     ) -> Result<MethodContext, AmlError> {
-        if let Object::Method { code, flags } = &*method {
+        if let Object::Method { code, flags, .. } = &*method {
             if args.len() != flags.arg_count() {
                 return Err(AmlError::MethodArgCountIncorrect);
             }

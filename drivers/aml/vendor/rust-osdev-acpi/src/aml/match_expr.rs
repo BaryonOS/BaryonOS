@@ -1,4 +1,7 @@
-use crate::aml::object::Package;
+use crate::aml::{
+    AmlError,
+    object::{Package, WrappedObject},
+};
 
 const ONES: u64 = !0;
 
@@ -9,18 +12,20 @@ pub fn do_match(
     op_b: &MatchOp,
     operand_b: u64,
     start_index: u64,
-) -> u64 {
+    mut resolve: impl FnMut(&WrappedObject) -> Result<WrappedObject, AmlError>,
+) -> Result<u64, AmlError> {
     for (idx, row) in search_package.get(start_index as usize..).unwrap_or_default().iter().enumerate() {
+        let row = resolve(row)?;
         let Ok(v) = row.as_integer() else {
             continue;
         };
 
         if match_comparison(v, op_a, operand_a) && match_comparison(v, op_b, operand_b) {
-            return start_index + idx as u64;
+            return Ok(start_index + idx as u64);
         }
     }
 
-    ONES
+    Ok(ONES)
 }
 
 fn match_comparison(value: u64, op: &MatchOp, operand: u64) -> bool {
@@ -50,7 +55,11 @@ pub enum MatchOp {
 mod tests {
     use super::*;
     use crate::aml::object::Object;
-    use std::string::ToString;
+    use alloc::{string::ToString, vec};
+
+    fn do_match(pkg: &Package, a: &MatchOp, av: u64, b: &MatchOp, bv: u64, start: u64) -> u64 {
+        super::do_match(pkg, a, av, b, bv, start, |row| Ok(row.clone())).unwrap()
+    }
 
     #[test]
     fn empty_package_doesnt_match() {

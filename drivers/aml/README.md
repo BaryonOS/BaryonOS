@@ -45,3 +45,16 @@ the controller. Of the answers of this library at most two per set differed from
 progress codes added up to three chargers and changed no answer. The values never changed by
 themselves, so this does not show what happens then. It says nothing about the real values on those
 computers.
+
+## Interpreter corrections for review #2572
+
+The local interpreter resolves named `Match` elements lazily and propagates lookup failures.
+Methods retain their defining namespace path through alias chains and internal calls. Each method
+invocation journals only new namespace bindings and levels; normal return, EOF and error unwind
+remove those bindings even outside the method subtree, while pre-existing bindings survive.
+Implicit stores into integers use the DSDT-selected four- or eight-byte width.
+`tests/tables/review2572.asl` is synthetic regression input for these four corrections; it contains
+no device tables. These changes do not relax host access permissions or add native/hardware evidence.
+The applicable semantics are ACPI 6.6 sections 5.3 (namespace and method lifetime) and 19.6 (ASL
+Alias, Match and Store): https://uefi.org/specs/ACPI/6.6/05_ACPI_Software_Programming_Model.html
+and https://uefi.org/specs/ACPI/6.6/19_ASL_Reference.html.

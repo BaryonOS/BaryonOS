@@ -21,7 +21,7 @@ pub enum Object {
     Event(Arc<AtomicU64>),
     FieldUnit(FieldUnit),
     Integer(u64),
-    Method { code: Arc<[u8]>, flags: MethodFlags },
+    Method { code: Arc<[u8]>, flags: MethodFlags, scope: AmlName },
     NativeMethod { f: Arc<NativeMethod>, flags: MethodFlags },
     Mutex { mutex: Handle, sync_level: u8 },
     Reference { kind: ReferenceKind, inner: WrappedObject },
@@ -456,7 +456,11 @@ impl Object {
     /// Replace this object's contents with that of a `new` object, applying implicit casting rules
     /// as needed. This follows the NT interpreter's creative interpretation of implicit casts, which is
     /// effectively a byte-wise transmutation. A buffer keeps its length, unless it's empty.
-    pub fn replace_with_implicit_casting(&mut self, new: Object) -> Result<(), AmlError> {
+    pub fn replace_with_implicit_casting(
+        &mut self,
+        new: Object,
+        integer_size: IntegerSize,
+    ) -> Result<(), AmlError> {
         let new_bytes = match new {
             Object::Integer(value) => &value.to_le_bytes(),
             Object::String(ref value) => value.as_bytes(),
@@ -468,7 +472,7 @@ impl Object {
 
         match self {
             Object::Integer(value) => {
-                let bytes_to_copy = core::cmp::min(new_bytes.len(), 8);
+                let bytes_to_copy = core::cmp::min(new_bytes.len(), integer_size as usize);
                 let mut bytes = [0u8; 8];
                 bytes[0..bytes_to_copy].copy_from_slice(&new_bytes[0..bytes_to_copy]);
                 *value = u64::from_le_bytes(bytes);

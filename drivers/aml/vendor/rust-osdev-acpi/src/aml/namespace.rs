@@ -17,12 +17,14 @@ use core::{
 #[derive(Clone)]
 pub struct Namespace {
     root: NamespaceLevel,
+    method_names: Vec<Vec<(AmlName, bool)>>,
 }
 
 impl Namespace {
     /// Create a new AML namespace, with the expected pre-defined objects.
     pub fn new(global_lock_mutex: Handle) -> Namespace {
-        let mut namespace = Namespace { root: NamespaceLevel::new(NamespaceLevelKind::Scope) };
+        let mut namespace =
+            Namespace { root: NamespaceLevel::new(NamespaceLevelKind::Scope), method_names: Vec::new() };
 
         namespace.add_level(AmlName::from_str("\\_GPE").unwrap(), NamespaceLevelKind::Scope).unwrap();
         namespace.add_level(AmlName::from_str("\\_SB").unwrap(), NamespaceLevelKind::Scope).unwrap();
@@ -134,6 +136,36 @@ impl Namespace {
         namespace
     }
 
+    /// Journal only newly created bindings; existing objects must survive a call.
+    fn record_name(&mut self, path: AmlName, level: bool) {
+        if let Some(names) = self.method_names.last_mut() {
+            names.push((path, level));
+        }
+    }
+
+    pub(super) fn enter_method(&mut self, path: AmlName) -> Result<(), AmlError> {
+        self.method_names.push(Vec::new());
+        if let Err(error) = self.add_level(path, NamespaceLevelKind::MethodLocals) {
+            self.leave_method();
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub(super) fn leave_method(&mut self) {
+        if let Some(names) = self.method_names.pop() {
+            for (path, is_level) in names.into_iter().rev() {
+                if let Ok((level, segment)) = self.get_level_for_path_mut(&path) {
+                    if is_level {
+                        level.children.remove(&segment);
+                    } else {
+                        level.values.remove(&segment);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn add_level(&mut self, path: AmlName, kind: NamespaceLevelKind) -> Result<(), AmlError> {
         let path = path.normalize_absolute()?;
 
@@ -148,7 +180,11 @@ impl Namespace {
              * If the level has already been added, we don't need to add it again. The parser can try to add it
              * multiple times if the ASL contains multiple blocks that add to the same scope/device.
              */
+            let added = !level.children.contains_key(&last_seg);
             level.children.entry(last_seg).or_insert_with(|| NamespaceLevel::new(kind));
+            if added {
+                self.record_name(path, true);
+            }
         }
 
         Ok(())
@@ -172,7 +208,10 @@ impl Namespace {
 
         let (level, last_seg) = self.get_level_for_path_mut(&path)?;
         match level.values.insert(last_seg, (ObjectFlags::new(false), object)) {
-            None => Ok(()),
+            None => {
+                self.record_name(path, false);
+                Ok(())
+            }
             Some(_) => {
                 /*
                  * Real AML often has name collisions, and so we can't afford to be too strict
@@ -188,10 +227,12 @@ impl Namespace {
         let path = path.normalize_absolute()?;
 
         let (level, last_seg) = self.get_level_for_path_mut(&path)?;
-        match level.values.insert(last_seg, (ObjectFlags::new(true), object)) {
-            None => Ok(()),
-            Some(_) => Err(AmlError::NameCollision(path)),
+        if level.values.contains_key(&last_seg) {
+            return Err(AmlError::NameCollision(path));
         }
+        level.values.insert(last_seg, (ObjectFlags::new(true), object));
+        self.record_name(path, false);
+        Ok(())
     }
 
     pub fn get(&mut self, path: AmlName) -> Result<WrappedObject, AmlError> {

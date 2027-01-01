@@ -667,3 +667,97 @@ fn damaged_tables_end() {
         assert!(time < 30, "round {round} of seed {seed} took {time} s");
     }
 }
+
+fn review_interpreter(revision: u8) -> aml_interpreter::aml::Interpreter<Free> {
+    let table = include_bytes!("tables/review2572.aml");
+    let interpreter = aml_interpreter::aml::Interpreter::new(Free, revision);
+    interpreter.load_table(&table[36..]).unwrap();
+    interpreter
+}
+
+#[test]
+fn reviewed_match_resolves_names_and_propagates_errors() {
+    let interpreter = review_interpreter(2);
+    let ask = |name: &str| interpreter.evaluate(name.parse().unwrap(), vec![]);
+    // The second element is missing: the successful first match must not resolve it.
+    assert_eq!(ask("\\MTCH").unwrap().as_integer().unwrap(), 0);
+    assert!(ask("\\MERR").is_err(), "missing package element propagates");
+}
+
+#[test]
+fn reviewed_method_aliases_keep_the_defining_scope() {
+    let interpreter = review_interpreter(2);
+    for name in ["\\_SB.DEV1.ALIS", "\\_SB.DEV1.ALI2", "\\_SB.DEV1.CALL"] {
+        assert_eq!(
+            interpreter
+                .evaluate(name.parse().unwrap(), vec![])
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            7,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn reviewed_invocation_names_expire_on_return_eof_and_nested_error() {
+    use aml_interpreter::aml::{namespace::NamespaceLevelKind, object::Object};
+    let interpreter = review_interpreter(2);
+    // A pre-existing subtree below a method name belongs to the table, not the invocation.
+    {
+        let mut space = interpreter.namespace.lock();
+        space
+            .add_level("\\TEMP".parse().unwrap(), NamespaceLevelKind::Scope)
+            .unwrap();
+        space
+            .insert("\\TEMP.KEEP".parse().unwrap(), Object::Integer(42).wrap())
+            .unwrap();
+    }
+    let ask = |name: &str| interpreter.evaluate(name.parse().unwrap(), vec![]);
+    for (name, value) in [
+        ("\\TEMP", 3),
+        ("\\TEMP", 3),
+        ("\\TEMP.KEEP", 42),
+        ("\\PRES", 8),
+        ("\\KEEP", 8),
+    ] {
+        assert_eq!(ask(name).unwrap().as_integer().unwrap(), value, "{name}");
+    }
+    ask("\\EOF0").unwrap();
+    for _ in 0..2 {
+        assert!(ask("\\NEST").is_err());
+        for name in ["\\TMP0", "\\TMP1", "\\TMP2", "\\TMP3", "\\TMP4"] {
+            assert!(ask(name).is_err(), "temporary name survived: {name}");
+        }
+        assert_eq!(ask("\\KEEP").unwrap().as_integer().unwrap(), 8);
+        assert_eq!(ask("\\TEMP").unwrap().as_integer().unwrap(), 3);
+    }
+}
+
+#[test]
+fn implicit_integer_stores_use_the_dsdt_revision() {
+    use aml_interpreter::aml::object::Object;
+    for (revision, expected) in [(1, 0), (2, 0x1_0000_0000)] {
+        let interpreter = review_interpreter(revision);
+        assert_eq!(
+            interpreter
+                .evaluate("\\WIDT".parse().unwrap(), vec![])
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            interpreter
+                .evaluate(
+                    "\\ISTR".parse().unwrap(),
+                    vec![Object::Integer(0x1_0000_0000).wrap()]
+                )
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            expected
+        );
+    }
+}
