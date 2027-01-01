@@ -2773,6 +2773,8 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
     # What no workflow runs, with the reason. Remove a line when its test gets a place.
     UNRUN_RUST_TESTS = {
         "crates/capability-core/src/lib.rs::host_microbenchmark_reference_and_optimized": "ignored cost measurement",
+        "crates/fat-reader/tests/tools.rs::reads_what_the_usual_tools_wrote": "needs mkfs.fat, mtools and sgdisk, which the jobs do not install; the other tests of the crate need no tools",
+        "crates/fat-reader/tests/tools.rs::the_writer_of_the_tests_makes_disks_that_a_tool_accepts": "needs fsck.fat, which the jobs do not install",
         "drivers/acpi-power/src/lib.rs::validates_external_qemu_tables_and_rejects_mutations": "needs firmware snapshots that are made by hand",
         "kernel": "test = false; each file with tests is compiled into a host test by its path",
         "sdk/examples/materiaal/tests/elf.rs": "needs the program that verify.py builds",
