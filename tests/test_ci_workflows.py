@@ -1006,6 +1006,46 @@ tar() { echo extracted; exit 99; }
                 self.assertEqual(usb[-1][2], failure if failure in ("test-xhci-no-dmar", "reports") else "neighbour")
                 self.assertEqual(audio[-1][2], failure if failure in ("normal", "test-h03-audio-bootstrap") else "pcm-absent")
 
+    def test_nvme_look_and_default_cases_join_before_usb_off_and_sound(self):
+        """CI-EVIDENCE: isolated disks and targets, and either failure blocks the next builds."""
+        steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
+        index, = (i for i, step in enumerate(steps) if "tools/run_nvme_look.py" in step.get("run", ""))
+        script = steps[index]["run"]
+        stub = r"""
+        python3() {
+          local task=${!#}
+          case "$*" in
+            *" cargo "*" clippy "*) task=clippy ;;
+            *" cargo "*" test "*) task=test ;;
+          esac
+          printf '%s %s %s %s\n' "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" "${NOS_BUILD_DIR##*/}" "$task" >> calls
+          if [[ "$task" == "$FAIL" ]]; then return 42; fi
+        }
+        """
+        probe, look = "tools/run_nvme.py", "tools/run_nvme_look.py"
+        for failure in ("", "native-nvme-probe", probe, "clippy", "test", look):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
+                    env={"PATH": os.defpath, "GITHUB_WORKSPACE": tmp, "FAIL": failure,
+                         "NOS_TARGET_DIR": "native", "CARGO_TARGET_DIR": "host"},
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                self.assertEqual(result.returncode, 42 if failure else 0, result.stderr)
+                calls = (Path(tmp) / "calls").read_text().splitlines()
+                self.assertEqual(calls[0], "native host nvme native-nvme-probe")
+                expected = [] if failure == "native-nvme-probe" else [f"native host nvme {probe}"]
+                if expected:
+                    for command in ("clippy", "test", look):
+                        expected.append(f"native-usb host-usb look {command}")
+                        if failure == command:
+                            break
+                self.assertCountEqual(calls[1:], expected)
+        following = steps[index + 1]
+        self.assertNotIn("if", following)
+        self.assertIn("native-nvme-probe-usb-off", following["run"])
+        self.assertIn("native-hda-beside", following["run"])
+
     def test_native_audio_fetches_sdk_before_offline_catalog_build(self):
         steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
         commands = "\n".join(step.get("run", "") for step in steps)
