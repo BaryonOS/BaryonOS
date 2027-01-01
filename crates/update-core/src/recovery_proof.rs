@@ -1,0 +1,399 @@
+//! The proof that a recovery key opened an account on a TPM without a registration, and what a
+//! loader does with it (ADR-TPM-RECOVERY-PROOF-20270101). A model only: no kernel writes the
+//! proof and no loader reads it yet. Nothing here touches a variable or a TPM.
+use crate::enroll::EK_NAME_LEN;
+use crate::policy::u64_at;
+use crate::product_policy::{Rank, Record};
+use crate::registration::{first_floor, Index, Indices, Pending, Registered, Variable};
+use crate::sha256;
+use crate::trial::{confirmed, FloorRecord, SlotView, TrialRecord, TrialState};
+use crate::trial_tpm::{
+    NvSpec, ATTR_UPDATE_ORDINARY, NV_PUBLIC_MAX, P_RECOVERY, TPMA_NV_WRITTEN, TPM_ALG_SHA256,
+    TPM_CC_NV_WRITE, TPM_CC_POLICY_COMMAND_CODE, TPM_CC_POLICY_PCR,
+};
+
+pub const HANDLE: u32 = 0x0100_B307;
+pub const MAGIC: [u8; 8] = *b"BOSRPF01";
+pub const LEN: usize = 160;
+/// Numbers for the epoch index of an account.
+pub const EPOCHS: usize = 8;
+/// `nameAlg ‖ SHA-256` of a public area.
+pub type Name = [u8; 34];
+
+/// The index of the proof while PCR 7 has this value: only a recovery start writes it.
+pub fn index(pcr7: &[u8; 32]) -> NvSpec {
+    let mut pcrs = [0; 64];
+    pcrs[..32].copy_from_slice(pcr7);
+    pcrs[32..].copy_from_slice(&P_RECOVERY);
+    // The policy before, the command, {one bank, SHA-256, three bytes: PCR 7 and 13}, the values.
+    let mut pcr = [0; 78];
+    pcr[32..36].copy_from_slice(&TPM_CC_POLICY_PCR.to_be_bytes());
+    pcr[36..46].copy_from_slice(&[0, 0, 0, 1, 0x00, 0x0b, 3, 0x80, 0x20, 0x00]);
+    pcr[46..].copy_from_slice(&sha256(&pcrs));
+    let mut code = [0; 40];
+    code[..32].copy_from_slice(&sha256(&pcr));
+    code[32..36].copy_from_slice(&TPM_CC_POLICY_COMMAND_CODE.to_be_bytes());
+    code[36..].copy_from_slice(&TPM_CC_NV_WRITE.to_be_bytes());
+    NvSpec {
+        handle: HANDLE,
+        attributes: ATTR_UPDATE_ORDINARY,
+        auth_policy: Some(sha256(&code)),
+        size: LEN as u16,
+    }
+}
+
+/// The Name that the TPM must prove for [`index`] after its one write.
+pub fn name(pcr7: &[u8; 32]) -> Name {
+    let mut spec = index(pcr7);
+    spec.attributes |= TPMA_NV_WRITTEN;
+    let (public, len): ([u8; NV_PUBLIC_MAX], usize) = spec.encode_public();
+    let mut name = [0; 34];
+    name[..2].copy_from_slice(&TPM_ALG_SHA256.to_be_bytes());
+    name[2..].copy_from_slice(&sha256(&public[..len]));
+    name
+}
+
+/// Everything in it comes from the kernel of the recovery start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Proof {
+    pub ek_name: [u8; EK_NAME_LEN],
+    /// Of the recovery image that ran.
+    pub version: u64,
+    /// In force during that start.
+    pub policy: Record,
+    /// The account: the number below [`EPOCHS`] of its index, and the Name of it.
+    pub epoch: u8,
+    pub epoch_name: Name,
+}
+
+impl Proof {
+    pub fn encode(&self) -> [u8; LEN] {
+        let mut b = [0; LEN];
+        b[..8].copy_from_slice(&MAGIC);
+        b[8..58].copy_from_slice(&self.ek_name);
+        b[58] = self.epoch;
+        b[64..72].copy_from_slice(&self.version.to_le_bytes());
+        b[72..80].copy_from_slice(&self.policy.rank.root_number.to_le_bytes());
+        b[80..88].copy_from_slice(&self.policy.rank.version.to_le_bytes());
+        b[88..120].copy_from_slice(&self.policy.digest);
+        b[120..154].copy_from_slice(&self.epoch_name);
+        b
+    }
+
+    /// `None` unless these are exactly the bytes of a proof.
+    pub fn decode(b: &[u8; LEN]) -> Option<Self> {
+        let proof = Self {
+            ek_name: b[8..58].try_into().unwrap(),
+            version: u64_at(b, 64),
+            policy: Record {
+                rank: Rank {
+                    root_number: u64_at(b, 72),
+                    version: u64_at(b, 80),
+                },
+                digest: b[88..120].try_into().unwrap(),
+            },
+            epoch: b[58],
+            epoch_name: b[120..154].try_into().unwrap(),
+        };
+        let sound = proof.version != 0
+            && usize::from(proof.epoch) < EPOCHS
+            && Record::decode(&proof.policy.encode()).is_some();
+        (sound && proof.encode() == *b).then_some(proof)
+    }
+}
+
+/// What the loader read at [`HANDLE`], in one proven session with PCR 7.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    Absent,
+    /// Never written, or its Name is not [`name`] for the PCR 7 of now.
+    Foreign,
+    Written([u8; LEN]),
+}
+
+/// Everything that the loader looks at before each write, each answer of the TPM from a proven
+/// session: after an error it asks nothing here. An installation that a medium left for this
+/// disk goes first.
+#[derive(Clone, Copy, Debug)]
+pub struct Found<'a> {
+    pub proof: Seen,
+    /// PCR 7 of now passed the check of ADR-O2-RECOVERY-20261210.
+    pub pcr7: bool,
+    /// Of the TPM, which proved that it has this key.
+    pub ek_name: [u8; EK_NAME_LEN],
+    pub pending: Variable<Pending>,
+    pub registered: Variable<Registered>,
+    /// 0 when there is none.
+    pub uefi_floor: u64,
+    /// A variable that is no record counts as missing.
+    pub policy_variable: Option<Record>,
+    /// `other`: an index of ours that is not an epoch index, the policy record or the proof.
+    pub indices: Indices,
+    /// The value of the counter, when it was written.
+    pub generation: Option<u64>,
+    pub policy: Index,
+    /// The Name of each epoch index that exists.
+    pub epochs: [Option<Name>; EPOCHS],
+    /// The policies that verify and are not below the lowest one of this loader.
+    pub policies: &'a [Record],
+    /// The releases that verify under [`policy`].
+    pub slots: [Option<SlotView>; 2],
+    pub health_list: u16,
+    /// The lowest version that this loader starts.
+    pub minimum: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Trial,
+    Confirm,
+    Floor,
+    Generation,
+    Policy,
+}
+
+/// One write, in this order. The next look shows whether it arrived.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Of a medium that was once started here. It would stop every later start.
+    RemovePending,
+    /// The variables before the TPM, so that a cut loses no value.
+    UefiFloor(u64),
+    PolicyVariable(Record),
+    RemoveRegistered,
+    /// Every index that [`Found::indices`] calls `other`.
+    RemoveOthers,
+    Remove(Place),
+    Define(Place),
+    Generation,
+    Trial(TrialRecord),
+    Policy(Record),
+    /// The last one in the TPM: until it is there, no other account may be.
+    Floor(FloorRecord),
+    /// Makes the registration complete.
+    Registered(Registered),
+    RemoveProof,
+}
+
+/// Why nothing is written. A recovery image may start, and the person can begin again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    Pcr7,
+    /// Of another TPM, another PCR 7, never written, or no proof at all.
+    Proof,
+    /// Another account is still in the TPM, or the one of the proof is not.
+    Account,
+    /// The policy that counts is not here, or two different ones claim its place.
+    Policy,
+    /// No release that could start. It needs this version, or a later one that was not refused.
+    Release(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// There is no proof.
+    Ordinary,
+    /// No image starts before this is done and [`next`] was asked again.
+    Do(Step),
+    Recovery(Reason),
+}
+
+/// The policy under which this registration happens: the highest that is left or in the proof.
+/// The loader checks the releases under it before it asks [`next`].
+pub fn policy(found: &Found) -> Result<Record, Reason> {
+    let Seen::Written(bytes) = found.proof else {
+        return Err(Reason::Proof);
+    };
+    let proof = Proof::decode(&bytes).ok_or(Reason::Proof)?;
+    let mut highest = proof.policy;
+    for record in [found.policy_variable, record(found.policy)]
+        .into_iter()
+        .flatten()
+    {
+        if record.rank == highest.rank && record != highest {
+            return Err(Reason::Policy);
+        }
+        if record.rank > highest.rank {
+            highest = record;
+        }
+    }
+    if found.policies.contains(&highest) {
+        Ok(highest)
+    } else {
+        Err(Reason::Policy)
+    }
+}
+
+fn record(index: Index) -> Option<Record> {
+    match index {
+        Index::Written(bytes) => Record::decode(&bytes),
+        _ => None,
+    }
+}
+
+/// The records in the TPM that are valid. One that is damaged counts as missing.
+struct Left {
+    floor: Option<FloorRecord>,
+    trial: Option<TrialRecord>,
+}
+
+fn left(found: &Found) -> Left {
+    // The same rules as in `trial::step`.
+    let past = |generation| found.generation.is_none_or(|now| generation <= now);
+    let written = |index| match index {
+        Index::Written(bytes) => Some(bytes),
+        _ => None,
+    };
+    Left {
+        floor: written(found.indices.floor)
+            .and_then(|b| FloorRecord::decode(&b))
+            .filter(|f| f.floor != 0 && f.revision != u64::MAX && past(f.last_generation)),
+        trial: written(found.indices.trial)
+            .and_then(|b| TrialRecord::decode(&b))
+            .filter(|t| past(t.generation) && (t.state != TrialState::Pending || t.attempts != 0)),
+    }
+}
+
+/// `REGISTERED` names this TPM, and every record that it needs is there, valid and not behind.
+fn complete(found: &Found, left: &Left) -> bool {
+    let i = &found.indices;
+    let (Some(floor), Some(trial)) = (left.floor, left.trial) else {
+        return false;
+    };
+    let confirm = match i.confirm {
+        Index::Written(bytes) => Some(bytes),
+        Index::Unwritten => None,
+        Index::Absent | Index::Foreign => return false,
+    };
+    // A raise of the floor that was cut: the next ordinary start ends it.
+    let raising = || {
+        trial.version == found.uefi_floor
+            && confirmed(&trial, confirm, &found.slots, found.health_list)
+    };
+    matches!(found.registered, Variable::Is(r) if r.ek_name == found.ek_name)
+        && found.uefi_floor != 0
+        && (found.uefi_floor <= floor.floor || raising())
+        && matches!(i.generation, Index::Written(_))
+        && record(found.policy).is_some()
+}
+
+/// The next write, or why there is none.
+pub fn next(found: &Found) -> Next {
+    if found.proof == Seen::Absent {
+        return Next::Ordinary;
+    }
+    let left = left(found);
+    if complete(found, &left) {
+        // Also the end of this registration. Whatever the proof says, it has no use here.
+        return Next::Do(Step::RemoveProof);
+    }
+    match registration(found, &left) {
+        Ok(step) => Next::Do(step),
+        Err(reason) => Next::Recovery(reason),
+    }
+}
+
+fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
+    let Seen::Written(bytes) = found.proof else {
+        return Err(Reason::Proof);
+    };
+    let proof = Proof::decode(&bytes).ok_or(Reason::Proof)?;
+    if proof.ek_name != found.ek_name {
+        return Err(Reason::Proof);
+    }
+    if !found.pcr7 {
+        return Err(Reason::Pcr7);
+    }
+    // Who removes FLOOR could otherwise get a lower one while the account of the owner still
+    // opens.
+    if found.epochs[usize::from(proof.epoch)] != Some(proof.epoch_name)
+        || (left.floor.is_none() && found.epochs.iter().flatten().count() != 1)
+    {
+        return Err(Reason::Account);
+    }
+    let policy = policy(found)?;
+    let kept = found.uefi_floor.max(left.floor.map_or(0, |f| f.floor));
+    let floor = match left.floor {
+        Some(_) => kept,
+        // A false low variable must not help.
+        None => kept.max(proof.version),
+    }
+    .max(found.minimum);
+    let refused = left.trial.map_or(0, |t| t.max_rejected);
+    // A floor that is left says that its version worked.
+    let starts = |s: &SlotView| {
+        s.version > floor.max(refused) || (s.version == floor && (kept == floor || floor > refused))
+    };
+    if !found.slots.iter().flatten().any(starts) {
+        return Err(Reason::Release(floor));
+    }
+
+    if found.pending != Variable::Absent {
+        return Ok(Step::RemovePending);
+    }
+    if found.uefi_floor != floor {
+        return Ok(Step::UefiFloor(floor));
+    }
+    if found.policy_variable != Some(policy) {
+        return Ok(Step::PolicyVariable(policy));
+    }
+    let i = &found.indices;
+    // With a valid FLOOR every valid index stays. Without one each index goes, or gets exactly
+    // the content that a new one gets; the highest refused version is all that is kept, and a
+    // counter has no content. So a start after a cut needs no memory of what it did.
+    let new = TrialRecord {
+        max_rejected: refused,
+        ..TrialRecord::provisioned()
+    };
+    let trial_stays = match left.floor {
+        Some(_) => left.trial.is_some(),
+        None => left.trial == Some(new),
+    };
+    let old_confirm = left.floor.is_none() && matches!(i.confirm, Index::Written(_));
+    let places = [
+        (Place::Trial, i.trial),
+        (Place::Confirm, i.confirm),
+        (Place::Floor, i.floor),
+        (Place::Generation, i.generation),
+        (Place::Policy, found.policy),
+    ];
+    let first = |index| {
+        places
+            .iter()
+            .find(|(_, is)| *is == index)
+            .map(|(at, _)| *at)
+    };
+    let step = if left.floor.is_none() && i.other {
+        Step::RemoveOthers
+    } else if let Some(place) = first(Index::Foreign) {
+        Step::Remove(place)
+    } else if old_confirm {
+        Step::Remove(Place::Confirm)
+    } else if let Some(place) = first(Index::Absent) {
+        Step::Define(place)
+    } else if i.generation == Index::Unwritten {
+        Step::Generation
+    } else if !trial_stays {
+        Step::Trial(new)
+    } else if record(found.policy) != Some(policy) {
+        Step::Policy(policy)
+    } else if left.floor.is_none_or(|f| f.floor != floor) {
+        Step::Floor(FloorRecord {
+            revision: left.floor.map_or(0, |f| f.revision + 1),
+            ..first_floor(floor)
+        })
+    } else {
+        Step::Registered(Registered {
+            // No medium has a token with this hash, so none ends this registration.
+            token: [0; 32],
+            minimum: floor,
+            ek_name: found.ek_name,
+        })
+    };
+    // Here it is not complete, so a registration that is there is an old or a wrong one.
+    Ok(if found.registered == Variable::Absent {
+        step
+    } else {
+        Step::RemoveRegistered
+    })
+}

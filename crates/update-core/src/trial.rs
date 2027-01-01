@@ -696,6 +696,7 @@ impl Plan {
     }
 }
 
+#[derive(PartialEq)]
 enum ConfirmCheck {
     Absent,
     Valid,
@@ -732,6 +733,17 @@ fn check_confirm(
         return ConfirmCheck::Rejected(ConfirmReject::Binding);
     }
     ConfirmCheck::Valid
+}
+
+/// Whether the system of the open trial `trial` confirmed itself, so that the next start ends it.
+pub(crate) fn confirmed(
+    trial: &TrialRecord,
+    confirm: Option<[u8; RECORD_LEN]>,
+    slots: &[Option<SlotView>; 2],
+    health_list: u16,
+) -> bool {
+    trial.state == TrialState::Pending
+        && check_confirm(trial, confirm, slots, health_list) == ConfirmCheck::Valid
 }
 
 /// Pick between two qualifying slots: `lowest` or highest version first;
