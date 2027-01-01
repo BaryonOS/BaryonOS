@@ -457,6 +457,9 @@ native-window-session-try-keyboard = ["native-window-session-try", "usb-kept-off
 # The trial installation on one computer (issue #2398), beside the net, product or recovery
 # profile. It opens no network card. `tools/build.py` adds it with the name of that computer.
 trial-installation = ["usb-kept-off"]
+# That trial on a physical computer: both stops for one, of the disk and of the sign-in, make place
+# for `m2/computer.rs`. `tools/build.py` adds it with the devices of that computer.
+trial-computer = ["trial-installation"]
 # The kernel takes the USB controller from the firmware, stops it and never starts it.
 usb-kept-off = []
 # TEST only: that release with the orders of the runner and the reports to it.
@@ -611,6 +614,7 @@ test-m3-x87 = ["milestone-m3"]
 test-m3-xmm = ["milestone-m3"]
 test-m3-avx = ["milestone-m3"]
 test-m3-ud = ["milestone-m3"]
+test-m3-syscall = ["milestone-m3"]
 test-m3-exit = ["milestone-m3"]
 test-m3-b-exit = ["milestone-m3"]
 test-m3-invalid-rsp = ["milestone-m3"]
