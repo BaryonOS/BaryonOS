@@ -117,6 +117,8 @@ struct Playing {
     background: bool,
     remaining: &'static [u8],
     until_ms: u64,
+    /// Fades out in its next period.
+    ending: bool,
 }
 
 pub struct Session {
@@ -210,7 +212,8 @@ impl Session {
             {
                 // Nothing of the old cue is heard, so it holds nothing back.
                 self.stop();
-            } else if output.is_some_and(|out| out.lock_allows(playing.id))
+            } else if !playing.ending
+                && output.is_some_and(|out| out.lock_allows(playing.id))
                 && entry.priority <= ENTRIES[playing.id as usize].priority
             {
                 return false;
@@ -234,15 +237,16 @@ impl Session {
         {
             return false;
         }
-        let replaces = self.next_period(now_ms, output, period);
-        if replaces {
-            fade_out(period);
+        if let Some(old) = &mut self.playing {
+            old.ending = true;
         }
+        let replaces = self.next_period(now_ms, output, period);
         self.playing = Some(Playing {
             id,
             background,
             remaining: entry.packed,
             until_ms: now_ms.saturating_add(LEASE_MS),
+            ending: false,
         });
         if !replaces && !self.next_period(now_ms, output, period) {
             return false;
@@ -259,7 +263,9 @@ impl Session {
     /// this cue does not play; its owner may then `start` it.
     pub fn renew(&mut self, id: SoundId, background: bool, now_ms: u64) -> bool {
         match &mut self.playing {
-            Some(playing) if playing.id == id && ENTRIES[id as usize].repeats => {
+            Some(playing)
+                if playing.id == id && !playing.ending && ENTRIES[id as usize].repeats =>
+            {
                 playing.background = background;
                 playing.until_ms = now_ms.saturating_add(LEASE_MS);
                 true
@@ -303,7 +309,10 @@ impl Session {
             frame[2..].copy_from_slice(&((right * gain / 20_000) as i16).to_le_bytes());
         }
         let entry = &ENTRIES[playing.id as usize];
-        if !output.lock_allows(playing.id) || (entry.repeats && now_ms >= playing.until_ms) {
+        if playing.ending
+            || !output.lock_allows(playing.id)
+            || (entry.repeats && now_ms >= playing.until_ms)
+        {
             fade_out(period);
             return true;
         }
@@ -316,6 +325,15 @@ impl Session {
         true
     }
 
+    /// The owner of this cue ends it: it fades out in the next period, or under the
+    /// cue that starts first. Another cue that replaced it goes on.
+    pub fn finish(&mut self, id: SoundId) {
+        if let Some(playing) = &mut self.playing {
+            playing.ending |= playing.id == id;
+        }
+    }
+
+    /// At once and without a fade: lost output or authority.
     pub fn stop(&mut self) {
         self.playing = None;
     }

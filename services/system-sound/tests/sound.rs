@@ -43,6 +43,20 @@ fn asset(id: SoundId) -> Vec<u8> {
     std::fs::read(dir.join(format!("{}.s16le", sound(id)))).unwrap()
 }
 
+/// One period of a file as it must sound while it fades to silence.
+fn faded(pcm: &[u8], index: usize) -> Vec<u8> {
+    pcm[index * wire::PERIOD_BYTES..][..wire::PERIOD_BYTES]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .enumerate()
+        .flat_map(|(i, was)| {
+            let left = 479 - (i / 2) as i32;
+            ((i32::from(i16::from_le_bytes(*was)) * left / 480) as i16).to_le_bytes()
+        })
+        .collect()
+}
+
 #[cfg(feature = "every-sound")]
 #[test]
 fn every_period_matches_the_release_and_fits_the_sdk_and_driver() {
@@ -280,17 +294,8 @@ fn danger_replaces_a_ringing_call_with_a_short_fade_and_nothing_lower_does() {
         assert!(session.next_period(0, Some(&out), &mut p));
     }
     assert!(session.start(Security, false, 500, 500, Some(&out), &mut p));
+    assert_eq!(p[..], faded(&call, 42));
     let old = &call[42 * wire::PERIOD_BYTES..43 * wire::PERIOD_BYTES];
-    for (i, (now, was)) in p
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .zip(old.as_chunks::<2>().0)
-        .enumerate()
-    {
-        let want = i32::from(i16::from_le_bytes(*was)) * (479 - (i / 2) as i32) / 480;
-        assert_eq!(i32::from(i16::from_le_bytes(*now)), want);
-    }
     assert!(old.iter().any(|&b| b != 0));
     for expected in asset(Security).chunks(wire::PERIOD_BYTES) {
         assert!(!session.start(AlarmClock, false, 600, 600, Some(&out), &mut p));
@@ -317,19 +322,25 @@ fn a_repeating_cue_fades_out_when_its_lease_ends_and_a_single_one_has_none() {
     use SoundId::*;
     let out = full();
     let mut p = [0; wire::PERIOD_BYTES];
+    const T: u64 = 50_000;
     for id in REPEATS {
         let mut out = full();
         out.enabled.fill(Some(true));
+        let pcm = asset(id);
         let mut session = Session::default();
-        assert!(!session.renew(id, false, 0));
-        assert!(session.start(id, false, 0, 0, Some(&out), &mut p));
-        assert!(session.next_period(LEASE_MS - 1, Some(&out), &mut p));
-        assert!(session.renew(id, false, LEASE_MS - 1));
-        assert!(session.next_period(LEASE_MS, Some(&out), &mut p));
-        assert!(session.next_period(2 * LEASE_MS - 1, Some(&out), &mut p));
-        assert_eq!(p[wire::PERIOD_BYTES - 4..], [0; 4]);
-        assert!(!session.next_period(2 * LEASE_MS, Some(&out), &mut p));
-        assert!(!session.renew(id, false, 2 * LEASE_MS));
+        assert!(!session.renew(id, false, T));
+        assert!(session.start(id, false, T, T, Some(&out), &mut p));
+        assert!(session.next_period(T + LEASE_MS - 1, Some(&out), &mut p));
+        assert!(session.renew(id, false, T + LEASE_MS - 1));
+        for index in 2..12 {
+            assert!(session.next_period(T + LEASE_MS, Some(&out), &mut p));
+            assert_eq!(p, pcm[index * wire::PERIOD_BYTES..][..wire::PERIOD_BYTES]);
+        }
+        let end = T + 2 * LEASE_MS - 1;
+        assert!(session.next_period(end, Some(&out), &mut p));
+        assert_eq!(p[..], faded(&pcm, 12));
+        assert!(!session.renew(id, false, end));
+        assert!(!session.next_period(end, Some(&out), &mut p));
     }
     // The lease of one cue is not kept by another, and danger plays to its end.
     let mut session = Session::default();
@@ -431,6 +442,12 @@ fn messages_survive_the_trip_and_anything_unexpected_is_refused() {
             }
         }
     }
+    let mut loud = full();
+    loud.master = 101;
+    let (bytes, length) = Message::Policy(loud).encode();
+    assert!(
+        matches!(Message::decode(&bytes[..length]), Some(Message::Policy(out)) if out.master == 0)
+    );
     let (bytes, length) = Message::Policy(full()).encode();
     for (at, value) in [(1, 3), (2, 101), (5, 255), (6, 8), (7, 3), (102, 8)] {
         let mut changed = bytes;
@@ -450,4 +467,31 @@ fn a_product_build_plays_only_what_it_holds() {
         eligible(&out, false).into_iter().map(sound).collect();
     assert_eq!(played.len(), 12, "{played:?}");
     assert!(REPEATS.iter().all(|&id| !played.contains(&sound(id))));
+}
+
+#[test]
+fn finish_fades_its_own_cue_and_leaves_another_alone() {
+    use SoundId::*;
+    let out = full();
+    let alarm = asset(AlarmClock);
+    let mut p = [0; wire::PERIOD_BYTES];
+    for next in [None, Some(AlarmClockMore)] {
+        let mut session = Session::default();
+        assert!(session.start(AlarmClock, false, 0, 0, Some(&out), &mut p));
+        for _ in 1..20 {
+            assert!(session.next_period(0, Some(&out), &mut p));
+        }
+        session.finish(CallIncoming);
+        assert!(session.renew(AlarmClock, false, 0));
+        session.finish(AlarmClock);
+        assert!(!session.renew(AlarmClock, false, 0));
+        if let Some(next) = next {
+            assert!(session.start(next, false, 0, 0, Some(&out), &mut p));
+        } else {
+            assert!(session.next_period(0, Some(&out), &mut p));
+        }
+        assert!(p.iter().any(|&b| b != 0));
+        assert_eq!(p[..], faded(&alarm, 20));
+        assert_eq!(session.next_period(0, Some(&out), &mut p), next.is_some());
+    }
 }

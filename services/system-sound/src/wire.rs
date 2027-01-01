@@ -16,18 +16,22 @@ pub const MESSAGE_MAX: usize = 7 + ALL.len();
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Message {
     /// Start this event, or keep it going when it repeats and plays already.
+    /// `committed_ms` is when the sender last knew it to be true, so each renewal of
+    /// a call or alarm carries a new time. An old one expires.
     Cue {
         id: SoundId,
         background: bool,
         committed_ms: u64,
     },
+    /// See `Session::finish`.
     Stop(SoundId),
     /// Everything at once. Until the first one there is no output.
     Policy(Output),
 }
 
 impl Message {
-    /// The bytes to send are the first `n` of the result.
+    /// The bytes to send are the first `n` of the result. A percentage above 100 is
+    /// silence, as in `Session`, so that no older policy stays in force.
     pub fn encode(&self) -> ([u8; MESSAGE_MAX], usize) {
         let mut out = [0; MESSAGE_MAX];
         let length = match self {
@@ -45,13 +49,14 @@ impl Message {
                 STOP
             }
             Self::Policy(policy) => {
+                let percent = |value: u8| if value > 100 { 0 } else { value };
                 out[..7].copy_from_slice(&[
                     3,
                     policy.profile as u8,
-                    policy.master,
-                    policy.system,
-                    policy.notifications,
-                    policy.interaction,
+                    percent(policy.master),
+                    percent(policy.system),
+                    percent(policy.notifications),
+                    percent(policy.interaction),
                     u8::from(policy.mono)
                         | u8::from(policy.focus) << 1
                         | u8::from(policy.locked) << 2,
