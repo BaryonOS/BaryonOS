@@ -681,7 +681,7 @@ evidence = ["desktop-nightly-evidence"]
 id = "apps"
 class = "operational"
 activation = "schedule"
-timeout_minutes = 45
+timeout_minutes = 60
 evidence = ["apps-nightly-evidence"]
 
 [[workflow.job]]
