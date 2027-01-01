@@ -153,9 +153,9 @@ impl<T: Transport> Controller<'_, T> {
         }
     }
     /// A key or a button went down, or a key repeats.
-    pub(super) fn question_press(&mut self) {
+    pub(super) fn question_press(&mut self, repeat: bool) {
         if let Some(c) = self.choosing.as_mut().filter(|c| c.since != u64::MAX) {
-            c.quiet = c.now.saturating_sub(c.since) >= MONOTONIC_HZ;
+            c.quiet = !repeat && c.now.saturating_sub(c.since) >= MONOTONIC_HZ;
             c.since = c.now;
         }
     }

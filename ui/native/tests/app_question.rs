@@ -257,9 +257,12 @@ fn a_choice_gives_only_after_a_quiet_second() {
         for step in 1..40 {
             keys.key(ui, now + step * 5, enter, KeyAction::Repeat);
         }
+        // Also when it repeats slowly.
+        let now = now + 200 + MONOTONIC_HZ;
+        keys.key(ui, now, enter, KeyAction::Repeat);
         assert_eq!(ui.take_answer(), None);
         assert!(grants(host, wire::GRANT).is_empty() && ui.view().contents.is_none());
-        keys.press(ui, now + 200 + MONOTONIC_HZ, enter);
+        keys.press(ui, now + MONOTONIC_HZ, enter);
         let m = ui.take_answer().unwrap();
         assert_eq!((m.kind, m.value, m.number), (Kind::Given, GIVEN, 7));
         assert_eq!(

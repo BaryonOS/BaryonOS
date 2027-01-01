@@ -4509,12 +4509,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             self.invalidate()?;
         }
-        if match envelope.event {
-            Event::Key(key) => key.action != KeyAction::Release,
-            Event::Mouse { input, .. } => input.changed.left() && input.buttons.left(),
-            _ => false,
-        } {
-            self.question_press();
+        match envelope.event {
+            Event::Key(key) if key.action != KeyAction::Release => {
+                self.question_press(key.action == KeyAction::Repeat);
+            }
+            Event::Mouse { input, .. } if input.changed.bits() & input.buttons.bits() != 0 => {
+                self.question_press(false);
+            }
+            _ => {}
         }
         match envelope.event {
             Event::PointerLeave => self.cancel_pointer(),
