@@ -443,9 +443,13 @@ pub fn recorded() -> Result<Option<Fault>, iommu::Error> {
 }
 /// For the trial, after a cut: whether the stream or bus mastering is still on.
 pub fn runs() -> bool {
+    plays() || Window(()).pci_command() & BUS_MASTER != 0
+}
+/// For the trial: whether the output stream runs.
+pub fn plays() -> bool {
     let window = Window(());
     let stream = 0x80 + u64::from(window.read16(0) >> 8 & 15) * 0x20;
-    window.read8(stream) & 2 != 0 || window.pci_command() & BUS_MASTER != 0
+    window.read8(stream) & 2 != 0
 }
 /// For the trial: whether nothing is left of the sound.
 pub fn wiped() -> bool {

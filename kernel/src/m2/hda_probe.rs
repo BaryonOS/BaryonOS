@@ -43,6 +43,8 @@ const HALFWAY: u32 = 1 << 7;
 const RESTART: u32 = 1 << 8;
 /// The sound is cut while the card starts, and the kernel goes on.
 const CUT_EARLY: u32 = 1 << 9;
+/// The sound service ends while its sound plays.
+const SERVICE_GONE: u32 = 1 << 10;
 static CASE: AtomicU32 = AtomicU32::new(0);
 static GUARD: AtomicU64 = AtomicU64::new(0);
 
@@ -55,6 +57,10 @@ const FILL: u8 = 0x3c;
 
 fn is(case: u32) -> bool {
     CASE.load(Relaxed) & case != 0
+}
+#[cfg(feature = "test-h03-audio-hda")]
+pub fn service_gone() -> bool {
+    is(SERVICE_GONE)
 }
 pub fn records() -> bool {
     is(RECORDS)
@@ -220,7 +226,7 @@ impl<F: FnMut()> Trial<F> {
 }
 
 fn marks() -> u32 {
-    (0..10).fold(0, |marks, bit| {
+    (0..11).fold(0, |marks, bit| {
         let place = PciAddress {
             segment: 0,
             bus: 0,
@@ -233,6 +239,11 @@ fn marks() -> u32 {
     })
 }
 
+/// Reads which case this is.
+pub fn choose() {
+    CASE.store(marks(), Relaxed);
+}
+
 pub fn open(
     discovery: &Discovery,
     memory: &MemoryMap,
@@ -240,7 +251,7 @@ pub fn open(
     paging: &mut paging::Paging,
 ) -> Option<Opened> {
     say(b"BEGIN");
-    CASE.store(marks(), Relaxed);
+    choose();
     let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_CLOCK"));
     let guard = frames
         .allocate(Owner::Kernel, |page| {

@@ -18,6 +18,8 @@ mod computer;
 #[cfg(feature = "native-hda")]
 pub(crate) mod hda;
 #[cfg(feature = "native-hda")]
+// The trial of the sound service only takes its cases and hooks.
+#[cfg_attr(feature = "test-h03-audio-hda", allow(dead_code))]
 mod hda_probe;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
@@ -62,6 +64,7 @@ mod sleep;
 #[cfg(feature = "native-smp")]
 pub(crate) mod smp;
 #[cfg(feature = "virtio-snd-transport")]
+#[cfg_attr(feature = "test-h03-audio-hda", path = "m2/hda_service.rs")]
 mod snd;
 #[cfg(feature = "native-tpm-measure")]
 mod tpm_measure;
@@ -400,7 +403,7 @@ extern "C" fn run() -> ! {
     #[cfg(feature = "acpi-s3-core")]
     let s3_prepared = sleep::prepare(frames, &mut paging, wake_page);
     // Pinned DMA pages are mapped while new tables are still identity-accessible.
-    #[cfg(feature = "virtio-snd-transport")]
+    #[cfg(all(feature = "virtio-snd-transport", not(feature = "test-h03-audio-hda")))]
     let snd_pool = snd::prepare(frames, &mut paging);
     #[cfg(feature = "native-window-session-net")]
     let nvme_disk = match disk() {
@@ -478,7 +481,7 @@ extern "C" fn run() -> ! {
             }
         }
     }
-    #[cfg(feature = "virtio-snd-transport")]
+    #[cfg(all(feature = "virtio-snd-transport", not(feature = "test-h03-audio-hda")))]
     {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
@@ -495,6 +498,9 @@ extern "C" fn run() -> ! {
     {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
+        #[cfg(feature = "test-h03-audio-hda")]
+        snd::run(_discovery, &map, frames, &mut paging);
+        #[cfg(not(feature = "test-h03-audio-hda"))]
         if let Some(opened) = hda_probe::open(_discovery, &map, frames, &mut paging) {
             hda_probe::run(opened, || {});
         }

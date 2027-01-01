@@ -12,7 +12,7 @@ EXIT = {"fault": 35, "power-off": 0, "restart": 0}
 def serial(case: str) -> list[str]:
     boot = [gate.INTEL if line == gate.NO_INTEL and case != "no-iommu" else line for line in gate.BOOT]
     longest = [f"{gate.LONGEST}{gate.LIMIT_US:x}"] * (case in (*gate.WHOLE, "halfway"))
-    return ["BdsDxe: starting", *boot, *gate.expected_lines(case), *longest, *gate.END * (case not in EXIT),
+    return ["BdsDxe: starting", *boot, *gate.expected_lines(case), *longest, *gate.END * (case not in (*EXIT, *gate.SERVICE)),
             *(gate.FINAL[key] for key in gate.FINAL if key == case)]
 
 
@@ -53,19 +53,31 @@ class Hda(unittest.TestCase):
                     gate.check_sound(case, bad)
 
     def test_a_card_that_may_not_play_is_silent(self):
-        for case in set(gate.CASES) - {*gate.WHOLE, *gate.PART}:
+        for case in set(gate.CASES) - {*gate.WHOLE, *gate.PART, *gate.SERVICE}:
             gate.check_sound(case, b"")
             with self.assertRaises(ValueError):
                 gate.check_sound(case, gate.PATTERN[:4])
+
+    def test_only_the_sound_of_the_process_passes_and_it_ends(self):
+        own, silence = gate.PATTERN_A[:1920], bytes(1920)
+        more = b"".join(gate.struct.pack("<I", at | 1 << 16) for at in range(480))
+        gate.check_sound("service-late", own + silence * 20)
+        gate.check_sound("service-gone", own + more * 7)
+        for case, bad in (("service-late", own), ("service-late", own * 2 + silence * 20), ("service-late", silence * 20),
+                          ("service-gone", own), ("service-gone", own + more * 7 + silence * 20),
+                          ("service-gone", own + more * 40), ("service-gone", own + silence + more)):
+            with self.assertRaises(ValueError):
+                gate.check_sound(case, bad)
 
     def test_no_product_can_be_built_with_the_trial(self):
         source = (gate.ROOT / "kernel/src/main.rs").read_text(encoding="utf-8")
         rule = source[:source.index('compile_error!("native-hda exclusively')].rsplit("#[cfg(", 1)[1]
         self.assertIn('all(\n    feature = "native-hda",\n    any(', rule)
-        for product in ("milestone-m3", "framebuffer", "native-window-session"):
+        for product in ("framebuffer", "native-window-session"):
             self.assertIn(f'feature = "{product}",', rule)
         # A disk or USB only in the trial with both, and that one is also a trial of the disk.
         self.assertIn('not(feature = "native-hda-beside"),\n            any(feature = "native-xhci-probe", feature = "nvme-disk")', rule)
+        self.assertIn('not(feature = "test-h03-audio-hda"),\n            any(feature = "milestone-m3", feature = "virtio-snd-transport")', rule)
         features = (gate.ROOT / "kernel/Cargo.toml").read_text(encoding="utf-8")
         self.assertIn('native-hda-beside = ["native-hda", "native-nvme-probe"]\n', features)
         self.assertEqual(features.count("native-hda-beside"), 1)

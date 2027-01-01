@@ -25,7 +25,7 @@ import uuid
 from common import BUILD, ROOT, environment, firmware, save_json, sha256, source_hash
 from evidence_paths import qemu_report_command, report_error
 from run import intel_iommu
-from run_virtio_snd import (BOOT, END, FAILURES, FRAME, QEMU_SERIES, SILENT, audiodev, bounded, check_firmware_unchanged,
+from run_virtio_snd import (BOOT, END, FAILURES, FRAME, PATTERN_A, QEMU_SERIES, SILENT, audiodev, bounded, check_firmware_unchanged,
                             check_output_bound, fixture_machine, parse_wav, qemu_path, run_bounded, stage_firmware)
 
 FEATURE = "native-hda"
@@ -34,7 +34,11 @@ FIRST_MARK = 16
 # The place of the test device, as in kernel/src/m2/hda_probe.rs. Two of them: the last case of the trial with records.
 MARKS = {"normal": (), "no-iommu": (), "no-device": (), "two-cards": (), "recorded": (0,), "used": (1,),
          "silent-codec": (2,), "astray": (3,), "astray-recorded": (3, 0), "stays-on": (4,), "fault": (5,),
-         "power-off": (6,), "halfway": (7,), "restart": (8,), "cut-early": (9,)}
+         "power-off": (6,), "halfway": (7,), "restart": (8,), "cut-early": (9,), "service-late": (), "service-gone": (10,)}
+# A process plays through call 0xC1, in a kernel of its own. It sends one period and nothing more for 200 ms, or it
+# ends while more sound follows.
+SERVICE = ("service-late", "service-gone")
+BUILDS = dict.fromkeys(SERVICE, "test-h03-audio-hda")
 CASES = tuple(MARKS)
 FRAMES = 200 * 480
 WHOLE = ("normal", "recorded", "used", "silent-codec", "stays-on")
@@ -48,7 +52,18 @@ LIMIT_US = 400
 PATTERN = b"".join(struct.pack("<I", ((number + 1) * 0x9E3779B1 & 0xFFFFFFFF) | 0x10001) for number in range(FRAMES))
 
 
+def service_lines(case: str) -> list[str]:
+    from run_h03_audio import IPC, RIGHT
+    late = case == "service-late"
+    return ["IOMMU:INTERRUPTS:CLOSED", "IOMMU:LEVELS:0000000000000003", "SND:PCM:READY", "KS-03:PASS", "M2:PASS",
+            "H03:PCM:WINDOW:OK", "H03:BOOTSTRAP:PASS", RIGHT[0], "H03:PCM:RANGE_REFUSED:PASS", IPC[0],
+            f"SND:LATE:{0:016x}", "SND:SERVICE:LATE" if late else "SND:SERVICE:ENDS_WITH_SOUND", "SND:EXIT:SILENT", IPC[1],
+            "SND:EXIT:READY_AGAIN", *RIGHT[3:-2], "H03:PCM:SUBMIT:PASS", "H03:PCM:CLIENT_REFUSED:PASS", *IPC[-2:], "HDA:CUT"]
+
+
 def expected_lines(case: str) -> list[str]:
+    if case in SERVICE:
+        return service_lines(case)
     lines = ["HDA:BEGIN"]
     if case == "no-device":
         return [*lines, "HDA:ABSENT"]
@@ -96,7 +111,7 @@ def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
                 line.startswith(FINAL[case].removesuffix("WRITE")) for line in rest):
             raise ValueError(f"unexpected lines after the handoff: {lines}")
         return
-    if case != "fault":
+    if case not in ("fault", *SERVICE):
         expected += END
     if lines != expected:
         raise ValueError(f"unexpected lines after the handoff: {lines}")
@@ -109,6 +124,16 @@ def check_sound(case: str, payload: bytes) -> dict:
     last = next((at for at in range(len(frames), 0, -1) if frames[at - 1] != SILENT), 0)
     heard = b"".join(frames[lead:last])
     result = {"leading_silent_frames": lead, "sound_frames": len(heard) // FRAME, "silent_frames_after": len(frames) - last}
+    if case in SERVICE:
+        # The sound of the process, and then of the kernel in its place for as long as the process lives.
+        more = b"".join(struct.pack("<I", at | 1 << 16) for at in range(480)) if case == "service-gone" else b""
+        periods = len(heard) / FRAME / 480
+        if heard != (PATTERN_A[:480 * FRAME] + more * 30)[:len(heard)] or not (1 < periods < 30 if more else periods == 1):
+            raise ValueError(f"not the sound of the process, or not its end: {result}")
+        # QEMU records as long as the stream runs: 200 ms without new sound, or at once the end.
+        if (result["silent_frames_after"] < 48 * 180) != bool(more):
+            raise ValueError(f"the stream ended at another moment: {result}")
+        return result
     if case not in (*WHOLE, *PART):
         if heard:
             raise ValueError("sound without a card that plays")
@@ -154,13 +179,13 @@ def run_case(case: str, timeout: int) -> dict:
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("NOS_BUILD_DIR must be inside the checkout for QEMU runs")
     qemu_path(BUILD.resolve().relative_to(ROOT.resolve()).as_posix())
-    frozen = source_hash()
+    frozen, feature = source_hash(), BUILDS.get(case, FEATURE)
     manifest_path = BUILD / "manifest.json"
     manifest_hash = sha256(manifest_path)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if (manifest.get("kernel_feature") != FEATURE or manifest.get("loader_feature") is not None
+    if (manifest.get("kernel_feature") != feature or manifest.get("loader_feature") is not None
             or manifest.get("source_fingerprint_version") != 3 or manifest.get("source_sha256") != frozen):
-        raise ValueError(f"build {FEATURE} from the current source first")
+        raise ValueError(f"build {feature} from the current source first")
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -185,7 +210,7 @@ def run_case(case: str, timeout: int) -> dict:
     stdout, stderr = bounded(out), bounded(err)
     (run_dir / "serial.txt").write_text(stdout, encoding="utf-8")
     (run_dir / "stderr.txt").write_text(stderr, encoding="utf-8")
-    report = dict(schema_version=1, case=case, kernel_feature=FEATURE, started_utc=started,
+    report = dict(schema_version=1, case=case, kernel_feature=feature, started_utc=started,
                   duration_s=round(duration, 3), timeout_s=timeout, timed_out=timed_out, raw_qemu_exit=rc,
                   command=qemu_report_command(args), qemu_version=version, qemu_machine=machine,
                   source_fingerprint_version=3, source_sha256=frozen, manifest_sha256=manifest_hash,
@@ -215,12 +240,12 @@ def run_case(case: str, timeout: int) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=CASES, action="append", help="default: every case")
+    parser.add_argument("--case", choices=CASES, action="append", help=f"default: every case of the build {FEATURE}")
     parser.add_argument("--timeout", type=int, default=120)
     arguments = parser.parse_args()
     # Each case has its own directory and a guest with one processor. Three leave one of a hosted runner's four free.
     with ThreadPoolExecutor(3) as pool:
-        results = list(pool.map(lambda case: run_case(case, arguments.timeout), dict.fromkeys(arguments.case or CASES)))
+        results = list(pool.map(lambda case: run_case(case, arguments.timeout), dict.fromkeys(arguments.case or (case for case in CASES if case not in BUILDS))))
     for result in results:
         if not result["passed"]:
             print(f"HDA {result['case']} failed: {result['error']}")

@@ -230,7 +230,6 @@ compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audi
 #[cfg(all(
     feature = "native-hda",
     any(
-        feature = "milestone-m3",
         feature = "framebuffer",
         feature = "native-smp",
         feature = "native-smp-legacy",
@@ -238,8 +237,11 @@ compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audi
         feature = "native-acpi-s5",
         feature = "native-acpi-s3",
         feature = "native-window-session",
-        feature = "virtio-snd-transport",
         feature = "native-dispi-probe",
+        all(
+            not(feature = "test-h03-audio-hda"),
+            any(feature = "milestone-m3", feature = "virtio-snd-transport")
+        ),
         all(
             not(feature = "native-hda-beside"),
             any(feature = "native-xhci-probe", feature = "nvme-disk")

@@ -1,6 +1,6 @@
 # ADR-HDA-KERNEL-20270101 — Playback over Intel HD Audio from the kernel
 
-**Status:** Proposed for virtual machines, in the test images `native-hda` and `native-hda-beside` only. No product image contains it, and nothing here was tried on hardware.
+**Status:** Proposed for virtual machines, in the test images `native-hda`, `native-hda-beside` and `test-h03-audio-hda` only. No product image contains it, and nothing here was tried on hardware.
 
 ## Context
 
@@ -23,7 +23,7 @@ Until now the kernel could only play through the sound device of a virtual machi
 - A card that writes to the addresses of interrupts is refused, and that is recorded whatever the entry says. Such a card can still close the disk and USB.
 - An error while the card gets its entry, such as no free memory, still ends the use of the whole IOMMU. So the sound comes after the disk and USB, and a product needs an answer to this first.
 - Controllers behind a bridge, older computers with a second controller for the screen, and sound over USB, SoundWire or I2S are not covered.
-- No process can play through this yet: the sound service comes in a later step.
+- Only a test process plays through this, with the calls 0xC0 and 0xC1 that virtio-snd has. They do not name the card, so sound over USB can come behind them later. The service for a product comes in a later step.
 
 ## Verification
 
@@ -48,8 +48,15 @@ Until now the kernel could only play through the sound device of a virtual machi
 | `sound-astray` | The card writes to a page of the kernel, and right after that another device fills the only fault record of this IOMMU. The disk reads and writes on, the keyboard works, and neither is blamed |
 | `sound-recorded` | The same, but the faults of the card are recorded: a record is lost, and the disk and USB close. This is what "not recorded" prevents |
 
+`test-h03-audio-hda` has the test service of virtio-snd, unchanged, with this card. Two cases in `tools/run_hda.py`:
+
+| Case | What it shows |
+| --- | --- |
+| `service-late` | The process sends one period through 0xC1 and then nothing for 200 ms: that period once, silence, and no repeat |
+| `service-gone` | The process ends while its sound plays: the stream is off in the same call, and after that the card opens again for a next service |
+
 The IOMMU and the card are those of QEMU. Its codec keeps up to 20 ms of sound, so the trial waits that long before an ordinary stop.
 
 The longest tick took about 30,000 instructions, and the runner refuses more than 50,000. That says nothing about the time on real hardware. Not tested: an AMD IOMMU, a card with memory reserved by the firmware, one with "No Snoop" on, and that the entry in the IOMMU opens before bus mastering and not after it.
 
-**Rollback:** Remove the features `native-hda` and `native-hda-beside` with `kernel/src/m2/hda.rs`, `hda_probe.rs`, `tools/run_hda.py` and its step in `native-xhci.yml`, and the cases with sound in `nvme_probe.rs` and `tools/run_nvme.py`. No other kernel contains any of it, and nothing is stored on a disk.
+**Rollback:** Remove the features `native-hda`, `native-hda-beside` and `test-h03-audio-hda` with `kernel/src/m2/hda.rs`, `hda_probe.rs`, `hda_service.rs`, `tools/run_hda.py` and its step in `native-xhci.yml`, and the cases with sound in `nvme_probe.rs` and `tools/run_nvme.py`. No other kernel contains any of it, and nothing is stored on a disk.

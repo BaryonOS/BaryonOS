@@ -119,7 +119,7 @@ The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme`, 
 bridges, when a change can affect one of them. It builds no kernel. A failure stops the merge. The job `native-xhci` also
 builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe disk
 (`tools/run_nvme.py`). A pass of either is no evidence for a physical disk.
-It does the same with `native-hda` and an emulated sound card (`tools/run_hda.py`), and with `native-hda-beside` for that card beside an emulated disk and USB keyboard (the sound cases of `tools/run_nvme.py`).
+It does the same with `native-hda` and an emulated sound card (`tools/run_hda.py`), with `test-h03-audio-hda` for a process that plays through it, and with `native-hda-beside` for that card beside an emulated disk and USB keyboard (the sound cases of `tools/run_nvme.py`).
 
 `ci.yml` deliberately has no path filters. Skipping an entire workflow
 could leave a required check pending. Main requires `host-quality`,
