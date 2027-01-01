@@ -1,8 +1,11 @@
-//! Host-prepared cold HDA, with CPUs stopped before any firmware executes.
+//! Host-prepared HDA, with CPUs stopped before any firmware executes.
 //! No disk, network, host audio, passthrough or product DMA authority.
 #![cfg(target_os = "linux")]
 
-use baryon_os_hda::{Access, Budget, Controller, Error, Layout, Parameter, Progress};
+use baryon_os_hda::{
+    codec::{Kind, Map},
+    Access, Budget, Controller, Layout, Parameter, Progress, Verb,
+};
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -280,9 +283,17 @@ fn completion(controller: &mut Controller<Hardware<'_>>) -> Progress {
     }
 }
 
+fn ask(controller: &mut Controller<Hardware<'_>>, node: u8, verb: Verb) -> u32 {
+    controller.command(0, node, verb, budget()).unwrap();
+    match completion(controller) {
+        Progress::Response(value) => value,
+        other => panic!("no answer to {verb:?}: {other:?}"),
+    }
+}
+
 fn parameter(controller: &mut Controller<Hardware<'_>>, node: u8, parameter: Parameter) -> u32 {
     controller
-        .get_parameter(0, node, parameter, budget())
+        .command(0, node, Verb::Parameter(parameter), budget())
         .unwrap();
     match completion(controller) {
         Progress::Response(value) => value,
@@ -292,12 +303,13 @@ fn parameter(controller: &mut Controller<Hardware<'_>>, node: u8, parameter: Par
 
 #[test]
 #[ignore = "isolated QEMU qtest; run serially under SSD admission and a shared test window"]
-fn cold_codec_discovery_and_non_cold_refusal() {
-    {
-        let fixture = Fixture::start();
+fn take_over_codec_map_and_route() {
+    // First as the machine starts, then again over what the first one left running.
+    let fixture = Fixture::start();
+    for generation in [1, 2] {
         let mut controller = Controller::new(
             Hardware { fixture: &fixture },
-            Layout::new(0x4000, CORB, RIRB).unwrap(),
+            Layout::new(0x1000, CORB, RIRB).unwrap(),
             1,
         );
         controller.start(budget()).unwrap();
@@ -320,6 +332,34 @@ fn cold_codec_discovery_and_non_cold_refusal() {
             assert_eq!(parameter(&mut controller, 0, Parameter::VendorId), vendor);
         }
         println!("HDA codec0 vendor={vendor:08x} revision={revision:08x} nodes={nodes:08x}; wrapped GET_PARAMETER");
+        let mut map = Map::new();
+        while let Some((node, verb)) = map.question() {
+            map.answer(ask(&mut controller, node, verb));
+        }
+        assert_eq!(map.route(Kind::Speaker), None);
+        assert_eq!(map.route(Kind::Headphones), None);
+        let route = map
+            .route(Kind::Line)
+            .expect("the emulated codec has one line output");
+        for command in map
+            .silence(&route)
+            .chain(map.connect(&route))
+            .chain(map.switch(&route, Some(1)))
+            .chain(map.switch(&route, None))
+        {
+            let answer = ask(&mut controller, command.node, command.verb);
+            if let Some((mask, value)) = command.expect {
+                assert_eq!(answer & mask, value, "{command:?}");
+            }
+        }
+        println!("HDA route {route:?}");
+        fixture.borrow_mut().check_guards();
+        if generation == 1 {
+            // As firmware could: both rings and a stream still on, and another ring place.
+            let mut fixture = fixture.borrow_mut();
+            fixture.ask(&format!("writeb {:#x} 2", BAR + 0xa0));
+            continue;
+        }
         controller.stop(budget()).unwrap();
         assert_eq!(completion(&mut controller), Progress::Stopped);
         assert_eq!(fixture.borrow_mut().command() & 4, 0);
@@ -339,29 +379,5 @@ fn cold_codec_discovery_and_non_cold_refusal() {
         );
         fixture.borrow_mut().check_guards();
         // No release API: the outer fixture still owns RAM until child kill+wait.
-    }
-    {
-        let fixture = Fixture::start();
-        fixture
-            .borrow_mut()
-            .ask(&format!("writel {:#x} 1", BAR + 8));
-        let before = fixture.borrow().writes.get();
-        let mut controller = Controller::new(
-            Hardware { fixture: &fixture },
-            Layout::new(0x4000, CORB, RIRB).unwrap(),
-            1,
-        );
-        let result = controller.start(budget());
-        if result.is_ok() {
-            assert_eq!(controller.poll(), Err(Error::Cold));
-        } else {
-            assert_eq!(result, Err(Error::Cold));
-        }
-        assert_eq!(
-            fixture.borrow().writes.get(),
-            before,
-            "no mutation of non-cold controller"
-        );
-        println!("HDA non-cold controller refused without configuration/ring mutation");
     }
 }
