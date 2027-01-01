@@ -12,6 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import install_disk
 import install_order
 import run_install as ri
+try:
+    from test_install_disk import firmware
+except ModuleNotFoundError:  # Imported from another directory, as `tools.tests.…`.
+    from tools.tests.test_install_disk import firmware
 
 
 class MediumPayloadTests(unittest.TestCase):
@@ -19,7 +23,7 @@ class MediumPayloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             first, second = (Path(tmp) / name for name in ("first.img", "second.img"))
             for path in (first, second):
-                install_disk.write(path, b"store", b"", ri.SIZE, medium=True)
+                install_disk.write(path, b"store", firmware(), ri.SIZE, medium=True)
             self.assertNotEqual(ri.digest(first), ri.digest(second))
             expected = ri.medium_payload(first, ri.SIZE)
             self.assertEqual(ri.medium_payload(second, ri.SIZE, expected), expected)
@@ -218,7 +222,7 @@ class InstallCasesTests(unittest.TestCase):
         cls.run_dir = Path(scratch.name)
         cls.store = b"synthetic store".ljust(install_disk.STORE_SECTORS * 512, b"\x5a")
         good = cls.run_dir / "target.img"
-        install_disk.write(good, cls.store, install_disk.esp.product_image(b"kernel", b"loader"), ri.SIZE)
+        install_disk.write(good, cls.store, firmware(), ri.SIZE)
         total, middle = ri.SIZE // 512, ri.FIRST + install_disk.FIRMWARE
         with good.open("rb") as disk, (cls.run_dir / "target.log").open("xb") as log:
             steps = [(ri.FIRST, 1024), (middle, install_disk.STORE), None, (2, 32), (total - 33, 32), None,

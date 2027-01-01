@@ -20,7 +20,12 @@ pub(crate) const ALIGN: u64 = 1024 * 1024 / SECTOR as u64;
 pub const FIRMWARE_SECTORS: u64 = 64 * ALIGN;
 /// `update_core::STORE_SECTORS`.
 #[cfg(not(test))]
-pub const STORE_SECTORS: u64 = 196_680;
+pub const STORE_SECTORS: u64 = 786_752;
+/// `update_core::MANIFEST_SECTORS` and `update_core::POLICY_SECTORS`.
+#[cfg(not(test))]
+const MANIFEST: u64 = 16;
+#[cfg(not(test))]
+const POLICY: u64 = 64;
 /// Smallest data partition: room for a larger volume than the present one.
 #[cfg(not(test))]
 pub const MIN_DATA_SECTORS: u64 = 64 * ALIGN;
@@ -35,7 +40,11 @@ pub(crate) const ALIGN: u64 = 40;
 #[cfg(test)]
 pub const FIRMWARE_SECTORS: u64 = 40;
 #[cfg(test)]
-pub const STORE_SECTORS: u64 = 72;
+pub const STORE_SECTORS: u64 = 104;
+#[cfg(test)]
+const MANIFEST: u64 = 8;
+#[cfg(test)]
+const POLICY: u64 = 8;
 #[cfg(test)]
 pub const MIN_DATA_SECTORS: u64 = 40;
 #[cfg(test)]
@@ -46,12 +55,11 @@ pub(crate) const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
 pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN);
 /// `update_core::HEADER_SECTORS`.
 pub(crate) const HEADER: u64 = 8;
-/// `update_core::MANIFEST_SECTORS`.
-const MANIFEST: u64 = 8;
 /// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
-/// the recovery inbox, the block of a recovery request, two recovery slots, and the
-/// second header. The request block is as long as a header.
-const SLOT: u64 = (STORE_SECTORS - 3 * HEADER) / 6;
+/// the recovery inbox, the policy inbox, the blocks of a recovery request and of a trial
+/// confirmation, two places for a policy, two recovery slots, and the second header. Each
+/// block is as long as a header.
+const SLOT: u64 = (STORE_SECTORS - 4 * HEADER - 3 * POLICY) / 6;
 const SLOT_A: u64 = HEADER;
 /// `update_core::INBOX_MANIFEST`: no loader chooses a system from there.
 pub const INBOX: u64 = SLOT_A + 2 * SLOT;
@@ -124,7 +132,8 @@ pub fn packed(images: [u32; 2], part: Part, first: u64, count: u64) -> Option<u6
 /// between two attempts: an interrupted installation is recognised by them.
 pub trait Medium {
     /// The sectors of the image of the system and of the recovery, in this order. They stay
-    /// the same, and neither is longer than its place. The installed disk is zero behind them.
+    /// the same, and neither is longer than its place without the manifest. The installed disk is
+    /// zero behind them.
     fn images(&self) -> [u32; 2];
     /// Read whole sectors, at most `CHUNK`, from `first` in that part. The exact
     /// byte count, or `None` on error.
@@ -471,7 +480,7 @@ mod tests {
     /// layout of these tests. `tools/install_disk.py` reads the real one.
     #[test]
     fn the_table_has_the_bytes_of_the_specification() {
-        for (capacity, boot_size) in [(MIN_TARGET_SECTORS + 5, 237_u32), (1 << 33, u32::MAX)] {
+        for (capacity, boot_size) in [(MIN_TARGET_SECTORS + 5, 277_u32), (1 << 33, u32::MAX)] {
             let names = Ids::from_random(core::array::from_fn(|i| i as u8 + 1), [5; 32]).unwrap();
             let sector = |at| {
                 let mut out = [0; SECTOR];
@@ -524,8 +533,8 @@ mod tests {
             ];
             let parts = [
                 (40, 79, "Firmware"),
-                (80, 159, "Update store"),
-                (160, end, "Data"),
+                (80, 199, "Update store"),
+                (200, end, "Data"),
             ];
             for ((entry, kind), (from, to, name)) in entries.chunks(128).zip(kinds).zip(parts) {
                 assert_eq!(entry[..16], kind);
