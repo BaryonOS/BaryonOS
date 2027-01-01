@@ -1717,9 +1717,13 @@ fn reviewed_implicit_numeric_operands_share_hex_rules_but_explicit_stays_decimal
             kind: aml_interpreter::aml::object::ReferenceKind::RefOf,
             inner: Object::Integer(16).wrap(),
         };
-        assert!(
-            binary("\\AMIX", reference, Object::Integer(1)).is_err(),
-            "implicit conversion must not add reference authority"
+        assert_eq!(
+            binary("\\AMIX", reference, Object::Integer(1))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            17,
+            "ArgX reads its ObjectReference; Local/Named reference controls remain separate"
         );
         for (text, expected) in [("10", 10), ("0x10", 16)] {
             assert_eq!(
@@ -1942,7 +1946,14 @@ fn reviewed_string_left_relations_implicitly_convert_only_the_right_data() {
             kind: ReferenceKind::RefOf,
             inner: Object::Integer(1).wrap(),
         };
-        assert!(compare("\\ECMP", Object::String(one.into()), reference).is_err());
+        assert_eq!(
+            compare("\\ECMP", Object::String(one.into()), reference)
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            truth,
+            "ArgX reads its ObjectReference before relational conversion"
+        );
         // Integer-left behavior stays implicit hex, independently of String-left formatting.
         assert_eq!(
             compare("\\ECMP", Object::Integer(16), Object::String("10".into()))
@@ -2043,6 +2054,222 @@ fn reviewed_buffer_left_relations_include_nonempty_string_terminators() {
             kind: ReferenceKind::RefOf,
             inner: Object::String("ab".into()).wrap(),
         };
-        assert!(compare("\\ECMP", Object::Buffer(vec![b'a', b'b', 0]), reference).is_err());
+        assert_eq!(
+            compare("\\ECMP", Object::Buffer(vec![b'a', b'b', 0]), reference)
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            truth,
+            "ArgX reads its ObjectReference before relational conversion"
+        );
     }
+}
+
+#[test]
+fn reviewed_argument_reference_value_reads_cover_scalar_buffer_package_and_slots() {
+    use aml_interpreter::aml::object::{Object, ReferenceKind};
+    for (revision, wrapped) in [(1, 0), (2, 0x1_0000_0000)] {
+        let interpreter = review_interpreter(revision);
+        let ask = |name: &str| interpreter.evaluate(name.parse().unwrap(), vec![]);
+        let scalar = ask("\\RSC0");
+        assert!(
+            matches!(scalar.as_ref().map(|value| value.as_integer()), Ok(Ok(6))),
+            "{scalar:?}"
+        );
+        assert_eq!(ask("\\FLAG").unwrap().as_integer().unwrap(), 5);
+        let reference = |name: &str| {
+            Object::Reference {
+                kind: ReferenceKind::RefOf,
+                inner: interpreter
+                    .namespace
+                    .lock()
+                    .get(name.parse().unwrap())
+                    .unwrap(),
+            }
+            .wrap()
+        };
+        let call = |method: &str, value| interpreter.evaluate(method.parse().unwrap(), vec![value]);
+        for (number, expected) in [(0xffff_ffff, wrapped), (u64::MAX, 0)] {
+            let arg = Object::Reference {
+                kind: ReferenceKind::RefOf,
+                inner: Object::Integer(number).wrap(),
+            }
+            .wrap();
+            assert_eq!(call("\\RSUM", arg).unwrap().as_integer().unwrap(), expected);
+        }
+        assert_eq!(
+            call("\\RVAL", reference("\\FLAG"))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            5
+        );
+        assert_eq!(
+            call("\\RDRA", reference("\\FLAG"))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            5
+        );
+        assert_eq!(ask("\\RBC0").unwrap().as_integer().unwrap(), 3);
+        assert_eq!(ask("\\RPC0").unwrap().as_integer().unwrap(), 3);
+        for name in ["\\ABUF", "\\APKG"] {
+            assert_eq!(
+                call("\\RMUT", reference(name))
+                    .unwrap()
+                    .as_integer()
+                    .unwrap(),
+                9
+            );
+        }
+        assert_eq!(ask("\\ABUF").unwrap().as_buffer().unwrap(), &[3, 9]);
+        let package = ask("\\APKG").unwrap();
+        assert!(
+            matches!(&*package, Object::Package(values) if values[1].as_integer().unwrap() == 9)
+        );
+        assert_eq!(
+            call("\\RCPY", reference("\\FLAG"))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            5
+        );
+        assert_eq!(
+            ask("\\FLAG").unwrap().as_integer().unwrap(),
+            5,
+            "copy source is an argument value"
+        );
+        assert_eq!(
+            call("\\RFWD", reference("\\FLAG"))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            ask("\\FLAG").unwrap().as_integer().unwrap(),
+            5,
+            "forwarded ArgX is a read value"
+        );
+        assert_eq!(
+            call("\\RSTO", reference("\\FLAG"))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            7
+        );
+        assert_eq!(ask("\\FLAG").unwrap().as_integer().unwrap(), 7);
+        assert_eq!(
+            call("\\RCOP", reference("\\FLAG"))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            8
+        );
+        assert_eq!(ask("\\FLAG").unwrap().as_integer().unwrap(), 8);
+        assert_eq!(
+            call("\\RSLO", Object::Integer(5).wrap())
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            8
+        );
+        assert_eq!(
+            ask("\\FLAG").unwrap().as_integer().unwrap(),
+            8,
+            "ordinary argument target stays local"
+        );
+        let slot = call("\\RARS", Object::Integer(17).wrap()).unwrap();
+        let Object::Reference {
+            kind: ReferenceKind::RefOf,
+            inner,
+        } = &*slot
+        else {
+            panic!("lost RefOf(ArgX)")
+        };
+        assert!(
+            matches!(
+                &**inner,
+                Object::Reference {
+                    kind: ReferenceKind::Arg,
+                    ..
+                }
+            ),
+            "reference must retain slot identity"
+        );
+        assert_eq!(
+            inner
+                .clone()
+                .unwrap_transparent_reference()
+                .as_integer()
+                .unwrap(),
+            17,
+            "the returned slot remains alive after method exit"
+        );
+    }
+}
+
+#[test]
+fn reviewed_argument_read_dereferences_once_without_granting_local_named_or_field_reads() {
+    use aml_interpreter::aml::{
+        object::{Object, ObjectType, ReferenceKind},
+        AmlError,
+    };
+    let interpreter = review_interpreter(2);
+    let ask = |name: &str| interpreter.evaluate(name.parse().unwrap(), vec![]);
+    for name in ["\\LVRF", "\\NVRF", "\\ROER"] {
+        assert!(
+            ask(name).is_err(),
+            "{name} must not implicitly dereference an ordinary true reference"
+        );
+    }
+    for name in ["\\RONC", "\\RDON"] {
+        let result = ask(name).unwrap();
+        assert!(
+            matches!(
+                &*result,
+                Object::Reference {
+                    kind: ReferenceKind::RefOf,
+                    inner
+                } if matches!(&**inner, Object::Reference { kind: ReferenceKind::Named, .. })
+            ),
+            "{name} must retain the target's reference contents, not a reference to its Local slot: {result:?}"
+        );
+    }
+    let field = interpreter
+        .namespace
+        .lock()
+        .get("\\REG0".parse().unwrap())
+        .unwrap();
+    let reference = Object::Reference {
+        kind: ReferenceKind::RefOf,
+        inner: field,
+    }
+    .wrap();
+    let result = interpreter.evaluate("\\RSUM".parse().unwrap(), vec![reference.clone()]);
+    assert!(
+        matches!(
+            result,
+            Err(AmlError::InvalidOperationOnObject {
+                typ: ObjectType::FieldUnit,
+                ..
+            })
+        ),
+        "implicit Arg read must not add field-handler I/O: {result:?}"
+    );
+    assert!(
+        matches!(
+            interpreter.evaluate("\\RDRA".parse().unwrap(), vec![reference]),
+            Err(AmlError::Refused(_))
+        ),
+        "explicit DerefOf still delegates to the existing guarded field read"
+    );
+    let invalid = Object::Reference {
+        kind: ReferenceKind::Unresolved,
+        inner: Object::String("missing".into()).wrap(),
+    }
+    .wrap();
+    assert!(interpreter
+        .evaluate("\\RSUM".parse().unwrap(), vec![invalid])
+        .is_err());
 }

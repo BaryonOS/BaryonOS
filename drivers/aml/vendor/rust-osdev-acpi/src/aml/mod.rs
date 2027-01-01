@@ -1301,6 +1301,12 @@ impl<H: Handler> Interpreter<H> {
                 }
                 Opcode::Arg(arg) => {
                     let arg = context.args[arg as usize].clone();
+                    let behaviour = context
+                        .in_flight
+                        .last()
+                        .map(|op| op.resolve_behaviour())
+                        .unwrap_or(ResolveBehaviour::TermArg);
+                    let arg = if behaviour == ResolveBehaviour::TermArg { arg.read_arg_value()?.0 } else { arg };
                     context.contribute_arg(Argument::Object(arg));
                 }
                 Opcode::Store => context.start(OpInFlight::new(
@@ -2156,9 +2162,14 @@ impl<H: Handler> Interpreter<H> {
     }
 
     pub fn do_deref_of(&self, object: WrappedObject, current_scope: &AmlName) -> Result<WrappedObject, AmlError> {
+        let (object, arg_reference) = if matches!(*object, Object::Reference { kind: ReferenceKind::Arg, .. }) {
+            object.read_arg_value()?
+        } else {
+            (object, false)
+        };
         let object = object.unwrap_transparent_reference();
-        let through_reference = matches!(*object, Object::Reference { .. });
-        let object = self.resolve_name_path(object)?;
+        let through_reference = arg_reference || matches!(*object, Object::Reference { .. });
+        let object = if arg_reference { object } else { self.resolve_name_path(object)? };
         match &*object {
             Object::BufferField { .. } => Ok(object.read_buffer_field(self.integer_size)?.wrap()),
             Object::FieldUnit(field) => self.do_field_read(field),
@@ -2167,6 +2178,7 @@ impl<H: Handler> Interpreter<H> {
                 let (_, object) = self.namespace.lock().search(&path, current_scope)?;
                 Ok(object.clone())
             }
+            Object::Reference { .. } if arg_reference => Ok(object),
             Object::Reference { .. } => Err(AmlError::NameResolutionLoop),
             _ => Ok(object),
         }

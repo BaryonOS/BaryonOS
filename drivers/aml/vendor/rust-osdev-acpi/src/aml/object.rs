@@ -148,6 +148,33 @@ impl WrappedObject {
         Object::Uninitialized.wrap()
     }
 
+    /// Read an Arg slot, consuming at most its first actual AML reference.
+    /// The flag distinguishes a consumed reference from an ordinary value for DerefOf(ArgX).
+    pub(crate) fn read_arg_value(self) -> Result<(WrappedObject, bool), AmlError> {
+        if !matches!(*self, Object::Reference { kind: ReferenceKind::Arg, .. }) {
+            return Err(AmlError::InvalidArgType);
+        }
+        let mut object = self;
+        let mut followed = false;
+        for _ in 0..MAX_REFERENCES {
+            match &*object {
+                Object::Reference {
+                    kind: ReferenceKind::Arg | ReferenceKind::Local | ReferenceKind::Named,
+                    inner,
+                } => {
+                    object = inner.clone();
+                }
+                Object::Reference { kind: ReferenceKind::RefOf | ReferenceKind::Index, inner } if !followed => {
+                    object = inner.clone();
+                    followed = true;
+                }
+                Object::Reference { kind: ReferenceKind::Unresolved, .. } => return Err(AmlError::InvalidArgType),
+                _ => return Ok((object, followed)),
+            }
+        }
+        Err(AmlError::NameResolutionLoop)
+    }
+
     /// Unwraps 'transparent' references (e.g. locals, arguments, and internal usage of reference-type objects), but maintain 'real'
     /// references deliberately created by AML.
     pub fn unwrap_transparent_reference(self) -> WrappedObject {
@@ -955,6 +982,28 @@ mod tests {
 
         assert!(Arc::ptr_eq(&target.0, &string.0));
         assert!(implicit_cast_reqd);
+    }
+
+    #[test]
+    fn argument_read_rejects_unresolved_and_bounded_reference_cycles() {
+        let unresolved =
+            Object::Reference { kind: ReferenceKind::Unresolved, inner: Object::String("missing".into()).wrap() }
+                .wrap();
+        let argument = Object::Reference { kind: ReferenceKind::Arg, inner: unresolved }.wrap();
+        assert!(matches!(argument.read_arg_value(), Err(AmlError::InvalidArgType)));
+        let cycle = Object::Reference { kind: ReferenceKind::Local, inner: Object::Uninitialized.wrap() }.wrap();
+        let token = token();
+        // SAFETY: this test owns the cycle and token, with no live borrow of its contents.
+        if let Object::Reference { inner, .. } = unsafe { cycle.gain_mut(&token) } {
+            *inner = cycle.clone();
+        }
+        let argument = Object::Reference { kind: ReferenceKind::Arg, inner: cycle.clone() }.wrap();
+        let result = argument.read_arg_value();
+        // SAFETY: the bounded read finished; break the owned cycle before dropping test storage.
+        if let Object::Reference { inner, .. } = unsafe { cycle.gain_mut(&token) } {
+            *inner = Object::Uninitialized.wrap();
+        }
+        assert!(matches!(result, Err(AmlError::NameResolutionLoop)));
     }
 
     fn token() -> ObjectToken {

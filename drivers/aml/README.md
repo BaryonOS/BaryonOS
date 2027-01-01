@@ -112,3 +112,11 @@ Buffer operands compared against a String. String/String comparison keeps its or
 When Source1 is a Buffer, a nonempty String Source2 includes its NUL terminator, with the final
 length bounded before allocation; an empty String becomes an empty Buffer. This correction is
 local to relational harmonization and does not change `to_buffer` or field-write behavior.
+
+Argument value reads now consume exactly one ArgX-carried AML ObjectReference at the existing
+TermArg resolution seam. Targets and reference-aware operands retain their slots, including
+`RefOf(ArgX)`. `DerefOf(ArgX)` uses the same one-reference result, preserving a further true
+reference held in the target's contents. Ordinary Local and Named true-reference values gain no
+automatic dereference. The private read uses the unchanged reference-count limit and refuses
+unresolved or cyclic transparent chains. No implicit field-handler calls are added; existing
+unsupported field-descriptor cases and package-element access policy remain bounded limitations.

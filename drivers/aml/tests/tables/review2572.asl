@@ -184,4 +184,25 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REV2572", 1)
     Method (GCMP, 2) { Return (LGreater (Arg0, Arg1)) }
     Method (LCMP, 2) { Return (LLess (Arg0, Arg1)) }
     Method (ECMP, 2) { Return (LEqual (Arg0, Arg1)) }
+
+    Method (RSUM, 1) { Return (Add (Arg0, One)) }
+    Method (RVAL, 1) { Return (Arg0) }
+    Method (RDRA, 1) { Return (DerefOf (Arg0)) }
+    Method (RSC0) { FLAG = 5; Return (RSUM (RefOf (FLAG))) }
+    Method (RIND, 1) { Return (DerefOf (Index (Arg0, 0))) }
+    Method (RBC0) { Return (RIND (RefOf (ABUF))) }
+    Method (RPC0) { Return (RIND (RefOf (APKG))) }
+    Method (RMUT, 1) { Store (9, Index (Arg0, 1)); Return (DerefOf (Index (Arg0, 1))) }
+    Method (RFWD, 1) { Return (ASGN (Arg0)) }
+    Method (RSTO, 1) { Store (7, Arg0); Return (Arg0) }
+    Method (RCOP, 1) { CopyObject (8, Arg0); Return (Arg0) }
+    Method (RCPY, 1) { CopyObject (Arg0, Local0); Local0 = 99; Return (Arg0) }
+    Method (RSLO, 1) { Local0 = RefOf (Arg0); Store (7, Arg0); CopyObject (8, Arg0); Return (DerefOf (Local0)) }
+    Method (RARS, 1) { Return (RefOf (Arg0)) }
+    Method (LVRF) { Local0 = RefOf (FLAG); Return (Add (Local0, One)) }
+    Name (NRFF, 0)
+    Method (NVRF) { CopyObject (RefOf (FLAG), NRFF); Return (Add (NRFF, One)) }
+    Method (RONC) { Local0 = RefOf (FLAG); Return (RVAL (RefOf (Local0))) }
+    Method (RDON) { Local0 = RefOf (FLAG); Return (RDRA (RefOf (Local0))) }
+    Method (ROER) { Local0 = RefOf (FLAG); Return (RSUM (RefOf (Local0))) }
 }
