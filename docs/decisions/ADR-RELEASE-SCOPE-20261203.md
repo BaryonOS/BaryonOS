@@ -191,13 +191,15 @@ changes, so the score is the same before and after this record.
 owner decided in the project chat on 1 January 2027: "Nee, ik wil dat gamen wel
 echt native veilig wordt ondersteund" ("No, I want gaming to be supported truly
 natively and safely"). That games belong in the first complete PC version stays
-as decided on 23 December 2026. The rest of this amendment is the reading of
-the Builder, not a decision by the project owner, who can correct it here.
+as decided on 23 December 2026. On the same day the project owner also decided,
+in answer to a direct question, that playing from another PC (case 405) may come
+after the first complete PC version. The rest of this amendment is the reading
+of the Builder, not a decision by the project owner, who can correct it here.
 
 - **Order.** First a base for native games, then one graphics driver, then a
   closed environment for named titles made for another system. Playing from
   another PC is a later addition.
-- **Case 405** moves from Base to Later. A picture of a game that runs on
+- **Case 405** moves from Base to Later, by that decision. A picture of a game that runs on
   another computer is not a native game.
 - **Case 406** keeps its outcome. It also needs interrupt remapping, and a fault
   of one device that does not stop another device.

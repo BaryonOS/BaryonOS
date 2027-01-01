@@ -207,7 +207,7 @@ point or weight.
   required; the checks of these cases can still be refined. All are open. None has an implementation or evidence.
 - Games run on Baryon OS itself, by the
   [owner decision of 1 January 2027](decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20270101-games).
-  As the Builder reads it, case 405, play from another PC, is therefore a later addition.
+  By a second decision of that day, case 405, play from another PC, is a later addition.
 - Coordinator reading: the first installable image waits for none of them.
 - The NAS functions of FR-P01 to FR-P04 come after the first complete PC
   version. Rows FR-P01 to FR-P06 stay in this matrix and stay open; key recovery
