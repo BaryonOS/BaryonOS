@@ -5228,6 +5228,81 @@
    "source": "d47d7cb0",
    "status": "ai-verified"
   },
+  "keyboard_title": {
+   "text": "Jaka to klawiatura?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Porównaj te pięć klawiszy ze swoimi: na prawo od Tab, na prawo od T, na dole po lewej, Shift z 2, na prawo od L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Proponowany",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "To są moje klawisze",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Wypróbuj swoje klawisze",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Nic z tego nie jest zachowywane.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Układ klawiatury",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Zmień",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Układ obowiązuje przy tym uruchomieniu i zostanie zachowany, gdy się zalogujesz.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Układ obowiązuje tylko tutaj. Nic z Twoich ustawień się nie zmienia.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Jeden układ obowiązuje dla wszystkich klawiatur w tym urządzeniu.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Ten układ nie ma liter łacińskich. Hasła wpisuje się w układzie: angielska (USA).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Twoje hasło pozostaje takie samo, ale jest teraz na innych klawiszach.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Układ klawiatury się zmienił. Wpisz ponownie.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Nie wpisano: tego znaku nie można tu użyć.",
+   "source": "3b22f340",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Polski",
    "source": "ba118bf7",

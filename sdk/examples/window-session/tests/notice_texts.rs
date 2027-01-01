@@ -52,6 +52,8 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.reset_wrong(),
             UI.reset_failed(),
             UI.reset_unknown(),
+            UI.keyboard_not_ascii(),
+            UI.keyboard_cleared(),
             &format!(
                 "{}8{}",
                 UI.recovery_wrong_prefix(),

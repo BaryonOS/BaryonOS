@@ -5228,6 +5228,81 @@
    "source": "d47d7cb0",
    "status": "ai-verified"
   },
+  "keyboard_title": {
+   "text": "Che tastiera è questa?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Confronta questi cinque tasti con i tuoi: a destra di Tab, a destra di T, in basso a sinistra, Shift con 2, a destra di L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Proposto",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Questi sono i miei tasti",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Prova i tuoi tasti",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Non ne viene conservato nulla.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Layout della tastiera",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Cambia",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Il layout vale per questo avvio e viene conservato dopo che hai effettuato l'accesso.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Il layout vale solo qui. Nulla di ciò che avevi impostato cambia.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Un solo layout vale per tutte le tastiere di questo dispositivo.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Questo layout non ha lettere latine. Le password si digitano con Inglese (Stati Uniti).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "La tua password resta la stessa, ma ora si trova su altri tasti.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Il layout della tastiera è cambiato. Digita di nuovo.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Non digitato: questo segno non si può usare qui.",
+   "source": "3b22f340",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Italiano",
    "source": "ba118bf7",

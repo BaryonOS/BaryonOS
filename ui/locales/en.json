@@ -3863,6 +3863,70 @@
    "text": "More",
    "context": "Last button of a list of languages: shows the next ones"
   },
+  "keyboard_title": {
+   "text": "Which keyboard is this?",
+   "context": "Title of a setup page. The person compares keys on the real keyboard with a list."
+  },
+  "keyboard_compare": {
+   "text": "Compare these five keys with yours: right of Tab, right of T, left below, Shift with 2, right of L.",
+   "context": "Under that title. T and L are printed on the keys: keep the letters. 'Left below' is the key right of the left Shift or Ctrl row, the lowest letter at the left."
+  },
+  "keyboard_proposed": {
+   "text": "Proposed",
+   "context": "Before a colon and the name of a keyboard layout. Mark on the first row of the list. Not chosen yet."
+  },
+  "keyboard_yes": {
+   "text": "These are my keys",
+   "context": "Button that goes on with the chosen layout."
+  },
+  "keyboard_try": {
+   "text": "Try your keys",
+   "context": "Label of a field in which a person tries the layout."
+  },
+  "keyboard_try_kept": {
+   "text": "Nothing of it is kept.",
+   "context": "Beside that field."
+  },
+  "keyboard_row": {
+   "text": "Keyboard layout",
+   "context": "Button on the sign-in page, and a row in Settings: choose which keyboard this is."
+  },
+  "keyboard_change": {
+   "text": "Change",
+   "context": "The same button on the sign-in page where the other text has no room. A keyboard symbol stands before it."
+  },
+  "keyboard_start_only": {
+   "text": "The layout counts for this start, and is kept when you have signed in.",
+   "context": "In place of the proposal, when a person chooses a layout before signing in. One line."
+  },
+  "keyboard_here_only": {
+   "text": "The layout counts here only. Nothing you had set changes.",
+   "context": "In place of keyboard_start_only when a person chooses a layout in a recovery start, beside the recovery key. Nothing is saved there. One line."
+  },
+  "keyboard_all": {
+   "text": "One layout counts for every keyboard on this device.",
+   "context": "Above the buttons of the page that chooses a keyboard layout, opened from Settings. One line."
+  },
+  "keyboard_no_latin": {
+   "text": "This layout has no Latin letters. Passwords are typed with English (US).",
+   "context": "Below the field to try keys, for Greek and Bulgarian. \"English (US)\" is the name of a layout. Two lines.",
+   "critical": true
+  },
+  "keyboard_same_password": {
+   "text": "Your password stays the same, but it is on other keys now.",
+   "context": "Below the field to try keys, when a person changes the layout in Settings. Two lines.",
+   "critical": true
+  },
+  "keyboard_cleared": {
+   "text": "The keyboard layout changed. Type it again.",
+   "critical": true,
+   "context": "The typed password or recovery key was erased. 'It' is that password or key; use a wording that fits both. One line of 488 points."
+  },
+  "keyboard_not_ascii": {
+   "text": "Not typed: this sign cannot be used here.",
+   "critical": true,
+   "context": "After a key such as an e with an accent in a password. One attempt with a missing sign counts as wrong, so 'nothing was typed' must be clear. One line of 488 points."
+  },
   "language_name": {
    "text": "English",
    "context": "The name of this language, written in this language",
