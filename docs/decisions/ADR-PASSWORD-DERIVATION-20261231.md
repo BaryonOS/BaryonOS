@@ -31,7 +31,10 @@ memory. Those 64 MiB are one fixed block that only this service can have.
    whole block before the first AUTH, and after the end of an AUTH, when the mapping is gone on every
    processor, 1 MiB at each tick. A new AUTH starts only after that, about 0.7 seconds later. When a
    person shuts down or restarts, the kernel wipes the block once more, after the end of the processes and
-   before the power goes. That step cannot fail and never stops a power-off. A crash, a reset of the
+   before the power goes. That step cannot fail and never stops a power-off.
+   One case wipes while AUTH can still run: an update on trial that fails its check. If that computer can
+   then neither restart nor turn off, a derivation under way goes on with cleared memory and its key is
+   wrong, so a right password can cost one attempt at the TPM. That is accepted. A crash, a reset of the
    processor or a pulled plug during a derivation leaves in memory what AUTH had there, until the next
    start of this system.
 

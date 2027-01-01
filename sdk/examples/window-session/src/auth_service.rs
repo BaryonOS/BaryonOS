@@ -635,48 +635,14 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         account: u64,
         secret: &mut Secret,
     ) -> Result<(), Option<Cause>> {
-        let read = self.load(true);
-        let u = self.desk.service.renewal_secret().cloned().ok_or(None)?;
-        if read.is_err() || self.places.iter().any(newer) {
-            return Err(Some(self.fault(&read)));
-        }
-        if !self.seed() {
-            return Err(Some(Cause::NoRandom));
-        }
-        let drbg = self.drbg.as_mut().ok_or(None)?;
         let mut record = [0; side::SIDE_MAX];
-        let (place, length) = {
-            let sides = sides(&self.places).map_err(|_| Some(Cause::Records))?;
-            let (side, state, pending) = chosen(&sides).map_err(|_| Some(Cause::Records))?;
-            if state.account != account {
-                return Err(Some(Cause::Records));
-            }
-            let desk = &mut self.desk;
-            let tpm = &mut Watched { tpm, desk };
-            let mut from = side;
-            let password = secret.as_bytes();
-            let mut set = protector::renew(tpm, drbg, &sides[from as usize], &u, password);
-            // Only the record that the key opened can go on: this read is a later one.
-            let known = |side: Side| {
-                let record = sides[side as usize][3];
-                record.is_some_and(|record| self.opened.is_some_and(|known| record == known))
-            };
-            // Forgotten again before the first sign-in: the counter still is that of the older
-            // records. The new ones replace those that nobody signed in with.
-            if let (Err(Error::NotApproved), Pending::Resume(older)) = (&set, pending) {
-                from = older;
-                set = protector::renew(tpm, drbg, &sides[from as usize], &u, password);
-            }
-            let set = set.map_err(|error| cause(&error))?;
-            if !known(from) {
-                return Err(Some(Cause::Records));
-            }
-            let length = side::pack(&set.slots(), &mut record).map_err(|_| None)?;
-            (from.other() as usize, length)
-        };
+        let made = self.remake(tpm, account, secret, &mut record);
         // No secret waits for the save, which can take long.
-        drop(u);
         secret.wipe();
+        // Nor what the moves of the derived key and of `U` left below this frame.
+        #[cfg(all(target_arch = "x86_64", target_os = "none"))]
+        nieuw_os_sdk_runtime::native::erase_stack();
+        let (place, length) = made?;
         if self.desk.service.stopped() {
             return Err(None);
         }
@@ -695,6 +661,53 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         self.holds(place, record)
             .then_some(())
             .ok_or(Some(Cause::Disk))
+    }
+
+    /// The records for the new password, not stored yet: their place and length.
+    #[inline(never)]
+    fn remake(
+        &mut self,
+        tpm: &mut (impl Tpm + Derive),
+        account: u64,
+        secret: &Secret,
+        record: &mut [u8; side::SIDE_MAX],
+    ) -> Result<(usize, usize), Option<Cause>> {
+        let read = self.load(true);
+        let u = self.desk.service.renewal_secret().cloned().ok_or(None)?;
+        if read.is_err() || self.places.iter().any(newer) {
+            return Err(Some(self.fault(&read)));
+        }
+        if !self.seed() {
+            return Err(Some(Cause::NoRandom));
+        }
+        let drbg = self.drbg.as_mut().ok_or(None)?;
+        let sides = sides(&self.places).map_err(|_| Some(Cause::Records))?;
+        let (side, state, pending) = chosen(&sides).map_err(|_| Some(Cause::Records))?;
+        if state.account != account {
+            return Err(Some(Cause::Records));
+        }
+        let desk = &mut self.desk;
+        let tpm = &mut Watched { tpm, desk };
+        let mut from = side;
+        let password = secret.as_bytes();
+        let mut set = protector::renew(tpm, drbg, &sides[from as usize], &u, password);
+        // Only the record that the key opened can go on: this read is a later one.
+        let known = |side: Side| {
+            let record = sides[side as usize][3];
+            record.is_some_and(|record| self.opened.is_some_and(|known| record == known))
+        };
+        // Forgotten again before the first sign-in: the counter still is that of the older
+        // records. The new ones replace those that nobody signed in with.
+        if let (Err(Error::NotApproved), Pending::Resume(older)) = (&set, pending) {
+            from = older;
+            set = protector::renew(tpm, drbg, &sides[from as usize], &u, password);
+        }
+        let set = set.map_err(|error| cause(&error))?;
+        if !known(from) {
+            return Err(Some(Cause::Records));
+        }
+        let length = side::pack(&set.slots(), record).map_err(|_| None)?;
+        Ok((from.other() as usize, length))
     }
 
     fn holds(&self, place: usize, record: &[u8]) -> bool {

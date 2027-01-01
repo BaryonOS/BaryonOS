@@ -89,9 +89,10 @@ mod tests {
     }
     #[test]
     fn another_size_of_memory_is_refused() {
+        let salt = core::array::from_fn(|index| index as u8);
         for blocks in [0, 8, BLOCKS - 1, BLOCKS + 1] {
             let mut memory = vec![Block::new(); blocks];
-            assert!(key(b"public TEST passphrase", &[1; 32], &mut memory).is_none());
+            assert!(key(b"public TEST passphrase", &salt, &mut memory).is_none());
         }
     }
 }

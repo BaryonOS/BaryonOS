@@ -241,6 +241,12 @@ pub struct Account<'a> {
     pub taken: &'a [u32],
 }
 
+fn random(drbg: &mut Drbg) -> Secret {
+    let mut bytes = Zeroizing::new([0; KEY_BYTES]);
+    drbg.fill(&mut bytes[..]);
+    bytes
+}
+
 /// The lowest number that no stored set names: an interrupted enrolment left no
 /// set, so the next one takes the same index again.
 fn free_epoch(taken: &[u32]) -> Option<u8> {
@@ -273,11 +279,7 @@ pub fn enrol(
     if pcrs(tpm)?.1 != CLOSED {
         return Err(Error::NotApproved);
     }
-    let mut random = || {
-        let mut bytes = Zeroizing::new([0; KEY_BYTES]);
-        drbg.fill(&mut bytes[..]);
-        bytes
-    };
+    let mut random = || random(drbg);
     let (u, e, enrol_salt, salt) = (random(), random(), random(), random());
     // Before anything is made in the TPM: this is where a person or a lock can still stop it.
     let key = tpm.derive(secret, &salt)?;
@@ -472,8 +474,7 @@ pub fn renew(
     let next = |value: u64| value.checked_add(1).ok_or(O2Error::Format);
     let (bound, set_seq) = (next(counter)?, next(state.set_seq)?);
     let generation = state.generation.checked_add(1).ok_or(O2Error::Format)?;
-    let mut salt = [0; KEY_BYTES];
-    drbg.fill(&mut salt);
+    let salt = random(drbg);
     let key = tpm.derive(secret, &salt)?;
 
     let mut request = Request::new();
@@ -514,7 +515,7 @@ pub fn renew(
     )?;
     let seal = Seal::new(Seal {
         generation,
-        salt,
+        salt: *salt,
         srk_name,
         blob_public,
         blob_private,

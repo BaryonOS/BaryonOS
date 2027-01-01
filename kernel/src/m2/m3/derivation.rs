@@ -103,8 +103,12 @@ pub(super) fn poll(s: &State) {
     }
 }
 
-/// Before the computer turns off or restarts, when the service is gone: memory keeps its content
-/// for a while, and half a derivation lets someone test guesses without its cost. Always ends.
+/// Before the computer turns off or restarts: memory keeps its content for a while, and half a
+/// derivation lets someone test guesses without its cost. Always ends.
+///
+/// The service is gone by then, except when an update on trial fails its check (`tpm_trial::end`).
+/// Should such a computer neither restart nor turn off, a derivation under way goes on with
+/// cleared memory and gives a wrong key: a right password can then cost one attempt at the TPM.
 pub(super) fn finish() {
     // TEST: the service wiped its own work, so each page gets something for the kernel to wipe.
     #[cfg(feature = "test-window-session-sign-in")]
