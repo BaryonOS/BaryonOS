@@ -71,13 +71,15 @@ struct Text<'a> {
 }
 
 pub(crate) struct Panel<'a> {
-    review: Option<&'a Review>,
-    own: &'a Editor,
+    pub review: Option<&'a Review>,
+    pub own: &'a Editor,
     bounds: Rect,
     /// In the units of `scale`, like every place below.
     left: u32,
     inner: u32,
     texts: [Option<Text<'a>>; 5],
+    /// All of these words in full, also where the window has no room for them.
+    pub words: [&'a str; 5],
     /// The height of a line of words, and of one change.
     line: u32,
     row: u32,
@@ -85,7 +87,7 @@ pub(crate) struct Panel<'a> {
     /// Rows and columns, when the tables have another shape.
     sizes: Option<([Line<96>; 2], u32)>,
     /// The first change in view, how many there are in view and where they start.
-    rows: (usize, usize, u32),
+    pub rows: (usize, usize, u32),
     pub buttons: [Rect; BUTTONS],
     count: Option<Line<96>>,
     scale: Scale,
@@ -117,7 +119,7 @@ fn counted(review: &Review) -> Option<Line<96>> {
     numbered(UI.sheets_use_some(), chosen, all)
 }
 
-fn sizes(own: &Editor, new: &Editor) -> Option<[Line<96>; 2]> {
+pub(crate) fn sizes(own: &Editor, new: &Editor) -> Option<[Line<96>; 2]> {
     let (own, new) = (own.table(), new.table());
     Some([
         numbered(UI.sheets_rows(), own.rows(), new.rows())?,
@@ -188,6 +190,7 @@ impl<'a> Panel<'a> {
             left: (width - outer) / 2 + pad,
             inner: outer - 2 * pad,
             texts: [None; 5],
+            words: [""; 5],
             line: tight.line(),
             row: if tight == Tight::No { 32 } else { 28 },
             size: tight.size(),
@@ -237,7 +240,6 @@ impl<'a> Panel<'a> {
         let none = review.is_some_and(|r| !r.takes_any());
         let body = match (review, shape, none) {
             (None, ..) => "",
-            (_, true, _) if tight == Tight::Least => UI.sheets_replaces_all(),
             (_, true, _) => UI.sheets_other_shape(),
             (_, _, true) => UI.sheets_choose_one(),
             _ => UI.sheets_newer_note(),
@@ -253,11 +255,17 @@ impl<'a> Panel<'a> {
             UI.sheets_newer_lead()
         };
         // In the order of the panel. The list stands after the third.
+        panel.words = [UI.sheets_newer_title(), warning, lead, body, save];
+        let body = if tight == Tight::Least && shape {
+            UI.sheets_replaces_all()
+        } else {
+            body
+        };
         let known = !warning.is_empty() || shape;
         let heading = if tight >= Tight::Heading && known {
             ""
         } else {
-            UI.sheets_newer_title()
+            panel.words[0]
         };
         let texts = [
             (heading, true),
@@ -375,7 +383,7 @@ impl<'a> Panel<'a> {
         }
     }
 
-    fn row(&self, line: usize) -> Rect {
+    pub fn row(&self, line: usize) -> Rect {
         self.physical(
             self.left,
             self.rows.2 + line as u32 * self.row,
