@@ -39,9 +39,9 @@ from run import intel_iommu
 from common import BUILD, ROOT, environment, firmware, save_json, sha256, source_hash
 from install_disk import INBOX_MANIFEST, TOKEN_MAGIC
 from evidence_paths import qemu_report_command, report_error
-from run_hda import FINAL, LIMIT_US, LONGEST, check_sound
+from run_hda import FINAL, LIMIT_US, LONGEST, check_sound, recording
 from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, audiodev, bounded, check_firmware_unchanged,
-                            check_output_bound, fixture_machine, parse_wav, qemu_path, run_bounded, stage_firmware)
+                            check_output_bound, fixture_machine, qemu_path, run_bounded, stage_firmware)
 
 FEATURE = "native-nvme-probe"
 # The same trial with USB kept off, as in a trial installation. It has a build of its own and one case.
@@ -554,7 +554,7 @@ def run_case(case: str, timeout: int) -> dict:
             check_refused(stderr, PLACES[place(case)][0] << 3)
         if case in SOUND:
             wav = run_dir / "out.wav"
-            heard = parse_wav(wav.read_bytes()) if wav.exists() and wav.stat().st_size else b""
+            heard = recording(wav.read_bytes()) if wav.exists() and wav.stat().st_size else b""
             if plays(case):
                 heard, report["pauses"] = without_pauses(heard, stdout)
             report["sound"] = check_sound(

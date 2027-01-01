@@ -1,5 +1,6 @@
 """HOST_ONLY counterexamples for the oracles of tools/run_hda.py; no native evidence."""
 from pathlib import Path
+import struct
 import sys
 import unittest
 
@@ -42,6 +43,16 @@ class Hda(unittest.TestCase):
                         sound[:400] + sound[404:], sound[:400] + sound[396:]):
                 with self.assertRaises(ValueError):
                     gate.check_sound(case, bad)
+
+    def test_only_a_header_without_both_sizes_is_completed(self):
+        def wav(riff, size, sound):
+            return (b"RIFF" + struct.pack("<I", riff) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 2, 48_000, 192_000, 4, 16)
+                    + b"data" + struct.pack("<I", size) + sound)
+        for good in (wav(0, 0, b""), wav(0, 0, b"abcd" * 9), wav(72, 36, b"abcd" * 9)):
+            self.assertEqual(gate.recording(good), good[44:])
+        for bad in (wav(0, 36, b"abcd" * 9), wav(72, 0, b"abcd" * 9), wav(0, 0, b"abc"), b"", b"RIFF" + bytes(40)):
+            with self.assertRaises(ValueError):
+                gate.recording(bad)
 
     def test_a_sound_that_goes_on_after_the_end_fails(self):
         half, period = gate.PATTERN[:100 * 1920], 1920

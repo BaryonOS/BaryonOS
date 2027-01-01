@@ -118,6 +118,13 @@ def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
         raise ValueError(f"unexpected lines after the handoff: {lines}")
 
 
+def recording(data: bytes) -> bytes:
+    """QEMU 11.2 leaves both sizes in the header at 0 when it ends with the output open; 8.2 fills them in."""
+    if len(data) >= 44 and data[4:8] == data[40:44] == bytes(4):
+        data = data[:4] + struct.pack("<I", len(data) - 8) + data[8:40] + struct.pack("<I", len(data) - 44) + data[44:]
+    return parse_wav(data)
+
+
 def check_sound(case: str, payload: bytes) -> dict:
     """Every sound that came out is the pattern from its begin, without a gap, and silence follows."""
     frames = [payload[at:at + FRAME] for at in range(0, len(payload), FRAME)]
@@ -227,7 +234,7 @@ def run_case(case: str, timeout: int) -> dict:
         check_serial(case, stdout, rc, timed_out)
         # Without a stream QEMU writes no recording.
         wav = run_dir / "out.wav"
-        report["sound"] = check_sound(case, parse_wav(wav.read_bytes()) if wav.exists() and wav.stat().st_size else b"")
+        report["sound"] = check_sound(case, recording(wav.read_bytes()) if wav.exists() and wav.stat().st_size else b"")
         if source_hash() != frozen or sha256(manifest_path) != manifest_hash:
             raise ValueError("source or manifest changed during the run")
         report["passed"] = True
