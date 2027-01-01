@@ -1,6 +1,6 @@
 {
   "date": "2027-01-01",
-  "source_commit": "26c6b372a18f08d001306e321e261dc2118c31e1",
+  "source_commit": "7a0302b82b11cde42527c30d7b78de020170f10a",
   "branch": "claude/project-thread-yxe4o1",
   "task": "Choose the keyboard layout at first use, at the sign-in, in a recovery start and in Settings (#2438)",
   "previous_score": 49,
