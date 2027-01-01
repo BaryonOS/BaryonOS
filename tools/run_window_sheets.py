@@ -22,6 +22,11 @@ storage service faults: with unsaved text in Files, with an unsaved cell in Shee
 disk write of a save. The text and the cell are saved as if nothing happened. After the broken save the
 disk holds the old version or the whole new one, and Files says which.
 
+With --ask Sheets asks for a table itself (ADR-APP-QUESTIONS-20261224) on the product image. Nothing is
+given by Escape, by keys without a pause, by a key that stays down, by "Later", by a lock or by the
+person who leaves the list. The document shown, and then another one from the list, are given after a
+quiet second; each is changed and saved. After three questions without a document the next one does not come.
+
 The status line of Files is compared with stored fingerprints (1280x720, English). Sheets is compared
 with its own screen from before. A protected file, pointer input and other languages and sizes are outside this gate."""
 from __future__ import annotations
@@ -281,6 +286,125 @@ def works(start, *, reopen: bool = False) -> None:
     switches_off(start, made)
 
 
+QUESTION = (380, 70, 900, 420)  # where the system asks, above the windows
+LINE = (380, 2, 900, 58)  # what stays above Files while the person looks there
+
+
+def asks(start) -> None:
+    with start("make", None) as d:
+        write(d)
+        image = d.stop()
+    with start("a second table", image) as d:
+        d.up()
+        d.keys("ret")
+        d.says("unsaved")
+        d.keys("c", "comma", "d", "ret", "3", "comma", "4", "f2")
+        d.settle()
+        d.keys("ctrl+a", *"meer", "dot", *"csv", "ret", "ctrl+s")
+        d.says("saved")
+        d.saved(FIRST, second=OTHER)
+        image = d.stop()
+    with start("ask", image) as d:
+        d.up()
+        d.window(3)
+        d.settle()
+
+        def part(box) -> str:
+            d.settle()
+            return files.fingerprint(d.last, box)
+        empty, above = part(QUESTION), part(LINE)
+
+        def closed(what: str) -> None:
+            files.expect(what, part(QUESTION), empty)
+            d.record_step(what)
+
+        def asked(*keys: str) -> str:
+            d.keys(*keys)
+            shown = part(QUESTION)
+            if shown == empty:
+                raise ValueError(f"no question after {keys}")
+            d.record_step("a question")
+            return shown
+        # The key stays down and repeats: it opens the question, and answers nothing.
+        d.edge("ret", True)
+        d.settle()
+        first = part(QUESTION)
+        d.edge("ret", False)
+        files.expect("the question after a held key", part(QUESTION), first)
+        d.keys("esc")
+        closed("nothing after Escape")
+        files.expect("the same question", asked("ret"), first)
+        d.keys("tab", "tab", "ret")
+        early = part(QUESTION)
+        if early in (first, empty):
+            raise ValueError("keys without a pause answered the question")
+        d.keys("ret")  # a second later, and the newest table is the second one
+        opened = d.settled("the table given", lambda _: True)
+        d.keys("down", "7", "ret", "ctrl+s")
+        d.settled("the change in it", lambda now: now != opened)
+        d.until("its second version on the disk", lambda: second(d) == (2, b"meer.csv", b"c,d\n7,4"))
+        before = part(QUESTION)
+        empty = before
+        # "Later" leaves a message, and that asks again.
+        asked("ctrl+o")
+        d.keys("shift+tab", "ret")
+        closed("nothing after Later")
+        d.keys("alt+n")
+        d.settle()
+        asked("ret")
+        # A lock ends it, and the desktop comes back without it.
+        d.keys("meta_l+l")
+        d.settle()
+        d.keys("ret")
+        d.until("the desktop after the lock", lambda: part(QUESTION) == empty)
+        # Another table, from the list of Files. Enter stays down into the list, and chooses nothing there.
+        asked("ctrl+o")
+        d.keys("tab", "tab", "tab")
+        d.settle()
+        d.edge("ret", True)
+        d.settle()
+        d.edge("ret", False)
+        if part(LINE) == above:
+            raise ValueError("no line above Files")
+        d.record_step("the list")
+        d.keys("esc")
+        if part(QUESTION) == empty or part(LINE) != above:
+            raise ValueError("Escape in the list did not go back to the question")
+        d.record_step("back to the question")
+        d.keys("tab", "tab", "tab")
+        d.settle()
+        d.keys("ret")
+        d.settle()
+        d.keys("ctrl+f", "ret")  # the first file of the list
+        d.settle()
+        d.keys("ctrl+f", "ret")  # the same file once more gives it
+        d.until("Sheets in front without the line", lambda: part(LINE) == above)
+        opened = d.settled("the other table given", lambda _: True)
+        d.keys("down", "7", "ret", "ctrl+s")
+        d.settled("the change in the other table", lambda now: now != opened)
+        d.saved(SECOND, FIRST, second=(2, b"meer.csv", b"c,d\n7,4"))
+        # Three questions without a document: the fourth does not come.
+        empty = part(QUESTION)
+        for _ in range(3):
+            asked("ctrl+o")
+            d.keys("esc")
+            closed("nothing")
+        d.keys("ctrl+o")
+        closed("no fourth question")
+        d.stop()
+
+
+def second(d: Desktop):
+    """Revision, name and bytes of the second document, or nothing while the guest writes."""
+    image = private_path(d.directory / "volume.img", regular=True).read_bytes()
+    try:
+        volume, found = files.entries(image)
+        entry = found[1]["current"]
+        return entry["revision"], entry["name"], bytes(v.content(volume, entry))
+    except ValueError:
+        return None
+
+
 NEW_SERVICE = b"SERVICE:RESTART_EPOCH:%020d" % 2
 
 
@@ -418,15 +542,18 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=120, help="seconds per start")
     parser.add_argument("--reopen", action="store_true",
                         help="Check saves after restarting apps, or Files across storage replacement on the recovery image.")
+    parser.add_argument("--ask", action="store_true", help="Sheets asks the person for a table.")
     args = parser.parse_args()
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
     feature = manifest.get("kernel_feature")
+    if args.ask and (args.reopen or feature != FEATURE):
+        parser.error(f"--ask needs {FEATURE} and no --reopen")
     if feature not in CASES or manifest.get("source_sha256") != source_hash():
         raise SystemExit(f"Build {', '.join(CASES)} from this source first")
     net.check_esp(BUILD / "esp", manifest)
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    variant = "-reopen" if args.reopen else ""
+    variant = "-reopen" if args.reopen else "-ask" if args.ask else ""
     path = BUILD / f"window-sheets-{feature}{variant}-report.json"
     path.unlink(missing_ok=True)  # a failed run must not leave an older pass behind
     root = private_path(BUILD / "run" / ("window-sheets-" + uuid.uuid4().hex))
@@ -455,6 +582,8 @@ def main() -> int:
         elif args.reopen:
             report["scope"] = "Cold reopen, then save from new Sheets and Files processes."
             works(start, reopen=True)
+        elif args.ask:
+            asks(start)
         else:
             CASES[feature](start)
         report["passed"] = True

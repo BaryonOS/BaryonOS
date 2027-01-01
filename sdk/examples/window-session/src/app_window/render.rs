@@ -88,7 +88,7 @@ fn colors(theme: Theme) -> Colors {
         Theme::Light => of!(light, HORIZON_KEYS_FOCUS),
         Theme::Contrast => of!(contrast, HORIZON_INK),
     };
-    let rgb = |color| color & 0x00ff_ffff;
+    let rgb = |color| color & (u32::MAX >> 8);
     Colors {
         panel: rgb(c.panel),
         ink: rgb(c.ink),
