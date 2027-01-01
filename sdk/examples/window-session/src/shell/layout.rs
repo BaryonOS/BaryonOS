@@ -902,6 +902,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             // It has its own controls, see `install`.
             Page::Installer => {}
+            // See `app_window::render`.
+            Page::AppQuestion => {}
             Page::Launcher => {
                 let column = self.menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);

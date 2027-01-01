@@ -238,6 +238,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return;
         }
+        #[cfg(any(test, feature = "document-apps"))]
+        if self.page == Page::AppQuestion {
+            let all = Rect::new(0, 0, width, height);
+            if self.shows_desktop() {
+                self.draw_desktop(c, (width, height, scale), focused, None, backdrop);
+                c.translucent_rounded_rect(all, 0, 0, crate::app_window::render::SHADE);
+            } else {
+                c.fill_rect(all, pal.desktop_start);
+            }
+            if let Some(view) = self.app_question((width, height, scale)) {
+                view.draw(c, self.settings.theme());
+            }
+            return;
+        }
         let pal = entry.unwrap_or_else(|| {
             let around = Rect::new(0, 44 * s, width, height - 44 * scale);
             if self.shows_desktop() {

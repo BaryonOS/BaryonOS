@@ -100,6 +100,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.lock();
             return Effect::take(true, Command::None);
         }
+        #[cfg(any(test, feature = "document-apps"))]
+        if self.page == Page::AppQuestion {
+            return self.app_question_key(key);
+        }
         if self.page == Page::Desktop {
             if key.modifiers.super_key() {
                 if !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper) {
@@ -469,6 +473,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let up = !held && installer.pressed().is_some();
             let request = installer.pointer(control, down, up, self.service_now);
             return self.wished(request);
+        }
+        #[cfg(any(test, feature = "document-apps"))]
+        if let Some(effect) =
+            self.app_question_pointer(position, held, down, (width, height, scale))
+        {
+            return effect;
         }
         if down {
             if self.finish_accent() {

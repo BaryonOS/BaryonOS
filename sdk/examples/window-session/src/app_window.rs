@@ -7,6 +7,11 @@ use volume_core::{
     DOCUMENT_APPS,
 };
 
+pub mod render;
+
+/// The place of each document app in the list of windows.
+pub const WINDOWS: [usize; DOCUMENT_APPS] = crate::apps::DOCUMENT_WINDOWS;
+
 /// An app may ask only so long after a press of the person in its window.
 const PRESS: u64 = 5 * MONOTONIC_HZ;
 
@@ -32,6 +37,29 @@ pub enum Stage {
     /// The chosen document cannot be opened now.
     Failed,
 }
+/// A way out of the question. Nothing else ends it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Control {
+    Give,
+    Other,
+    Nothing,
+    Later,
+    Ok,
+}
+impl Control {
+    pub fn value(self) -> u8 {
+        match self {
+            Self::Give => THIS,
+            Self::Other => OTHER,
+            Self::Nothing | Self::Ok => NOTHING,
+            Self::Later => LATER,
+        }
+    }
+    /// It gives something, so it waits for the quiet second.
+    fn gives(self) -> bool {
+        matches!(self, Self::Give | Self::Other)
+    }
+}
 #[derive(Clone, Copy, Debug)]
 pub struct Shown {
     /// What init sent: the app, its right and the proposal.
@@ -43,8 +71,40 @@ pub struct Shown {
     quiet: Option<u64>,
     /// The last press came after a second without one.
     ready: bool,
+    /// The place of the keyboard: the heading, the proposal, then the controls.
+    focus: usize,
+    /// The button went down on it.
+    pressed: Option<Control>,
 }
 impl Shown {
+    /// Something to give, which has a card of its own.
+    pub fn has_proposal(&self) -> bool {
+        self.state.revision != 0
+    }
+    /// The ways out, in their order.
+    pub fn controls(&self) -> &'static [Control] {
+        use Control::*;
+        match self.stage {
+            Stage::Failed => &[Ok],
+            Stage::List => &[],
+            _ if self.has_proposal() => &[Give, Other, Nothing, Later],
+            _ => &[Other, Nothing, Later],
+        }
+    }
+    fn first(&self) -> usize {
+        1 + usize::from(self.has_proposal())
+    }
+    pub fn is_pressed(&self) -> bool {
+        self.pressed.is_some()
+    }
+    pub fn focused(&self) -> Option<Control> {
+        let at = self.focus.checked_sub(self.first())?;
+        self.controls().get(at).copied()
+    }
+    pub fn is_enabled(&self, control: Control, now: u64) -> bool {
+        self.quiet.is_some()
+            && (!control.gives() || self.stage == Stage::Open && self.quiet(now) == MONOTONIC_HZ)
+    }
     /// How much of the quiet second is over, for the line in the window.
     pub fn quiet(&self, now: u64) -> u64 {
         self.quiet
@@ -102,6 +162,7 @@ impl AppWindow {
                     Some(shown) if m.value == 1 => {
                         shown.stage = Stage::Failed;
                         (shown.quiet, shown.ready) = (None, false);
+                        (shown.focus, shown.pressed) = (0, None);
                         News::Show
                     }
                     Some(_) => {
@@ -135,6 +196,8 @@ impl AppWindow {
             changed: self.shown.is_some_and(|old| old.stage == Stage::Giving),
             quiet: None,
             ready: false,
+            focus: 0,
+            pressed: None,
         });
         News::Show
     }
@@ -198,6 +261,20 @@ impl AppWindow {
         self.answer = Some(choice(&shown.state, value));
         true
     }
+    /// The keyboard goes to the next place, or back.
+    pub fn turn(&mut self, back: bool) {
+        if let Some(shown) = &mut self.shown {
+            let places = shown.first() + shown.controls().len();
+            shown.focus = (shown.focus + if back { places - 1 } else { 1 }) % places;
+        }
+    }
+    /// The button goes down or comes up at `control`. The choice, when it comes up where it
+    /// went down.
+    pub fn point(&mut self, control: Option<Control>, down: bool) -> Option<Control> {
+        let shown = self.shown.as_mut()?;
+        let was = core::mem::replace(&mut shown.pressed, control.filter(|_| down));
+        control.filter(|_| !down && was == control)
+    }
     fn close(&mut self, now: u64) {
         (self.shown, self.allowed, self.gone) = (None, None, Some(now));
     }
@@ -211,6 +288,12 @@ impl AppWindow {
                 app,
                 ..Message::new(Kind::Remind, 0)
             });
+        }
+    }
+    /// The person put the reminder of this app away.
+    pub fn forget(&mut self, app: u8) {
+        if let Some(later) = self.later.get_mut(usize::from(app)) {
+            *later = false;
         }
     }
     /// The screen is locked or the system stops. Reminders stay.
@@ -230,9 +313,7 @@ impl AppWindow {
     }
     /// The window of this app is gone. Init ends its question.
     pub fn app_ended(&mut self, app: u8) {
-        if let Some(later) = self.later.get_mut(usize::from(app)) {
-            *later = false;
-        }
+        self.forget(app);
         self.press.take_if(|(at, _)| *at == app);
     }
     /// Send what waits. `send` says whether it went out; if not, the next call tries again.

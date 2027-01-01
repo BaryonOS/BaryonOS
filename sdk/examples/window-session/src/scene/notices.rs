@@ -7,6 +7,8 @@ use notification_core::{
     Visibility,
 };
 
+use crate::apps::DOCUMENT_WINDOWS as ASKING;
+
 /// The panel shows this many messages; a small display has no room for more.
 const ROWS: usize = 3;
 const ROW: u32 = 64;
@@ -15,6 +17,8 @@ const CLIPBOARD: u32 = 1;
 const APP: u32 = 2;
 pub(super) const LOST_CHANGE: u32 = APP + WINDOWS as u32;
 pub(super) const USB_OFF: u32 = LOST_CHANGE + 1;
+/// An app waits for a document; the next number is the next document app.
+pub(super) const ASKS: u32 = USB_OFF + 1;
 
 pub(super) struct NoticeRow {
     pub source: u32,
@@ -24,7 +28,7 @@ pub(super) struct NoticeRow {
 }
 
 pub(super) struct Notices {
-    core: NotificationCore<{ WINDOWS + 3 }>,
+    core: NotificationCore<{ WINDOWS + 3 + ASKING.len() }>,
     /// The id of the last message, and the clock: messages do not expire.
     pub(super) last: u64,
     /// Absolute newest-first index, or Close after the last available message.
@@ -32,6 +36,9 @@ pub(super) struct Notices {
     first: usize,
     /// Said once: a later answer does not bring back a dismissed message.
     lost_change: bool,
+    /// The reminders that are in the list.
+    #[cfg(any(test, feature = "document-apps"))]
+    asks: [bool; ASKING.len()],
 }
 impl Notices {
     pub(super) fn new() -> Self {
@@ -41,6 +48,8 @@ impl Notices {
             focus: 0,
             first: 0,
             lost_change: false,
+            #[cfg(any(test, feature = "document-apps"))]
+            asks: [false; ASKING.len()],
         }
     }
     fn withdraw(&mut self, message: u32) {
@@ -150,7 +159,7 @@ impl Scene {
             damage.mark(self.dock());
         }
     }
-    pub(super) fn close_notifications(&mut self, damage: &mut Damage) {
+    pub(crate) fn close_notifications(&mut self, damage: &mut Damage) {
         if self.notifications_open {
             self.notifications_open = false;
             damage.mark(self.notifications_paint_bounds());
@@ -223,9 +232,59 @@ impl Scene {
             self.notices.focus
         };
         if let Some(view) = self.notices.core.newest(row, self.shell.blocks_apps()) {
+            #[cfg(any(test, feature = "document-apps"))]
+            if let Some(app) = view.message.get().checked_sub(ASKS) {
+                self.shell.app_window.forget(app as u8);
+            }
             self.change_notices(|notices| {
                 let _ = notices.core.dismiss(view.id);
             });
+        }
+    }
+    /// The document app whose reminder has the focus.
+    fn reminder_has_focus(&self) -> Option<u8> {
+        let source = self.notification(self.notices.focus)?.source;
+        Some(source.checked_sub(ASKS)? as u8)
+    }
+    pub(super) fn notification_action(&self) -> &'static str {
+        if self.reminder_has_focus().is_some() {
+            UI.open_action()
+        } else {
+            UI.dismiss_notice()
+        }
+    }
+    /// The button below the list: a reminder asks its question again, any other message goes.
+    pub(super) fn use_notification(&mut self) {
+        #[cfg(any(test, feature = "document-apps"))]
+        if let Some(app) = self.reminder_has_focus() {
+            self.shell.app_window.remind(app);
+            self.notifications_open = false;
+            return;
+        }
+        self.dismiss_notification();
+    }
+    /// An app that waits for a document has a message, until it has an answer or ends.
+    #[cfg(any(test, feature = "document-apps"))]
+    pub(super) fn note_questions(&mut self, damage: &mut Damage) {
+        for (app, &window) in ASKING.iter().enumerate() {
+            if self.gone(window) {
+                self.shell.app_window.app_ended(app as u8);
+            }
+            let waits = self.shell.app_window.later()[app];
+            if waits == self.notices.asks[app] {
+                continue;
+            }
+            self.change_notices(|notices| {
+                notices.asks[app] = waits;
+                notices.withdraw(ASKS + app as u32);
+                if waits {
+                    notices.post(ASKS + app as u32, Visibility::Private);
+                }
+            });
+            damage.mark(self.clipboard_notice_bounds());
+            if self.notifications_open {
+                damage.mark(self.notifications_paint_bounds());
+            }
         }
     }
     /// Keep the focused source visible as other messages arrive or disappear.
@@ -303,6 +362,10 @@ impl Scene {
             CLIPBOARD => (UI.clipboard_title(), self.clipboard_notice.label()),
             LOST_CHANGE => (UI.files(), UI.fs_change_lost_compact()),
             USB_OFF => (UI.devices(), UI.usb_off_compact()),
+            ASKS.. => (
+                app_name(*ASKING.get((source - ASKS) as usize)?),
+                UI.doc_waits(),
+            ),
             app => {
                 let index = (app - APP) as usize;
                 let text = match self.shell.run.get(index)? {
@@ -416,7 +479,7 @@ impl Scene {
             c.text(
                 dismiss.x + 14 * s as i32,
                 dismiss.y + 8 * s as i32,
-                UI.dismiss_notice(),
+                self.notification_action(),
                 small,
                 p.text,
             );

@@ -228,3 +228,16 @@ impl Questions {
         }
     }
 }
+/// A name that an app wrote, between quotation marks. Nothing in it may steer the line or
+/// look like the end of the quotation.
+pub(crate) fn quote(name: &str, out: &mut impl core::fmt::Write) {
+    let _ = out.write_char('“');
+    for c in name.chars() {
+        let steers = c.is_control()
+            || matches!(c, '\u{a0}' | '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}'
+                | '\u{201c}'..='\u{201f}' | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{2069}' | '\u{feff}');
+        let _ = out.write_char(if steers { '?' } else { c });
+    }
+    let _ = out.write_char('”');
+}

@@ -3918,6 +3918,101 @@
    "text": "The newer version is not a CSV table. Yours stays open.",
    "context": "In the question about a newer version that cannot be opened",
    "critical": true
+  },
+  "doc_ask": {
+   "text": "{app} asks for one document",
+   "context": "In the system window that asks which document an app may have. Heading; {app} is the name of the app",
+   "critical": true
+  },
+  "doc_by": {
+   "text": "Baryon OS asks you",
+   "context": "In the system window that asks which document an app may have. Above the heading: the system asks this, not the app. Keep the product name",
+   "critical": true
+  },
+  "doc_look": {
+   "text": "Only look",
+   "context": "In the system window that asks which document an app may have. What the app may do with it: read it, change nothing",
+   "critical": true
+  },
+  "doc_save": {
+   "text": "Look and save",
+   "context": "In the system window that asks which document an app may have. What the app may do with it: read it and save changes in it",
+   "critical": true
+  },
+  "doc_newest": {
+   "text": "The newest it can open",
+   "context": "In the system window that asks which document an app may have. Below the name of the proposed document: the document changed last of those that the app can open",
+   "critical": true
+  },
+  "doc_none": {
+   "text": "Nothing is ready to give.",
+   "context": "In the system window that asks which document an app may have. There is no document to propose",
+   "critical": true
+  },
+  "doc_changed": {
+   "text": "This one changed while you were reading. Look again.",
+   "context": "In the system window that asks which document an app may have. The proposed document was changed or removed in the meantime",
+   "critical": true
+  },
+  "doc_unverified": {
+   "text": "This name could not be checked.",
+   "context": "In the system window that asks which document an app may have. The system could not verify the name of the document",
+   "critical": true
+  },
+  "doc_until": {
+   "text": "Only this document, until {app} closes.",
+   "context": "In the system window that asks which document an app may have. How long the app may use the document; {app} is the name of the app",
+   "critical": true
+  },
+  "doc_failed": {
+   "text": "This one cannot be opened now",
+   "context": "In the system window that asks which document an app may have. Heading after the person chose a document and the storage service refused it",
+   "critical": true
+  },
+  "doc_given_none": {
+   "text": "Nothing was given.",
+   "context": "In the system window that asks which document an app may have. The app received no document and no permission",
+   "critical": true
+  },
+  "doc_give": {
+   "text": "Give this one",
+   "context": "In the system window that asks which document an app may have. Button: the app gets the document that is shown",
+   "critical": true
+  },
+  "doc_other": {
+   "text": "Something else",
+   "context": "In the system window that asks which document an app may have. Button: choose another document",
+   "critical": true
+  },
+  "doc_files": {
+   "text": "Choose in Files",
+   "context": "In the system window that asks which document an app may have. Button: choose a document in the app Files (use the app name of this language)",
+   "critical": true
+  },
+  "doc_nothing": {
+   "text": "Nothing",
+   "context": "In the system window that asks which document an app may have. Button: give no document. Not \"Cancel\"",
+   "critical": true
+  },
+  "doc_later": {
+   "text": "Later",
+   "context": "In the system window that asks which document an app may have. Button: answer later; a reminder stays. Nothing is given",
+   "critical": true
+  },
+  "doc_ok": {
+   "text": "OK",
+   "context": "In the system window that asks which document an app may have. Button: closes the message that nothing was given",
+   "critical": true
+  },
+  "doc_waits": {
+   "text": "Waits for a document. Nothing was given.",
+   "context": "Reminder in the system notifications after the button \"Later\", below the name of the app that asked. One short line",
+   "critical": true
+  },
+  "doc_choose": {
+   "text": "Choose one for {app}. Escape goes back.",
+   "context": "At the top of the screen while the person looks for the document in Files; Escape is the key",
+   "critical": true
   }
  }
 }

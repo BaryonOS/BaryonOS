@@ -1121,6 +1121,25 @@ catalog! {
     keyboard_no_latin: "This layout has no Latin letters. Passwords are typed with English (US).", "Deze indeling heeft geen Latijnse letters. Wachtwoorden typ je met Engels (VS).";
     keyboard_same_password: "Your password stays the same, but it is on other keys now.", "Je wachtwoord blijft hetzelfde, maar zit nu onder andere toetsen.";
     keyboard_change: "Change", "Wijzigen";
+    doc_ask: "{app} asks for one document", "{app} asks for one document";
+    doc_by: "Baryon OS asks you", "Baryon OS asks you";
+    doc_look: "Only look", "Only look";
+    doc_save: "Look and save", "Look and save";
+    doc_newest: "The newest it can open", "The newest it can open";
+    doc_none: "Nothing is ready to give.", "Nothing is ready to give.";
+    doc_changed: "This one changed while you were reading. Look again.", "This one changed while you were reading. Look again.";
+    doc_unverified: "This name could not be checked.", "This name could not be checked.";
+    doc_until: "Only this document, until {app} closes.", "Only this document, until {app} closes.";
+    doc_failed: "This one cannot be opened now", "This one cannot be opened now";
+    doc_given_none: "Nothing was given.", "Nothing was given.";
+    doc_give: "Give this one", "Give this one";
+    doc_other: "Something else", "Something else";
+    doc_files: "Choose in Files", "Choose in Files";
+    doc_nothing: "Nothing", "Nothing";
+    doc_later: "Later", "Later";
+    doc_ok: "OK", "OK";
+    doc_waits: "Waits for a document. Nothing was given.", "Waits for a document. Nothing was given.";
+    doc_choose: "Choose one for {app}. Escape goes back.", "Choose one for {app}. Escape goes back.";
 }
 
 /// The words of the current language. Read them again for every frame.
