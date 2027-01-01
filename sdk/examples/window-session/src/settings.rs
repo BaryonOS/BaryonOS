@@ -2315,7 +2315,7 @@ impl Client {
     pub(super) fn reads_again(&self) -> bool {
         self.retry_get.is_some()
     }
-    /// Also from the record of a newer version, which is not `stored`.
+    /// Also from the record of a newer version, which is shown as defaults and so is not `stored`.
     pub(super) fn motion_stopped(&self) -> bool {
         self.committed
             .is_some_and(|settings| settings.motion() == record::Motion::None)
