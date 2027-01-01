@@ -8,6 +8,11 @@ publish = false
 [workspace]
 resolver = "2"
 
+[features]
+default = ["every-sound"]
+# Off in a product image: see PRODUCT in generate.py.
+every-sound = []
+
 [dev-dependencies]
 nieuw-os-audio-player = { path = "../../sdk/examples/audio-player" }
 nieuw-os-virtio-snd = { path = "../../drivers/virtio-snd" }

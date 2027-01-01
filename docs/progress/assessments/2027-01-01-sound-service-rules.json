@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "fe8065dd8e0111329064d0b6eed0243c08bdb190",
+  "branch": "claude/sound-rules-179881213124262",
+  "task": "Rules, messages and packed storage for the system sounds",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Sounds have a rule for a locked screen, a repeating sound ends when its owner stops renewing it, requests to the future sound process have a fixed format, and the samples are stored in 2.4 MB without loss. Host tests only; no process or caller exists and the product image has no audio. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
