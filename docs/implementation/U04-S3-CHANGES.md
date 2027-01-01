@@ -18,7 +18,7 @@ Lines are of `main` at `5dbd3a81d`; **[T]** marks code of the TEST build `BARYON
 
 ## What exists
 
-- **Endpoints.** The reader asks on an endpoint where only it sends. The compositor answers on one where only it sends (`m3/window_reader.rs:136-149`). The focus change drains the endpoint using the kernel queue capacity (`wire::QUEUE`), plus the message being handled.
+- **Endpoints.** The reader asks on an endpoint where only it sends. The compositor answers on one where only it sends (`m3/window_reader.rs:136-149`). The focus change drains the endpoint using the 20-message kernel queue capacity (`wire::QUEUE`), plus the message being handled.
 - **Sleep.** `ipc_wait` sleeps until one of up to 16 endpoints has a message, or until a deadline at most 1,000 ticks away (`m3/wait.rs:5-6`). The kernel looks again before it chooses the next process (`m3/wait.rs:243`).
 - **The pattern.** An application says once that it sleeps and what focus it knows. The compositor sends one empty `WAKE_TAG` and forgets the sleep; with a full queue it tries again later (`ws/input.rs:467-504`, `ws/main.rs:1787-1800`). The input service does the same (`sdk/examples/input-service/src/policy.rs:355-380`).
 - **The reader today.** In the product it reads the shell once, then wakes each second for nothing. [T] asks for the window every 100 ms (`ws/assist.rs:191`).

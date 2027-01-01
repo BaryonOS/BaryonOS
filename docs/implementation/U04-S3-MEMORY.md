@@ -167,3 +167,10 @@ reader's first request to completion. Zero means both samples fell in one
 tick. These measurements exclude time before that request and cannot
 establish key-to-speech latency. The 65,536-byte limit and late final pieces
 were tested separately on the host. Speech and physical devices remain open.
+
+After integration with the 20-message queue and keyboard changes at
+`fd5b00c6a81c`, the same KVM trial passed both starts with source fingerprint
+`e3603d6b98285620005aeeff77872d7e13638832d7c08b812e5b4ddfe090a33e`.
+In 32 quiet seconds there were three wait registrations and no queries or
+wakes. The four focus moves and four ordinary edits each took zero guest
+ticks by the measure above. Each of the four largest edits took one tick.
