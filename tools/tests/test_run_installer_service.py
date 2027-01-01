@@ -571,15 +571,17 @@ class InstalledDisk(unittest.TestCase):
                     starts(source=changed)
                 one.start.assert_not_called()
 
-    def test_token_fault_quarantines_only_one_known_recovery_byte_and_restores_it(self):
+    def test_token_fault_quarantines_one_byte_of_each_recovery_copy_and_restores_them(self):
         layout = dict(token=True, store=(1, 45), data=(50, 2))
-        token, recovery, other = (13 * 512, 31 * 512, 41 * 512)
+        token, inbox, recovery, other = (13 * 512, 21 * 512, 31 * 512, 41 * 512)
         content = bytearray(60 * 512)
         content[token:token + 512] = bytes(range(256)) * 2
+        content[inbox:inbox + 512] = b"BOSMAN01".ljust(512, b"i")
         expected = bytearray(content)
         expected[recovery:recovery + 512] = b"BOSMAN01".ljust(512, b"s")
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 12), \
+                unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_INBOX_MANIFEST", 20), \
                 unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_0_MANIFEST", 30), \
                 unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_1_MANIFEST", 40):
             path = Path(folder) / "target.img"
@@ -594,15 +596,17 @@ class InstalledDisk(unittest.TestCase):
                 path.write_bytes(changed)
             path.write_bytes(content)
             with unittest.mock.patch.object(runner, "first_starts", side_effect=provision) as start:
-                offset, backup = runner.prepare_token_fault(one, layout)
+                backups = runner.prepare_token_fault(one, layout)
                 start.assert_called_once_with(one, layout, prefix="token-ready-")
             quarantined = bytearray(expected)
             quarantined[recovery] ^= 1
+            quarantined[inbox] ^= 1
             self.assertEqual(path.read_bytes(), quarantined)
-            self.assertEqual((offset, backup), (recovery, expected[recovery:recovery + 512]))
+            self.assertEqual(backups, [(at, expected[at:at + 512]) for at in (recovery, inbox)])
             with path.open("r+b") as file:
-                file.seek(offset)
-                file.write(backup[:1])
+                for offset, backup in backups:
+                    file.seek(offset)
+                    file.write(backup[:1])
             self.assertEqual(path.read_bytes(), expected)
             # A second recovery manifest is not part of this synthetic fault fixture.
             changed = bytearray(expected)

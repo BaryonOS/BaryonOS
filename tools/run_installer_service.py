@@ -799,8 +799,9 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = 
     return release["image_sha256"]
 
 
-def prepare_token_fault(one: Bench, layout: dict) -> tuple[int, bytes]:
-    """Provision recovery, re-arm the TEST token and quarantine one recovery magic byte."""
+def prepare_token_fault(one: Bench, layout: dict) -> list[tuple[int, bytes]]:
+    """Provision recovery, re-arm the TEST token and quarantine one magic byte of the recovery
+    and of its copy in the inbox, from which the loader would restore it."""
     token = layout["store"][0] + install_disk.INBOX_MANIFEST
     with one.target.open("rb") as file:
         original = install_disk._read(file, token)
@@ -814,13 +815,15 @@ def prepare_token_fault(one: Bench, layout: dict) -> tuple[int, bytes]:
         disk, base = rpb.disk, layout["store"][0]
         if any(install_disk._read(file, base + disk.RECOVERY_1_MANIFEST, disk.MANIFEST_SECTORS)):
             raise ValueError("the token-fault fixture has another recovery manifest")
-        recovery = base + disk.RECOVERY_0_MANIFEST
-        backup = install_disk._read(file, recovery)
+        backups = [(at * install_disk.SECTOR, install_disk._read(file, at))
+                   for at in (base + disk.RECOVERY_0_MANIFEST, base + disk.RECOVERY_INBOX_MANIFEST)]
         file.seek(token * install_disk.SECTOR)
         file.write(original)
-        file.seek(recovery * install_disk.SECTOR)
-        file.write(bytes([backup[0] ^ 1]))
-    return recovery * install_disk.SECTOR, backup
+        for offset, backup in backups:
+            file.seek(offset)
+            file.write(bytes([backup[0] ^ 1]))
+    return backups
+
 
 def sign_in(machine: layouts.Machine, number: int) -> None:
     """Only on a new disposable VM. No captures during enrolment, key logs or TEST orders."""
@@ -1187,7 +1190,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty()
         one.start("install", installed)
         layout = install_disk.check(one.target, store)
-        recovery, backup = prepare_token_fault(one, layout)
+        backups = prepare_token_fault(one, layout)
         held, sector = medium.digest(one.target), layout["store"][0] + install_disk.INBOX_MANIFEST
         outside = layouts.outside(one.target, (sector, 1))
         fault = f"iotype={kind}" + (f",inject-error.0.sector={sector}" if kind == "write" else "")
@@ -1202,12 +1205,13 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         if kind == "write" and (raw.count(b"INSTALL_TOKEN:FAIL:WRITE"), raw.count(b"SESSION:RESTART\r\n")
                                + raw.count(b"SESSION:RESTART\n"), raw.count(STOPPED)) != (5, 4, 1):
             raise ValueError("unexpected token write restart limit")
-        result["recovery_quarantine"] = dict(byte_offset=recovery, original_sector=backup.hex(),
-                                              sector_sha256=hashlib.sha256(backup).hexdigest(),
-                                              outside_sha256=outside)
+        result["recovery_quarantine"] = dict(outside_sha256=outside, sectors=[
+            dict(byte_offset=offset, original_sector=backup.hex(), sector_sha256=hashlib.sha256(backup).hexdigest())
+            for offset, backup in backups])
         with one.target.open("r+b") as file:
-            file.seek(recovery)
-            file.write(backup[:1])
+            for offset, backup in backups:
+                file.seek(offset)
+                file.write(backup[:1])
         first_starts(one, layout)
         return result
 
