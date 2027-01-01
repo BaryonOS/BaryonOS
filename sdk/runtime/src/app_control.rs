@@ -25,9 +25,13 @@ pub const STOP_LIMIT: u64 = 30 * CONTROL_TICKS;
 /// Whether init still waits for the answer to a request. `from` and `told`: the first and
 /// the last `DISK_BUSY` of a row without a gap of `CONTROL_TICKS`. A request that came
 /// during such a wait is older than `CONTROL_TICKS` and still counts.
+/// Init gives up at the latest one answer after `STOP_LIMIT`, so an older request is void.
 pub fn waits(sent: u64, now: u64, from: u64, told: u64) -> bool {
     current(sent, now)
-        || sent <= told && from < sent.saturating_add(CONTROL_TICKS) && current(told, now)
+        || sent <= told
+            && from < sent.saturating_add(CONTROL_TICKS)
+            && current(told, now)
+            && now - sent < STOP_LIMIT + CONTROL_TICKS
 }
 
 pub fn sent(bytes: &[u8]) -> Option<u64> {
@@ -134,5 +138,9 @@ mod tests {
         // A wait that ended before the request says nothing about it.
         assert!(!waits(1000, 1200, 600, 999));
         assert!(!waits(1000, 999, 600, 999));
+        // The disk still writes, but init has called the stop off.
+        let end = 1000 + STOP_LIMIT + CONTROL_TICKS;
+        assert!(waits(1000, end - 1, 600, end - 10));
+        assert!(!waits(1000, end, 600, end - 10));
     }
 }
