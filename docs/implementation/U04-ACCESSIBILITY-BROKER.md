@@ -223,13 +223,23 @@ and replace the list above where they differ:
   check needs no room for the nodes.
 - Every piece names its epoch, generation, offset and the whole length, so there is no separate
   `BEGIN` or `COMMIT`. Every piece gets one answer. A tree may begin 50 ms after the last piece
-  that came before, also when that tree was refused or never finished.
+  of the tree before, also when that one was refused or never finished. Another window, or the
+  same one back in front, does not wait.
 - Another window, process or size, a lock, and a page that no reader may see erase the tree, also
   one that is on its way.
 - An application sends by itself, after it drew a change and when it gets the focus. No answer
   says whether somebody reads: applications must not learn who uses assistive technology.
 - The check refuses a secret field that contradicts itself. It cannot see that an application
   describes a secret as ordinary text; for applications that stays a rule to follow.
+
+Open for the step that connects this to the compositor: refuse a message that comes before the
+answer to the last one, and end that tree; a fixed maximum of these messages in each turn, after
+input and drawing; a focus event to the window when it comes back after a lock or a page that
+erased its tree, so that it sends again; window and generation on every view, and a reader that
+erases its copy when they change; an application that sends its latest state and not every step
+between. Before the product: the measurements and the room in the compositor, the setting of
+section 8.2, without which the reader gets no tree of an application, and how the reader hears
+of a change.
 
 ## 7. Event channel
 
@@ -454,7 +464,7 @@ here.
 | ID | Attack or fault | Expected |
 |---|---|---|
 | N-A1 | SEM1 message from a process that is not the surface owner | refused before decode; no tree change |
-| N-A2 | Tree naming another surface's id, bounds outside the surface, cyclic parent, duplicate id, dangling relation | refused; previous tree kept |
+| N-A2 | Tree naming another surface's id, bounds outside the surface, cyclic parent, duplicate id, dangling relation | refused; previous tree kept, or none between an application and the compositor (section 6) |
 | N-A3 | Over-limit node count, text length or message size | refused or coalesced; UI thread not blocked |
 | N-A4 | `ACT` with a stale generation, an unadvertised action or a disabled node | refused by the app's revalidation; no side effect |
 | N-A5 | `ACT` or read without `ASSIST-*`, or with the previous session epoch | refused by the compositor |

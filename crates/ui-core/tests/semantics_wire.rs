@@ -192,6 +192,7 @@ fn the_next_tree_waits_and_a_tree_on_its_way_does_not() {
     assert_eq!(send(&mut desk, 7, &one, 1).0, Progress::Whole);
     assert_eq!(send(&mut desk, 7 + PAUSE - 1, &two, 2), (Progress::Soon, 1));
     assert_eq!(desk.tree(), one);
+    assert_eq!(PAUSE, 5, "50 ms");
     // An unfinished tree costs the same wait, and the next one erases it.
     let begun = desk.accept(APP, 7 + PAUSE, &first(&one, 2));
     assert_eq!(status(begun), Status::Taken as u32);
@@ -199,6 +200,15 @@ fn the_next_tree_waits_and_a_tree_on_its_way_does_not() {
     assert_eq!(send(&mut desk, 7 + PAUSE, &two, 3), (Progress::Soon, 1));
     assert_eq!(send(&mut desk, 7 + 2 * PAUSE, &two, 3).0, Progress::Whole);
     assert_eq!(desk.tree(), two);
+    // The wait counts from the last piece, not from the first.
+    let mut sending = Sending::new(&one, WINDOW.epoch, 4).unwrap();
+    for (now, progress) in [(100, Progress::Next), (110, Progress::Whole)] {
+        let (message, length) = sending.message();
+        let answer = desk.accept(APP, now, &message[..length]).unwrap();
+        assert_eq!(sending.answer(&answer), Some(progress));
+    }
+    assert_eq!(send(&mut desk, 114, &two, 5).0, Progress::Soon);
+    assert_eq!(send(&mut desk, 115, &two, 5).0, Progress::Whole);
 }
 
 #[test]

@@ -3,7 +3,8 @@
 //! these messages yet.
 //!
 //! One message is one piece of a tree, and every piece gets one answer, so an application
-//! has at most one message in the queue that it shares. The answers say nothing about a
+//! that waits for it has at most one message in the queue that it shares. [`Desk`] does not
+//! see that queue: who receives the messages has to refuse one too many. The answers say nothing about a
 //! reader: an application must not learn that somebody uses assistive technology.
 //!
 //! ```text
@@ -188,7 +189,10 @@ impl<'b> Desk<'b> {
         self.rest = 0;
     }
     fn erase(&mut self) {
-        self.pieces.discard();
+        // A flood of bad pieces then costs one erasure, not one each.
+        if self.pieces.length != 0 {
+            self.pieces.discard();
+        }
         self.whole = false;
     }
     /// The tree, valid for the size of the active window; empty while there is none.
