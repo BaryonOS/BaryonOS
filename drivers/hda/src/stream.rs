@@ -61,7 +61,8 @@ pub struct Counts {
     pub silent: u32,
     /// Times that the controller itself had no data.
     pub starved: u32,
-    /// Times that the look came too late and everything that waited was dropped.
+    /// Times that the look came too late and everything that waited was dropped, or that a period
+    /// was written too late.
     pub late: u32,
 }
 
@@ -311,7 +312,8 @@ impl<A: Access> Controller<A> {
     }
 
     /// One period of sound, taken with one call per 32-bit frame. False when four already wait: then
-    /// nothing was taken. It looks at the position itself first.
+    /// nothing was taken. It looks at the position itself first. The sound must be ready: a
+    /// period that the controller reached before it was written counts as late, and its begin can be silence.
     pub fn submit(&mut self, frame: impl FnMut(usize) -> u32) -> Result<bool, Error> {
         if !self.stream_poll()? {
             return Err(Error::State);
@@ -338,6 +340,15 @@ impl<A: Access> Controller<A> {
             let now = self.clock()?;
             (self.stream.looked, self.stream.moved) = (now, now);
             self.stream.state = State::Running;
+        } else {
+            let start = self.stream.position / PERIOD * PERIOD;
+            let position = self.access.read32(self.stream_register(POSITION)) % RING;
+            // As far as the controller has fetched, and where this period begins, from `start` on.
+            let fetched = (position + RING - start) % RING + self.stream.ahead;
+            let begin = (u32::from(period) * PERIOD + RING - start) % RING;
+            if fetched >= begin {
+                self.stream.counts.late = self.stream.counts.late.saturating_add(1);
+            }
         }
         Ok(())
     }

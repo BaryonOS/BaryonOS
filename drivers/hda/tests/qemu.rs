@@ -22,7 +22,7 @@ const CORB: u64 = 0x20_0000;
 const RIRB: u64 = 0x21_0000;
 const LIST: u64 = 0x22_0000;
 const SOUND: [u64; 4] = [0x25_0000, 0x23_0000, 0x26_0000, 0x24_0000];
-const GUARDS: [u64; 8] = [
+const GUARDS: [u64; 14] = [
     CORB - 64,
     CORB + 4096,
     RIRB - 64,
@@ -31,6 +31,12 @@ const GUARDS: [u64; 8] = [
     LIST + 4096,
     SOUND[0] - 64,
     SOUND[0] + 4096,
+    SOUND[1] - 64,
+    SOUND[1] + 4096,
+    SOUND[2] - 64,
+    SOUND[2] + 4096,
+    SOUND[3] - 64,
+    SOUND[3] + 4096,
 ];
 
 struct Fixture {

@@ -123,10 +123,12 @@ impl<A: Access> Card<A> {
             _ => Status::Busy,
         }
     }
-    /// A plug that cannot be seen could also be a speaker.
+    /// Without a plug that is seen there, it could also be a speaker.
     fn kind(&self) -> Kind {
         match self.routes[self.chosen] {
-            Some(route) if route.kind == Kind::Headphones && !route.detects => Kind::Line,
+            Some(route) if route.kind == Kind::Headphones && !self.plugged[self.chosen] => {
+                Kind::Line
+            }
             Some(route) => route.kind,
             None => Kind::Line,
         }
@@ -427,6 +429,7 @@ impl<A: Access> Card<A> {
         };
         self.asked = false;
         Ok(match answer {
+            // No answer at all stays an error: the controller sends this codec nothing more.
             Answer::Value(_) if core::mem::take(&mut self.stale) => Answer::Pending,
             answer => answer,
         })

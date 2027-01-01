@@ -534,6 +534,22 @@ fn a_close_during_the_repeated_question_about_the_plug_leaves_its_answer_out() {
 }
 
 #[test]
+fn a_period_that_is_written_too_slowly_counts_as_late() {
+    let m = Machine::new();
+    let mut card = opened(&m, Kind::Speaker);
+    // The first one starts the stream, so it cannot be late. The next one goes to the period after the one that
+    // plays, which begins 10 ms after the start; the controller fetches 1 ms ahead.
+    for (slow, late) in [(5_000, 0), (7_000, 0), (5_000, 0), (30_000, 1)] {
+        card.submit(|at| {
+            m.change(|w| w.advance(if at == 0 { slow } else { 0 }));
+            at as u32 + 1
+        })
+        .unwrap();
+        assert_eq!(card.counts().late, late);
+    }
+}
+
+#[test]
 fn a_plug_that_goes_in_or_out_ends_the_sound_and_never_moves_it() {
     for plugged in [true, false] {
         let m = Machine::new();
@@ -569,6 +585,7 @@ fn headphones_are_only_named_when_their_plug_is_seen() {
     for (detects, speaker, plug, kind) in [
         (true, true, true, Kind::Headphones),
         (true, true, false, Kind::Speaker),
+        (true, false, false, Kind::Line),
         (false, true, true, Kind::Speaker),
         (false, false, false, Kind::Line),
     ] {
@@ -582,7 +599,7 @@ fn headphones_are_only_named_when_their_plug_is_seen() {
 fn an_output_that_keeps_no_setting_is_left_but_never_for_a_speaker_behind_a_plug() {
     let m = Machine::new();
     m.change(|w| w.stuck_pin = SPEAKER);
-    let mut card = opened(&m, Kind::Headphones);
+    let mut card = opened(&m, Kind::Line);
     card.close().unwrap();
     until(&m, &mut card, Status::Closed);
     m.change(|w| (w.stuck_pin, w.plug) = (PHONES, true));
