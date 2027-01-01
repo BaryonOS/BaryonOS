@@ -7,7 +7,9 @@ pub const ADDRESS_LIMIT: u64 = 1 << 30;
 /// retained range, and `map_kind` stops above 2 GiB (1 GiB with `native-smp`).
 pub const LOADER_LIMIT: u64 = 1 << 52;
 pub const KERNEL_START: u64 = 0x0200_0000;
-pub const KERNEL_LEN: u64 = 0x0100_0000;
+/// 32 MiB less one page: the record of a session is on the page behind it (`session::PAGE`), and
+/// that page stays below 64 MiB. Also in `kernel/linker.ld` and `tools/build.py`; a test compares them.
+pub const KERNEL_LEN: u64 = 0x01FF_F000;
 pub const ABI_MAJOR: u16 = 1;
 pub const ABI_MINOR: u16 = 1;
 pub const SMP_MINOR: u16 = 3;
@@ -397,9 +399,9 @@ mod tests {
         let legacy_fixture: [u8; 128] = [
             78, 79, 83, 66, 79, 79, 84, 0, 1, 0, 1, 0, 128, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 5, 0, 0, 0, 0, 240, 0, 0, 0, 0, 0, 0, 0, 48, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0,
-            0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 16,
-            4, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 32, 4, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0,
-            0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 240, 255, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+            16, 4, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 32, 4, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0,
+            0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         ];
         let mut fixture = [0; 152];
         fixture[..128].copy_from_slice(&legacy_fixture);
@@ -462,6 +464,18 @@ mod tests {
             mutate(&mut h);
             assert!(h.validate_header(h.bootinfo_start).is_err());
         }
+    }
+
+    /// A loader and a kernel from before and after the wider range refuse each other (#1717).
+    #[test]
+    fn another_length_of_the_kernel_range_is_refused() {
+        for length in [0x0100_0000, KERNEL_LEN - PAGE_SIZE, KERNEL_LEN + PAGE_SIZE] {
+            let mut h = header();
+            h.kernel_reserved_len = length;
+            assert!(h.validate_header(h.bootinfo_start).is_err());
+        }
+        // The record of a session on the page behind the range stays below 64 MiB.
+        assert_eq!(crate::session::PAGE + PAGE_SIZE, 64 << 20);
     }
 
     #[test]

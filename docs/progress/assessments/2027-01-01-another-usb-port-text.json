@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "c833aa7acd65f79ab66618c2dc93a77c8457b20e",
+  "branch": "claude/project-thread-d6eqxx",
+  "task": "Advise another USB port on the page that no keyboard or mouse works, in all languages, and add spoken names for the Calculator keys",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The page also advises to try another USB port, in all 24 languages. Thirteen spoken names for the Calculator keys exist in all languages; the app does not use them yet. A second language model assessed the texts, with back-translations; no person has reviewed them. The page was drawn in every language on the host at text sizes of 150 per cent or larger. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

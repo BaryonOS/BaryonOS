@@ -23,15 +23,21 @@ Self-checks (assert-based, exit non-zero on any failure):
      Run without -no-reboot: a clean power-off exits with empty output, whereas a wrong write or
      a crash-and-reset would print the marker or loop. Host `cargo test` covers address
      validation and the None result of discovery directly.
+  7. Screen case: a crafted -dtb with a simple-framebuffer in reserved RAM. The memory is read
+     back after the power-off: exactly the visible pixels changed, with the expected picture.
+  8. The same framebuffer without its reservation is ordinary RAM: nothing may be drawn.
 """
+import json
 import os
 import pathlib
 import re
 import shutil
+import socket
 import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -74,6 +80,25 @@ NO_UART_DTS = """/dts-v1/;
     memory@40000000 { device_type = "memory"; reg = <0x0 0x40000000 0x0 0x10000000>; };
 };
 """
+
+# The crafted tree for checks 7 and 8. The stride is wider than the picture, so a write into the
+# gap after each row shows. RESERVED is dropped for check 8.
+FB, FB_W, FB_H, FB_STRIDE = 0x4C000000, 640, 480, 2624
+RESERVED = f"""    reserved-memory {{
+        #address-cells = <2>; #size-cells = <2>; ranges;
+        picture@4c000000 {{ reg = <0x0 {FB:#x} 0x0 0x200000>; no-map; }};
+    }};
+"""
+SCREEN_DTS = NO_UART_DTS.replace("\n};\n", f"""
+{RESERVED}    chosen {{
+        #address-cells = <2>; #size-cells = <2>;
+        framebuffer@4c000000 {{
+        compatible = "simple-framebuffer"; reg = <0x0 {FB:#x} 0x0 0x200000>;
+        width = <{FB_W}>; height = <{FB_H}>; stride = <{FB_STRIDE}>; format = "a8r8g8b8";
+        }};
+    }};
+}};
+""")
 
 
 def build():
@@ -135,6 +160,70 @@ def qemu_tree(kernel, dtb, s0_path, timeout=20):
         rc, out = None, (e.stdout.decode("utf-8", "replace") if e.stdout else "")
     s0 = pathlib.Path(s0_path)
     return rc, out, (s0.read_text(errors="replace") if s0.exists() else "")
+
+
+def qemu_screen(tmp, dtb, kernel=BIN, timeout=20, machine="virt", mapped=None):
+    """Boot until the guest powers off, then return the framebuffer with a 4 KiB margin each side.
+    `mapped` collects what the guest's own translation makes of a few addresses."""
+    sock, dump = tmp / "qmp", tmp / "pixels"
+    cmd = [QEMU, "-M", machine, "-cpu", "cortex-a57", "-m", "256", "-nic", "none", "-display", "none",
+           "-serial", "none", "-monitor", "none", "-kernel", str(kernel), "-dtb", str(dtb),
+           "-no-reboot", "-no-shutdown", "-S", "-qmp", f"unix:{sock},server=on,wait=off"]
+    process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + timeout
+        while not sock.exists():
+            if process.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError("QEMU did not start")
+            time.sleep(0.05)
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(timeout)
+            connection.connect(str(sock))
+            stream = connection.makefile("rw")
+            stream.readline()  # greeting
+            reasons = []
+
+            def ask(command, **arguments):
+                stream.write(json.dumps({"execute": command, "arguments": arguments}) + "\n")
+                stream.flush()
+                while True:
+                    line = stream.readline()
+                    if not line:
+                        raise RuntimeError("QEMU closed the connection")
+                    reply = json.loads(line)
+                    if reply.get("event") == "SHUTDOWN":
+                        reasons.append(reply["data"]["reason"])
+                    if "error" in reply:
+                        raise RuntimeError(reply["error"])
+                    if "return" in reply:
+                        return reply["return"]
+
+            ask("qmp_capabilities")
+            ask("cont")  # started paused, so the shutdown event cannot be missed
+            # The status alone is also "shutdown" after a reset under -no-reboot.
+            while ask("query-status")["status"] != "shutdown" or not reasons:
+                if time.monotonic() > deadline:
+                    raise RuntimeError("no power-off")
+                time.sleep(0.05)
+            if reasons != ["guest-shutdown"]:
+                raise RuntimeError(f"not a power-off: {reasons}")
+            for address in mapped or ():
+                mapped[address] = ask("human-monitor-command", **{"command-line": f"gva2gpa {address:#x}"}).strip()
+            ask("pmemsave", val=FB - 4096, size=FB_STRIDE * FB_H + 8192, filename=str(dump))
+        return dump.read_bytes()
+    finally:
+        process.kill()
+        process.wait()
+
+
+def expected_picture():
+    ground, line = (struct.pack("<I", colour) for colour in (0xFF090B12, 0xFFD7DCE3))
+    gap = bytes(FB_STRIDE - FB_W * 4)
+    third = FB_W // 3
+    plain = ground * FB_W + gap
+    lit = ground * third + line * third + ground * (FB_W - 2 * third) + gap
+    rows = [lit if FB_H // 2 <= y < FB_H // 2 + 8 else plain for y in range(FB_H)]
+    return bytes(4096) + b"".join(rows) + bytes(4096)
 
 
 def make_broken(tmp):
@@ -234,6 +323,50 @@ def main():
             ok = rc == 0 and out == ""
             results.append(report("no-uart -> silent stop", ok,
                                   f"rc={rc} out={out!r} (no marker, clean SYSTEM_OFF)"))
+
+        # A reset must not count as the power-off that checks 7 and 8 wait for.
+        tree = compile_dts(tmp, SCREEN_DTS, "screen")
+        if broken and tree:
+            try:
+                qemu_screen(tmp, tree, kernel=broken)
+                results.append(report("screen: reset is refused", False, "a reset passed"))
+            except (RuntimeError, OSError) as error:
+                results.append(report("screen: reset is refused", "guest-reset" in str(error), str(error)))
+
+        # The picture is drawn through a map of the program and the picture only: with translation
+        # off every address would answer with itself. The same at EL1 and EL2.
+        last = FB + FB_STRIDE * FB_H - 1
+        for name, machine in (("EL1", "virt"), ("EL2", "virt,virtualization=on")):
+            tree = compile_dts(tmp, SCREEN_DTS, "screen")
+            if tree is None:
+                results.append(report(f"screen: mapped {name}", False, "dtc not found"))
+                continue
+            (tmp / "qmp").unlink(missing_ok=True)
+            inside, outside = (FB, last), (FB - 1, (last | 4095) + 1, 0x0900_0000)
+            mapped = dict.fromkeys(inside + outside)
+            try:
+                got = qemu_screen(tmp, tree, machine=machine, mapped=mapped)
+                ok = (got == expected_picture() and all(mapped[a] == f"gpa: {a:#x}" for a in inside)
+                      and all(mapped[a] == "Unmapped" for a in outside))
+                results.append(report(f"screen: mapped {name}", ok, str(mapped)))
+            except (RuntimeError, OSError) as error:
+                results.append(report(f"screen: mapped {name}", False, str(error)))
+
+        # 7-8. Screen: the exact picture in a reserved buffer, and no write at all without it.
+        for name, text, want in (
+                ("screen: exact picture", SCREEN_DTS, expected_picture()),
+                ("screen: unreserved memory untouched", SCREEN_DTS.replace(RESERVED, ""),
+                 bytes(FB_STRIDE * FB_H + 8192))):
+            tree = compile_dts(tmp, text, "screen")
+            if tree is None:
+                results.append(report(name, False, "dtc not found; required to build the crafted -dtb"))
+                continue
+            (tmp / "qmp").unlink(missing_ok=True)
+            try:
+                got = qemu_screen(tmp, tree)
+                results.append(report(name, got == want, f"{len(got)} bytes compared"))
+            except (RuntimeError, OSError) as error:
+                results.append(report(name, False, str(error)))
 
     ok = all(results)
     print(f"{sum(results)}/{len(results)} checks passed", flush=True)

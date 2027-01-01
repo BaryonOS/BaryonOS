@@ -874,7 +874,7 @@ class BuildSourceFingerprintTest(unittest.TestCase):
                 patch.object(self.builder, "sha256", return_value="0" * 64), \
                 patch.object(Path, "read_bytes", return_value=b""), \
                 patch.object(self.builder, "inspect_pe", return_value={}), \
-                patch.object(self.builder, "inspect_elf", return_value={"segments": []}), \
+                patch.object(self.builder, "inspect_elf", return_value={"segments": [{"page_end": self.builder.KERNEL_START}]}), \
                 patch.object(self.builder.shutil, "copy2"), \
                 patch.object(self.builder, "save_json") as save:
             manifest = self.builder.build()

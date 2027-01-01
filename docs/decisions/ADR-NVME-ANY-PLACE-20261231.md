@@ -18,7 +18,7 @@ This replaces the fixture conditions of ADR-VM-NVME-CAPACITY-20261228: the exact
 
 ## Before the hold may go
 
-The hold goes in a change of its own. The project owner approves it for one named disk, and it counts first for a trial image of one computer. Required before that, each shown in a virtual machine where it can be:
+The hold goes in a change of its own. The project owner approves it for one named disk, and it counts first for a trial image of one computer. Required before that, each shown in a virtual machine where it can be. [ADR-TRIAL-COMPUTER-20261231](ADR-TRIAL-COMPUTER-20261231.md) answers them for the trial image, with one exception to item 2:
 
 1. An IOMMU contains the disk. Without one the disk stays closed; today a virtual machine without one is accepted.
 2. Every port on bus 0 that is not above the disk is closed, and the ports above it check numbers. The first part exists since 31 December 2026 ("The other ports" in ADR-NVME-IOMMU-20261230). When the ports above the disk do not check, only USB stays off today.
@@ -42,7 +42,7 @@ The kernel feature `native-nvme-look` has no hold. It is a kernel of its own, wi
 
 ## Stopping the disk
 
-At power-off and at a restart that a person asks for, the kernel first ends every process. Then it ends the queues of the disk, at most one second for each of the two, tells the disk that the power goes off and waits for its answer: 5 seconds, or twice what the disk itself says it needs. Together this takes at most 60 seconds. The notice also goes out when the disk does not answer about its queues or still has a request. The page then says `P0 STOPPING THE DISK` and asks the person to wait one minute, also at a restart. After the answer it takes the registers and the memory away from the disk. The log says `NVME:STOPPED`, or `NVME:NOT_STOPPED` with the reason.
+At power-off and at a restart that a person asks for, the kernel first ends every process. Then it ends the queues of the disk, at most one second for each of the two, tells the disk that the power goes off and waits for its answer: 5 seconds, or twice what the disk itself says it needs. Together this takes at most 60 seconds. The notice also goes out when the disk does not answer about its queues or still has a request. The page then says `P0 STOPPING THE DISK` and asks the person to wait two minutes, also at a restart. After the answer it takes the registers and the memory away from the disk. The log says `NVME:STOPPED`, or `NVME:NOT_STOPPED` with the reason.
 
 - Without an answer the computer goes on, and the disk is not reset, because it can still be saving its own tables. What was saved had its flush before; the disk counts a loss of power.
 - The USB controller stops too, at most one second, and then loses its access to memory. Before, it lost that access while it still worked.

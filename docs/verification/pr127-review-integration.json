@@ -62,7 +62,7 @@
     "rust": "1.91.1, exactly as existing network CI; no --ignore-rust-version",
     "tool_restoration": "Ubuntu rustup1.27.1-8 package SHA25670f27f9d4f2fa640f21eb1a9d921a0747234efd575b56c3f58e708ed7ed4c830 verified and extracted only in session files/rust191. Official rustup installed pinned1.91.1/clippy/rustfmt/unknown-none only under that private RUSTUP_HOME. No system install or dependency change.",
     "red_base": "798706c2a53d0062ce0474e5f84f294b2c37b825 plus only new service tests",
-    "red_command": "cargo test --offline --locked --manifest-path services/network-service/Cargo.toml --test service --target-dir /home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr127-network-red-target",
+    "red_command": "cargo test --offline --locked --manifest-path services/network-service/Cargo.toml --test service --target-dir <home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/pr127-network-red-target",
     "red_exit_code": 101,
     "red_result": "7pass/2fail: established connection expires at tick30; peer-reset send returns Again instead of Closed.",
     "red_log_sha256": "f15fbf48b7abf2902293e327e0271f3d919e6b90beb7468c399a317f173dbe24",

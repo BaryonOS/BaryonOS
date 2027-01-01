@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Připojte klávesnici nebo myš přímo k tomuto počítači. Tato obrazovka se pak sama zavře.",
-   "source": "cfe93dac",
+   "text": "Připojte klávesnici nebo myš přímo k tomuto počítači. Pokud se nic nestane, zkuste jiný port USB. Tato obrazovka se sama zavře, jakmile klávesnice nebo myš funguje.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -3091,6 +3091,11 @@
   "saved": {
    "text": "Tyto volby zůstanou po restartu zachovány.",
    "source": "8db08d78",
+   "status": "ai-verified"
+  },
+  "settings_newer": {
+   "text": "Změny se nezachovají, dokud se nevrátí novější verze.",
+   "source": "36a4dc75",
    "status": "ai-verified"
   },
   "none_saved": {
@@ -4413,6 +4418,71 @@
    "source": "dfbce41e",
    "status": "ai-verified"
   },
+  "calculator_key_clear": {
+   "text": "Vymazat",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Levá závorka",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Pravá závorka",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Desetinná čárka",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Minus",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Krát",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Děleno",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Rovná se",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Přičíst k paměti",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Odečíst od paměti",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Vymazat paměť",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Výsledek",
+   "source": "6e7d50e8",
+   "status": "ai-verified"
+  },
   "photos_denied": {
    "text": "Přístup k tomuto obrázku byl zamítnut.",
    "source": "f2899193",
@@ -5161,6 +5231,81 @@
   "more_languages": {
    "text": "Více",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Jaká je to klávesnice?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Porovnejte těchto pět kláves se svými: vpravo od Tab, vpravo od T, vlevo dole, Shift s 2, vpravo od L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Navrhované",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "To jsou moje klávesy",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Vyzkoušejte své klávesy",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Nic z toho se neuchová.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Rozložení klávesnice",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Změnit",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Rozložení platí pro toto spuštění a uchová se, až se přihlásíte.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Rozložení platí jen tady. Nic z vašeho nastavení se nezmění.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Jedno rozložení platí pro všechny klávesnice na tomto zařízení.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Toto rozložení nemá latinská písmena. Hesla se píší s rozložením angličtina (USA).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Vaše heslo zůstává stejné, ale teď je na jiných klávesách.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Rozložení klávesnice se změnilo. Zadejte znovu.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Nezadáno: tento znak tu nelze použít.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

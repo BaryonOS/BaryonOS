@@ -87,6 +87,8 @@ pub struct Queue {
     length: usize,
     /// See [`Queue::lost_documents`].
     lost_documents: bool,
+    /// See [`Queue::lose_focus`].
+    lost_focus: bool,
 }
 impl Queue {
     /// Last issued event sequence, including queued events not offered yet.
@@ -150,6 +152,7 @@ impl Queue {
             peek: None,
             sleeps: None,
             lost_documents: false,
+            lost_focus: false,
             items: [None; CAPACITY],
             head: 0,
             length: 0,
@@ -479,9 +482,28 @@ impl Queue {
     /// The app sleeps and something waits for it. `woken` ends the sleep; until then a full
     /// queue is tried again.
     pub fn must_wake(&self, focused: bool) -> bool {
+        let focused = focused && !self.lost_focus;
         self.sleeps.is_some_and(|shown| {
             self.length != 0 || shown != wire::ANY_FOCUS && shown != u64::from(focused)
         })
+    }
+    /// The app hears at least once that the keyboard was elsewhere, also when it is back
+    /// before the app asks. An app that gives its tree then knows that it is gone.
+    pub fn lose_focus(&mut self) {
+        self.lost_focus = true;
+    }
+    /// `reply` is on its way to the app.
+    pub fn sent(&mut self, reply: &[u8; wire::SIZE]) {
+        let operation = u16::from_le_bytes([reply[6], reply[7]]) & !wire::REPLY;
+        // 1: no event. An error says nothing of the focus.
+        let empty = reply[24..32] == 1u64.to_le_bytes();
+        if operation == Operation::PeekLookFocus as u16
+            && empty
+            && self.length == 0
+            && reply[40] == 0
+        {
+            self.lost_focus = false;
+        }
     }
     pub fn woken(&mut self) {
         self.sleeps = None;
@@ -551,7 +573,7 @@ impl Queue {
         }
         let mut reply = self.offer(request);
         if request.operation == Operation::PeekLookFocus && self.length == 0 {
-            reply[40] = u8::from(focused);
+            reply[40] = u8::from(focused && !self.lost_focus);
         }
         Ok(reply)
     }
@@ -1123,6 +1145,38 @@ mod tests {
         let key = q.refresh_for_window(&empty, false).unwrap();
         assert_eq!(key[40], 1);
         assert!(word(&key, 56) > word(&fresh, 56));
+    }
+
+    #[test]
+    fn a_short_loss_of_the_focus_reaches_the_app() {
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        let ask = |q: &mut Queue, id| {
+            let empty = q.handle(42, &req(Operation::PeekLookFocus, id, 0)).unwrap();
+            q.refresh_for_window(&empty, true).unwrap()
+        };
+        let reply = ask(&mut q, 1);
+        assert_eq!(reply[40], 1);
+        q.sent(&reply);
+        // It sleeps with the focus that it has, and a short loss wakes it.
+        assert!(q.sleep(42, &req(Operation::Wait, 2, 1)));
+        assert!(!q.must_wake(true));
+        q.lose_focus();
+        assert!(q.must_wake(true));
+        q.woken();
+        // A reply that did not go away tells nothing, and neither does an error or an event.
+        assert_eq!(ask(&mut q, 3)[40], 0);
+        let error = q.handle(42, &req(Operation::PeekLookFocus, 3, 0)).unwrap();
+        assert_eq!(word(&error, 24), Error::StaleRequest as u64);
+        q.sent(&error);
+        q.push(Event::PointerLeave).unwrap();
+        let event = ask(&mut q, 4);
+        q.sent(&event);
+        q.handle(42, &req(Operation::Ack, 5, word(&event, 48)))
+            .unwrap();
+        let reply = ask(&mut q, 6);
+        assert_eq!(reply[40], 0);
+        q.sent(&reply);
+        assert_eq!(ask(&mut q, 7)[40], 1);
     }
 
     #[test]

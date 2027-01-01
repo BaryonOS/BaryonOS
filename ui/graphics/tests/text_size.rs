@@ -10,6 +10,29 @@ const ROLES: [(Size, Weight); 4] = [
     (Size::Title, Weight::Semibold),
 ];
 
+/// The letters of the language file, which a program with only the emergency set draws with.
+#[cfg(feature = "compact-atlas")]
+fn letters() {
+    use nieuw_os_graphics::{language::Resource, text::draw_letters};
+    static READY: std::sync::Once = std::sync::Once::new();
+    READY.call_once(|| {
+        let set = include_bytes!("../assets/letters-latin.bnls");
+        let mut file = Vec::from(*b"BNLR\x01\0\x01\0");
+        file.extend((36 + set.len() as u32).to_le_bytes());
+        file.extend([0; 4]);
+        file.extend(*b"latin\0\0\0\0\0\0\0\x24\0\0\0");
+        file.extend((set.len() as u32).to_le_bytes());
+        let sum = file.iter().fold(0x811c_9dc5_u32, |sum, byte| {
+            (sum ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
+        });
+        file[12..16].copy_from_slice(&sum.to_le_bytes());
+        file.extend(set);
+        draw_letters(&Resource::parse(file.leak()).unwrap(), "latin").unwrap();
+    });
+}
+#[cfg(not(feature = "compact-atlas"))]
+fn letters() {}
+
 fn draw(font: Font, text: &str) -> (Rect, Vec<u32>) {
     // Room for a whole line around the text.
     let edge = font.height();
@@ -23,6 +46,7 @@ fn draw(font: Font, text: &str) -> (Rect, Vec<u32>) {
 
 #[test]
 fn every_step_is_larger_and_100_and_200_use_their_own_letters() {
+    letters();
     for (size, weight) in ROLES {
         for double in [false, true] {
             let own = Font::new(size, weight, double);
@@ -45,6 +69,7 @@ fn every_step_is_larger_and_100_and_200_use_their_own_letters() {
 
 #[test]
 fn the_ink_of_a_line_stays_inside_the_line() {
+    letters();
     let text = "ÀÉÑŐŮ gjpqy |@€ 0123 Žluťoučký";
     for (size, weight) in ROLES {
         for double in [false, true] {
@@ -69,6 +94,7 @@ fn the_ink_of_a_line_stays_inside_the_line() {
 
 #[test]
 fn tiles_draw_what_one_canvas_draws() {
+    letters();
     let font = Font::new(Size::Body, Weight::Regular, false).percent(150);
     let (area, whole) = draw(font, "Welcome, gjpqy");
     let edge = font.height() as i32;
@@ -89,6 +115,7 @@ fn tiles_draw_what_one_canvas_draws() {
 
 #[test]
 fn scaled_body_preserves_left_bearings() {
+    letters();
     let regular = Font::new(Size::Body, Weight::Regular, true).percent(125);
     for letter in ["j", "ï"] {
         let (area, pixels) = draw(regular, letter);
@@ -103,6 +130,7 @@ fn scaled_body_preserves_left_bearings() {
 
 #[test]
 fn enlarged_semibold_body_spaces_keep_the_corrected_advance() {
+    letters();
     let body = Font::new(Size::Body, Weight::Semibold, true);
     for percent in [125, 150, 200] {
         let scaled = body.percent(percent);
@@ -113,6 +141,7 @@ fn enlarged_semibold_body_spaces_keep_the_corrected_advance() {
 
 #[test]
 fn single_weight_roles_keep_their_face_at_every_step() {
+    letters();
     for size in [Size::Title, Size::Small] {
         for double in [false, true] {
             for percent in nieuw_os_graphics::scale::TEXT_STEPS {

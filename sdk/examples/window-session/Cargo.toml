@@ -37,6 +37,8 @@ installer-test = ["native"]
 # TEST only until the sign-in page is a process of its own (#1717): the desktop has the screen
 # and the keyboard in turns with `window-entry`.
 console = ["native"]
+# TEST only: the compositor takes the tree of the active window, and the reader of the screen may ask for it.
+app-trees = []
 # Init ends the rights of document apps that ended, and closes the volume.
 document-apps = ["native", "dep:volume-core"]
 # TEST only: init closes the volume while a document app still runs.

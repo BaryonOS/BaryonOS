@@ -35,3 +35,21 @@ The window at `0x5000_0000` is now at most 4 MiB, with one shared page table for
 The names have the protection of a language. The bounds are checked when an app opens the file, and the checksum of a part when it is chosen, also for the part with local names. Damaged names fall back to English, and without those to the names of the time zone database.
 
 **Rollback:** Take the names out of `tools/language_resource.py`. The file then fits in one table again.
+
+## Second amendment of 31 December 2026: the desktop draws with the letters of the file
+
+Technical decision of the Builder role of 31 December 2026. The desktop program held its own copy of the Latin letters. The part `latin` of the file has the same letters, glyph for glyph, and the desktop could take only a few more pages. The desktop now draws English and Dutch from `latin` too and keeps an emergency set. The file, its address and its readers stay the same. The apps keep their own copy for now.
+
+**The emergency set** holds the 95 characters of basic Latin, the two other signs of the English texts (the middle dot and the ellipsis) and the replacement sign at 15, 30 and 48 pixels. It is taken from `latin` when the desktop is compiled, so the two cannot differ. Other sizes are scaled from it.
+
+**Rule 4 (readers)** also covers the images of the window session without a network, which are test images: they now have the file.
+
+**Rule 7 (damage)** is stricter for the desktop. It checks `latin` before the first picture and refuses the whole file when that part is damaged. It then goes on in English with the emergency set and sets word 992 to 0, so the kernel logs `LANGUAGE_FILE:FAIL:`. Sign-in, the recovery key, the installer, unlocking and shutting down keep working. A character outside the set shows the replacement sign; a stored name does not change.
+
+**A secret is never drawn from the file.** Other processes can measure which letters on a shared page were read. A shown password, a typed recovery key and a new recovery key use the emergency set in every language: the search for a character, its width and its drawing (`Font::private`, chosen in one place, `Shell::body_for`). A test compares the reads of the file for two different secrets. A password holds only basic Latin today. Before it can hold another character, the emergency set must have that character. The emergency set belongs to the program that draws and never goes into the file or on another shared page. The program for the pages before a session (`window-entry`, issue #1717) draws with the same code, so the same rule holds there.
+
+**What this does not solve.** The desktop now also reads shared letters for English and Dutch, so an app can measure letters of a name at the sign-in page, a search or the title of a document. Apps go on running behind the lock. That is acceptable only while every reader is part of the system. Processes also share the caches of the processor, so an app can still measure without shared pages, with more noise. When a character of a secret appears, and how many there are, can be measured as well.
+
+**Hard stop.** No app of someone else runs before each process has its own letters, or drawing no longer depends on shared pages. `ReadersTest` in `tools/tests/test_language_resource.py` fails when the kernel maps the file for another process than the desktop, the pages before a session and the built-in apps.
+
+**Rollback:** Give the desktop its own letters again in `ui/graphics/src/text.rs`. The file and the kernel stay as they are.

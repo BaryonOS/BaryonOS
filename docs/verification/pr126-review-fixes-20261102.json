@@ -24,9 +24,9 @@
   ],
   "environment": {
     "rustc": "1.90.0 (1159e78c4 2025-09-14)",
-    "path_prefix": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+    "path_prefix": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
     "cargo_target_dir": "target/pr126-review",
-    "log_directory": "/home/simon/.copilot/session-state/1dac4c3701424da981afb7df1c2d64a8/files/pr126",
+    "log_directory": "<home>/.copilot/session-state/1dac4c3701424da981afb7df1c2d64a8/files/pr126",
     "dependency_preparation": "De eerste offline testpoging stopte op ontbrekende zeroize. cargo fetch --locked --manifest-path is daarna voor de drie betrokken bestaande manifests uitgevoerd (alle exit 0); geen manifest of lockfile gewijzigd en geen systeempackages geinstalleerd.",
     "host_linker": "cc ontbreekt",
     "qemu": "Niet beschikbaar op PATH"

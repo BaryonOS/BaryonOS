@@ -151,11 +151,18 @@ fn column(width: u32, scale: u32) -> u32 {
 pub(crate) fn wrap<'t>(font: Font, text: &'t str, width: u32, mut each: impl FnMut(&'t str)) {
     let mut rest = text;
     while !rest.is_empty() {
-        let mut end = rest.len();
-        while font.measure(&rest[..end]) > width {
-            match rest[..end].rfind(' ') {
-                Some(space) if space > 0 => end = space,
-                _ => break,
+        // Each letter is measured once: a page with much text must not take long to draw.
+        let (mut advance, mut space, mut end) = (0u64, None, rest.len());
+        for (at, letter) in rest.char_indices() {
+            if letter == ' ' && at > 0 {
+                space = Some(at);
+            }
+            advance += u64::from(font.advance_64(letter));
+            if advance > u64::from(width) * 64 {
+                if let Some(space) = space {
+                    end = space;
+                    break;
+                }
             }
         }
         each(&rest[..end]);
@@ -866,5 +873,50 @@ impl View<'_> {
             }
             out(node);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nieuw_os_graphics::{probe, Size, Weight};
+    use std::vec::Vec;
+
+    #[test]
+    fn a_paragraph_breaks_at_the_last_space_that_fits_and_reads_each_letter_once() {
+        let font = Font::new(Size::Body, Weight::Regular, false);
+        let texts = [
+            "one two  three four  five",
+            "verylongwordwithoutanyspace then short",
+            "\u{3b1}\u{3b2}\u{3b3} \u{3b4}\u{3b5}\u{3b6} \u{3b7}\u{3b8}\u{3b9} \u{3ba}\u{3bb}",
+            " leading and trailing ",
+        ];
+        for text in texts {
+            for width in 1..=font.measure(text) + 1 {
+                let mut lines = Vec::new();
+                wrap(font, text, width, |line| lines.push(line));
+                let mut rest = text;
+                for line in &lines {
+                    let mut end = rest.len();
+                    while font.measure(&rest[..end]) > width {
+                        match rest[..end].rfind(' ') {
+                            Some(space) if space > 0 => end = space,
+                            _ => break,
+                        }
+                    }
+                    assert_eq!(*line, &rest[..end], "{width}");
+                    rest = rest[end..].trim_start();
+                }
+                assert_eq!(rest, "");
+            }
+        }
+        // A long paragraph costs no more for each letter than a short one.
+        let long = "word ".repeat(400);
+        let reads = probe::letter_reads(|| wrap(font, &long, 200, |_| {}));
+        assert!(
+            !reads.is_empty() && reads.len() < 2 * long.len(),
+            "{}",
+            reads.len()
+        );
     }
 }

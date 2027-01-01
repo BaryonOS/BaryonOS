@@ -8,6 +8,7 @@ mod desktop;
 mod draw;
 mod entry;
 mod input;
+mod keys;
 mod layout;
 mod settings_page;
 mod setup;
@@ -195,6 +196,16 @@ pub enum Page {
     Place,
     Check,
     Time,
+    // After the time, before the name.
+    Keyboard,
+    TryKeys,
+}
+/// Why the field holds less than the person typed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gap {
+    None,
+    NotTyped,
+    Cleared,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -208,6 +219,8 @@ const fn onboarding(page: Page) -> bool {
             | Page::Place
             | Page::Check
             | Page::Time
+            | Page::Keyboard
+            | Page::TryKeys
     ) || recovery(page)
 }
 const fn setup_field_page(page: Page) -> bool {
@@ -447,6 +460,11 @@ const FORGOT: u8 = 46;
 const START_RECOVERY: u8 = 47;
 /// Below the other rows of the form.
 const FORGOT_ROW: usize = 5;
+/// Another keyboard layout, from the sign-in page.
+const ASK_KEYS: u8 = 56;
+/// Index of the same button beside a recovery key that opens the way to a new password,
+/// after the one for the on-screen keyboard.
+const KEY_KEYS: usize = GROUPS + 2;
 const GROUP: u8 = 48;
 const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
 const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
@@ -718,6 +736,8 @@ enum Choice {
     ),
     /// What the clock of the computer is off by.
     Correct(settings::Correction),
+    /// The number of a keyboard layout.
+    Keys(u8),
     Restore {
         desired: Record,
         previous: Option<Record>,
@@ -873,6 +893,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     recovery_copy: [TextBuf<4>; GROUPS],
     /// The group that the person has to correct, until the next change.
     wrong_copy: Option<usize>,
+    gap: Gap,
     reset: Reset,
     /// When `reset` stops waiting for the service or for the person.
     reset_until: u64,
@@ -995,6 +1016,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             recovery_key: TextBuf::new(),
             recovery_copy: [const { TextBuf::new() }; GROUPS],
             wrong_copy: None,
+            gap: Gap::None,
             reset: Reset::Off,
             reset_until: 0,
             reset_wait: None,
@@ -1283,7 +1305,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .nth(index)
                 .map_or(80, |target| 80 + u32::from(target.action() - 64));
         }
-        40 + index as u32
+        // The numbers from 50 on belong to the notice and what follows it.
+        (if index < 10 { 40 } else { 980 }) + index as u32
     }
     pub fn broker(&self) -> &B {
         &self.broker
@@ -1404,6 +1427,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else {
             text
         }
+    }
+    /// The notice or, without one, the layout beside a new password or a recovery key.
+    pub fn notice_line(&self) -> &str {
+        if self.notes_layout() {
+            if matches!(self.page, Page::Keyboard | Page::TryKeys) {
+                return self.setup.proposal();
+            }
+            self.layout_line()
+        } else {
+            self.notice()
+        }
+    }
+    /// Whether that line is about the choice on the page, so that it comes first when read.
+    pub(crate) fn tells_choice(&self) -> bool {
+        matches!(self.page, Page::Keyboard | Page::TryKeys)
+            && self.notes_layout()
+            && !self.notice_line().is_empty()
+    }
+    fn notes_layout(&self) -> bool {
+        matches!(
+            self.page,
+            Page::Password | Page::RecoveryCopy | Page::Keyboard | Page::TryKeys
+        ) && self.notice.len == 0
+            && self.keyboard.is_none()
     }
     /// Read-only information lines of the current page, as drawn.
     pub fn lines(&self) -> [&str; 4] {
@@ -1528,7 +1575,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Some(23)
             }
             (Page::ProfileName, 0) => Some(24),
-            (Page::Place | Page::Time, 0) => Some(setup::FIELD),
+            (Page::Place | Page::Time | Page::TryKeys, 0) => Some(setup::FIELD),
             (Page::Password, 0) => Some(25),
             (Page::Password, 1) => Some(26),
             (Page::RecoveryCopy, 0..GROUPS) => Some(GROUP + index as u8),
@@ -1542,7 +1589,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::RecoveryCopy if index == GROUPS && self.reset != Reset::Off => {
                 return self.reset == Reset::Key && self.reset_wait.is_none()
             }
-            Page::RecoveryCopy if index <= GROUPS + 1 && self.reset != Reset::Off => {
+            Page::RecoveryCopy if index <= KEY_KEYS && self.reset != Reset::Off => {
                 return self.reset == Reset::Key
             }
             // Both fields and the button; Restart stays, because a start loses nothing.
@@ -1563,7 +1610,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let submit = self.submit_index();
         // While a password is checked, its answer comes first.
-        if self.offers_recovery() && index == FORGOT_ROW {
+        if self.sign_in_form() && index == self.keys_row() && self.setup.stage != setup::Stage::Off
+        {
+            // The choice of first use is still being saved.
+            return false;
+        }
+        if self.sign_in_form() && (FORGOT_ROW..=self.keys_row()).contains(&index) {
             return !matches!(
                 self.flow.phase(),
                 Phase::Authenticating | Phase::SessionStarting
@@ -1663,6 +1715,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Place => UI.place_ask(),
             Page::Check => UI.setup_check(),
             Page::Time => UI.time_ask(),
+            Page::Keyboard => UI.keyboard_title(),
+            Page::TryKeys => UI.keyboard_try(),
             Page::ProfileName => UI.profile_name(),
             Page::Password => UI.password(),
             Page::Storage => UI.setup_storage(),
@@ -1715,6 +1769,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Check if !self.clock_valid => UI.clock_unset(),
             Page::Check => "",
             Page::Time => UI.time_look(),
+            Page::Keyboard => UI.keyboard_compare(),
+            Page::TryKeys => keys::name(self.key_layout(false)),
             Page::ProfileName => UI.name_prompt(),
             Page::Password if self.broker.older_chip() => UI.older_chip(),
             Page::Password => UI.choose_password(),
@@ -1858,13 +1914,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Installer
         } else if self.broker.recovery_copy() {
             Page::Auth
+        } else if page == Page::Keyboard && self.asks_keys() {
+            page
         } else {
             self.reset.page().unwrap_or(page)
         };
+        let page = self.leave_keys(page);
         let resets = self.reset != Reset::Off;
         // A covered screen shows first use only while the machine has no account.
         let refused = self.first_use(page)
             && !resets
+            && !self.asks_keys()
             && !self.setup_preview
             && (!self.enrolment.available()
                 || self.local_account().is_some()
@@ -1956,6 +2016,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         // First: it can bring back the language of the notice.
         self.enter_setup();
+        self.gap = Gap::None;
         if refused {
             self.notice.set(UI.setup_unavailable());
         } else if self.flow.phase() == Phase::Unavailable
@@ -1981,8 +2042,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// A secret field and a name take only ASCII, so a layout without Latin letters
     /// leaves them to English (US) too.
     fn key_layout(&self, latin: bool) -> &'static ui_core::Layout {
-        let number = self.service.as_ref().and_then(settings::Client::keyboard);
-        let layout = ui_core::Layout::numbered(number.unwrap_or(0));
+        let stored = self.service.as_ref().and_then(settings::Client::keyboard);
+        let number = self.setup.keys.chosen.or(stored).unwrap_or(0);
+        let layout = ui_core::Layout::numbered(number);
         if latin && !layout.latin {
             ui_core::Layout::numbered(0)
         } else {
@@ -1991,7 +2053,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// After each settings reply, and each change of the language or the page.
     fn name_layout(&mut self) {
-        if self.page != Page::Auth {
+        if self.page == Page::Settings {
+            return self.name_rows();
+        }
+        if !matches!(self.page, Page::Auth | Page::Password | Page::RecoveryCopy) {
             return;
         }
         self.summary.clear();
@@ -1999,8 +2064,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !core::ptr::eq(layout, ui_core::Layout::numbered(0)) {
             // Every language has the word, a colon and the name.
             let word = UI.keyboard_layout().split_inclusive(':').next();
-            let _ = write!(self.summary, "{} {}", word.unwrap_or(""), layout.name);
+            let _ = write!(
+                self.summary,
+                "{} {}",
+                word.unwrap_or(""),
+                keys::name(layout)
+            );
         }
+    }
+    /// The rows of Settings that name a choice.
+    fn name_rows(&mut self) {
+        self.settings.name_zone();
+        self.settings.name_keys(keys::name(self.key_layout(false)));
     }
     /// Beside a password: the layout that its keys really have.
     fn layout_line(&self) -> &str {
@@ -2286,6 +2361,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.clear();
                 self.countdown = false;
             }
+            ASK_KEYS if self.sign_in_form() && self.enabled(self.keys_row()) => self.ask_keys(),
+            ASK_KEYS if self.page == Page::RecoveryCopy && self.reset == Reset::Key => {
+                self.ask_keys()
+            }
             START_RECOVERY => self.ask_recovery(),
             1 if self.page == Page::Auth && self.forgot != Forgot::No => self.leave_forgot(),
             1 => {
@@ -2357,6 +2436,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             setup::CHOICE..=setup::FIELD if setup::choice_page(self.page) => {
                 self.choose_setup(action)
             }
+            action if self.is_keys(action) => self.choose_keys(action),
             17 => self.back(),
             18 => self.open(Page::Users),
             19 => self.create(),
@@ -2418,7 +2498,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=124 => return self.activate_setting(action),
+            64..=125 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -2568,15 +2648,15 @@ fn input_area(bounds: Rect, sign: u32, scale: u32) -> (i32, u32) {
 pub(crate) fn visible_input(
     mut label: &str,
     mut cursor: usize,
-    font: Font,
+    width: impl Fn(&str) -> u32,
     available: u32,
 ) -> (&str, usize) {
-    while cursor > 0 && font.measure(&label[..cursor]) > available {
+    while cursor > 0 && width(&label[..cursor]) > available {
         let first = label.chars().next().unwrap().len_utf8();
         cursor -= first;
         label = &label[first..];
     }
-    while label.len() > cursor && font.measure(label) > available {
+    while label.len() > cursor && width(label) > available {
         label = &label[..label.char_indices().next_back().unwrap().0];
     }
     (label, cursor)

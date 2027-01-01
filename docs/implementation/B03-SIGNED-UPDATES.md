@@ -81,7 +81,7 @@ In the inequalities below, `huidige` denotes the current version and `vloer` the
 | 0 | magic `BOSMAN01` |
 | 8 | `format_version` u32 = 1 |
 | 12 | `target` u32 (1 = release, 2 = recovery image; a slot accepts one role only) |
-| 16 | `image_length` u32 (≤ 16 MiB) |
+| 16 | `image_length` u32 (≤ 32 MiB) |
 | 20 | `version` u64 |
 | 28 | `min_version` u64 (lower bound asserted by the signer) |
 | 36 | `image_sha256` [32] |
@@ -102,7 +102,7 @@ signature.
 |---|---|
 | 0–7 | header, in the first sector: magic, `format_version` u32 = 5, `active` u32 (0/1), `generation` u64, then for each region with an image below, in this order, `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; rest zero |
 | 8–23 | slot A manifest (3 500 B, and then zeros, which the loader and the update service check) |
-| 24–131095 | slot A image (a place of 64 MiB; the loader starts an image of at most 16 MiB) |
+| 24–131095 | slot A image (a place of 64 MiB; the loader starts an image of at most 32 MiB) |
 | 131096–131111 | slot B manifest |
 | 131112–262183 | slot B image |
 | 262184–262199 | inbox manifest |
@@ -356,7 +356,9 @@ source-bound evidence report; this section is the contract, not the verdict.
   therefore 4096 sectors and `image_length` ≤ 2 MiB. The table in §3 has been
   updated. On 22 December 2026 layout version 2 raised this to 32768 sectors
   (16 MiB), because the desktop image is approx. 5.5 MiB. On 31 December 2026 version 5
-  raised the place to 131072 sectors; `image_length` stays at most 16 MiB.
+  raised the place to 131072 sectors; `image_length` became at most
+  32 MiB, the file buffer of the loader, together with the range of the kernel
+  (ADR-KERNEL-RANGE-20261231).
 - **No separate observer app.** The profile `native-update` starts only the
   update service (one ring-3 process). The three independent parties of the
   acceptance are the loader (verification on the next boot), the service

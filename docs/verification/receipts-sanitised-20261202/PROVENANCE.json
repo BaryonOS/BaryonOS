@@ -261,8 +261,8 @@
       },
       "sanitised": {
         "path": "docs/verification/receipts-sanitised-20261202/pr142-stack-integration.json",
-        "sha256": "a4104b3f2f9092cc019a5b777028ed0529919742e68b1aaf81b43418f73db94b",
-        "bytes": 36494,
+        "sha256": "055c2280657d132f0be90f2b9e84fde2b107af36046dbbebf0621c7d28fe7aca",
+        "bytes": 36477,
         "second_pass": {
           "date": "2026-12-03",
           "change": "the private workspace token (the former branch name of PR #125, in /retained_historical_checkpoint/utf8) replaced by the functional role name project-owner-workspace; 1 occurrence; no other byte changed",
@@ -270,6 +270,15 @@
           "previous_bytes": 36502,
           "internal_bindings_left_as_original_content_hashes": ["/retained_historical_checkpoint/sha256"],
           "procedure": "ADR-SANITISATION-PROCEDURE-20261202; B review required before landing"
+        },
+        "third_pass": {
+          "date": "2027-01-01",
+          "change": "the system version, processor and memory of one local computer (in /retained_historical_checkpoint/utf8) replaced by the placeholder <computer>; 1 occurrence; no other byte changed",
+          "previous_sha256": "a4104b3f2f9092cc019a5b777028ed0529919742e68b1aaf81b43418f73db94b",
+          "previous_bytes": 36494,
+          "previous_commit": "1eefb1376d658c7ba38b2c920f1a837d67033329",
+          "internal_bindings_left_as_original_content_hashes": ["/retained_historical_checkpoint/sha256"],
+          "procedure": "ADR-SANITISATION-PROCEDURE-20261202; independent review required before landing"
         }
       }
     }
@@ -283,13 +292,15 @@
     {
       "path": "docs/history/PROJECT-STATE-through-2026-11-09.md",
       "git_blob_at_base": "d6853677e94079b8dbc425263195839d4d6d9c63",
-      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; links pr139-artifact-contract-receipt, pr139-review-receipts and pr140-review-evidence by path; historical archive, protected"
+      "status": "unchanged dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; links pr139-artifact-contract-receipt, pr139-review-receipts and pr140-review-evidence by path; historical archive, protected",
+      "note_2027_01_01": "Edit of 2027-01-01: the system version, processor and memory of one local computer are replaced by <computer> in 1 place. The blob IDs of this file in dated records (english-translation-20261109, issue274-*) and git_blob_at_base stay those of the original, which is at commit 1eefb1376d658c7ba38b2c920f1a837d67033329; check with git rev-parse 1eefb1376d658c7ba38b2c920f1a837d67033329:docs/history/PROJECT-STATE-through-2026-11-09.md."
     },
     {
       "path": "docs/verification/retained-document-heads-20261103.json",
       "git_blob_at_base": "50505ff519fa72a2921d0bc5ac615d28c33414a9",
       "status": "dated record; it still names the original path, which stays available via `git show 99ebae84468243fb20653b9bfa2f171aa8f6f5ac:<path>`; retained document text names several of the receipts by path",
-      "note_2026_12_03": "C1 edit of 2026-12-03: the private workspace token is replaced in 13 utf8 fields. The sha256 and git_blob values in the file stay hashes of the original content; the original is at the parent commit 8421e633b1b4f06e92bcc651b89617f8529d8388. git_blob_at_base is unchanged."
+      "note_2026_12_03": "C1 edit of 2026-12-03: the private workspace token is replaced in 13 utf8 fields. The sha256 and git_blob values in the file stay hashes of the original content; the original is at the parent commit 8421e633b1b4f06e92bcc651b89617f8529d8388. git_blob_at_base is unchanged.",
+      "note_2027_01_01": "C1 edit of 2027-01-01: the system version, processor and memory of one local computer are replaced by <computer> in 13 utf8 fields. The sha256 and git_blob values in the file stay hashes of the original content; the previous version is at commit 1eefb1376d658c7ba38b2c920f1a837d67033329. git_blob_at_base is unchanged."
     },
     {
       "path": "docs/verification/artifact-store-open-coverage-20261103.json",

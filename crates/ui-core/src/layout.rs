@@ -227,8 +227,8 @@ mod tests {
                 "Română",
                 "Malti",
                 "Ελληνικά",
-                "Български (БДС)",
-                "Български (фонетична)",
+                "Български (BDS)",
+                "Български (QWERTY)",
             ]
         );
         assert_eq!(Layout::numbered(5).name, "Français (AZERTY)");

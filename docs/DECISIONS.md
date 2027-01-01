@@ -6655,6 +6655,9 @@ ID, date, status, context, alternatives, decision, rationale/sources, consequenc
 
 **ADR-020 — Fixed kernel span 32–48 MiB and BootInfo 1.1.** In the actual OVMF map, the original 2–18 MiB interval overlaps ACPI NVS and BootServicesData. AllocatePages rejected the reservation with EFI_NOT_FOUND; diagnosis in local build/run/smoke-fe68c261dd/result.json. The profile now uses `[0x02000000,0x03000000)`, the same 16 MiB. Loader, parser, linker and fixtures were changed together; the header is still 128 bytes with the same offsets, but explicitly requires ABI 1.1. ABI 1.0 is rejected. No occupied firmware memory is reused. The full acceptance sequence with these values passes. Rollback requires jointly adjusting both binaries/validator/linker and a demonstrably suitable firmware map; never introduce an address fallback alone.
 
+**Amendment of 31 December 2026:** the range is `[0x02000000,0x03FFF000)`; see
+[ADR-KERNEL-RANGE-20261231](decisions/ADR-KERNEL-RANGE-20261231.md).
+
 **ADR-021 — Static GOT in .data.** The compiler produces five statically resolved pointers. They are explicitly placed in the existing RW .data output section; no runtime relocation handler or extra segment is added. Build inspection continues to reject dynamic metadata, relocations and unknown allocatable sections. The three ELF load segments and hashes are recorded in docs/verification/boot-manifest.json. M1 checks segment intent; actual W^X enforcement remains M2.
 
 **ADR-022 — Progress to GitHub at every step.** The project must be fully resumable when usage limits are reached. Source code, lockfiles, compact evidence reports and open points therefore go to the private working branch after every bounded step and before long checks. A checkpoint may contain unfinished checks if explicitly marked. Codespaces is not required for this preservation routine; no Codespace was started. Main remains the starting specification until the draft PR is reviewed.
