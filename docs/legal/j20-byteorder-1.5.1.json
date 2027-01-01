@@ -1,0 +1,12 @@
+{
+  "package": "byteorder@1.5.1",
+  "source_commit": "ee88e96aec004320d14bef84ef59da067acaba72",
+  "archive": "https://static.crates.io/crates/byteorder/byteorder-1.5.1.crate",
+  "archive_sha256": "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816",
+  "source_repository": "https://github.com/BurntSushi/byteorder",
+  "upstream_revision": "26fab7072f690578170fec7dc1563d8a7b0e15a6",
+  "manifest_license": "Unlicense OR MIT",
+  "elected": "MIT",
+  "election_basis": "The existing byteorder election of 17 December 2026 applies. COPYING, LICENSE-MIT and UNLICENSE are byte-identical to 1.5.0. The profile A entries in j20-crate-notices.json record their SHA-256 digests.",
+  "scope": "The image SBOM identifies the linked version. The inventory retains 1.5.0 for reconstruction. No distribution or release approval is implied."
+}

@@ -207,6 +207,10 @@ pub(super) fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect, light_theme: bool
     #[cfg(feature = "text-probe")]
     let drawn = crate::probe::Backdrop::of(screen.width, screen.height, light_theme);
     let b = canvas.bounds();
+    #[cfg(feature = "text-probe")]
+    if b == screen && drawn.copy_full(canvas.pixels) {
+        return;
+    }
     for dy in 0..b.height {
         let y = b.y.saturating_add(dy as i32);
         for dx in 0..b.width {
