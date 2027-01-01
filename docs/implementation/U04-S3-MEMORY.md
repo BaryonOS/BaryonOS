@@ -3,55 +3,53 @@
 Proposal for the Builder, who decides; nothing here changes the product. It answers condition 1 of the verdict
 on [#1309](https://github.com/BaryonOS/BaryonOS/issues/1309#issuecomment-8270174605): a memory plan, and the
 means to measure. The measurement has not run yet. The design is section 6 of
-[U04-ACCESSIBILITY-BROKER](U04-ACCESSIBILITY-BROKER.md); its last paragraph, which names both conditions, should link here.
+[U04-ACCESSIBILITY-BROKER](U04-ACCESSIBILITY-BROKER.md).
 
 ## Memory of the compositor
 
 A process image has at most 2,016 pages of 4,096 bytes: `USER_QUOTA` of 2,048 (`crates/kernel-core/src/lib.rs:5`)
 without 32 for the stack and the rest (`crates/kernel-core/src/user.rs:123`). Pages of the compositor, from
-`readelf -lW` on builds of `5dbd3a81d` with the options of the product (`--auth-principal --sign-in --document-apps`):
+`readelf -lW` on builds of `b20b90ef8` with the options of the product (`--auth-principal --sign-in --document-apps`):
 
 | Build | Read-only | Data | Code | Entry, startup | Total | Left |
 |---|---|---|---|---|---|---|
-| Product | 125 | 1,726 | 142 | 2 | 1,995 | 21 |
-| With `--app-trees` | 125 | 1,742 | 144 | 2 | 2,013 | 3 |
-| The same, without the built-in Dutch texts (trial) | 112 | 1,742 | 144 | 2 | 2,000 | 16 |
+| Product | 84 | 1,726 | 148 | 2 | 1,960 | 56 |
+| With `--app-trees` | 84 | 1,742 | 151 | 2 | 1,979 | 37 |
 
-So one buffer of 64 KiB and its code cost 18 pages, and fit, but leave only 3. A second buffer (16 pages) does not fit.
-The largest parts of the product build, in bytes:
+So one buffer of 64 KiB and its code cost 19 pages and leave 37. Before #2516 and #2525 that was 3: the
+desktop now draws with the letters of the language file. The largest parts of the product build, in bytes:
 
 | Part | Bytes | Source |
 |---|---|---|
-| Pictures of the windows | 7,000,000 | `BACKING`, `sdk/examples/window-session/src/main.rs:100`; `MAX_PIXELS`, `scene.rs:59` |
-| Built-in letters | 211,597 | `DATA` 197,929, `METRICS` 12,852, `CHARS` 816, `ui/graphics/src/text.rs` |
+| Pictures of the windows | 7,000,000 | `BACKING` in `sdk/examples/window-session/src/main.rs`; `MAX_PIXELS` in `scene.rs` |
 | Icons | 43,737 | `COVERAGE` 33,369, `INDEX` 10,368, `ui/graphics/src/orbital.rs` |
-| Dutch texts | 51,648 | `DUTCH_TEXTS` 16,720 and the words, `ui/graphics/src/labels.rs:24`; difference of two builds |
-| Input queues | 19,200 | `QUEUES`, `main.rs:134` |
-| View for the reader | 16,440 | `VIEWS`, `main.rs:80` |
+| Letters for when the file is refused | 34,493 | `DATA`, `ui/graphics/src/emergency.rs` |
+| Dutch texts | about 51,600 | `DUTCH_TEXTS` and the words, `ui/graphics/src/labels.rs`; difference of two builds of `5dbd3a81d` |
+| Input queues | 19,200 | `QUEUES`, `main.rs` |
+| View for the reader | 16,440 | `VIEWS`, `main.rs` |
 
 ## Choices
 
 | Choice | Pages | What it costs |
 |---|---|---|
-| **A. Dutch from the language file** | 13 (built) | Dutch then works as the other 22 languages do. `nl` is already in that file, which the kernel maps read-only for every process that draws text (`window_language.rs`). If the file is refused, Dutch becomes English. |
-| B. 16,384 pixels less for pictures: 1,733,616 | 16 | Less room to enlarge windows (0.94%). The host tests of `window-session` pass with it. The source gives 1,616,648 as the need of three apps at 1920 by 1080, scale 2. Three places change together: `MAX_PIXELS`, `SWITCHER_MAX_PIXELS` and NATIVE-WINDOW-SESSION. |
-| C. Letters from the language file | about 51 (from the sizes) | The set `latin` is in the file. Without the built-in set a refused file leaves no letters, also on the lock page, so the compositor would have to stop. |
-| D. Icons in shared pages | about 10 (from the sizes) | A new kind of part in the file, and the same question as C. |
+| **A. One buffer of 64 KiB, nothing else** | -19 | 37 pages stay free for everything else that the desktop still needs. |
+| B. A second buffer | -16 more | The last good tree stays while a new one comes (N-A2), so a reading is never cut short by a new tree. 21 pages stay free. There are then two places with text of applications to erase. |
+| C. Dutch from the language file | 13 (built on `5dbd3a81d`) | Dutch then works as the other 22 languages do. If the file is refused, Dutch becomes English. |
+| D. 16,384 pixels less for pictures | 16 | Less room to enlarge windows (0.94%). Three places change together: `MAX_PIXELS`, `SWITCHER_MAX_PIXELS` and NATIVE-WINDOW-SESSION. |
 | E. A limit of 48 or 40 KiB | 4 or 6 | The fullest window in the tests has 499 nodes and 37,969 bytes, so 40 KiB leaves 2,991. A larger tree is refused, and the person hears nothing of that window. |
 | F. One buffer for the tree and the view of the shell | 4 | A question of the reader would erase the tree of the application, which then has to come again. |
 | G. Free room between the pictures | 16 | It moves and disappears when a window grows. Text and pictures of applications would share memory. |
-| H. The broker holds the tree | 16 to 18 | It has 28 pages, so there is room. But unchecked data of an application would reach the process with `ASSIST_READ`, and the compositor could no longer check a tree before it answers. |
-| I. A higher limit for every process | any | `USER_QUOTA`, `MAPS` (`kernel/src/m2/m3.rs:654`) and their tests change, and every process may take more memory. |
+| H. The broker holds the tree | 16 to 19 | Unchecked data of an application would reach the process with `ASSIST_READ`, and the compositor could no longer check a tree before it answers. |
+| I. A higher limit for every process | any | `USER_QUOTA`, `MAPS` in `kernel/src/m2/m3.rs` and their tests change, and every process may take more memory. |
 
-**Recommendation: one buffer of 64 KiB, as now in the TEST build, and choice A before it.** That gives 2,000 pages
-with 16 left, and keeps 64 KiB, 512 nodes and the room for pictures. It also takes the read-only data from 509,046 to
-457,398 bytes of the 524,288 that the linker script allows. If A takes too long, B alone gives 1,997 pages with 19
-left. C is the next step when the compositor needs more.
+**Recommendation: A, as now in the TEST build.** It keeps 64 KiB, 512 nodes and the room for pictures, and needs
+no saving first. B waits for the measurement: it is only worth 16 pages if readings are often cut short
+([U04-S3-CHANGES](U04-S3-CHANGES.md), decision 1). C is the first saving when the desktop needs more room.
 
-**Consequence for security.** A adds no call, right, mapping or reader: the file is part of the kernel image and
-already open in this process. One buffer means that a new, unfinished or refused tree erases the last good one (N-A2
+**Consequence for security.** A adds no call, right, mapping or reader. One buffer means that a new, unfinished or refused tree erases the last good one (N-A2
 changes, as section 6 says). There is then one place with text of applications, and it has to be erased at each loss
-of focus and before the lock page. A test of a real lock still has to show that.
+of focus and before the lock page. The trial `reader-window` of
+`tools/run_window_sign_in.py` shows that for one lock halfway a tree.
 
 ## Memory of Sheets
 
