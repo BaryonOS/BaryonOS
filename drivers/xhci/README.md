@@ -40,6 +40,21 @@ and no function waits: each step gets the time in milliseconds and has a limit.
 - All ports take turns, so a hub that always reports a change does not stop the others.
 - At most 16 devices work at the same time, and each hub is one of them.
 
+### A USB stick, with the feature `usb-storage`
+
+No build profile has this feature, and without it the driver refuses every stick and needs the same
+memory as before. With it, `stick` gives the stick and its size, `stick_read` asks for at most one page
+of blocks, `stick_take` copies them, and `stick_forget` wipes them when their user ends. Nothing can
+write to a stick. The commands come from `storage` of the USB library.
+
+- One stick at high speed. A second one is refused with `Reason::SecondStick`, and a stick on a USB 3
+  port is not seen.
+- A transfer that takes more than 5 seconds ends with a stop of its endpoint. The buffer is used again
+  only after the controller confirmed that.
+- The recovery works beside the input of other devices. It delays only their start and removal.
+- The page for the blocks is wiped when the stick leaves. The controller can write that page; the
+  command is in a page that it only reads.
+
 ### Not supported
 
 A sixth hub in one line (refused with `Reason::Hub`), devices on USB 3 ports, keyboards without the boot
@@ -85,6 +100,7 @@ a keyboard is not proof of a person.
 ```sh
 cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml
 cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu -- --ignored
+cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml --features usb-storage -- --include-ignored stick
 ```
 
 The first command runs the driver against a model, with faults, lies, devices and
