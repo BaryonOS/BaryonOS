@@ -1,8 +1,10 @@
+import contextlib
 import hashlib
 import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -514,6 +516,30 @@ class NativeTpmBackendTests(unittest.TestCase):
                 shutdown.assert_called_once_with(control)
                 self.assertEqual(report["backend"]["exit_status"], 0)
 
+    def test_a_swtpm_that_forgot_the_signal_gets_it_again(self):
+        late = subprocess.TimeoutExpired("swtpm", 0.5)
+        for waits, signals, status in (([late, 0], 2, 0), ([late, late, -15], 3, -15), ([late] * 10 + [-9], 11, -9)):
+            with self.subTest(waits=len(waits)), tempfile.TemporaryDirectory() as temporary:
+                root, report = Path(temporary), {}
+                binary = root / "swtpm"
+                binary.write_bytes(b"test executable identity")
+                with patch.object(probe, "ROOT", root), patch.object(probe, "BUILD", root / "build"), \
+                        patch.object(probe, "swtpm", return_value=(binary, {})), \
+                        patch.object(probe.subprocess, "check_output", return_value=""), \
+                        patch.object(probe.subprocess, "Popen") as start, \
+                        patch.object(Path, "is_socket", return_value=True):
+                    child = start.return_value
+                    child.poll.return_value = None
+                    child.wait.side_effect = waits
+                    # One that does not end at all is still a failure.
+                    with self.assertRaises(RuntimeError) if status == -9 else contextlib.nullcontext():
+                        with probe.backend(report):
+                            pass
+                    self.assertEqual(child.terminate.call_count, signals)
+                    self.assertEqual(report["backend"]["signals_repeated"], signals - 1)
+                    self.assertEqual(child.kill.call_count, status == -9)
+                    self.assertEqual(report["backend"]["exit_status"], status)
+
     def test_a_swtpm_that_hides_power_cuts_is_told_not_to(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -562,7 +588,7 @@ class NativeTpmBackendTests(unittest.TestCase):
                     self.assertIn(f"type=unixio,path={control.relative_to(root)},mode=0600", command)
                     self.assertEqual(start.call_args.kwargs["cwd"], root)
                 child.terminate.assert_called_once_with()
-                child.wait.assert_called_once_with(timeout=5)
+                child.wait.assert_called_once_with(timeout=0.5)
                 self.assertEqual(report["backend"]["exit_status"], 0)
                 saved = report["backend"]
                 self.assertEqual(saved["command"], [binary.name, *command[1:]])

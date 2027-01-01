@@ -18,7 +18,7 @@ use crate::serial::{self, Line};
 use boot_protocol::{
     acpi::{Availability, Discovery, PhysicalRead, TpmTable, MAX_DMAR_UNITS},
     dmar::{Abilities, Refusal, Unfit},
-    firmware::{self, SecureBoot, FACTS_OFFSET, FACTS_SIZE},
+    firmware::SecureBoot,
     registers, BootInfo, MemoryMap,
 };
 use core::{arch::asm, ptr};
@@ -94,7 +94,7 @@ pub(super) fn run(
         });
     serial::write(line.as_bytes());
 
-    match secure_boot(info) {
+    match super::secure_boot(info) {
         Some(SecureBoot::Disabled) => serial::write(b"HWINV:SECUREBOOT=0\n"),
         Some(SecureBoot::Enabled) => serial::write(b"HWINV:SECUREBOOT=1\n"),
         Some(SecureBoot::Absent) => serial::write(b"HWINV:SECUREBOOT=ABSENT\n"),
@@ -239,20 +239,6 @@ fn cpu_vendor() -> Option<[u8; 12]> {
         .iter()
         .all(|byte| (b' '..=b'~').contains(byte))
         .then_some(vendor)
-}
-
-/// Copies and validates the loader's firmware-facts extension.
-fn secure_boot(info: &BootInfo) -> Option<SecureBoot> {
-    let address = info.bootinfo_start.checked_add(FACTS_OFFSET)?;
-    let end = address.checked_add(FACTS_SIZE as u64)?;
-    if end > info.bootinfo_start.checked_add(info.bootinfo_len)? {
-        return None;
-    }
-    // SAFETY: BootInfo validation established an aligned, retained, identity-
-    // mapped one-page handoff allocation; the 16 bytes lie within it and are
-    // copied by value before parsing. A loader without the extension left them zero.
-    let bytes = unsafe { ptr::read_unaligned(address as *const [u8; FACTS_SIZE]) };
-    firmware::decode(&bytes).ok()
 }
 
 /// (DMAR table present, DRHD units) from the completed discovery; `None` when

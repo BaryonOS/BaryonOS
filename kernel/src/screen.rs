@@ -20,7 +20,7 @@ const _: () = assert!(FRAMEBUFFER_WINDOW + MAX_PICTURE <= 1 << 30);
 
 /// Room for the markers of the start and 1024 functions of 45 bytes.
 const LOG: usize = 64 * 1024;
-#[cfg(not(feature = "native-nvme-look"))]
+#[cfg(feature = "native-hw-inventory")]
 mod text {
     pub const TITLE: &[u8] = b"Baryon OS hardware inventory";
     pub const BUSY: &[u8] =
@@ -39,6 +39,16 @@ mod text {
         b"Complete. This program sent no write command. Take a photo, then hold the power button.";
     pub const STOPPED: &[u8] =
         b"Stopped. This program sent no write command. Take a photo, then hold the power button.";
+}
+#[cfg(feature = "native-tpm-measure")]
+mod text {
+    pub const TITLE: &[u8] = b"Baryon OS measurement of the security chip";
+    pub const BUSY: &[u8] =
+        b"Busy. This can stand still for minutes. Nothing new for ten minutes: hold the power button.";
+    pub const DONE: &[u8] =
+        b"This part is complete. No disk was used. Take a photo, then hold the power button.";
+    pub const STOPPED: &[u8] =
+        b"Stopped early. No disk was used. Take a photo, then hold the power button.";
 }
 use text::{BUSY as BUSY_TEXT, DONE, STOPPED, TITLE};
 const REFUSED: &[u8] = b"This display cannot show the result. Only the serial port gets it.";
@@ -84,7 +94,7 @@ fn shown() -> bool {
 }
 
 /// Where the firmware put the picture. Zero: there is none.
-#[cfg(feature = "native-nvme-look")]
+#[cfg(any(feature = "native-nvme-look", feature = "native-tpm-measure"))]
 pub fn base() -> u64 {
     let mut base = 0;
     with(|state| base = state.picture.map_or(0, |picture| picture.base));

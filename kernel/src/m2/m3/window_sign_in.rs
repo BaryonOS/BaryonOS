@@ -223,6 +223,11 @@ fn obey(s: &mut State) {
     };
     // SAFETY: as above.
     let number = unsafe { order.read_volatile() };
+    // The highest bit: only in the middle of the derivation of a key.
+    if number >> 63 != 0 && !super::super::derivation::watch::halfway() {
+        return;
+    }
+    let number = number & !(1 << 63);
     // Requests with the last operation, and the answers, of the screen or of the store.
     let [asked, last, answered] = match number & 255 {
         3 | 4 | 6 | 8 => [528, 536, 496],
@@ -324,6 +329,7 @@ pub(super) fn poll(s: &mut State) {
         super::print_number(b"WINDOW:SIGN_IN:STACK_KEPT:", left);
     }
     if alive(s, AUTH_SLOT) {
+        super::super::derivation::watch::poll(s.ticks);
         obey(s);
         let now = [40, 480, 488, 496, 504, 512, 520].map(|at| word(s, AUTH_SLOT, at));
         let last = core::mem::replace(&mut linked().report, now);
@@ -570,9 +576,10 @@ pub(super) fn link(s: &State, comp: u64, answers: u64) {
     }
 }
 
-/// Lets `pid` send to the present compositor on its endpoint for service messages.
-pub(super) fn to_screen(s: &State, pid: u64) -> Result<u64, Error> {
-    m4::engine().bootstrap_delegate(s.processes[COMP].pid, linked().comp, pid, SEND)
+/// The object of the endpoint for the messages of all services to the compositor.
+#[cfg(feature = "test-window-session-sign-in")]
+pub(super) fn services() -> usize {
+    linked().answers
 }
 
 /// The display group is replaced: no message goes to the one that ended.

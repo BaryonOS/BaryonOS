@@ -88,6 +88,7 @@ import tpm_seed
 ATTEMPT, CONFIRMED = b"UPDATE:TRIAL:ATTEMPT:", b"UPDATE:TRIAL:CONFIRMED"
 WAITS = "WAITS_FOR_SIGN_IN"
 WAITING = b"UPDATE:TRIAL:" + WAITS.encode()
+WIPED = b"WINDOW:SIGN_IN:BLOCK_WIPED_AT_END"
 OTHER_START = b"TPMCRB:SIGN_IN:OTHER_START"
 RECOVERY_START = b"TPMCRB:SIGN_IN:RECOVERY_START"
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
@@ -264,6 +265,9 @@ class Restarts(rsi.Look):
         self.note(f"asks to {self.power}")
         self.press("ret")
         yield lambda: self.ends in self.serial
+        # What a derivation left in memory (#2401) must be gone by then.
+        if WIPED not in self.serial.split(self.ends)[0]:
+            raise RuntimeError("the computer ended before the memory for passwords was wiped")
 
 
 class ShutsDown(Restarts):

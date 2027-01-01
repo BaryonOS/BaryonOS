@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Acest calculator are prea puțină memorie pentru Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Calculatorul nu oferă numere aleatorii sigure. Încercați din nou sau reporniți.",
    "source": "d41ed3ab",
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Confidențialitate și securitate",
+   "text": "Viață privată, securitate",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -3148,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Potriviți ceasul",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Fus orar · Ora universală (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Fus orar · Azore",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Fus orar · Lisabona, Londra",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Fus orar · Berlin, Paris",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Fus orar · Atena, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -4181,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Instalați cel mai nou firmware pentru cipul de securitate (TPM) de la producătorul acestui calculator, cu sistemul care se află acum pe el. Apoi porniți din nou calculatorul de pe acest disc.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS are nevoie de un calculator cu cel puțin 512 MB de memorie. Nu s-a modificat nimic.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

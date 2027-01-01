@@ -156,16 +156,16 @@ fn window(text: &str, caret: usize, font: Font, room: u32) -> (usize, usize) {
 
 /// What a formula cell shows instead of the formula.
 #[derive(Clone, Copy)]
-struct Shown {
+pub(crate) struct Shown {
     /// Row and column in the table.
     at: (u16, u16),
     /// Room for every number, and for more text than fits in a cell of most widths.
-    text: Line<48>,
-    cut: bool,
+    pub(crate) text: Line<48>,
+    pub(crate) cut: bool,
     number: bool,
     /// Not one digit is shown: the whole part of the number is too wide.
-    too_wide: bool,
-    error: Option<CalculationError>,
+    pub(crate) too_wide: bool,
+    pub(crate) error: Option<CalculationError>,
 }
 
 impl Shown {
@@ -526,12 +526,12 @@ fn named_expression(editor: &Editor, formula: &str, font: Font) -> Option<Line<1
 
 /// The line above the grid: an address or a warning, a reason, and the text of the
 /// cell or the draft with its caret.
-struct Status<'a> {
+pub(crate) struct Status<'a> {
     address: Line<8>,
-    warning: bool,
-    reason: Line<128>,
+    pub(crate) warning: bool,
+    pub(crate) reason: Line<128>,
     text: &'a str,
-    reading: Option<Line<128>>,
+    pub(crate) reading: Option<Line<128>>,
     caret: Option<usize>,
 }
 
@@ -607,7 +607,7 @@ impl<'a> Status<'a> {
 pub(crate) struct Gap {
     cell: Rect,
     x: u32,
-    result: Line<64>,
+    pub result: Line<64>,
     labels: [Line<48>; 2],
     pub buttons: [Rect; 2],
 }
@@ -615,19 +615,19 @@ pub(crate) struct Gap {
 /// One rendered state. Every length and place is in physical pixels, from the top
 /// left of the line above the grid.
 pub struct Frame<'a> {
-    editor: &'a Editor,
+    pub(crate) editor: &'a Editor,
     /// None if memory ran out: every cell then shows its own text.
     results: Option<Vec<Shown>>,
     /// A bit per column, computed once per frame, never per repaint tile.
     references: [u16; MAX_ROWS],
-    status: Status<'a>,
+    pub(crate) status: Status<'a>,
     font: Font,
     scale: Scale,
     width: u32,
     /// Height of the line above the grid, of a row, and widths of the row names and
     /// of a column.
-    line: u32,
-    row: u32,
+    pub(crate) line: u32,
+    pub(crate) row: u32,
     gutter: u32,
     column: u32,
     rows_visible: usize,
@@ -865,7 +865,7 @@ impl<'a> Frame<'a> {
                     .map(move |(column, left)| ((row, column), self.rect(left, top)))
             })
     }
-    fn columns(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
+    pub(crate) fn columns(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
         (0..self.columns_visible)
             .map(|slot| {
                 let left = self.gutter + slot as u32 * self.column;
@@ -875,6 +875,10 @@ impl<'a> Frame<'a> {
     }
     fn rect(&self, left: u32, top: u32) -> Rect {
         Rect::new(left as i32, top as i32, self.column, self.row)
+    }
+    /// The result that a cell in view shows instead of its formula.
+    pub(crate) fn result(&self, at: (usize, usize)) -> Option<&Shown> {
+        result(&self.results, at)
     }
     /// The cell at physical pixel (`x`, `y`).
     pub fn cell(&self, x: u32, y: u32) -> Option<(usize, usize)> {

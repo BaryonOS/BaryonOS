@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Tá róbheagán cuimhne sa ríomhaire seo do Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Níl uimhreacha randamacha slána ag an ríomhaire. Triail arís nó atosaigh.",
    "source": "d41ed3ab",
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Príobháideachas agus slándáil",
+   "text": "Príobháideachas, slándáil",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -3148,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Socraigh an clog",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Crios ama · Am uilíoch (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Crios ama · Na hAsóir",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Crios ama · Liospóin, Londain",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Crios ama · Beirlín, Páras",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Crios ama · An Aithin, Heilsincí",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -4181,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Suiteáil na dochtearraí is nuaí don tslis slándála (TPM) ó dhéantóir an ríomhaire seo, leis an gcóras atá air anois. Ansin tosaigh an ríomhaire arís ón diosca seo.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Teastaíonn ríomhaire le 512 MB cuimhne ar a laghad ó Baryon OS. Níor athraíodh aon rud.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

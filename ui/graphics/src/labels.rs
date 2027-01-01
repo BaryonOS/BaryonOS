@@ -546,11 +546,8 @@ catalog! {
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
     language: "Language · English", "Taal · Nederlands";
+    set_clock: "Set the clock", "Klok gelijkzetten";
     zone_utc: "Time zone · Universal time (UTC)", "Tijdzone · Wereldtijd (UTC)";
-    zone_azores: "Time zone · Azores", "Tijdzone · Azoren";
-    zone_western: "Time zone · Lisbon, London", "Tijdzone · Lissabon, Londen";
-    zone_central: "Time zone · Berlin, Paris", "Tijdzone · Berlijn, Parijs";
-    zone_eastern: "Time zone · Athens, Helsinki", "Tijdzone · Athene, Helsinki";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
     sign_in_warning: "Signing in does not encrypt your files yet", "Aanmelden versleutelt je bestanden nog niet";
@@ -1004,6 +1001,7 @@ catalog! {
     ins_c5_why: "The firmware did not carry out a step that the installation needs. Why is not known.", "De firmware heeft een stap niet uitgevoerd die de installatie nodig heeft. Waarom is niet bekend.";
     ins_c6_do: "Make the installation drive again with the newest version. Use another computer for this.", "Maak de installatieschijf opnieuw met de nieuwste versie. Gebruik daarvoor een andere computer.";
     ins_c6_why: "This installation drive has no version that can be installed here. It can be too old, damaged or changed.", "Op deze installatieschijf staat geen versie die hier kan worden geïnstalleerd. Hij kan te oud, beschadigd of veranderd zijn.";
+    ins_c10_do: "Baryon OS needs a computer with at least 512 MB of memory. Nothing was changed.", "Baryon OS heeft een computer met minstens 512 MB geheugen nodig. Er is niets veranderd.";
     ins_c9_do: "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.", "Installeer de nieuwste firmware voor de beveiligingschip (TPM) van de maker van deze computer, met het systeem dat er nu op staat. Start daarna de computer opnieuw vanaf deze schijf.";
     ins_c9_why: "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).", "De beveiligingschip (TPM) maakt sleutels die te kraken zijn. Dit is een bekende fout die nieuwere firmware herstelt (CVE-2017-15361).";
     older_chip: "This computer has an older security chip. Choose a long password.", "De beveiligingschip is van een ouder type. Kies een lang wachtwoord.";
@@ -1052,6 +1050,7 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
+    little_memory: "This computer has too little memory for Baryon OS.", "Deze computer heeft te weinig geheugen voor Baryon OS.";
     no_random: "This computer gives no safe random numbers. Try again or restart.", "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.";
     try_nothing_kept: "Nothing is kept after you turn off", "Na het uitzetten blijft niets bewaard";
     try_nothing_kept_short: "Nothing is kept", "Bewaart niets";

@@ -5,7 +5,7 @@ import unittest.mock
 from pathlib import Path
 
 from common import ROOT
-from build import SIGNED_DESKTOP_LOADER, trial_name
+from build import MEASURE_FEATURE, SIGNED_DESKTOP_LOADER, build, trial_name
 
 
 class TrialName(unittest.TestCase):
@@ -43,6 +43,20 @@ class TrialName(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ):
             os.environ.pop("BARYON_TRIAL_EK_NAME", None)
             self.assertIsNone(trial_name(SIGNED_DESKTOP_LOADER))
+
+    def test_the_measurement_of_a_tpm_is_built_for_one_computer_and_alone(self):
+        with tempfile.TemporaryDirectory() as outside, unittest.mock.patch.dict(os.environ):
+            os.environ.pop("BARYON_TRIAL_EK_NAME", None)
+            with self.assertRaisesRegex(ValueError, "one computer"):
+                build(kernel_feature=MEASURE_FEATURE)
+            path = Path(outside) / "name"
+            path.write_bytes(b"\0\x0c" + bytes(range(48)))
+            os.environ["BARYON_TRIAL_EK_NAME"] = str(path)
+            self.assertEqual(trial_name(None, MEASURE_FEATURE), path.resolve())
+            with self.assertRaisesRegex(ValueError, "belongs only"):
+                build(kernel_feature=f"{MEASURE_FEATURE},milestone-m2")
+            with self.assertRaises(ValueError):
+                trial_name(None, "native-hw-inventory")
 
 
 if __name__ == "__main__":

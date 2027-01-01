@@ -300,6 +300,8 @@ fn end(confirmed: bool, step: Step) -> Step {
         });
         return step;
     }
+    #[cfg(feature = "native-auth-tpm")]
+    crate::m2::m3::derivation::finish();
     // Called with IF=0. Storage is crash-consistent; a machine without a reset
     // register powers off, and one without either keeps an unconfirmed trial.
     #[cfg(feature = "automatic-reset")]

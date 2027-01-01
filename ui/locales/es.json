@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Este ordenador tiene muy poca memoria para Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "El ordenador no da números aleatorios seguros. Inténtalo de nuevo o reinicia.",
    "source": "d41ed3ab",
@@ -3148,29 +3153,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Poner en hora el reloj",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Zona horaria · Hora universal (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Zona horaria · Azores",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Zona horaria · Lisboa, Londres",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Zona horaria · Berlín, París",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Zona horaria · Atenas, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -4181,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Instala el firmware más reciente del chip de seguridad (TPM) del fabricante de este ordenador, con el sistema que tiene ahora. Después arranca de nuevo el ordenador desde este disco.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS necesita un ordenador con al menos 512 MB de memoria. No se ha cambiado nada.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

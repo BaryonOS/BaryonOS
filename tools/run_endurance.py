@@ -289,7 +289,7 @@ def run(directory: Path, state: dict, number: int, minutes: float, starts: int, 
     unsaved = False
 
     def start(index: int, seconds: float):
-        return layouts.started(directory, index, (), qemu, round(seconds), devices=devices, base_env=env)
+        return layouts.started(directory, index, (), qemu, round(seconds), devices=devices, memory=installer.medium.MEMORY, base_env=env)
 
     state["versions"] = [text.encode() for text in state["versions"]]
     with installer.run_tpm.backend({}, tpm, base_env=env), start(0, minutes * 60 + timeout) as machine:

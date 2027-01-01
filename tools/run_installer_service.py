@@ -436,8 +436,9 @@ class Bench:
         if random:
             command += ["-device",
                         "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+        # The medium needs this, and so does the memory in which a password becomes a key (#2401).
+        command[command.index("-m") + 1] = medium.MEMORY
         if with_medium:
-            command[command.index("-m") + 1] = medium.MEMORY
             # Nothing keeps the guest from a write to its medium except the kernel. The start with a log
             # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
             if log:
@@ -903,7 +904,7 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
                *target_device(one.transport, False), *tpm_args(one.tpm / one.control, one.directory)]
     for number, text in enumerate((b"baryon", b"baryonx"), 1):
         with run_tpm.backend({}, one.tpm, base_env=one.env), layouts.started(
-                one.directory, number, (), one.qemu, one.timeout, devices=devices, base_env=one.env,
+                one.directory, number, (), one.qemu, one.timeout, devices=devices, memory=medium.MEMORY, base_env=one.env,
                 computer=one.computer) as machine:
             machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
             machine.pause(5)
@@ -1031,7 +1032,7 @@ def recovery_boot(one: Bench, layout: dict, *, damage_slot: int | None = None) -
                *target_device(one.transport, False), *tpm_args(state / one.control, directory)]
     with unchanged_registration(directory, state, one.env), \
             run_tpm.backend({}, state, base_env=one.env), layouts.started(
-            directory, 0, (), one.qemu, one.timeout, devices=devices, base_env=one.env,
+            directory, 0, (), one.qemu, one.timeout, devices=devices, memory=medium.MEMORY, base_env=one.env,
             computer=one.computer) as machine:
         machine.until(lambda: b"BOOT:RECOVERY:REQUIRED" in machine.lines()
                       or (signed.SIGNED in machine.lines() and layouts.cold.product_ready(machine.kernel(), viewer=True)))

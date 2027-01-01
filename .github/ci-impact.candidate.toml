@@ -2036,6 +2036,7 @@ input_sets = ["native"]
 evidence = []
 variant = [
   { id = "modes", check_name = "b03-product-boot", matrix = { part = "modes", check = "b03-product-boot" }, evidence = ["b03-product-boot-modes-reports"] },
+  { id = "modes-2", check_name = "b03-product-boot-2", matrix = { part = "modes-2", check = "b03-product-boot-2" }, evidence = ["b03-product-boot-modes-2-reports"] },
   { id = "start", check_name = "b03-product-boot-start", matrix = { part = "start", check = "b03-product-boot-start" }, evidence = ["b03-product-boot-start-reports"] },
 ]
 

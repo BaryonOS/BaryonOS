@@ -383,6 +383,11 @@ jobs:
           CARGO_NET_OFFLINE: 'true'
           NOS_QEMU_ACCEL: kvm
         run: python3 -B -u tools/run_trial_installation.py --timeout 600 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Measure a virtual TPM, and cut the power at each write to it
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -B -u tools/run_tpm_measure.py
+          python3 -B -u tools/run_tpm_measure.py --rsa
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -393,6 +398,8 @@ jobs:
           path: |
             build/i/run/trial-installation/*/report.json
             build/i/run/trial-installation/*/*/serial-*.txt
+            build/i/tpm-measure*-report.json
+            build/i/run/measure-*/serial.txt
             build/i/run/installer-kernel/*.json
             build/i/run/installer-kernel/*/*serial.txt
 
@@ -438,7 +445,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build
-          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen ended-open reader-bare older-chip computer computer-tpm-only computer-tpm-repeats | tee build/sign-in.txt
+          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen ended-open reader-bare ended-deriving lock-deriving little-memory less-memory device-memory older-chip computer computer-tpm-only computer-tpm-repeats | tee build/sign-in.txt
       - name: Sign-in across signed updates and recovery
         if: ${{ !cancelled() }}
         env:

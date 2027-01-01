@@ -246,7 +246,9 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // reusing nodes/frames reclaimed by teardown. Each extra app adds two reply
 // channels (two endpoints) and at most eight nodes; the settings link adds two
 // channels (window_settings.rs), and the project link four handles on
-// endpoints that exist by then (window_projects.rs).
+// endpoints that exist by then (window_projects.rs). With a sign-in the compositor has one
+// endpoint for the reader of the screen (window_reader.rs): its two handles and the root
+// that they keep.
 const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
 const GROUP_NODES: usize = 48
     + 8 * EXTRA_APPS
@@ -255,9 +257,14 @@ const GROUP_NODES: usize = 48
         feature = "test-window-session-assist",
         feature = "native-sign-in"
     )) as usize
+    + 3 * cfg!(feature = "native-sign-in") as usize
     + 8 * CONSOLE as usize
     + 4 * cfg!(feature = "test-window-session-projects") as usize;
-const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK + CONSOLE as usize;
+const GROUP_ENDPOINTS: usize = 12
+    + 2 * EXTRA_APPS
+    + 2 * SETTINGS_LINK
+    + CONSOLE as usize
+    + cfg!(feature = "native-sign-in") as usize;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
 /// app self-exit path). 256 + 8 * j and 304 + 8 * j: extra app j's control
@@ -2194,6 +2201,8 @@ pub(super) fn poll(s: &mut State) {
             s.cleanup(role);
         }
     }
+    #[cfg(feature = "native-auth-tpm")]
+    derivation::finish();
     let stats = m4::engine().stats();
     require(
         stats.processes == 0

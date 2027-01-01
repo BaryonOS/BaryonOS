@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "6900ccab2e12da681d2d7cb7e6ee845849829b2e",
+  "branch": "claude/project-thread-1stg5l",
+  "task": "Write the store of a product boot trial sparsely, so the larger places of #2500 fit in the time of the check",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A test tool takes less time; no case and no limit changed. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

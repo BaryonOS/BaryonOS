@@ -323,7 +323,7 @@ pub struct Scene {
     blanked: bool,
     /// Covers everything, also a dark screen: nobody can press a key to see it.
     no_input: crate::no_input::NoInput,
-    sticky: StickyKeys,
+    pub(crate) sticky: StickyKeys,
     dimmed: bool,
     discard_button_tail: bool,
     pub width: u32,
@@ -2471,6 +2471,7 @@ impl Scene {
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
         (self.shell.stops_here()
+            || self.shell.asked_by_settings()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2491,6 +2492,8 @@ impl Scene {
     pub fn begin_turn(&mut self, now: u64) {
         (self.last_activity, self.lit) = (Some(now), None);
         (self.blanked, self.dimmed) = (false, false);
+        // The desktop did not see which keys went up while the other process had the keyboard.
+        self.sticky = StickyKeys::default();
         self.shell.signed_in_elsewhere();
     }
 
@@ -2787,10 +2790,11 @@ impl Scene {
     /// these.
     fn keeps_typed(&self) -> bool {
         use crate::shell::Page;
-        matches!(
-            self.shell.page(),
-            Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
-        )
+        self.shell.asked_by_settings()
+            || matches!(
+                self.shell.page(),
+                Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
+            )
     }
 
     /// Whether a page covers the apps, drops what was typed, and signs a person in.
