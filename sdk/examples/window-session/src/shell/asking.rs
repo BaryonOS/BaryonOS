@@ -605,7 +605,7 @@ mod tests {
             let mut d = Desk::sized(screen);
             d.asks(3);
             d.read();
-            let backing = vec![0xff90_9090; (w * h * 4) as usize];
+            let backing = vec![u32::MAX; (w * h * 4) as usize];
             let mut whole = vec![0; (w * h) as usize];
             let all = Rect::new(0, 0, w, h);
             d.scene.render(all, &mut whole, &backing).unwrap();
@@ -665,7 +665,7 @@ mod tests {
         }
         d.wait(SECOND);
         let all = Rect::new(0, 0, w, h);
-        let backing = vec![0xff20_2020; (w * h * 4) as usize];
+        let backing = vec![u32::MAX; (w * h * 4) as usize];
         let places = d.scene.shell.app_window.shown().unwrap().controls().len() + 2;
         for turn in 0..places {
             let mut frame = vec![0; (w * h) as usize];
