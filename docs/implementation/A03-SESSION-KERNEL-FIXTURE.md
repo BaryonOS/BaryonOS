@@ -44,7 +44,7 @@ Runtime wrappers (`sdk/runtime/src/native.rs`, behind no feature):
 `session_retire(issue: u64, key: u64) -> Result<u64, Error>`.
 Older profiles return `NoSys` -2.
 
-### `0xD5 assist_of` (`test-session-assist` only; U04 S3b)
+### `0xD5 assist_of` (`test-session-assist` and a product with a sign-in; U04 S3b)
 
 `0xD5 assist_of(observe_handle, pid, out_ptr)` implements item 5 of
 ADR-U04-ASSIST-RIGHTS-20261209. It writes five words, `[assist_mask, key,
@@ -57,6 +57,9 @@ valid observer learns its result. The `test-session-assist` manifest grants A on
 `ASSIST_READ`, and O checks the record in steps 3, 5 and 6 (Active, Locked,
 the new epoch after unlock, and `Closed` after retire). A checks that neither
 a forged handle nor its own ASSIST handle is accepted as `SESSION_OBSERVE`.
+In a product with a sign-in the compositor is the one holder. There `0xD0` and `0xD1`
+answer `NoSys` for everybody, because they carry the user ID. The compositor does learn
+the session key, from `0xD5`; a key opens nothing without `SESSION_ISSUE`.
 Every other profile routes `0xD5` to the reserved range, which answers `NoSys`
 -2 before argument validation. The plain `test-session-principal` probe
 asserts that answer, for malformed calls as well. The kernel's session

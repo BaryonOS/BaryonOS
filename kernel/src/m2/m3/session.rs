@@ -19,11 +19,13 @@
 //! or reactivating a session. Other slots still get `NoSys`.
 //!
 //! `0xD5 assist_of` (U04 S3b, ADR-U04-ASSIST-RIGHTS-20261209 item 5) exists
-//! only in `test-session-assist` and the window-session TEST leaf
-//! `test-window-session-assist` (#1309); every other profile answers `NoSys`
-//! before argument validation. It is not counted in `CALLS`/`NOSYS`, whose
-//! shape other profiles read. In the window leaf every session call other
-//! than `0xD5` (including `0xD0`/`0xD1`) answers `NoSys`.
+//! only in `test-session-assist`, the window-session TEST leaf
+//! `test-window-session-assist` and the product with a sign-in (#1309); every other
+//! profile answers `NoSys` before argument validation. It is not counted in
+//! `CALLS`/`NOSYS`, whose shape other profiles read. In the window leaf every session
+//! call other than `0xD5` answers `NoSys`. With a sign-in only `0xD0`/`0xD1` do, for
+//! everybody, because they carry the user ID. The compositor does learn the session key,
+//! from `0xD5`; a key opens nothing without the right of init.
 use super::*;
 use capability_core::{
     Engine, Error, DERIVE, MAX_PROCESSES, PROCESS_KILLED, SESSION_OBSERVE, TRANSFER,
@@ -191,6 +193,12 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
     (rax, rdx)
 }
 
+/// TEST: what `slot` is told when it asks for `number`, without an effect of a real call.
+#[cfg(feature = "test-window-session-sign-in")]
+pub(super) fn told(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> Option<Error> {
+    call(state, slot, number, args, &mut [0; 5]).err()
+}
+
 /// `record` receives the five record words of a successful `0xD0`/`0xD1`/`0xD5`.
 fn call(
     state: &mut State,
@@ -214,7 +222,9 @@ fn call(
     }
     // U04 S3 window leaf (#1309): the compositor holds SESSION_OBSERVE for
     // 0xD5 only; 0xD0/0xD1 would hand it the user ID and session key.
-    if cfg!(feature = "test-window-session-assist") && number != ASSIST_OF {
+    if cfg!(feature = "test-window-session-assist") && number != ASSIST_OF
+        || cfg!(feature = "native-sign-in") && matches!(number, SESSION_OF | SESSION_QUERY)
+    {
         return Err(Error::NoSys);
     }
     // ADR item 5: 0xD5 stays under SESSION_OBSERVE only in a profile whose
@@ -222,7 +232,8 @@ fn call(
     if number == ASSIST_OF
         && !cfg!(any(
             feature = "test-session-assist",
-            feature = "test-window-session-assist"
+            feature = "test-window-session-assist",
+            feature = "native-sign-in"
         ))
     {
         return Err(Error::NoSys);

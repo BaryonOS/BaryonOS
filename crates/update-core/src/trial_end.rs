@@ -24,7 +24,8 @@ pub enum Slot {
     Foreign,
 }
 
-/// What the loader read. `proven`: the name that the TPM proved, never one that it only stated.
+/// What the loader read. `proven`: the name that the TPM proved, never one that it only stated; only
+/// for a key without any record is it the name of the key that the TPM keeps.
 /// `other`: an index of ours that a trial never makes. `floor`: the firmware variable. `owner`: the
 /// TPM has an owner password, so nothing can be removed with the empty one.
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +38,8 @@ pub struct Found {
     pub other: bool,
     pub floor: Variable<u64>,
     pub owner: bool,
+    /// The TPM keeps the RSA key with the name of the image at our own place.
+    pub key: bool,
     /// The firmware switched the owner hierarchy off for this start. Every index is then hidden,
     /// so `Absent` says nothing.
     pub hidden: bool,
@@ -60,7 +63,8 @@ pub enum Keep {
 
 /// May the trial be ended here? `bound`: the name in the image. Part of the indices may be gone:
 /// a power cut left the registration, which goes last, and the person is asked again. A trial
-/// whose disk never started has only `pending`, and then nothing else may exist.
+/// whose disk never started has only `pending`, and then nothing else may exist. An installer that
+/// stopped before `pending` can leave `key` alone: it is its own record, and only it goes.
 pub fn allowed(bound: &[u8; EK_NAME_LEN], found: &Found) -> Result<(), Keep> {
     let minimum = match (found.registered, found.pending) {
         (Variable::Is(record), Variable::Is(_) | Variable::Absent) => {
@@ -70,6 +74,7 @@ pub fn allowed(bound: &[u8; EK_NAME_LEN], found: &Found) -> Result<(), Keep> {
             Some(record.minimum)
         }
         (Variable::Absent, Variable::Is(_)) => None,
+        (Variable::Absent, Variable::Absent) if found.key => None,
         _ => return Err(Keep::NoTrial),
     };
     if found.proven != Some(*bound) {
@@ -77,6 +82,12 @@ pub fn allowed(bound: &[u8; EK_NAME_LEN], found: &Found) -> Result<(), Keep> {
     }
     if found.hidden {
         return Err(Keep::Hidden);
+    }
+    if found.owner && found.key {
+        return Err(Keep::OwnerPassword);
+    }
+    if (found.registered, found.pending) == (Variable::Absent, Variable::Absent) {
+        return Ok(());
     }
     let slots = || found.update.iter().chain(&found.accounts);
     let some = slots().any(|s| *s != Slot::Absent);
@@ -115,6 +126,7 @@ mod tests {
             other: false,
             floor: Variable::Is(3),
             owner: false,
+            key: false,
             hidden: false,
         }
     }
@@ -210,6 +222,60 @@ mod tests {
         assert_eq!(allowed(&NAME, &found), Err(Keep::OwnerPassword));
         found.update = [Slot::Absent; UPDATE];
         assert_eq!(allowed(&NAME, &found), Ok(()));
+        found.key = true;
+        assert_eq!(allowed(&NAME, &found), Err(Keep::OwnerPassword));
+    }
+
+    #[test]
+    fn a_key_that_an_installer_left_can_go_whatever_else_is_there() {
+        let left = Found {
+            registered: Variable::Absent,
+            floor: Variable::Bad,
+            other: true,
+            key: true,
+            ..trial()
+        };
+        assert_eq!(allowed(&NAME, &left), Ok(()));
+        for (found, keep) in [
+            (Found { key: false, ..left }, Keep::NoTrial),
+            (
+                Found {
+                    proven: None,
+                    ..left
+                },
+                Keep::OtherComputer,
+            ),
+            (
+                Found {
+                    owner: true,
+                    ..left
+                },
+                Keep::OwnerPassword,
+            ),
+            (
+                Found {
+                    hidden: true,
+                    ..left
+                },
+                Keep::Hidden,
+            ),
+            (
+                Found {
+                    registered: Variable::Bad,
+                    ..left
+                },
+                Keep::NoTrial,
+            ),
+            (
+                Found {
+                    pending: Variable::Bad,
+                    ..left
+                },
+                Keep::NoTrial,
+            ),
+        ] {
+            assert_eq!(allowed(&NAME, &found), Err(keep));
+        }
     }
 
     #[test]

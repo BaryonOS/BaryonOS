@@ -38,7 +38,8 @@ variables and the TPM of that start:
 - `locked-out`: a TPM that takes two wrong passwords and then none for two hours. The third one, the right password,
   is refused with the reason, and the page names 120 minutes (`locked-out.ppm`, for a person to look at).
 - `idle-lock`: nobody touches the open desktop. It locks by itself five minutes after the last key, not five minutes
-  after the sign-in, and only the password opens it again.
+  after the sign-in, and only the password opens it again. The desktop
+  shows the name of a document before that, and has it nowhere in its memory after the lock.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -64,6 +65,7 @@ import itertools
 import os
 import re
 import shutil
+import struct
 import sys
 import threading
 import time
@@ -581,21 +583,76 @@ class LockedOut(rsi.Second):
         self.gone(rsi.SECRET, rsi.WRONG)
 
 
+def desktop_memory(memory: bytes) -> bytes:
+    """Every page that the program of the desktop can write, in the order of its addresses. Its code starts at
+    0x41000000 and it has more than 1 MiB of data at 0x40100000; no other program has both."""
+    def entries(table: int) -> tuple:
+        return struct.unpack_from("<512Q", memory, table) if table + 4096 <= len(memory) else (0,) * 512
+
+    def user(entry: int) -> int | None:
+        """The page or table that a user program reaches here."""
+        return entry & 0xffffffffff000 if entry & 5 == 5 else None
+
+    found = {}
+    for root in range(0, len(memory) - 4095, 4096):
+        directories = user(struct.unpack_from("<Q", memory, root)[0])
+        tables = user(entries(directories)[1]) if directories is not None else None
+        pages = entries(tables) if tables is not None else (0,) * 512
+        if user(pages[8]) is None or (data := user(pages[0])) is None or any(x & 7 != 7 for x in entries(data)[256:]):
+            continue
+        found[tables] = root
+    if len(found) != 1:
+        raise RuntimeError(f"{len(found)} programs look like the desktop")
+
+    def writable(table: int, level: int):
+        for entry in entries(table)[:256 if level == 4 else 512]:
+            if (page := user(entry)) is None or not entry & 2:
+                continue
+            if level == 1:
+                yield memory[page:page + 4096]
+            elif entry & 0x80:
+                yield memory[page:page + (4096 << 9 * (level - 1))]
+            else:
+                yield from writable(page, level - 1)
+    return b"".join(writable(*found.values(), 4))
+
+
 class LeftAlone(rsi.Second):
-    """The settings hold the default: five minutes without a key or the mouse."""
+    """The settings hold the default: five minutes without a key or the mouse. The desktop shows the name of a
+    saved document. Files keeps its document through a lock, but the desktop keeps no name."""
+    NAME = "violetharbour"
+
     def steps(self):
         yield from self.form()
         yield from self.enter()
+        # A new document, its text, its name and the save of both.
+        for keys in (["ret"], "words", ["f2"], ["ctrl", "a"], self.NAME, ["ret"], ["ctrl", "s"]):
+            yield lambda: self.waited(3)
+            self.type(keys) if isinstance(keys, str) else self.press(*keys)
+        yield lambda: b"SAVE:ACK:" in self.serial
+        yield lambda: self.waited(3)
+        self.press("meta_l", "d")
         yield from self.again()
+
+    def named(self) -> bool:
+        return self.NAME.encode() in desktop_memory(rsi.guest_memory(self.pid))
 
     def lock(self):
         yield lambda: self.waited(30)
+        # Without this the search after the lock proves nothing.
+        if not self.named():
+            raise RuntimeError("the desktop has no name of the document")
+        self.note("the desktop has the name")
         last = time.monotonic()
         self.press("shift")
         yield lambda: self.page == rsi.LOCK or time.monotonic() - last > 330
         after = time.monotonic() - last
         if self.page != rsi.LOCK or after < IDLE_LOCK:
             raise RuntimeError(f"page {self.page}, {after:.0f} seconds after the last key")
+        yield lambda: self.waited(2)
+        if self.named():
+            raise RuntimeError("the desktop still has the name of the document after the lock")
+        self.note("no name after the lock")
 
 
 class NoAccount(rsi.Look):

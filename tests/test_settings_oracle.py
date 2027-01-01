@@ -145,6 +145,14 @@ class RecordOracle(unittest.TestCase):
             self.assertEqual(rs.decode_record(record(1, place(number), None, schema=9)), ("bad",))
         self.assertEqual(rs.decode_record(record(1, place(420), None, schema=10)), ("bad",))
 
+    def test_hidden_document_names_need_schema_13(self):
+        hidden = bytes([*A1[:4], A1[4] | 0x80]) + A1[5:]
+        encoded = rs.encode_record(2, value(A1), value(hidden))
+        self.assertEqual(encoded, record(2, A1, hidden, schema=13))
+        self.assertEqual(rs.decode_record(encoded), ("good", 2, value(A1), value(hidden)))
+        self.assertEqual(rs.decode_record(record(1, hidden, None, schema=12)), ("bad",))
+        self.assertEqual(rs.decode_record(record(1, bytes([*A1[:4], A1[4] | 0x40]) + A1[5:], None, schema=13)), ("bad",))
+
     def test_a_correction_of_the_clock_needs_schema_11(self):
         good = ("good", 2, value(A2), value(A1))
         for quarters in (4, -4, 56, -56):
@@ -180,7 +188,7 @@ class RecordOracle(unittest.TestCase):
                 self.assertEqual(rs.expected_recovery([older, bad]), (1, value(reduced), 0))
 
     def test_unknown_schema_with_valid_digest(self):
-        self.assertEqual(rs.decode_record(record(1, A1, None, schema=13)), ("unsupported",))
+        self.assertEqual(rs.decode_record(record(1, A1, None, schema=14)), ("unsupported",))
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=0)), ("unsupported",))
 
     def test_pointer_bytes_start_in_schema_3(self):
@@ -241,7 +249,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.expected_recovery([good1, bad]), (1, value(A1), 0))
         self.assertEqual(rs.expected_recovery([bad, rs.damaged(good1)]), (0, 0, rs.CORRUPT))
         self.assertEqual(rs.expected_recovery([good2, record(2, A1, A2)]), (0, 0, rs.CORRUPT))
-        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=13)]), (0, 0, rs.UNSUPPORTED))
+        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=14)]), (0, 0, rs.UNSUPPORTED))
         self.assertEqual(rs.expected_recovery([bytes(96), bytes(96)]), (0, 0, 3))
 
     def test_fixture_values_match_the_app_encoding(self):

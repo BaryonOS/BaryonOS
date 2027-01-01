@@ -196,6 +196,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.show_stored(region, correction);
             self.enter_setup();
         } else {
+            // No page of the first start asks about the names, so the stored choice counts.
+            self.settings.region.hide_documents = region.hide_documents;
             self.setup.before = (region, correction);
         }
     }

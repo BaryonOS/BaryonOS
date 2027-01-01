@@ -197,7 +197,8 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it. 9: from now
 /// on the kernel does not see that the screen drew a page. 10: four calls of ASK_RECOVERY,
 /// see `recovery_request::probe`. 11 stops the machine as 6 does, while the disk has the write of a
-/// request for a recovery start. 13 ends the reader of the screen. 12: it sees
+/// request for a recovery start. 13 ends the reader of the screen. 14: the next reader of
+/// the screen starts without the right to read it. 12: it sees
 /// a drawn page again, after 9.
 #[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
@@ -235,7 +236,7 @@ fn obey(s: &mut State) {
         return;
     }
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=13)
+        || !matches!(number & 255, 1..=14)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
         || number == 13 && !alive(s, ASSIST_SLOT)
@@ -259,6 +260,10 @@ fn obey(s: &mut State) {
         linked().drew = 0;
         linked().blank = true;
         return serial::write(b"WINDOW:SIGN_IN:NO_PAGE\n");
+    }
+    if number & 255 == 14 {
+        super::reader::without_right();
+        return serial::write(b"WINDOW:SIGN_IN:READER_WITHOUT_RIGHT\n");
     }
     if number & 255 == 12 {
         linked().blank = false;
@@ -428,7 +433,7 @@ pub(super) fn ready(s: &State) -> Result<(), i64> {
 }
 
 /// An endpoint of `owner`: its receive handle and its right to pass on send handles.
-fn ingress(e: &mut Engine, owner: u64) -> Result<(u64, u64), Error> {
+pub(super) fn ingress(e: &mut Engine, owner: u64) -> Result<(u64, u64), Error> {
     let root = e.create_endpoint(owner)?;
     let receive = e.derive(owner, root, RECV)?;
     let grant = e.derive(owner, root, SEND | capability_core::TRANSFER)?;
@@ -563,6 +568,11 @@ pub(super) fn link(s: &State, comp: u64, answers: u64) {
     if connected.is_err() {
         serial::write(b"WINDOW:SIGN_IN:NO_SCREEN\n");
     }
+}
+
+/// Lets `pid` send to the present compositor on its endpoint for service messages.
+pub(super) fn to_screen(s: &State, pid: u64) -> Result<u64, Error> {
+    m4::engine().bootstrap_delegate(s.processes[COMP].pid, linked().comp, pid, SEND)
 }
 
 /// The display group is replaced: no message goes to the one that ended.

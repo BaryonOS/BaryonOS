@@ -101,6 +101,27 @@ fn every_row_of_the_reset_is_whole_in_every_language() {
                 let line = UI.reset_becomes().replace("{now}", now);
                 go(&mut shell, &line.replace("{new}", value));
             }
+            // The last line in the shared room of these texts.
+            go(&mut shell, UI.reset_settings());
+            // Every row but the last stays as it is.
+            for (now, usual) in [
+                (UI.contrast(), UI.dark()),
+                (UI.text_size_200(), UI.text_size_100()),
+                (UI.reduce_stopped(), UI.reduce_on()),
+                (UI.pointer_extra_large(), UI.pointer_standard()),
+                (UI.keep_pointer_on(), UI.keep_pointer()),
+                (UI.primary_right(), UI.primary_left()),
+                (UI.sticky_keys_on(), UI.sticky_keys()),
+                (UI.blank_1(), UI.blank_never()),
+            ] {
+                let value = usual.rsplit_once(" · ").unwrap().1;
+                let line = UI.reset_becomes().replace("{now}", now);
+                go(&mut shell, &line.replace("{new}", value));
+                press(&mut shell, PhysicalKey::Enter);
+                go(&mut shell, &UI.reset_stays().replace("{now}", now));
+            }
+            let some = UI.reset_some().replace("{chosen}", "1");
+            go(&mut shell, &some.replace("{all}", "9"));
             go(&mut shell, UI.editor_cancel());
         }
     }

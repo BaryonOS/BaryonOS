@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "dfe5c99f043aec497ce527ded0b4b49d809ab207",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/reader-view",
+  "task": "Give the reader of the screen a view of the open session (#1309, second part)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The compositor is the only holder of SESSION_OBSERVE and asks the kernel about the sender at every request before it answers with a view of the shell. The reader checks one view and erases it. Seven sign-in cases pass in QEMU, one of them with a reader without the right, which gets nothing. Refusals of a foreign sender and of another session are tested on the host only. There is no speech, no braille, no action, no tree of an application and no reader before sign-in, so nobody can use a screen reader yet. No criterion is accepted."
+}
