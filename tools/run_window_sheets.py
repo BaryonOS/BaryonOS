@@ -387,9 +387,8 @@ def asks(start) -> None:
         d.settle()
         d.keys("ctrl+f", "ret")  # the first file of the list
         d.settle()
-        d.keys("ctrl+f")
-        d.settle()
-        d.keys("ret")  # the same file once more gives it, after a second without a press
+        # The same file once more gives it. Not with Ctrl+F: that reads the rows again and ends a choice.
+        d.keys("ret")
         d.until("Sheets in front without the line", lambda: part(LINE) == above)
         opened = d.settled("the other table given", lambda _: True)
         d.keys("down", "7", "ret", "ctrl+s")
