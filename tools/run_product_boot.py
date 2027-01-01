@@ -464,7 +464,7 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> l
 # The codes of issue 1854 that a person can read out.
 CODES = dict(TPM_UNENROLLED="L5", TPM_IDENTITY="L5", TPM_ANCHOR="L5", UEFI_FLOOR_MISSING="L5", TPM_EXTEND="L6",
              NO_STORE="L7", NO_VALID_SLOT="L7", REGISTRATION="L8", COPY="L9", OTHER_UNREAD="L9",
-             SECTOR_SIZE="L10", SECURE_BOOT="L12", TPM_LIMITS="L11", TPM_LIMITS_UNREAD="L6")
+             SECTOR_SIZE="L10", SECURE_BOOT="L12", OLD_STORE="L13", TPM_LIMITS="L11", TPM_LIMITS_UNREAD="L6")
 
 
 def screen(lines, boots: bool, stdout: str) -> None:
@@ -647,7 +647,7 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
         else:
             ru.mutate(store, [step])
     if case.get("medium"):
-        install_disk.write(state_dir / "medium.img", bytes(store), esp_image.build_image(OUT / f"esp-{case['loader']}"),
+        install_disk.write(state_dir / "medium.img", bytes(store), esp_image.installation_image(OUT / f"esp-{case['loader']}"),
                            install_disk.SIZE, medium=True)
         store = (state_dir / "medium.img").read_bytes()
     write_sparse(state_dir / "store.img", store)

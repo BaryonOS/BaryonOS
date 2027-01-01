@@ -96,30 +96,36 @@ exactly those 84 bytes. `key_id`'s must match the anchors; an
 unknown key ID is rejected as `UNKNOWN_KEY` without verifying a
 signature.
 
-### Slot store (`BOSSLOT1`, 512 B sectors)
+### Slot store (`BOSSLOT2`, 512 B sectors)
 
 | Sector | Content |
 |---|---|
-| 0–7 | header, in the first sector: magic, `format_version` u32 = 4, `active` u32 (0/1), `generation` u64, then for each region below, in this order, `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; rest zero |
-| 8–15 | slot A manifest (3 500 B in the first 7 of 8 sectors) |
-| 16–32783 | slot A image (16 MiB; the desktop image is approx. 5.5 MiB) |
-| 32784–32791 | slot B manifest |
-| 32792–65559 | slot B image |
-| 65560–65567 | inbox manifest |
-| 65568–98335 | inbox image |
-| 98336–98343 | recovery inbox manifest |
-| 98344–131111 | recovery inbox image |
-| 131112–131119 | request for one recovery start, in the first sector (below) |
-| 131120–131127 | recovery slot 0 manifest |
-| 131128–163895 | recovery slot 0 image |
-| 163896–163903 | recovery slot 1 manifest |
-| 163904–196671 | recovery slot 1 image |
-| 196672–196679 | header copy, used only to find the store when sector 0 is lost |
+| 0–7 | header, in the first sector: magic, `format_version` u32 = 5, `active` u32 (0/1), `generation` u64, then for each region with an image below, in this order, `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; rest zero |
+| 8–23 | slot A manifest (3 500 B, and then zeros, which the loader and the update service check) |
+| 24–131095 | slot A image (a place of 64 MiB; the loader starts an image of at most 16 MiB) |
+| 131096–131111 | slot B manifest |
+| 131112–262183 | slot B image |
+| 262184–262199 | inbox manifest |
+| 262200–393271 | inbox image |
+| 393272–393287 | recovery inbox manifest |
+| 393288–524359 | recovery inbox image |
+| 524360–524423 | inbox of a policy; not used yet |
+| 524424–524431 | request for one recovery start, in the first sector (below) |
+| 524432–524439 | confirmation of a trial; not used yet |
+| 524440–524503, 524504–524567 | two places of a policy; not used yet |
+| 524568–524583 | recovery slot 0 manifest |
+| 524584–655655 | recovery slot 0 image |
+| 655656–655671 | recovery slot 1 manifest |
+| 655672–786743 | recovery slot 1 image |
+| 786744–786751 | header copy, used only to find the store when sector 0 is lost |
 
-Total 196 680 sectors (approx. 96 MiB). Every range starts and ends on 4 096 bytes, so
+Total 786 752 sectors (approx. 384 MiB). These places never change on a disk that is kept
+([ADR-KEPT-DISK-FORMAT-20261231](../decisions/ADR-KEPT-DISK-FORMAT-20261231.md)). A store of the
+version before it (`BOSSLOT1`) is not converted: the loader stops with `BOOT:FAIL:OLD_STORE` before it
+writes anything. Every range starts and ends on 4 096 bytes, so
 no range shares a block with its neighbour on a disk that the installer made: there the
 store starts on 4 096 bytes. The update service's block grant ends
-at sector 131 111, so only the loader can write a recovery slot, and the service can neither ask for a recovery start
+at sector 524 423, so only the loader can write a recovery slot, and the service can neither ask for a recovery start
 nor remove the header copy (ADR-B03-RECOVERY-SLOTS-20261222).
 A store with the older magic `NOSSLOT1` is no store. The update service refuses
 a header of another version. The loader reports it as
@@ -349,7 +355,8 @@ source-bound evidence report; this section is the contract, not the verdict.
   approx. 1.5 MiB (mostly initialized kernel data); the slots are
   therefore 4096 sectors and `image_length` ≤ 2 MiB. The table in §3 has been
   updated. On 22 December 2026 layout version 2 raised this to 32768 sectors
-  (16 MiB), because the desktop image is approx. 5.5 MiB.
+  (16 MiB), because the desktop image is approx. 5.5 MiB. On 31 December 2026 version 5
+  raised the place to 131072 sectors; `image_length` stays at most 16 MiB.
 - **No separate observer app.** The profile `native-update` starts only the
   update service (one ring-3 process). The three independent parties of the
   acceptance are the loader (verification on the next boot), the service
