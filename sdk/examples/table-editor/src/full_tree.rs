@@ -16,7 +16,7 @@ pub fn fill(nodes: &mut [Node<'_>], count: usize, length: usize) -> usize {
     for (index, node) in nodes[count..NODES].iter_mut().enumerate() {
         *node = Node {
             // No window of Sheets uses these numbers.
-            id: 0xff00_0000 + index as u32,
+            id: u32::MAX - index as u32,
             parent: root.id,
             role: Role::Text,
             label: &LABEL[..letters / more + usize::from(index < letters % more)],
