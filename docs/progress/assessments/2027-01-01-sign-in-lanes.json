@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "5649f792e1aa675f100e9cc47abaffb57143e04d",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "codex/f-sign-in-lanes-01",
+  "task": "Run the three software TPM host examples concurrently in the Files job",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One release build supplies the same three examples. Each process has separate state and sockets. The job waits for all results and retains the combined evidence in order. Native behaviour and acceptance criteria are unchanged."
+}
