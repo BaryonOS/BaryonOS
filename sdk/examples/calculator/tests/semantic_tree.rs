@@ -181,12 +181,15 @@ fn the_keys_say_their_names_in_the_order_in_which_they_stand() {
                 .inspect(|n| assert!(n.states.contains(States::ENABLED)));
             let names: Vec<_> = keys.map(|n| n.label).collect();
             let delete = UI.fs_delete();
+            let open = UI.calculator_key_bracket_open();
+            let close = UI.calculator_key_bracket_close();
+            let (comma, equals) = (UI.calculator_key_comma(), UI.calculator_key_equals());
             let rows = [
-                ["C", "(", ")", delete],
-                ["7", "8", "9", "÷"],
-                ["4", "5", "6", "×"],
-                ["1", "2", "3", "-"],
-                ["0", ",", "=", "+"],
+                [UI.calculator_key_clear(), open, close, delete],
+                ["7", "8", "9", UI.calculator_key_divide()],
+                ["4", "5", "6", UI.calculator_key_times()],
+                ["1", "2", "3", UI.calculator_key_minus()],
+                ["0", comma, equals, UI.calculator_key_plus()],
             ];
             assert_eq!(names, rows.concat());
         });
@@ -199,7 +202,8 @@ fn a_result_says_the_fraction_and_whether_it_is_an_old_one() {
     let result = |model: &Model| {
         tree(model, view(SMALL), |nodes| {
             let n = nodes.iter().find(|n| n.id == sem1::RESULT)?;
-            Some((n.label.to_owned(), n.live, n.description.is_some()))
+            assert_eq!(n.label, UI.calculator_result());
+            Some((n.value?.to_owned(), n.live, n.description.is_some()))
         })
     };
     assert_eq!(result(&model), None);
@@ -220,7 +224,7 @@ fn a_result_says_the_fraction_and_whether_it_is_an_old_one() {
     model.command(Command::Insert(b'1'));
     tree(&model, view(SMALL), |nodes| {
         let n = node(nodes, sem1::RESULT);
-        assert_eq!((n.label, n.live), ("6", Live::Off));
+        assert_eq!((n.value, n.live), (Some("6"), Live::Off));
         assert_eq!(n.description, Some(UI.previous_result()));
         assert!(!n.states.contains(States::SELECTED));
     });
@@ -325,7 +329,12 @@ fn the_history_and_the_memory_say_each_value_and_what_is_open() {
         let value = node(nodes, sem1::VALUE);
         assert_eq!((value.label, value.description), ("~0,333333333", None));
         let buttons = (sem1::STORE..).take(4).map(|id| node(nodes, id).label);
-        let words = [UI.calculator_memory_store(), "M+", "M-", "MC"];
+        let words = [
+            UI.calculator_memory_store(),
+            UI.calculator_key_memory_add(),
+            UI.calculator_key_memory_subtract(),
+            UI.calculator_key_memory_clear(),
+        ];
         assert!(buttons.eq(words));
     });
 }

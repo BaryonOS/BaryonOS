@@ -125,10 +125,10 @@ not announced. Words that a small window leaves out or cuts off are there in ful
 - It allocates nothing: the caller gives the room, `NODES` nodes and `TEXT_BYTES` bytes.
 - The app does not send it: there is no channel yet (slice S3 of U04). For the same
   reason no node advertises an action. A screen reader cannot use Calculator until then.
-- Sending it needs room first: with the tree and its encoder in use the code is 136,175
+- Sending it needs room first: with the tree and its encoder in use the code is over 136,000
   bytes, and the linker script allows 131,072.
-- Most keys have only their sign as a name: there are no words yet for `C`, the brackets,
-  the comma, the operators, `=`, M+, M- and MC, nor for the result.
+- A key that shows a sign says a word in the language of the desktop (`calculator_key_*`).
+  The comma is called a decimal comma in every language, because the key always shows one.
 
 `tests/readable.rs` compares the tree with the drawn texts and the places that answer a
 click in every language; `tests/semantic_tree.rs` also compares the focus with the pixels

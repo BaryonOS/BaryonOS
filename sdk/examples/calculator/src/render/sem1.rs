@@ -44,6 +44,25 @@ pub const CLEAR: u32 = tag(10, 1);
 /// Store; M+, M- and MC follow.
 pub const STORE: u32 = tag(10, 2);
 
+/// The word for a key that shows a sign or a short form.
+fn spoken(label: &'static str) -> &'static str {
+    match label {
+        "C" => UI.calculator_key_clear(),
+        "÷" => UI.calculator_key_divide(),
+        "×" => UI.calculator_key_times(),
+        "-" => UI.calculator_key_minus(),
+        "+" => UI.calculator_key_plus(),
+        "=" => UI.calculator_key_equals(),
+        "," => UI.calculator_key_comma(),
+        "(" => UI.calculator_key_bracket_open(),
+        ")" => UI.calculator_key_bracket_close(),
+        "M+" => UI.calculator_key_memory_add(),
+        "M-" => UI.calculator_key_memory_subtract(),
+        "MC" => UI.calculator_key_memory_clear(),
+        _ => label,
+    }
+}
+
 /// Enough room for every window: all keys beside a full memory, and a fraction.
 pub const NODES: usize = 48;
 pub const TEXT_BYTES: usize = 512;
@@ -180,7 +199,7 @@ fn calculator<'n>(model: &'n Model, layout: Layout, out: &mut Out<'_, 'n>) -> Re
     if let Some(answer) = model.answer() {
         let value = answer.value.format();
         let (value, mark) = (value.as_str(), if answer.rounded { "~ " } else { "" });
-        let label = match answer.fraction {
+        let value = match answer.fraction {
             Some((n, d)) => {
                 let (n, d) = (n.format(), d.format());
                 let (n, d) = (n.as_str(), d.as_str());
@@ -195,7 +214,8 @@ fn calculator<'n>(model: &'n Model, layout: Layout, out: &mut Out<'_, 'n>) -> Re
                 parent: ROOT,
                 role: Role::Status,
                 states: flag(model.result_selected(), States::SELECTED),
-                label,
+                label: UI.calculator_result(),
+                value: Some(value),
                 description: (!current).then(|| UI.previous_result()),
                 // Another expression makes this an old result, which is no news.
                 live: if current { Live::Polite } else { Live::Off },
@@ -232,11 +252,10 @@ fn calculator<'n>(model: &'n Model, layout: Layout, out: &mut Out<'_, 'n>) -> Re
                 parent: ROOT,
                 role: Role::Button,
                 states: States::ENABLED | focused(index + 1),
-                // The key shows a short form.
                 label: if index == 9 {
                     UI.fs_delete()
                 } else {
-                    key_label(index)
+                    spoken(key_label(index))
                 },
                 ..Node::default()
             },
@@ -392,7 +411,7 @@ fn panel<'n>(
                 CLEAR
             };
             (node.parent, node.role) = (PANEL, Role::Button);
-            node.label = panel_label(model, id);
+            node.label = spoken(panel_label(model, id));
         }
         out.push(node, layout.history_action(model, id))?;
     }

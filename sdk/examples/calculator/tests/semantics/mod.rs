@@ -42,7 +42,19 @@ pub fn matches_the_window(model: &Model, view: Viewport, drawn: &[Drawn]) {
             let short = |n: &Node| match n.id {
                 sem1::EXPRESSION => n.value == Some("") && t.text == "0",
                 sem1::MEMORY => t.text == "M",
-                _ if n.id == sem1::KEY + 9 => t.text == UI.delete(),
+                // Keys show a sign and say a word.
+                id if (sem1::KEY..sem1::HISTORY).contains(&id) => {
+                    t.text
+                        == match (id - sem1::KEY) as usize {
+                            3 => "÷",
+                            8 => "×",
+                            9 => UI.delete(),
+                            index => LABELS[index],
+                        }
+                }
+                id if (sem1::STORE + 1..sem1::STORE + 4).contains(&id) => {
+                    t.text == ["M+", "M-", "MC"][(id - sem1::STORE - 1) as usize]
+                }
                 _ => n.role == Role::ListItem && t.text == "...",
             };
             let says = |n: &Node| {
