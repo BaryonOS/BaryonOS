@@ -1,0 +1,70 @@
+"""HOST_ONLY counterexamples for the oracles of tools/run_hda.py; no native evidence."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_hda as gate
+
+EXIT = {"fault": 35, "power-off": 0, "restart": 0}
+
+
+def serial(case: str) -> list[str]:
+    boot = [gate.INTEL if line == gate.NO_INTEL and case != "no-iommu" else line for line in gate.BOOT]
+    longest = [f"{gate.LONGEST}{gate.LIMIT_US:x}"] * (case in (*gate.WHOLE, "halfway"))
+    return ["BdsDxe: starting", *boot, *gate.expected_lines(case), *longest, *gate.END * (case not in EXIT),
+            *(gate.FINAL[key] for key in gate.FINAL if key == case)]
+
+
+class Hda(unittest.TestCase):
+    def test_only_the_exact_lines_pass(self):
+        for case in gate.CASES:
+            good, code = serial(case), EXIT.get(case, 33)
+            gate.check_serial(case, "\n".join(good), code, False)
+            for exit_code, timed_out in ((1, False), (None, True), (code, True)):
+                with self.assertRaises(ValueError):
+                    gate.check_serial(case, "\n".join(good), exit_code, timed_out)
+            for at in range(1, len(good)):
+                for bad in (good[:at] + good[at + 1:], good[:at] + [good[at]] + good[at:]):
+                    with self.assertRaises(ValueError):
+                        gate.check_serial(case, "\n".join(bad), code, False)
+
+    def test_a_long_tick_fails(self):
+        slow = [f"{gate.LONGEST}{gate.LIMIT_US + 1:x}" if line.startswith(gate.LONGEST) else line for line in serial("normal")]
+        with self.assertRaises(ValueError):
+            gate.check_serial("normal", "\n".join(slow), 33, False)
+
+    def test_only_the_whole_sound_passes(self):
+        sound, silence = gate.PATTERN, gate.SILENT * 480
+        for case in gate.WHOLE:
+            gate.check_sound(case, silence + sound + silence)
+            for bad in (b"", silence, sound[:-4], sound[4:], sound[:4000] + silence + sound[4000:], sound + sound[:4],
+                        sound[:400] + sound[404:], sound[:400] + sound[396:]):
+                with self.assertRaises(ValueError):
+                    gate.check_sound(case, bad)
+
+    def test_a_sound_that_goes_on_after_the_end_fails(self):
+        half, period = gate.PATTERN[:100 * 1920], 1920
+        for case in gate.PART:
+            gate.check_sound(case, half)
+            gate.check_sound(case, half[:-4 * period] + gate.SILENT * 960)
+            for bad in (half + half[-4 * period:], gate.PATTERN, half[:-20 * period], b""):
+                with self.assertRaises(ValueError):
+                    gate.check_sound(case, bad)
+
+    def test_a_card_that_may_not_play_is_silent(self):
+        for case in set(gate.CASES) - {*gate.WHOLE, *gate.PART}:
+            gate.check_sound(case, b"")
+            with self.assertRaises(ValueError):
+                gate.check_sound(case, gate.PATTERN[:4])
+
+    def test_no_product_can_be_built_with_the_trial(self):
+        source = (gate.ROOT / "kernel/src/main.rs").read_text(encoding="utf-8")
+        rule = source[:source.index('compile_error!("native-hda exclusively')].rsplit("#[cfg(", 1)[1]
+        self.assertIn('all(\n    feature = "native-hda",\n    any(', rule)
+        for product in ("milestone-m3", "framebuffer", "nvme-disk", "native-xhci-probe"):
+            self.assertIn(f'feature = "{product}",', rule)
+
+
+if __name__ == "__main__":
+    unittest.main()

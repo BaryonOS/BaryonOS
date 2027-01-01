@@ -227,6 +227,23 @@ compile_error!("select one xHCI containment case");
     )
 ))]
 compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audio DMA fixture");
+#[cfg(all(
+    feature = "native-hda",
+    any(
+        feature = "milestone-m3",
+        feature = "framebuffer",
+        feature = "native-smp",
+        feature = "native-smp-legacy",
+        feature = "native-rtc",
+        feature = "native-acpi-s5",
+        feature = "native-acpi-s3",
+        feature = "native-xhci-probe",
+        feature = "nvme-disk",
+        feature = "virtio-snd-transport",
+        feature = "native-dispi-probe"
+    )
+))]
+compile_error!("native-hda exclusively owns the single-CPU IF0 sound card fixture");
 // Issue 1755: the disk part is internal and only reachable through a profile.
 #[cfg(all(
     feature = "nvme-disk",

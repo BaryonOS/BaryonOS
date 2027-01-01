@@ -1,0 +1,47 @@
+# ADR-HDA-KERNEL-20270101 — Playback over Intel HD Audio from the kernel
+
+**Status:** Proposed for virtual machines, in the test image `native-hda` only. No product image contains it, and nothing here was tried on hardware.
+
+## Context
+
+Until now the kernel could only play through the sound device of a virtual machine. Most computers have a controller after the public Intel HD Audio specification. `drivers/hda` judges everything that such a card says, without `unsafe` and without a kernel. This record is about the part in the kernel: memory, registers and time.
+
+**Decision:** The kernel drives the card itself, as it does the USB controller and the disk. It plays and never records.
+
+- **No IOMMU, no sound.** There is no exception for a virtual machine. The card gets seven pages: it writes one, with the answers of the codecs, and only reads the other six.
+- The entry in the IOMMU opens right before bus mastering goes on and closes right after it went off. After an error or a stop the card loses its registers too and does not start again before the computer restarts.
+- **What the card does wrong is refused and not recorded.** The IOMMU has one short list of faults for all devices, and a full list closes the disk and USB, because a lost record can be one of theirs. A card that the computer can do without must not have that power. The driver still notices: the answer or the sound does not come.
+- Interrupts stay off in all three forms, and the kernel looks at every tick. A tick does at most two steps of the driver and never waits for the card.
+- One controller on bus 0, and one page of registers. The kernel refuses a card for which the firmware reserves memory, one whose registers touch something else, and a computer with two controllers.
+- The card may not pass the caches of the processor by ("No Snoop" off, read back).
+- **A computer that stops also stops the sound.** The card goes round its ring by itself and would repeat the last 80 ms for ever. So the end after a fault, the power-off and the restart first turn off the stream and bus mastering, in two writes, without a wait and without the state of the driver. The driver is out from then on. The first image that has both the disk and the sound must call this before it stops the disk, which takes time.
+
+## Limits
+
+- A built-in device on bus 0 can use the number of another one. A hostile card could so reach the pages of the disk. A physical computer therefore needs its own approval from the project owner.
+- An AMD IOMMU has other bits for "record nothing". Until the kernel sets them, there is no sound behind one.
+- A card that writes to the addresses of interrupts is refused, and that is recorded whatever the entry says. Such a card can still close the disk and USB.
+- An error while the card gets its entry, such as no free memory, still ends the use of the whole IOMMU. So the sound comes after the disk and USB, and a product needs an answer to this first.
+- Controllers behind a bridge, older computers with a second controller for the screen, and sound over USB, SoundWire or I2S are not covered.
+- No process can play through this yet: the sound service comes in a later step.
+
+## Verification
+
+`python3 -B tools/build.py --kernel-feature native-hda` and `python3 -B tools/run_hda.py`: fifteen cases, each in a virtual machine of its own, in the job `native-xhci`. The recording of QEMU must hold the sound frame by frame.
+
+| Case | What it shows |
+| --- | --- |
+| `normal`, `recorded` | All of the sound, once and in order. With faults recorded there are none |
+| `no-iommu`, `no-device`, `two-cards` | No sound, and the start goes on |
+| `used` | A card that the firmware left running is taken over |
+| `silent-codec` | The first codec never answers; the second one plays |
+| `astray`, `astray-recorded` | The card writes to a page of the kernel: the page does not change. The second case shows that the IOMMU does record this when asked |
+| `halfway`, `stays-on` | A stop in the middle; and a card that does not confirm it, which loses its pages all the same |
+| `cut-early` | A card that is cut off while it starts does not come back at the next tick |
+| `fault`, `power-off`, `restart` | The sound ends within the periods that were sent, and nothing repeats in the 300 ms after it |
+
+The IOMMU and the card are those of QEMU. Its codec keeps up to 20 ms of sound, so the trial waits that long before an ordinary stop.
+
+The longest tick took about 30,000 instructions, and the runner refuses more than 50,000. That says nothing about the time on real hardware. Not tested: a card with memory reserved by the firmware, one with "No Snoop" on, and that the entry in the IOMMU opens before bus mastering and not after it.
+
+**Rollback:** Remove the feature `native-hda` with `kernel/src/m2/hda.rs`, `hda_probe.rs`, `tools/run_hda.py` and its step in `native-xhci.yml`. No other kernel contains any of it, and nothing is stored on a disk.

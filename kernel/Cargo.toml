@@ -24,6 +24,9 @@ virtio-snd-transport = ["if0-device-window", "dep:pci-core", "dep:nieuw-os-virti
 # 00:08.0, IF0, polling). No syscall, ring-3 path or capability.
 native-virtio-snd-probe = ["milestone-m2", "virtio-snd-transport"]
 test-snd-fence-reinit = ["native-virtio-snd-probe"]
+# Kernel-only playback over an emulated Intel HD Audio controller on bus 0, behind an Intel IOMMU (IF0, polling). No
+# syscall, ring-3 path, capability or recording.
+native-hda = ["milestone-m2", "if0-device-window", "acpi-s5-core", "dep:pci-core", "dep:baryon-os-hda"]
 test-snd-quarantine = ["native-virtio-snd-probe"]
 usb-input = ["native-xhci-probe"]
 # Call 0x96 for the key service. No product, installer or trial profile may reach it before the
@@ -842,6 +845,7 @@ keyring-core = { path = "../services/keyring", optional = true }
 tpm-session = { path = "../crates/tpm-session", optional = true }
 nieuw-os-rtc = { path = "../drivers/rtc", optional = true }
 nieuw-os-acpi-power = { path = "../drivers/acpi-power", optional = true }
+baryon-os-hda = { path = "../drivers/hda", optional = true }
 nieuw-os-virtio-snd = { path = "../drivers/virtio-snd", optional = true }
 nieuw-os-display-client = { path = "../sdk/display-client", default-features = false, optional = true }
 nieuw-os-ps2 = { path = "../drivers/ps2", optional = true }

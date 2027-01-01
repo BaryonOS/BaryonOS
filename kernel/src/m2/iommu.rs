@@ -47,8 +47,8 @@ const LIMIT: usize = 1_000_000;
 /// `deny` waits. An IOMMU that does not answer in time may still know it, so the pages are never
 /// used for anything else.
 const TIMER_LIMIT: usize = 1_000;
-/// The USB controller and the NVMe disk.
-const DEVICES: usize = 2;
+/// The USB controller, the NVMe disk, and the sound card where the kernel has a driver for it.
+const DEVICES: usize = if cfg!(feature = "native-hda") { 3 } else { 2 };
 const TE: u32 = 1 << 31;
 const SRTP: u32 = 1 << 30;
 /// The command queue, the table for interrupts, and the use of that table.
@@ -743,6 +743,20 @@ impl Domain<'_> {
         // Other devices can have filled the records since the unit is on.
         unit.faults.forgive_lost(requester);
         unit.faults.of(requester).ok_or(Error::Status)?
+    }
+
+    /// What this device does wrong is refused and not recorded. The records are shared: a device
+    /// that fills them stops every other one. For a device that the computer can do without, and
+    /// before its first `allow`.
+    #[cfg(feature = "native-hda")]
+    pub(super) fn record_nothing(&mut self) -> Result<(), Error> {
+        match unit().ok_or(Error::Status)?.hardware {
+            // The bit for a closed entry is also the one for an open entry (9.3).
+            Hardware::Intel(_) => self.entry[0] |= SILENT,
+            // It has other bits for this, which are not used yet.
+            Hardware::Amd(_) => return Err(Error::Unsupported),
+        }
+        Ok(())
     }
 
     /// Takes the pages away. Called after PCI bus-master clear/readback, except when a port was

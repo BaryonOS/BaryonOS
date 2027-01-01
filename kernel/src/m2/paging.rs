@@ -336,6 +336,23 @@ pub(super) const NVME_MEMORY: core::ops::Range<u64> =
 pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x10000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const SND_PAGES: u64 = 64;
+/// Registers of the HD Audio controller, one page, and the memory that it shares with the kernel.
+/// In the place of virtio-snd: a computer has one of the two.
+#[cfg(feature = "native-hda")]
+pub(super) const HDA_MMIO: u64 = SND_MMIO;
+#[cfg(feature = "native-hda")]
+pub(super) const HDA_MEMORY: core::ops::Range<u64> = HDA_MMIO + PAGE..HDA_MMIO + 8 * PAGE;
+#[cfg(feature = "native-hda")]
+const _: () = assert!(HDA_MEMORY.end <= SND_MMIO + SND_PAGES * PAGE);
+/// Pages of the window that are ordinary memory and not registers.
+#[cfg(feature = "if0-device-window")]
+fn shared_memory(va: u64) -> bool {
+    #[cfg(feature = "native-hda")]
+    if HDA_MEMORY.contains(&va) {
+        return true;
+    }
+    NVME_MEMORY.contains(&va)
+}
 /// Registers of this processor's own interrupt controller, one page.
 #[cfg(feature = "if0-device-window")]
 pub(super) const LOCAL_MMIO: u64 = NVME_MEMORY.end;
@@ -376,7 +393,7 @@ impl Paging {
         pa: u64,
     ) -> Result<(), kernel_core::Error> {
         if !(DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va)
-            || NVME_MEMORY.contains(&va)
+            || shared_memory(va)
             || !va.is_multiple_of(PAGE)
             || pa < 0x80000000
             || !pa.is_multiple_of(PAGE)
@@ -1400,7 +1417,7 @@ impl Paging {
                 }
                 #[cfg(feature = "if0-device-window")]
                 if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va)
-                    && !NVME_MEMORY.contains(&va)
+                    && !shared_memory(va)
                 {
                     let index = ((va - DEVICE_WINDOW) / PAGE) as usize;
                     assert_eq!(
