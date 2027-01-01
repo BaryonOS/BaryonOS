@@ -327,7 +327,7 @@ def main():
             try:
                 qemu_screen(tmp, tree, kernel=broken)
                 results.append(report("screen: reset is refused", False, "a reset passed"))
-            except RuntimeError as error:
+            except (RuntimeError, OSError) as error:
                 results.append(report("screen: reset is refused", "guest-reset" in str(error), str(error)))
 
         # 7-8. Screen: the exact picture in a reserved buffer, and no write at all without it.

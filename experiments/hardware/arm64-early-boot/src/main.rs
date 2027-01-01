@@ -14,10 +14,10 @@
 //!
 //! The device-tree parsing, UART-address validation and the validated [`Uart`] handle live in
 //! the crate library so host `cargo test` can exercise them; this file is only the bare-metal
-//! entry. No storage, interrupts, MMU or device state beyond the UART is touched. The only
-//! memory written is this program's own stack, the memory-mapped UART registers and the visible
-//! pixels of that framebuffer. The image
-//! is linked at 0 but runs at its load address, so only PC-relative data may be referenced.
+//! entry. Storage, interrupts and the MMU are not touched. The only memory written is this
+//! program's own stack, the memory-mapped UART registers and the visible pixels of that
+//! framebuffer. The image is linked at 0 but runs at its load address, so only PC-relative data
+//! may be referenced.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 #![deny(unsafe_op_in_unsafe_fn)]
 
