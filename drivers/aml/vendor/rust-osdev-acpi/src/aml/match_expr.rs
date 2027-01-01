@@ -16,7 +16,7 @@ pub fn do_match(
 ) -> Result<u64, AmlError> {
     for (idx, row) in search_package.get(start_index as usize..).unwrap_or_default().iter().enumerate() {
         let row = resolve(row)?;
-        let Ok(v) = row.as_integer() else {
+        let Ok(v) = row.try_read()?.as_integer() else {
             continue;
         };
 

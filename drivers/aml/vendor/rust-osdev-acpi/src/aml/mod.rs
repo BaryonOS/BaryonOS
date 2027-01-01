@@ -106,10 +106,13 @@ impl<H: Handler> Interpreter<H> {
         }
     }
 
-    fn native_result(&self, result: WrappedObject) -> WrappedObject {
-        if let Object::Integer(value) = *result { Object::Integer(self.int(value)).wrap() } else { result }
+    fn native_result(&self, result: WrappedObject) -> Result<WrappedObject, AmlError> {
+        let integer = match &*result.try_read()? {
+            Object::Integer(value) => Some(*value),
+            _ => None,
+        };
+        Ok(if let Some(value) = integer { Object::Integer(self.int(value)).wrap() } else { result })
     }
-
     /// "True" and `Ones`.
     fn truth(&self, value: bool) -> Object {
         Object::Integer(if value { self.int(u64::MAX) } else { 0 })
@@ -128,7 +131,8 @@ impl<H: Handler> Interpreter<H> {
             match self.run(&mut context, &mut above) {
                 Ok(_) => return Ok(skipped),
                 Err(
-                    error @ (AmlError::TooMuch(_)
+                    error @ (AmlError::BorrowConflict
+                    | AmlError::TooMuch(_)
                     | AmlError::MethodStackExceeded
                     | AmlError::Malformed
                     | AmlError::InternalError(_)
@@ -160,15 +164,19 @@ impl<H: Handler> Interpreter<H> {
         self.handler.step()?;
 
         let object = self.namespace.lock().get(path.clone())?.clone();
-        match &*object {
-            Object::Method { scope, .. } => {
-                let scope = scope.clone();
-                let context = MethodContext::new_from_method(object, args, scope.clone())?;
-                self.namespace.lock().enter_method(scope)?;
-                self.do_execute_method(context)
-            }
-            Object::NativeMethod { f, .. } => Ok(self.native_result(f(&args)?)),
-            _ => Ok(object),
+        let (scope, native) = match &*object.try_read()? {
+            Object::Method { scope, .. } => (Some(scope.clone()), None),
+            Object::NativeMethod { f, .. } => (None, Some(f.clone())),
+            _ => (None, None),
+        };
+        if let Some(scope) = scope {
+            let context = MethodContext::new_from_method(object, args, scope.clone())?;
+            self.namespace.lock().enter_method(scope)?;
+            self.do_execute_method(context)
+        } else if let Some(native) = native {
+            self.native_result(native(&args)?)
+        } else {
+            Ok(object)
         }
     }
 
@@ -252,12 +260,15 @@ impl<H: Handler> Interpreter<H> {
                     }
                     Opcode::Increment | Opcode::Decrement => {
                         extract_args!(op => [Argument::Object(target)]);
-                        let operand = target.clone().unwrap_reference();
-                        let value = match *operand {
-                            Object::FieldUnit(ref field) => {
-                                self.do_field_read(field)?.to_integer_implicit(self.integer_size)?
-                            }
-                            _ => operand.to_integer_implicit(self.integer_size)?,
+                        let operand = target.clone().unwrap_reference()?;
+                        let field = match &*operand.try_read()? {
+                            Object::FieldUnit(field) => Some(field.clone()),
+                            _ => None,
+                        };
+                        let value = if let Some(field) = field {
+                            self.do_field_read(&field)?.try_read()?.to_integer_implicit(self.integer_size)?
+                        } else {
+                            operand.try_read()?.to_integer_implicit(self.integer_size)?
                         };
                         let new_value = self.int(if op.op == Opcode::Increment {
                             value.wrapping_add(1)
@@ -289,10 +300,12 @@ impl<H: Handler> Interpreter<H> {
                             Argument::Object(source2),
                             Argument::Object(target)
                         ]);
-                        let source1 = source1.clone().unwrap_transparent_reference();
-                        let source2 = source2.clone().unwrap_transparent_reference();
-                        let source1 = source1.as_buffer()?;
-                        let source2 = source2.as_buffer()?;
+                        let source1 = source1.clone().unwrap_transparent_reference()?;
+                        let source2 = source2.clone().unwrap_transparent_reference()?;
+                        let source1_guard = source1.try_read()?;
+                        let source1 = source1_guard.as_buffer()?;
+                        let source2_guard = source2.try_read()?;
+                        let source2 = source2_guard.as_buffer()?;
                         let result = {
                             fn strip_end_tag(buf: &[u8]) -> &[u8] {
                                 if buf.len() >= 2 && buf[buf.len() - 2] == 0x79 {
@@ -317,6 +330,8 @@ impl<H: Handler> Interpreter<H> {
                             buffer.push(0x00);
                             Object::Buffer(buffer).wrap()
                         };
+                        drop(source1_guard);
+                        drop(source2_guard);
                         // TODO: use potentially-updated result for return value here
                         self.do_store(target.clone(), result.clone())?;
                         context.contribute_arg(Argument::Object(result));
@@ -324,37 +339,46 @@ impl<H: Handler> Interpreter<H> {
                     }
                     Opcode::Reset => {
                         extract_args!(op => [Argument::Object(sync_object)]);
-                        let sync_object = sync_object.clone().unwrap_reference();
+                        let sync_object = sync_object.clone().unwrap_reference()?;
 
-                        if let Object::Event(ref counter) = *sync_object {
+                        if let Object::Event(ref counter) = *sync_object.try_read()? {
                             counter.store(0, Ordering::Release);
                         } else {
                             return Err(AmlError::InvalidOperationOnObject {
                                 op: Operation::ResetEvent,
-                                typ: sync_object.typ(),
+                                typ: sync_object.try_read()?.typ(),
                             });
                         }
                     }
                     Opcode::Signal => {
                         extract_args!(op => [Argument::Object(sync_object)]);
-                        let sync_object = sync_object.clone().unwrap_reference();
+                        let sync_object = sync_object.clone().unwrap_reference()?;
 
-                        if let Object::Event(ref counter) = *sync_object {
+                        if let Object::Event(ref counter) = *sync_object.try_read()? {
                             counter.fetch_add(1, Ordering::AcqRel);
                         } else {
                             return Err(AmlError::InvalidOperationOnObject {
                                 op: Operation::SignalEvent,
-                                typ: sync_object.typ(),
+                                typ: sync_object.try_read()?.typ(),
                             });
                         }
                     }
                     Opcode::Wait => {
                         extract_args!(op => [Argument::Object(sync_object), Argument::Object(timeout)]);
-                        let sync_object = sync_object.clone().unwrap_reference();
+                        let sync_object = sync_object.clone().unwrap_reference()?;
                         let timeout =
-                            u64::min(timeout.clone().unwrap_transparent_reference().as_integer()?, 0xffff);
+                            u64::min(timeout.clone().unwrap_transparent_reference()?.as_integer()?, 0xffff);
 
-                        if let Object::Event(ref counter) = *sync_object {
+                        let counter = match &*sync_object.try_read()? {
+                            Object::Event(counter) => counter.clone(),
+                            other => {
+                                return Err(AmlError::InvalidOperationOnObject {
+                                    op: Operation::WaitEvent,
+                                    typ: other.typ(),
+                                });
+                            }
+                        };
+                        {
                             // One thread: nobody can signal while we wait.
                             let signalled = counter.load(Ordering::Acquire) > 0;
                             if signalled {
@@ -363,17 +387,12 @@ impl<H: Handler> Interpreter<H> {
                                 self.handler.sleep(timeout)?;
                             }
                             context.contribute_arg(Argument::Object(self.truth(!signalled).wrap()));
-                        } else {
-                            return Err(AmlError::InvalidOperationOnObject {
-                                op: Operation::WaitEvent,
-                                typ: sync_object.typ(),
-                            });
                         }
                     }
                     Opcode::Notify => {
                         // TODO: support notify handlers (ACPICA without one ignores it too)
                         extract_args!(op => [Argument::Object(object), Argument::Object(value)]);
-                        let value = value.clone().unwrap_transparent_reference().as_integer()?;
+                        let value = value.clone().unwrap_transparent_reference()?.as_integer()?;
                         trace!("Ignoring Notify of {} with value {}", object, value);
                         context.retire_op(op);
                     }
@@ -397,8 +416,8 @@ impl<H: Handler> Interpreter<H> {
                             Argument::Object(region_offset),
                             Argument::Object(region_length),
                         ]);
-                        let region_offset = region_offset.clone().unwrap_transparent_reference();
-                        let region_length = region_length.clone().unwrap_transparent_reference();
+                        let region_offset = region_offset.clone().unwrap_transparent_reference()?;
+                        let region_length = region_length.clone().unwrap_transparent_reference()?;
 
                         let region = Object::OpRegion(OpRegion::new(
                             RegionSpace::from(*region_space),
@@ -429,7 +448,7 @@ impl<H: Handler> Interpreter<H> {
                             Argument::Object(buffer_size),
                         ]);
                         let buffer_size =
-                            buffer_size.clone().unwrap_transparent_reference().as_integer()? as usize;
+                            buffer_size.clone().unwrap_transparent_reference()?.as_integer()? as usize;
 
                         let buffer_len = context.remaining(*start_pc, *pkg_length)?;
                         let mut buffer = vec![0; object_size(buffer_size.max(buffer_len))?];
@@ -475,7 +494,7 @@ impl<H: Handler> Interpreter<H> {
                     Opcode::VarPackage => {
                         extract_args!(op[0..1] => [Argument::Object(total_elements)]);
                         let total_elements =
-                            total_elements.clone().unwrap_transparent_reference().as_integer()? as usize;
+                            total_elements.clone().unwrap_transparent_reference()?.as_integer()? as usize;
 
                         let mut elements = Vec::with_capacity(package_size(total_elements)?);
                         for arg in op.arguments[1..].iter().take(total_elements) {
@@ -505,7 +524,7 @@ impl<H: Handler> Interpreter<H> {
                             Argument::PkgLength(then_length),
                             Argument::Object(predicate),
                         ]);
-                        let predicate = predicate.clone().unwrap_transparent_reference().as_integer()?;
+                        let predicate = predicate.clone().unwrap_transparent_reference()?.as_integer()?;
                         let remaining_then_length = context.remaining(*start_pc, *then_length)?;
 
                         if predicate > 0 {
@@ -538,7 +557,7 @@ impl<H: Handler> Interpreter<H> {
                     | opcode @ Opcode::CreateQWordField => {
                         extract_args!(op => [Argument::Object(buffer), Argument::Object(index)]);
                         let name = context.namestring()?;
-                        let index = index.clone().unwrap_transparent_reference().as_integer()?;
+                        let index = index.clone().unwrap_transparent_reference()?.as_integer()?;
                         let (offset, length) = match opcode {
                             Opcode::CreateBitField => (index, 1),
                             Opcode::CreateByteField => {
@@ -564,8 +583,8 @@ impl<H: Handler> Interpreter<H> {
                     Opcode::CreateField => {
                         extract_args!(op => [Argument::Object(buffer), Argument::Object(bit_index), Argument::Object(num_bits)]);
                         let name = context.namestring()?;
-                        let bit_index = bit_index.clone().unwrap_transparent_reference().as_integer()?;
-                        let num_bits = num_bits.clone().unwrap_transparent_reference().as_integer()?;
+                        let bit_index = bit_index.clone().unwrap_transparent_reference()?.as_integer()?;
+                        let num_bits = num_bits.clone().unwrap_transparent_reference()?.as_integer()?;
 
                         self.namespace.lock().insert(
                             name.resolve(&context.current_scope)?,
@@ -599,7 +618,11 @@ impl<H: Handler> Interpreter<H> {
                     }
                     Opcode::CondRefOf => {
                         extract_args!(op => [Argument::Object(object), Argument::Object(target)]);
-                        let result = if let Object::Reference { kind: ReferenceKind::Unresolved, .. } = **object {
+                        let unresolved = matches!(
+                            &*object.try_read()?,
+                            Object::Reference { kind: ReferenceKind::Unresolved, .. }
+                        );
+                        let result = if unresolved {
                             Object::Integer(0)
                         } else {
                             let reference =
@@ -642,19 +665,25 @@ impl<H: Handler> Interpreter<H> {
                     }
                     Opcode::Sleep => {
                         extract_args!(op => [Argument::Object(msec)]);
-                        self.handler.sleep(msec.clone().unwrap_transparent_reference().as_integer()?)?;
+                        self.handler.sleep(msec.clone().unwrap_transparent_reference()?.as_integer()?)?;
                         context.retire_op(op);
                     }
                     Opcode::Stall => {
                         extract_args!(op => [Argument::Object(usec)]);
-                        self.handler.stall(usec.clone().unwrap_transparent_reference().as_integer()?)?;
+                        self.handler.stall(usec.clone().unwrap_transparent_reference()?.as_integer()?)?;
                         context.retire_op(op);
                     }
                     Opcode::Acquire => {
                         extract_args!(op => [Argument::Object(mutex)]);
-                        let mutex = mutex.clone().unwrap_reference();
-                        let Object::Mutex { mutex, sync_level: _ } = *mutex else {
-                            Err(AmlError::InvalidOperationOnObject { op: Operation::Acquire, typ: mutex.typ() })?
+                        let mutex = mutex.clone().unwrap_reference()?;
+                        let mutex = match &*mutex.try_read()? {
+                            Object::Mutex { mutex, .. } => *mutex,
+                            other => {
+                                return Err(AmlError::InvalidOperationOnObject {
+                                    op: Operation::Acquire,
+                                    typ: other.typ(),
+                                });
+                            }
                         };
                         let _timeout = context.next_u16()?;
 
@@ -669,9 +698,15 @@ impl<H: Handler> Interpreter<H> {
                     }
                     Opcode::Release => {
                         extract_args!(op => [Argument::Object(mutex)]);
-                        let mutex = mutex.clone().unwrap_reference();
-                        let Object::Mutex { mutex, sync_level: _ } = *mutex else {
-                            Err(AmlError::InvalidOperationOnObject { op: Operation::Release, typ: mutex.typ() })?
+                        let mutex = mutex.clone().unwrap_reference()?;
+                        let mutex = match &*mutex.try_read()? {
+                            Object::Mutex { mutex, .. } => *mutex,
+                            other => {
+                                return Err(AmlError::InvalidOperationOnObject {
+                                    op: Operation::Release,
+                                    typ: other.typ(),
+                                });
+                            }
                         };
 
                         if mutex == GLOBAL_LOCK {
@@ -697,23 +732,26 @@ impl<H: Handler> Interpreter<H> {
                             })
                             .collect::<Result<Vec<_>, _>>()?;
 
-                        if let Object::Method { ref scope, .. } = **method {
+                        let (scope, native) = match &*method.try_read()? {
+                            Object::Method { scope, .. } => (Some(scope.clone()), None),
+                            Object::NativeMethod { f, .. } => (None, Some(f.clone())),
+                            _ => return Err(AmlError::Malformed),
+                        };
+                        if let Some(scope) = scope {
                             let new_context = MethodContext::new_from_method(method.clone(), args, scope.clone())?;
-                            self.namespace.lock().enter_method(scope.clone())?;
-
+                            self.namespace.lock().enter_method(scope)?;
                             let old_context = mem::replace(context, new_context);
                             context_stack.push(old_context);
                             context.retire_op(op);
-                        } else if let Object::NativeMethod { ref f, .. } = **method {
-                            let result = self.native_result(f(&args)?);
+                        } else if let Some(native) = native {
+                            let result = self.native_result(native(&args)?)?;
                             context.contribute_arg(Argument::Object(result));
-                        } else {
-                            return Err(AmlError::Malformed);
                         }
                     }
+
                     Opcode::Return => {
                         extract_args!(op => [Argument::Object(object)]);
-                        let object = object.clone().unwrap_transparent_reference();
+                        let object = object.clone().unwrap_transparent_reference()?;
                         self.leave_method(context, context_stack)?;
 
                         if let Some(last) = context_stack.pop() {
@@ -744,7 +782,7 @@ impl<H: Handler> Interpreter<H> {
                             Argument::Namestring(bank_name),
                             Argument::Object(bank_value),
                         ]);
-                        let bank_value = bank_value.as_integer()?;
+                        let bank_value = bank_value.clone().unwrap_transparent_reference()?.as_integer()?;
                         let field_flags = context.next()?;
 
                         let (region, bank) = {
@@ -764,7 +802,7 @@ impl<H: Handler> Interpreter<H> {
                          * false, skip over the rest of the loop, otherwise carry on.
                          */
                         extract_args!(op => [Argument::Object(predicate)]);
-                        let predicate = predicate.clone().unwrap_transparent_reference().as_integer()?;
+                        let predicate = predicate.clone().unwrap_transparent_reference()?.as_integer()?;
 
                         if predicate == 0 {
                             // Exit from the while loop by skipping out of the current block
@@ -785,21 +823,22 @@ impl<H: Handler> Interpreter<H> {
                             Argument::Object(start_index)]
                         );
 
-                        let search_pkg = search_pkg.clone().unwrap_transparent_reference();
-                        let Object::Package(ref pkg) = *search_pkg else {
+                        let search_pkg = search_pkg.clone().unwrap_transparent_reference()?;
+                        let search_pkg_guard = search_pkg.try_read()?;
+                        let Object::Package(ref pkg) = *search_pkg_guard else {
                             return Err(AmlError::ObjectNotOfExpectedType {
                                 expected: ObjectType::Package,
-                                got: search_pkg.typ(),
+                                got: search_pkg_guard.typ(),
                             });
                         };
 
                         let result = do_match(
                             pkg,
                             opcode_a,
-                            operand_a.clone().unwrap_transparent_reference().as_integer()?,
+                            operand_a.clone().unwrap_transparent_reference()?.as_integer()?,
                             opcode_b,
-                            operand_b.clone().unwrap_transparent_reference().as_integer()?,
-                            start_index.clone().unwrap_transparent_reference().as_integer()?,
+                            operand_b.clone().unwrap_transparent_reference()?.as_integer()?,
+                            start_index.clone().unwrap_transparent_reference()?.as_integer()?,
                             |row| self.resolve_name_path(row.clone()),
                         )?;
 
@@ -883,7 +922,7 @@ impl<H: Handler> Interpreter<H> {
                                         return Err(AmlError::Malformed);
                                     };
                                     let total_elements =
-                                        total_elements.clone().unwrap_transparent_reference().as_integer()?
+                                        total_elements.clone().unwrap_transparent_reference()?.as_integer()?
                                             as usize;
 
                                     // Update the expected number of arguments to terminate the in-flight op
@@ -988,7 +1027,7 @@ impl<H: Handler> Interpreter<H> {
                     while context.next()? != b'\0' {}
                     let bytes = &context.current_block.stream()[str_start..(context.current_block.pc - 1)];
                     object_size(bytes.len())?;
-                    let str = String::from_utf8_lossy(bytes).into_owned();
+                    let str = core::str::from_utf8(bytes).map_err(|_| AmlError::Malformed)?.to_string();
                     context.contribute_arg(Argument::Object(Object::String(str).wrap()));
                 }
                 Opcode::QWordPrefix => {
@@ -1207,7 +1246,7 @@ impl<H: Handler> Interpreter<H> {
                         (index, data)
                     };
 
-                    if let Object::FieldUnit(ref data_fu) = *data {
+                    if let Object::FieldUnit(ref data_fu) = *data.try_read()? {
                         if data_fu.flags.access_type_bytes()? < FieldFlags(field_flags).access_type_bytes()? {
                             // On ACPICA this causes reads/writes to be truncated to the width of
                             // the data register.
@@ -1370,9 +1409,17 @@ impl<H: Handler> Interpreter<H> {
                             let object = self.namespace.lock().search(&name, &context.current_scope);
                             match object {
                                 Ok((resolved_name, object)) => {
-                                    if let Object::Method { flags, .. } | Object::NativeMethod { flags, .. } =
-                                        *object
-                                    {
+                                    let (method_flags, field, buffer_field) = match &*object.try_read()? {
+                                        Object::Method { flags, .. } | Object::NativeMethod { flags, .. } => {
+                                            (Some(*flags), None, None)
+                                        }
+                                        Object::FieldUnit(field) => (None, Some(field.clone()), None),
+                                        descriptor @ Object::BufferField { .. } => {
+                                            (None, None, Some(descriptor.clone()))
+                                        }
+                                        _ => (None, None, None),
+                                    };
+                                    if let Some(flags) = method_flags {
                                         context.start(OpInFlight::new_with_dynamic(
                                             Opcode::InternalMethodCall,
                                             vec![Argument::Object(object), Argument::Namestring(resolved_name)],
@@ -1390,11 +1437,11 @@ impl<H: Handler> Interpreter<H> {
                                                 ResolveBehaviour::TermArg,
                                             ],
                                         ))
-                                    } else if let Object::FieldUnit(ref field) = *object {
-                                        let value = self.do_field_read(field)?;
+                                    } else if let Some(field) = field {
+                                        let value = self.do_field_read(&field)?;
                                         context.contribute_arg(Argument::Object(value));
-                                    } else if let Object::BufferField { .. } = *object {
-                                        let value = object.read_buffer_field(self.integer_size)?;
+                                    } else if let Some(field) = buffer_field {
+                                        let value = field.read_buffer_field(self.integer_size)?;
                                         context.contribute_arg(Argument::Object(value.wrap()));
                                     } else {
                                         context.contribute_arg(Argument::Object(object));
@@ -1409,7 +1456,7 @@ impl<H: Handler> Interpreter<H> {
                             let object = match resolved {
                                 Ok((_, object))
                                     if matches!(
-                                        *object,
+                                        &*object.try_read()?,
                                         Object::Integer(_)
                                             | Object::String(_)
                                             | Object::Buffer(_)
@@ -1417,7 +1464,7 @@ impl<H: Handler> Interpreter<H> {
                                     ) =>
                                 {
                                     let op = context.in_flight.last_mut().ok_or(AmlError::Malformed)?;
-                                    self.copy_within(&object, &mut op.copy_left, 0)?
+                                    self.copy_within(&*object.try_read()?, &mut op.copy_left, 0)?
                                 }
                                 Ok((_, object)) => Object::Reference { kind: ReferenceKind::Named, inner: object },
                                 Err(AmlError::ObjectDoesNotExist(_) | AmlError::LevelDoesNotExist(_)) => {
@@ -1656,8 +1703,10 @@ impl<H: Handler> Interpreter<H> {
     fn do_binary_maths(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(left), Argument::Object(right), Argument::Object(target)]);
 
-        let left = left.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
-        let right = right.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
+        let left =
+            left.clone().unwrap_transparent_reference()?.try_read()?.to_integer_implicit(self.integer_size)?;
+        let right =
+            right.clone().unwrap_transparent_reference()?.try_read()?.to_integer_implicit(self.integer_size)?;
 
         let result = match op.op {
             Opcode::Add => left.wrapping_add(right),
@@ -1690,8 +1739,10 @@ impl<H: Handler> Interpreter<H> {
             Argument::Object(quotient_target)
         ]);
 
-        let dividend = dividend.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
-        let divisor = divisor.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
+        let dividend =
+            dividend.clone().unwrap_transparent_reference()?.try_read()?.to_integer_implicit(self.integer_size)?;
+        let divisor =
+            divisor.clone().unwrap_transparent_reference()?.try_read()?.to_integer_implicit(self.integer_size)?;
         let quotient = dividend.checked_div(divisor).ok_or(AmlError::DivideByZero)?;
 
         self.do_store(remainder_target.clone(), Object::Integer(dividend % divisor).wrap())?;
@@ -1703,8 +1754,9 @@ impl<H: Handler> Interpreter<H> {
 
     fn do_unary_maths(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(operand), Argument::Object(target)]);
-        let operand =
-            self.int(operand.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?);
+        let operand = self.int(
+            operand.clone().unwrap_transparent_reference()?.try_read()?.to_integer_implicit(self.integer_size)?,
+        );
 
         let result = match op.op {
             // The position of the highest bit, counted from 1; 0 if there is none.
@@ -1724,56 +1776,48 @@ impl<H: Handler> Interpreter<H> {
     fn do_logical_op(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         if op.op == Opcode::LNot {
             extract_args!(op => [Argument::Object(operand)]);
-            let operand = operand.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
+            let operand = operand
+                .clone()
+                .unwrap_transparent_reference()?
+                .try_read()?
+                .to_integer_implicit(self.integer_size)?;
             context.contribute_arg(Argument::Object(self.truth(operand == 0).wrap()));
             context.retire_op(op);
             return Ok(());
         }
 
         extract_args!(op => [Argument::Object(left), Argument::Object(right)]);
-        let left = left.clone().unwrap_transparent_reference();
-        let right = right.clone().unwrap_transparent_reference();
+        let left = left.clone().unwrap_transparent_reference()?;
+        let right = right.clone().unwrap_transparent_reference()?;
 
         if matches!(op.op, Opcode::LAnd | Opcode::LOr) {
-            let left = left.to_integer_implicit(self.integer_size)?;
-            let right = right.to_integer_implicit(self.integer_size)?;
+            let left = left.try_read()?.to_integer_implicit(self.integer_size)?;
+            let right = right.try_read()?.to_integer_implicit(self.integer_size)?;
             let result = if op.op == Opcode::LAnd { left != 0 && right != 0 } else { left != 0 || right != 0 };
             context.contribute_arg(Argument::Object(self.truth(result).wrap()));
             context.retire_op(op);
             return Ok(());
         }
 
+        let left_guard = left.try_read()?;
+        let right_guard = right.try_read()?;
         // Make sure both sides are the same type.
         let mut converted_string = Object::String(String::new());
-        let right = match *left {
-            Object::Integer(_) => &Object::Integer(right.to_integer_implicit(self.integer_size)?),
-            Object::String(_) if right.typ() == ObjectType::String => &*right,
+        let right = match *left_guard {
+            Object::Integer(_) => &Object::Integer(right_guard.to_integer_implicit(self.integer_size)?),
+            Object::String(_) if right_guard.typ() == ObjectType::String => &*right_guard,
             Object::String(_) => {
-                converted_string.replace_with_implicit_casting((*right).clone(), self.integer_size)?;
+                converted_string.replace_with_implicit_casting(right_guard.clone(), self.integer_size)?;
                 &converted_string
             }
-            Object::Buffer(_) => match &*right {
-                Object::Buffer(_) => &*right,
-                Object::String(string) => {
-                    let length = if string.is_empty() {
-                        0
-                    } else {
-                        string.len().checked_add(1).ok_or(AmlError::TooMuch(Limit::Size))?
-                    };
-                    object_size(length)?;
-                    let mut buffer = Vec::with_capacity(length);
-                    buffer.extend_from_slice(string.as_bytes());
-                    if !string.is_empty() {
-                        buffer.push(0);
-                    }
-                    &Object::Buffer(buffer)
-                }
-                _ => &Object::Buffer(right.to_buffer(self.integer_size)?),
+            Object::Buffer(_) => match &*right_guard {
+                Object::Buffer(_) => &*right_guard,
+                _ => &Object::Buffer(right_guard.to_buffer_implicit(self.integer_size)?),
             },
-            _ => Err(AmlError::InvalidOperationOnObject { op: Operation::LogicalOp, typ: left.typ() })?,
+            _ => Err(AmlError::InvalidOperationOnObject { op: Operation::LogicalOp, typ: left_guard.typ() })?,
         };
 
-        let ordering = left.aml_cmp(right);
+        let ordering = left_guard.aml_cmp(right);
         let result = match op.op {
             Opcode::LNotEqual => ordering?.is_ne(),
             Opcode::LLessEqual => ordering?.is_le(),
@@ -1792,9 +1836,9 @@ impl<H: Handler> Interpreter<H> {
 
     fn do_to_buffer(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(operand), Argument::Object(target)]);
-        let operand = operand.clone().unwrap_transparent_reference();
+        let operand = operand.clone().unwrap_transparent_reference()?;
 
-        let result = match *operand {
+        let result = match *operand.try_read()? {
             Object::Buffer(ref bytes) => Object::Buffer(bytes.clone()),
             Object::Integer(value) => {
                 if self.integer_size == IntegerSize::EightBytes {
@@ -1814,7 +1858,10 @@ impl<H: Handler> Interpreter<H> {
                     Object::Buffer(bytes)
                 }
             }
-            _ => Err(AmlError::InvalidOperationOnObject { op: Operation::ToBuffer, typ: operand.typ() })?,
+            _ => Err(AmlError::InvalidOperationOnObject {
+                op: Operation::ToBuffer,
+                typ: operand.try_read()?.typ(),
+            })?,
         }
         .wrap();
 
@@ -1826,9 +1873,9 @@ impl<H: Handler> Interpreter<H> {
 
     fn do_to_integer(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(operand), Argument::Object(target)]);
-        let operand = operand.clone().unwrap_transparent_reference();
+        let operand = operand.clone().unwrap_transparent_reference()?;
 
-        let result = Object::Integer(operand.to_integer(self.integer_size)?).wrap();
+        let result = Object::Integer(operand.try_read()?.to_integer(self.integer_size)?).wrap();
         let result = self.do_store_result(target.clone(), result, false)?;
         context.contribute_arg(Argument::Object(result));
         context.retire_op(op);
@@ -1837,9 +1884,9 @@ impl<H: Handler> Interpreter<H> {
 
     fn do_to_string(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(source), Argument::Object(length), Argument::Object(target)]);
-        let source = source.clone().unwrap_transparent_reference();
-        let source = source.to_buffer(self.integer_size)?;
-        let length = length.clone().unwrap_transparent_reference().as_integer()? as usize;
+        let source = source.clone().unwrap_transparent_reference()?;
+        let source = source.try_read()?.to_buffer(self.integer_size)?;
+        let length = length.clone().unwrap_transparent_reference()?.as_integer()? as usize;
 
         let result = if source.is_empty() {
             Object::String(String::new())
@@ -1865,9 +1912,9 @@ impl<H: Handler> Interpreter<H> {
     /// Perform a `ToDecimalString` or `ToHexString` operation
     fn do_to_dec_hex_string(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(operand), Argument::Object(target)]);
-        let operand = operand.clone().unwrap_transparent_reference();
+        let operand = operand.clone().unwrap_transparent_reference()?;
 
-        let result = match *operand {
+        let result = match *operand.try_read()? {
             Object::String(ref value) => Object::String(value.clone()),
             Object::Integer(value) => match op.op {
                 Opcode::ToDecimalString => Object::String(value.to_string()),
@@ -1906,7 +1953,10 @@ impl<H: Handler> Interpreter<H> {
                     Object::String(string)
                 }
             }
-            _ => Err(AmlError::InvalidOperationOnObject { op: Operation::ToDecOrHexString, typ: operand.typ() })?,
+            _ => Err(AmlError::InvalidOperationOnObject {
+                op: Operation::ToDecOrHexString,
+                typ: operand.try_read()?.typ(),
+            })?,
         }
         .wrap();
 
@@ -1918,11 +1968,11 @@ impl<H: Handler> Interpreter<H> {
 
     fn do_mid(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(source), Argument::Object(index), Argument::Object(length), Argument::Object(target)]);
-        let index = index.clone().unwrap_transparent_reference().as_integer()? as usize;
-        let length = length.clone().unwrap_transparent_reference().as_integer()? as usize;
+        let index = index.clone().unwrap_transparent_reference()?.as_integer()? as usize;
+        let length = length.clone().unwrap_transparent_reference()?.as_integer()? as usize;
 
-        let source = source.clone().unwrap_transparent_reference();
-        let result = match *source {
+        let source = source.clone().unwrap_transparent_reference()?;
+        let result = match *source.try_read()? {
             Object::String(ref string) => {
                 if index >= string.len() {
                     Object::String(String::new())
@@ -1941,7 +1991,7 @@ impl<H: Handler> Interpreter<H> {
                     Object::Buffer(bytes.to_vec())
                 }
             }
-            _ => Err(AmlError::InvalidOperationOnObject { op: Operation::Mid, typ: source.typ() })?,
+            _ => Err(AmlError::InvalidOperationOnObject { op: Operation::Mid, typ: source.try_read()?.typ() })?,
         }
         .wrap();
 
@@ -1953,21 +2003,27 @@ impl<H: Handler> Interpreter<H> {
 
     fn do_concat(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(source1), Argument::Object(source2), Argument::Object(target)]);
-        let source1 = source1.clone().unwrap_transparent_reference();
-        let source2 = source2.clone().unwrap_transparent_reference();
+        let source1 = source1.clone().unwrap_transparent_reference()?;
+        let source2 = source2.clone().unwrap_transparent_reference()?;
 
-        fn resolve_as_string(obj: &Object) -> String {
-            match obj {
+        fn resolve_as_string(obj: &Object, integer_size: IntegerSize) -> Result<String, AmlError> {
+            Ok(match obj {
                 Object::Uninitialized => "[Uninitialized Object]".to_string(),
-                Object::Buffer(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+                Object::Buffer(_) | Object::Integer(_) => {
+                    let mut converted = Object::String(String::new());
+                    converted.replace_with_implicit_casting(obj.clone(), integer_size)?;
+                    let Object::String(string) = converted else { return Err(AmlError::Malformed) };
+                    string
+                }
                 Object::BufferField { .. } => "[Buffer Field]".to_string(),
                 Object::Device => "[Device]".to_string(),
                 Object::Event(_) => "[Event]".to_string(),
                 Object::FieldUnit(_) => "[Field]".to_string(),
-                Object::Integer(value) => value.to_string(),
                 Object::Method { .. } | Object::NativeMethod { .. } => "[Control Method]".to_string(),
                 Object::Mutex { .. } => "[Mutex]".to_string(),
-                Object::Reference { inner, .. } => resolve_as_string(&(inner.clone().unwrap_reference())),
+                Object::Reference { inner, .. } => {
+                    resolve_as_string(&*inner.clone().unwrap_reference()?.try_read()?, integer_size)?
+                }
                 // We can't resolve the name here, as we don't have access to the namespace
                 Object::NamePath { name, .. } => name.to_string(),
                 Object::OpRegion(_) => "[Operation Region]".to_string(),
@@ -1978,13 +2034,13 @@ impl<H: Handler> Interpreter<H> {
                 Object::String(value) => value.clone(),
                 Object::ThermalZone => "[Thermal Zone]".to_string(),
                 Object::Debug => "[Debug Object]".to_string(),
-            }
+            })
         }
 
-        let result = match source1.typ() {
+        let result = match source1.try_read()?.typ() {
             ObjectType::Integer => {
                 let source1 = source1.as_integer()?;
-                let source2 = source2.to_integer_implicit(self.integer_size)?;
+                let source2 = source2.try_read()?.to_integer_implicit(self.integer_size)?;
                 let mut buffer = Vec::new();
                 if self.integer_size == IntegerSize::EightBytes {
                     buffer.extend_from_slice(&source1.to_le_bytes());
@@ -1996,18 +2052,23 @@ impl<H: Handler> Interpreter<H> {
                 Object::Buffer(buffer).wrap()
             }
             ObjectType::Buffer => {
-                let mut buffer = source1.as_buffer()?.to_vec();
-                buffer.extend(source2.to_buffer(self.integer_size)?);
+                let first_guard = source1.try_read()?;
+                let first = first_guard.as_buffer()?;
+                let second = source2.try_read()?.to_buffer_implicit(self.integer_size)?;
+                object_size(first.len().checked_add(second.len()).ok_or(AmlError::TooMuch(Limit::Size))?)?;
+                let mut buffer = first.to_vec();
+                buffer.extend_from_slice(&second);
                 Object::Buffer(buffer).wrap()
             }
             _ => {
-                let source1 = resolve_as_string(&source1);
-                let source2 = resolve_as_string(&source2);
+                let source1 = resolve_as_string(&*source1.try_read()?, self.integer_size)?;
+                let source2 = resolve_as_string(&*source2.try_read()?, self.integer_size)?;
+                object_size(source1.len().checked_add(source2.len()).ok_or(AmlError::TooMuch(Limit::Size))?)?;
                 Object::String(source1 + &source2).wrap()
             }
         };
 
-        match *result {
+        match *result.try_read()? {
             Object::Buffer(ref bytes) => object_size(bytes.len())?,
             Object::String(ref string) => object_size(string.len())?,
             _ => 0,
@@ -2029,7 +2090,8 @@ impl<H: Handler> Interpreter<H> {
     /// Read the digits in one base and write them in the other.
     fn do_bcd(&self, context: &mut MethodContext, op: OpInFlight, from: u64, to: u64) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(value), Argument::Object(target)]);
-        let mut value = value.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
+        let mut value =
+            value.clone().unwrap_transparent_reference()?.try_read()?.to_integer_implicit(self.integer_size)?;
 
         let mut result = 0u64;
         let mut place = 1u64;
@@ -2049,11 +2111,11 @@ impl<H: Handler> Interpreter<H> {
         extract_args!(op => [Argument::Object(object)]);
         let object = self.resolve_name_path(object.clone())?;
 
-        let result = match *object {
+        let result = match *object.try_read()? {
             Object::Buffer(ref buffer) => buffer.len(),
             Object::String(ref str) => str.len(),
             Object::Package(ref package) => package.len(),
-            _ => Err(AmlError::InvalidOperationOnObject { op: Operation::SizeOf, typ: object.typ() })?,
+            _ => Err(AmlError::InvalidOperationOnObject { op: Operation::SizeOf, typ: object.try_read()?.typ() })?,
         };
 
         context.contribute_arg(Argument::Object(Object::Integer(result as u64).wrap()));
@@ -2063,10 +2125,10 @@ impl<H: Handler> Interpreter<H> {
 
     fn do_index(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(object), Argument::Object(index_value), Argument::Object(target)]);
-        let object = object.clone().unwrap_transparent_reference();
-        let index_value = index_value.clone().unwrap_transparent_reference().as_integer()?;
+        let object = object.clone().unwrap_transparent_reference()?;
+        let index_value = index_value.clone().unwrap_transparent_reference()?.as_integer()?;
 
-        let result = match *object {
+        let result = match *object.try_read()? {
             Object::Buffer(ref buffer) => {
                 if index_value as usize >= buffer.len() {
                     Err(AmlError::IndexOutOfBounds)?
@@ -2115,19 +2177,19 @@ impl<H: Handler> Interpreter<H> {
     /// used as package elements) in the namespace. Objects that aren't references are returned
     /// unchanged.
     pub fn resolve_name_path(&self, object: WrappedObject) -> Result<WrappedObject, AmlError> {
-        let mut object = object.unwrap_reference();
+        let mut object = object.unwrap_reference()?;
 
         /*
          * A name can resolve to another unresolved name, and firmware is free to make that
          * circular. Bound the number of indirections we follow rather than recursing.
          */
         for _ in 0..MAX_NAME_PATH_INDIRECTIONS {
-            let (name, scope) = match *object {
+            let (name, scope) = match *object.try_read()? {
                 Object::NamePath { ref name, ref scope } => (name.clone(), scope.clone()),
-                _ => return Ok(object),
+                _ => return Ok(object.clone()),
             };
             let (_, resolved) = self.namespace.lock().search(&name, &scope)?;
-            object = resolved.unwrap_reference();
+            object = resolved.unwrap_reference()?;
         }
 
         Err(AmlError::NameResolutionLoop)
@@ -2138,7 +2200,7 @@ impl<H: Handler> Interpreter<H> {
 
         // TODO: this should technically support scopes as well - this is less easy
         // (they should return `0`)
-        Ok(match object.typ() {
+        Ok(match object.try_read()?.typ() {
             ObjectType::Uninitialized => 0,
             ObjectType::Integer => 1,
             ObjectType::String => 2,
@@ -2162,25 +2224,33 @@ impl<H: Handler> Interpreter<H> {
     }
 
     pub fn do_deref_of(&self, object: WrappedObject, current_scope: &AmlName) -> Result<WrappedObject, AmlError> {
-        let (object, arg_reference) = if matches!(*object, Object::Reference { kind: ReferenceKind::Arg, .. }) {
-            object.read_arg_value()?
-        } else {
-            (object, false)
-        };
-        let object = object.unwrap_transparent_reference();
-        let through_reference = arg_reference || matches!(*object, Object::Reference { .. });
+        let (object, arg_reference) =
+            if matches!(&*object.try_read()?, Object::Reference { kind: ReferenceKind::Arg, .. }) {
+                object.read_arg_value()?
+            } else {
+                (object, false)
+            };
+        let object = object.unwrap_transparent_reference()?;
+        let through_reference = arg_reference || matches!(&*object.try_read()?, Object::Reference { .. });
         let object = if arg_reference { object } else { self.resolve_name_path(object)? };
-        match &*object {
-            Object::BufferField { .. } => Ok(object.read_buffer_field(self.integer_size)?.wrap()),
-            Object::FieldUnit(field) => self.do_field_read(field),
-            Object::String(path) if !through_reference => {
-                let path = AmlName::from_str(path)?;
-                let (_, object) = self.namespace.lock().search(&path, current_scope)?;
-                Ok(object.clone())
-            }
-            Object::Reference { .. } if arg_reference => Ok(object),
-            Object::Reference { .. } => Err(AmlError::NameResolutionLoop),
-            _ => Ok(object),
+        enum ReadTarget {
+            Buffer(Object),
+            Field(FieldUnit),
+            Path(AmlName),
+            Value,
+        }
+        let target = match &*object.try_read()? {
+            descriptor @ Object::BufferField { .. } => ReadTarget::Buffer(descriptor.clone()),
+            Object::FieldUnit(field) => ReadTarget::Field(field.clone()),
+            Object::String(path) if !through_reference => ReadTarget::Path(AmlName::from_str(path)?),
+            Object::Reference { .. } if !arg_reference => return Err(AmlError::NameResolutionLoop),
+            _ => ReadTarget::Value,
+        };
+        match target {
+            ReadTarget::Buffer(field) => Ok(field.read_buffer_field(self.integer_size)?.wrap()),
+            ReadTarget::Field(field) => self.do_field_read(&field),
+            ReadTarget::Path(path) => Ok(self.namespace.lock().search(&path, current_scope)?.1),
+            ReadTarget::Value => Ok(object),
         }
     }
 
@@ -2214,97 +2284,98 @@ impl<H: Handler> Interpreter<H> {
         object: WrappedObject,
         implicit_conversion: bool,
     ) -> Result<WrappedObject, AmlError> {
-        let object = object.unwrap_transparent_reference();
-        let token = self.object_token.lock();
-
-        match unsafe { target.gain_mut(&token) } {
-            Object::Reference { .. } => {
-                let (target_object, implicit_cast_reqd) = target.unwrap_ref_for_store(&token)?;
-
-                if !implicit_cast_reqd
-                    || (!implicit_conversion
-                        && matches!(
-                            *target_object,
-                            Object::Integer(_) | Object::String(_) | Object::Buffer(_) | Object::Package(_)
-                        ))
+        let object = object.unwrap_transparent_reference()?;
+        let target_type = target.try_read()?.typ();
+        if target_type == ObjectType::Reference {
+            let (target_object, implicit_cast_reqd) = target.unwrap_ref_for_store(&self.object_token.lock())?;
+            let target_type = target_object.try_read()?.typ();
+            if !implicit_cast_reqd
+                || (!implicit_conversion
+                    && matches!(
+                        target_type,
+                        ObjectType::Integer | ObjectType::String | ObjectType::Buffer | ObjectType::Package
+                    ))
+            {
+                // Copy before acquiring the exclusive destination guard: self-store is legal.
+                let copy = self.copy_of(&*object.try_read()?)?;
+                let mut destination = target_object.try_write(&self.object_token.lock())?;
+                // The budget callback may reenter; never use an earlier data-type decision to
+                // replace a subsequently installed field or namespace descriptor.
+                if implicit_cast_reqd
+                    && !matches!(
+                        &*destination,
+                        Object::Integer(_) | Object::String(_) | Object::Buffer(_) | Object::Package(_)
+                    )
                 {
-                    let copy = self.copy_of(&object)?;
-                    unsafe {
-                        *target_object.gain_mut(&token) = copy;
+                    return Err(AmlError::InvalidOperationOnObject {
+                        op: Operation::Store,
+                        typ: destination.typ(),
+                    });
+                }
+                *destination = copy;
+            } else {
+                match target_type {
+                    ObjectType::Integer | ObjectType::String | ObjectType::Buffer => {
+                        let copy = object.try_read()?.clone();
+                        target_object
+                            .try_write(&self.object_token.lock())?
+                            .replace_with_implicit_casting(copy, self.integer_size)?;
                     }
-                } else {
-                    match &*target_object {
-                        Object::Integer(_) | Object::String(_) | Object::Buffer(_) => {
-                            // Copied first: both can be the same object.
-                            let copy = (*object).clone();
-                            let target_object = unsafe { target_object.gain_mut(&token) };
-                            target_object.replace_with_implicit_casting(copy, self.integer_size)?;
-                        }
-                        Object::Package(_) if matches!(*object, Object::Package(_)) => {
-                            let copy = self.copy_of(&object)?;
-                            *unsafe { target_object.gain_mut(&token) } = copy;
-                        }
-                        Object::BufferField { .. } => {
-                            // A copy, because the value can be the buffer that the field lies in.
-                            let value = object.to_buffer(IntegerSize::EightBytes)?;
-                            let target_object = unsafe { target_object.gain_mut(&token) };
-                            target_object.write_buffer_field(&value, &token)?
-                        }
-
-                        /*
-                         * TODO: stores to fields with BufferAcc can return a different value to the
-                         * object stored. This is used for complex field types with a
-                         * write-then-read pattern. We should perform a read in those cases and
-                         * return that instead.
-                         */
-                        Object::FieldUnit(field_unit) => {
-                            let field_unit = field_unit.clone();
-                            self.do_field_write(&field_unit, object.clone())?
-                        }
-
-                        _ => {
+                    ObjectType::Package if matches!(&*object.try_read()?, Object::Package(_)) => {
+                        let copy = self.copy_of(&*object.try_read()?)?;
+                        let mut destination = target_object.try_write(&self.object_token.lock())?;
+                        if !matches!(&*destination, Object::Package(_)) {
                             return Err(AmlError::InvalidOperationOnObject {
                                 op: Operation::Store,
-                                typ: target_object.typ(),
+                                typ: destination.typ(),
                             });
                         }
+                        *destination = copy;
                     }
+                    ObjectType::BufferField => {
+                        let value = object.try_read()?.to_buffer(IntegerSize::EightBytes)?;
+                        let mut field = target_object.try_read()?.clone();
+                        field.write_buffer_field(&value, &self.object_token.lock())?;
+                    }
+                    ObjectType::FieldUnit => {
+                        let field = match &*target_object.try_read()? {
+                            Object::FieldUnit(field) => field.clone(),
+                            _ => return Err(AmlError::Malformed),
+                        };
+                        self.do_field_write(&field, object.clone())?;
+                    }
+                    typ => return Err(AmlError::InvalidOperationOnObject { op: Operation::Store, typ }),
                 }
             }
-            Object::Debug => {}
-            Object::Integer(0) => {} // Store to NullName
-            _ => {
-                return Err(AmlError::InvalidOperationOnObject { op: Operation::Store, typ: target.typ() });
-            }
+        } else if target_type != ObjectType::Debug && !matches!(&*target.try_read()?, Object::Integer(0)) {
+            return Err(AmlError::InvalidOperationOnObject { op: Operation::Store, typ: target_type });
         }
-
         Ok(object)
     }
 
-    /// Copy `object` into `target`, matching the expected behaviour of `DefCopyObject`.
-    ///
-    /// Those rules break into two parts:
-    /// 1. How to deal with Args, Locals, references - which are dealt with by
-    ///    [`WrappedObject::unwrap_ref_for_copyobject`]
-    /// 2. What to do when copying over objects of various types, which are dealt with here.
+    /// Copy the supported destination with source reads completed before exclusive mutation.
     fn do_copy_object(&self, target: WrappedObject, object: WrappedObject) -> Result<WrappedObject, AmlError> {
-        let token = self.object_token.lock();
-        let dst = target.unwrap_ref_for_copyobject(&token)?;
-        let object = object.clone().unwrap_transparent_reference();
-
-        match *dst {
-            Object::BufferField { .. } => {
-                unsafe { dst.gain_mut(&token) }
-                    .write_buffer_field(object.to_buffer(self.integer_size)?.as_slice(), &token)?;
+        let dst = target.unwrap_ref_for_copyobject(&self.object_token.lock())?;
+        let object = object.unwrap_transparent_reference()?;
+        let typ = dst.try_read()?.typ();
+        match typ {
+            ObjectType::BufferField => {
+                let value = object.try_read()?.to_buffer(self.integer_size)?;
+                let mut field = dst.try_read()?.clone();
+                field.write_buffer_field(&value, &self.object_token.lock())?;
             }
-            Object::FieldUnit(ref field_unit) => self.do_field_write(field_unit, object.clone())?,
+            ObjectType::FieldUnit => {
+                let field = match &*dst.try_read()? {
+                    Object::FieldUnit(field) => field.clone(),
+                    _ => return Err(AmlError::Malformed),
+                };
+                self.do_field_write(&field, object.clone())?;
+            }
             _ => {
-                // Copied first: both can be the same object.
-                let copy = self.copy_of(&object)?;
-                *unsafe { dst.gain_mut(&token) } = copy;
+                let copy = self.copy_of(&*object.try_read()?)?;
+                *dst.try_write(&self.object_token.lock())? = copy;
             }
         }
-
         Ok(object)
     }
 
@@ -2327,9 +2398,11 @@ impl<H: Handler> Interpreter<H> {
         if depth == MAX_COPY_DEPTH {
             return Err(AmlError::TooMuch(Limit::Size));
         }
-        let list = list.iter().map(|element| match **element {
-            Object::Reference { .. } => Ok(element.clone()),
-            ref element => Ok(self.copy_within(element, left, depth + 1)?.wrap()),
+        let list = list.iter().map(|element| {
+            Ok(match &*element.try_read()? {
+                Object::Reference { .. } => element.clone(),
+                element => self.copy_within(element, left, depth + 1)?.wrap(),
+            })
         });
         Ok(Object::Package(list.collect::<Result<_, AmlError>>()?))
     }
@@ -2363,9 +2436,9 @@ impl<H: Handler> Interpreter<H> {
 
     /// The register field of a bank or index field. Only a plain field can be one here, so that
     /// reading it never goes deeper.
-    fn plain_field(object: &WrappedObject) -> Result<&FieldUnit, AmlError> {
-        match &**object {
-            Object::FieldUnit(field) if matches!(field.kind, FieldUnitKind::Normal { .. }) => Ok(field),
+    fn plain_field(object: &WrappedObject) -> Result<FieldUnit, AmlError> {
+        match &*object.try_read()? {
+            Object::FieldUnit(field) if matches!(field.kind, FieldUnitKind::Normal { .. }) => Ok(field.clone()),
             _ => Err(AmlError::Malformed),
         }
     }
@@ -2391,11 +2464,11 @@ impl<H: Handler> Interpreter<H> {
         };
 
         let (read_region, index_field_idx) = match field.kind {
-            FieldUnitKind::Normal { ref region } => (region, 0),
+            FieldUnitKind::Normal { ref region } => (region.clone(), 0),
             FieldUnitKind::Bank { ref region, ref bank, bank_value } => {
                 let bank = Self::plain_field(bank)?;
-                self.do_field_write(bank, Object::Integer(bank_value).wrap())?;
-                (region, 0)
+                self.do_field_write(&bank, Object::Integer(bank_value).wrap())?;
+                (region.clone(), 0)
             }
             FieldUnitKind::Index { index: _, ref data } => {
                 let data = Self::plain_field(data)?;
@@ -2403,11 +2476,12 @@ impl<H: Handler> Interpreter<H> {
                     return Err(AmlError::Malformed);
                 };
                 let reg_idx = field.bit_index / 8;
-                (region, reg_idx)
+                (region.clone(), reg_idx)
             }
         };
-        let Object::OpRegion(ref read_region) = **read_region else {
-            return Err(AmlError::Malformed);
+        let read_region = match &*read_region.try_read()? {
+            Object::OpRegion(region) => region.clone(),
+            _ => return Err(AmlError::Malformed),
         };
 
         /*
@@ -2436,7 +2510,7 @@ impl<H: Handler> Interpreter<H> {
                     let index = Self::plain_field(index)?;
                     let data = Self::plain_field(data)?;
                     self.do_field_write(
-                        index,
+                        &index,
                         Object::Integer((index_field_idx + i * (access_width_bits / 8)) as u64).wrap(),
                     )?;
 
@@ -2446,7 +2520,7 @@ impl<H: Handler> Interpreter<H> {
                 }
             };
 
-            let raw = self.do_native_region_read(read_region, aligned_offset / 8, access_width_bits / 8)?;
+            let raw = self.do_native_region_read(&read_region, aligned_offset / 8, access_width_bits / 8)?;
             let src_index = if i == 0 { field.bit_index % access_width_bits } else { 0 };
             let remaining_length = field.bit_length - read_so_far;
             let length = if i == 0 {
@@ -2468,10 +2542,13 @@ impl<H: Handler> Interpreter<H> {
     fn do_field_write_unlocked(&self, field: &FieldUnit, value: WrappedObject) -> Result<(), AmlError> {
         trace!("AML field write. Field = {:?}. Value = {}", field, value);
 
-        let value_bytes = match &*value {
-            Object::Integer(value) => &value.to_le_bytes() as &[u8],
-            Object::Buffer(bytes) => bytes,
-            _ => Err(AmlError::ObjectNotOfExpectedType { expected: ObjectType::Integer, got: value.typ() })?,
+        let value_bytes = match &*value.try_read()? {
+            Object::Integer(value) => value.to_le_bytes().to_vec(),
+            Object::Buffer(bytes) => {
+                object_size(bytes.len())?;
+                bytes.clone()
+            }
+            other => Err(AmlError::ObjectNotOfExpectedType { expected: ObjectType::Integer, got: other.typ() })?,
         };
         let access_width_bits = field.flags.access_type_bytes()? * 8;
 
@@ -2480,11 +2557,11 @@ impl<H: Handler> Interpreter<H> {
         // - index_field_idx is the initial index to write into the Index register of an index
         //   field. For all other field types it is unused and set to zero.
         let (write_region, index_field_idx) = match field.kind {
-            FieldUnitKind::Normal { ref region } => (region, 0),
+            FieldUnitKind::Normal { ref region } => (region.clone(), 0),
             FieldUnitKind::Bank { ref region, ref bank, bank_value } => {
                 let bank = Self::plain_field(bank)?;
-                self.do_field_write(bank, Object::Integer(bank_value).wrap())?;
-                (region, 0)
+                self.do_field_write(&bank, Object::Integer(bank_value).wrap())?;
+                (region.clone(), 0)
             }
             FieldUnitKind::Index { index: _, ref data } => {
                 let data = Self::plain_field(data)?;
@@ -2492,11 +2569,12 @@ impl<H: Handler> Interpreter<H> {
                     return Err(AmlError::Malformed);
                 };
                 let reg_idx = field.bit_index / 8;
-                (data_region, reg_idx)
+                (data_region.clone(), reg_idx)
             }
         };
-        let Object::OpRegion(ref write_region) = **write_region else {
-            return Err(AmlError::Malformed);
+        let write_region = match &*write_region.try_read()? {
+            Object::OpRegion(region) => region.clone(),
+            _ => return Err(AmlError::Malformed),
         };
 
         // TODO: maybe also a fast path for writes
@@ -2518,7 +2596,7 @@ impl<H: Handler> Interpreter<H> {
                     let index = Self::plain_field(index)?;
                     let data = Self::plain_field(data)?;
                     self.do_field_write(
-                        index,
+                        &index,
                         Object::Integer((index_field_idx + i * (access_width_bits / 8)) as u64).wrap(),
                     )?;
 
@@ -2537,7 +2615,7 @@ impl<H: Handler> Interpreter<H> {
             let mut bytes = if dst_index > 0 || (field.bit_length - written_so_far) < access_width_bits {
                 match field.flags.update_rule() {
                     FieldUpdateRule::Preserve => self
-                        .do_native_region_read(write_region, aligned_offset / 8, access_width_bits / 8)?
+                        .do_native_region_read(&write_region, aligned_offset / 8, access_width_bits / 8)?
                         .to_le_bytes(),
                     FieldUpdateRule::WriteAsOnes => [0xff; 8],
                     FieldUpdateRule::WriteAsZeros => [0; 8],
@@ -2553,9 +2631,9 @@ impl<H: Handler> Interpreter<H> {
                 usize::min(remaining_length, access_width_bits)
             };
 
-            object::copy_bits(value_bytes, written_so_far, &mut bytes, dst_index, length);
+            object::copy_bits(&value_bytes, written_so_far, &mut bytes, dst_index, length);
             self.do_native_region_write(
-                write_region,
+                &write_region,
                 aligned_offset / 8,
                 access_width_bits / 8,
                 u64::from_le_bytes(bytes),
@@ -2810,7 +2888,7 @@ impl MethodContext {
         args: Vec<WrappedObject>,
         scope: AmlName,
     ) -> Result<MethodContext, AmlError> {
-        if let Object::Method { code, flags, .. } = &*method {
+        if let Object::Method { code, flags, .. } = &*method.try_read()? {
             if args.len() != flags.arg_count() {
                 return Err(AmlError::MethodArgCountIncorrect);
             }
@@ -2836,7 +2914,7 @@ impl MethodContext {
             };
             Ok(context)
         } else {
-            Err(AmlError::ObjectNotOfExpectedType { expected: ObjectType::Method, got: method.typ() })
+            Err(AmlError::ObjectNotOfExpectedType { expected: ObjectType::Method, got: method.try_read()?.typ() })
         }
     }
 
@@ -3372,6 +3450,8 @@ pub enum Operation {
 #[derive(Clone, PartialEq, Debug)]
 #[non_exhaustive]
 pub enum AmlError {
+    /// An existing read or write guard conflicts with access to shared AML storage.
+    BorrowConflict,
     RunOutOfStream,
     IllegalOpcode(u16),
     InvalidFieldFlags,
@@ -3474,5 +3554,103 @@ pub enum IntegerSize {
 impl IntegerSize {
     pub fn from_revision(revision: u8) -> IntegerSize {
         if revision >= 2 { IntegerSize::EightBytes } else { IntegerSize::FourBytes }
+    }
+}
+
+#[cfg(test)]
+mod borrow_tests {
+    use super::*;
+    use alloc::{boxed::Box, rc::Rc};
+    use core::cell::RefCell;
+
+    type Action = Box<dyn Fn() -> Result<(), AmlError>>;
+    struct Reenter {
+        action: RefCell<Option<Action>>,
+    }
+    impl Handler for Reenter {
+        fn step(&self) -> Result<(), AmlError> {
+            let action = self.action.borrow_mut().take();
+            if let Some(action) = action {
+                action()?;
+            }
+            Ok(())
+        }
+        fn read(&self, space: RegionSpace, _: u64, _: u8) -> Result<u64, AmlError> {
+            Err(AmlError::Refused(space))
+        }
+        fn write(&self, space: RegionSpace, _: u64, _: u8, _: u64) -> Result<(), AmlError> {
+            Err(AmlError::Refused(space))
+        }
+        fn nanos_since_boot(&self) -> u64 {
+            0
+        }
+        fn stall(&self, _: u64) -> Result<(), AmlError> {
+            Ok(())
+        }
+        fn sleep(&self, _: u64) -> Result<(), AmlError> {
+            Ok(())
+        }
+        fn lock_firmware(&self, _: bool) -> Result<(), AmlError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn bounded_copy_step_reentry_propagates_conflict_without_mutation_or_lock_panic() {
+        let interpreter = Rc::new(Interpreter::new(Reenter { action: RefCell::new(None) }, 2));
+        let value = Object::Buffer(vec![3, 4]).wrap();
+        let weak = Rc::downgrade(&interpreter);
+        let target = Object::Reference { kind: ReferenceKind::Named, inner: value.clone() }.wrap();
+        *interpreter.handler.action.borrow_mut() = Some(Box::new(move || {
+            weak.upgrade().unwrap().do_store(target.clone(), Object::Integer(9).wrap()).map(|_| ())
+        }));
+        let result = interpreter.copy_of(&value.try_read().unwrap());
+        assert!(matches!(result, Err(AmlError::BorrowConflict)));
+        assert_eq!(value.try_read().unwrap().as_buffer().unwrap(), &[3, 4]);
+        let target = Object::Reference { kind: ReferenceKind::Named, inner: value.clone() }.wrap();
+        interpreter.do_copy_object(target, Object::Integer(9).wrap()).unwrap();
+        assert_eq!(value.as_integer().unwrap(), 9);
+    }
+
+    #[test]
+    fn self_store_and_overlapping_buffer_fields_read_before_exclusive_mutation() {
+        let interpreter = Interpreter::new(Reenter { action: RefCell::new(None) }, 2);
+        let buffer = Object::Buffer(vec![3, 4]).wrap();
+        let target = Object::Reference { kind: ReferenceKind::Named, inner: buffer.clone() }.wrap();
+        interpreter.do_store(target.clone(), buffer.clone()).unwrap();
+        interpreter.do_copy_object(target, buffer.clone()).unwrap();
+        assert_eq!(buffer.try_read().unwrap().as_buffer().unwrap(), &[3, 4]);
+        let field = Object::BufferField { buffer: buffer.clone(), offset: 8, length: 8 }.wrap();
+        let target = Object::Reference { kind: ReferenceKind::Named, inner: field }.wrap();
+        interpreter.do_store(target, buffer.clone()).unwrap();
+        assert_eq!(buffer.try_read().unwrap().as_buffer().unwrap(), &[3, 3]);
+    }
+
+    #[test]
+    fn table_borrow_conflicts_are_fatal_and_method_cleanup_keeps_prior_objects() {
+        let interpreter = Interpreter::new(Reenter { action: RefCell::new(None) }, 2);
+        let value = Object::Integer(3).wrap();
+        interpreter.namespace.lock().insert("\\FLAG".parse().unwrap(), value.clone()).unwrap();
+        // Store(One,FLAG), followed by Name(LATE,One): conflict must not be skipped.
+        let table = b"\x70\x01FLAG\x08LATE\x01";
+        let guard = value.try_read().unwrap();
+        assert!(matches!(interpreter.load_table(table), Err(AmlError::BorrowConflict)));
+        assert!(interpreter.namespace.lock().get("\\LATE".parse().unwrap()).is_err());
+        assert_eq!(guard.as_integer().unwrap(), 3);
+        // Method body creates TMP0 before the conflicting Store. Error cleanup removes TMP0 only.
+        let method = Object::Method {
+            code: Arc::from(b"\x08TMP0\x01\x70\x01FLAG".as_slice()),
+            flags: MethodFlags(0),
+            scope: "\\METH".parse().unwrap(),
+        }
+        .wrap();
+        interpreter.namespace.lock().insert("\\METH".parse().unwrap(), method).unwrap();
+        assert!(matches!(interpreter.evaluate("\\METH".parse().unwrap(), vec![]), Err(AmlError::BorrowConflict)));
+        assert!(interpreter.namespace.lock().get("\\METH.TMP0".parse().unwrap()).is_err());
+        assert_eq!(guard.as_integer().unwrap(), 3);
+        drop(guard);
+        interpreter.evaluate("\\METH".parse().unwrap(), vec![]).unwrap();
+        assert_eq!(value.as_integer().unwrap(), 1);
+        assert!(interpreter.namespace.lock().get("\\METH.TMP0".parse().unwrap()).is_err());
     }
 }

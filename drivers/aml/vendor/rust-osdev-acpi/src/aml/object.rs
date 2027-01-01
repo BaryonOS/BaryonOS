@@ -8,7 +8,12 @@ use alloc::{
     vec::Vec,
 };
 use bit_field::BitField;
-use core::{cell::UnsafeCell, cmp::Ordering, fmt, ops, sync::atomic::AtomicU64};
+use core::{
+    cell::{Ref, RefCell, RefMut},
+    cmp::Ordering,
+    fmt,
+    sync::atomic::AtomicU64,
+};
 
 type NativeMethod = dyn Fn(&[WrappedObject]) -> Result<WrappedObject, AmlError>;
 
@@ -66,16 +71,16 @@ impl fmt::Display for Object {
             Object::Method { .. } => write!(f, "Method"),
             Object::NativeMethod { .. } => write!(f, "NativeMethod"),
             Object::Mutex { .. } => write!(f, "Mutex"),
-            Object::Reference { kind, inner } => write!(f, "Reference({:?} -> {})", kind, **inner),
+            Object::Reference { kind, inner } => write!(f, "Reference({:?} -> {})", kind, inner),
             Object::NamePath { name, scope } => write!(f, "NamePath({name} from {scope})"),
             Object::OpRegion(region) => write!(f, "{region:?}"),
             Object::Package(elements) => {
                 write!(f, "Package {{ ")?;
                 for (i, element) in elements.iter().enumerate() {
                     if i == elements.len() - 1 {
-                        write!(f, "{}", **element)?;
+                        write!(f, "{}", element)?;
                     } else {
-                        write!(f, "{}, ", **element)?;
+                        write!(f, "{}, ", element)?;
                     }
                 }
                 write!(f, " }}")?;
@@ -93,165 +98,156 @@ impl fmt::Display for Object {
     }
 }
 
-/// `ObjectToken` is used to mediate mutable access to objects from a [`WrappedObject`]. It must be
-/// acquired by locking the single token provided by [`super::Interpreter`].
+/// Interpreter mutation token. The backing cell, rather than the token alone, enforces aliasing.
 #[non_exhaustive]
 pub struct ObjectToken {
     _dont_construct_me: (),
 }
-
 impl ObjectToken {
-    /// Create an [`ObjectToken`]. This should **only** be done **once** by the main interpreter,
-    /// as contructing your own token allows invalid mutable access to objects.
     pub(super) unsafe fn create_interpreter_token() -> ObjectToken {
         ObjectToken { _dont_construct_me: () }
     }
 }
-
 /// How many references are followed. Tables can make a circle of them.
 const MAX_REFERENCES: usize = 2048;
-
-#[derive(Clone, Debug)]
-pub struct WrappedObject(Arc<UnsafeCell<Object>>);
-
+/// Shared AML storage. Every borrow of the backing object is checked across all cloned handles.
+#[derive(Clone)]
+pub struct WrappedObject(Arc<RefCell<Object>>);
 impl WrappedObject {
     pub fn new(object: Object) -> WrappedObject {
         #[allow(clippy::arc_with_non_send_sync)]
-        WrappedObject(Arc::new(UnsafeCell::new(object)))
+        WrappedObject(Arc::new(RefCell::new(object)))
     }
-
-    /// Gain a mutable reference to an [`Object`] from this [`WrappedObject`].
-    ///
-    /// # Safety
-    /// This requires an [`ObjectToken`] which is protected by a lock on [`super::Interpreter`],
-    /// which prevents mutable access to objects from multiple contexts. It does not, however,
-    /// prevent the same object, referenced from multiple [`WrappedObject`]s, having multiple
-    /// mutable (and therefore aliasing) references being made to it, and therefore care must be
-    /// taken in the interpreter to prevent this.
-    pub unsafe fn gain_mut<'r, 'a, 't>(&'a self, _token: &'t ObjectToken) -> &'r mut Object
-    where
-        't: 'r,
-        'a: 'r,
-    {
-        unsafe { &mut *(self.0.get()) }
+    /// Read the backing object while retaining the guard for every reference derived from it.
+    pub fn try_read(&self) -> Result<Ref<'_, Object>, AmlError> {
+        self.0.try_borrow().map_err(|_| AmlError::BorrowConflict)
     }
-
-    pub fn unwrap_reference(self) -> WrappedObject {
+    pub fn as_integer(&self) -> Result<u64, AmlError> {
+        self.try_read()?.as_integer()
+    }
+    pub(crate) fn try_write(&self, _token: &ObjectToken) -> Result<RefMut<'_, Object>, AmlError> {
+        self.0.try_borrow_mut().map_err(|_| AmlError::BorrowConflict)
+    }
+    pub fn unwrap_reference(self) -> Result<WrappedObject, AmlError> {
         let mut object = self;
         for _ in 0..MAX_REFERENCES {
-            if let Object::Reference { ref inner, .. } = *object {
-                object = inner.clone();
+            let next = match &*object.try_read()? {
+                Object::Reference { inner, .. } => Some(inner.clone()),
+                _ => None,
+            };
+            if let Some(next) = next {
+                object = next;
             } else {
-                return object.clone();
+                return Ok(object);
             }
         }
-        Object::Uninitialized.wrap()
+        Err(AmlError::NameResolutionLoop)
     }
-
     /// Read an Arg slot, consuming at most its first actual AML reference.
     /// The flag distinguishes a consumed reference from an ordinary value for DerefOf(ArgX).
     pub(crate) fn read_arg_value(self) -> Result<(WrappedObject, bool), AmlError> {
-        if !matches!(*self, Object::Reference { kind: ReferenceKind::Arg, .. }) {
+        if !matches!(&*self.try_read()?, Object::Reference { kind: ReferenceKind::Arg, .. }) {
             return Err(AmlError::InvalidArgType);
         }
         let mut object = self;
         let mut followed = false;
         for _ in 0..MAX_REFERENCES {
-            match &*object {
+            let next = match &*object.try_read()? {
                 Object::Reference {
                     kind: ReferenceKind::Arg | ReferenceKind::Local | ReferenceKind::Named,
                     inner,
-                } => {
-                    object = inner.clone();
-                }
+                } => Some(inner.clone()),
                 Object::Reference { kind: ReferenceKind::RefOf | ReferenceKind::Index, inner } if !followed => {
-                    object = inner.clone();
                     followed = true;
+                    Some(inner.clone())
                 }
                 Object::Reference { kind: ReferenceKind::Unresolved, .. } => return Err(AmlError::InvalidArgType),
-                _ => return Ok((object, followed)),
+                _ => None,
+            };
+            if let Some(next) = next {
+                object = next;
+            } else {
+                return Ok((object, followed));
             }
         }
         Err(AmlError::NameResolutionLoop)
     }
-
-    /// Unwraps 'transparent' references (e.g. locals, arguments, and internal usage of reference-type objects), but maintain 'real'
-    /// references deliberately created by AML.
-    pub fn unwrap_transparent_reference(self) -> WrappedObject {
+    /// Follow transparent slots, preserving real references deliberately created by AML.
+    pub fn unwrap_transparent_reference(self) -> Result<WrappedObject, AmlError> {
         let mut object = self;
         for _ in 0..MAX_REFERENCES {
-            if let Object::Reference { kind, ref inner } = *object
-                && (kind == ReferenceKind::Local || kind == ReferenceKind::Arg || kind == ReferenceKind::Named)
-            {
-                object = inner.clone();
+            let next = match &*object.try_read()? {
+                Object::Reference {
+                    kind: ReferenceKind::Arg | ReferenceKind::Local | ReferenceKind::Named,
+                    inner,
+                } => Some(inner.clone()),
+                _ => None,
+            };
+            if let Some(next) = next {
+                object = next;
             } else {
-                return object.clone();
+                return Ok(object);
             }
         }
-        Object::Uninitialized.wrap()
+        Err(AmlError::NameResolutionLoop)
     }
-
-    /// Unwrap a reference that is about to be stored to - find the target object.
-    ///
-    /// Take into account the store rules as enumerated by `Interpreter::do_store`
-    ///
-    /// Returns a tuple containing:
-    /// - The object that should be modified
-    /// - A boolean indicating whether an implicit cast should occur before the store
+    /// Locate the Store target without retaining a borrow across rebinding or execution.
     pub(crate) fn unwrap_ref_for_store(self, token: &ObjectToken) -> Result<(WrappedObject, bool), AmlError> {
-        let Object::Reference { kind: outer_kind, .. } = *self else {
-            return Err(AmlError::ObjectNotOfExpectedType { expected: ObjectType::Reference, got: self.typ() });
+        let outer_kind = match &*self.try_read()? {
+            Object::Reference { kind, .. } => *kind,
+            other => {
+                return Err(AmlError::ObjectNotOfExpectedType {
+                    expected: ObjectType::Reference,
+                    got: other.typ(),
+                });
+            }
         };
-
-        // If we're storing directly to an Arg then the strange Windows NT behaviour for strings
-        // doesn't apply. (see the comments in `Interpreter<H>::do_store` for more)
         let store_to_arg = outer_kind == ReferenceKind::Arg;
-
         if store_to_arg {
             let mut value = self.clone();
             for _ in 0..MAX_REFERENCES {
-                match &*value {
+                let (next, rebind) = match &*value.try_read()? {
                     Object::Reference {
                         kind: ReferenceKind::Arg | ReferenceKind::Local | ReferenceKind::Named,
                         inner,
-                    } => {
-                        value = inner.clone();
-                    }
-                    Object::Reference { .. } => break,
-                    _ => {
-                        let new_inner = Object::Uninitialized.wrap();
-                        // SAFETY: token serializes mutation and no borrow of self is retained.
-                        unsafe { self.gain_mut(token) }.set_arg_inner(new_inner.clone());
-                        return Ok((new_inner, false));
-                    }
+                    } => (Some(inner.clone()), false),
+                    Object::Reference { .. } => (None, false),
+                    _ => (None, true),
+                };
+                if rebind {
+                    let new_inner = Object::Uninitialized.wrap();
+                    self.try_write(token)?.set_arg_inner(new_inner.clone());
+                    return Ok((new_inner, false));
+                }
+                if let Some(next) = next {
+                    value = next;
+                } else {
+                    break;
                 }
             }
         }
-
-        // Set once we've unwrapped through a true reference. This helps decide whether the target
-        // should be overwritten in full, or if an implicit cast to the target type is needed.
         let mut crossed_true_reference = false;
-
-        // If we reach an Arg that directly references a Local, we should store in the Arg instead
-        // of the Local (see [issue #313](https://github.com/rust-osdev/acpi/issues/313)). Except
-        // for the strange Windows NT behaviour handled in the `match arg_to_local` statement below.
         let mut arg_to_local: Option<WrappedObject> = None;
-
-        // A package element is replaced, unless it holds a reference
-        let mut target = match *self {
-            Object::Reference { kind: ReferenceKind::Index, ref inner } => inner.clone(),
+        let mut target = match &*self.try_read()? {
+            Object::Reference { kind: ReferenceKind::Index, inner } => inner.clone(),
             _ => self.clone(),
         };
-
         for _ in 0..MAX_REFERENCES {
-            let Object::Reference { kind, ref inner } = *target else {
-                return Ok(match arg_to_local {
-                    Some(_) if !store_to_arg && target.typ() == ObjectType::String => (target.clone(), true),
-                    Some(arg) => (arg, false),
-                    None => (target.clone(), !store_to_arg && crossed_true_reference),
-                });
+            let (kind, inner) = {
+                let guard = target.try_read()?;
+                match &*guard {
+                    Object::Reference { kind, inner } => (*kind, inner.clone()),
+                    _ => {
+                        return Ok(match arg_to_local {
+                            Some(_) if !store_to_arg && guard.typ() == ObjectType::String => {
+                                (target.clone(), true)
+                            }
+                            Some(arg) => (arg, false),
+                            None => (target.clone(), !store_to_arg && crossed_true_reference),
+                        });
+                    }
+                }
             };
-
             match kind {
                 ReferenceKind::Named | ReferenceKind::RefOf | ReferenceKind::Index => {
                     crossed_true_reference = true
@@ -259,60 +255,42 @@ impl WrappedObject {
                 ReferenceKind::Local => {}
                 ReferenceKind::Arg => {
                     if arg_to_local.is_none()
-                        && matches!(**inner, Object::Reference { kind: ReferenceKind::Local, .. })
+                        && matches!(&*inner.try_read()?, Object::Reference { kind: ReferenceKind::Local, .. })
                     {
                         arg_to_local = Some(inner.clone());
                     }
                 }
                 ReferenceKind::Unresolved => return Err(AmlError::StoreToInvalidReferenceType),
             }
-
-            target = inner.clone();
+            target = inner;
         }
         Err(AmlError::NameResolutionLoop)
     }
-
-    /// Decide where to store the result of a `CopyObject` command.
-    ///
-    /// This depends on the object referenced:
-    ///    - Locals are overwritten
-    ///    - Args are overwritten, unless they are references, in which case the referenced object is overwritten
-    ///    - Objects referenced by name are overwritten
-    ///    - Index references cause the object at the index to be overwritten
-    ///    - Other reference operations are not allowed
-    ///
-    /// This is defined in the
-    /// [Object Storing and Copying Rules](https://uefi.org/specs/ACPI/6.6/19_ASL_Reference.html#object-storing-and-copying-rules)
-    /// table of the ACPI spec.
-    ///
-    /// This function requires an ObjectToken as it *may* update the referenced object if it is an
-    /// Arg reference that does not contain a "true" reference. (In that case, the Arg is rebound
-    /// to a new, uninitialised object - as described within the function body.)
+    /// CopyObject rebinds ordinary argument slots but follows explicit reference targets.
     pub(crate) fn unwrap_ref_for_copyobject(self, token: &ObjectToken) -> Result<WrappedObject, AmlError> {
-        let Object::Reference { kind, ref inner } = *self else {
-            return Err(AmlError::InternalError("Target of CopyObject must be a reference".to_string()));
+        let (kind, inner) = match &*self.try_read()? {
+            Object::Reference { kind, inner } => (*kind, inner.clone()),
+            _ => return Err(AmlError::InternalError("Target of CopyObject must be a reference".to_string())),
         };
-
-        let dst = match kind {
-            ReferenceKind::Named | ReferenceKind::Local => inner.clone().unwrap_transparent_reference(),
+        Ok(match kind {
+            ReferenceKind::Named | ReferenceKind::Local => inner.unwrap_transparent_reference()?,
             ReferenceKind::Arg => {
-                // Only a `RefOf` is followed. Otherwise the Arg is rebound: it is repointed at a
-                // new, uninitialised object that is immediately overwritten by this function's
-                // caller.
-                //
-                // This is needed to prevent the CopyObject operation from being visible in any
-                // methods higher up the call stack.
-                if !matches!(**inner, Object::Reference { kind: ReferenceKind::RefOf, .. }) {
+                if !matches!(&*inner.try_read()?, Object::Reference { kind: ReferenceKind::RefOf, .. }) {
                     let new_inner = Object::Uninitialized.wrap();
-                    // SAFETY: Provided by the use of the token, and self being owned rather than
-                    // borrowed in this function.
-                    unsafe { self.gain_mut(token) }.set_arg_inner(new_inner.clone());
+                    self.try_write(token)?.set_arg_inner(new_inner.clone());
                     return Ok(new_inner);
                 }
-                let mut dst = inner.clone();
+                let mut dst = inner;
                 let mut followed = 0;
-                while let Object::Reference { kind: ReferenceKind::RefOf, inner: ref target } = *dst {
-                    dst = target.clone().unwrap_transparent_reference();
+                loop {
+                    let next = match &*dst.try_read()? {
+                        Object::Reference { kind: ReferenceKind::RefOf, inner } => Some(inner.clone()),
+                        _ => None,
+                    };
+                    let Some(next) = next else {
+                        break;
+                    };
+                    dst = next.unwrap_transparent_reference()?;
                     followed += 1;
                     if followed > MAX_REFERENCES {
                         return Err(AmlError::NameResolutionLoop);
@@ -320,33 +298,22 @@ impl WrappedObject {
                 }
                 dst
             }
-            ReferenceKind::Index => inner.clone(),
-            ReferenceKind::RefOf | ReferenceKind::Unresolved => {
-                return Err(AmlError::StoreToInvalidReferenceType);
-            }
-        };
-
-        Ok(dst)
+            ReferenceKind::Index => inner,
+            ReferenceKind::RefOf | ReferenceKind::Unresolved => return Err(AmlError::StoreToInvalidReferenceType),
+        })
     }
 }
-
-impl ops::Deref for WrappedObject {
-    type Target = Object;
-
-    fn deref(&self) -> &Self::Target {
-        /*
-         * SAFETY: elided lifetime ensures reference cannot outlive at least one reference-counted
-         * instance of the object. `WrappedObject::gain_mut` is unsafe, and so it is the user's
-         * responsibility to ensure shared references from `Deref` do not co-exist with an
-         * exclusive reference.
-         */
-        unsafe { &*self.0.get() }
+impl fmt::Debug for WrappedObject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WrappedObject").finish_non_exhaustive()
     }
 }
-
 impl fmt::Display for WrappedObject {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Wrapped({})", unsafe { &*self.0.get() })
+        match self.try_read() {
+            Ok(object) => write!(f, "Wrapped({object})"),
+            Err(_) => write!(f, "Wrapped(<borrow conflict>)"),
+        }
     }
 }
 
@@ -455,9 +422,30 @@ impl Object {
         }
     }
 
+    /// Data-operand conversion for concatenation/comparison; raw field conversion stays separate.
+    pub(crate) fn to_buffer_implicit(&self, integer_size: IntegerSize) -> Result<Vec<u8>, AmlError> {
+        if let Object::String(string) = self {
+            let length = if string.is_empty() {
+                0
+            } else {
+                string.len().checked_add(1).ok_or(AmlError::TooMuch(Limit::Size))?
+            };
+            object_size(length)?;
+            let mut buffer = Vec::with_capacity(length);
+            buffer.extend_from_slice(string.as_bytes());
+            if !string.is_empty() {
+                buffer.push(0);
+            }
+            Ok(buffer)
+        } else {
+            self.to_buffer(integer_size)
+        }
+    }
+
     pub fn read_buffer_field(&self, integer_size: IntegerSize) -> Result<Object, AmlError> {
         if let Self::BufferField { buffer, offset, length } = self {
-            let buffer = buffer.clone().unwrap_transparent_reference();
+            let buffer = buffer.clone().unwrap_transparent_reference()?;
+            let buffer = buffer.try_read()?;
             let buffer = match &*buffer {
                 Object::Buffer(buffer) => buffer.as_slice(),
                 Object::String(string) => string.as_bytes(),
@@ -485,8 +473,9 @@ impl Object {
 
     pub fn write_buffer_field(&mut self, value: &[u8], token: &ObjectToken) -> Result<(), AmlError> {
         if let Self::BufferField { buffer, offset, length } = self {
-            let buffer = buffer.clone().unwrap_transparent_reference();
-            match unsafe { buffer.gain_mut(token) } {
+            let buffer = buffer.clone().unwrap_transparent_reference()?;
+            let mut buffer = buffer.try_write(token)?;
+            match &mut *buffer {
                 Object::Buffer(buffer) => {
                     check_range(buffer, *offset, *length)?;
                     copy_bits(value, 0, buffer, *offset, *length);
@@ -923,7 +912,8 @@ mod tests {
         let target = local1.unwrap_ref_for_store(&token());
         let target = target.unwrap();
 
-        let target_obj = &*target.0;
+        let target_guard = target.0.try_read().unwrap();
+        let target_obj = &*target_guard;
         let Object::Integer(x) = target_obj else {
             panic!("Incorrect type");
         };
@@ -943,7 +933,7 @@ mod tests {
         let (target, implicit_cast_reqd) = target.unwrap();
 
         assert_arg_rebound(&arg0, &target, &local0);
-        assert_eq!(local0.clone().unwrap_reference().as_integer().unwrap(), 1);
+        assert_eq!(local0.clone().unwrap_reference().unwrap().as_integer().unwrap(), 1);
         assert!(!implicit_cast_reqd);
     }
 
@@ -960,7 +950,8 @@ mod tests {
         let target = arg0.unwrap_ref_for_store(&token());
         let (target, implicit_cast_reqd) = target.unwrap();
 
-        let target_obj = &*target;
+        let target_guard = target.try_read().unwrap();
+        let target_obj = &*target_guard;
         let Object::Integer(x) = target_obj else {
             panic!("Incorrect type");
         };
@@ -994,13 +985,13 @@ mod tests {
         let cycle = Object::Reference { kind: ReferenceKind::Local, inner: Object::Uninitialized.wrap() }.wrap();
         let token = token();
         // SAFETY: this test owns the cycle and token, with no live borrow of its contents.
-        if let Object::Reference { inner, .. } = unsafe { cycle.gain_mut(&token) } {
+        if let Object::Reference { inner, .. } = &mut *cycle.try_write(&token).unwrap() {
             *inner = cycle.clone();
         }
         let argument = Object::Reference { kind: ReferenceKind::Arg, inner: cycle.clone() }.wrap();
         let result = argument.read_arg_value();
         // SAFETY: the bounded read finished; break the owned cycle before dropping test storage.
-        if let Object::Reference { inner, .. } = unsafe { cycle.gain_mut(&token) } {
+        if let Object::Reference { inner, .. } = &mut *cycle.try_write(&token).unwrap() {
             *inner = Object::Uninitialized.wrap();
         }
         assert!(matches!(result, Err(AmlError::NameResolutionLoop)));
@@ -1015,12 +1006,13 @@ mod tests {
     /// Check that `arg` is still an Arg reference, now pointing at the new uninitialised `dst`
     /// rather than at the `original` object it was passed.
     fn assert_arg_rebound(arg: &WrappedObject, dst: &WrappedObject, original: &WrappedObject) {
-        let Object::Reference { kind: ReferenceKind::Arg, ref inner } = **arg else {
+        let guard = arg.try_read().unwrap();
+        let Object::Reference { kind: ReferenceKind::Arg, ref inner } = *guard else {
             panic!("Arg is no longer an Arg reference");
         };
         assert!(Arc::ptr_eq(&inner.0, &dst.0));
         assert!(!Arc::ptr_eq(&dst.0, &original.0));
-        assert_eq!(dst.typ(), ObjectType::Uninitialized);
+        assert_eq!(dst.try_read().unwrap().typ(), ObjectType::Uninitialized);
     }
 
     fn make_ref(kind: ReferenceKind, inner: &WrappedObject) -> WrappedObject {
@@ -1151,5 +1143,39 @@ mod tests {
 
         let dst = local0.unwrap_ref_for_copyobject(&token()).unwrap();
         assert!(Arc::ptr_eq(&dst.0, &value.0));
+    }
+    #[test]
+    fn cloned_handles_enforce_shared_read_and_exclusive_write_guards() {
+        let value = Object::Integer(3).wrap();
+        let alias = value.clone();
+        let token = token();
+        let first = value.try_read().unwrap();
+        let second = alias.try_read().unwrap();
+        assert!(matches!(alias.try_write(&token), Err(AmlError::BorrowConflict)));
+        assert_eq!(first.as_integer().unwrap(), 3);
+        drop(first);
+        assert!(matches!(value.try_write(&token), Err(AmlError::BorrowConflict)));
+        drop(second);
+        let mut write = alias.try_write(&token).unwrap();
+        assert!(matches!(value.try_read(), Err(AmlError::BorrowConflict)));
+        assert!(matches!(value.as_integer(), Err(AmlError::BorrowConflict)));
+        assert!(matches!(value.try_write(&token), Err(AmlError::BorrowConflict)));
+        assert!(matches!(value.clone().unwrap_reference(), Err(AmlError::BorrowConflict)));
+        assert!(matches!(value.clone().unwrap_transparent_reference(), Err(AmlError::BorrowConflict)));
+        *write = Object::Integer(7);
+        drop(write);
+        assert_eq!(value.as_integer().unwrap(), 7);
+    }
+
+    #[test]
+    fn buffer_field_conflicts_keep_the_backing_bytes_intact() {
+        let buffer = Object::Buffer(alloc::vec![3, 4]).wrap();
+        let mut field = Object::BufferField { buffer: buffer.clone(), offset: 0, length: 8 };
+        let guard = buffer.try_read().unwrap();
+        assert!(matches!(field.write_buffer_field(&[9], &token()), Err(AmlError::BorrowConflict)));
+        assert_eq!(guard.as_buffer().unwrap(), &[3, 4]);
+        drop(guard);
+        field.write_buffer_field(&[9], &token()).unwrap();
+        assert_eq!(buffer.try_read().unwrap().as_buffer().unwrap(), &[9, 4]);
     }
 }

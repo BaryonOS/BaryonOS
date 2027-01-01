@@ -475,15 +475,18 @@ impl<M: Machine> Reader<M> {
                     continue;
                 }
             };
-            let ids = match &*value {
-                Object::Package(list) => list.clone(),
-                _ => vec![value],
+            let ids = {
+                let object = value.try_read()?;
+                match &*object {
+                    Object::Package(list) => list.clone(),
+                    _ => vec![value.clone()],
+                }
             };
             for id in ids {
                 // An element can be the name of the object that holds the number or the text.
                 match self.machine.resolve_name_path(id) {
                     Ok(id) => {
-                        if let Some((_, kind)) = named(&id) {
+                        if let Some((_, kind)) = named(&*id.try_read()?) {
                             return Ok(Some(*kind));
                         }
                     }
@@ -497,7 +500,7 @@ impl<M: Machine> Reader<M> {
     fn number(&self, path: &AmlName, name: &str) -> Result<Option<u64>, AmlError> {
         self.machine
             .evaluate_if_present(child(path, name)?, vec![])?
-            .map(|value| value.as_integer())
+            .map(|value| value.try_read()?.as_integer())
             .transpose()
     }
 
@@ -516,10 +519,13 @@ impl<M: Machine> Reader<M> {
                 .evaluate_if_present(child(path, name)?, vec![])?
             {
                 None => Ok(None),
-                Some(value) => match &*value {
-                    Object::Package(list) if list.len() >= least => Ok(Some(list.clone())),
-                    _ => Err(AmlError::Malformed),
-                },
+                Some(value) => {
+                    let object = value.try_read()?;
+                    match &*object {
+                        Object::Package(list) if list.len() >= least => Ok(Some(list.clone())),
+                        _ => Err(AmlError::Malformed),
+                    }
+                }
             }
         };
         // The newer form has one more number at the front.
@@ -531,6 +537,7 @@ impl<M: Machine> Reader<M> {
         let number = |list: &[aml_interpreter::aml::object::WrappedObject], index: usize| {
             self.machine
                 .do_deref_of(list[index].clone(), path)?
+                .try_read()?
                 .as_integer()
         };
         // All ones is "unknown", in tables of 32 bits and of 64 bits.

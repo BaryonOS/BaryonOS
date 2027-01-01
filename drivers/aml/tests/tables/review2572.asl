@@ -205,4 +205,26 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REV2572", 1)
     Method (RONC) { Local0 = RefOf (FLAG); Return (RVAL (RefOf (Local0))) }
     Method (RDON) { Local0 = RefOf (FLAG); Return (RDRA (RefOf (Local0))) }
     Method (ROER) { Local0 = RefOf (FLAG); Return (RSUM (RefOf (Local0))) }
+
+    Name (CTGT, "safe")
+    Name (CBTG, Buffer (0) {})
+    Name (LTGT, "safe")
+    Method (CMST, 2) { Return (Concatenate (Arg0, Arg1, CTGT)) }
+    Method (CMBF, 2) { Return (Concatenate (Arg0, Arg1, CBTG)) }
+    OperationRegion (BNRG, SystemIO, 0x70, 2)
+    Field (BNRG, ByteAcc, NoLock, WriteAsZeros) { BSEL, 8 }
+    Method (BLCL, 1) {
+        Local0 = Arg0
+        BankField (BNRG, BSEL, Local0, ByteAcc, NoLock, Preserve) { BVLL, 8 }
+        Return (RefOf (BVLL))
+    }
+    Method (BARG, 1) {
+        BankField (BNRG, BSEL, Arg0, ByteAcc, NoLock, Preserve) { BVAL, 8 }
+        Return (RefOf (BVAL))
+    }
+    Method (BRED, 1) {
+        Local0 = Arg0
+        BankField (BNRG, BSEL, Local0, ByteAcc, NoLock, Preserve) { BVRD, 8 }
+        Return (BVRD)
+    }
 }

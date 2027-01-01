@@ -363,7 +363,9 @@ fn the_language() {
             .unwrap()
     };
     let failed = call("\\TEST").as_integer().unwrap();
-    let Object::Package(ref list) = *call("\\BAD") else {
+    let package = call("\\BAD");
+    let object_guard = package.try_read().unwrap();
+    let Object::Package(ref list) = *object_guard else {
         panic!("no list")
     };
     let numbers: Vec<_> = list[..failed as usize]
@@ -854,7 +856,7 @@ fn reviewed_buffer_initializers_set_the_minimum_size_and_obey_the_limit() {
             .unwrap();
         let mut expected = vec![0x11, 0x22, 0x33, 0x44];
         expected.resize(usize::max(size as usize, 4), 0);
-        assert_eq!(answer.as_buffer().unwrap(), &expected);
+        assert_eq!(answer.try_read().unwrap().as_buffer().unwrap(), &expected);
     }
     assert!(matches!(
         interpreter.evaluate(
@@ -893,16 +895,35 @@ fn reviewed_scalar_argument_stores_rebind_without_changing_caller_objects() {
     for (name, value) in [("\\LOCL", 0), ("\\AREF", 1), ("\\LREF", 1), ("\\ISST", 1)] {
         assert_eq!(ask(name).unwrap().as_integer().unwrap(), value, "{name}");
     }
-    assert!(matches!(&*ask("\\ASTR").unwrap(), Object::String(value) if value == "orig"));
+    assert!(
+        matches!(&*ask("\\ASTR").unwrap().try_read().unwrap(), Object::String(value) if value == "orig")
+    );
     // Whole-buffer/package assignment rebinds ArgX; element mutation still shares the object.
-    assert_eq!(ask("\\IBUF").unwrap().as_buffer().unwrap(), &[3, 4]);
+    assert_eq!(
+        ask("\\IBUF")
+            .unwrap()
+            .try_read()
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
+        &[3, 4]
+    );
     let package = ask("\\IPKG").unwrap();
-    let Object::Package(ref elements) = *package else {
+    let object_guard = package.try_read().unwrap();
+    let Object::Package(ref elements) = *object_guard else {
         panic!("not a package")
     };
     assert_eq!(elements[0].as_integer().unwrap(), 3);
     ask("\\IMUT").unwrap();
-    assert_eq!(ask("\\ABUF").unwrap().as_buffer().unwrap(), &[9, 4]);
+    assert_eq!(
+        ask("\\ABUF")
+            .unwrap()
+            .try_read()
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
+        &[9, 4]
+    );
     assert_eq!(elements[0].as_integer().unwrap(), 9);
     assert_eq!(
         interpreter
@@ -922,7 +943,8 @@ fn reviewed_returned_packages_keep_local_objects_without_eager_io() {
     let returned = interpreter
         .evaluate("\\RETP".parse().unwrap(), vec![])
         .unwrap();
-    let Object::Package(ref elements) = *returned else {
+    let object_guard = returned.try_read().unwrap();
+    let Object::Package(ref elements) = *object_guard else {
         panic!("not a package")
     };
     let rate = interpreter.resolve_name_path(elements[1].clone());
@@ -930,7 +952,8 @@ fn reviewed_returned_packages_keep_local_objects_without_eager_io() {
         matches!(rate.as_ref().map(|value| value.as_integer()), Ok(Ok(100))),
         "{rate:?}"
     );
-    let Object::Package(ref nested) = *elements[4] else {
+    let object_guard = elements[4].try_read().unwrap();
+    let Object::Package(ref nested) = *object_guard else {
         panic!("not nested")
     };
     assert_eq!(
@@ -947,20 +970,24 @@ fn reviewed_returned_packages_keep_local_objects_without_eager_io() {
     let field_package = interpreter
         .evaluate("\\FLDP".parse().unwrap(), vec![])
         .unwrap();
-    let Object::Package(ref field_elements) = *field_package else {
+    let object_guard = field_package.try_read().unwrap();
+    let Object::Package(ref field_elements) = *object_guard else {
         panic!("not a field package")
     };
     // Free refuses I/O; construction must retain the field object without reading it.
     assert!(matches!(
         &*interpreter
             .resolve_name_path(field_elements[0].clone())
+            .unwrap()
+            .try_read()
             .unwrap(),
         Object::FieldUnit(_)
     ));
     let forward = interpreter
         .evaluate("\\FRET".parse().unwrap(), vec![])
         .unwrap();
-    let Object::Package(ref forward_elements) = *forward else {
+    let object_guard = forward.try_read().unwrap();
+    let Object::Package(ref forward_elements) = *object_guard else {
         panic!("not a forward package")
     };
     assert!(interpreter
@@ -978,7 +1005,8 @@ fn reviewed_returned_packages_keep_local_objects_without_eager_io() {
     let static_forward = interpreter
         .evaluate("\\FWD0".parse().unwrap(), vec![])
         .unwrap();
-    let Object::Package(ref static_elements) = *static_forward else {
+    let object_guard = static_forward.try_read().unwrap();
+    let Object::Package(ref static_elements) = *object_guard else {
         panic!("not a forward package")
     };
     assert_eq!(
@@ -1051,8 +1079,16 @@ fn reviewed_explicit_conversions_replace_supported_target_types() {
         let buffer = ask("\\XBUF").unwrap();
         let mut bytes = vec![2, 1];
         bytes.resize(if revision == 1 { 4 } else { 8 }, 0);
-        assert_eq!(buffer.as_buffer().unwrap(), &bytes);
-        assert_eq!(ask("\\CNBF").unwrap().as_buffer().unwrap(), &bytes);
+        assert_eq!(buffer.try_read().unwrap().as_buffer().unwrap(), &bytes);
+        assert_eq!(
+            ask("\\CNBF")
+                .unwrap()
+                .try_read()
+                .unwrap()
+                .as_buffer()
+                .unwrap(),
+            &bytes
+        );
         for (method, target, expected) in [
             ("\\XSTR", "\\CNST", Some("ok")),
             ("\\XDEC", "\\CNDC", Some("42")),
@@ -1060,7 +1096,10 @@ fn reviewed_explicit_conversions_replace_supported_target_types() {
         ] {
             let result = ask(method).unwrap();
             let stored = ask(target).unwrap();
-            let (Object::String(actual), Object::String(saved)) = (&*result, &*stored) else {
+            let result_guard = result.try_read().unwrap();
+            let stored_guard = stored.try_read().unwrap();
+            let (Object::String(actual), Object::String(saved)) = (&*result_guard, &*stored_guard)
+            else {
                 panic!("{method}: result {result:?}, stored {stored:?}")
             };
             assert_eq!(actual, saved);
@@ -1084,14 +1123,20 @@ fn reviewed_explicit_conversion_targets_keep_references_fields_and_refusals() {
     assert_eq!(ask("\\XREF").unwrap().as_integer().unwrap(), 42);
     assert_eq!(ask("\\CNRF").unwrap().as_integer().unwrap(), 42);
     assert_eq!(
-        ask("\\XIND").unwrap().as_buffer().unwrap(),
+        ask("\\XIND")
+            .unwrap()
+            .try_read()
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
         &[0x11, 42, 0x33]
     );
     let returned_package = ask("\\XIPK").unwrap();
-    let Object::Package(ref elements) = *returned_package else {
+    let object_guard = returned_package.try_read().unwrap();
+    let Object::Package(ref elements) = *object_guard else {
         panic!("not a package")
     };
-    assert!(matches!(&*elements[0], Object::String(value) if value == "ok"));
+    assert!(matches!(&*elements[0].try_read().unwrap(), Object::String(value) if value == "ok"));
     assert!(matches!(ask("\\XFLD"), Err(AmlError::Refused(_))));
     for name in ["\\XNUL", "\\XDBG"] {
         assert_eq!(ask(name).unwrap().as_integer().unwrap(), 42);
@@ -1138,7 +1183,7 @@ fn reviewed_implicit_integer_strings_use_full_dsdt_hex_width() {
                 )
                 .unwrap();
             assert!(
-                matches!(&*result, Object::String(actual) if actual == expected),
+                matches!(&*result.try_read().unwrap(), Object::String(actual) if actual == expected),
                 "revision {revision}, {value:X}: {result:?}"
             );
         }
@@ -1151,7 +1196,7 @@ fn reviewed_implicit_integer_strings_use_full_dsdt_hex_width() {
                 format!("{value:016X}")
             };
             assert!(
-                matches!(&*result, Object::String(actual) if actual == &expected),
+                matches!(&*result.try_read().unwrap(), Object::String(actual) if actual == &expected),
                 "{name}: {result:?}"
             );
         }
@@ -1204,7 +1249,7 @@ fn reviewed_native_integer_results_use_dsdt_width_at_both_entry_points() {
         let text = interpreter
             .evaluate("\\NSTR".parse().unwrap(), vec![])
             .unwrap();
-        assert!(matches!(&*text, Object::String(value) if value == "kept"));
+        assert!(matches!(&*text.try_read().unwrap(), Object::String(value) if value == "kept"));
     }
 }
 
@@ -1219,7 +1264,8 @@ fn reviewed_named_package_data_and_copies_have_independent_storage() {
         "{source:?}"
     );
     let modified = ask("\\PKGN").unwrap();
-    let Object::Package(ref elements) = *modified else {
+    let object_guard = modified.try_read().unwrap();
+    let Object::Package(ref elements) = *object_guard else {
         panic!("not a package")
     };
     assert_eq!(
@@ -1231,7 +1277,8 @@ fn reviewed_named_package_data_and_copies_have_independent_storage() {
         9
     );
     let copied = ask("\\PCPY").unwrap();
-    let Object::Package(ref copied) = *copied else {
+    let object_guard = copied.try_read().unwrap();
+    let Object::Package(ref copied) = *object_guard else {
         panic!("not a copy")
     };
     assert_eq!(copied[0].as_integer().unwrap(), 9);
@@ -1239,25 +1286,38 @@ fn reviewed_named_package_data_and_copies_have_independent_storage() {
         interpreter
             .resolve_name_path(copied[1].clone())
             .unwrap()
+            .try_read()
+            .unwrap()
             .as_buffer()
             .unwrap(),
         &[9, 2]
     );
     let nested_copy = interpreter.resolve_name_path(copied[2].clone()).unwrap();
-    let Object::Package(ref nested_copy) = *nested_copy else {
+    let object_guard = nested_copy.try_read().unwrap();
+    let Object::Package(ref nested_copy) = *object_guard else {
         panic!("not nested")
     };
     let leaf_copy = interpreter
         .resolve_name_path(nested_copy[1].clone())
         .unwrap();
-    let Object::Package(ref leaf_copy) = *leaf_copy else {
+    let object_guard = leaf_copy.try_read().unwrap();
+    let Object::Package(ref leaf_copy) = *object_guard else {
         panic!("not a leaf")
     };
     assert_eq!(leaf_copy[0].as_integer().unwrap(), 9);
     assert_eq!(ask("\\NUM0").unwrap().as_integer().unwrap(), 7);
-    assert_eq!(ask("\\NB00").unwrap().as_buffer().unwrap(), &[1, 2]);
+    assert_eq!(
+        ask("\\NB00")
+            .unwrap()
+            .try_read()
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
+        &[1, 2]
+    );
     let original = ask("\\ISOP").unwrap();
-    let Object::Package(ref original) = *original else {
+    let object_guard = original.try_read().unwrap();
+    let Object::Package(ref original) = *object_guard else {
         panic!("not original")
     };
     assert_eq!(
@@ -1272,18 +1332,22 @@ fn reviewed_named_package_data_and_copies_have_independent_storage() {
         interpreter
             .resolve_name_path(original[1].clone())
             .unwrap()
+            .try_read()
+            .unwrap()
             .as_buffer()
             .unwrap(),
         &[1, 2]
     );
     let nested_original = interpreter.resolve_name_path(original[2].clone()).unwrap();
-    let Object::Package(ref nested_original) = *nested_original else {
+    let object_guard = nested_original.try_read().unwrap();
+    let Object::Package(ref nested_original) = *object_guard else {
         panic!("not original nested")
     };
     let leaf_original = interpreter
         .resolve_name_path(nested_original[1].clone())
         .unwrap();
-    let Object::Package(ref leaf_original) = *leaf_original else {
+    let object_guard = leaf_original.try_read().unwrap();
+    let Object::Package(ref leaf_original) = *object_guard else {
         panic!("not original leaf")
     };
     assert_eq!(leaf_original[0].as_integer().unwrap(), 2);
@@ -1307,7 +1371,9 @@ fn reviewed_named_package_data_copies_share_the_existing_budget() {
         let answer = interpreter.evaluate("\\BUDG".parse().unwrap(), vec![]);
         if count == 16 {
             let answer = answer.unwrap();
-            assert!(matches!(&*answer, Object::Package(elements) if elements.len() == 16));
+            assert!(
+                matches!(&*answer.try_read().unwrap(), Object::Package(elements) if elements.len() == 16)
+            );
         } else {
             assert!(
                 matches!(answer, Err(AmlError::TooMuch(Limit::Size))),
@@ -1451,7 +1517,7 @@ fn reviewed_implicit_buffer_strings_format_all_bytes_and_preserve_limits() {
                 )
                 .unwrap();
             assert!(
-                matches!(&*answer, Object::String(value) if value == expected),
+                matches!(&*answer.try_read().unwrap(), Object::String(value) if value == expected),
                 "{answer:?}"
             );
         }
@@ -1462,11 +1528,24 @@ fn reviewed_implicit_buffer_strings_format_all_bytes_and_preserve_limits() {
                 vec![Object::Buffer(vec![0xff; count]).wrap()],
             )
             .unwrap();
-        let Object::String(ref accepted) = *accepted else {
+        let object_guard = accepted.try_read().unwrap();
+        let Object::String(ref accepted) = *object_guard else {
             panic!("not a string")
         };
         assert_eq!(accepted.len(), count * 3 - 1);
         assert_eq!(accepted, &vec!["FF"; count].join(" "));
+        // The size-limit probe below needs to release this earlier view of its destination.
+        // While the view is alive, checked mutation is refused before implicit conversion.
+        let conflict = interpreter.evaluate(
+            "\\B2ST".parse().unwrap(),
+            vec![Object::Buffer(vec![0xff; count + 1]).wrap()],
+        );
+        assert!(
+            matches!(conflict, Err(AmlError::BorrowConflict)),
+            "{conflict:?}"
+        );
+        let accepted = accepted.clone();
+        drop(object_guard);
         assert!(matches!(
             interpreter.evaluate(
                 "\\B2ST".parse().unwrap(),
@@ -1477,7 +1556,9 @@ fn reviewed_implicit_buffer_strings_format_all_bytes_and_preserve_limits() {
         let stored = interpreter
             .evaluate("\\BHEX".parse().unwrap(), vec![])
             .unwrap();
-        assert!(matches!(&*stored, Object::String(value) if value == accepted));
+        assert!(
+            matches!(&*stored.try_read().unwrap(), Object::String(value) if value == &accepted)
+        );
     }
     // String-to-String keeps its separate existing text behavior.
     let mut text = Object::String("old".into());
@@ -1489,7 +1570,7 @@ fn reviewed_implicit_buffer_strings_format_all_bytes_and_preserve_limits() {
     assert!(matches!(text, Object::String(ref value) if value == "same"));
     let interpreter = review_interpreter(2);
     assert!(
-        matches!(&*interpreter.evaluate("\\XSTR".parse().unwrap(), vec![]).unwrap(), Object::String(value) if value == "ok")
+        matches!(&*interpreter.evaluate("\\XSTR".parse().unwrap(), vec![]).unwrap().try_read().unwrap(), Object::String(value) if value == "ok")
     );
     assert!(
         interpreter
@@ -1509,7 +1590,8 @@ fn reviewed_to_buffer_checks_the_final_terminated_string_size() {
             vec![Object::String("x".repeat(MAX_OBJECT - 1)).wrap()],
         )
         .unwrap();
-    let bytes = accepted.as_buffer().unwrap();
+    let accepted_guard = accepted.try_read().unwrap();
+    let bytes = accepted_guard.as_buffer().unwrap();
     assert_eq!(bytes.len(), MAX_OBJECT);
     assert!(bytes[..MAX_OBJECT - 1].iter().all(|byte| *byte == b'x'));
     assert_eq!(bytes[MAX_OBJECT - 1], 0);
@@ -1524,6 +1606,8 @@ fn reviewed_to_buffer_checks_the_final_terminated_string_size() {
     assert_eq!(
         interpreter
             .evaluate("\\CNBF".parse().unwrap(), vec![])
+            .unwrap()
+            .try_read()
             .unwrap()
             .as_buffer()
             .unwrap(),
@@ -1547,7 +1631,8 @@ fn reviewed_expanded_buffer_strings_use_exact_final_length() {
         "exact MAX_OBJECT output must fit: {answer:?}"
     );
     let answer = answer.unwrap();
-    let Object::String(ref accepted) = *answer else {
+    let object_guard = answer.try_read().unwrap();
+    let Object::String(ref accepted) = *object_guard else {
         panic!("not a string")
     };
     assert_eq!(accepted.len(), MAX_OBJECT);
@@ -1570,7 +1655,7 @@ fn reviewed_expanded_buffer_strings_use_exact_final_length() {
     let saved = interpreter
         .evaluate("\\CNDC".parse().unwrap(), vec![])
         .unwrap();
-    assert!(matches!(&*saved, Object::String(value) if value == accepted));
+    assert!(matches!(&*saved.try_read().unwrap(), Object::String(value) if value == accepted));
     let count = (MAX_OBJECT + 1) / 5;
     let answer = interpreter
         .evaluate(
@@ -1578,7 +1663,8 @@ fn reviewed_expanded_buffer_strings_use_exact_final_length() {
             vec![Object::Buffer(vec![255; count]).wrap()],
         )
         .unwrap();
-    let Object::String(ref accepted) = *answer else {
+    let object_guard = answer.try_read().unwrap();
+    let Object::String(ref accepted) = *object_guard else {
         panic!("not a string")
     };
     assert_eq!(accepted, &vec!["0xFF"; count].join(","));
@@ -1592,7 +1678,7 @@ fn reviewed_expanded_buffer_strings_use_exact_final_length() {
     let saved = interpreter
         .evaluate("\\CNHX".parse().unwrap(), vec![])
         .unwrap();
-    assert!(matches!(&*saved, Object::String(value) if value == accepted));
+    assert!(matches!(&*saved.try_read().unwrap(), Object::String(value) if value == accepted));
 }
 
 #[test]
@@ -1753,7 +1839,7 @@ fn reviewed_implicit_numeric_operands_share_hex_rules_but_explicit_stays_decimal
         let mut expected = vec![0; if revision == 1 { 8 } else { 16 }];
         expected[0] = 1;
         expected[if revision == 1 { 4 } else { 8 }] = 16;
-        assert_eq!(joined.as_buffer().unwrap(), &expected);
+        assert_eq!(joined.try_read().unwrap().as_buffer().unwrap(), &expected);
     }
 }
 
@@ -1772,10 +1858,15 @@ fn reviewed_resource_concatenation_evaluates_argument_and_local_buffers() {
     );
     assert!(answer.is_ok(), "{answer:?}");
     let expected = [0x22, 0x20, 0, 0x22, 0x40, 0, 0x79, 0];
-    assert_eq!(answer.unwrap().as_buffer().unwrap(), &expected);
+    assert_eq!(
+        answer.unwrap().try_read().unwrap().as_buffer().unwrap(),
+        &expected
+    );
     assert_eq!(
         interpreter
             .evaluate("\\RLOC".parse().unwrap(), vec![])
+            .unwrap()
+            .try_read()
             .unwrap()
             .as_buffer()
             .unwrap(),
@@ -1788,12 +1879,12 @@ fn reviewed_resource_concatenation_evaluates_argument_and_local_buffers() {
         interpreter.evaluate("\\RARG".parse().unwrap(), vec![a.wrap(), b.wrap()])
     };
     let answer = call(Object::Buffer(full.clone()), Object::Buffer(vec![0x79, 0])).unwrap();
-    assert_eq!(answer.as_buffer().unwrap(), &full);
+    assert_eq!(answer.try_read().unwrap().as_buffer().unwrap(), &full);
     let retained = interpreter
         .evaluate("\\RCAT".parse().unwrap(), vec![])
         .unwrap();
     assert_eq!(
-        retained.as_buffer().unwrap(),
+        retained.try_read().unwrap().as_buffer().unwrap(),
         &[0; 8],
         "existing nonempty buffer keeps its length on ordinary Store"
     );
@@ -1814,8 +1905,8 @@ fn reviewed_resource_concatenation_evaluates_argument_and_local_buffers() {
         .evaluate("\\RCAT".parse().unwrap(), vec![])
         .unwrap();
     assert_eq!(
-        retained_after.as_buffer().unwrap(),
-        retained.as_buffer().unwrap()
+        retained_after.try_read().unwrap().as_buffer().unwrap(),
+        retained.try_read().unwrap().as_buffer().unwrap()
     );
 }
 
@@ -2122,10 +2213,18 @@ fn reviewed_argument_reference_value_reads_cover_scalar_buffer_package_and_slots
                 9
             );
         }
-        assert_eq!(ask("\\ABUF").unwrap().as_buffer().unwrap(), &[3, 9]);
+        assert_eq!(
+            ask("\\ABUF")
+                .unwrap()
+                .try_read()
+                .unwrap()
+                .as_buffer()
+                .unwrap(),
+            &[3, 9]
+        );
         let package = ask("\\APKG").unwrap();
         assert!(
-            matches!(&*package, Object::Package(values) if values[1].as_integer().unwrap() == 9)
+            matches!(&*package.try_read().unwrap(), Object::Package(values) if values[1].as_integer().unwrap() == 9)
         );
         assert_eq!(
             call("\\RCPY", reference("\\FLAG"))
@@ -2180,16 +2279,17 @@ fn reviewed_argument_reference_value_reads_cover_scalar_buffer_package_and_slots
             "ordinary argument target stays local"
         );
         let slot = call("\\RARS", Object::Integer(17).wrap()).unwrap();
+        let slot_guard = slot.try_read().unwrap();
         let Object::Reference {
             kind: ReferenceKind::RefOf,
             inner,
-        } = &*slot
+        } = &*slot_guard
         else {
             panic!("lost RefOf(ArgX)")
         };
         assert!(
             matches!(
-                &**inner,
+                &*inner.try_read().unwrap(),
                 Object::Reference {
                     kind: ReferenceKind::Arg,
                     ..
@@ -2201,6 +2301,7 @@ fn reviewed_argument_reference_value_reads_cover_scalar_buffer_package_and_slots
             inner
                 .clone()
                 .unwrap_transparent_reference()
+                .unwrap()
                 .as_integer()
                 .unwrap(),
             17,
@@ -2227,11 +2328,11 @@ fn reviewed_argument_read_dereferences_once_without_granting_local_named_or_fiel
         let result = ask(name).unwrap();
         assert!(
             matches!(
-                &*result,
+                &*result.try_read().unwrap(),
                 Object::Reference {
                     kind: ReferenceKind::RefOf,
                     inner
-                } if matches!(&**inner, Object::Reference { kind: ReferenceKind::Named, .. })
+                } if matches!(&*inner.try_read().unwrap(), Object::Reference { kind: ReferenceKind::Named, .. })
             ),
             "{name} must retain the target's reference contents, not a reference to its Local slot: {result:?}"
         );
@@ -2272,4 +2373,360 @@ fn reviewed_argument_read_dereferences_once_without_granting_local_named_or_fiel
     assert!(interpreter
         .evaluate("\\RSUM".parse().unwrap(), vec![invalid])
         .is_err());
+}
+
+#[test]
+fn reviewed_string_concatenation_uses_implicit_data_formats_and_combined_bound() {
+    use aml_interpreter::aml::{object::Object, AmlError, Limit, MAX_OBJECT};
+    for (revision, one) in [(1, "00000001"), (2, "0000000000000001")] {
+        let interpreter = review_interpreter(revision);
+        let concat = |method: &str, a: Object, b: Object| {
+            interpreter.evaluate(method.parse().unwrap(), vec![a.wrap(), b.wrap()])
+        };
+        let answer = concat("\\MCAT", Object::String("x".into()), Object::Integer(1)).unwrap();
+        assert!(
+            matches!(&*answer.try_read().unwrap(), Object::String(value) if value == &format!("x{one}")),
+            "{answer:?}"
+        );
+        for (right, expected) in [
+            (Object::Buffer(vec![0x31, 0, 0xff]), "x31 00 FF"),
+            (Object::Buffer(vec![]), "x"),
+            (Object::String("ab\0tail".into()), "xab\0tail"),
+            (Object::Package(vec![]), "x[Package]"),
+            (Object::Device, "x[Device]"),
+        ] {
+            let answer = concat("\\MCAT", Object::String("x".into()), right).unwrap();
+            assert!(
+                matches!(&*answer.try_read().unwrap(), Object::String(value) if value == expected),
+                "{answer:?}"
+            );
+        }
+        let first = "a".repeat(MAX_OBJECT - one.len());
+        let answer = concat("\\CMST", Object::String(first.clone()), Object::Integer(1)).unwrap();
+        let expected = format!("{first}{one}");
+        assert!(
+            matches!(&*answer.try_read().unwrap(), Object::String(value) if value == &expected)
+        );
+        drop(answer);
+        assert!(matches!(
+            concat(
+                "\\CMST",
+                Object::String(format!("{first}a")),
+                Object::Integer(1)
+            ),
+            Err(AmlError::TooMuch(Limit::Size))
+        ));
+        let saved = interpreter
+            .evaluate("\\CTGT".parse().unwrap(), vec![])
+            .unwrap()
+            .try_read()
+            .unwrap()
+            .as_string()
+            .unwrap()
+            .into_owned();
+        assert_eq!(saved, expected);
+        let count = (MAX_OBJECT + 1) / 3;
+        let answer = concat(
+            "\\CMST",
+            Object::String("ab".into()),
+            Object::Buffer(vec![255; count]),
+        )
+        .unwrap();
+        let expected = format!("ab{}", vec!["FF"; count].join(" "));
+        assert!(
+            matches!(&*answer.try_read().unwrap(), Object::String(value) if value == &expected)
+        );
+        drop(answer);
+        assert!(matches!(
+            concat(
+                "\\CMST",
+                Object::String("abc".into()),
+                Object::Buffer(vec![255; count])
+            ),
+            Err(AmlError::TooMuch(Limit::Size))
+        ));
+        assert!(matches!(
+            concat(
+                "\\CMST",
+                Object::String(String::new()),
+                Object::Buffer(vec![255; count + 1])
+            ),
+            Err(AmlError::TooMuch(Limit::Size))
+        ));
+        let saved = interpreter
+            .evaluate("\\CTGT".parse().unwrap(), vec![])
+            .unwrap()
+            .try_read()
+            .unwrap()
+            .as_string()
+            .unwrap()
+            .into_owned();
+        assert_eq!(saved, expected);
+    }
+}
+
+#[test]
+fn reviewed_buffer_concatenation_uses_terminated_strings_without_changing_raw_conversion() {
+    use aml_interpreter::aml::{object::Object, AmlError, Limit, MAX_OBJECT};
+    for revision in [1, 2] {
+        let interpreter = review_interpreter(revision);
+        let concat = |method: &str, a: Object, b: Object| {
+            interpreter.evaluate(method.parse().unwrap(), vec![a.wrap(), b.wrap()])
+        };
+        let answer = concat(
+            "\\MCAT",
+            Object::Buffer(vec![1]),
+            Object::String("ab".into()),
+        )
+        .unwrap();
+        assert_eq!(
+            answer.try_read().unwrap().as_buffer().unwrap(),
+            &[1, b'a', b'b', 0]
+        );
+        for text in ["", "a\0b", "é"] {
+            let mut expected = vec![1];
+            expected.extend_from_slice(text.as_bytes());
+            if !text.is_empty() {
+                expected.push(0);
+            }
+            assert_eq!(
+                concat(
+                    "\\MCAT",
+                    Object::Buffer(vec![1]),
+                    Object::String(text.into())
+                )
+                .unwrap()
+                .try_read()
+                .unwrap()
+                .as_buffer()
+                .unwrap(),
+                &expected
+            );
+        }
+        assert_eq!(
+            concat(
+                "\\MCAT",
+                Object::Buffer(vec![1]),
+                Object::Buffer(vec![2, 3])
+            )
+            .unwrap()
+            .try_read()
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
+            &[1, 2, 3]
+        );
+        let mut expected = vec![1];
+        expected.extend_from_slice(&1u64.to_le_bytes()[..if revision == 1 { 4 } else { 8 }]);
+        assert_eq!(
+            concat("\\MCAT", Object::Buffer(vec![1]), Object::Integer(1))
+                .unwrap()
+                .try_read()
+                .unwrap()
+                .as_buffer()
+                .unwrap(),
+            &expected
+        );
+        let answer = concat(
+            "\\CMBF",
+            Object::Buffer(vec![1]),
+            Object::String("x".repeat(MAX_OBJECT - 2)),
+        )
+        .unwrap();
+        let saved = answer.try_read().unwrap().as_buffer().unwrap().to_vec();
+        assert_eq!(saved.len(), MAX_OBJECT);
+        assert_eq!(saved[0], 1);
+        assert_eq!(saved[MAX_OBJECT - 1], 0);
+        drop(answer);
+        assert!(matches!(
+            concat(
+                "\\CMBF",
+                Object::Buffer(vec![1]),
+                Object::String("x".repeat(MAX_OBJECT - 1))
+            ),
+            Err(AmlError::TooMuch(Limit::Size))
+        ));
+        assert!(matches!(
+            concat(
+                "\\CMBF",
+                Object::Buffer(vec![]),
+                Object::String("x".repeat(MAX_OBJECT))
+            ),
+            Err(AmlError::TooMuch(Limit::Size))
+        ));
+        assert_eq!(
+            interpreter
+                .evaluate("\\CBTG".parse().unwrap(), vec![])
+                .unwrap()
+                .try_read()
+                .unwrap()
+                .as_buffer()
+                .unwrap(),
+            &saved
+        );
+        let width = if revision == 1 {
+            aml_interpreter::aml::IntegerSize::FourBytes
+        } else {
+            aml_interpreter::aml::IntegerSize::EightBytes
+        };
+        assert_eq!(
+            Object::String("ab".into()).to_buffer(width).unwrap(),
+            b"ab",
+            "raw field conversion remains separate"
+        );
+    }
+}
+
+#[test]
+fn reviewed_bankfield_selection_evaluates_local_and_argument_without_io_grants() {
+    use aml_interpreter::aml::{
+        object::{FieldUnitKind, Object},
+        AmlError,
+    };
+    let interpreter = review_interpreter(2);
+    for method in ["\\BLCL", "\\BARG"] {
+        for bank in [0, 7, 255] {
+            let answer =
+                interpreter.evaluate(method.parse().unwrap(), vec![Object::Integer(bank).wrap()]);
+            assert!(
+                answer.is_ok(),
+                "declaration must not access the refused I/O region: {method}: {answer:?}"
+            );
+            let descriptor = interpreter.resolve_name_path(answer.unwrap()).unwrap();
+            assert!(
+                matches!(&*descriptor.try_read().unwrap(), Object::FieldUnit(field) if matches!(&field.kind, FieldUnitKind::Bank { bank_value, .. } if *bank_value == bank))
+            );
+        }
+        assert!(interpreter
+            .evaluate(
+                method.parse().unwrap(),
+                vec![Object::String("bad".into()).wrap()]
+            )
+            .is_err());
+    }
+    assert!(
+        matches!(
+            interpreter.evaluate("\\BRED".parse().unwrap(), vec![Object::Integer(7).wrap()]),
+            Err(AmlError::Refused(_))
+        ),
+        "banked access still uses the existing refused field-handler path"
+    );
+    assert!(interpreter
+        .evaluate("\\BLCL.BVLL".parse().unwrap(), vec![])
+        .is_err());
+}
+
+#[test]
+fn reviewed_string_literals_reject_invalid_utf8_before_destination_mutation() {
+    use aml_interpreter::aml::{object::Object, AmlError, Limit, MAX_OBJECT};
+    let interpreter = review_interpreter(2);
+    let literal = |raw: Vec<u8>| {
+        let code = [b"\x70\x0d".as_slice(), &raw, b"\0LTGT\xa4LTGT"].concat();
+        let method = package(&[0x14], &[b"LUTF\0", &code]);
+        interpreter.load_table(&method).unwrap();
+        interpreter.evaluate("\\LUTF".parse().unwrap(), vec![])
+    };
+    for raw in [
+        vec![b'x'; MAX_OBJECT],
+        "é".repeat(MAX_OBJECT / 2).into_bytes(),
+    ] {
+        let expected = String::from_utf8(raw.clone()).unwrap();
+        let answer = literal(raw).unwrap();
+        assert!(
+            matches!(&*answer.try_read().unwrap(), Object::String(value) if value == &expected)
+        );
+    }
+    let saved = "é".repeat(MAX_OBJECT / 2);
+    let mut exact = vec![0xff; MAX_OBJECT / 3];
+    exact.push(b'x');
+    for invalid in [vec![0xff], exact, vec![0xff; MAX_OBJECT / 3 + 1]] {
+        let answer = literal(invalid);
+        assert!(matches!(answer, Err(AmlError::Malformed)), "{answer:?}");
+    }
+    assert!(matches!(
+        literal(vec![b'x'; MAX_OBJECT + 1]),
+        Err(AmlError::TooMuch(Limit::Size))
+    ));
+    let retained = interpreter
+        .evaluate("\\LTGT".parse().unwrap(), vec![])
+        .unwrap()
+        .try_read()
+        .unwrap()
+        .as_string()
+        .unwrap()
+        .into_owned();
+    assert_eq!(retained, saved);
+}
+
+#[test]
+fn shared_read_guards_refuse_aml_replacement_until_dropped() {
+    use aml_interpreter::aml::{
+        object::{Object, ReferenceKind},
+        AmlError,
+    };
+    let interpreter = review_interpreter(2);
+    for object in [
+        Object::Integer(3),
+        Object::Buffer(vec![3, 4]),
+        Object::Package(vec![Object::Integer(3).wrap()]),
+    ] {
+        let object = object.wrap();
+        let alias = object.clone();
+        let reference = || {
+            Object::Reference {
+                kind: ReferenceKind::RefOf,
+                inner: alias.clone(),
+            }
+            .wrap()
+        };
+        let guard = object.try_read().unwrap();
+        let answer = interpreter.evaluate("\\RCOP".parse().unwrap(), vec![reference()]);
+        assert!(
+            matches!(answer, Err(AmlError::BorrowConflict)),
+            "{answer:?}"
+        );
+        match &*guard {
+            Object::Integer(value) => assert_eq!(*value, 3),
+            Object::Buffer(value) => assert_eq!(value, &[3, 4]),
+            Object::Package(value) => {
+                assert_eq!(value.len(), 1);
+                assert_eq!(value[0].as_integer().unwrap(), 3);
+            }
+            _ => panic!("backing changed under read guard"),
+        }
+        drop(guard);
+        interpreter
+            .evaluate("\\RCOP".parse().unwrap(), vec![reference()])
+            .unwrap();
+        assert_eq!(object.as_integer().unwrap(), 8);
+    }
+}
+
+#[test]
+fn nested_package_handles_share_the_child_borrow_state() {
+    use aml_interpreter::aml::{object::Object, AmlError};
+    let interpreter = review_interpreter(2);
+    let child = Object::Integer(3).wrap();
+    let package = Object::Package(vec![Object::Integer(1).wrap(), child.clone()]).wrap();
+    let nested_alias = {
+        let package_guard = package.try_read().unwrap();
+        let Object::Package(values) = &*package_guard else {
+            panic!("not a package")
+        };
+        values[1].clone()
+    };
+    let guard = nested_alias.try_read().unwrap();
+    let answer = interpreter.evaluate("\\RMUT".parse().unwrap(), vec![package.clone()]);
+    assert!(
+        matches!(answer, Err(AmlError::BorrowConflict)),
+        "{answer:?}"
+    );
+    assert_eq!(guard.as_integer().unwrap(), 3);
+    assert_eq!(child.as_integer().unwrap(), 3);
+    drop(guard);
+    let answer = interpreter
+        .evaluate("\\RMUT".parse().unwrap(), vec![package])
+        .unwrap();
+    assert_eq!(answer.as_integer().unwrap(), 9);
+    assert_eq!(child.as_integer().unwrap(), 9);
 }

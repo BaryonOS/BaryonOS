@@ -120,3 +120,25 @@ reference held in the target's contents. Ordinary Local and Named true-reference
 automatic dereference. The private read uses the unchanged reference-count limit and refuses
 unresolved or cyclic transparent chains. No implicit field-handler calls are added; existing
 unsupported field-descriptor cases and package-element access policy remain bounded limitations.
+
+Concatenation reuses the established implicit hexadecimal string conversions for Integer/Buffer
+data and the bounded nonempty String-to-Buffer terminator rule shared with relational operands.
+Descriptive names for other objects and raw field conversion remain separate. Combined result
+sizes are checked before result allocation. BankField selection unwraps transparent local/argument
+values when capturing the integer, without adding field access. String literals retain the raw
+length guard and require valid UTF-8 before allocating an AML String.
+
+Shared object storage uses checked `RefCell` borrows across every cloned or nested handle.
+`try_read` returns a live guard; only the interpreter's internal `try_write` can mutate the
+same backing, and conflicts propagate as `BorrowConflict`. The previous unguarded `Deref`
+and unsafe mutable-reference escape are removed. Buffer/string/package readers retain their
+read guards; only the scalar `as_integer` convenience method returns an owned value.
+Field I/O and native/mutex/sleep callbacks receive detached descriptors or bounded data with
+backing guards dropped. The existing per-node copy-budget `step` callback intentionally runs
+under the source read guard: reentrant mutation is refused and its error propagates, without
+an extra unbudgeted deep copy. Source reads finish before destination writes, including
+self-store and overlapping buffer fields. This is host-library evidence, not native acceptance.
+
+Malformed UTF-8 string literals now fail with `Malformed` before decoded allocation; the raw
+size guard bounds valid UTF-8 because its encoded length is unchanged. This intentionally
+replaces lossy decoding, including the earlier bounded-publication-only B9 behavior.

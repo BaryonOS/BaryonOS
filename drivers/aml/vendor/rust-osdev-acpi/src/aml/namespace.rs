@@ -69,10 +69,12 @@ impl Namespace {
                     if args.len() != 1 {
                         return Err(AmlError::MethodArgCountIncorrect);
                     }
-                    let Object::String(ref feature) = *args[0].clone().unwrap_reference() else {
+                    let argument = args[0].clone().unwrap_reference()?;
+                    let argument = argument.try_read()?;
+                    let Object::String(feature) = &*argument else {
                         return Err(AmlError::ObjectNotOfExpectedType {
                             expected: ObjectType::String,
-                            got: args[0].typ(),
+                            got: args[0].try_read()?.typ(),
                         });
                     };
 
@@ -412,15 +414,18 @@ impl fmt::Display for Namespace {
             for (i, (name, (flags, object))) in level.values.iter().enumerate() {
                 let end = (i == level.values.len() - 1)
                     && level.children.iter().filter(|(_, l)| l.kind == NamespaceLevelKind::Scope).count() == 0;
-                writeln!(
+                write!(
                     f,
-                    "{}{}{}: {}{}",
+                    "{}{}{}: {}",
                     indent_stack,
                     if end { END } else { BRANCH },
                     name.as_str(),
                     if flags.is_alias() { "[A] " } else { "" },
-                    **object
                 )?;
+                match object.try_read() {
+                    Ok(object) => writeln!(f, "{object}")?,
+                    Err(_) => writeln!(f, "[BorrowConflict]")?,
+                }
 
                 // If the object has a corresponding scope, print it here
                 if let Some(child_level) = level.children.get(name) {
