@@ -578,7 +578,9 @@ def check_empty_scan(directory: Path, size: int) -> None:
     trace = (directory / "target-reads.txt").rename(directory / "first-install.trace")
     # The empty fixture uses one namespace and 512-byte sectors. Other reads
     # (including the checks at both ends) cannot fill a gap in its full scan.
-    read = re.compile(r"pci_nvme_read cid ([0-9]+) nsid 1 nlb 256 count 131072 lba (0x[0-9a-fA-F]+)")
+    read = re.compile(
+        r"(?:[0-9]+@[0-9]+\.[0-9]+:)?pci_nvme_read cid ([0-9]+) nsid 1 nlb 256 count 131072 lba (0x[0-9a-fA-F]+)"
+    )
     sector = next_cid = 0
     with trace.open(encoding="ascii") as lines:
         for line in lines:

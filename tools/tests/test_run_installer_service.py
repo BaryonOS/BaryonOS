@@ -43,7 +43,11 @@ class Target(unittest.TestCase):
 
         check(read(1, 0) + first + middle + last + read(10, 0))
         check(read(65534, 0) + read(0, 256) + read(1, 512))
-        for bad in (first * 3, first + last + middle, first + middle + middle,
+        prefix = "1234@1735689600.123456:"
+        check(prefix + first + prefix + middle + prefix + last)
+        for bad in (prefix + first + prefix + middle + prefix + middle,
+                    first + "unrelated:" + middle + last,
+                    first * 3, first + last + middle, first + middle + middle,
                     first + read(8, 257) + last, first + read(7, 256) + last,
                     read(65535, 0) + read(0, 256) + read(1, 512),
                     first + middle.replace("nsid 1", "nsid 2") + last,
