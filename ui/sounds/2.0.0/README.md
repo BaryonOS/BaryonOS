@@ -30,12 +30,14 @@ No part of the operating system asks for a sound yet. These rules apply when one
 
 - Update the screen and the accessibility tree first. Never move the focus for a sound.
 - One task gives at most one sound, from the part that knows the result. Use the specific event before a general one, and never add an app sound to a system sound.
-- Stay silent for work that is pending, partial, cancelled or rolled back, and for a result that another one has overtaken.
-- Stay silent for typing, pointer movement, scrolling, app launch, autosave, progress, routine synchronisation, model work and internal maintenance. Never sound for security internals or the content of a password.
+- Never give a success sound for work that is pending, partial, cancelled or rolled back, or for a result that another one has overtaken. `cancel` plays only when the cancellation is confirmed.
+- Stay silent for typing (except `key.press` on the on-screen keyboard), pointer movement, scrolling, app launch, autosave, progress, routine synchronisation, model work and internal maintenance. Never sound for security internals or the content of a password.
 - Join messages of one conversation for at least ten seconds, and play at most three ordinary notifications in thirty seconds. Update the count on the screen at once. Never log a conversation or a file name for this.
 - Warn again about the battery or storage only after the level has clearly recovered. Skip `battery.low` when `battery.critical` is due.
 - Hold optional sounds during a call, dictation or a presentation, and while a screen reader speaks.
 - When an output disappears, stop. Never move a sound from headphones to a speaker.
+- Stop when a permission is withdrawn. Report a device or a network only once its state is stable, not at each reconnection or during start-up.
+- Apps cannot ask for these sounds or set a priority. A sound never proves that a message is real.
 - Never start audio before sign-in or in recovery only to play a sound.
 
 ## Sounds that start on
