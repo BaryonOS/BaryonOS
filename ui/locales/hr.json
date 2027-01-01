@@ -3093,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "Promjene se ne čuvaju dok se ne vrati novija verzija.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Još nema spremljenih odabira.",
    "source": "8c7b94f6",

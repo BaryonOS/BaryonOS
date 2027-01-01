@@ -617,10 +617,14 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if use_document_session and (not use_sdk or kernel_feature not in
                                 ("milestone-m6c", "test-m6c-recover")):
         raise ValueError("Document session requires NOS_SDK_RUNTIME=1 and the M6c normal/recover fixture")
-    # TEST only: Sheets gives the tree of its window to the compositor (run_table_editor.py --trees).
-    app_trees = os.environ.get("BARYON_OS_APP_TREES", "0") == "1"
-    if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor":
-        raise ValueError("BARYON_OS_APP_TREES requires NOS_FORMAT_APP=table-editor")
+    # TEST only: Sheets gives the tree of its window to the compositor (run_table_editor.py --trees), and in the
+    # sign-in profile the reader of the screen reads it (run_window_sign_in.py --case reader-window).
+    trees_selection = os.environ.get("BARYON_OS_APP_TREES", "0")
+    if trees_selection not in ("0", "1"):
+        raise ValueError("BARYON_OS_APP_TREES must be exactly 0 or 1")
+    app_trees = trees_selection == "1"
+    if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor" and kernel_feature != WINDOW_SIGN_IN_FEATURE:
+        raise ValueError(f"BARYON_OS_APP_TREES requires NOS_FORMAT_APP=table-editor or {WINDOW_SIGN_IN_FEATURE}")
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users

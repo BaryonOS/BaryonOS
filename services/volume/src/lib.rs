@@ -17,6 +17,7 @@ pub mod client;
 pub mod foreign;
 pub mod notice;
 pub mod page;
+pub mod question;
 #[cfg(feature = "seal")]
 pub mod seal;
 pub mod service;

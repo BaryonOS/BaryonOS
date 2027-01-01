@@ -12,6 +12,7 @@ pub mod hid_control;
 pub mod hotplug;
 pub mod network;
 pub mod security_key;
+pub mod storage;
 
 /// A descriptor borrowed from a validated byte range.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

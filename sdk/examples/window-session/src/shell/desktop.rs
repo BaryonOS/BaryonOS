@@ -483,14 +483,14 @@ pub(crate) fn with_settings<B: AuthBroker, E: ProfileEnrolment>(
 ) {
     use nieuw_os_settings_volume_example::{encode, proto};
     let stored = proto::defaults().with_hide_documents(hide_documents);
-    answer(shell, proto::COMMITTED, encode(stored), false);
+    answer(shell, proto::COMMITTED, encode(stored), 0);
 }
 #[cfg(test)]
 fn answer<B: AuthBroker, E: ProfileEnrolment>(
     shell: &mut Shell<B, E>,
     status: u64,
     value: u64,
-    damaged: bool,
+    read: u8,
 ) {
     use nieuw_os_settings_volume_example::proto;
     shell.connect_settings(77, 9, 300, 0);
@@ -499,7 +499,7 @@ fn answer<B: AuthBroker, E: ProfileEnrolment>(
     frame[6..8].copy_from_slice(&op.to_le_bytes());
     frame[24..32].copy_from_slice(&status.to_le_bytes());
     frame[32..40].copy_from_slice(&value.to_le_bytes());
-    frame[43] = u8::from(damaged);
+    frame[43] = read;
     assert!(shell.settings_reply(77, 0, proto::TAG, &frame));
 }
 
@@ -656,12 +656,16 @@ mod documents {
         assert!(!shell.wants_documents(), "not read yet");
         // The page always says what the desktop does: also in a store without a record yet,
         // in a damaged one, which may hide that the names are off, and in one that is not read.
+        // The record of a newer version (2) tells it.
         use nieuw_os_settings_volume_example::{encode, proto};
         let usual = encode(proto::defaults());
+        let hidden = encode(proto::defaults().with_hide_documents(true));
         for (status, value, damaged, on) in [
-            (proto::DEFAULTED, usual, false, true),
-            (proto::DEFAULTED, usual, true, false),
-            (proto::UNAVAILABLE, 0, false, false),
+            (proto::DEFAULTED, usual, 0, true),
+            (proto::DEFAULTED, usual, 1, false),
+            (proto::DEFAULTED, usual, 2, true),
+            (proto::DEFAULTED, hidden, 2, false),
+            (proto::UNAVAILABLE, 0, 0, false),
         ] {
             answer(&mut shell, status, value, damaged);
             assert_eq!(shell.wants_documents(), on, "{status} {damaged}");

@@ -100,10 +100,13 @@ impl Trees {
             let mut nodes: Vec<Node<'_>> = vec![Node::default(); MAX_NODES];
             let length = (view.sem1_nodes(&mut text, &mut nodes))
                 .and_then(|count| encode(&nodes[..count], size, bytes))
-                .unwrap_or_else(|_| super::fail(80));
-            if play == Some(Play::Bad) {
+                .ok();
+            // A tree that has no room goes as one that breaks the rules: then the compositor
+            // has none, instead of the one of an older picture.
+            if length.is_none() || play == Some(Play::Bad) {
                 bytes[..2].fill(0xff);
             }
+            let length = length.unwrap_or(2);
             self.sending =
                 Sending::new(&bytes[..length], config.surface_epoch, self.generation).ok();
         }
