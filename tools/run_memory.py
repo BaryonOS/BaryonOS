@@ -161,7 +161,7 @@ def validate_build(build: Path, frozen: str, case: str) -> dict:
 
 
 def validate_guest(guest: dict, bound: dict, frozen: str, case: str, build: Path, qemu: str) -> dict:
-    ram = 128 if case == "oom" else 256
+    ram = 144 if case == "oom" else 256
     duration = guest.get("duration_s")
     if (type(guest.get("raw_qemu_exit")) is not int or guest["raw_qemu_exit"] != 33
             or guest.get("timed_out") is not False or guest.get("passed") is not True
@@ -226,7 +226,7 @@ def run_memory(case: str = "normal") -> dict:
         raise RuntimeError("Missing QEMU")
     qemu_hash = sha256(Path(qemu))
     report = {"schema_version": 1, "case": case, "passed": False,
-              "scope": "own RW/NX heap and process isolation on one QEMU CPU; 128 MiB physical OOM is a negative profile, not the product profile",
+              "scope": "own RW/NX heap and process isolation on one QEMU CPU; 144 MiB physical OOM is a negative profile, not the product profile",
               "source_fingerprint_version": 3, "source_sha256": frozen,
               "qemu_entry_sha256": qemu_hash, "build_manifest": bound["manifest"]}
     try:
@@ -234,7 +234,7 @@ def run_memory(case: str = "normal") -> dict:
                           forbidden_markers=FORBIDDEN, expected_exit=33,
                           expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
                           expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"],
-                          memory_mib=128 if case == "oom" else 256)
+                          memory_mib=144 if case == "oom" else 256)
         report["guest"] = guest_record(guest)
         report["observed"] = validate_guest(guest, bound, frozen, case, build, qemu)
         validate_build(build, frozen, case)

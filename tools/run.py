@@ -262,8 +262,8 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         raise ValueError("NOS_BUILD_DIR must be inside the checkout for QEMU runs")
     if not 0 < timeout <= MAX_GUEST_TIMEOUT_S:
         raise ValueError(f"guest timeout must be in (0,{MAX_GUEST_TIMEOUT_S}]")
-    if type(memory_mib) is not int or memory_mib not in (128, 256, AI_MEMORY_MIB):
-        raise ValueError("Choose the explicit 128 MiB OOM or 256 MiB regression profile")
+    if type(memory_mib) is not int or memory_mib not in (144, 256, AI_MEMORY_MIB):
+        raise ValueError("Choose the explicit 144 MiB OOM or 256 MiB regression profile")
     # The read-only artifact image or the kernel-filled weight-pool profile (L01 R4c), single CPU only.
     # Without an image, only the bare weights label qualifies: no other fixture may ride along.
     if memory_mib == AI_MEMORY_MIB and (cpus != 1 or tcg_threads != "single" or (

@@ -5163,6 +5163,81 @@
    "source": "d47d7cb0",
    "status": "ai-verified"
   },
+  "keyboard_title": {
+   "text": "Kokia tai klaviatūra?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Palyginkite šiuos penkis klavišus su savo: dešinėje nuo Tab, dešinėje nuo T, apačioje kairėje, Shift su 2, dešinėje nuo L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Siūlomas",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Tai mano klavišai",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Išbandykite savo klavišus",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Nieko iš to neišsaugoma.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Klaviatūros išdėstymas",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Keisti",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Išdėstymas galioja šiam paleidimui ir išlieka, kai prisijungiate.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Išdėstymas galioja tik čia. Niekas, ką buvote nustatę, nesikeičia.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Vienas išdėstymas galioja visoms šio įrenginio klaviatūroms.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Šiame išdėstyme nėra lotyniškų raidžių. Slaptažodžiai rašomi išdėstymu anglų (JAV).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Jūsų slaptažodis lieka tas pats, bet dabar jis yra ant kitų klavišų.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Klaviatūros išdėstymas pasikeitė. Įveskite iš naujo.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Neįvesta: šio ženklo čia naudoti negalima.",
+   "source": "3b22f340",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Lietuvių",
    "source": "ba118bf7",

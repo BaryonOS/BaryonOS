@@ -197,6 +197,7 @@ pub enum Target {
     Language,
     TimeZone,
     SetClock,
+    Keyboard,
     Reset,
     UndoReset,
     /// One setting of `RESETS` that would go back to its default.
@@ -245,6 +246,7 @@ impl Target {
             Self::StickyKeys => 94,
             Self::TimeZone => 95,
             Self::SetClock => 124,
+            Self::Keyboard => 125,
             Self::UndoChange => 96,
             Self::Proposed(i) => 112 + i as u8,
             Self::ApplyReset => 121,
@@ -287,6 +289,7 @@ impl Target {
             122 => Self::KeepSettings,
             123 => Self::Documents,
             124 => Self::SetClock,
+            125 => Self::Keyboard,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -328,6 +331,7 @@ impl Target {
             Self::Language => UI.language(),
             Self::TimeZone => UI.zone_utc(),
             Self::SetClock => UI.set_clock(),
+            Self::Keyboard => UI.keyboard_row(),
             Self::Reset | Self::ApplyReset => UI.reset_settings(),
             Self::Proposed(i) => RESETS[i].label(theme, reduced_motion, pointer),
             Self::KeepSettings => UI.editor_cancel(),
@@ -364,7 +368,8 @@ impl Target {
             | Self::Language
             | Self::TimeZone
             | Self::SetClock
-            | Self::Documents => Icon::Settings,
+            | Self::Documents
+            | Self::Keyboard => Icon::Settings,
             Self::Reset
             | Self::UndoReset
             | Self::UndoChange
@@ -570,13 +575,27 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
             .map(|control| control.1)
     })
 }
+/// Writes `parts` as letters that can be drawn, as far as there is room.
+fn join(out: &mut [u8], parts: [&str; 3]) -> u8 {
+    let mut length = 0;
+    for letter in parts.iter().flat_map(|part| part.chars()) {
+        let letter = crate::places::drawn(letter);
+        let Some(room) = out.get_mut(length..length + letter.len_utf8()) else {
+            break;
+        };
+        letter.encode_utf8(room);
+        length += letter.len_utf8();
+    }
+    length as u8
+}
 /// Every setting that Search can find: its page, and other words for it, written
 /// as in `SYNONYMS`.
-const CONTROLS: [(usize, Target, &str); 15] = [
+const CONTROLS: [(usize, Target, &str); 16] = [
     (0, Target::Quick, "pins,shortcuts,vastgezet"),
     (TIME_LANGUAGE, Target::Language, "translation,vertaling"),
     (TIME_LANGUAGE, Target::TimeZone, "clock,summer time,klok,zomertijd"),
     (TIME_LANGUAGE, Target::SetClock, "time,wrong time,tijd"),
+    (TIME_LANGUAGE, Target::Keyboard, "azerty,qwerty,qwertz,keys,toetsen,toetsenbord"),
     (DISPLAY, Target::BlankTimer, "screen off,turn off screen,scherm uit"),
     (DISPLAY, Target::LockTimer, "screen lock,lock screen,schermvergrendeling"),
     (DISPLAY, Target::TextSize, "font size,larger text,bigger text,zoom,lettergrootte,grotere tekst"),
@@ -601,6 +620,7 @@ fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) ->
         Target::Language => [labels.language(); 2],
         Target::TimeZone => [labels.zone_utc(); 2],
         Target::SetClock => [labels.set_clock(); 2],
+        Target::Keyboard => [labels.keyboard_row(); 2],
         Target::BlankTimer => [labels.blank_never(); 2],
         Target::LockTimer => [labels.lock_5(); 2],
         Target::TextSize => [labels.text_size_100(); 2],
@@ -845,6 +865,8 @@ pub struct Settings {
     pub region: Region,
     /// The row with the place, in the language of the screen.
     zone_text: [u8; 128],
+    keys_text: [u8; 128],
+    keys_length: u8,
     zone_length: u8,
     /// What the clock of the computer is off by.
     pub correction: Correction,
@@ -947,6 +969,8 @@ impl Settings {
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
             zone_text: [0; 128],
+            keys_text: [0; 128],
+            keys_length: 0,
             zone_length: 0,
             correction: Correction::NONE,
             usb_off: None,
@@ -1273,8 +1297,12 @@ impl Settings {
         } else {
             0
         };
-        let (text, cursor) =
-            crate::shell::visible_input(query, at, font, room.saturating_sub(inset));
+        let (text, cursor) = crate::shell::visible_input(
+            query,
+            at,
+            |text| font.measure(text),
+            room.saturating_sub(inset),
+        );
         let offset = if caret.is_none() { inset } else { 0 };
         (x + offset as i32, text, at - cursor)
     }
@@ -1668,16 +1696,11 @@ impl Settings {
         let names = crate::places::Names::open();
         let place = names.place(self.region.zone).unwrap_or("");
         let parts = [action_name(UI.zone_utc()), VALUE, place];
-        self.zone_length = 0;
-        for letter in parts.iter().flat_map(|part| part.chars()) {
-            let letter = crate::places::drawn(letter);
-            let from = usize::from(self.zone_length);
-            let Some(room) = self.zone_text.get_mut(from..from + letter.len_utf8()) else {
-                break;
-            };
-            letter.encode_utf8(room);
-            self.zone_length += letter.len_utf8() as u8;
-        }
+        self.zone_length = join(&mut self.zone_text, parts);
+    }
+    pub(super) fn name_keys(&mut self, layout: &str) {
+        let parts = [UI.keyboard_row(), VALUE, layout];
+        self.keys_length = join(&mut self.keys_text, parts);
     }
     pub(super) fn control_focus(&self, target: Target, view: View<'_>) -> Option<usize> {
         self.targets(view).position(|item| item == target)
@@ -1730,7 +1753,12 @@ impl Settings {
             ],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
-            TIME_LANGUAGE => &[Target::Language, Target::TimeZone, Target::SetClock],
+            TIME_LANGUAGE => &[
+                Target::Language,
+                Target::TimeZone,
+                Target::SetClock,
+                Target::Keyboard,
+            ],
             ACCESSIBILITY => &[
                 Target::Theme,
                 Target::Motion,
@@ -1788,6 +1816,10 @@ impl Settings {
             (Target::TimeZone, _) if !matches!(self.region.zone, Zone::None | Zone::Utc) => {
                 core::str::from_utf8(&self.zone_text[..usize::from(self.zone_length)])
                     .unwrap_or(UI.zone_utc())
+            }
+            (Target::Keyboard, _) if self.keys_length > 0 => {
+                core::str::from_utf8(&self.keys_text[..usize::from(self.keys_length)])
+                    .unwrap_or(UI.keyboard_row())
             }
             _ => self.value_label(target, view),
         }
@@ -2038,6 +2070,7 @@ impl Settings {
                 Target::TextSize => Symbol::Accessibility,
                 Target::TimeZone => Symbol::Location,
                 Target::SetClock => Symbol::Clock,
+                Target::Keyboard => Symbol::Keyboard,
                 Target::Language => Symbol::Internet,
                 Target::BlankTimer => Symbol::Desktop,
                 Target::LockTimer => Symbol::Lock,
@@ -2391,6 +2424,13 @@ impl Client {
             Kind::Set,
             nieuw_os_settings_volume_example::encode(desired),
         )
+    }
+    /// Another keyboard layout. The settings stay the same.
+    pub(super) fn choose_keyboard(&mut self, now: u64, keys: u8) -> Option<[u8; proto::SIZE]> {
+        if self.pending.is_some() || self.committed.is_none() {
+            return None;
+        }
+        self.start(now, proto::OP_KEYBOARD, Kind::Set, u64::from(keys))
     }
     pub const fn correction(&self) -> Correction {
         self.correction

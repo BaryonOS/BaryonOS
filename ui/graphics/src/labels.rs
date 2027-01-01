@@ -1106,6 +1106,21 @@ catalog! {
     recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Vertel deze herstelsleutel nooit aan iemand. Niemand mag erom vragen, ook niet iemand van Baryon OS.";
     preview_end: "This is a preview of Baryon OS. Its support ends on:", "Dit is een previewversie van Baryon OS. De ondersteuning eindigt op:";
     preview_after: "After that day it keeps starting, and you can still open and copy your files.", "Na die dag blijft het systeem starten en kun je je bestanden nog steeds openen en kopiëren.";
+    keyboard_title: "Which keyboard is this?", "Welk toetsenbord is dit?";
+    keyboard_compare: "Compare these five keys with yours: right of Tab, right of T, left below, Shift with 2, right of L.", "Vergelijk deze vijf toetsen met die van jou: rechts van Tab, rechts van T, linksonder, Shift met 2, rechts van L.";
+    keyboard_yes: "These are my keys", "Dit zijn mijn toetsen";
+    keyboard_try: "Try your keys", "Probeer je toetsen";
+    keyboard_try_kept: "Nothing of it is kept.", "Er wordt niets van bewaard.";
+    keyboard_cleared: "The keyboard layout changed. Type it again.", "De toetsenbordindeling is veranderd. Typ het opnieuw.";
+    keyboard_not_ascii: "Not typed: this sign cannot be used here.", "Niet getypt: dit teken kan hier niet worden gebruikt.";
+    keyboard_proposed: "Proposed", "Voorstel";
+    keyboard_row: "Keyboard layout", "Toetsenbordindeling";
+    keyboard_start_only: "The layout counts for this start, and is kept when you have signed in.", "De indeling geldt voor deze start en blijft bewaard als je je hebt aangemeld.";
+    keyboard_here_only: "The layout counts here only. Nothing you had set changes.", "De indeling geldt alleen hier. Niets wat je had ingesteld verandert.";
+    keyboard_all: "One layout counts for every keyboard on this device.", "Eén indeling geldt voor elk toetsenbord op dit apparaat.";
+    keyboard_no_latin: "This layout has no Latin letters. Passwords are typed with English (US).", "Deze indeling heeft geen Latijnse letters. Wachtwoorden typ je met Engels (VS).";
+    keyboard_same_password: "Your password stays the same, but it is on other keys now.", "Je wachtwoord blijft hetzelfde, maar zit nu onder andere toetsen.";
+    keyboard_change: "Change", "Wijzigen";
 }
 
 /// The words of the current language. Read them again for every frame.
@@ -1171,19 +1186,6 @@ pub fn set_language(tag: Option<&str>) -> bool {
 /// `local`. This checks the whole part, so keep the answer while a page needs it.
 pub fn place_names(tag: &str, list: MessageList) -> Option<Words<'static>> {
     FILE.get()?.places(tag, list).ok()
-}
-
-/// Draw with letters for the name of every language, on a page where a person chooses one.
-/// The letters of the image itself have only those for its own languages.
-pub fn draw_every_name(on: bool) {
-    if LANGUAGE.load(Ordering::Relaxed) >= LANGUAGES.len() {
-        return; // Every set of the file has them.
-    }
-    match FILE.get().filter(|_| on) {
-        // On a fault the letters of the image stay.
-        Some(file) => drop(super::draw_letters(file, "latin")),
-        None => draw_own(),
-    }
 }
 
 /// The number of a language of the file, after its letters are in use.

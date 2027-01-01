@@ -5163,6 +5163,81 @@
    "source": "d47d7cb0",
    "status": "ai-verified"
   },
+  "keyboard_title": {
+   "text": "Mikä näppäimistö tämä on?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Vertaa näitä viittä näppäintä omiisi: Tabin oikealla puolella, T:n oikealla puolella, alhaalla vasemmalla, Shift ja 2, L:n oikealla puolella.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Ehdotettu",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Nämä ovat minun näppäimeni",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Kokeile näppäimiäsi",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Mitään siitä ei säilytetä.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Näppäinasettelu",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Vaihda",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Asettelu koskee tätä käynnistystä ja säilytetään, kun olet kirjautunut sisään.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Asettelu on voimassa vain tässä. Mikään asettamasi ei muutu.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Yksi asettelu koskee kaikkia tämän laitteen näppäimistöjä.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Tässä asettelussa ei ole latinalaisia kirjaimia. Salasanat kirjoitetaan asettelulla englanti (USA).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Salasanasi pysyy samana, mutta on nyt eri näppäimissä.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Näppäinasettelu vaihtui. Kirjoita uudelleen.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Ei kirjoitettu: tätä merkkiä ei voi käyttää tässä.",
+   "source": "3b22f340",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "suomi",
    "source": "ba118bf7",

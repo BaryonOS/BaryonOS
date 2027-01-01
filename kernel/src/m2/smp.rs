@@ -682,7 +682,7 @@ pub fn prepare(
     );
     let length = end - start;
     // The 32-bit stages address the GDT and entry32 (both below gdt_end in this
-    // image) with 32-bit absolute operands; the kernel links below 0x03000000.
+    // image) with 32-bit absolute operands; the kernel links below 0x03FFF000.
     let image_end = ptr::addr_of!(nos_smp_gdt_end) as u64;
     if length > PAGE
         || root >= 1 << 32

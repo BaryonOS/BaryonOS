@@ -196,13 +196,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         c.text(24 * s, 12 * s - up(Size::Body), heading, bold, pal.text);
         let user = self.wide(18) * scale;
         let right = ((width / scale) * scale) as i32 - 110 * s - user as i32;
-        c.text(
-            right - (self.wide(200) * scale) as i32,
-            12 * s - up(Size::Small),
-            self.network.label(),
-            small,
-            pal.muted,
-        );
+        let network = right - (self.wide(200) * scale) as i32;
+        // A long word for the password needs the place at the largest text.
+        if 24 * s + bold.measure(heading) as i32 <= network {
+            c.text(
+                network,
+                12 * s - up(Size::Small),
+                self.network.label(),
+                small,
+                pal.muted,
+            );
+        }
         if self.blocks_apps() {
             c.text(right, 10 * s - up(Size::Body), self.clock(), bold, pal.text);
         }
@@ -405,6 +409,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let (top, _, down) = self.panel_rows(p, scale);
             let compact = self.compact_setup(p, scale, down);
             if !self.offers_more_time() {
+                // The chosen size, or the largest that fits.
+                let title = nieuw_os_input_core::wire::TEXT_STEPS
+                    .into_iter()
+                    .rev()
+                    .filter(|&percent| percent <= self.text_percent())
+                    .map(|percent| {
+                        Font::new(Size::Title, Weight::Semibold, scale == 2).percent(percent)
+                    })
+                    .find(|font| font.measure(self.heading()) <= p.width - 56 * scale)
+                    .unwrap_or(title);
                 c.text(
                     p.x + 28 * s,
                     p.y + if self.compact_request(p, scale, down) {
@@ -545,15 +559,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 continue;
             }
-            if self.is_language(control.action) {
+            if self.page == Page::Keyboard && control.action == setup::EXPLAIN {
+                let middle = b.width.saturating_sub(body.measure("?")) / 2;
+                c.text(b.x + middle as i32, text_y, "?", body, pal.text);
+                continue;
+            }
+            if self.is_language(control.action) || self.is_keys(control.action) {
                 let sign = self.wide(16) * scale;
                 let x = b.x + 8 * s;
                 let mut room = b.width.saturating_sub(16 * scale);
-                if self.chosen_language(control.action) {
+                if self.is_keys(control.action) {
+                    let caps = self.caps_width(scale);
+                    room = room.saturating_sub(caps + sign + 4 * scale);
+                    let at = (x + (room + 8 * scale) as i32, b, text_y);
+                    let look = (body, pal.text, pal.muted);
+                    self.draw_caps(c, control.action, at, scale, look);
+                }
+                if self.chosen_language(control.action) || self.chosen_keys(control.action) {
                     room = room.saturating_sub(sign + 4 * scale);
                     let y = b.y + (b.height as i32 - sign as i32) / 2;
                     let at = Rect::new(b.x + (b.width - sign) as i32 - 8 * s, y, sign, sign);
                     c.symbol(at, Symbol::Check, pal.accent);
+                }
+                if let Some(leaf) = self.leaf(control.action) {
+                    room = room.saturating_sub(body.measure(leaf) + 8 * scale);
+                    c.text(x + (room + 8 * scale) as i32, text_y, leaf, body, pal.muted);
                 }
                 entry_label(c, x, text_y, control.label, body, pal.text, room);
                 continue;
@@ -650,25 +680,45 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 label.len()
             };
+            // A person may try a password here. Its signs are all ASCII and come from private
+            // letters; only the others come from the shared ones.
+            let tries = control.action == setup::FIELD && !typed.is_empty();
+            let sign_font = |sign: &str| {
+                if sign.is_ascii() {
+                    body.private()
+                } else {
+                    body
+                }
+            };
+            let width = |text: &str| {
+                if tries {
+                    signs(text).map(|sign| sign_font(sign).measure(sign)).sum()
+                } else {
+                    body.measure(text)
+                }
+            };
             if self.field_action(i).is_some() {
-                (label, cursor) = visible_input(label, cursor, body, available);
+                (label, cursor) = visible_input(label, cursor, width, available);
             }
             let placeholder = self.field_action(i).is_some() && typed.is_empty();
-            c.text(
-                text_x,
-                text_y,
-                label,
-                body,
-                if primary {
-                    pal.accent_soft
-                } else if placeholder || !enabled {
-                    pal.muted
-                } else {
-                    pal.text
-                },
-            );
+            let ink = if primary {
+                pal.accent_soft
+            } else if placeholder || !enabled {
+                pal.muted
+            } else {
+                pal.text
+            };
+            if tries {
+                let mut x = text_x;
+                for sign in signs(label) {
+                    c.text(x, text_y, sign, sign_font(sign), ink);
+                    x += sign_font(sign).measure(sign) as i32;
+                }
+            } else {
+                c.text(text_x, text_y, label, body, ink);
+            }
             if !typed.is_empty() && i == self.focus {
-                let caret = text_x + 2 * s + body.measure(&label[..cursor]) as i32;
+                let caret = text_x + 2 * s + width(&label[..cursor]) as i32;
                 c.line(caret, caret_y.0, caret, caret_y.1, scale, pal.text);
             }
         }
@@ -1009,14 +1059,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 4 => {}
                 _ => {
                     // In line with the keyboard above it.
-                    let inset = if i == FORGOT_ROW { 0 } else { 12 * s };
+                    let under = matches!(control.action, FORGOT | ASK_KEYS);
+                    let inset = if under { 0 } else { 12 * s };
                     c.symbol(
                         square(
                             b.x + inset,
                             b.y + (b.height as i32 - (sign * scale) as i32) / 2,
                             sign,
                         ),
-                        control.icon.symbol(),
+                        if control.action == ASK_KEYS {
+                            Symbol::Keyboard
+                        } else {
+                            control.icon.symbol()
+                        },
                         ink,
                     );
                     c.text(
@@ -1112,13 +1167,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The notice at the bottom of the panel. It can lie over a line or a row of the page, so it covers that.
     fn draw_notice(&self, c: &mut Canvas<'_>, p: Rect, scale: u32, ink: u32, ground: Option<u32>) {
-        if self.notice().is_empty() {
+        if self.notice_line().is_empty() {
             return;
         }
         let at = self.notice_bounds(p, scale);
         let font = self.font(Size::Small, Weight::Regular, scale);
         let step = (settings::line_height(font, scale) * scale) as i32;
-        for (row, line) in settings::wrap(self.notice(), font, at.width).enumerate() {
+        for (row, line) in settings::wrap(self.notice_line(), font, at.width).enumerate() {
             let y = at.y + row as i32 * step;
             let under = Rect::new(at.x, y, font.measure(line), font.height());
             if let Some(ground) = ground {
@@ -1148,7 +1203,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c,
                 p,
                 scale,
-                k.danger,
+                if self.notes_layout() {
+                    pal.text
+                } else {
+                    k.danger
+                },
                 (!self.entry_page()).then_some(ground),
             );
         }
@@ -1191,4 +1250,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pal.muted,
         );
     }
+}
+/// The signs of `text`, one by one.
+fn signs(text: &str) -> impl Iterator<Item = &str> {
+    text.split_inclusive(|_| true)
 }
