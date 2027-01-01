@@ -1,4 +1,31 @@
 # Current project status
+## Bounded stop confirmation integration — 1 January 2027
+The existing stop-anyway change is composed at `f0f3b1c0a449` with the
+accepted twenty-process and keyboard parents. The original 17-file child delta
+is preserved exactly, including its added and removed source lines. Independent
+AI readings cover the original semantics and the final composition; the
+one-case workflow addition has a separate CI source reading.
+
+A second request can continue past a busy disk or an app that does not close
+only after the loss warning has been visible for one second. Locked and recovery
+pages do not issue this flag. Init accepts the request only from its bound
+compositor and cannot kill an app. After init has completed, the kernel uses its
+existing process-death and capability-cleanup paths for apps left behind.
+Timestamp bounds prevent a long disk wait from keeping an old Files stop
+request valid indefinitely. The existing per-app wait and storage limits remain
+unchanged; an interrupted write can lose unconfirmed
+changes, as the warning states.
+
+Nine affected host and quality commands pass, including the complete runtime
+and window-session suites, 30 disk-layout tests, 216 workflow tests and
+Actionlint. The canonical `native-window-session-net` build with its matching
+`signed-desktop-test` loader passes at runtime fingerprint `b533db6188e5`;
+retained kernel, staged loader and manifest hashes were rechecked. This is build
+and host evidence. The existing hosted signed-desktop disk matrix, including
+`stuck-disk`, and main integration remain pending; no new native, installed,
+hardware or human acceptance is claimed. The score remains 49/100. See the
+[assessment](progress/assessments/2027-01-01-stop-anyway-integration.json).
+
 
 ## Processor protections and twenty-process capacity — 1 January 2027
 
@@ -25,9 +52,10 @@ individual emitted frames do not establish a complete kernel stack bound.
 The documented 16-condition IPC-wait workload, with about 1,000 rights and every
 queue occupancy, has a maximum case median of batch means of 7.681 microseconds
 on the host. This is a finite release-build measurement, not an individual
-latency maximum or native performance guarantee. Installation of this candidate,
-hosted integration and hardware acceptance remain separate; no criterion or
-score is promoted. See the [assessment](progress/assessments/2027-01-01-twenty-processes.json).
+latency maximum or native performance guarantee. PR #2590 merged as `2d3122358c21`; its complete merge tree matches the
+expected composition and all 27 merge-group workflows passed. Product-installation
+and hardware acceptance remain separately scoped; no criterion or score is
+promoted. See the [assessment](progress/assessments/2027-01-01-twenty-processes.json).
 
 ## Scalar x86 word fill and bounded scan observations — 30 December 2026
 
