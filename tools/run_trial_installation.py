@@ -282,6 +282,8 @@ class Computer:
                 machine.keys("spc" if character == " " else character.lower())
             machine.keys("ret")
             machine.pause(15)
+            machine.keys("ret")  # A new document, which the disk has to keep.
+            machine.pause(5)
             screen = f"signed-in-{self.starts}.ppm"
             machine.control.command("screendump", {"filename": screen})
             machine.pause(1)
@@ -756,13 +758,22 @@ def case_usb_moves(trial: Trial) -> None:
     trial.check("USB that the kernel cannot take: no desktop and the disk is unchanged",
                 DESKTOP not in raw and medium.digest(computer.disk) == disk)
     computer = Computer(trial, "usb-moves")
+    # The password can still open the session, from what the start read. The disk itself gets nothing any more.
+    computer.extra = ("-D", "trace.txt", "-trace", "pci_nvme_io_cmd", "-trace", "pci_nvme_admin_cmd", *PAUSE)
+    trace, seen = computer.directory / "trace.txt", []
 
     def moves(machine):
         start_usb(machine.control.command, computer.directory)
         machine.until(lambda: b"USB:TAKEN_BACK" in machine.lines())
+        machine.pause(2)
+        seen.append(trace.stat().st_size)
 
-    trial.check("USB that runs again is seen and closes the disk: nobody signs in", not computer.signs_in(moves))
-    trial.check("and after a restart the same password works", computer.signs_in())
+    computer.signs_in(moves)
+    trial.check("USB that runs again is seen, and no command reaches the disk after that",
+                seen[0] > 0 and trace.stat().st_size == seen[0])
+    trial.check("after a restart the same password works", computer.signs_in(
+        lambda machine: seen.append(trace.stat().st_size)))
+    trial.check("and there the same steps do reach the disk", trace.stat().st_size > seen[1])
 
     def stopped(_case, serial, evidence):
         found = service.steps(serial)
