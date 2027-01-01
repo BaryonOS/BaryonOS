@@ -90,9 +90,12 @@ RESERVED = f"""    reserved-memory {{
     }};
 """
 SCREEN_DTS = NO_UART_DTS.replace("\n};\n", f"""
-{RESERVED}    framebuffer@4c000000 {{
+{RESERVED}    chosen {{
+        #address-cells = <2>; #size-cells = <2>;
+        framebuffer@4c000000 {{
         compatible = "simple-framebuffer"; reg = <0x0 {FB:#x} 0x0 0x200000>;
         width = <{FB_W}>; height = <{FB_H}>; stride = <{FB_STRIDE}>; format = "a8r8g8b8";
+        }};
     }};
 }};
 """)

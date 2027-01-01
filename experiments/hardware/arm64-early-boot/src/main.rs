@@ -170,12 +170,10 @@ vectors:
             }
         }
         if let Some(screen) = Screen::find(blob, (image, image_end), tree) {
-            let (mut at, end) = screen.range();
-            while at < end {
+            for at in screen.lines() {
                 // SAFETY: cache maintenance on the validated buffer: no stale dirty line may be
                 // written back over the pixels, which bypass the cache while the MMU is off.
                 unsafe { asm!("dc civac, {}", in(reg) at) };
-                at += 16; // the smallest line the architecture permits
             }
             // SAFETY: a barrier; it orders the eviction before the pixels.
             unsafe { asm!("dsb sy") };

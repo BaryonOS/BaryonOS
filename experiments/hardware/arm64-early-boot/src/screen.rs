@@ -5,7 +5,9 @@
 
 use crate::{fdt, overlaps};
 
-const MAX_RESERVED: usize = 32;
+const MAX_RANGES: usize = 32;
+/// The smallest cache line the architecture permits.
+const LINE: u64 = 16;
 const SIDES: core::ops::RangeInclusive<u32> = 320..=8192;
 
 /// A validated 32-bit picture buffer. [`Screen::find`] is the only constructor, so every field
@@ -18,36 +20,59 @@ pub struct Screen {
     height: u64,
 }
 
+/// Physical ranges named by the tree. One that no longer fits is dropped: `holds` then only
+/// becomes stricter.
+struct Ranges([(u64, u64); MAX_RANGES], usize);
+
+impl Ranges {
+    fn add(&mut self, node: &fdt::Node) -> Result<(), fdt::Error> {
+        let mut i = 0;
+        while let Some((base, size)) = node.reg(i)? {
+            if let (Some(end), Some(slot)) = (base.checked_add(size), self.0.get_mut(self.1)) {
+                *slot = (base, end);
+                self.1 += 1;
+            }
+            i += 1;
+        }
+        Ok(())
+    }
+
+    fn holds(&self, base: u64, end: u64) -> bool {
+        self.0[..self.1]
+            .iter()
+            .any(|&(from, to)| from <= base && end <= to)
+    }
+}
+
 impl Screen {
     /// The single enabled framebuffer in the untrusted tree, or `None` for anything unexpected:
     /// more than one, another pixel format, sizes that do not fit its own range, or a range that
-    /// touches this program or the tree, or is not wholly inside one reserved region.
+    /// touches this program or the tree, or is not wholly inside one reserved region of RAM.
     // shortcut: picture memory outside RAM is refused too; accept it once a board needs it.
     pub fn find(blob: &[u8], image: (u64, u64), tree: (u64, u64)) -> Option<Screen> {
-        let mut reserved = [(0u64, 0u64); MAX_RESERVED];
-        let (mut reserved_len, mut in_reserved) = (0, false);
+        let mut ram = Ranges([(0, 0); MAX_RANGES], 0);
+        let mut reserved = Ranges([(0, 0); MAX_RANGES], 0);
+        let mut parent: &[u8] = b"";
         let (mut found, mut count) = (None, 0u32);
         fdt::Fdt::new(blob)
             .and_then(|parsed| {
                 parsed.visit(|node| {
                     if node.depth == 1 {
-                        in_reserved = node.name == b"reserved-memory";
+                        parent = node.name;
                     }
-                    if !node.identity || node.property(b"status")? == Some(b"disabled\0") {
+                    // `/chosen` is no bus: the framebuffer binding puts CPU addresses there
+                    // without requiring `ranges`.
+                    let chosen = node.depth == 2 && parent == b"chosen";
+                    if !(node.identity || chosen)
+                        || node.property(b"status")? == Some(b"disabled\0")
+                    {
                         return Ok(());
                     }
-                    if in_reserved && node.depth == 2 {
-                        let mut i = 0;
-                        while let Some((base, size)) = node.reg(i)? {
-                            // A region that is not recorded only makes the check below stricter.
-                            if let (Some(end), Some(slot)) =
-                                (base.checked_add(size), reserved.get_mut(reserved_len))
-                            {
-                                *slot = (base, end);
-                                reserved_len += 1;
-                            }
-                            i += 1;
-                        }
+                    if node.property(b"device_type")? == Some(b"memory\0") {
+                        ram.add(node)?;
+                    }
+                    if node.depth == 2 && parent == b"reserved-memory" {
+                        reserved.add(node)?;
                     }
                     if node.compatible(b"simple-framebuffer")? {
                         count += 1;
@@ -58,9 +83,7 @@ impl Screen {
             })
             .ok()?;
         let (screen, end) = found.filter(|_| count == 1)?;
-        let covered = reserved[..reserved_len]
-            .iter()
-            .any(|&(from, to)| from <= screen.base && end <= to);
+        let covered = ram.holds(screen.base, end) && reserved.holds(screen.base, end);
         let clear = !overlaps(screen.base, end, image.0, image.1)
             && !overlaps(screen.base, end, tree.0, tree.1);
         (covered && clear).then_some(screen)
@@ -100,15 +123,16 @@ impl Screen {
         }))
     }
 
-    /// The physical range that holds the picture.
-    pub fn range(&self) -> (u64, u64) {
-        (self.base, self.base + self.stride * self.height)
+    /// An address in every cache line that holds a part of the picture.
+    pub fn lines(&self) -> impl Iterator<Item = u64> {
+        let end = self.base + self.stride * self.height;
+        (self.base & !(LINE - 1)..end).step_by(LINE as usize)
     }
 
     fn dot(&self, x: u64, y: u64, colour: u32) {
         if x < self.width && y < self.height {
             let at = self.base + y * self.stride + x * 4;
-            // SAFETY: `find` checked that the buffer is aligned, lies in one reserved region and
+            // SAFETY: `find` checked that the buffer is aligned, lies in one reserved region of RAM and
             // is clear of this program and the tree; x and y are inside it. Only the firmware
             // calls this, with physical addresses (MMU off).
             unsafe { (at as *mut u32).write_volatile(colour) };
@@ -144,7 +168,7 @@ mod tests {
     const IMAGE: (u64, u64) = (0x4008_0000, 0x4010_0000);
     const TREE: (u64, u64) = (0x4800_0000, 0x4801_0000);
     const BASE: u64 = 0x4C00_0000;
-    const NAMES: &[u8] = b"#address-cells\0#size-cells\0ranges\0reg\0compatible\0width\0height\0stride\0format\0status\0";
+    const NAMES: &[u8] = b"#address-cells\0#size-cells\0ranges\0reg\0compatible\0width\0height\0stride\0format\0status\0device_type\0";
 
     #[derive(Default)]
     struct Tree(Vec<u8>);
@@ -179,11 +203,18 @@ mod tests {
         fn reg(self, base: u64, size: u64) -> Self {
             self.prop("reg", &[base.to_be_bytes(), size.to_be_bytes()].concat())
         }
-        fn root() -> Self {
+        fn bare() -> Self {
             Self::default()
                 .open("")
                 .cell("#address-cells", 2)
                 .cell("#size-cells", 2)
+        }
+        fn memory(self, base: u64, size: u64) -> Self {
+            let node = self.open("memory").prop("device_type", b"memory\0");
+            node.reg(base, size).close()
+        }
+        fn root() -> Self {
+            Self::bare().memory(0x4000_0000, 0x1000_0000)
         }
         fn reserve(self, base: u64, size: u64) -> Self {
             self.open("reserved-memory")
@@ -259,10 +290,52 @@ mod tests {
 
     #[test]
     fn accepts_a_reserved_buffer_in_either_order() {
-        let want = Some((BASE, BASE + 2624 * 480));
-        assert_eq!(find(GOOD).map(|s| s.range()), want);
+        let want = Some(Screen {
+            base: BASE,
+            stride: 2624,
+            width: 640,
+            height: 480,
+        });
+        assert_eq!(find(GOOD), want);
         let other = Tree::root().screen(&GOOD).reserve(BASE, 0x20_0000).find();
-        assert_eq!(other.map(|s| s.range()), want);
+        assert_eq!(other, want);
+    }
+
+    #[test]
+    fn accepts_a_framebuffer_under_chosen_but_not_behind_a_bus() {
+        for (parent, accepted) in [("chosen", true), ("soc", false)] {
+            let tree = Tree::root().reserve(BASE, 0x20_0000).open(parent);
+            let tree = tree.cell("#address-cells", 2).cell("#size-cells", 2);
+            assert_eq!(tree.screen(&GOOD).close().find().is_some(), accepted);
+        }
+    }
+
+    #[test]
+    fn refuses_memory_outside_ram() {
+        for tree in [
+            Tree::bare(),
+            Tree::bare().memory(0x4000_0000, 0x0C00_0000),
+            Tree::bare().memory(BASE, 2624 * 480 - 4),
+        ] {
+            let tree = tree.reserve(BASE, 0x20_0000).screen(&GOOD);
+            assert_eq!(tree.find(), None);
+        }
+    }
+
+    #[test]
+    fn visits_every_cache_line_of_an_unaligned_buffer() {
+        let screen = Screen {
+            base: 0x4C00_000C,
+            stride: 1284,
+            width: 321,
+            height: 334,
+        };
+        let last = screen.base + 1284 * 334 - 1;
+        for size in [16, 64, 128] {
+            let mut lines: Vec<u64> = screen.lines().map(|at| at / size).collect();
+            lines.dedup();
+            assert!(lines.into_iter().eq(screen.base / size..=last / size));
+        }
     }
 
     #[test]

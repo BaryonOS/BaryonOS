@@ -25,7 +25,7 @@ fingerprint computed by `tools/common.py`. The flat image is built out-of-tree i
 4. Writes exactly one line to the UART when one was found: `Baryon OS AArch64 boot: OK`.
 5. Draws a dark ground with one light line when the tree names exactly one enabled
    `simple-framebuffer` (`src/screen.rs`) in `a8r8g8b8` or `x8r8g8b8`. The buffer must lie wholly
-   inside one `/reserved-memory` region and clear of the image and the tree; anything else draws
+   inside RAM and one `/reserved-memory` region, and clear of the image and the tree; anything else draws
    nothing. Only pixels are written: no frame is started and no display register is touched.
 6. Performs PSCI `SYSTEM_OFF` so QEMU exits cleanly. On any fault or panic the vectors perform
    PSCI `SYSTEM_RESET` instead, advancing `hvc` -> `smc` -> stop so a refused conduit cannot
@@ -66,7 +66,7 @@ cargo +1.101.0 test --lib
 Exercises the device-tree reader and UART validation on the host with crafted device trees:
 malformed trees return errors without panicking, the correct UART node is chosen, disabled
 nodes are skipped, and bad or in-RAM addresses are rejected. The screen tests cover sizes that
-do not fit, unreserved memory, overlap with the program or the tree, and the drawn pixels.
+do not fit, memory that is unreserved or outside RAM, overlap with the program or the tree, and the drawn pixels.
 
 ## Run
 
