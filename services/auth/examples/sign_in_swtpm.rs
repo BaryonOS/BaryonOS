@@ -490,7 +490,7 @@ fn updated(tpm: &mut Swtpm, drbg: &mut Drbg, rk: &RecoveryKey, set: &Set) {
         reapprove(tpm, drbg, &new, &between.slots(), &u, Some(NEW)).expect("from the older side");
     // Without a password the next try would bring back the one that `last` replaced.
     let out = reapprove(tpm, drbg, &new, &last.slots(), &u, None);
-    assert_eq!(refused(out), Error::Records(O2Error::EmptySecret));
+    assert_eq!(refused(out), Error::NeedsPassword);
     start(tpm, 3, false);
     assert!(*unlock(tpm, &last.slots(), NEW).expect("the new password") == *u);
     let out = unlock(tpm, &last.slots(), SECRET);
