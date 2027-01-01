@@ -322,7 +322,7 @@ def asks(start) -> None:
         def part(box) -> str:
             d.settle()
             return files.fingerprint(d.last, box)
-        empty, above = part(QUESTION), part(LINE)
+        empty = part(QUESTION)
 
         def closed(what: str) -> None:
             files.expect(what, part(QUESTION), empty)
@@ -367,6 +367,7 @@ def asks(start) -> None:
         d.settle()
         guest(d)
         d.until("the desktop after the lock", lambda: part(QUESTION) == empty)
+        above = part(LINE)  # it also tells that the clipboard is cleared
         # Another table, from the list of Files. Enter stays down into the list, and chooses nothing there.
         shown = asked("ctrl+o")
         d.keys("tab", "tab", "tab")
