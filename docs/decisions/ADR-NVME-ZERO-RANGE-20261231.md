@@ -1,6 +1,6 @@
 # ADR-NVME-ZERO-RANGE-20261231 — Ask the target of an installation whether a range is zero
 
-**Status:** Proposed. Evidence concerns disposable virtual disks only. The hold on physical disks stays.
+**Status:** Accepted by the Builder for virtual machines (review of #2515 at `f2e2d4239`, 1 January 2027, an AI reading). Evidence concerns disposable virtual disks only. The hold on physical disks stays.
 
 ## Context
 
@@ -39,6 +39,15 @@ Host tests cover the list, the three forms of the second address, MDTS of 0 and 
 | 8 KiB read, before | 32,768 | 57,287 | 300,519 | 36,152 | 815,147 | 1,020,562 | 6,625,804 | 154,765,667 |
 | 128 KiB question, now | 2,048 | 113,653 | 668,789 | 142,448 | 1,936,079 | 611,742 | 943,630 | 22,887,762 |
 
-That is 6.8 times less for each MiB. Sending and answering run with interrupts off. Together they take 2.7 times as long for a request on average, for 16 times as much data. The longest values also contain pauses of the host. Emulation says nothing about the speed of a computer or a physical disk; a run with KVM and one on the computer are still to be done.
+That is 6.8 times less for each MiB. Sending and answering run with interrupts off. Together they take 2.7 times as long for a request on average, for 16 times as much data. The longest values also contain pauses of the host. Emulation says nothing about the speed of a computer or a physical disk.
+
+**The same with KVM**, QEMU 11.2.0, three installations each, in cycles of the processor (#2515, comment 8278425279). Each cell has the lowest and the highest of the three runs.
+
+| Request | Send | Wait for the disk | Answer | Longest send | Longest answer | For each MiB |
+|---|---|---|---|---|---|---|
+| 8 KiB read, before | 183,594 to 190,804 | 12,333 to 21,583 | 170,701 to 186,794 | 391,945 to 13,240,646 | 7,574,149 to 8,986,011 | 95,135,901 to 101,750,736 |
+| 128 KiB question, now | 189,446 to 192,135 | 92,419 to 107,824 | 179,105 to 186,753 | 375,734 to 508,045 | 455,714 to 8,679,077 | 9,017,477 to 9,289,539 |
+
+That is 10.2 to 11.3 times less for each MiB. One send and one answer, with interrupts off, take about as long as before. Their longest values were 0.5 and 8.7 million cycles, or 0.1 and 2.0 ms at 4.3 GHz. Other work ran on the host; whether its pauses cause the values in the millions was not examined. The disk was a sparse file, so this says nothing about a physical disk.
 
 **Rollback:** Set word 480 to 0. The installer then reads as before. No stored data changes form.
