@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "42be757b60ee72c3c358bfbce03d362932430015",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-aekkc8",
+  "task": "The random number of each opening with a security key comes from sign-in",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The key service takes the random number of an opening from its caller, so it needs no random source and no further right. Host tests and a test profile in a virtual machine with simulated keys. It opens no account."
+}
