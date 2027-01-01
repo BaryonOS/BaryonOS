@@ -1,4 +1,30 @@
 # Current project status
+## Recovery-proof kernel integration — 1 January 2027
+The composed candidate `9d305d1a7d56` includes the twenty-process parent
+`92b16ea8c963` and the existing recovery-proof implementation. A single
+holder-scoped witness records a prepared key only after its complete reply has
+been copied. Replace and Adopt consume that same record before execution;
+Adopt additionally requires the collected epoch. Failed first use cannot restore
+the record. Host regressions cover incomplete collection, cross-holder refusal,
+both consumption orders and abort; removing Replace consumption fails the new
+regression. Existing PCR, copy, deadline and permission refusals remain required.
+Affected host tests, Clippy, formatting and three functional software-TPM
+variants pass. An independent AI reading covers the five manual merge repairs
+and their composition with the twenty-process parent. The existing forgotten
+and ordinary sign-in QEMU commands both exit 0 on runtime fingerprint
+`7f7ab80103de`: 16 interactive boots include the deliberate interrupted boot
+with raw exit -9; the other interactive boots exit 0. Raw loader observations
+match all 16 reports, seven TEST role/image pairs pass pinned verification,
+and 75 retained paths have preservation hashes. Backend hashes match exact
+monotonically growing prefixes of the append-only backend logs; the first
+verifier's whole-log assumption and failed result are retained separately.
+These cases retain existing sign-in and recovery behaviour. The loader still
+does not emit the new checked handover record, so this is not end-to-end
+MakeRoom/Prove acceptance, encrypted-file recovery, physical TPM evidence or a
+human audit. Hosted checks and main integration remain pending. The score stays
+49/100; B03 and R01 remain open. See the
+[assessment](progress/assessments/2027-01-01-recovery-proof-integration.json).
+
 
 ## Processor protections and twenty-process capacity — 1 January 2027
 
