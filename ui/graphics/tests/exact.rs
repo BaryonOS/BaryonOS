@@ -102,3 +102,39 @@ fn rounded_shapes_are_exact() {
         }
     }
 }
+
+#[test]
+fn opaque_rows_match_the_samples_inside_each_tile() {
+    const BG: u32 = 0xfe12_3456;
+    const FG: u32 = 0xabfe_dcba;
+    for (x, y) in [(-9, -4), (i32::MIN, i32::MAX - 8)] {
+        let view = Rect::new(x, y, 13, 8);
+        for r in [
+            Rect::new(x + 2, y + 1, 9, 6),
+            Rect::new(x + 5, y, 13, 12),
+            Rect::new(x, y, 0, 7),
+            Rect::new(x, y + 4, 17, 1),
+        ] {
+            for radius in [None, Some(0), Some(2), Some(u32::MAX)] {
+                let mut pixels = [BG; 13 * 8 + 1];
+                let mut canvas = Canvas::new(view, &mut pixels).unwrap();
+                match radius {
+                    Some(n) => canvas.rounded_rect(r, n, FG),
+                    None => canvas.fill_rect(r, FG),
+                }
+                for (i, &got) in pixels[..13 * 8].iter().enumerate() {
+                    let px = i64::from(x) + (i % 13) as i64;
+                    let py = i64::from(y) + (i / 13) as i64;
+                    let samples = plain_coverage(r, radius.unwrap_or(0), 0, px, py);
+                    let want = if samples == 0 {
+                        BG
+                    } else {
+                        plain_blend(FG, BG, (samples * 255 / 4) as u8)
+                    };
+                    assert_eq!(got, want, "{r:?} {radius:?} at {px},{py}");
+                }
+                assert_eq!(pixels[13 * 8], BG);
+            }
+        }
+    }
+}
