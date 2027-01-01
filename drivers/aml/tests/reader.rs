@@ -1031,3 +1031,129 @@ fn reviewed_scope_uses_existing_ancestor_and_exact_qualified_levels() {
         .search_for_level(&"\\MIS0".parse().unwrap(), &root)
         .is_err());
 }
+
+#[test]
+fn reviewed_explicit_conversions_replace_supported_target_types() {
+    use aml_interpreter::aml::object::Object;
+    for revision in [1, 2] {
+        let interpreter = review_interpreter(revision);
+        let ask = |name: &str| interpreter.evaluate(name.parse().unwrap(), vec![]);
+        let integer = ask("\\XINT");
+        assert!(
+            matches!(integer.as_ref().map(|value| value.as_integer()), Ok(Ok(42))),
+            "{integer:?}"
+        );
+        let stored = ask("\\CNTI");
+        assert!(
+            matches!(stored.as_ref().map(|value| value.as_integer()), Ok(Ok(42))),
+            "{stored:?}"
+        );
+        let buffer = ask("\\XBUF").unwrap();
+        let mut bytes = vec![2, 1];
+        bytes.resize(if revision == 1 { 4 } else { 8 }, 0);
+        assert_eq!(buffer.as_buffer().unwrap(), &bytes);
+        assert_eq!(ask("\\CNBF").unwrap().as_buffer().unwrap(), &bytes);
+        for (method, target, expected) in [
+            ("\\XSTR", "\\CNST", Some("ok")),
+            ("\\XDEC", "\\CNDC", Some("42")),
+            ("\\XHEX", "\\CNHX", None),
+        ] {
+            let result = ask(method).unwrap();
+            let stored = ask(target).unwrap();
+            let (Object::String(actual), Object::String(saved)) = (&*result, &*stored) else {
+                panic!("{method}: result {result:?}, stored {stored:?}")
+            };
+            assert_eq!(actual, saved);
+            if let Some(expected) = expected {
+                assert_eq!(actual, expected);
+            }
+        }
+        assert_eq!(ask("\\XALS").unwrap().as_integer().unwrap(), 42);
+        assert_eq!(ask("\\CNAL").unwrap().as_integer().unwrap(), 42);
+    }
+}
+
+#[test]
+fn reviewed_explicit_conversion_targets_keep_references_fields_and_refusals() {
+    use aml_interpreter::aml::{
+        object::{Object, ObjectType},
+        AmlError, Operation,
+    };
+    let interpreter = review_interpreter(2);
+    let ask = |name: &str| interpreter.evaluate(name.parse().unwrap(), vec![]);
+    assert_eq!(ask("\\XREF").unwrap().as_integer().unwrap(), 42);
+    assert_eq!(ask("\\CNRF").unwrap().as_integer().unwrap(), 42);
+    assert_eq!(
+        ask("\\XIND").unwrap().as_buffer().unwrap(),
+        &[0x11, 42, 0x33]
+    );
+    let returned_package = ask("\\XIPK").unwrap();
+    let Object::Package(ref elements) = *returned_package else {
+        panic!("not a package")
+    };
+    assert!(matches!(&*elements[0], Object::String(value) if value == "ok"));
+    assert!(matches!(ask("\\XFLD"), Err(AmlError::Refused(_))));
+    for name in ["\\XNUL", "\\XDBG"] {
+        assert_eq!(ask(name).unwrap().as_integer().unwrap(), 42);
+    }
+    assert!(ask("\\XERR").is_err());
+    assert_eq!(ask("\\CNER").unwrap().as_integer().unwrap(), 11);
+    // A type converter does not grant permission to replace a control method.
+    let bad = package(&[0x14], &[b"BADT\0", b"\x99\x0d0x2A\0ASGN"]);
+    interpreter.load_table(&bad).unwrap();
+    assert!(matches!(
+        ask("\\BADT"),
+        Err(AmlError::InvalidOperationOnObject {
+            op: Operation::Store,
+            typ: ObjectType::Method
+        })
+    ));
+    assert_eq!(ask("\\SCAL").unwrap().as_integer().unwrap(), 1);
+}
+
+#[test]
+fn reviewed_implicit_integer_strings_use_full_dsdt_hex_width() {
+    use aml_interpreter::aml::object::Object;
+    for (revision, one, number, ones, zero) in [
+        (1, "00000001", "55667788", "FFFFFFFF", "00000000"),
+        (
+            2,
+            "0000000000000001",
+            "1122334455667788",
+            "FFFFFFFFFFFFFFFF",
+            "0000000000000000",
+        ),
+    ] {
+        let interpreter = review_interpreter(revision);
+        for (value, expected) in [
+            (1, one),
+            (0x1122_3344_5566_7788, number),
+            (u64::MAX, ones),
+            (0, zero),
+        ] {
+            let result = interpreter
+                .evaluate(
+                    "\\IHEX".parse().unwrap(),
+                    vec![Object::Integer(value).wrap()],
+                )
+                .unwrap();
+            assert!(
+                matches!(&*result, Object::String(actual) if actual == expected),
+                "revision {revision}, {value:X}: {result:?}"
+            );
+        }
+        // BCD changes number format; it is not one of the five explicit data-type converters.
+        for (name, value) in [("\\XBCD", 0x2a), ("\\XTBC", 0x42)] {
+            let result = interpreter.evaluate(name.parse().unwrap(), vec![]).unwrap();
+            let expected = if revision == 1 {
+                format!("{value:08X}")
+            } else {
+                format!("{value:016X}")
+            };
+            assert!(
+                matches!(&*result, Object::String(actual) if actual == &expected),
+                "{name}: {result:?}"
+            );
+        }
+    }
+}

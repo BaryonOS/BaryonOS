@@ -1765,7 +1765,7 @@ impl<H: Handler> Interpreter<H> {
         }
         .wrap();
 
-        let result = self.do_store(target.clone(), result)?;
+        let result = self.do_store_result(target.clone(), result, false)?;
         context.contribute_arg(Argument::Object(result));
         context.retire_op(op);
         Ok(())
@@ -1776,7 +1776,7 @@ impl<H: Handler> Interpreter<H> {
         let operand = operand.clone().unwrap_transparent_reference();
 
         let result = Object::Integer(operand.to_integer(self.integer_size)?).wrap();
-        let result = self.do_store(target.clone(), result)?;
+        let result = self.do_store_result(target.clone(), result, false)?;
         context.contribute_arg(Argument::Object(result));
         context.retire_op(op);
         Ok(())
@@ -1803,7 +1803,7 @@ impl<H: Handler> Interpreter<H> {
         }
         .wrap();
 
-        let result = self.do_store(target.clone(), result)?;
+        let result = self.do_store_result(target.clone(), result, false)?;
         context.contribute_arg(Argument::Object(result));
         context.retire_op(op);
         Ok(())
@@ -1846,7 +1846,7 @@ impl<H: Handler> Interpreter<H> {
         }
         .wrap();
 
-        let result = self.do_store(target.clone(), result)?;
+        let result = self.do_store_result(target.clone(), result, false)?;
         context.contribute_arg(Argument::Object(result));
         context.retire_op(op);
         Ok(())
@@ -2134,6 +2134,16 @@ impl<H: Handler> Interpreter<H> {
     /// This is complex so may be explained better by `tests/store.asl` and
     /// [`Object::unwrap_ref_for_store`]!
     fn do_store(&self, target: WrappedObject, object: WrappedObject) -> Result<WrappedObject, AmlError> {
+        self.do_store_result(target, object, true)
+    }
+
+    /// Explicit data-type converters replace supported data targets without a second conversion.
+    fn do_store_result(
+        &self,
+        target: WrappedObject,
+        object: WrappedObject,
+        implicit_conversion: bool,
+    ) -> Result<WrappedObject, AmlError> {
         let object = object.unwrap_transparent_reference();
         let token = self.object_token.lock();
 
@@ -2141,7 +2151,13 @@ impl<H: Handler> Interpreter<H> {
             Object::Reference { .. } => {
                 let (target_object, implicit_cast_reqd) = target.unwrap_ref_for_store(&token)?;
 
-                if !implicit_cast_reqd {
+                if !implicit_cast_reqd
+                    || (!implicit_conversion
+                        && matches!(
+                            *target_object,
+                            Object::Integer(_) | Object::String(_) | Object::Buffer(_) | Object::Package(_)
+                        ))
+                {
                     let copy = self.copy_of(&object)?;
                     unsafe {
                         *target_object.gain_mut(&token) = copy;

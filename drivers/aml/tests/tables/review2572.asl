@@ -96,4 +96,34 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REV2572", 1)
     }
     Scope (\_SB.PCX0.BAT0) { Name (VAL1, 8) }
     Scope (\) { Name (ROOT, 9) }
+
+    Name (CNTI, "old")
+    Name (CNBF, 0)
+    Name (CNST, 0)
+    Name (CNDC, 0)
+    Name (CNHX, 0)
+    Name (CNRF, "old")
+    Name (CNIB, Buffer (3) { 0x11, 0x22, 0x33 })
+    Name (CNPK, Package (1) { 0 })
+    Name (CNER, 11)
+    Name (IHXS, "old")
+    Name (BCDS, "old")
+    Alias (CNTI, CNAL)
+    Method (XINT) { Return (ToInteger ("0x2A", CNTI)) }
+    Method (XBUF) { Return (ToBuffer (0x0102, CNBF)) }
+    Method (XSTR) { Return (ToString (Buffer (3) { 0x6F, 0x6B, 0 }, 2, CNST)) }
+    Method (XDEC) { Return (ToDecimalString (42, CNDC)) }
+    Method (XHEX) { Return (ToHexString (42, CNHX)) }
+    Method (XALS) { Return (ToInteger ("0x2A", CNAL)) }
+    Method (ERFX, 1) { Return (ToInteger ("0x2A", Arg0)) }
+    Method (XREF) { Return (ERFX (RefOf (CNRF))) }
+    Method (XIND) { ToInteger ("0x2A", Index (CNIB, 1)); Return (CNIB) }
+    Method (XIPK) { ToString (Buffer (3) { 0x6F, 0x6B, 0 }, 2, Index (CNPK, 0)); Return (CNPK) }
+    Method (XFLD) { Return (ToInteger ("0x2A", REG0)) }
+    Method (XNUL) { Return (ToInteger ("0x2A")) }
+    Method (XDBG) { Return (ToInteger ("0x2A", Debug)) }
+    Method (XERR) { ToString (Buffer (1) { 0xFF }, 1, CNER) }
+    Method (IHEX, 1) { Store (Arg0, IHXS); Return (IHXS) }
+    Method (XBCD) { FromBCD (0x42, BCDS); Return (BCDS) }
+    Method (XTBC) { ToBCD (42, BCDS); Return (BCDS) }
 }

@@ -475,8 +475,8 @@ impl Object {
     }
 
     /// Replace this object's contents with that of a `new` object, applying implicit casting rules
-    /// as needed. String-to-integer uses ACPI's width-bounded hexadecimal conversion; other
-    /// destinations retain the existing byte-wise casts. A buffer keeps its length, unless empty.
+    /// as needed. Integer/string conversions use ACPI's width-bounded hexadecimal rules;
+    /// the remaining casts are byte-wise. A buffer keeps its length, unless empty.
     pub fn replace_with_implicit_casting(
         &mut self,
         new: Object,
@@ -491,6 +491,13 @@ impl Object {
                 .take(integer_size as usize * 2)
                 .map_while(|digit| digit.to_digit(16))
                 .fold(0, |value, digit| (value << 4) | u64::from(digit));
+            return Ok(());
+        }
+        if let (Object::String(value), Object::Integer(source)) = (&mut *self, &new) {
+            *value = match integer_size {
+                IntegerSize::FourBytes => alloc::format!("{:08X}", *source as u32),
+                IntegerSize::EightBytes => alloc::format!("{source:016X}"),
+            };
             return Ok(());
         }
         let new_bytes = match new {

@@ -74,3 +74,12 @@ names retain deferred resolution, including across tables. `Scope` searches ance
 single names, resolves qualified/root/parent paths exactly, and refuses missing levels instead of
 creating them. The argument distinction follows ACPI 6.6 section 19.3.5.8.1 and the object storing
 and copying tables; this change does not revise the interpreter's separate local-variable rules.
+
+The five explicit data-type converters (`ToBuffer`, `ToInteger`, `ToString`, `ToDecimalString`,
+`ToHexString`) now store their already-converted result without an implicit recast into the old
+supported data target type. They share the existing target/reference traversal and guarded field
+writes; null/debug handling and unsupported namespace target refusals remain. Numeric-format BCD
+operators keep their existing storage path. Implicit Integer-to-String stores replace the string
+with exactly eight or sixteen hexadecimal ASCII characters according to DSDT integer width.
+These distinctions follow ACPI 6.6 sections 19.3.5.2, 19.3.5.5 and 19.3.5.7; the source conversion
+algorithms themselves are not broadened by this change.
