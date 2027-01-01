@@ -477,8 +477,11 @@ def case_two_disks(trial: Trial) -> None:
 
 
 def hide_store(disk: Path, store: int) -> None:
-    """Give the partition of the store another type, in both tables, so that the disk has none."""
+    """Give the partition of the store another type, in both tables, and take the mark of the store away."""
     with disk.open("r+b") as file:
+        for header in (0, regions.HEADER_COPY):
+            file.seek((store + header) * SECTOR)
+            file.write(bytes(len(regions.STORE_MAGIC)))
         last = file.seek(0, 2) // SECTOR - 1
         for sector in (1, last):
             file.seek(sector * SECTOR)
