@@ -1,6 +1,6 @@
 # Baryon OS system sounds 2.0.0
 
-39 sounds for 96 events. Each sound is one gesture that resembles what it reports: a timer ticks and runs off, an empty battery stalls, a recorder starts to turn. The set replaces the sounds of 1.3.0. All 59 identifiers of 1.3.0 are kept and 37 are added for calls, proposals, alarms, watching, speech input and security keys.
+39 sounds for 96 events. Each sound is one gesture that resembles what it reports: a timer ticks and runs off, an empty battery stalls, a recorder starts to turn. The set replaces the sounds of 1.3.0, which remain in the Git history. All 59 identifiers of 1.3.0 are kept and 37 are added for calls, proposals, alarms, watching, speech input and security keys.
 
 **State.** This is an asset and source package. `services/system-sound` holds these sounds as data, but the product image has no audio yet. A product build holds only the 12 sounds of `PRODUCT` in its `generate.py`. Nothing here plays in the operating system. The project owner approved the 19 sounds of the first table on 1 January 2027; the 20 of the second follow the same rules and start off.
 
@@ -23,6 +23,20 @@
 - An alarm that a person set and a lost device that a person rings may pass Silent. This needs its own decision in the audio service; the present crate does not do it.
 - Events with `loop_ms` hold one round and repeat until answered or stopped. Their owner renews them every second. Without that a call or a lost device fades out after three seconds (`unattended_s`). An alarm clock rings on for ten minutes, because silence would let a person sleep on when a program hangs. The part that owns alarms must keep them outside the desktop process, offer a way to dismiss them after a restart and while the desktop hangs, and show that an alarm was missed. To go on to `alarm.clock.more` it stops `alarm.clock` first and repeats the request until it plays. A lost device has the same priority as an alarm; which of the two wins is not decided yet. Danger and a timer are single sounds: they have no such limit and play to their end. A danger sound replaces an alarm for good, so the owner of the alarm must ask again afterwards. The alarm clock starts with `alarm.clock` and continues with `alarm.clock.more` when nobody responds.
 - A public warning from the authorities is not in this set. It follows the rules of each country and must not resemble a house sound.
+
+## Rules for the parts that ask for a sound
+
+No part of the operating system asks for a sound yet. These rules apply when one does.
+
+- Update the screen and the accessibility tree first. Never move the focus for a sound.
+- One task gives at most one sound, from the part that knows the result. Use the specific event before a general one, and never add an app sound to a system sound.
+- Stay silent for work that is pending, partial, cancelled or rolled back, and for a result that another one has overtaken.
+- Stay silent for typing, pointer movement, scrolling, app launch, autosave, progress, routine synchronisation, model work and internal maintenance. Never sound for security internals or the content of a password.
+- Join messages of one conversation for at least ten seconds, and play at most three ordinary notifications in thirty seconds. Update the count on the screen at once. Never log a conversation or a file name for this.
+- Warn again about the battery or storage only after the level has clearly recovered. Skip `battery.low` when `battery.critical` is due.
+- Hold optional sounds during a call, dictation or a presentation, and while a screen reader speaks.
+- When an output disappears, stop. Never move a sound from headphones to a speaker.
+- Never start audio before sign-in or in recovery only to play a sound.
 
 ## Sounds that start on
 
