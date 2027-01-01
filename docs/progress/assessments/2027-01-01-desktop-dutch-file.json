@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "ce2d1e77cffe94871b49ee6bd50e2ab68536d122",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/dutch-from-file",
+  "task": "Read Dutch desktop labels from the language file and skip unreadable entries in Settings (#2582)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host checks covered language order, missing or damaged resources and the Dutch keyboard layout label. The combined TEST source fa086454b4 + 869a8cb0e0 + 53456a3da0 (SHA-256 9df049bd685f05f3a712ebf06f1c56775b3614fb026ea9ff060efca7907f0c2e) passed the Files and Projects gate in QEMU TCG. The document line survived the switch to Dutch, save and restart, followed by Bulgarian. A retained reopening frame still showed part of the list below the line. Full redraw at that instant and installed or physical operation remain unverified. Only CI and host tests changed after that build."
+}
