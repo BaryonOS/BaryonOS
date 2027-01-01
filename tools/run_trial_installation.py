@@ -349,15 +349,17 @@ def case_left_key(trial: Trial) -> None:
     efi = loader("cut", f"{SIGNED_DESKTOP_LOADER},trial-installation,product-cut-test", dict(os.environ))
     esp, whole = with_loader(efi, rpb.OUT / f"esp-trial-left-{trial.base.name}"), trial.medium
     (esp / "CUT").write_bytes(b"1P")
-    trial.medium = trial.base / "medium-left.img"
     # The installer goes on only with a proof of exactly these files.
     proof = rpb.OUT / "copy-account.bin"
     kept = proof.read_bytes()
-    medium.prepare_proof(dict(os.environ), esp.name.removeprefix("esp-"), "account")
-    medium.write_medium(trial.medium, "account", esp.name.removeprefix("esp-"))
-    proof.write_bytes(kept)
-    raw = left.from_medium(b"BOOT:CUT", b"INSTALLER:START")
-    trial.medium = whole
+    trial.medium = trial.base / "medium-left.img"
+    try:
+        medium.prepare_proof(dict(os.environ), esp.name.removeprefix("esp-"), "account")
+        medium.write_medium(trial.medium, "account", esp.name.removeprefix("esp-"))
+        raw = left.from_medium(b"BOOT:CUT", b"INSTALLER:START")
+    finally:
+        proof.write_bytes(kept)
+        trial.medium = whole
     if b"BOOT:CUT" not in raw:
         raise RuntimeError("the power did not go off")
     names, _, variables = left.registration()

@@ -629,6 +629,7 @@ version = "0.1.0"
 name = "os-kernel"
 version = "0.1.0"
 dependencies = [
+ "auth-core",
  "block-protocol",
  "boot-protocol",
  "capability-core",
@@ -636,6 +637,7 @@ dependencies = [
  "driver-core",
  "install-plan",
  "kernel-core",
+ "keyring-core",
  "nieuw-os-acpi-power",
  "nieuw-os-display-client",
  "nieuw-os-ps2",
@@ -649,6 +651,7 @@ dependencies = [
  "pci-core",
  "smp-lock",
  "system-journal",
+ "tpm-session",
  "ui-core",
  "update-core",
  "virtio-blk-driver",

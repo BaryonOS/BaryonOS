@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Deterministic raw GPT disk with one FAT32 ESP. The CLI is for H06-T6 HW-INV, and with --look for the first look at a disk.
+"""Deterministic raw GPT disk with one FAT32 ESP. The CLI is for H06-T6 HW-INV, with --look for the first look at a disk
+and with --measure for the measurement of a TPM.
 
 Packs the ESP directory of a paired native-hw-inventory/hw-inventory build into a
 fixed-size raw image (protective MBR, GPT, one EFI system partition formatted as
@@ -42,7 +43,11 @@ EOC = 0x0FFFFFFF
 NAME = re.compile(r"[A-Z0-9_\-]{1,8}(\.[A-Z0-9_\-]{1,3})?")
 
 
-INVENTORY, LOOK = "native-hw-inventory", "native-nvme-look"
+INVENTORY, LOOK, MEASURE = "native-hw-inventory", "native-nvme-look", "native-tpm-measure"
+# The name of the partition, the file, and what the record says.
+KINDS = {INVENTORY: ("BaryonOS HW-INV", "hw-inventory.img", "HW-INV"),
+         LOOK: ("BaryonOS DISK LOOK", "disk-look.img", "first look at a DISK"),
+         MEASURE: ("BaryonOS TPM MEASURE", "tpm-measure.img", "measurement of a TPM")}
 
 
 class ImageError(ValueError):
@@ -247,23 +252,24 @@ def _publish(pairs: list[tuple[Path, bytes]]) -> None:
 def write_image(build_directory: Path = BUILD, output: Path | None = None, feature: str = INVENTORY) -> dict:
     """Write the image (default <build>/hw-inventory.img) and its <stem>-image.json record.
 
-    The look starts a disk, so it is made only on request and never carries the names of the inventory."""
+    The look starts a disk and the measurement writes to a TPM, so they are made only on request and never carry the
+    names of the inventory."""
     build_directory = Path(build_directory).resolve(strict=True)
     esp, manifest, frozen = checked_esp(build_directory, feature)
-    look = feature == LOOK
+    partition, name, what = KINDS[feature]
     tree = _payload(esp)  # one read: the image, `files` and the artifact check use this snapshot
     files = _manifest(tree)
     if (files.get("KERNEL.ELF") != manifest["kernel"]["sha256"]
             or files.get("EFI/BOOT/BOOTX64.EFI") != manifest["loader"]["sha256"] or len(files) != 2):
         raise ImageError("HW-INV ESP changed while it was read")
-    image = _image(tree, "BaryonOS DISK LOOK") if look else _image(tree)
-    output = build_directory / ("disk-look.img" if look else "hw-inventory.img") if output is None else Path(output)
+    image = _image(tree, partition)
+    output = build_directory / name if output is None else Path(output)
 
     def git(*arguments: str) -> str:
         return subprocess.check_output(["git", *arguments], cwd=ROOT, text=True).strip()
 
     record = dict(
-        scope=f"Host-built {'first look at a DISK' if look else 'HW-INV'} removable-media image; QEMU-tested only, not a physical boot or hardware record",
+        scope=f"Host-built {what} removable-media image; QEMU-tested only, not a physical boot or hardware record",
         image=output.name, image_sha256=sha256_bytes(image), image_bytes=len(image),
         layout=dict(sector=SECTOR, partition_table="gpt", esp_first_lba=PART_START, esp_last_lba=PART_END,
                     filesystem="fat32", sectors_per_cluster=1, names="8.3 upper-case"),
@@ -279,8 +285,12 @@ def write_image(build_directory: Path = BUILD, output: Path | None = None, featu
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=BUILD)
-    parser.add_argument("--look", action="store_true", help="the image that starts one disk, not the inventory")
-    args = parser.parse_args()
-    result = write_image(args.build_dir, feature=LOOK if args.look else INVENTORY)
-    print(f"{'DISK LOOK' if args.look else 'HW-INV'} image {result['image_sha256']} ({result['image_bytes']} bytes); "
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--look", dest="feature", action="store_const", const=LOOK,
+                      help="the image that starts one disk, not the inventory")
+    kind.add_argument("--measure", dest="feature", action="store_const", const=MEASURE,
+                      help="the image that measures the TPM of one computer, not the inventory")
+    feature = (args := parser.parse_args()).feature or INVENTORY
+    result = write_image(args.build_dir, feature=feature)
+    print(f"{KINDS[feature][2]} image {result['image_sha256']} ({result['image_bytes']} bytes); "
           f"clean_checkout={result['clean_checkout']}")

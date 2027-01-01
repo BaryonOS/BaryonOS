@@ -643,6 +643,38 @@ wrong one and powers off: the TPM has counted three attempts, the last for the
 power-off. The TEST fixtures with `native-tpm-crb`
 send none: they give the TPM back after one query and use no such key.
 
+### Measurement of one TPM (`native-tpm-measure`)
+
+Step 3 of [ADR-TRIAL-INSTALLATION](../decisions/ADR-TRIAL-INSTALLATION-20261231.md), as a kernel of its
+own without a disk, USB, a process or an installer. The setting `BARYON_TRIAL_EK_NAME` names the
+endorsement key of the one computer; `tools/run_tpm_measure.py` tries it with a software TPM.
+It runs the sign-in's own `auth-core`, exchanges, encrypted sessions and limits, on an account that
+nobody has, and needs two starts:
+
+1. Short commands; the key; an account, three times; signing in with it, three times; the orderly stop.
+2. Compares PCR 7 and the count of wrong attempts with start 1; short commands; the key again; removes
+   everything and reads that back; cancels one command; the orderly stop. It opens no sealed value,
+   so a TPM that hangs on the cancel cannot count an attempt.
+
+Between the starts the TPM keeps two indices at `0x0100_B3F0` and `0x0100_B3F8`, which no product
+makes, and on a computer that is named by its RSA key also that key, at the project's own place. The
+second index is a note of 8 bytes: which part is done, the count at the end of start 1, and the first
+6 bytes of PCR 7. The installer refuses a TPM that still has one of them. After any other end the next start only removes.
+PCR 13 is extended as at every start of the product, until the power goes off.
+
+It clears nothing, changes no password or limit and tries no wrong password. It stops before the
+first write when an owner or endorsement password is set, the TPM is locked out or one wrong attempt
+away from it, its limits are not
+those of a supported computer, one of the places is in use, or the key is another one. A command that
+the TPM did not do (`YIELDED`, `TESTING`, `NV_RATE`, `RETRY`) is sent again after 50 ms, for 5 s.
+
+The screen gives the slowest time of each command (`C` and the TPM command code in decimal) and of
+each operation (`O` and the number of `Op`) in microseconds. **Not measured:** the counter of an
+account, because a counter leaves a trace in the TPM after it is removed: the index here is an ordinary
+one (feature `measure-index`), and the time of `C311` (`NV_Write`) is an estimate for it. Also not:
+the operations of a recovery start, the password derivation, and an attempt that is really counted.
+A software TPM says nothing about these times.
+
 ### O2 recovery codecs (B, #1060 c7583190128)
 
 The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK
@@ -684,7 +716,8 @@ RSA-2048 (template L-1), and returns its public area, which
 must match the template. `StoreEk` keeps the RSA key at one of two fixed places and `ReadEk` reads it there.
 `RemoveOwnEk` takes it out of the place of Baryon OS (`0x8101b320`), never out of the place of other
 systems. Only the loader of a trial image sends it, at the end of a trial, after it has read that the key has the
-Name of that trial. That key alone, without a record of a trial, is enough for it. `StartSaltedSession` starts an unbound HMAC
+Name of that trial. That key alone, without a record of a trial, is enough for it; a person confirms it, and an owner
+password or an owner hierarchy that is off refuses it. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
 `NV_ReadPublic`, `NV_Read` of 1..=64 B at offset 0 or the question whether the TPM has the

@@ -13,6 +13,9 @@ mod auth_tpm_test;
 mod support;
 use nieuw_os_sdk_runtime::native;
 
+/// A counter protects each account. `measure-index` would make it an index that can go back.
+const _: () = assert!(*keyring_core::o2::records::EPOCH_INDICES.start() == 0x100_B320);
+
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {

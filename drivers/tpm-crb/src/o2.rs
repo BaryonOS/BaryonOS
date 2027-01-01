@@ -25,7 +25,14 @@ use zeroize::{Zeroize, Zeroizing};
 /// The epoch counters, one for each account (condition C5): owner range,
 /// directly after the indices of B03 REL-05 (0x0100_B300 to 0x0100_B31F). A
 /// request names one by its number, 0 to [`EPOCHS`] - 1, in its last byte.
+#[cfg(not(feature = "measure-index"))]
 pub const EPOCH_FIRST: u32 = 0x0100_B320;
+#[cfg(feature = "measure-index")]
+pub const EPOCH_FIRST: u32 = MEASURE_FIRST;
+/// The two indices of the TPM measurement: its stand-in for a counter, and its note. No product
+/// makes them, and the installer refuses a TPM that still has one.
+pub const MEASURE_FIRST: u32 = 0x0100_B3F0;
+pub const MEASURE_NOTE: u32 = MEASURE_FIRST + EPOCHS as u32;
 pub const EPOCHS: u8 = 8;
 pub const REFERENCE: usize = 15;
 /// A wrapped area on the wire: public area, u16 LE length, private area.
@@ -118,7 +125,11 @@ fn sha256(parts: &[&[u8]]) -> [u8; DIGEST] {
 }
 
 const PCRS: u32 = 1 << 7 | 1 << 13;
-const CC_NV_INCREMENT: u32 = 0x134;
+const CC_NV_INCREMENT: u32 = if cfg!(feature = "measure-index") {
+    0x137 // NV_Write: only a counter can be incremented.
+} else {
+    0x134
+};
 /// A policy session without a key or a binding: its nonce protects nothing.
 const NONCE: [u8; 16] = [0; 16];
 /// How often a command is sent again. The kernel waits before each: see `auth_tpm::AGAIN_TICKS`.
@@ -1157,6 +1168,14 @@ impl Exchange {
                 session: session()?,
                 code: CC_NV_INCREMENT,
             },
+            #[cfg(feature = "measure-index")]
+            Do::Increment => Request::NvWrite {
+                index: self.epoch()?,
+                auth: Auth::Policy(session()?),
+                data: &[0, 0, 0, 0, 0, 0, 0, 1],
+                offset: 0,
+            },
+            #[cfg(not(feature = "measure-index"))]
             Do::Increment => Request::NvIncrement {
                 index: self.epoch()?,
                 auth: Auth::Policy(session()?),
