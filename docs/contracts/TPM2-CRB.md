@@ -672,7 +672,9 @@ The screen gives the slowest time of each command (`C` and the TPM command code 
 each operation (`O` and the number of `Op`) in microseconds. **Not measured:** the counter of an
 account, because a counter leaves a trace in the TPM after it is removed: the index here is an ordinary
 one (feature `measure-index`), and the time of `C311` (`NV_Write`) is an estimate for it. Also not:
-the operations of a recovery start, the password derivation, and an attempt that is really counted.
+the operations of a recovery start, and an attempt that is really counted. The line `A KEY FROM A PASSWORD`
+is the slowest derivation (ADR-PASSWORD-DERIVATION-20261231) with the code of the sign-in, but in the kernel
+and with its compiler settings; above 1 second the numbers of the derivation are looked at again.
 A software TPM says nothing about these times.
 
 ### O2 recovery codecs (B, #1060 c7583190128)

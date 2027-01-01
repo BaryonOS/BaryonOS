@@ -26,7 +26,7 @@ pub const NAME_MAX: usize = 32;
 
 /// Version 01 had no account name and version 02 a P-256 key. Neither was released: refused.
 pub const STATE_MAGIC: &[u8; 9] = b"O2STATE03";
-pub const SEAL_MAGIC: &[u8; 8] = b"O2SEAL03";
+pub const SEAL_MAGIC: &[u8; 8] = b"O2SEAL04";
 pub const APPROVALS_MAGIC: &[u8; 8] = b"O2APPR02";
 
 /// 1..=`N` opaque bytes.
@@ -129,12 +129,12 @@ pub struct State {
     pub pak_public: Blob<PUBLIC_MAX>,
     pub pak_private: Blob<PRIVATE_MAX>,
     pub mark: Mark,
-    /// SHA-256 of the exact encoded `O2SEAL03`, `O2APPR02` and `O2RCV01` of the
+    /// SHA-256 of the exact encoded `O2SEAL04`, `O2APPR02` and `O2RCV01` of the
     /// same set, in that order ([`set_digests`]).
     pub set_digests: [[u8; DIGEST_BYTES]; 3],
 }
 
-/// `O2SEAL03` (version 02 sealed `U` without a mask and was never released): the sealed object, the EAO and `E` sealed under `U`
+/// `O2SEAL04` (03 had no slow derivation and 02 no mask; neither was released, both are refused): the sealed object, the EAO and `E` sealed under `U`
 /// ([`super::epoch`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seal {
@@ -417,7 +417,7 @@ impl<'a> Writer<'a> {
         w
     }
 
-    // The largest record (O2SEAL03, 926 bytes) fits RECORD_MAX by construction.
+    // The largest record (O2SEAL04, 926 bytes) fits RECORD_MAX by construction.
     fn put(&mut self, bytes: &[u8]) {
         self.out[self.at..self.at + bytes.len()].copy_from_slice(bytes);
         self.at += bytes.len();

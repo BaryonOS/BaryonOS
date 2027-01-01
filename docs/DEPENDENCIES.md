@@ -107,6 +107,27 @@ audited. The secret scalar, shared secret, salt and session key are wiped on
 drop; hash state and compiler copies on the stack are not. **Removal plan:**
 replace this one crate; no ABI or disk format depends on the library.
 
+### Password derivation: argon2 (31 December 2026)
+
+`services/auth` is the only user, so only the sign-in service links it.
+
+| Crate (exact pin) | Provenance/licence | Selection |
+|---|---|---|
+| `argon2 =0.6.0` | RustCrypto/password-hashes; MIT OR Apache-2.0 | `default-features = false`, `zeroize` |
+
+It brings `blake2` 0.11.0 and `base64ct` 1.8.3, both MIT or Apache-2.0. None of the three has a build script
+or is a procedural macro. `alloc`, `rand_core` and `password-hash` are off: the caller gives the 64 MiB of memory,
+and nothing stores a password hash. On 31 December 2026 the OSV database had no entry for any of the three.
+
+The library looks at run time for AVX2, which the services do not save between processes. The kernel
+turns `CR4.OSXSAVE` off on every processor and checks that before each start of the sign-in service. Without that bit
+the library uses its portable code. The tests compare
+its result with RFC 9106, 5.3, and with the reference implementation at the parameters in use. The library leaves
+its work in the memory; the service wipes that. Its `zeroize` does not reach the state of `blake2`, so the service
+also wipes its stack after each derivation. Limit: this
+library was never independently audited. **Removal plan:** replace this one crate by another implementation of
+RFC 9106; the stored records stay readable.
+
 ### Simulated security key: p256, aes and cbc (31 December 2026)
 
 `tools/security-key-simulator` is the only user: a test tool for the host with its own

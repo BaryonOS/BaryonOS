@@ -1369,6 +1369,11 @@
    "context": "Sign-in and first use are not possible",
    "critical": true
   },
+  "little_memory": {
+   "text": "This computer has too little memory for Baryon OS.",
+   "context": "Sign-in, first use and installing are not possible: a part of the memory that a password needs is not there",
+   "critical": true
+  },
   "no_random": {
    "text": "This computer gives no safe random numbers. Try again or restart.",
    "context": "Sign-in and first use are not possible",
@@ -2975,6 +2980,10 @@
   "ins_c9_do": {
    "text": "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.",
    "context": "Installer, when nothing can be installed"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS needs a computer with at least 512 MB of memory. Nothing was changed.",
+   "context": "Installer, when nothing can be installed; beside it: This computer has too little memory for Baryon OS."
   },
   "ins_c9_why": {
    "text": "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).",

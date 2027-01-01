@@ -265,11 +265,14 @@ def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qe
         (directory / "volume.img").write_bytes(volume)
     else:
         volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
+    args = net.machine_args("default")
+    # The memory in which the sign-in service works with a password lies above 256 MiB (#2401).
+    args[args.index("-m") + 1] = "512M"
     # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
     esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
             "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if directory.name == "desktop-recovery"
            else ["-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp"])
-    command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
+    command = [qemu, "-L", ".", *args, "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none",
                # Leaves the first slot to the ESP, as in the seed boot: OVMF 2024.02 tries its shell before a moved disk.
                "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",

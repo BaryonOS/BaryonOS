@@ -7,7 +7,7 @@ mod auth_service;
 #[path = "../../../../services/auth/examples/swtpm/mod.rs"]
 mod swtpm;
 
-use auth_core::protector::{Fault, Op, Tpm};
+use auth_core::protector::{Derive, Fault, Op, Secret, Tpm};
 use auth_core::wire::{self, Cause, Method, Snapshot, SIZE};
 use auth_core::{delay_secs, State, MAX_DELAY_SECS, OFFER_SECS};
 use auth_service::{AuthService, Machine, Place, Presence, Records, Screen, Session, StoreError};
@@ -111,6 +111,11 @@ struct World {
     branch: Option<Branch>,
     recovery_copy: bool,
     recovery: bool,
+    /// The computer has too little memory to derive a key.
+    small: bool,
+    /// What comes while a key is derived, and how often that was done.
+    deriving: Option<Event>,
+    derived: usize,
     /// Operations of the TPM since the start, and what happens at one of them.
     operations: usize,
     event: Option<(usize, Event)>,
@@ -134,6 +139,14 @@ impl World {
         if self.cut == Some(self.steps) {
             self.cut = None;
             resume_unwind(Box::new(Cut));
+        }
+    }
+    fn happens(&mut self, event: Event) {
+        match event {
+            Event::Lock => self.send(lock()),
+            Event::Cancel => self.send(cancel()),
+            Event::InitLocks => self.lock_asked = true,
+            Event::NewScreen => self.screen += 1,
         }
     }
     fn send(&mut self, message: Option<[u8; SIZE]>) {
@@ -321,6 +334,9 @@ impl Machine for Clock {
     fn older_chip(&mut self) -> bool {
         false
     }
+    fn roomy(&mut self) -> bool {
+        !self.0.borrow().small
+    }
     fn recovery(&mut self) -> bool {
         self.0.borrow().recovery
     }
@@ -399,6 +415,11 @@ impl Model {
         let private = private.concat();
         reply[public..][..2].copy_from_slice(&(private.len() as u16).to_le_bytes());
         reply[public + 2..][..private.len()].copy_from_slice(&private);
+    }
+}
+impl Derive for Model {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        Ok(Secret::new(digest(&[salt, secret])))
     }
 }
 impl Tpm for Model {
@@ -539,6 +560,20 @@ impl Chip for swtpm::Swtpm {
 
 /// The TPM of the service: every operation is a step, and a moment for an event.
 struct Wired<'a, T>(&'a mut T, &'a Shared);
+impl<T: Tpm> Derive for Wired<'_, T> {
+    /// Argon2id itself has its own tests; here only when it runs counts.
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        let mut world = self.1.borrow_mut();
+        world.derived += 1;
+        if let Some(event) = world.deriving.take() {
+            world.happens(event);
+        }
+        if world.small {
+            return Err(Fault::LittleMemory);
+        }
+        Ok(Secret::new(digest(&[salt, secret])))
+    }
+}
 impl<T: Tpm> Tpm for Wired<'_, T> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         let mut world = self.1.borrow_mut();
@@ -546,12 +581,7 @@ impl<T: Tpm> Tpm for Wired<'_, T> {
         world.operations += 1;
         let operation = world.operations;
         if let Some((_, event)) = world.event.take_if(|(at, _)| *at == operation) {
-            match event {
-                Event::Lock => world.send(lock()),
-                Event::Cancel => world.send(cancel()),
-                Event::InitLocks => world.lock_asked = true,
-                Event::NewScreen => world.screen += 1,
-            }
+            world.happens(event);
         }
         drop(world);
         self.0.run(op, request, reply)
@@ -614,6 +644,9 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         branch: Some(Branch::Closed),
         recovery_copy: false,
         recovery: false,
+        small: false,
+        deriving: None,
+        derived: 0,
         operations: 0,
         event: None,
         steps: 0,
@@ -1094,7 +1127,7 @@ fn a_renewal_takes_only_the_recovery_record_that_the_key_opened() {
         let (computer, _, _, answers) = renewal(|world| {
             let (_, side) = world.disk[0].as_mut().unwrap();
             if newer {
-                side[6] = 4;
+                side[6] = 5;
             } else {
                 *side = with_recovery_of(side, &theirs);
             }
@@ -1816,6 +1849,110 @@ fn a_lock_at_every_step_of_a_check_opens_nothing() {
 }
 
 #[test]
+fn a_lock_while_a_key_is_derived_ends_the_attempt_before_the_tpm() {
+    for event in [
+        Event::Lock,
+        Event::Cancel,
+        Event::InitLocks,
+        Event::NewScreen,
+    ] {
+        let expected = |id| match event {
+            Event::Lock | Event::Cancel => vec![(LOCK_ID, wire::GRANTED)],
+            Event::InitLocks => vec![(id, wire::LOCKED)],
+            Event::NewScreen => vec![],
+        };
+        let told = |computer: &mut Computer<Model>| -> Vec<_> {
+            let answers = computer.answers();
+            answers.iter().map(|a| (a.id, a.status)).collect()
+        };
+        // At first use, where the first operation is the read before the key.
+        let mut computer = new(Model::default());
+        computer.list().unwrap();
+        let key = computer.enrol().extra;
+        let before = computer.world.borrow().operations;
+        computer.world.borrow_mut().deriving = Some(event);
+        let id = computer.next_id();
+        computer.world.borrow_mut().send(wire::confirm(id, &key));
+        computer.turns(100);
+        assert_eq!(told(&mut computer), expected(id), "{event:?}");
+        let world = computer.world.borrow();
+        assert_eq!((world.derived, world.writes), (1, 0));
+        // At most the look at the PCRs that comes before every key.
+        assert!(world.operations <= before + 1, "{event:?}");
+        drop(world);
+        // At a sign-in, with a right and a wrong password.
+        for secret in [PASSWORD, b"wrong"] {
+            let mut computer = new(Model::default());
+            let (account, _) = computer.first_use();
+            let before = {
+                let mut world = computer.world.borrow_mut();
+                world.deriving = Some(event);
+                (world.derived, world.operations)
+            };
+            let id = computer.next_id();
+            let verify = wire::verify(id, account, Method::Password, secret);
+            computer.world.borrow_mut().send(verify);
+            computer.turns(100);
+            assert_eq!(told(&mut computer), expected(id), "{event:?}");
+            let world = computer.world.borrow();
+            assert_eq!(world.derived, before.0 + 1);
+            // The PCRs and the epoch, which need no password.
+            assert_eq!(world.operations, before.1 + 2, "{event:?}");
+            assert!(world.opened.is_empty());
+            drop(world);
+            computer.sign_in(account, Method::Password, PASSWORD);
+        }
+    }
+}
+
+#[test]
+fn a_computer_with_too_little_memory_says_so_and_asks_the_tpm_nothing() {
+    let mut whole = new(Model::default());
+    let (account, key) = whole.first_use();
+    let disk = whole.world.borrow().disk.clone();
+    for (stored, recovery) in [(false, false), (true, false), (true, true)] {
+        let mut computer = new(Model::default());
+        let (method, secret) = if recovery {
+            (Method::Recovery, &key[..])
+        } else {
+            (Method::Password, PASSWORD)
+        };
+        if stored {
+            computer.world.borrow_mut().disk = disk.clone();
+        }
+        computer.start_as(recovery);
+        computer.world.borrow_mut().small = true;
+        computer.service = start(&computer.world);
+        let before = computer.world.borrow().operations;
+        assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
+        let mut answers = vec![(wire::LOCKED, computer.verify(account, method, secret))];
+        if !recovery {
+            answers.push((wire::UNAVAILABLE, computer.enrol()));
+        }
+        for (status, answer) in answers {
+            assert_eq!(answer.status, status);
+            assert_eq!(answer.extra, [Cause::LittleMemory as u8]);
+            assert_eq!(answer.seen.failures, 0);
+        }
+        let world = computer.world.borrow();
+        assert_eq!((world.derived, world.writes), (0, 0));
+        assert_eq!(world.operations, before);
+    }
+    // An update that starts here is never confirmed, so the release before it comes back.
+    let mut computer = new(Model::default());
+    computer.world.borrow_mut().disk = disk;
+    computer.restart();
+    computer.tpm.phase = Some(Branch::Open.pcr13());
+    computer.world.borrow_mut().branch = Some(Branch::Open);
+    computer.world.borrow_mut().small = true;
+    computer.service = start(&computer.world);
+    assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::LOCKED);
+    assert_eq!(computer.service.works(), 0);
+}
+
+#[test]
 fn a_full_queue_loses_no_reply_no_session_and_no_lock() {
     let mut computer = new(Model::default());
     let (account, _) = computer.first_use();
@@ -1980,8 +2117,8 @@ fn only_an_empty_disk_leads_to_first_use() {
     let unusable = [
         // A side of a newer and of an older release, a damaged header, no records, and
         // half a set.
-        with(&|record| record[6] = 4),
-        with(&|record| record[6] = 2),
+        with(&|record| record[6] = 5),
+        with(&|record| record[6] = 3),
         with(&|record| record[0] ^= 1),
         with(&|record| record.clear()),
         with(&|record| record.truncate(record.len() / 2)),
@@ -2892,7 +3029,7 @@ fn a_newer_side_beside_a_good_one_stops_a_recovery_key() {
     let mut computer = new(Model::default());
     let (account, key) = computer.first_use();
     let mut newer = computer.world.borrow().disk[0].clone().unwrap().1;
-    newer[6] = 4;
+    newer[6] = 5;
     computer.start_as(true);
     computer.world.borrow_mut().disk[1] = Some((1, newer));
     let answer = computer.verify(account, Method::Recovery, &key);

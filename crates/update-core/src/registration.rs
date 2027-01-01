@@ -210,6 +210,9 @@ pub enum Refusal {
     TpmLimits = 12,
     /// The TPM makes keys that can be broken, and a new version of its firmware does not.
     TpmWeak = 13,
+    /// The sign-in service would have no memory in which a password becomes a key (#2401), so
+    /// nobody could ever sign in.
+    LittleMemory = 14,
 }
 
 /// What the TPM does with wrong attempts, which is all that limits guessing a password

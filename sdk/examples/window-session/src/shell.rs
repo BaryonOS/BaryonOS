@@ -316,6 +316,8 @@ pub enum Unread {
     Damaged,
     /// A newer version wrote the data or its drive.
     Newer,
+    /// The computer has too little memory to sign anybody in.
+    LittleMemory,
 }
 /// What the enrolment service answers, for [`Shell::enrolment_reply`].
 pub enum EnrolReply<'a> {

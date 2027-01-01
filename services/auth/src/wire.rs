@@ -115,6 +115,8 @@ pub enum Cause {
     Newer = 9,
     /// An account was opened since the start, so another one can be made only after a restart.
     SignedIn = 10,
+    /// The computer has too little memory to sign anybody in. The list says so from the start.
+    LittleMemory = 11,
 }
 impl Cause {
     pub fn read(extra: &[u8]) -> Option<Self> {
@@ -129,6 +131,7 @@ impl Cause {
             [8] => Some(Self::NoRandom),
             [9] => Some(Self::Newer),
             [10] => Some(Self::SignedIn),
+            [11] => Some(Self::LittleMemory),
             _ => None,
         }
     }

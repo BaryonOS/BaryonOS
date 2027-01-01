@@ -2474,6 +2474,7 @@ fn the_service_names_the_accounts_and_first_use_follows_only_none() {
         (Unread::Drive, UI.drive_silent()),
         (Unread::Damaged, UI.sign_in_damaged()),
         (Unread::Newer, UI.sign_in_newer()),
+        (Unread::LittleMemory, UI.little_memory()),
     ] {
         let mut shell = list_shell();
         assert!(shell.accounts_unknown(why));

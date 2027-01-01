@@ -433,6 +433,34 @@ fn tpm_step((step, number): tpm_probe::Fail) {
     serial::write(b"\n");
 }
 
+/// Whether the installed system has the memory in which a password becomes a key (#2401), by
+/// the rule of its kernel. What this loader holds now counts as taken, so a later start has at
+/// least as much. `None`: the firmware gives no usable map.
+fn derives(fw: &Firmware) -> Option<bool> {
+    const CAPACITY: usize = 65536;
+    static mut MAP: [u64; CAPACITY / 8] = [0; CAPACITY / 8];
+    let buffer = core::ptr::addr_of_mut!(MAP).cast::<efi::MemoryDescriptor>();
+    let mut size = CAPACITY;
+    let (mut key, mut stride, mut version) = (0, 0, 0);
+    // SAFETY: Before EBS, one thread and one call of this function. The static backing gives
+    // alignment and the whole capacity, and no Rust reference to it exists.
+    let status = unsafe {
+        (fw.services().get_memory_map)(&mut size, buffer, &mut key, &mut stride, &mut version)
+    };
+    if status != efi::Status::SUCCESS || size > CAPACITY {
+        return None;
+    }
+    // SAFETY: The firmware wrote `size` bytes there, and nothing writes them later.
+    let bytes = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
+    let map = boot_protocol::MemoryMap::new(bytes, u32::try_from(stride).ok()?, version).ok()?;
+    let ranges = (0..map.len()).filter_map(|index| {
+        let d = map.descriptor(index)?;
+        let range = kernel_core::Range::pages(d.physical_start, d.number_of_pages).ok()?;
+        Some((range, d.memory_type, d.attributes))
+    });
+    Some(kernel_core::derivation::place(ranges, &[]).is_some())
+}
+
 /// The token, once `PENDING` holds its hash. No refusal before the first write
 /// changes anything.
 fn prepare(
@@ -441,6 +469,9 @@ fn prepare(
     found: &Found,
 ) -> core::result::Result<[u8; 32], Refusal> {
     let start = medium(found)?;
+    if !derives(fw).ok_or(Refusal::Store)? {
+        return Err(Refusal::LittleMemory);
+    }
     let tpm = tpm.ok_or(Refusal::NoTpm)?;
     let mut token = [0; 32];
     tpm_probe::random(fw, b"baryon-os loader install token v1", &mut token).map_err(|_| Refusal::NoRandom)?;
