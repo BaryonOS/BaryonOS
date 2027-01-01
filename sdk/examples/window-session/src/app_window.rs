@@ -190,6 +190,7 @@ impl AppWindow {
             self.close(now);
             return News::Gone;
         }
+        self.later[usize::from(m.app)] = false;
         self.shown = Some(Shown {
             state: m,
             stage: Stage::Open,
@@ -278,11 +279,21 @@ impl AppWindow {
     fn close(&mut self, now: u64) {
         (self.shown, self.allowed, self.gone) = (None, None, Some(now));
     }
-    /// The person opened the reminder of this app.
+    /// The person goes from the list of Files to another window: then they give nothing.
+    /// So no other app gets input while a question is open.
+    pub fn leave_list(&mut self, now: u64) {
+        if let Some(shown) = self.shown.filter(|shown| shown.stage == Stage::List) {
+            self.answer = Some(choice(&shown.state, NOTHING));
+            self.close(now);
+            self.gone = None;
+        }
+    }
+    /// The person opened the reminder of this app. It stays until the question is there,
+    /// because init can be unable to ask now.
     pub fn remind(&mut self, app: u8) {
-        let free = self.shown.is_none() && self.allowed.is_none() && self.answer.is_none();
-        let waits = self.later.get_mut(usize::from(app)).filter(|_| free);
-        if waits.is_some_and(core::mem::take) {
+        let asks = matches!(self.allowed, Some((_, false)));
+        let free = self.shown.is_none() && !asks && self.answer.is_none();
+        if free && self.later.get(usize::from(app)) == Some(&true) {
             self.allowed = Some((app, true));
             self.answer = Some(Message {
                 app,
@@ -617,9 +628,13 @@ mod tests {
         w.remind(0);
         let m = w.sent().unwrap();
         assert_eq!((m.kind, m.app), (Kind::Remind, 0));
-        assert!(!w.later()[0]);
+        // Init did not take it: the reminder is still there, and works again.
+        assert!(w.later()[0]);
+        w.remind(0);
+        assert_eq!(w.sent().unwrap().kind, Kind::Remind);
         // Messages is in front, not the app.
         assert_eq!(w.get(show(5, 0, 7), None, 200), News::Show);
+        assert!(!w.later()[0]);
         let mut w = open();
         assert!(w.choose(LATER, 100));
         w.app_ended(0);

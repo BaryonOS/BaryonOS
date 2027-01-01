@@ -164,6 +164,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             None => Effect::take(down || was && !held, Command::None),
         })
     }
+    /// Another window than Files comes to the front.
+    pub(crate) fn leave_question_list(&mut self) {
+        self.app_window.leave_list(self.service_now);
+    }
     pub(crate) fn app_question_is_covered(&self) -> bool {
         self.app_window.shown().is_some_and(|q| {
             if q.stage == Stage::List {
@@ -441,6 +445,27 @@ mod tests {
         assert_eq!(d.sent().unwrap().value, NOTHING);
         assert!(d.scene.shell.app_question_line(d.screen()).is_none());
     }
+    /// Only Files gets input while the person looks there.
+    #[test]
+    fn another_window_ends_the_list() {
+        let mut d = Desk::new();
+        d.asks(3);
+        d.read();
+        d.click(Way::Other);
+        assert_eq!(d.sent().unwrap().value, OTHER);
+        d.scene.select(0).unwrap();
+        d.turn(None);
+        assert!(d.scene.shell.app_question_line(d.screen()).is_some());
+        d.scene.select(3).unwrap();
+        assert!(d.scene.shell.app_window.shown().is_none());
+        assert_eq!(d.sent().unwrap().value, NOTHING);
+        let (w, h, _) = d.screen();
+        d.damage = Damage::new(w, h).unwrap();
+        d.turn(None);
+        assert!(d.damage.has_pending(), "the line goes from the screen");
+        // What was under way gives no right any more, and the app can be used.
+        assert!(d.key(PhysicalKey::A).is_some());
+    }
     #[test]
     fn an_app_that_is_not_in_front_or_not_used_asks_nothing() {
         // No press.
@@ -524,8 +549,9 @@ mod tests {
         };
         d.scene.open_notifications(&mut d.damage);
         assert_eq!(said(&d), 1);
-        // The button and Enter open it; the app need not be in front.
-        d.scene.focused = 0;
+        // The button and Enter open it, and the app comes to the front first, also when it is hidden.
+        d.scene.select(0).unwrap();
+        d.scene.shell.hidden[3] = true;
         let enter = KeyboardEvent {
             key: PhysicalKey::Enter,
             action: KeyAction::Press,
@@ -533,6 +559,7 @@ mod tests {
         };
         assert!(d.scene.palette_key(enter, &mut d.damage).unwrap());
         assert!(!d.scene.notifications_are_open());
+        assert!(d.scene.focused == 3 && !d.scene.shell.minimized(3));
         assert_eq!(d.sent().unwrap().kind, Kind::Remind);
         d.show(3, "Budget.csv");
         assert_eq!(d.scene.shell.page(), Page::AppQuestion);

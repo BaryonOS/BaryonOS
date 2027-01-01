@@ -257,8 +257,15 @@ impl Scene {
     pub(super) fn use_notification(&mut self) {
         #[cfg(any(test, feature = "document-apps"))]
         if let Some(app) = self.reminder_has_focus() {
-            self.shell.app_window.remind(app);
-            self.notifications_open = false;
+            // Its app comes to the front first. Without that the message stays.
+            if self
+                .select(crate::app_window::WINDOWS[usize::from(app)])
+                .is_ok()
+                && self.document_app_in_front() == Some(app)
+            {
+                self.shell.app_window.remind(app);
+                self.notifications_open = false;
+            }
             return;
         }
         self.dismiss_notification();

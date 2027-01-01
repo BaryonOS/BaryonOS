@@ -296,6 +296,10 @@ impl Questions {
                 self.paused[at] = now + PAUSE;
             }
         }
+        if open.reminder && open.shown == 0 {
+            // Nobody saw it, so the person can open it again.
+            self.later[at] = Some(open.save);
+        }
         if !open.reminder {
             self.to_app[at] = Some(Message::new(Kind::None, 0));
         }
@@ -784,6 +788,22 @@ mod tests {
         t.choose(show, NOTHING);
         // The app had its answer at "later".
         assert!(!t.out.iter().any(|(to, _)| *to == From::App(0)));
+        t.out.clear();
+        // It ends before anybody saw it: the reminder is still there.
+        t.now += PAUSE;
+        let show = t.shown();
+        t.choose(show, LATER);
+        t.send(From::Display, remind);
+        t.q.stop(t.now);
+        t.flush();
+        t.out.clear();
+        t.send(From::Display, remind);
+        t.take(From::Files, Kind::Propose);
+        t.now += PROPOSAL;
+        t.q.poll(t.now);
+        t.flush();
+        let show = t.take(From::Display, Kind::Show);
+        t.choose(show, NOTHING);
         t.out.clear();
         // Once: the reminder is used.
         t.send(From::Display, remind);

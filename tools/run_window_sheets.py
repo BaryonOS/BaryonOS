@@ -368,7 +368,7 @@ def asks(start) -> None:
         guest(d)
         d.until("the desktop after the lock", lambda: part(QUESTION) == empty)
         # Another table, from the list of Files. Enter stays down into the list, and chooses nothing there.
-        asked("ctrl+o")
+        shown = asked("ctrl+o")
         d.keys("tab", "tab", "tab")
         d.settle()
         d.edge("ret", True)
@@ -378,7 +378,7 @@ def asks(start) -> None:
             raise ValueError("no line above Files")
         d.record_step("the list")
         d.keys("esc")
-        if part(QUESTION) == empty or part(LINE) != above:
+        if part(QUESTION) != shown:
             raise ValueError("Escape in the list did not go back to the question")
         d.record_step("back to the question")
         d.keys("tab", "tab", "tab")

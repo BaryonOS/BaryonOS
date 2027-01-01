@@ -379,6 +379,9 @@ pub struct Scene {
     keyboard_move: Option<KeyboardMove>,
     notifications_open: bool,
     notices: notices::Notices,
+    /// Where the line above Files was drawn, to clear it when it goes.
+    #[cfg(any(test, feature = "document-apps"))]
+    question_line: Option<Rect>,
     switcher: Option<Switcher>,
     switcher_keys: [bool; PhysicalKey::Menu as usize + 1],
     switcher_mouse_capture: bool,
@@ -596,6 +599,8 @@ impl Scene {
             board: None,
             notifications_open: false,
             notices: notices::Notices::new(),
+            #[cfg(any(test, feature = "document-apps"))]
+            question_line: None,
             switcher: None,
             switcher_keys: [false; PhysicalKey::Menu as usize + 1],
             switcher_mouse_capture: false,
@@ -1679,6 +1684,9 @@ impl Scene {
                                 self.close_notifications(damage);
                             } else {
                                 self.use_notification();
+                                for index in 0..self.active_count {
+                                    damage.mark(self.paint_bounds(index));
+                                }
                                 damage.mark(self.dock());
                             }
                         }
@@ -3058,6 +3066,13 @@ impl Scene {
             if let Some(line) = self.shell.app_question_moves(screen) {
                 damage.mark(line);
             }
+            let line = self.shell.app_question_line(screen).map(|line| line.bounds);
+            if line != self.question_line {
+                for line in [line, self.question_line].into_iter().flatten() {
+                    damage.mark(line);
+                }
+                self.question_line = line;
+            }
             return Ok(true);
         };
         let front = self.document_app_in_front();
@@ -3181,6 +3196,10 @@ impl Scene {
             self.cancel_pointer();
             self.focused = index;
             self.switches = switches;
+            #[cfg(any(test, feature = "document-apps"))]
+            if index != 0 {
+                self.shell.leave_question_list();
+            }
         }
         Ok(())
     }
