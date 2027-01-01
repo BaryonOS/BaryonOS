@@ -63,6 +63,21 @@ impl Backdrop {
             color => color,
         }
     }
+
+    /// A miss leaves a prefix painted. The caller repaints the whole opaque frame.
+    pub(crate) fn copy_full(&self, pixels: &mut [u32]) -> bool {
+        if self.0.len() != pixels.len() {
+            return false;
+        }
+        for (dst, src) in pixels.iter_mut().zip(self.0.iter()) {
+            let color = src.load(Relaxed);
+            if color == NOT_DRAWN {
+                return false;
+            }
+            *dst = crate::blend(color, *dst, 255);
+        }
+        true
+    }
 }
 std::thread_local! {
     static DRAWN: RefCell<Option<Vec<Drawn>>> = const { RefCell::new(None) };
@@ -266,6 +281,43 @@ mod tests {
         let large = || Backdrop::of(u32::MAX, u32::MAX, false);
         assert_eq!(large().pixel(0, || 1), 1);
         assert_eq!(large().pixel(0, || 2), 2);
+    }
+
+    #[test]
+    fn a_partial_backdrop_cannot_supply_a_full_frame() {
+        use crate::theme::ORBITAAL_DARK;
+        let expected = [ORBITAAL_DARK.background, ORBITAAL_DARK.text];
+        let kept = Backdrop(Arc::new([
+            AtomicU32::new(expected[0]),
+            AtomicU32::new(NOT_DRAWN),
+        ]));
+        let mut pixels = [u32::MAX; 2];
+        assert!(!kept.copy_full(&mut pixels));
+        kept.pixel(1, || expected[1]);
+        assert!(!kept.copy_full(&mut pixels[..1]));
+        assert!(kept.copy_full(&mut pixels));
+        assert_eq!(pixels, expected);
+    }
+
+    #[cfg(feature = "text-probe")]
+    #[test]
+    fn warm_full_wallpapers_match_clipped_rows_at_a_shifted_origin() {
+        use crate::theme::{wallpaper, ORBITAAL_DARK, ORBITAAL_LIGHT};
+        let screen = Rect::new(-7, 9, 43, 29);
+        for palette in [ORBITAAL_DARK, ORBITAAL_LIGHT] {
+            let mut rows = [0; 43 * 29];
+            for (y, row) in rows.chunks_mut(43).enumerate() {
+                let area = Rect::new(screen.x, screen.y + y as i32, 43, 1);
+                wallpaper(&mut Canvas::new(area, row).unwrap(), screen, palette);
+            }
+            let mut full = [u32::MAX; 43 * 29];
+            wallpaper(
+                &mut Canvas::new(screen, &mut full).unwrap(),
+                screen,
+                palette,
+            );
+            assert_eq!(full, rows);
+        }
     }
 
     #[test]
