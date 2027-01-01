@@ -129,6 +129,7 @@ impl<H: Host> Guarded<H> {
         let device = self.device().ok_or(Error::Offline)?;
         let result = device.poll_into(now_ms, output)?;
         if result.is_some() && self.device().is_none() {
+            output.fill(0);
             return Err(Error::Io);
         }
         Ok(result)
@@ -163,6 +164,10 @@ impl<H: Host> Guarded<H> {
             device.begin_reset(now_ms);
         }
         self.revoked = self.host.close();
+        // Only now: before this the controller could write them again.
+        if let Some(device) = self.device.as_mut().filter(|_| self.revoked) {
+            device.forget_range();
+        }
     }
 
     /// The disk is closed, and the controller and every bridge above it read back as closed. A

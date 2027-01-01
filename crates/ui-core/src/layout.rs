@@ -87,6 +87,23 @@ impl Layout {
         char::from_u32(u32::from(self.sign(held.take()?.0.get())))
     }
 
+    /// The key that has the letter of `key` on US English, so that a shortcut follows the
+    /// letter. Every other key stays itself, but the M of AZERTY changes places with `;`.
+    pub fn letter_key(&self, key: PhysicalKey) -> PhysicalKey {
+        use PhysicalKey::*;
+        const LETTERS: [PhysicalKey; 26] = [
+            A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+        ];
+        let Some(row) = place(key).filter(|_| self.latin) else {
+            return key;
+        };
+        match (self.keys[row][0] & !CAPS).wrapping_sub(u16::from(b'a')) {
+            letter @ 0..26 => LETTERS[usize::from(letter)],
+            _ if key == M => Semicolon,
+            _ => key,
+        }
+    }
+
     fn code(&self, key: PhysicalKey, modifiers: KeyboardModifiers) -> Option<u16> {
         if modifiers.control() || modifiers.super_key() || modifiers.left_alt {
             return None;
@@ -233,6 +250,32 @@ mod tests {
         );
         assert_eq!(Layout::numbered(5).name, "Français (AZERTY)");
         assert_eq!(Layout::numbered(u8::MAX).name, "English (US)");
+    }
+
+    #[test]
+    fn a_shortcut_follows_the_letter_and_no_key_is_lost() {
+        use PhysicalKey::*;
+        for layout in LAYOUTS.iter() {
+            let moved: BTreeSet<_> = keys().iter().map(|&k| layout.letter_key(k) as u8).collect();
+            let all: BTreeSet<_> = keys().iter().map(|&k| k as u8).collect();
+            assert_eq!(moved, all, "{}", layout.name);
+            for key in keys() {
+                let letter = layout
+                    .code(key, state(0))
+                    .and_then(|code| u8::try_from(code).ok());
+                if let Some(letter) = letter.filter(u8::is_ascii_lowercase) {
+                    let us = us_character(layout.letter_key(key), false, false);
+                    assert_eq!(us, Some(letter), "{}", layout.name);
+                }
+            }
+        }
+        let moves = |name, key| layout(name).letter_key(key);
+        assert_eq!(moves("Français (AZERTY)", Q), A);
+        assert_eq!(moves("Français (AZERTY)", M), Semicolon);
+        assert_eq!(moves("Français (AZERTY)", Digit1), Digit1);
+        assert_eq!(moves("Deutsch (QWERTZ)", Y), Z);
+        assert_eq!(moves("Ελληνικά", Q), Q);
+        assert_eq!(moves("Български (BDS)", C), C);
     }
 
     #[test]

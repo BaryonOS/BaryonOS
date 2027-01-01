@@ -22,6 +22,13 @@ storage service faults: with unsaved text in Files, with an unsaved cell in Shee
 disk write of a save. The text and the cell are saved as if nothing happened. After the broken save the
 disk holds the old version or the whole new one, and Files says which.
 
+With --ask Sheets asks for a table itself (ADR-APP-QUESTIONS-20261224) on the product image. Nothing is
+given by Escape, by keys without a pause, by a key that stays down, by "Later", by a lock or by the
+person who leaves the list. The document shown, and then another one from the list, are given after a
+quiet second; each is changed and saved. After three questions without a document the next one does not come.
+On the recovery image the display and then the storage service stop while the question is open. Built with
+BARYON_OS_TEST_ASKING=1, Sheets asks and forges every answer on each turn: nothing comes of that.
+
 The status line of Files is compared with stored fingerprints (1280x720, English). Sheets is compared
 with its own screen from before. A protected file, pointer input and other languages and sizes are outside this gate."""
 from __future__ import annotations
@@ -44,7 +51,8 @@ FAULT = "test-window-session-net-recovery"
 # Process 5, the input source, faults once at tick 7000 (70 s).
 # Process 2 is the storage service.
 FAULTS = {"fault": "5 1 7000 1", "storage-files": "2 1 5000 1", "storage-sheets": "2 1 7000 1",
-          "storage-save": "2 5 5000 1", "closed": "2 1 4000 1", "reopened": "2 1 7000 1"}
+          "storage-save": "2 5 5000 1", "closed": "2 1 4000 1", "reopened": "2 1 7000 1",
+          "ask-display": "5 1 9000 1", "ask-storage": "2 1 9000 1"}
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 BAR = (0, 690, 1050, 718)  # the taskbar with its apps, without the clock
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
@@ -108,9 +116,9 @@ class Desktop(files.Desktop):
         self.keys("shift+f10", "down", "ret")
         self.says(says)
 
-    def disk(self, second: tuple = ()) -> list[tuple[int, bytes, bytes]]:
+    def disk(self, *second: tuple) -> list[tuple[int, bytes, bytes]]:
         """Revision, name and bytes of each version of the first document, newest first.
-        Of the other documents there is only `second`, with its one version."""
+        Of the other documents there is only the one with the versions `second`."""
         image = private_path(self.directory / "volume.img", regular=True).read_bytes()
         volume, found = files.entries(image)
 
@@ -118,7 +126,7 @@ class Desktop(files.Desktop):
             return [(e["revision"], e["name"], bytes(v.content(volume, e)))
                     for e in (entry["current"], *entry["history"]) if e["revision"]]
         others = [versions(entry) for entry in found[1:v.PER_DOMAIN] if entry["present"]]
-        files.expect("other documents", others, [[second]] if second else [])
+        files.expect("other documents", others, [list(second)] if second else [])
         return versions(found[0])
 
     def saved(self, *texts: bytes, second: tuple = (), newest: int = 0) -> None:
@@ -128,7 +136,7 @@ class Desktop(files.Desktop):
 
         def look():
             try:
-                return self.disk(second) == wanted
+                return self.disk(*second) == wanted
             except ValueError:  # read while the guest writes
                 return False
         self.until(f"revision {newest} on the disk", look)
@@ -257,7 +265,7 @@ def works(start, *, reopen: bool = False) -> None:
         d.settle()
         d.keys("ctrl+a", *"meer", "dot", *"csv", "ret", "ctrl+s")
         d.says("saved")
-        d.saved(THIRD, SECOND, FIRST, second=OTHER)
+        d.saved(THIRD, SECOND, FIRST, second=(OTHER,))
         typed = d.settled("the second table in Files", lambda _: True)
         d.open_in_sheets("opened in sheets")
         other = d.settled("the second table alone", lambda now: now not in (typed, changed))
@@ -275,10 +283,225 @@ def works(start, *, reopen: bool = False) -> None:
         d.keys("tab", "tab", "tab", "tab", "tab", "ret")
         d.says("opened")
         d.open_in_sheets("opened in sheets")
-        d.saved(SECOND, THIRD, SECOND, second=OTHER, newest=4)
+        d.saved(SECOND, THIRD, SECOND, second=(OTHER,), newest=4)
         d.settled("the second table", lambda now: now == other)
         d.stop()
     switches_off(start, made)
+
+
+QUESTION = (380, 70, 900, 420)  # where the system asks, above the windows
+LINE = (580, 2, 900, 58)  # what stays above Files while the person looks there, beside the messages
+
+
+def guest(d: Desktop) -> None:
+    """From the lock past the choice of a profile and its page to the same desktop."""
+    for _ in range(3):
+        d.keys("ret")
+        d.settle()
+
+
+def asks(start) -> None:
+    with start("make", None) as d:
+        write(d)
+        image = d.stop()
+    with start("a second table", image) as d:
+        d.up()
+        d.keys("ret")
+        d.says("unsaved")
+        d.keys("c", "comma", "d", "ret", "3", "comma", "4", "f2")
+        d.settle()
+        d.keys("ctrl+a", *"meer", "dot", *"csv", "ret", "ctrl+s")
+        d.says("saved")
+        d.saved(FIRST, second=(OTHER,))
+        image = d.stop()
+    with start("ask", image) as d:
+        d.up()
+        d.window(3)
+        d.settle()
+
+        def part(box) -> str:
+            d.settle()
+            return files.fingerprint(d.last, box)
+        empty = part(QUESTION)
+
+        def closed(what: str) -> None:
+            files.expect(what, part(QUESTION), empty)
+            d.record_step(what)
+
+        def asked(*keys: str) -> str:
+            d.keys(*keys)
+            shown = part(QUESTION)
+            if shown == empty:
+                raise ValueError(f"no question after {keys}")
+            d.record_step("a question")
+            return shown
+        # The key stays down and repeats: it opens the question, and answers nothing.
+        d.edge("ret", True)
+        d.settle()
+        first = part(QUESTION)
+        d.edge("ret", False)
+        files.expect("the question after a held key", part(QUESTION), first)
+        d.keys("esc")
+        closed("nothing after Escape")
+        files.expect("the same question", asked("ret"), first)
+        d.keys("tab", "tab", "ret")
+        early = part(QUESTION)
+        if early in (first, empty):
+            raise ValueError("keys without a pause answered the question")
+        d.keys("ret")  # a second later, and the newest table is the second one
+        opened = d.settled("the table given", lambda _: True)
+        d.keys("down", "7", "ret", "ctrl+s")
+        d.settled("the change in it", lambda now: now != opened)
+        d.until("its second version on the disk", lambda: second(d) == (2, b"meer.csv", b"c,d\n7,4"))
+        before = part(QUESTION)
+        empty = before
+        # "Later" leaves a message, and that asks again.
+        asked("ctrl+o")
+        d.keys("shift+tab", "ret")
+        closed("nothing after Later")
+        d.keys("meta_l+l")
+        d.settle()
+        guest(d)
+        d.until("the desktop with the reminder kept", lambda: part(QUESTION) == empty)
+        d.keys("alt+n")
+        d.settle()
+        asked("ret")
+        # A lock ends it, and the desktop comes back without it.
+        d.keys("meta_l+l")
+        d.settle()
+        guest(d)
+        d.until("the desktop after the lock", lambda: part(QUESTION) == empty)
+        above = part(LINE)
+        # Another table, from the list of Files. Enter stays down into the list, and chooses nothing there.
+        shown = asked("ctrl+o")
+        d.keys("tab", "tab", "tab")
+        d.settle()
+        d.edge("ret", True)
+        d.settle()
+        d.edge("ret", False)
+        if part(LINE) == above:
+            raise ValueError("no line above Files")
+        d.record_step("the list")
+        d.keys("esc")
+        if part(QUESTION) != shown:
+            raise ValueError("Escape in the list did not go back to the question")
+        d.record_step("back to the question")
+        d.keys("tab", "tab", "tab")
+        d.settle()
+        d.keys("ret")
+        d.settle()
+        d.keys("ctrl+f", "ret")  # the first file of the list
+        d.settle()
+        # The same file once more gives it. Not with Ctrl+F: that reads the rows again and ends a choice.
+        d.keys("ret")
+        d.until("Sheets in front without the line", lambda: part(LINE) == above)
+        opened = d.settled("the other table given", lambda _: True)
+        d.keys("down", "7", "ret", "ctrl+s")
+        d.settled("the change in the other table", lambda now: now != opened)
+        d.saved(SECOND, FIRST, second=((2, b"meer.csv", b"c,d\n7,4"), OTHER))
+        # Three questions without a document: the fourth does not come.
+        empty = part(QUESTION)
+        for _ in range(3):
+            asked("ctrl+o")
+            d.keys("esc")
+            closed("nothing")
+        d.keys("ctrl+o")
+        closed("no fourth question")
+        d.stop()
+
+
+def asks_during_faults(start) -> None:
+    """The display or the storage service stops while the question is open: it ends and gives nothing."""
+    for case, mark in (("ask-display", b"WINDOW:RECOVERIES:00000000000000000001"), ("ask-storage", NEW_SERVICE)):
+        with start(case, None) as d:
+            write(d)
+            d.window(3)
+            d.settle()
+            empty = files.fingerprint(d.last, QUESTION)
+            d.keys("ret")
+            d.settle()
+            if files.fingerprint(d.last, QUESTION) == empty or mark in d.serial():
+                raise ValueError("no question before the service stops")
+            d.until("a new service", lambda: mark in d.serial())
+            if case == "ask-display":
+                d.window(3)  # a new display starts with Files in front
+            d.until("no question after it", lambda: files.fingerprint(d.frame(), QUESTION) == empty)
+            d.settle()
+            d.keys("ret")  # an old "give this one" would open the table; this asks again
+            d.settle()
+            if files.fingerprint(d.last, QUESTION) == empty:
+                raise ValueError("no new question after the service started again")
+            d.keys("esc")
+            d.until("the window of Sheets, still empty", lambda: files.fingerprint(d.frame(), QUESTION) == empty)
+            d.saved(FIRST)
+            d.stop()
+
+
+def forges(start) -> None:
+    """Sheets asks and sends every answer itself on each turn. Only a press in it brings the question,
+    and only the person answers that."""
+    with start("forged", None) as d:
+        write(d)
+
+        def part() -> str:
+            d.settle()
+            return files.fingerprint(d.last, QUESTION)
+
+        def nothing(what: str, seconds: int = 6) -> None:
+            until = time.monotonic() + seconds  # longer than a press counts
+            while time.monotonic() < until:
+                files.expect(what, files.fingerprint(d.frame(), QUESTION), empty)
+            d.record_step(what)
+        empty = part()
+        d.keys("down", "up")
+        nothing("no question for an app behind Files")
+        d.window(3)
+        d.settle()
+        empty = part()
+        nothing("no question without a press in it")
+        d.keys("meta_l+l")
+        d.settle()
+        locked = files.fingerprint(d.last, QUESTION)
+        d.keys("down", "up")
+        d.settle()
+        files.expect("the lock", files.fingerprint(d.last, QUESTION), locked)
+        guest(d)
+        d.until("the desktop after the lock", lambda: files.fingerprint(d.frame(), QUESTION) == empty)
+        nothing("no question after a lock")
+        for _ in range(3):
+            d.keys("down")  # the sign that this app asks: a key that asks for nothing brings the question
+            shown = part()
+            if shown == empty:
+                raise ValueError("this app does not ask by itself")
+            until = time.monotonic() + 6
+            while time.monotonic() < until:
+                files.expect("the question during its answers", files.fingerprint(d.frame(), QUESTION), shown)
+            d.record_step("the question stays")
+            d.keys("esc")
+            files.expect("nothing given", part(), empty)
+        d.keys("down")
+        nothing("no question in the pause")
+        d.keys("alt+f4")
+        d.settle()
+        d.open("sheets", 1)
+        d.keys("down")
+        d.settle()
+        empty = files.fingerprint(d.last, QUESTION)
+        d.keys("down")
+        nothing("no question from its next process in the pause")
+        d.saved(FIRST)
+        d.stop()
+
+
+def second(d: Desktop):
+    """Revision, name and bytes of the second document, or nothing while the guest writes."""
+    image = private_path(d.directory / "volume.img", regular=True).read_bytes()
+    try:
+        volume, found = files.entries(image)
+        entry = found[1]["current"]
+        return entry["revision"], entry["name"], bytes(v.content(volume, entry))
+    except ValueError:
+        return None
 
 
 NEW_SERVICE = b"SERVICE:RESTART_EPOCH:%020d" % 2
@@ -418,15 +641,19 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=120, help="seconds per start")
     parser.add_argument("--reopen", action="store_true",
                         help="Check saves after restarting apps, or Files across storage replacement on the recovery image.")
+    parser.add_argument("--ask", action="store_true", help="Sheets asks the person for a table (each of the three images has its own trial).")
     args = parser.parse_args()
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
     feature = manifest.get("kernel_feature")
+    forged = '"asking_fixture": true' in json.dumps(manifest)
+    if args.ask and args.reopen or forged and not args.ask:
+        parser.error("--ask and --reopen are two trials, and the image of BARYON_OS_TEST_ASKING only has --ask")
     if feature not in CASES or manifest.get("source_sha256") != source_hash():
         raise SystemExit(f"Build {', '.join(CASES)} from this source first")
     net.check_esp(BUILD / "esp", manifest)
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    variant = "-reopen" if args.reopen else ""
+    variant = "-reopen" if args.reopen else "-ask" if args.ask else ""
     path = BUILD / f"window-sheets-{feature}{variant}-report.json"
     path.unlink(missing_ok=True)  # a failed run must not leave an older pass behind
     root = private_path(BUILD / "run" / ("window-sheets-" + uuid.uuid4().hex))
@@ -442,7 +669,7 @@ def main() -> int:
         nonlocal running
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env,
                           ("-fw_cfg", "name=opt/baryonos/fault,string=" + FAULTS[name])
-                          if feature == FAULT else ())
+                          if name in FAULTS else ())
         report["starts"][name] = running.steps
         report["remaining_s"][name] = running.remaining_s
         return running
@@ -455,6 +682,8 @@ def main() -> int:
         elif args.reopen:
             report["scope"] = "Cold reopen, then save from new Sheets and Files processes."
             works(start, reopen=True)
+        elif args.ask:
+            (forges if forged else asks_during_faults if feature == FAULT else asks)(start)
         else:
             CASES[feature](start)
         report["passed"] = True

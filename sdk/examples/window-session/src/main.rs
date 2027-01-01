@@ -916,6 +916,21 @@ fn run() -> ! {
                 .unwrap_or_else(|_| fail(23))
         };
     }
+    #[cfg(feature = "document-apps")]
+    macro_rules! app_question {
+        ($message:expr) => {
+            scene
+                .app_question(
+                    $message,
+                    tick(),
+                    &mut damage,
+                    [&mut app_pointer_capture, &mut app_pointer_hover],
+                    queues,
+                    &mut clipboard,
+                )
+                .unwrap_or_else(|_| fail(23))
+        };
+    }
     #[cfg(not(feature = "console"))]
     let ours = true;
     loop {
@@ -1073,6 +1088,9 @@ fn run() -> ! {
                         .unwrap_or_else(|_| fail(24))
                         == AckOutcome::Superseded
                 });
+                if let Some(struck) = keys.struck.filter(|_| !superseded) {
+                    scene.shell.strike(struck);
+                }
                 scene.set_sticky(
                     if superseded {
                         Default::default()
@@ -1304,9 +1322,7 @@ fn run() -> ! {
                                 if copy_gesture(key) {
                                     clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                                 }
-                                queues[scene.focused]
-                                    .push(event)
-                                    .unwrap_or_else(|_| fail(19));
+                                scene.type_key(key, queues).unwrap_or_else(|_| fail(19));
                             } else {
                                 scene.stopped_key(key);
                             }
@@ -1609,6 +1625,14 @@ fn run() -> ! {
         }
         project_service!();
         project_question!(None);
+        #[cfg(feature = "document-apps")]
+        {
+            app_question!(None);
+            scene.shell.app_answers(|bytes| {
+                Outgoing::new(CONTROL, bytes)
+                    .is_ok_and(|message| native::send(boot.registry, &message).is_ok())
+            });
+        }
         let to = projects.and_then(|service| service.send());
         if let (Some(to), Some(questions)) = (to, scene.shell.questions()) {
             // One attempt for each: this never waits for the service.
@@ -1968,6 +1992,10 @@ fn run() -> ! {
                     } else {
                         scene.open_refused(index, outcome, &mut damage);
                     }
+                    continue;
+                }
+                #[cfg(feature = "document-apps")]
+                if app_question!(Some(message.payload())) {
                     continue;
                 }
                 if let &[STOP_ANSWERED, op @ (9 | 10)] = message.payload() {

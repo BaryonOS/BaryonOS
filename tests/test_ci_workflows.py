@@ -2760,13 +2760,34 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 return found
             for path, text in texts.items():
                 gate = re.search(r"(?m)^#!\[cfg\((.*)\)\]$", text)
-                needed = {*required.get(path, []), *(re.findall(r'feature = "([^"]+)"', gate[1]) if gate else [])}
-                if needed and not any(needed <= enabled(features) for owner, _, features in runs if owner == crate):
+                condition = gate[1] if gate else ""
+                names_in_gate = set(re.findall(r'feature = "([^"]+)"', condition))
+                needed = set(required.get(path, []))
+
+                def matches(active):
+                    if not needed <= active:
+                        return False
+                    if re.fullmatch(r'not\(feature = "[^"]+"\)', condition):
+                        return names_in_gate.isdisjoint(active)
+                    # Only flat feature alternatives. Keep the conservative check for mixed gates.
+                    if re.fullmatch(r'any\(\s*feature = "[^"]+"(?:,\s*feature = "[^"]+")*,?\s*\)', condition):
+                        return not names_in_gate.isdisjoint(active)
+                    return names_in_gate <= active
+
+                def selected(line):
+                    # An explicit --test can enable the right features for a sibling only.
+                    targets = re.findall(r"--test[ =](\S+)", line)
+                    return not targets or path.stem in targets
+
+                if (needed or names_in_gate) and not any(
+                    matches(enabled(features))
+                    for owner, line, features in runs if owner == crate and (path.parent != crate / "tests" or selected(line))
+                ):
                     forgotten.append(path.relative_to(ROOT).as_posix())
                 ignored = re.findall(r"(?m)^[ \t]*#\[ignore[^\n]*\n(?:[ \t]*#\[[^\n]*\n)*[ \t]*fn (\w+)", text)
                 assert len(ignored) == len(re.findall(r"(?m)^\s*#\[ignore", text)), path
                 if not any(owner == crate and re.search(r"--(?:include-)?ignored", line)
-                           and (f"--test {path.stem} " in line or "--test " not in line) for owner, line, _ in runs):
+                           and selected(line) for owner, line, _ in runs):
                     forgotten += [f"{path.relative_to(ROOT).as_posix()}::{name}" for name in ignored]
         return sorted(forgotten)
 
@@ -2782,6 +2803,21 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         "sdk/settings-core/tests/zones.rs::the_table_equals_an_independent_reader": "needs a release of the time zone database; see tools/gen_time_zones.py",
         "ui/graphics/tests/blur.rs::bench": "ignored benchmark",
     }
+
+    def test_rust_gate_alternatives_still_require_the_manifest_features(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(globals(), ROOT=Path(tmp)):
+            (ROOT / "tests").mkdir()
+            (ROOT / "Cargo.toml").write_text(
+                '[package]\nname = "sample"\n[[test]]\nname = "layout"\nrequired-features = ["base"]\n',
+                encoding="utf-8",
+            )
+            target = ROOT / "tests/layout.rs"
+            for op in ("any", "all"):
+                target.write_text(f'#![cfg({op}(feature = "a", feature = "b"))]\n', encoding="utf-8")
+                for features in ({"base"}, {"a", "b"}, {"base", "a"}, {"base", "b"}, {"base", "a", "b"}):
+                    run = "base" in features and (len(features) >= 2 if op == "any" else len(features) == 3)
+                    self.assertEqual(self.forgotten_rust_tests([], [(Path("."), features)]),
+                                     [] if run else ["tests/layout.rs"], (op, features))
 
     def test_every_rust_test_runs(self):
         """A crate, a test file behind a feature or an ignored test that no workflow runs goes stale unseen."""
@@ -2802,6 +2838,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                          "run the test in a workflow, or give the reason in UNRUN_RUST_TESTS")
         # Each kind of omission is seen.
         for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale,compact-atlas", "ui/graphics/tests/text_size.rs"),
+                                  ("ui/graphics/Cargo.toml 2>&1", "ui/graphics/tests/letter_drawing.rs"),
                                   ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
                                   ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs::owned_reader_reads_and_quiesces")):
             with self.subTest(removed=removed):
@@ -4683,6 +4720,44 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertIn("projects-files/run/*/failed-screen.png", upload["path"])
         self.assertNotIn("window-files-projects", self.jobs["normal-and-package"]["needs"])
 
+    def test_sign_in_examples_use_separate_state_and_report_every_exit(self):
+        """CI-EVIDENCE: one build, three isolated examples and no lost failure at the join."""
+        script = self.step("window-files-projects", "sign_in_swtpm")["run"]
+        stub = r"""
+        swtpm() { return 1; }
+        cargo() {
+          echo "$*" >> calls
+          if [[ $2 == test ]]; then return 0; fi
+          [[ $2 == build && $FAIL != build ]] || return 42
+        }
+        """
+        for failure in ("", "build", "keyed", "sha256", "rsa"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                example = Path(tmp) / "release/examples/sign_in_swtpm"
+                example.parent.mkdir(parents=True)
+                example.write_text("""#!/bin/bash
+[[ $1 == swtpm && $2 == "$RUNNER_TEMP/sign-in-$3" && -d $2 ]] || exit 77
+mkdir "$2/used" || exit 78
+echo "ran $3"
+if [[ $FAIL == "$3" ]]; then exit 42; fi
+""", encoding="utf-8")
+                example.chmod(0o700)
+                result = subprocess.run(
+                    ["bash", "-c", stub + script], cwd=tmp,
+                    env={**os.environ, "RUNNER_TEMP": tmp, "CI_EVIDENCE_DIR": tmp,
+                         "CARGO_TARGET_DIR": tmp, "FAIL": failure},
+                    capture_output=True, text=True, timeout=15, check=False,
+                )
+                self.assertEqual(result.returncode, 42 if failure else 0, result.stderr)
+                self.assertEqual((Path(tmp) / "calls").read_text().splitlines(), [
+                    "+1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --test auth_service -- --ignored",
+                    "+1.101.0 build --offline --locked --release -p auth-core --example sign_in_swtpm",
+                ])
+                evidence = (Path(tmp) / "sign-in-tpm.txt").read_text().splitlines()
+                expected = [line for kind in ("keyed", "sha256", "rsa")
+                            for line in (f"sign_in_swtpm {kind}", f"ran {kind}")]
+                self.assertEqual(evidence, [] if failure == "build" else expected)
+
     def test_six_proof_artifacts_keep_unique_names(self):
         names = []
         for job in self.jobs.values():
@@ -4752,7 +4827,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         }
         """
         for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
-                        "--features sign-in", "--features try-session", "--features trial-installation", "--features inter-atlas,", "ui/native/"):
+                        "--features sign-in", "--features try-session", "--features trial-installation", "--features inter-atlas,", "--features dutch-from-file",
+                        "--features compact-atlas,dutch-from-file", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4766,10 +4842,14 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 self.assertTrue(any("window-session/" in line for line in calls))
                 self.assertTrue(any("--features assist-link" in line for line in calls))
                 self.assertTrue(any("window-session/" in line and "--features" not in line for line in calls))
+                for flags in ("--features trial-installation", "--features sign-in,project-keys", "--features try-session"):
+                    self.assertEqual(sum(flags in line for line in calls), 1)
                 for line in calls:
-                    app = "materiaal/" in line or "calculator/" in line
+                    app = ("materiaal/" in line or "calculator/" in line
+                           or "--features trial-installation" in line or "--features sign-in," in line
+                           or "--features try-session" in line)
                     target = "target-apps" if app else "target"
-                    feature = re.search("--features (assist-link|sign-in|try-session|inter-atlas)", line)
+                    feature = re.search("--features (assist-link|inter-atlas|dutch-from-file|compact-atlas,dutch-from-file)", line)
                     self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
@@ -4787,6 +4867,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             ("scene-host-try.txt", scene, ["--lib", "--features", "try-session"]),
             ("scene-host-trial.txt", scene, ["--lib", "--features", "trial-installation"]),
             ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--test", "text_size", "--features", "inter-atlas,text-scale,compact-atlas"]),
+            ("graphics-host-dutch.txt", "ui/graphics/Cargo.toml", ["--test", "language_file", "--features", "dutch-from-file"]),
+            ("graphics-host-dutch-compact.txt", "ui/graphics/Cargo.toml", ["--test", "language_file", "--features", "compact-atlas,dutch-from-file"]),
             ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
             ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
@@ -4806,7 +4888,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 12 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 14 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]

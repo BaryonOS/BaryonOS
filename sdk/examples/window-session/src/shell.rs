@@ -3,6 +3,8 @@
 //! sign-in is decided only by an [`AuthBroker`] reply and ticket, and a profile
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
+#[cfg(any(test, feature = "document-apps"))]
+mod asking;
 mod blank;
 mod desktop;
 mod draw;
@@ -27,6 +29,7 @@ use crate::session::{
     Error as FlowError, Phase, SessionFlow, SessionIdentity, UnavailableBroker, MAX_PASSWORD_BYTES,
 };
 use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
+use crate::typing::Struck;
 use core::fmt::Write as _;
 use core::num::NonZeroU16;
 use nieuw_os_graphics::icon::orbital::Symbol;
@@ -199,6 +202,8 @@ pub enum Page {
     // After the time, before the name.
     Keyboard,
     TryKeys,
+    // What may an app have? See `app_window`.
+    AppQuestion,
 }
 /// Why the field holds less than the person typed.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -845,6 +850,12 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_now: u64,
     /// Present only when the boot manifest names a project service.
     questions: Option<Questions>,
+    /// What may an app have? The question of the system about a document.
+    #[cfg(any(test, feature = "document-apps"))]
+    pub(crate) app_window: crate::app_window::AppWindow,
+    /// How much of its quiet line is on the screen.
+    #[cfg(any(test, feature = "document-apps"))]
+    quiet_drawn: u64,
     installer: Option<Installer>,
     wish: Option<install::Request>,
     /// The name in the question on the screen, as drawn.
@@ -875,6 +886,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     super_chord: bool,
     /// Waits for the next key of the field with the focus. In a secret field it is secret.
     accent: Option<ui_core::Accent>,
+    pub(crate) typing: crate::typing::Typing,
     // Onboarding input; held only in memory until the single create call.
     name: TextBuf<32>,
     // One byte over the limit, so a longer entry is refused instead of cut.
@@ -987,6 +999,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             questions: None,
+            #[cfg(any(test, feature = "document-apps"))]
+            app_window: Default::default(),
+            #[cfg(any(test, feature = "document-apps"))]
+            quiet_drawn: 0,
             installer: None,
             wish: None,
             asking: TextBuf::new(),
@@ -1005,6 +1021,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             lock_date: TextBuf::new(),
             super_chord: false,
             accent: None,
+            typing: Default::default(),
             name: TextBuf::new(),
             secret: TextBuf::new(),
             confirm: TextBuf::new(),
@@ -1196,17 +1213,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if q.name().is_empty() {
                     name.set(UI.ask_unverified());
                 } else {
-                    let _ = name.write_char('“');
-                    // It is the client's text: nothing in it may steer the line
-                    // or look like the end of the quotation.
-                    for c in q.name().chars() {
-                        let steers = c.is_control()
-                            || matches!(c, '\u{a0}' | '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}'
-                                | '\u{201c}'..='\u{201f}' | '\u{2028}'..='\u{202e}'
-                                | '\u{2060}'..='\u{2069}' | '\u{feff}');
-                        let _ = name.write_char(if steers { '?' } else { c });
-                    }
-                    let _ = name.write_char('”');
+                    crate::question::quote(q.name(), name);
                 }
                 self.open(Page::Question);
             }
@@ -1339,7 +1346,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && (self.asked_by_settings()
                 || matches!(
                     self.page,
-                    Page::Launcher | Page::Search | Page::Settings | Page::Session
+                    Page::Launcher
+                        | Page::Search
+                        | Page::Settings
+                        | Page::Session
+                        | Page::AppQuestion
                 ))
     }
     /// Index into [`Shell::controls`] of the focused control.
@@ -2051,6 +2062,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             layout
         }
     }
+    /// A shortcut follows the letter of the key, for the desktop and for every app.
+    pub(crate) fn name_key(&self, key: &mut KeyboardEvent) -> Struck {
+        self.typing.name(self.key_layout(false), key)
+    }
+    /// Call this once the input service has confirmed the key of `name_key`.
+    pub fn strike(&mut self, struck: Struck) {
+        self.typing.strike(struck);
+    }
+    pub(crate) fn text_for_app(
+        &mut self,
+        key: KeyboardEvent,
+        app: (usize, u64),
+    ) -> Option<crate::typing::Text> {
+        let layout = self.key_layout(false);
+        self.typing.text(layout, key, app)
+    }
     /// After each settings reply, and each change of the language or the page.
     fn name_layout(&mut self) {
         if self.page == Page::Settings {
@@ -2116,6 +2143,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn warning_painted(&mut self, now: u64, visible: bool) {
         self.warned = (visible && self.warns()).then(|| self.warned.unwrap_or(now));
     }
+    /// Say what becomes of the stop that the user asked for.
+    fn say_stop(&mut self, text: &str) {
+        // On these pages the focus stays on the action that the user chose.
+        if self.page != Page::Session && !self.stops_here() {
+            self.open(Page::Session);
+        }
+        self.stop_said = self.now_ms;
+        self.notice.set(text);
+    }
+    pub(crate) fn says_stopping(&self) -> bool {
+        self.notice.as_str() == UI.ins_stopping()
+    }
+    pub(crate) fn say_stopping(&mut self) {
+        self.say_stop(UI.ins_stopping());
+    }
     /// `state` is the kernel's: 1 every write was confirmed, 2 one was not and will not
     /// be, anything else a request still runs. After 2 a second request goes on, once the
     /// warning was visible for a second, so that a double click does not skip it.
@@ -2133,12 +2175,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => Some(UI.storage_busy()),
         };
         if let Some(text) = refusal {
-            // On these pages the focus stays on the action that the user chose.
-            if self.page != Page::Session && !self.stops_here() {
-                self.open(Page::Session);
-            }
-            self.stop_said = self.now_ms;
-            self.notice.set(text);
+            self.say_stop(text);
             return false;
         }
         if (self.page == Page::Session || self.stops_here()) && self.stop_notice() {
@@ -2254,11 +2291,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Keep the five default suggestions. Additional windows use the
         // launcher's manifest actions, independent of the filtered row.
         if !q.is_empty() {
-            use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+            use nieuw_os_graphics::text::labels::{dutch, ENGLISH};
             let alternate = if ui.language_tag() == "en" {
-                DUTCH
+                dutch()
             } else {
-                ENGLISH
+                &ENGLISH
             };
             let names = [
                 alternate.photos(),
@@ -2278,7 +2315,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
-            let session = [ui, &alternate].iter().any(|l| {
+            let session = [ui, alternate].iter().any(|l| {
                 [l.session(), l.switch_user(), l.shutdown(), l.restart()]
                     .into_iter()
                     .any(matches)

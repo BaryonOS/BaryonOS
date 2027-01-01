@@ -1,6 +1,6 @@
 # ADR-NVME-IOMMU-20261230 — The NVMe disk reaches only its own memory
 
-**Status:** Proposed for virtual machines. A physical disk remains held, and nothing here was tried on hardware.
+**Status:** Proposed for virtual machines. A physical disk remains held. On 1 January 2027 one physical disk was started, identified and stopped behind an IOMMU on one computer; no sector was read or written. Everything else here was tried in virtual machines only.
 
 ## Context
 
@@ -29,7 +29,9 @@ The kernel used one IOMMU for one device, the USB controller. An IOMMU refuses e
 - A unit is used up when its start fails; the kernel never tries again before a restart.
 - A fault record that is lost or unclear, or a command without an answer, closes both devices, so one bad device can stop the other one. It cannot read or change its memory.
 - An Intel unit does not record what a device without an entry does.
-- An AMD unit does. A device that goes on after the firmware, such as a network card, can fill the record of events, and that closes the system disk. The device entry may have a bit that keeps such a device out of the record; QEMU cannot show its effect, so it is not used yet.
+- Firmware of an AMD computer can ask that some memory stays reachable, for every device, for one or for a range of devices (the blocks of type 20h to 22h in its IVRS table). The kernel maps none of it. A device that such a block names stays closed, and so does one below a bridge that it names. What the firmware asks for other devices is no reason to refuse: those get no memory at all, and may stop working. A block that is not clear counts as one for every device. All that memory stays out of reach of the kernel's own drivers, whichever device it is for. On Intel a USB controller with such memory opens after the kernel showed that the firmware gave it away; on AMD it stays closed until that check exists there.
+- The kernel never writes the exclusion register of an AMD unit, and a unit in which the firmware set it is refused.
+- The entry of a refused device tells an AMD unit to record nothing of it either. QEMU 11.2 does not act on that, so no trial shows its effect.
 - The containment is about memory. A disk can still return wrong data.
 
 ## USB beside a disk behind ports

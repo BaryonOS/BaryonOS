@@ -65,6 +65,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "baryon-os-hda"
+version = "0.1.0"
+
+[[package]]
 name = "base16ct"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -673,6 +677,7 @@ name = "os-kernel"
 version = "0.1.0"
 dependencies = [
  "auth-core",
+ "baryon-os-hda",
  "block-protocol",
  "boot-protocol",
  "capability-core",

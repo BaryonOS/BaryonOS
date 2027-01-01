@@ -5367,6 +5367,101 @@
    "text": "De nieuwere versie is geen CSV-tabel. Die van jou blijft open.",
    "source": "1ce5c648",
    "status": "ai-verified"
+  },
+  "doc_ask": {
+   "text": "{app} vraagt om één document",
+   "source": "4e715c4a",
+   "status": "ai-verified"
+  },
+  "doc_by": {
+   "text": "Baryon OS vraagt het je",
+   "source": "66f72b2d",
+   "status": "ai-verified"
+  },
+  "doc_look": {
+   "text": "Alleen kijken",
+   "source": "1de76744",
+   "status": "ai-verified"
+  },
+  "doc_save": {
+   "text": "Kijken en opslaan",
+   "source": "32353dd7",
+   "status": "ai-verified"
+  },
+  "doc_newest": {
+   "text": "Het nieuwste dat de app kan openen",
+   "source": "0406c6ad",
+   "status": "ai-verified"
+  },
+  "doc_none": {
+   "text": "Er staat niets klaar om te geven.",
+   "source": "4f38cc8a",
+   "status": "ai-verified"
+  },
+  "doc_changed": {
+   "text": "Dit document is veranderd terwijl je las. Kijk opnieuw.",
+   "source": "68b2f792",
+   "status": "ai-verified"
+  },
+  "doc_unverified": {
+   "text": "Deze naam kon niet worden gecontroleerd.",
+   "source": "4de84c52",
+   "status": "ai-verified"
+  },
+  "doc_until": {
+   "text": "Alleen dit document, tot {app} sluit.",
+   "source": "5f5621e3",
+   "status": "ai-verified"
+  },
+  "doc_failed": {
+   "text": "Dit document kan nu niet worden geopend",
+   "source": "b3e0ddcc",
+   "status": "ai-verified"
+  },
+  "doc_given_none": {
+   "text": "Er is niets gegeven.",
+   "source": "7610ce4a",
+   "status": "ai-verified"
+  },
+  "doc_give": {
+   "text": "Dit geven",
+   "source": "6792777d",
+   "status": "ai-verified"
+  },
+  "doc_other": {
+   "text": "Iets anders",
+   "source": "cc728431",
+   "status": "ai-verified"
+  },
+  "doc_files": {
+   "text": "In Bestanden kiezen",
+   "source": "529c731b",
+   "status": "ai-verified"
+  },
+  "doc_nothing": {
+   "text": "Niets",
+   "source": "67e1bca0",
+   "status": "ai-verified"
+  },
+  "doc_later": {
+   "text": "Later",
+   "source": "73b6e48a",
+   "status": "ai-verified"
+  },
+  "doc_ok": {
+   "text": "OK",
+   "source": "565339bc",
+   "status": "ai-verified"
+  },
+  "doc_waits": {
+   "text": "Wacht op een document. Er is niets gegeven.",
+   "source": "95f61ca2",
+   "status": "ai-verified"
+  },
+  "doc_choose": {
+   "text": "Kies er één voor {app}. Escape gaat terug.",
+   "source": "d3b97621",
+   "status": "ai-verified"
   }
  }
 }

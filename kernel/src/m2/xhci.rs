@@ -558,6 +558,8 @@ pub(super) mod firmware {
     static QUIET: AtomicBool = AtomicBool::new(false);
     /// The firmware takes the controller back during the next reset.
     pub static IN_RESET: AtomicBool = AtomicBool::new(false);
+    /// The reset does not end while this is set.
+    pub static HELD: AtomicBool = AtomicBool::new(false);
     static OWNER: AtomicU32 = AtomicU32::new(1 | 4 << 8 | OWNS);
     static CONTROL: AtomicU32 = AtomicU32::new(0xe011);
 
@@ -577,7 +579,7 @@ pub(super) mod firmware {
             PLACE | CONTROLS if QUIET.load(Relaxed) => u32::MAX,
             USBCMD => {
                 QUIET.store(false, Relaxed);
-                value
+                value | if HELD.load(Relaxed) { RESET } else { 0 }
             }
             PLACE => OWNER.load(Relaxed),
             CONTROLS => CONTROL.load(Relaxed),
@@ -827,7 +829,10 @@ pub(super) fn off() -> Option<u8> {
 /// Before the computer turns off or restarts: the controller stops, at most 1 s, and then loses
 /// its access to memory, also when it did not stop. After a failure of the kernel only that last
 /// step remains: the failure can come from this driver.
-#[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
+#[cfg(all(
+    feature = "usb-input",
+    any(not(feature = "native-nvme-probe"), feature = "native-hda-beside")
+))]
 pub(super) fn quiet() {
     let Some(live) = live() else { return };
     #[cfg(feature = "automatic-reset")]
@@ -1220,7 +1225,7 @@ fn prepare(
         frames,
         paging,
         lease,
-        root_bridge(&route),
+        route.bridges(),
         &[&grants[0], &grants[1]],
     )?;
     CONTAINED.store(true, Ordering::Release);

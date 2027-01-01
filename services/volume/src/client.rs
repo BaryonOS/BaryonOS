@@ -710,6 +710,27 @@ impl<T: Transport> Client<T> {
         self.place(wire::END_GRANT, object, app)
     }
 
+    /// For init: end the right of `app` on `document` that was given at `revision`. Also
+    /// right when the app no longer has it. Other rights of the app stay.
+    pub fn end_right(
+        &mut self,
+        object: u64,
+        app: usize,
+        document: u64,
+        revision: u64,
+    ) -> Result<(), Status> {
+        let mut header = Header::new(wire::END_GRANT, self.fresh(), self.epoch, object);
+        header.aux = app as u64;
+        header.revision = revision;
+        header.count = document
+            .checked_add(1)
+            .and_then(|named| u32::try_from(named).ok())
+            .ok_or(Status::Invalid)?;
+        self.simple(&header, &[])
+            .map(|_| ())
+            .map_err(|(status, _)| status)
+    }
+
     /// The kernel started a new process in `place`, a document app or `wire::FILES`. Only
     /// for init, after `end_grant` for the last one; right again when that was done.
     pub fn started(&mut self, object: u64, place: usize) -> Result<(), Status> {

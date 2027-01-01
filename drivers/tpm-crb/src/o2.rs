@@ -260,8 +260,8 @@ pub enum Op {
     /// and so is a share; the stored signature of a share is not read.
     ///
     /// The old PAK proves itself and the TPM verifies what it signed, as in [`Self::Change`].
-    /// Then it leaves the TPM, and only after that the new one is loaded. Whoever offers this
-    /// takes only a new PAK that [`Self::CreatePak`] returned in this same start.
+    /// Then it leaves the TPM, and only after that the new one is loaded. It signs only with a new
+    /// PAK that the kernel saw made in this same start ([`Exchange::made`]).
     Replace = 18,
     /// PAK authValue, blob generation u32, account u64, trust-state sequence u64, digest of the
     /// trust state, wrapped PAK, epoch number → signature for each of [`PHASES`] and for the
@@ -940,10 +940,8 @@ struct Running {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Witness<H = ()> {
     holder: Option<H>,
-    /// Of the last [`Op::CreatePak`].
-    pak: Option<[u8; NAME]>,
-    /// That PAK, and the number that was defined after it.
-    made: Option<([u8; NAME], u8)>,
+    /// Of the last collected CreatePak, and optionally the epoch defined after it.
+    made: Option<([u8; NAME], Option<u8>)>,
     /// What the last operation signed for, before the [`Op::Check`] of it.
     signed: Option<(u8, [u8; NAME])>,
     opened: Option<(u8, [u8; NAME])>,
@@ -954,7 +952,6 @@ impl<H: Copy + PartialEq> Witness<H> {
     pub const fn new() -> Self {
         Self {
             holder: None,
-            pak: None,
             made: None,
             signed: None,
             opened: None,
@@ -980,12 +977,18 @@ impl<H: Copy + PartialEq> Witness<H> {
             Op::CreatePak | Op::MakeRoom => self.forget(holder),
             // Also when it fails: the TPM can have written by then.
             Op::Prove => self.proven = self.proven.or(self.opened),
-            Op::DefineEpoch => self.made = None,
-            Op::Adopt | Op::Renew | Op::Reapprove => {
+            Op::DefineEpoch => {
+                if let Some((_, number)) = &mut self.made {
+                    *number = None;
+                }
+            }
+            Op::Replace | Op::Adopt | Op::Renew | Op::Reapprove => {
                 (self.signed, self.opened) = (None, None);
                 let made = self.made.take();
-                if let (Op::Adopt, Some((pak, number))) = (exchange.op(), made) {
-                    exchange.made(pak, number);
+                if matches!(exchange.op(), Op::Replace | Op::Adopt) {
+                    if let Some((pak, number)) = made {
+                        exchange.made(pak, number);
+                    }
                 }
             }
             _ => {}
@@ -994,10 +997,12 @@ impl<H: Copy + PartialEq> Witness<H> {
     /// When the service collects the result of an exchange, good or bad.
     pub fn ended(&mut self, exchange: &Exchange) {
         if let Some(pak) = exchange.pak() {
-            self.pak = Some(pak);
+            self.made = Some((pak, None));
         }
         if let Some(number) = exchange.defined() {
-            self.made = self.pak.take().map(|pak| (pak, number));
+            if let Some((_, epoch)) = &mut self.made {
+                *epoch = Some(number);
+            }
         }
         match (exchange.op(), exchange.account()) {
             (_, None) => {}
@@ -1025,7 +1030,7 @@ pub struct Exchange {
     /// See [`Self::checked`].
     checked: Option<[u8; DIGEST]>,
     /// See [`Self::made`].
-    made: Option<([u8; NAME], u8)>,
+    made: Option<([u8; NAME], Option<u8>)>,
     /// See [`Self::only_new`].
     only_new: bool,
     /// See [`Self::base`] and [`Self::proof`].
@@ -1144,10 +1149,15 @@ impl Exchange {
     }
     /// The Name of the PAK that [`Op::CreatePak`] returned and the number that
     /// [`Op::DefineEpoch`] took, both in this start and for the same holder. Without them, or
-    /// for others, [`Op::Adopt`] signs nothing. They come from the kernel and never from the
-    /// caller of the operation.
-    pub fn made(&mut self, pak: [u8; NAME], number: u8) {
+    /// for others, [`Op::Adopt`] signs nothing. [`Op::Replace`] needs the Name alone. They come
+    /// from the kernel and never from the caller of the operation.
+    pub fn made(&mut self, pak: [u8; NAME], number: Option<u8>) {
         self.made = Some((pak, number));
+    }
+    /// The Name of the PAK that an [`Op::CreatePak`] in a session made, for the kernel to keep.
+    pub fn new_pak(&self) -> Option<[u8; NAME]> {
+        let (pak, _) = self.made.filter(|_| self.op == Op::CreatePak)?;
+        self.outcome().is_ok().then_some(pak)
     }
     /// [`Op::DefineEpoch`] removes no index that is there: the exchange then ends, or the TPM
     /// refuses. For a recovery start, in which the index can be of an account on another disk.
@@ -1666,11 +1676,18 @@ impl Exchange {
         }
     }
 
-    /// Whether this PAK and this number are those of [`Self::made`]. The Name comes from the
-    /// request: nobody signs the one that the TPM gives for a loaded object.
-    fn adopts(&self) -> bool {
-        let pak = name(self.array::<PAK_PUBLIC>(ADOPT_PAK));
-        self.made == Some((pak, self.input[self.op.request_len() - 1]))
+    /// Whether the PAK that signs, and for an [`Op::Adopt`] the number, are those of
+    /// [`Self::made`]. The Name comes from the request: nobody signs the one that the TPM gives
+    /// for a loaded object, and the TPM loads no other area.
+    fn made_here(&self) -> bool {
+        let at = match self.op {
+            Op::Adopt => ADOPT_PAK,
+            _ => REPLACE_PAK,
+        };
+        let pak = pak_name(self.array(at));
+        self.made.is_some_and(|(made, number)| {
+            made == pak && (self.op != Op::Adopt || number == Some(self.input[self.op.number_at()]))
+        })
     }
 
     fn record(&self, number: usize) -> Result<&BaseRecord, Error> {
@@ -2087,7 +2104,7 @@ impl Exchange {
                 self.reply[8..8 + NAME].copy_from_slice(&running.name);
             }
             (Op::Approve | Op::Change | Op::Replace, Do::Pcr(13) | Do::PcrPair)
-                if running.pcr13 != PHASES[0] =>
+                if running.pcr13 != PHASES[0] || self.op == Op::Replace && !self.made_here() =>
             {
                 self.abort();
             }
@@ -2103,7 +2120,7 @@ impl Exchange {
             (Op::Renew | Op::Check | Op::Reapprove | Op::Adopt, Do::Pcr(13) | Do::PcrPair)
                 if running.pcr13 != RECOVERY
                     && (self.op != Op::Check || running.pcr13 != PHASES[0])
-                    || self.op == Op::Adopt && !self.adopts()
+                    || self.op == Op::Adopt && !self.made_here()
                     || matches!(self.op, Op::Reapprove | Op::Adopt)
                         && self.checked != Some(running.pcr7) =>
             {
@@ -2191,7 +2208,8 @@ impl Exchange {
             if matches!(step, Do::CreatePak) {
                 let mut public = [0; PAK_PUBLIC];
                 command.decode_pak(bytes, &mut [0; MAX_PRIVATE], &mut public)?;
-                self.running.name = name(&public);
+                self.running.name = pak_name(&public);
+                self.made = Some((self.running.name, None));
             }
         } else {
             match (step, command.decode(bytes)?) {
@@ -2251,6 +2269,13 @@ impl Exchange {
         }
         Ok(())
     }
+}
+
+fn pak_name(public: &[u8; PAK_PUBLIC]) -> [u8; NAME] {
+    let mut name = [0; NAME];
+    name[1] = 0x0B;
+    name[2..].copy_from_slice(&sha256(&[public]));
+    name
 }
 
 /// Without that property a TPM answers with the next one.
@@ -2382,8 +2407,7 @@ mod witness {
         let (one, other) = (Some((1, [1; NAME])), Some((2, [2; NAME])));
         let seen = Witness {
             holder: Some(7),
-            pak: Some([3; NAME]),
-            made: Some(([3; NAME], 1)),
+            made: Some(([3; NAME], Some(1))),
             signed: one,
             opened: one,
             proven: None,
@@ -2545,11 +2569,62 @@ mod witness {
         }
     }
 
-    /// The key that a start made is for the account of another TPM only.
     #[test]
-    fn a_made_key_goes_to_an_adoption_only() {
-        let made = Some(([3; NAME], 1));
-        for op in [Op::Adopt, Op::Renew, Op::Reapprove] {
+    fn collected_keys_are_shared_by_replace_and_adopt_and_consumed_on_failure() {
+        let completed = |op| {
+            let mut exchange = Exchange::new(op);
+            exchange.at = op.program().len();
+            exchange.running.name = [3; NAME];
+            if op == Op::DefineEpoch {
+                exchange.input[op.number_at()] = 1;
+            }
+            assert!(exchange.outcome().is_ok());
+            exchange
+        };
+        let prepare = || {
+            let mut seen = Witness::new();
+            let mut pak = completed(Op::CreatePak);
+            seen.begins(7, &mut pak);
+            // A successful TPM result alone does not count before collection.
+            let mut uncollected = seen;
+            let mut attempt = Exchange::new(Op::Replace);
+            uncollected.begins(7, &mut attempt);
+            assert_eq!(attempt.made, None);
+            seen.ended(&pak);
+            assert_eq!(seen.made, Some(([3; NAME], None)));
+            let mut epoch = completed(Op::DefineEpoch);
+            seen.begins(7, &mut epoch);
+            seen.ended(&epoch);
+            assert_eq!(seen.made, Some(([3; NAME], Some(1))));
+            seen
+        };
+        for (first, second) in [(Op::Replace, Op::Adopt), (Op::Adopt, Op::Replace)] {
+            let mut seen = prepare();
+            let mut first = Exchange::new(first);
+            seen.begins(7, &mut first);
+            assert_eq!(first.made, Some(([3; NAME], Some(1))));
+            first.abort();
+            seen.ended(&first);
+            let mut second = Exchange::new(second);
+            seen.begins(7, &mut second);
+            assert_eq!(
+                second.made, None,
+                "a failed first use cannot restore the key"
+            );
+        }
+        for op in [Op::Replace, Op::Adopt] {
+            let mut seen = prepare();
+            let mut other = Exchange::new(op);
+            seen.begins(8, &mut other);
+            assert_eq!(other.made, None, "another holder has no collected key");
+        }
+    }
+
+    /// One collected key goes to either Replace or Adopt, never both.
+    #[test]
+    fn a_made_key_goes_to_replace_or_adopt_once() {
+        let made = Some(([3; NAME], Some(1)));
+        for op in [Op::Replace, Op::Adopt, Op::Renew, Op::Reapprove] {
             let mut seen = Witness {
                 holder: Some(7),
                 made,
@@ -2557,7 +2632,11 @@ mod witness {
             };
             let mut exchange = Exchange::new(op);
             seen.begins(7, &mut exchange);
-            assert_eq!(exchange.made, made.filter(|_| op == Op::Adopt), "{op:?}");
+            assert_eq!(
+                exchange.made,
+                made.filter(|_| matches!(op, Op::Replace | Op::Adopt)),
+                "{op:?}"
+            );
             assert_eq!(seen.made, None, "used once");
         }
     }

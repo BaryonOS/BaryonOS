@@ -8,7 +8,7 @@ import sys
 from common import ROOT, BUILD, run_logged, save_json
 from evidence_paths import build_reference, report_error
 from build import build
-from gate_contract import M3_CASES, M3_NONFAULT_CASES, M4_CASES
+from gate_contract import M3_CASES, M3_NONFAULT_CASES, M3_USER_PAGE_CASES, M4_CASES
 from run import run_gate_case
 
 def test_m2():
@@ -108,6 +108,10 @@ def test_m3():
             requirement = "KS-05" if case in ("peer-read", "peer-write", "kernel-write") else "KS-06"
             guest = run_gate_case("m3", feature)
             record(feature, guest, ([requirement] if case not in M3_NONFAULT_CASES else []) + ["KS-08"])
+        for case in M3_USER_PAGE_CASES:
+            feature = f"test-m3-{case}"
+            build(kernel_feature=feature, label=feature)
+            record(feature, run_gate_case("m3", feature), ["KS-05"])
         build(kernel_feature="test-m3-idle", label="test-m3-idle")
         guest = run_gate_case("m3", "all-processes-exit-idle-timer-and-resources",
                               label="test-m3-idle")

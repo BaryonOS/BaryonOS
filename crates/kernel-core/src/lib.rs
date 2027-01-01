@@ -35,6 +35,7 @@ pub mod device_execution;
 pub mod display;
 pub mod dma_faults;
 pub mod entropy;
+pub mod protections;
 pub mod second_clock;
 pub mod trial_watch;
 pub mod turns;

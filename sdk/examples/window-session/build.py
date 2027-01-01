@@ -47,7 +47,7 @@ def main() -> int:
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-window-session-rust190"))
     target = (ROOT / env["CARGO_TARGET_DIR"]).resolve()
     env["CARGO_TARGET_DIR"] = str(target)
-    features = ["native"]
+    features = ["native", "dutch-from-file"]
     if "--auth-principal" in sys.argv: features.append("auth-principal")
     if "--auth-tpm-test" in sys.argv: features.append("auth-tpm-test")
     if "--sign-in" in sys.argv: features.append("sign-in")

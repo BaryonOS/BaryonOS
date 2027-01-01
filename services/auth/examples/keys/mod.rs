@@ -416,6 +416,23 @@ fn renewal(tpm: &mut Swtpm, drbg: &mut Drbg, set: &Set, u: &Secret, paper: &Reco
         assert_eq!(why(bare), Error::Records(O2Error::Format));
     }
     println!("CHECK a new PAK signs only after the TPM verified what the old one signed");
+    // A PAK that is not of this start, and one that is not the last.
+    let signs = tpm.signs;
+    for later in [false, true] {
+        let stale = replace(
+            &mut Stale(tpm, later),
+            drbg,
+            &slots,
+            u,
+            &next_u,
+            Some(NEW),
+            &next_paper,
+            Some(&fresh),
+        );
+        assert_eq!(why(stale), Error::Tpm(Fault::Unavailable));
+    }
+    assert_eq!(tpm.signs, signs);
+    println!("CHECK only the last PAK that the kernel saw made in this start gets signatures");
 
     let start = tpm.commands;
     made(tpm, drbg, u, Some(NEW)).expect("a renewal");
@@ -576,6 +593,27 @@ impl Tpm for Bent<'_> {
             request[self.1] ^= 1;
         }
         self.0.run(op, &request, reply)
+    }
+}
+
+/// The kernel did not see the new PAK of a `Replace` made, or it saw another one since.
+struct Stale<'a>(&'a mut Swtpm, bool);
+impl Derive for Stale<'_> {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        self.0.derive(secret, salt)
+    }
+}
+impl Tpm for Stale<'_> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        if op == Op::Replace {
+            self.0
+                .tell(&mut nieuw_os_tpm_crb::o2::Exchange::new(Op::Replace));
+            if self.1 {
+                let mut other = [0; Op::CreatePak.reply_len()];
+                self.0.run(Op::CreatePak, &[7; 32], &mut other)?;
+            }
+        }
+        self.0.run(op, request, reply)
     }
 }
 

@@ -39,7 +39,8 @@ from run import intel_iommu
 from common import BUILD, ROOT, environment, firmware, save_json, sha256, source_hash
 from install_disk import INBOX_MANIFEST, TOKEN_MAGIC
 from evidence_paths import qemu_report_command, report_error
-from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, bounded, check_firmware_unchanged,
+from run_hda import FINAL, LIMIT_US, LONGEST, check_sound, recording
+from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, audiodev, bounded, check_firmware_unchanged,
                             check_output_bound, fixture_machine, qemu_path, run_bounded, stage_firmware)
 
 FEATURE = "native-nvme-probe"
@@ -92,13 +93,33 @@ ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
          "intel-bus-512-reserved": (0, "c"), "intel-bus-4096-reserved": (1, "b"),
          "intel-port-512-reserved": (2, "b"), "intel-port-4096-reserved": (3, "c"),
          "intel-bus-512-idle-reserved": (0, "i"), "intel-bus-512-in-reset-reserved": (0, "f"),
+         "intel-bus-512-held-reset-reserved": (0, "f"),
          "intel-port-4096-no-check-reserved": (3, "m"),
          "intel-bus-512-others": (0, "q"), "amd-bus-4096-others": (1, "c"),
+         "amd-bus-512-asked-absent": (0, "c"), "amd-port-4096-asked-absent": (3, "c"),
+         # QEMU 11.2 records each refused access on AMD. The kernel asks the unit to record none for a refused device,
+         # so a QEMU that follows that needs other ends for these four. That is no fault of the kernel.
          "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a"),
          "amd-bus-512-interrupt": (0, "I"), "amd-bus-4096-interrupt": (1, "I")}
 # USB is never started, and nothing reserves memory for it. When its controller may reach memory again, the disk closes.
 KEPT_OFF = "intel-bus-512-kept-off"
 ENDS[KEPT_OFF] = (0, "m")
+# A sound card beside the disk and USB, in a build of its own. With h it plays, or reaches for memory of the kernel and
+# the IOMMU does not record that. With H it does record it, and then the disk and USB end: a neighbour fills the one
+# record of QEMU after every tick of the sound, so one more fault is a lost record.
+BESIDE = "native-hda-beside"
+SOUND = {"intel-bus-512-sound": (0, "h"), "intel-bus-4096-sound": (1, "h"), "intel-bus-512-sound-astray": (0, "h"),
+         "intel-bus-4096-sound-astray": (1, "h"), "intel-bus-512-sound-recorded": (0, "H"),
+         "intel-bus-4096-sound-recorded": (1, "H"), "intel-bus-512-sound-no-memory": (0, "h"),
+         "intel-bus-4096-sound-stays-on": (1, "h"), "intel-bus-512-sound-fault": (0, "h"),
+         "intel-bus-4096-sound-power-off": (1, "h"), "intel-bus-512-sound-restart": (0, "h")}
+# The test devices that choose what the card or the computer does: as in run_hda.py, but from place 20 on.
+SOUND_MARKS = {"sound": (), "astray": (11, 23), "recorded": (11, 23, 20), "no-memory": (30,),
+               "stays-on": (24,), "fault": (25,), "power-off": (26,), "restart": (28,)}
+# The computer ends halfway the sound, with the exit code of QEMU.
+SOUND_ENDS = {"fault": 35, "power-off": 0, "restart": 0}
+ENDS |= SOUND
+BUILDS = {KEPT_OFF: USB_OFF} | dict.fromkeys(SOUND, BESIDE)
 KINDS = ("data 0x0", "data 0x400", "data 0x500", "data 0x700")  # ordinary, NMI, INIT, old controller
 # Here the IOMMU has no table for interrupts. The disk and USB still work, and the start reports it.
 OPEN_INTERRUPTS = "intel-bus-4096-stop"
@@ -119,12 +140,18 @@ IOMMU |= KEPT
 # Another port of bus 0 does not close, so neither the disk nor USB gets an entry.
 STAYS_OPEN = {"intel-bus-512-stays-open": 0, "intel-port-4096-stays-open": 3}
 IOMMU |= STAYS_OPEN
+# On AMD the firmware asks that the disk, or the port above it, can still reach some memory. The disk then stays closed.
+ASKED = {"amd-bus-4096-asked-disk": 1, "amd-port-512-asked-port": 2}
+IOMMU |= ASKED
 LAST = 6144 * 512
 REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
-CASES = (*PASSING, *REFUSED, *NO_ANSWER, *KEPT, *STAYS_OPEN, "no-device", "two-disks")
-VARIABLE = ("HANDOVER:MS:", "USB:PAGES:", "USB:FIRMWARE:STATUS:")
+CASES = (*PASSING, *REFUSED, *NO_ANSWER, *KEPT, *STAYS_OPEN, *ASKED, "no-device", "two-disks")
+SILENT = "HDA:SILENT:"
+VARIABLE = (SILENT, "HDA:LONGEST_US:", "HANDOVER:MS:", "USB:PAGES:", "USB:FIRMWARE:STATUS:")
 # The firmware takes the USB controller back while it is reset. Neither USB nor the disk works then.
 IN_RESET = "intel-bus-512-in-reset-reserved"
+# The same, but the disk is ready and in use before that reset ends.
+HELD_RESET = "intel-bus-512-held-reset-reserved"
 READY = "USB:READY"
 
 
@@ -151,7 +178,7 @@ def table(size: int, sector: int, guid: bytes) -> dict[int, bytes]:
 
 def place(case: str) -> int:
     # Every refused disk is behind a root port with a 512-byte record, so the port and the disk close again.
-    return (PASSING | NO_ANSWER | KEPT | STAYS_OPEN).get(case, 2)
+    return (PASSING | NO_ANSWER | KEPT | STAYS_OPEN | ASKED).get(case, 2)
 
 
 def image(case: str) -> bytes:
@@ -179,12 +206,15 @@ def pattern(sector: int, round_: int) -> bytes:
 
 
 def expected_image(case: str, before: bytes) -> bytes:
-    if case not in PASSING or case == IN_RESET:
+    if case not in PASSING or case in (IN_RESET, HELD_RESET):
         return before
     after = bytearray(before)
     for first, count, round_ in ((FIRST, 16, 1), (FIRST + 3, 1, 2), (FIRST + 6, 4, 3), (FIRST + 16, 1, 4)):
         for sector in range(first, first + count):
             after[sector * 512:(sector + 1) * 512] = pattern(sector, round_)
+    if plays(case):
+        # Written halfway the sound and not flushed.
+        after[(FIRST + 20) * 512:(FIRST + 21) * 512] = pattern(FIRST + 20, 5)
     after[TOKEN:TOKEN + 512] = bytes(512)
     return bytes(after)
 
@@ -198,11 +228,14 @@ def expected_lines(case: str) -> list[str]:
         return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
                 "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", *start(case)]
-    if case in (*NO_ANSWER, *KEPT, *STAYS_OPEN):
+    if case in (*NO_ANSWER, *KEPT, *STAYS_OPEN, *ASKED):
         return [*lines, "NVME:REFUSED:ISOLATION"]
     lines.append("NVME:FOUND:RUNNING")
     if case == IN_RESET:
         return [*lines, *taken_back(owner=True), "USB:STOPPED:0000000000000017", "USB:SUPPORT:U0", "NVME:REFUSED:FAULT"]
+    if case == HELD_RESET:
+        return [*lines, "NVME:IDENTITY:OK", "NVME:READY", *taken_back(owner=True), "USB:STOPPED:0000000000000017",
+                "USB:SUPPORT:U0", "NVME:FIRMWARE:BOTH_CLOSED", "NVME:CLOSED"]
     if case == "other-controller":
         return lines + ["NVME:IDENTITY:MISMATCH", "NVME:REFUSED:OTHER_DISK"]
     if case in REFUSED:
@@ -237,6 +270,14 @@ def expected_lines(case: str) -> list[str]:
         if ENDS[case][1] == "N":
             return [*lines, "NVME:USB_BESIDE:OK", "NVME:NEIGHBOUR:REFUSED", "USB:STOPPED:0000000000000006",
                     "USB:SUPPORT:U0", "USB:OFF", "NVME:NEIGHBOUR:STOPS_ALL", "NVME:CLOSED"]
+        if case in SOUND:
+            lines += ["NVME:USB_BESIDE:OK", *sound(case)]
+            if variant(case) in SOUND_ENDS:
+                return lines
+            if ENDS[case][1] == "H":
+                return [*lines, "USB:STOPPED:0000000000000006", "USB:SUPPORT:U0", "USB:OFF", "NVME:NEIGHBOUR:STOPS_ALL",
+                        "NVME:CLOSED"]
+            return [*lines, "NVME:SOUND_BESIDE:OK", "NVME:STOPPED:NO_ACCESS", "NVME:USB_BESIDE:OK", "NVME:CLOSED"]
         if case.endswith("-interrupt") and case.startswith("amd-"):
             lines += [*["NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"] * len(KINDS), "NVME:INTERRUPT:SENT", "NVME:STOPPED:NO_ACCESS"]
             return [*lines, "NVME:USB_BESIDE:OK", "NVME:CLOSED"]
@@ -246,6 +287,29 @@ def expected_lines(case: str) -> list[str]:
     return [*lines, "NVME:CLOSED"]
 
 
+def variant(case: str) -> str:
+    """What the card or the computer does in a case with sound."""
+    return case.split("-sound-")[1] if "-sound-" in case else "sound"
+
+
+def plays(case: str) -> bool:
+    return case in SOUND and variant(case) in ("sound", "stays-on", *SOUND_ENDS)
+
+
+def sound(case: str) -> list[str]:
+    if variant(case) == "no-memory":
+        return []
+    if plays(case):
+        lines = ["HDA:READY", "HDA:OUTPUT:LINE"]
+        if variant(case) == "fault":
+            return [*lines, "HDA:FAULT", "M2:FAIL:KERNEL_EXCEPTION", "HDA:CUT"]
+        if variant(case) in SOUND_ENDS:
+            return [*lines, "HDA:CUT", "NVME:SHUT_DOWN:IN_SILENCE"]
+        return [*lines, f"HDA:PLAYED:{200:016x}", f"HDA:STARVED:{0:016x}", f"HDA:LATE:{0:016x}",
+                "HDA:STOP:NOT_CONFIRMED" if variant(case) == "stays-on" else "HDA:STOPPED", "HDA:CLOSED"]
+    return [f"HDA:ASTRAY:{'RECORDED' if ENDS[case][1] == 'H' else 'REFUSED'}", "HDA:CLOSED"]
+
+
 def taken_back(owner: bool = False, interrupts: bool = False, register: bool = True) -> list[str]:
     """The report on a controller that the firmware owns again, that interrupts it, or that only reaches memory."""
     return ["USB:TAKEN_BACK", f"USB:FIRMWARE:OWNER:{(0x1000401 | owner << 16) * register:016x}",
@@ -253,7 +317,7 @@ def taken_back(owner: bool = False, interrupts: bool = False, register: bool = T
 
 
 def works(case: str) -> bool:
-    return keyboard(case) and case != IN_RESET
+    return keyboard(case) and case not in (IN_RESET, HELD_RESET, *ASKED)
 
 
 def keyboard(case: str) -> bool:
@@ -284,7 +348,7 @@ def start(case: str) -> list[str]:
         ports = ["IOMMU:DISK:PORTS:UNCHECKED:0000000000000005" if case in NO_CHECK else "IOMMU:DISK:PORTS:CHECKED"]
         if PLACES[place(case)][1]:
             before = ports
-        if case in KEPT:
+        if case in (*KEPT, *ASKED):
             disk = ["IOMMU:DISK:REFUSED:0000000000000000"]
         elif case in STAYS_OPEN:
             disk = []
@@ -302,7 +366,24 @@ def start(case: str) -> list[str]:
         before.append("IOMMU:DISK:OTHER_PORTS:NOT_CLOSED")
     # Two other devices sent interrupts while USB waited for its reset and before the disk had its pages.
     early = ["NVME:NEIGHBOUR:EARLY"] * (case == "intel-bus-512-neighbour")
-    return [*before, *disk, *usb] if place(case) % 2 else [*before, *usb, *early, *disk]
+    after = ["HDA:BEGIN", "HDA:REFUSED:ISOLATION" if variant(case) == "no-memory" else "HDA:CONTAINED"] * (case in SOUND)
+    return [*before, *disk, *usb, *after] if place(case) % 2 else [*before, *usb, *early, *disk, *after]
+
+
+def without_pauses(heard: bytes, stdout: str) -> tuple[bytes, int]:
+    """The recording without whole silent periods between the sound, no more of them than the kernel counted."""
+    counted = [int(line.removeprefix(SILENT), 16) for line in stdout.splitlines() if line.startswith(SILENT)]
+    period, whole = bytes(1920), heard.rstrip(b"\0")
+    at, pauses = len(heard) - len(heard.lstrip(b"\0")) & ~3, 0
+    result = heard[:at]
+    while at < len(whole):
+        part = heard[at:at + len(period)]
+        pauses += part == period
+        result += part * (part != period)
+        at += len(period)
+    if len(counted) != 1 or pauses > counted[0]:
+        raise ValueError(f"{pauses} pauses in the sound, and the kernel counted {counted}")
+    return result + heard[at:], pauses
 
 
 def check_refused(trace: str, sender: int) -> None:
@@ -317,10 +398,15 @@ def check_refused(trace: str, sender: int) -> None:
 
 
 def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
-    if timed_out or raw_exit != 33:
-        raise ValueError(f"raw exit {raw_exit} (timed_out={timed_out}), expected 33")
+    end = variant(case) if case in SOUND else ""
+    wanted = SOUND_ENDS.get(end, 33)
+    if timed_out or raw_exit != wanted:
+        raise ValueError(f"raw exit {raw_exit} (timed_out={timed_out}), expected {wanted}")
     lines = stdout.splitlines()
-    if any(marker in line for line in lines for marker in FAILURES):
+    longest = [int(line.removeprefix(LONGEST), 16) for line in lines if line.startswith(LONGEST)]
+    if len(longest) != (plays(case) and end not in SOUND_ENDS) or any(time > LIMIT_US for time in longest):
+        raise ValueError(f"a tick of the sound took too long, or its time is missing: {longest}")
+    if end != "fault" and any(marker in line for line in lines for marker in FAILURES):
         raise ValueError("failure marker present")
     if lines.count(BOOT[0]) != 1:
         raise ValueError("missing or repeated EBS handoff")
@@ -333,7 +419,13 @@ def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
         raise ValueError("the keyboard was not found exactly once, or without USB")
     lines = [line for line in lines if line != READY]
     boot = [INTEL if line == NO_INTEL and case.startswith("intel-") else line for line in BOOT]
-    expected = [*boot, *expected_lines(case), *END]
+    expected = [*boot, *expected_lines(case), *([] if end in SOUND_ENDS else END)]
+    if end in FINAL:
+        # What follows is the text of the power-off or the restart itself, up to the write that does it.
+        rest = lines[len(expected):]
+        lines = lines[:len(expected)]
+        if rest.count(FINAL[end]) != 1 or not all(line.startswith(FINAL[end].removesuffix("WRITE")) for line in rest):
+            raise ValueError(f"unexpected lines at the end: {rest}")
     if lines != expected:
         raise ValueError(f"unexpected lines after the handoff: {lines}")
 
@@ -359,11 +451,16 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
             args += ["-device", "edu,addr=0xb", "-device", "edu,addr=0xc"]
         if case.endswith(("others", "stays-open")):
             args += ["-device", "pcie-root-port,id=other,chassis=5,addr=0x8", "-device", "edu,bus=other"]
+        if case in SOUND:
+            # An instruction takes a fixed time. A read of the disk does not: on a busy computer the sound can pause.
+            args += ["-icount", "shift=3,sleep=off", *audiodev(rel), "-device", "ich9-intel-hda,id=hda,addr=0x1b",
+                     "-device", "hda-output,bus=hda.0,audiodev=snd0"]
+            args += [item for at in SOUND_MARKS[variant(case)] for item in ("-device", f"edu,addr={at:#x}")]
         args += ["-trace", "amdvi_ir_*"] * (case.startswith("amd-") and case.endswith("-interrupt"))
         # The kernel of the trial reads these places: firmware that forbids the table, a queue without an answer.
         args += [item for name, at in (("forbidden", 13), ("no-answer", 14), ("reserved", 15), ("silent", 16),
-                                         ("untold", 17), ("unbuilt", 15), ("in-reset-reserved", 18),
-                                         ("stays-open", 19))
+                                         ("untold", 17), ("unbuilt", 15), ("in-reset-reserved", 18), ("held-reset-reserved", 20),
+                                         ("stays-open", 19), ("asked-absent", 22), ("asked-disk", 23), ("asked-port", 23))
                  if case.endswith(name)
                  for item in ("-device", f"edu,addr={at:#x}")]
     device, port, sector = PLACES[place(case)]
@@ -411,7 +508,7 @@ def run_case(case: str, timeout: int) -> dict:
     manifest_path = BUILD / "manifest.json"
     manifest_hash = sha256(manifest_path)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    feature = USB_OFF if case == KEPT_OFF else FEATURE
+    feature = BUILDS.get(case, FEATURE)
     if (manifest.get("kernel_feature") != feature or manifest.get("loader_feature") is not None
             or manifest.get("source_fingerprint_version") != 3 or manifest.get("source_sha256") != frozen):
         raise ValueError(f"build {feature} from the current source first")
@@ -467,6 +564,13 @@ def run_case(case: str, timeout: int) -> dict:
         check_serial(case, stdout, rc, timed_out)
         if "-trace" in args:
             check_refused(stderr, PLACES[place(case)][0] << 3)
+        if case in SOUND:
+            wav = run_dir / "out.wav"
+            heard = recording(wav.read_bytes()) if wav.exists() and wav.stat().st_size else b""
+            if plays(case):
+                heard, report["pauses"] = without_pauses(heard, stdout)
+            report["sound"] = check_sound(
+                "astray" if not plays(case) else variant(case) if variant(case) in SOUND_ENDS else "normal", heard)
         if case != "no-device" and disk.read_bytes() != expected_image(case, before):
             raise ValueError("the image does not hold exactly the expected sectors")
         if source_hash() != frozen or sha256(manifest_path) != manifest_hash:
@@ -487,10 +591,10 @@ def run_case(case: str, timeout: int) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=CASES, action="append", help=f"default: every case but {KEPT_OFF}, which needs the build {USB_OFF}")
+    parser.add_argument("--case", choices=CASES, action="append", help=f"default: every case of the build {FEATURE}")
     parser.add_argument("--timeout", type=int, default=120)
     arguments = parser.parse_args()
-    cases = dict.fromkeys(arguments.case or (case for case in CASES if case != KEPT_OFF))
+    cases = dict.fromkeys(arguments.case or (case for case in CASES if case not in BUILDS))
     # Each case has its own directory and a guest with one processor. Three leave one of a hosted runner's four free.
     with ThreadPoolExecutor(3) as pool:
         results = list(pool.map(lambda case: run_case(case, arguments.timeout), cases))

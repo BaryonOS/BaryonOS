@@ -119,6 +119,7 @@ The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme`, 
 bridges, when a change can affect one of them. It builds no kernel. A failure stops the merge. The job `native-xhci` also
 builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe disk
 (`tools/run_nvme.py`). A pass of either is no evidence for a physical disk.
+It does the same with `native-hda` and an emulated sound card (`tools/run_hda.py`), with `test-h03-audio-hda` for a process that plays through it, and with `native-hda-beside` for that card beside an emulated disk and USB keyboard (the sound cases of `tools/run_nvme.py`).
 
 `ci.yml` deliberately has no path filters. Skipping an entire workflow
 could leave a required check pending. Main requires `host-quality`,
@@ -229,8 +230,9 @@ with `npm ci --ignore-scripts`. The lock records each package digest.
 The dependency ranges in test-exclude 8.0.0 omit the patched releases of
 [glob](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) and
 [minimatch](https://github.com/advisories/GHSA-p9q2-3w37-w9wr).
-CI pins glob 15.0.5 and minimatch 11.0.25 for test-exclude until its upstream
-ranges allow patched versions. The locked packages use ISC, MIT, BSD-3-Clause
+The [coverage manifest](../.github/tools/coverage/package.json) pins glob and
+minimatch for test-exclude until its upstream ranges allow patched versions.
+The locked packages use ISC, MIT, BSD-3-Clause
 and BlueOak-1.0.0 licences.
 Recheck them on each weekly proposal with `npm audit`, `npm audit signatures`
 and a comparison of both reports over the same UI and NAS V8 data.

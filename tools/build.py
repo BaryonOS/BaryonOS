@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from build_users import path_remaps
 from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
-from gate_contract import M3_CASES, M4_CASES
+from gate_contract import M3_CASES, M3_USER_PAGE_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
 from m6_observer import LIVE_CASES, OBSERVER_CASES
 from public_secret_scan import refuse_public_files
@@ -269,7 +269,7 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "test-smp-clock-masked", "test-smp-clock-divisor", "test-smp-clock-other-cpu",
                    "test-smp-scratch-stall", "test-smp-scratch-slow", "native-smp-m3", "test-smp-m3-fault", "test-smp-m3-fpu-skip", "test-m2-ro", "test-m2-nx",
                    "test-m2-absent", "test-m2-kernel-fault", "test-m2-double-fault",
-                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-stray-interrupt", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
+                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-stray-interrupt", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES + M3_USER_PAGE_CASES),
                    "milestone-m4", *(f"test-m4-{case}" for case, _ in M4_CASES),
                    "milestone-m5", *(f"test-m5-{case}" for case in M5_CASES),
                    "milestone-m6a", *(f"test-m6a-{case}" for case in M6A_CASES),
@@ -297,7 +297,9 @@ KERNEL_FEATURES += ["test-h03-audio-full"]
 # H03 row 5: the AUDIO right on the row-3 IPC case (own line, same reason).
 KERNEL_FEATURES += ["test-h03-audio-right"]
 # H03 row 6: broker-only PCM submission on the TEST profile.
-KERNEL_FEATURES += ["test-h03-audio-pcm"]
+KERNEL_FEATURES += ["test-h03-audio-pcm", "test-h03-audio-hda"]
+# Kernel-only playback over Intel HD Audio (own line, same reason).
+KERNEL_FEATURES += ["native-hda", "native-hda-beside"]
 # Issue 1755: kernel-only NVMe disk fixture (own line, same reason).
 KERNEL_FEATURES += ["native-nvme-probe", "native-nvme-probe-usb-off"]
 # A first look at the disk of one computer, which BARYON_LOOK_TARGET names (kernel/src/m2/look.rs). It pairs with the
@@ -647,6 +649,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     app_trees = trees_selection == "1"
     if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor" and kernel_feature != WINDOW_SIGN_IN_FEATURE:
         raise ValueError(f"BARYON_OS_APP_TREES requires NOS_FORMAT_APP=table-editor or {WINDOW_SIGN_IN_FEATURE}")
+    # TEST only: Sheets asks for a document and forges every answer (run_window_sheets.py --ask).
+    asking = os.environ.get("BARYON_OS_TEST_ASKING", "0") == "1"
+    if asking and kernel_feature != WINDOW_RECOVERY_FEATURE:
+        raise ValueError(f"BARYON_OS_TEST_ASKING requires {WINDOW_RECOVERY_FEATURE}")
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users
@@ -678,6 +684,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
             document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
             app_trees=app_trees,
+            asking=asking,
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()
@@ -761,7 +768,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                      "NOS_SDK_SERVICE_ELF": str(app.resolve())}
     elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied", "test-h03-audio-bootstrap",
                             "test-h03-audio-ipc", "test-h03-audio-full", "test-h03-audio-right",
-                            "test-h03-audio-pcm"):
+                            "test-h03-audio-pcm", "test-h03-audio-hda"):
         from build_users import inspect_user
         app_target = TARGET / "sdk-app"
         run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/catalog-read/build.py")],
@@ -777,7 +784,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
         if kernel_feature in ("test-h03-audio-ipc", "test-h03-audio-full", "test-h03-audio-right",
-                              "test-h03-audio-pcm"):
+                              "test-h03-audio-pcm", "test-h03-audio-hda"):
             # Broker and both clients run the scripted M4 IPC probe.
             from build_users import build_users
             ipc = build_users("ipc")
@@ -1105,7 +1112,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["h03_audio_full"] = qsim_report
         elif kernel_feature == "test-h03-audio-right":
             manifest["h03_audio_right"] = qsim_report
-        elif kernel_feature == "test-h03-audio-pcm":
+        elif kernel_feature in ("test-h03-audio-pcm", "test-h03-audio-hda"):
             manifest["h03_audio_pcm"] = qsim_report
         elif kernel_feature in ("native-sdk-app", "test-sdk-app-denied"):
             manifest["sdk_app"] = qsim_report

@@ -63,6 +63,8 @@ pub struct SignIn<K: SessionCalls> {
     answer: Option<Message>,
     /// The epoch of the session that is open.
     open: Option<u64>,
+    /// The account of the last session, also after a lock.
+    account: u64,
     /// The notice for the present screen.
     notice: Option<[u8; 9]>,
     locked: bool,
@@ -75,6 +77,7 @@ impl<K: SessionCalls> SignIn<K> {
             lock: false,
             answer: None,
             open: None,
+            account: 0,
             notice: None,
             locked: false,
         }
@@ -104,7 +107,7 @@ impl<K: SessionCalls> SignIn<K> {
                             .is_ok()
                     });
                 if bound {
-                    self.open = Some(of);
+                    (self.open, self.account) = (Some(of), account);
                     let mut notice = SESSION_OPEN;
                     notice[1..].copy_from_slice(&of.to_le_bytes());
                     self.notice = Some(notice);
@@ -118,6 +121,11 @@ impl<K: SessionCalls> SignIn<K> {
     /// Somebody is signed in and no lock was asked for.
     pub fn is_open(&self) -> bool {
         self.open.is_some() && !self.lock
+    }
+
+    /// Who signed in last; 0: nobody yet.
+    pub fn account(&self) -> u64 {
+        self.account
     }
 
     /// A lock, an answer or a notice waits for its next try.

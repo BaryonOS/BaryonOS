@@ -301,6 +301,8 @@ pub fn fail_in(part: &[u8], reason: &[u8]) -> ! {
 }
 
 pub fn exit(value: u32) -> ! {
+    #[cfg(feature = "native-hda")]
+    crate::m2::hda::cut();
     // HW-INV may boot physical PCs, where port 0xF4 is undefined: every terminal
     // path (panic, M1/M2 failure, serial timeout) only halts (H06-T5).
     #[cfg(feature = "firmware-screen")]

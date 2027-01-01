@@ -10,13 +10,17 @@ use crate::{
 use core::ptr;
 use kernel_core::{
     auth_signal::{Caller, Holder},
-    auth_tpm::{enrols, in_recovery, signs_in, AuthTpm, Copy, Denied, Lengths, Outcome, Pcr7},
+    auth_tpm::{
+        changes, enrols, in_recovery, signs_in, AuthTpm, Copy, Denied, Lengths, Outcome, Pcr7,
+        MAKE_PAK, REPLACE,
+    },
     user::CopyPlan,
 };
 use nieuw_os_tpm_crb::{
     codec::{self, MAX_COMMAND, MAX_RESPONSE},
     o2::{
-        Answer, Exchange, Op, Witness, ANSWER_MAX, LOOK, RECOVERY as RECOVERY_START, REQUEST_MAX,
+        Answer, Exchange, Op, Witness, ANSWER_MAX, LOOK, PHASES, RECOVERY as RECOVERY_START,
+        REQUEST_MAX,
     },
     transport::{Failure, Fault, Poll, RawPoll, Ticket},
     zeroize::Zeroizing,
@@ -33,9 +37,9 @@ const _: () = assert!(
         && !enrols(Op::Pcrs as u64)
         && !enrols(Op::EpochAdvance as u64)
         && !enrols(Op::EpochRead as u64)
-        && !enrols(Op::Approve as u64)
+        && enrols(Op::Approve as u64)
         && !enrols(Op::Unseal as u64)
-        && !enrols(Op::Mark as u64)
+        && enrols(Op::Mark as u64)
         && !enrols(Op::Renew as u64)
         && !enrols(Op::Reapprove as u64)
         && !enrols(Op::Check as u64)
@@ -62,6 +66,21 @@ const _: () = assert!(
         && !in_recovery(Op::Unseal as u64, Pcr7::Unregistered)
         && !in_recovery(Op::Interval as u64, Pcr7::Unregistered)
         && signs_in(Op::Unseal as u64)
+        && enrols(Op::SealShare as u64)
+        && signs_in(Op::Share as u64)
+        && MAKE_PAK == Op::CreatePak as u64
+        && REPLACE == Op::Replace as u64
+        && changes(Op::CreatePak as u64)
+        && changes(Op::Seal as u64)
+        && changes(Op::SealShare as u64)
+        && changes(Op::Check as u64)
+        && changes(Op::Change as u64)
+        && changes(Op::Replace as u64)
+        && !changes(Op::CreateEao as u64)
+        && !changes(Op::DefineEpoch as u64)
+        && !changes(Op::Approve as u64)
+        && !changes(Op::Mark as u64)
+        && !changes(Op::Renew as u64)
 );
 /// Only a profile that makes accounts launches AUTH with the enrolment right.
 const ENROL: bool = cfg!(any(
@@ -439,8 +458,10 @@ pub(super) fn advance(
                 };
                 if let Some(start) = service.start.take() {
                     let fits = start.outcome().is_ok_and(|pcrs| {
-                        let recovery = pcrs[pcrs.len() - RECOVERY_START.len()..] == RECOVERY_START;
-                        let fits = service.core.start_known(recovery);
+                        let pcr13 = &pcrs[pcrs.len() - RECOVERY_START.len()..];
+                        let confirmed = cfg!(feature = "security-key") && pcr13 == PHASES[0];
+                        let recovery = pcr13 == RECOVERY_START;
+                        let fits = service.core.start_known(recovery, confirmed);
                         if !fits {
                             serial::write(b"TPMCRB:SIGN_IN:OTHER_START\n");
                         } else if RECOVERY {

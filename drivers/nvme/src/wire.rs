@@ -68,7 +68,7 @@ pub struct Command {
     namespace: u32,
     /// PRP entry 1.
     data: u64,
-    /// PRP entry 2 is a direct page address only for a two-page read.
+    /// PRP entry 2: 0, the second page of a transfer of two, or the list of a longer one.
     second: u64,
     /// Command dwords 10 to 12.
     words: [u32; 3],
@@ -128,7 +128,7 @@ impl Command {
         let words = [block as u32, (block >> 32) as u32, blocks - 1];
         Self::new(opcode, namespace, data, words)
     }
-    /// The second page of a two-page read.
+    /// The second page, or the PRP list of a transfer of more than two pages (Base 4.3.1).
     #[cfg(not(feature = "look-only"))]
     pub const fn with_second(mut self, page: u64) -> Self {
         self.second = page;
@@ -157,7 +157,6 @@ pub const ACTIVE_NAMESPACES: u32 = 0x02;
 /// Offsets in the Identify Controller structure (Base figure 338).
 pub mod controller {
     /// Largest transfer, as a power of two of the smallest page. 0: no limit.
-    #[cfg(feature = "look-only")]
     pub const LARGEST_TRANSFER: usize = 77;
     pub const SERIAL: usize = 4;
     pub const MODEL: usize = 24;

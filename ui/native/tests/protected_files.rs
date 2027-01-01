@@ -17,7 +17,10 @@ use nieuw_os_materiaal::{
 };
 use std::{cell::RefCell, rc::Rc};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
-use volume_core::wire;
+use volume_core::{
+    question::{Kind, Message, OTHER, REFUSED},
+    wire,
+};
 
 const PROTECTED: usize = volume_core::COLLECTIONS + 2;
 type Ui<'a> = Controller<'a, Port>;
@@ -546,6 +549,14 @@ fn a_new_service_ends_a_question_and_fills_the_list_again() {
         ui.begin_organize().unwrap();
         assert_eq!(ui.view().status, Status::Asking);
         assert!(ui.is_asking());
+        // A question of the system does not take the place of this one.
+        ui.offer_sheets();
+        ui.question(Message {
+            value: OTHER,
+            ..Message::new(Kind::Give, 7)
+        });
+        assert_eq!(ui.take_answer().unwrap().value, REFUSED);
+        assert!(ui.is_asking() && !ui.is_choosing());
         restart(ui, host);
         assert!(!ui.is_asking());
         let gone = Error::Storage(StorageError::ProjectsUnavailable);

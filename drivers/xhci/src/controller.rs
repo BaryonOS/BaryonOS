@@ -13,11 +13,17 @@ use nieuw_os_usb_core::{
 
 mod hub;
 mod key;
+mod stick;
 mod takeover;
 use hub::{Hub, HubStep, Place, Way};
 #[cfg(feature = "security-key")]
 pub use key::{Gone, Packet};
 use key::{Key, KEYS, MARKS};
+#[cfg(feature = "usb-storage")]
+pub use nieuw_os_usb_core::storage::{Gone as StickFault, Size};
+#[cfg(feature = "usb-storage")]
+pub use stick::StickGone;
+use stick::{Stick, StickStep, STICKS};
 pub use takeover::{ownership, Takeover};
 
 /// Bytes of one DMA page, which is also the page size of the controller.
@@ -26,22 +32,24 @@ pub const PAGE_BYTES: usize = 4096;
 pub const DEVICES: usize = 16;
 
 // The use of the DMA pages. The controller writes EVENTS, DATA, the first page of each
-// device and the scratchpad pages, and only reads the others.
+// device, the page for the blocks of a stick and the scratchpad pages, and only reads the others.
 const TABLES: usize = 0;
 const COMMANDS: usize = 1;
 const EVENTS: usize = 2;
 const DATA: usize = 3;
 const SCRATCHPADS: usize = 4;
 const FIRST_DEVICE: usize = 5;
-const FIRST_SCRATCHPAD: usize = FIRST_DEVICE + 2 * DEVICES;
+/// With a stick, the page for its blocks comes before it.
+const FIRST_SCRATCHPAD: usize = FIRST_DEVICE + 2 * DEVICES + STICKS;
+const LAST_DEVICE: usize = FIRST_DEVICE + 2 * DEVICES - 1;
 
 /// Whether the controller writes this page. It only reads the other pages, so the kernel
 /// can refuse every write there.
 pub const fn written(page: usize) -> bool {
     match page {
         EVENTS | DATA => true,
-        FIRST_DEVICE..FIRST_SCRATCHPAD => (page - FIRST_DEVICE).is_multiple_of(2),
-        _ => page >= FIRST_SCRATCHPAD,
+        FIRST_DEVICE..=LAST_DEVICE => (page - FIRST_DEVICE).is_multiple_of(2),
+        _ => page > LAST_DEVICE,
     }
 }
 
@@ -172,6 +180,12 @@ pub enum Reason {
     Transfer,
     /// The controller has no room or bandwidth for it.
     Resources,
+    /// A USB stick, while another one is in use.
+    #[cfg(feature = "usb-storage")]
+    SecondStick,
+    /// A USB stick that is not used, or not any more.
+    #[cfg(feature = "usb-storage")]
+    Stick(StickFault),
 }
 
 /// What [`Controller::poll`] reports.
@@ -324,6 +338,7 @@ enum Step {
     Stop(usize),
     Disable,
     Hub(HubStep),
+    Stick(StickStep),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -389,6 +404,7 @@ pub struct Controller<A: Access> {
     keys: [Option<Key>; KEYS],
     /// Devices with the form of a security key, also when they are none: what they type is marked.
     marks: [bool; MARKS],
+    sticks: [Option<Stick>; STICKS],
     /// Ports to look at, one bit each.
     attention: [u32; 8],
     /// The last port that was looked at, in the order of `choose`.
@@ -667,6 +683,7 @@ impl<A: Access> Controller<A> {
             devices: [const { None }; DEVICES],
             keys: [const { None }; KEYS],
             marks: [false; MARKS],
+            sticks: [const { None }; STICKS],
             attention: [u32::MAX; 8],
             last_port: 0,
             failures: [0; 256],
@@ -859,10 +876,15 @@ impl<A: Access> Controller<A> {
         if let Some(event) = self.release() {
             return Ok(Some(event));
         }
-        match self.job.take() {
-            Some(job) => self.advance(job, now),
-            None => self.choose(now).map(|()| None),
+        self.drive_stick(now);
+        if let Some(job) = self.job.take() {
+            return self.advance(job, now);
         }
+        self.choose(now)?;
+        if self.job.is_none() {
+            self.stick_job(now);
+        }
+        Ok(None)
     }
 
     /// Releases what a leaving device held down, one input at a time.
@@ -954,6 +976,7 @@ impl<A: Access> Controller<A> {
         let index = usize::from(slot).checked_sub(1)?;
         if self.hub_report(index, endpoint, pointer, code, left)
             || self.key_packet(index, endpoint, pointer, code, left)
+            || self.stick_packet(index, pointer, code, left)
         {
             return None;
         }
@@ -1086,6 +1109,7 @@ impl<A: Access> Controller<A> {
                 let mut job = Job::new(device.place, now);
                 job.slot = slot;
                 job.lost = device.gone;
+                job.reason = self.stick_reason(index).unwrap_or(job.reason);
                 self.forgive_hub(index, now);
                 self.leave(&mut job, now);
                 self.job = Some(job);
@@ -1316,6 +1340,7 @@ impl<A: Access> Controller<A> {
         let index = usize::from(job.slot).wrapping_sub(1);
         match job.step {
             Step::Hub(step) => return Ok(self.hub_step(job, step, done, elapsed, now)),
+            Step::Stick(step) => return Ok(self.stick_step(job, step, done, now)),
             Step::Settle => {
                 if elapsed >= DEBOUNCE && job.place.hub != 0 {
                     return Ok(self.reset_behind(job, now));
@@ -1582,6 +1607,9 @@ impl<A: Access> Controller<A> {
         if device.hub.is_some() {
             return self.configure_hub(job, bytes, now);
         }
+        if Stick::is_storage(bytes, device.speed) {
+            return self.configure_stick(job, bytes, now);
+        }
         // The last attempt goes without: what is no key after all keeps no keyboard or mouse away.
         let seek = self
             .failures(job.place)
@@ -1709,7 +1737,8 @@ impl<A: Access> Controller<A> {
             let [first, second] =
                 [0, 1].map(|i| device.inputs[i].as_ref().map_or(0, |i| i.endpoint));
             let hub = device.hub.as_ref().map_or(0, |hub| hub.endpoint);
-            let [from, to] = key.map_or([0; 2], Key::numbers);
+            let other = key.map(Key::numbers).or(self.stick_numbers(index));
+            let [from, to] = other.unwrap_or([0; 2]);
             [1, first.max(hub), second.max(from), to]
         });
         for (which, endpoint) in endpoints.into_iter().enumerate().skip(which) {
@@ -1754,6 +1783,7 @@ impl<A: Access> Controller<A> {
     fn finish(&mut self, job: Job) -> Option<Event> {
         let device = usize::from(job.slot).checked_sub(1).and_then(|index| {
             self.forget_key(index);
+            self.forget_stick(index);
             self.devices[index].take()
         });
         let mut count = 0;

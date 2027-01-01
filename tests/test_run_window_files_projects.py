@@ -109,7 +109,7 @@ class DesktopCleanupTests(unittest.TestCase):
                                 side_effect=lambda path, *_: path.write_bytes(b"fixture")),
               mock.patch.object(sheets, "CASES", {sheets.FEATURE: fails}),
               mock.patch.object(sheets.argparse.ArgumentParser, "parse_args",
-                                return_value=mock.Mock(reopen=False)),
+                                return_value=mock.Mock(reopen=False, ask=False)),
               mock.patch("builtins.print")):
             self.assertEqual(sheets.main(), 1)
 

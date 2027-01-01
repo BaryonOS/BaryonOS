@@ -12,6 +12,9 @@ The `drivers/xhci` crate drives USB keyboards and mice, also behind hubs. The
 kernel adapter `kernel/src/m2/xhci.rs` gives it one controller, in the product
 (feature `usb-input`) and in the test image `native-xhci-probe`; see
 [USB keyboards and mice](../implementation/NATIVE-USB-HID.md).
+The `drivers/hda` crate plays sound over Intel HD Audio. The kernel adapter
+`kernel/src/m2/hda.rs` exists only in the test image `native-hda`, in QEMU; see
+[ADR-HDA-KERNEL-20270101](../decisions/ADR-HDA-KERNEL-20270101.md).
 The NVMe driver in `drivers/nvme` serves the volume and the installer of the
 desktop image and the test image `native-nvme-probe`, in QEMU only. The kernel
 accepts one emulated controller in a fixed slot, directly or behind a root port,

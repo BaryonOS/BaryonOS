@@ -280,7 +280,7 @@ def safe_serial_evidence(serial: str) -> str:
         r"ERROR:SLOT|ERROR:STEP|ERROR:DETAIL|TIMEOUT:SLOT|TIMEOUT:STEP):[0-9]{20}\Z")
     # The block broker's own report of a request that passed its deadline.
     block = re.compile(
-        r"BLOCK:TIMEOUT:(?:OP:(?:READ|WRITE|FLUSH|IDENTITY)|(?:SECTOR|WAITED_TICKS|AVAILABLE_INDEX|"
+        r"BLOCK:TIMEOUT:(?:OP:(?:READ|WRITE|FLUSH|IDENTITY|ZERO)|(?:SECTOR|WAITED_TICKS|AVAILABLE_INDEX|"
         r"USED_INDEX_TAKEN|USED_INDEX_DEVICE|DEVICE_STATUS):[0-9]{20})\Z")
     lines = serial.splitlines()
     safe = [

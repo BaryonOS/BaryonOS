@@ -83,6 +83,7 @@ impl Message {
     }
     /// A name that is too long is left out.
     pub fn named(mut self, name: &[u8]) -> Self {
+        (self.length, self.name) = (0, [0; NAME]);
         if let Some(to) = self.name.get_mut(..name.len()) {
             to.copy_from_slice(name);
             self.length = name.len() as u8;
@@ -184,7 +185,9 @@ mod tests {
             wrong[at] = value;
             assert_eq!(Message::decode(&wrong), None, "{at}");
         }
-        assert_eq!(show.named(&[b'x'; NAME + 1]), show);
+        assert_eq!(show.named(&[b'x'; NAME + 1]).name(), b"");
+        let again = show.named(b"Short");
+        assert_eq!(Message::decode(&again.encode()), Some(again));
         for value in BACK..=REFUSED {
             let given = Message {
                 value,

@@ -64,6 +64,14 @@ First user mode supports no x87/MMX/SIMD register state: `CR0.EM=1`, `TS=1`, `MP
 
 Normal interrupt gates are DPL0; only `0x80` is DPL3. Use `iretq`, not `sysret`. On return: checked user selectors, user RIP in executable page, user RSP in permitted stack, reserved RFLAGS bits correct; preserve only arithmetic flags CF/PF/AF/ZF/SF/OF and set fixed bit1+IF. IOPL/NT/VM/DF/TF/AC are zero. The entry stub executes `cld` before Rust. NMI performs no scheduler, allocator or capability mutations.
 
+`CR4` has SMEP, SMAP and UMIP set on a processor that reports them, and clear on one that does not; such a processor still starts. The kernel sets them directly after it has loaded its own page tables and stops when one does not stay on: a firmware may leave its own tables open to programs, and then the next instruction would fault. The other processors take the same `CR4`, and the wake from sleep restores it. The kernel reads and writes the memory of a program only through its own scratch alias, never through the program's address, so no kernel path needs `RFLAGS.AC` set. A program can set that flag and a gate keeps it. Every entry from user mode therefore loads clean flags before any Rust runs. The trials `test-m3-user-read`, `test-m3-user-write` and `test-m3-user-exec` let the kernel use a page of a program that has set AC; the processor must refuse each one. They also open the tables of the firmware to programs first, so an earlier switch of the protections ends the start. One kernel thread in the multiprocessor self-test (K06 step 5e) sets AC for itself, before any program runs.
+
+The kernel reports at the start what the processor says about its own protections (`CPU:` lines). A processor whose report says `NEEDS_TABLES:KERNEL_MEMORY` gets no installation that stays before the kernel has the separate page tables that the line asks for. No code enforces this rule yet.
+
+At the start the kernel reads what the processor says about its own protections and prints, as `CPU:` lines on the
+serial port, which measures it needs (`kernel_core::protections`). No answer, an unknown maker or a missing microcode bit
+counts as open. In a virtual machine the lines hold what the host reports. This only reports: it switches no measure on.
+
 A user fault (`#PF`, `#GP`, `#UD`, `#NM`, etc.) terminates that process, records bounded local metadata and lets other processes continue. A kernel fault or double fault stops in a controlled way; do not try to continue a possibly damaged kernel. Fault logs contain no page content or secrets. On process exit: mark `Dying`, stop scheduling, close own endpoints, clean up cap rights, switch to a safe address space/stack and only then release frames/tables. Never release the active stack or active CR3 tables.
 
 ## 3. Scheduler with demonstrable progress
@@ -478,7 +486,7 @@ KS-11 tests the concrete single-thread assumption and snapshot semantics, **not 
 | Cap rights/delegation/revocation | Missing | Missing | Missing | KS-09–16 |
 | CPU preemption and quotas | Missing | Only fixed kernel resources | Scheduler/user frames | Caps/queues bounded |
 | W^X | No claim | Kernel mapping check | Also user frames/aliases | Retained |
-| ASLR, SMEP/SMAP, exploit mitigations | Not present | Not present | Not present in this profile | Separate extension; fixed addresses remain visible |
+| ASLR, other exploit mitigations | Not present | Not present | Not present in this profile | Separate extension; fixed addresses remain visible |
 | DMA/IOMMU, SMP, side-channel protection | Not present | Not present | Not present | Not proven by these tests |
 | Secure Boot, signed updates, disk crypto/PQC | Not present | Not present | Not present | M6/M8 contracts and quantum research |
 | NAS and local AI | Not present | Not present | Not present | Service integration after relevant drivers/network; privacy gates remain binding |

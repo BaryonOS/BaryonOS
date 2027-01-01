@@ -264,13 +264,8 @@ fn index(ch: char) -> usize {
 static SETS: [FillOnce<LetterSet<'static>>; 4] = [const { FillOnce::new() }; 4];
 static ACTIVE: AtomicU8 = AtomicU8::new(0);
 
-/// Draw text from the letter set `name` from now on. The set is checked at its first use;
-/// on a fault the letters in use stay. A later resource with a set of the same name does not
-/// replace it.
-///
-/// Call this from one thread and between two frames: a set has its own text sizes and widths,
-/// so everything must be laid out and drawn again.
-pub fn draw_letters(resource: &Resource<'static>, name: &str) -> Result<(), Fault> {
+// A language choice can check the set without changing the current frame.
+fn letter_slot(resource: &Resource<'static>, name: &str) -> Result<usize, Fault> {
     let used = |place: &FillOnce<LetterSet>| place.get().is_some_and(|set| set.name() == name);
     let at = match SETS.iter().position(used) {
         Some(at) => at,
@@ -282,6 +277,17 @@ pub fn draw_letters(resource: &Resource<'static>, name: &str) -> Result<(), Faul
                 .ok_or(Fault::Missing)?
         }
     };
+    Ok(at)
+}
+
+/// Draw text from the letter set `name` from now on. The set is checked at its first use;
+/// on a fault the letters in use stay. A later resource with a set of the same name does not
+/// replace it.
+///
+/// Call this from one thread and between two frames: a set has its own text sizes and widths,
+/// so everything must be laid out and drawn again.
+pub fn draw_letters(resource: &Resource<'static>, name: &str) -> Result<(), Fault> {
+    let at = letter_slot(resource, name)?;
     ACTIVE.store(at as u8 + 1, Ordering::Release);
     Ok(())
 }

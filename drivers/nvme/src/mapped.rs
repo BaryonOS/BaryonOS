@@ -1,7 +1,7 @@
 //! The registers and DMA pages of a real controller.
 //!
 //! Only for x86_64: another architecture needs a barrier that also covers device memory.
-use crate::access::{Access, Page, DMA_PAGES, PAGE_BYTES};
+use crate::access::{Access, Page, Range, DMA_PAGES, PAGE_BYTES, RANGE_PAGES};
 use core::sync::atomic::{fence, Ordering};
 use virtio_core::{Error, PHYSICAL_LIMIT};
 
@@ -11,6 +11,7 @@ pub struct Mapped {
     register_bytes: u64,
     pages: [(*mut u8, u64); DMA_PAGES],
     tail: Option<(*mut u8, u64)>,
+    range: Option<(*mut u8, Range)>,
 }
 // SAFETY: by the contract of `new` the mappings hold in every context that uses the
 // value, and only the value reaches the registers and the pages.
@@ -54,6 +55,7 @@ impl Mapped {
             register_bytes,
             pages,
             tail: None,
+            range: None,
         })
     }
     /// Attach one additional pinned frame for 8 KiB reads before Device::start.
@@ -82,6 +84,68 @@ impl Mapped {
             return Err(Error::Range);
         }
         self.tail = Some(page);
+        Ok(self)
+    }
+    /// Attaches the pages for [`crate::Operation::Zero`] before `Device::start`: the page of the
+    /// list and then [`RANGE_PAGES`] data pages, both as mapped and physical address. Writes the
+    /// list.
+    ///
+    /// # Safety
+    /// All these pages must meet the same exclusive mapping, address and lifetime
+    /// requirements as the pages in [`Self::new`], including across a reset. The data pages
+    /// follow each other in both addresses.
+    pub unsafe fn with_range(
+        mut self,
+        list: (*mut u8, u64),
+        data: (*mut u8, u64),
+    ) -> Result<Self, Error> {
+        let page = PAGE_BYTES as u64;
+        let registers = (self.registers.addr() as u64, self.register_bytes);
+        let apart = |a: (u64, u64), b: (u64, u64)| {
+            matches!((a.0.checked_add(a.1), b.0.checked_add(b.1)), (Some(a_end), Some(b_end))
+                if a_end <= b.0 || b_end <= a.0)
+        };
+        let places = [
+            (list.0.addr() as u64, list.1, page),
+            (data.0.addr() as u64, data.1, RANGE_PAGES as u64 * page),
+        ];
+        let others = self.pages.iter().chain(&self.tail);
+        let sound = |&(mapped, physical, bytes): &(u64, u64, u64)| {
+            mapped != 0
+                && physical != 0
+                && mapped.is_multiple_of(page)
+                && physical.is_multiple_of(page)
+                && physical <= PHYSICAL_LIMIT - bytes
+                && apart((mapped, bytes), registers)
+                && others.clone().all(|&(m, p)| {
+                    apart((mapped, bytes), (m.addr() as u64, page))
+                        && apart((physical, bytes), (p, page))
+                })
+        };
+        if self.range.is_some()
+            || !places.iter().all(sound)
+            || !apart((places[0].0, page), (places[1].0, places[1].2))
+            || !apart((places[0].1, page), (places[1].1, places[1].2))
+        {
+            return Err(Error::Range);
+        }
+        for i in 1..RANGE_PAGES {
+            let entry = (data.1 + i as u64 * page).to_le();
+            // SAFETY: the caller gives one mapped page for the list, checked for alignment.
+            unsafe {
+                list.0
+                    .cast::<u64>()
+                    .wrapping_add(i - 1)
+                    .write_volatile(entry)
+            };
+        }
+        self.range = Some((
+            data.0,
+            Range {
+                data: data.1,
+                list: list.1,
+            },
+        ));
         Ok(self)
     }
     fn page(&self, page: Page) -> (*mut u8, u64) {
@@ -115,6 +179,31 @@ impl Access for Mapped {
     }
     fn has_read_page(&self) -> bool {
         self.tail.is_some()
+    }
+    fn range(&self) -> Option<Range> {
+        self.range.map(|(_, range)| range)
+    }
+    fn fill_range(&mut self) {
+        if let Some((mapped, _)) = self.range {
+            for i in 0..RANGE_PAGES * PAGE_BYTES / 8 {
+                // SAFETY: `with_range` checked the alignment and has all these pages.
+                unsafe {
+                    mapped
+                        .cast::<u64>()
+                        .wrapping_add(i)
+                        .write_volatile(u64::MAX)
+                };
+            }
+        }
+    }
+    fn range_is_zero(&self, pages: usize) -> bool {
+        self.range.is_some_and(|(mapped, _)| {
+            (1..=RANGE_PAGES).contains(&pages)
+                && (0..pages * PAGE_BYTES / 8).all(|i| {
+                    // SAFETY: as in `fill_range`; no reference to the pages is made.
+                    unsafe { mapped.cast::<u64>().wrapping_add(i).read_volatile() == 0 }
+                })
+        })
     }
     fn physical(&self, page: Page) -> u64 {
         self.page(page).1
@@ -174,6 +263,7 @@ mod tests {
             registers: core::ptr::null_mut(),
             register_bytes: 0,
             tail: None,
+            range: None,
             pages: [(core::ptr::null_mut(), 0); DMA_PAGES],
         };
         mapped.pages[Page::Data as usize].0 = data.0.as_mut_ptr();

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "45d8a7894bd2850f8c383c4c649d6f6ac46c3403",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/app-stop",
+  "task": "A shutdown waits for a slow disk instead of being cancelled (#2498)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files says that it waits for the disk, and init then gives it more time. Text that was saved or discarded is removed at once instead of within ten seconds. A virtual-machine case limits the disk to 8,192 bytes a second and shuts down with unsaved text. Removed text is not overwritten and stays readable on a disk without encryption. No criterion is accepted."
+}

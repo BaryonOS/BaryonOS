@@ -97,6 +97,7 @@ import time
 import uuid
 
 from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash, tpm_args
+from gate_contract import PAGE_PROTECTIONS
 from evidence_paths import build_reference, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
@@ -204,7 +205,7 @@ SETTINGS_SERVED = re.compile(rb"^WINDOW:SETTINGS:SERVING:0*1\n(?:.*\n)*?WINDOW:S
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
 # After the first lease record the session must keep running this long, failure-free (B C1).
 SETTLE_S = 5.0
-# Opt-in machine shapes. "default" is the existing gate shape and must stay byte-identical;
+# Opt-in machine shapes. "default" is the shape of the gates, with the page protections of a processor of today;
 # "vm-fr" is the VM-FR CPU and machine (docs/FULL-TEST-RELEASE.md) at 2 GiB, which fits a
 # standard hosted runner. shortcut: 8 GiB only once hosted runs show it fits reliably.
 SHAPES = {"default": None, "vm-fr": ("pc-q35-8.2", "Nehalem-v1", "2048M")}
@@ -221,7 +222,7 @@ def report_name(case: str, shape: str = "default", tpm: str = "none", display_me
 
 
 def machine_args(shape: str) -> list[str]:
-    machine, cpu, memory = SHAPES[shape] or (qemu_machine(), "qemu64", "256M")
+    machine, cpu, memory = SHAPES[shape] or (qemu_machine(), "qemu64" + PAGE_PROTECTIONS, "256M")
     return ["-machine", machine, "-accel", qemu_accel(), "-cpu", cpu, "-smp", "1", "-m", memory]
 
 

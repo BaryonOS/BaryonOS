@@ -1149,6 +1149,13 @@ impl Service {
         self.end_grants(app, |_| true);
     }
 
+    /// END_GRANT with a document. A later grant on the same document is another right.
+    fn end_named(&mut self, request: &Header) {
+        self.end_grants(request.aux as usize, |held| {
+            held.object + 1 == request.count as usize && held.revision == request.revision
+        });
+    }
+
     fn end_grants(&mut self, app: usize, which: impl Fn(&Grant) -> bool) {
         for place in 0..GRANTS {
             let held = self.grants.get_mut(app).map(|held| &mut held[place]);
@@ -1433,6 +1440,11 @@ impl Service {
         // it reads and changes nothing there.
         if domain == 1 && matches!(request.operation, wire::END_GRANT | wire::STARTED) {
             let place = request.aux as usize;
+            // One right, and the process goes on.
+            if request.count != 0 {
+                self.end_named(&request);
+                return reply(&request, self.epoch, request.revision, 0, 0, &[]);
+            }
             // A new process starts without a right or an unfinished save: nobody could get
             // one for this place since the end of the last process.
             self.ended[place] = request.operation == wire::END_GRANT;
@@ -1543,15 +1555,10 @@ impl Service {
                         .map_err(|status| (status, 0))
                 }
                 wire::END_GRANT => {
-                    let place = request.aux as usize;
                     if request.count == 0 {
-                        self.end_grant(place);
+                        self.end_grant(request.aux as usize);
                     } else {
-                        // A later grant on the same document is another right.
-                        self.end_grants(place, |held| {
-                            held.object + 1 == request.count as usize
-                                && held.revision == request.revision
-                        });
+                        self.end_named(&request);
                     }
                     Ok(reply(&request, self.epoch, request.revision, 0, 0, &[]))
                 }

@@ -47,8 +47,8 @@ const LIMIT: usize = 1_000_000;
 /// `deny` waits. An IOMMU that does not answer in time may still know it, so the pages are never
 /// used for anything else.
 const TIMER_LIMIT: usize = 1_000;
-/// The USB controller and the NVMe disk.
-const DEVICES: usize = 2;
+/// The USB controller, the NVMe disk, and the sound card where the kernel has a driver for it.
+const DEVICES: usize = if cfg!(feature = "native-hda") { 3 } else { 2 };
 const TE: u32 = 1 << 31;
 const SRTP: u32 = 1 << 30;
 /// The command queue, the table for interrupts, and the use of that table.
@@ -200,10 +200,13 @@ pub(super) fn establish<'a>(
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     lease: &'a DeviceLease,
-    root_bridge: Option<[u8; 2]>,
+    bridges: &[pci_core::PciAddress],
     grants: &[&DmaGrant],
 ) -> Result<Domain<'a>, Error> {
     let requester = lease.function_address();
+    let root_bridge = bridges
+        .first()
+        .map(|bridge| [bridge.device, bridge.function]);
     if requester.segment() != 0 || (requester.bus() != 0) != root_bridge.is_some() {
         return Err(Error::Inventory);
     }
@@ -218,6 +221,18 @@ pub(super) fn establish<'a>(
     }
     .ok();
     let amd = discovery.native_amd_unit(number(requester));
+    // A bridge above the device for which the firmware wants memory is not only ours.
+    let bridge_id = |at: &pci_core::PciAddress| {
+        u16::from(at.bus) << 8 | u16::from(at.device << 3 | at.function)
+    };
+    if amd.is_some()
+        && bridges
+            .iter()
+            .map(bridge_id)
+            .any(|id| discovery.amd_memory_for(id))
+    {
+        return Err(Error::Inventory);
+    }
     let (register_base, register_bytes, address_width) = match (&intel, &amd) {
         (Some(unit), None) => (
             unit.register_base,
@@ -348,7 +363,14 @@ pub(super) fn establish<'a>(
         Hardware::Intel(unit) => unit.attach(frames, number(requester), &granted),
         Hardware::Amd(unit) => unit.attach(frames, number(requester), &granted),
     }
-    .inspect_err(|error| unit.faults.fail(*error))?;
+    .inspect_err(|error| {
+        // Without memory for its tables this device gets nothing. At most its bus got a table that
+        // refuses everything. Devices that have their entry go on; the place of this one stays
+        // taken. Every other failure is one of the unit itself.
+        if !matches!(error, Error::Frame | Error::Address) {
+            unit.faults.fail(*error);
+        }
+    })?;
     Ok(Domain {
         _lease: lease,
         requester,
@@ -689,6 +711,14 @@ pub(super) fn state(requester: u16) -> Option<(bool, Result<Option<Fault>, Error
     };
     Some((open, unit.fault(requester)))
 }
+/// For the trial: whether an Intel unit holds a record that the kernel did not read yet.
+#[cfg(feature = "native-hda-beside")]
+pub(super) fn pending() -> bool {
+    unit().is_some_and(|unit| match &unit.hardware {
+        Hardware::Intel(unit) => unit.registers.read32(0x34) & 2 != 0,
+        Hardware::Amd(_) => false,
+    })
+}
 /// For the trial: takes the pages of a device away while its bus mastering is still on.
 #[cfg(feature = "native-nvme-probe")]
 pub(super) fn withhold(requester: u16) -> Result<(), Error> {
@@ -743,6 +773,20 @@ impl Domain<'_> {
         // Other devices can have filled the records since the unit is on.
         unit.faults.forgive_lost(requester);
         unit.faults.of(requester).ok_or(Error::Status)?
+    }
+
+    /// What this device does wrong is refused and not recorded. The records are shared: a device
+    /// that fills them stops every other one. For a device that the computer can do without, and
+    /// before its first `allow`.
+    #[cfg(feature = "native-hda")]
+    pub(super) fn record_nothing(&mut self) -> Result<(), Error> {
+        match unit().ok_or(Error::Status)?.hardware {
+            // The bit for a closed entry is also the one for an open entry (9.3).
+            Hardware::Intel(_) => self.entry[0] |= SILENT,
+            // It has other bits for this, which are not used yet.
+            Hardware::Amd(_) => return Err(Error::Unsupported),
+        }
+        Ok(())
     }
 
     /// Takes the pages away. Called after PCI bus-master clear/readback, except when a port was

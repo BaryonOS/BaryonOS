@@ -2073,8 +2073,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         h.aux = app as u64;
         h.count = u32::from(write);
         // Never sent, so it must not end an earlier right or this session.
-        let request = upload::encode(&h, &[], 0);
-        upload::validate_request(&request, self.session.epoch, self.session.domain)
+        wire::validate_grant_header(&h, self.session.epoch, self.session.domain)
             .map_err(Error::Service)?;
         let end = self.end_request(app, object, revision)?;
         // Marked as closed, the session keeps its endpoints after a failure.

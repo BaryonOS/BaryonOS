@@ -386,6 +386,9 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
     let offset = buffer.as_ptr().align_offset(4096);
     let have = &mut buffer[offset..offset + READ_CHUNK * SECTOR];
     let mut want = [0; CHUNK * SECTOR];
+    let long = target.zero_limit();
+    // Up to here the target said that something is not zero, so it is read.
+    let mut read_to = 0;
     for range in ranges {
         let mut first = range.start;
         while first < range.end {
@@ -399,6 +402,22 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
                 range.end
             };
             let remaining = end - first;
+            // The consent is for a new copy, so the old one may be of any version.
+            let ignored = complete && (FIRMWARE_AT..DATA_AT).contains(&first);
+            // Zeros never change the outcome, so only the read of them is left out. That also
+            // holds in a complete copy: a zero may be anywhere behind its first header.
+            let ask = long.min(remaining) / 8 * 8;
+            if !ignored && first >= read_to && ask > READ_CHUNK as u64 {
+                if target.zero(first, ask).ok_or(Failure::Disk)? {
+                    done += ask;
+                    if !go_on(done) {
+                        return Err(Failure::Cancelled);
+                    }
+                    first += ask;
+                    continue;
+                }
+                read_to = first + ask;
+            }
             let count = if large && remaining >= READ_CHUNK as u64 {
                 READ_CHUNK as u64
             } else {
