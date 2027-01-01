@@ -355,6 +355,10 @@ impl Queue {
             let _ = self.push_with(event, extra);
         }
     }
+    /// Not for an app that asks without text. Before its first question it can be either.
+    pub fn takes_text(&self) -> bool {
+        self.peek.is_none_or(|op| op == Operation::PeekText)
+    }
     pub fn push_key(&mut self, key: KeyboardEvent, text: Text) -> Result<(), Error> {
         self.push_with(Event::Key(key), text_bytes(text))
     }

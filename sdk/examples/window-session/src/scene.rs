@@ -2567,7 +2567,6 @@ impl Scene {
         self.shell.lock();
         self.drain_after_lock = true;
         self.revoke_cover_input(damage, owners, queues, clipboard)?;
-        self.shell.typing.drop_accent();
         // A held gesture can outlast the queue and even the guest sign-in.
         self.revoked_keys = u128::MAX;
         self.discard_button_tail = true;
@@ -2843,8 +2842,9 @@ impl Scene {
     ) -> Result<(), Invalid> {
         // `revoke_new_cover` must not cancel once more for this cover.
         self.cover = self.cover_now();
-        // Nor does a key that stays down go along to another page.
+        // Nor does a key that stays down or an accent go along to another page.
         self.let_go(damage);
+        self.shell.typing.drop_accent();
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }

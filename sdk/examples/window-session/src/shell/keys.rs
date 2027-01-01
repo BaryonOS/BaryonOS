@@ -462,4 +462,58 @@ mod tests {
         }
         assert_eq!(shell.setup_typed(), "a,m");
     }
+    /// Sheets and Files still hold their own accents and need the Backspace themselves.
+    #[test]
+    fn an_app_that_gets_no_text_gets_every_key() {
+        use crate::{
+            input::Queue,
+            scene::{Damage, Scene},
+        };
+        use nieuw_os_input_core::wire::{Operation, Request};
+        let accent = KeyboardEvent {
+            key: PhysicalKey::LeftBracket,
+            action: KeyAction::Press,
+            modifiers: Default::default(),
+        };
+        let cover = |scene: &mut Scene, queues: &mut [Queue]| {
+            scene
+                .revoke_new_cover(
+                    &mut Damage::new(1280, 720).unwrap(),
+                    [&mut None, &mut None],
+                    queues,
+                    &mut crate::clipboard::Broker::new(),
+                )
+                .unwrap();
+        };
+        for (operation, keys) in [(Operation::PeekLookFocus, 2), (Operation::PeekText, 1)] {
+            let mut scene = Scene::new(1280, 720, 1, [17, 29]).unwrap();
+            scene.shell.open(Page::Desktop);
+            scene.shell.setup.keys.chosen = Some(5);
+            let mut queues = [17, 29].map(|pid| Queue::new(pid, 1, 7).unwrap());
+            cover(&mut scene, &mut queues);
+            let peek = Request {
+                operation,
+                id: 1,
+                epoch: 7,
+                arg0: 0,
+                arg1: 0,
+            };
+            queues[scene.focused]
+                .handle([17, 29][scene.focused], &peek.encode())
+                .unwrap();
+            for key in [PhysicalKey::LeftBracket, PhysicalKey::Backspace] {
+                scene
+                    .type_key(KeyboardEvent { key, ..accent }, &mut queues)
+                    .unwrap();
+            }
+            assert_eq!(queues[scene.focused].waiting().count(), keys);
+            // A lock by the kernel sends no input through the desktop.
+            scene.type_key(accent, &mut queues).unwrap();
+            let waits = operation == Operation::PeekText;
+            assert_eq!(scene.shell.typing.holds_accent(), waits);
+            scene.shell.lock();
+            cover(&mut scene, &mut queues);
+            assert!(!scene.shell.typing.holds_accent());
+        }
+    }
 }

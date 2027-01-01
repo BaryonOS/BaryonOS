@@ -18,9 +18,11 @@ pub struct Typing {
     /// when the layout changes meanwhile.
     names: [Option<PhysicalKey>; 128],
     last: Option<Struck>,
-    /// An accent that waits for the next key, with the queue and its generation. Never that
-    /// of a password or another field of the desktop.
-    accent: Option<(Accent, usize, u64)>,
+    /// Presses so far, except of keys that only change the next one.
+    presses: u64,
+    /// An accent that waits for the next key, with the queue and its generation and the
+    /// number of its own press. Never that of a password or another field of the desktop.
+    accent: Option<(Accent, (usize, u64), u64)>,
     /// The press that only took an accent away. Its repeats do nothing either.
     spent: Option<PhysicalKey>,
 }
@@ -31,6 +33,7 @@ impl Default for Typing {
         Self {
             names: [None; 128],
             last: None,
+            presses: 0,
             accent: None,
             spent: None,
         }
@@ -51,7 +54,10 @@ impl Typing {
     }
     pub fn strike(&mut self, struck: Struck) {
         match struck.action {
-            KeyAction::Press => self.names[struck.place as usize] = Some(struck.name),
+            KeyAction::Press => {
+                self.names[struck.place as usize] = Some(struck.name);
+                self.presses += u64::from(!shifts(struck.name));
+            }
             KeyAction::Release => self.names[struck.place as usize] = None,
             _ => {}
         }
@@ -67,15 +73,15 @@ impl Typing {
     pub fn drop_accent(&mut self) {
         self.accent = None;
     }
+    #[cfg(test)]
+    pub fn holds_accent(&self) -> bool {
+        self.accent.is_some()
+    }
     /// The text of a key for the app with this queue, or `None` when the app gets no key.
-    pub fn text(
-        &mut self,
-        layout: &Layout,
-        key: KeyboardEvent,
-        (app, generation): (usize, u64),
-    ) -> Option<Text> {
+    pub fn text(&mut self, layout: &Layout, key: KeyboardEvent, app: (usize, u64)) -> Option<Text> {
         let waits = self.accent.take();
-        let waits = waits.filter(|&(_, a, g)| (a, g) == (app, generation));
+        // A press between them went to the desktop: a shortcut, or a stopped app.
+        let waits = waits.filter(|&(_, of, press)| of == app && self.presses <= press + 1);
         let mut text = Text::default();
         match key.action {
             KeyAction::Press => self.spent = None,
@@ -97,16 +103,19 @@ impl Typing {
                 self.spent = Some(key.key);
                 return None;
             }
-            accent = accent.filter(|_| {
-                matches!(
-                    key.key,
-                    LeftShift | RightShift | LeftAlt | RightAlt | CapsLock
-                )
-            });
+            accent = accent.filter(|_| shifts(key.key));
         }
-        self.accent = accent.map(|accent| (accent, app, generation));
+        // A key that stays down starts no accent: nobody would see it.
+        let accent = accent.filter(|_| key.action == KeyAction::Press);
+        self.accent = accent.map(|accent| (accent, app, self.presses));
         Some(text)
     }
+}
+
+/// A key that only changes what the next one types.
+fn shifts(key: PhysicalKey) -> bool {
+    use PhysicalKey::*;
+    matches!(key, LeftShift | RightShift | LeftAlt | RightAlt | CapsLock)
 }
 
 /// The on-screen keyboard shows US English, so its keys say that on every layout.
@@ -257,6 +266,27 @@ mod tests {
         typing.text(layout, stroke(LeftBracket, Press), APP);
         typing.drop_accent();
         assert_eq!(typing.text(layout, stroke(E, Press), APP), said("e"));
+    }
+
+    #[test]
+    fn a_shortcut_of_the_desktop_ends_an_accent() {
+        let mut typing = Typing::default();
+        types(&mut typing, FRENCH, stroke(LeftBracket, Press));
+        // It never comes to the app.
+        let mut key = stroke(F7, Press);
+        let struck = typing.name(Layout::numbered(FRENCH), &mut key);
+        typing.strike(struck);
+        assert_eq!(types(&mut typing, FRENCH, stroke(E, Press)), said("e"));
+    }
+
+    #[test]
+    fn a_key_that_stays_down_starts_no_accent() {
+        let mut typing = Typing::default();
+        let accent = |action| stroke(LeftBracket, action);
+        types(&mut typing, FRENCH, accent(Press));
+        assert_eq!(types(&mut typing, FRENCH, accent(Press)), said("^^"));
+        assert_eq!(types(&mut typing, FRENCH, accent(Repeat)), said(""));
+        assert_eq!(types(&mut typing, FRENCH, stroke(E, Press)), said("e"));
     }
 
     #[test]

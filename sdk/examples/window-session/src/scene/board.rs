@@ -3,7 +3,7 @@
 use super::{Damage, Scene};
 use crate::input::Queue;
 use nieuw_os_graphics::Rect;
-use nieuw_os_input_core::Error;
+use nieuw_os_input_core::{Error, Event};
 use ui_core::{KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 impl Scene {
@@ -56,6 +56,10 @@ impl Scene {
     /// A key of the keyboard for the app in front, with the text that the layout gives it.
     pub fn type_key(&mut self, key: KeyboardEvent, queues: &mut [Queue]) -> Result<(), Error> {
         let queue = &mut queues[self.focused];
+        if !queue.takes_text() {
+            // It holds its own accents, so it needs the Backspace that takes one away.
+            return queue.push(Event::Key(key));
+        }
         match self
             .shell
             .text_for_app(key, (self.focused, queue.generation()))
