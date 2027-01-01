@@ -2848,6 +2848,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Nazwy dokumentów na pulpicie · Włączone",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Nazwy dokumentów na pulpicie · Wyłączone",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Główny przycisk myszy · Lewy",
    "source": "8abf8376",
@@ -3903,6 +3913,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Niepusty lub częściowo nieczytelny. Nic nie jest tu zapisywane.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Co na nim jest",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Trwa odczytywanie tabeli tego dysku.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Tak podaje tabela dysku. Baryon OS nie sprawdza, co naprawdę tam jest, także w miejscu poza częściami.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Ten dysk nie odpowiada albo nie jest już ten sam. Wróć i sprawdź ponownie.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Nie znaleziono tabeli części. Mimo to na tym dysku może coś być.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS nie rozumie tabeli tego dysku. Mimo to może na nim coś być.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Tabela tego dysku jest uszkodzona lub niekompletna. Mimo to może na nim coś być.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Pliki uruchamiające system",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Zarezerwowane przez system",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Odzyskiwanie systemu",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Pliki lub system",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Zablokowane lub część czegoś większego",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Wygląda jak Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Nieznana część",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Miejsce poza częściami",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Poprzednie części",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Więcej części",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Ten dysk nie odpowiada. Nic nie jest na nim zapisywane.",
    "source": "0dee58a2",
@@ -3916,6 +4016,46 @@
   "ins_why_twice": {
    "text": "Tego dysku nie można odróżnić od innego.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Ten dysk jest sprawdzany jeszcze raz",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Numer dysku kończy się na",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Dysk nie podaje numeru.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Wirtualny",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Ten dysk daje błędne odpowiedzi. Nic nie jest na nim zapisywane.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Ten dysk używa rozmiaru sektora, którego Baryon OS jeszcze nie obsługuje.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Połączenia tego dysku nie można zabezpieczyć, dlatego nie został otwarty.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS nie obsługuje jeszcze tego rodzaju dysku.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
