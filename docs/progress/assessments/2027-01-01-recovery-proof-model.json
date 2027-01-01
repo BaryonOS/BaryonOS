@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "ef5ed5f8de16547ef076e4b55181e8d253a453b2",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Model the proof of a recovery and what the loader does with it (#1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A host model of ADR-TPM-RECOVERY-PROOF-20270101. No kernel writes the proof and no loader reads it, so no criterion is met.",
+  "assessment_basis": "tested_commit"
+}

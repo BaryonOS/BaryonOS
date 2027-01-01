@@ -29,6 +29,7 @@ use crate::session::{
     Error as FlowError, Phase, SessionFlow, SessionIdentity, UnavailableBroker, MAX_PASSWORD_BYTES,
 };
 use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
+use crate::typing::Struck;
 use core::fmt::Write as _;
 use core::num::NonZeroU16;
 use nieuw_os_graphics::icon::orbital::Symbol;
@@ -885,6 +886,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     super_chord: bool,
     /// Waits for the next key of the field with the focus. In a secret field it is secret.
     accent: Option<ui_core::Accent>,
+    pub(crate) typing: crate::typing::Typing,
     // Onboarding input; held only in memory until the single create call.
     name: TextBuf<32>,
     // One byte over the limit, so a longer entry is refused instead of cut.
@@ -1019,6 +1021,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             lock_date: TextBuf::new(),
             super_chord: false,
             accent: None,
+            typing: Default::default(),
             name: TextBuf::new(),
             secret: TextBuf::new(),
             confirm: TextBuf::new(),
@@ -2058,6 +2061,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else {
             layout
         }
+    }
+    /// A shortcut follows the letter of the key, for the desktop and for every app.
+    pub(crate) fn name_key(&self, key: &mut KeyboardEvent) -> Struck {
+        self.typing.name(self.key_layout(false), key)
+    }
+    /// Call this once the input service has confirmed the key of `name_key`.
+    pub fn strike(&mut self, struck: Struck) {
+        self.typing.strike(struck);
+    }
+    pub(crate) fn text_for_app(
+        &mut self,
+        key: KeyboardEvent,
+        app: (usize, u64),
+    ) -> Option<crate::typing::Text> {
+        let layout = self.key_layout(false);
+        self.typing.text(layout, key, app)
     }
     /// After each settings reply, and each change of the language or the page.
     fn name_layout(&mut self) {

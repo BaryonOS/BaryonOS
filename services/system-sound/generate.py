@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "ui/sounds/2.0.0"
-TABLE_SHA256 = "be832791b21e1b047089d1127dbddc8344a676accfdac4afc099155141e79515"
+TABLE_SHA256 = "33ff25e8b41fab5960f29b3da4fcd80c29079c9024e47082c8ada88925158c2c"
 
 
 def checked(path, expected):
@@ -35,11 +35,16 @@ def generate(root):
             and len(data) == periods * 1920
             and not any(data[frames * 4 :])
             and not ("loop_ms" in event and pad)
+            and ("loop_ms" in event) == ("unattended_s" in event)
         ):
             raise ValueError(f"invalid PCM geometry for {key}")
 
         name = "PCM_" + event["sound"].upper().replace(".", "_")
-        sounds[name] = asset, len(data)
+        kept = (
+            "CARGO_FEATURE_EVERY_SOUND" in os.environ or event["sound"] in PRODUCT
+        )
+        if kept:
+            sounds[name] = f'include_bytes!(concat!(env!("OUT_DIR"), "/{event["sound"]}.s16le"))'
         variants.append(key.title().replace(".", ""))
         entries.append(f'''Entry {{
             name: "{key}", category: Category::{event["volume"]},
@@ -47,21 +52,45 @@ def generate(root):
             priority: {event["priority"]}, expiry_ms: {event["expiry_ms"]},
             repeat_ms: {round(event["repeat_s"] * 1000)},
             focus: {str(event["focus"] == "allow").lower()},
+            locked: {str(event["locked"] == "allow").lower()},
             reduced: {str(event["reduced"]).lower()},
             repeats: {str("loop_ms" in event).lower()},
-            pcm: &{name},
+            unattended_ms: {event.get("unattended_s", 0) * 1000},
+            packed: &{name if kept else "[]"},
         }}''')
     files = "\n".join(
-        f'static {name}: [u8; {size}] = *include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/sounds/2.0.0/{asset}"));'
-        for name, (asset, size) in sounds.items()
+        f"static {name}: [u8; {packed}.len()] = *{packed};"
+        for name, packed in sounds.items()
     )
+    product = ["PCM_" + sound.upper().replace(".", "_") for sound in PRODUCT]
+    if not set(product) <= set(sounds):
+        raise ValueError("unknown sound in the product list")
     return f"""{files}
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SoundId {{ {", ".join(variants)} }}
 pub const ALL: [SoundId; 96] = [{", ".join("SoundId::" + name for name in variants)}];
 static ENTRIES: [Entry; ALL.len()] = [{", ".join(entries)}];
+const _: () = assert!({" + ".join(name + ".len()" for name in product)} <= 2_000_000);
 """
+
+
+# Without the feature `every-sound` only these are built in: what the product can
+# report today. An event whose sound is left out does not start.
+PRODUCT = (
+    "startup",
+    "shutdown",
+    "lock",
+    "unlock",
+    "message",
+    "question",
+    "done",
+    "refused",
+    "file.failed",
+    "connected",
+    "disconnected",
+    "security",
+)
 
 
 if __name__ == "__main__":

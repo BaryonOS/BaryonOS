@@ -156,6 +156,8 @@ _start:
     je .Lsyscall_spin
     cmp rax, 22
     je .Lagain_spin
+    cmp rax, 23
+    je .Lunused_entry
     mov edi, 0xe2
     jmp .Lexit
 
@@ -248,6 +250,9 @@ _start:
     jmp .Lunexpected_return
 .Linvalid_instruction:
     ud2
+    jmp .Lunexpected_return
+.Lunused_entry:
+    syscall
     jmp .Lunexpected_return
 .Lexit_seven:
     mov edi, 7

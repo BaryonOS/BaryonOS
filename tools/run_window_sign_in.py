@@ -35,7 +35,7 @@ import volume_disk
 FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
 LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
-SETTINGS = 6
+SETTINGS, LAUNCHER = 6, 15
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
 RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK, TIME = range(18, 23)
 KEYS, TRY_KEYS = 23, 24
@@ -415,6 +415,18 @@ class KeysInSettings(Second):
         yield self.at(SETTINGS)
         self.note("chosen in Settings")
         yield lambda: self.waited(5)  # until it is stored
+        self.press("esc")
+        yield self.at(DESKTOP)
+        # Super+A is at the A of the new layout. The key that says A on an English one does nothing.
+        self.press("meta_l", "a")
+        yield lambda: self.waited(2)
+        if self.page != DESKTOP:
+            raise RuntimeError("a shortcut still goes by the place of the key")
+        self.press("meta_l", "q")
+        yield self.at(LAUNCHER)
+        self.press("esc")
+        yield self.at(DESKTOP)
+        self.note("a shortcut follows the letter")
         yield from self.lock()
         yield from self.form()
         yield from self.enter()
@@ -567,6 +579,35 @@ class StoreEnded(EndedSaving):
         # The list, which a false account would be in, is not an empty one.
         self.told(LIST, UNAVAILABLE, DISK)
         self.gone(SECRET, key, key.replace("-", ""))
+
+
+class SlowMaking(Look):
+    """The TPM is too slow while AUTH makes the account. The screen says so, no account opens, and a second try works."""
+    random = run_tpm.SlowCommands()
+
+    def steps(self):
+        key = yield from self.confirm()
+        self.random.slow = True
+        try:
+            self.press("ret")
+            yield from self.look("the TPM was too slow for the account", 60)
+            if not self.random.spoiled or self.page == DESKTOP:
+                raise RuntimeError("the account was made by a TPM that is too slow")
+            self.told(CONFIRM, UNAVAILABLE, TPM_SILENT)
+            self.gone(SECRET, key, key.replace("-", ""))
+        finally:
+            self.random.slow = False
+        if self.page != USERS:
+            raise RuntimeError(f"page {self.page} after an account that was not made")
+        self.press("ret")
+        yield self.at(WELCOME)
+        yield from self.fill()
+        yield from self.ask()
+        while (again := self.key()) is None:
+            yield lambda: self.waited(1)
+        if again == key:
+            raise RuntimeError("the second try shows the recovery key of the first")
+        yield from self.finish(again)
 
 
 class After(Look):
@@ -1367,6 +1408,7 @@ CASES = {
     "cut-defined": (CutDefined, First),
     "cut-saving": (CutSaving, After),
     "cut-saved": (CutSaved, AfterSaved),
+    "tpm-slow": (SlowMaking, Second),
     "tpm-silent": (First, Silent, Again),
     "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),

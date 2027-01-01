@@ -33,6 +33,7 @@ use crate::settings;
 use crate::shell::Shell;
 use crate::shell::{desktop_shortcut, Chrome};
 use crate::sticky::{Row, Stay, StickyKeys};
+use crate::typing::Struck;
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
@@ -266,6 +267,8 @@ pub struct PreviewedKeys {
     pub event: Option<Event>,
     /// The event is a release that the desktop still gets; the offer has to wait.
     pub owed: bool,
+    /// For `Shell::strike`.
+    pub struck: Option<Struck>,
     pub sticky: StickyKeys,
 }
 
@@ -2643,6 +2646,12 @@ impl Scene {
                 (input.dx, input.dy) = (0, 0);
             }
         }
+        if self.shell.blocks_apps()
+            || matches!(event, Event::Cancel(_))
+            || matches!(event, Event::Mouse { input, .. } if input.changed.bits() != 0)
+        {
+            self.shell.typing.drop_accent();
+        }
         self.person_acts(event, now);
         let activity = match event {
             Event::Key(key) if key.action == KeyAction::Press => {
@@ -2872,8 +2881,9 @@ impl Scene {
     ) -> Result<(), Invalid> {
         // `revoke_new_cover` must not cancel once more for this cover.
         self.cover = self.cover_now();
-        // Nor does a key that stays down go along to another page.
+        // Nor does a key that stays down or an accent go along to another page.
         self.let_go(damage);
+        self.shell.typing.drop_accent();
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }
@@ -4158,9 +4168,16 @@ impl Scene {
         // What is typed while the lock drains the queue is dropped, so it starts nothing.
         let on = self.shell.settings().input.sticky_keys && !self.drain_after_lock;
         let release = sticky.release(offered.as_ref(), on);
+        let owed = release.is_some();
+        let mut event = release.or_else(|| offered.and_then(|event| sticky.map(event, on)));
+        let struck = match &mut event {
+            Some(Event::Key(key)) => Some(self.shell.name_key(key)),
+            _ => None,
+        };
         PreviewedKeys {
-            owed: release.is_some(),
-            event: release.or_else(|| offered.and_then(|event| sticky.map(event, on))),
+            owed,
+            event,
+            struck,
             sticky,
         }
     }

@@ -62,6 +62,8 @@ CHUNK_BYTES = 8 << 20  # memory per file stays CHUNK_BYTES + OVERLAP
 # The loader of a trial installation prints this at every start (issue #2398). Lower-case, as the
 # scan compares.
 TRIAL_MARK = b"boot:trial_installation:not_a_release"
+# And its kernel this one, when it may open the disk and the TPM of a physical computer.
+COMPUTER_MARK = b"boot:trial_computer:not_a_release"
 # `KIND` in boot/loader/src/signed.rs. Lower-case, as the scan compares.
 TEST_ANCHORS, ASKS_SECURE_BOOT = b"test:loader_anchors", b"rule:secure_boot_on"
 OVERLAP = 1024  # longer than the longest possible match of any pattern or marker here
@@ -129,7 +131,7 @@ def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = (), 
     """Scan one file; R-1/R-2 findings go to `found`. An unreadable file is a finding, never a skip."""
     try:
         with opener() as stream:
-            head, counts, seen = scan_stream(stream, (*markers, TRIAL_MARK), digest)
+            head, counts, seen = scan_stream(stream, (*markers, TRIAL_MARK, COMPUTER_MARK), digest)
     except READ_ERRORS as error:
         found.append(finding("scan", name, f"could not be read ({type(error).__name__})"))
         return None
@@ -137,6 +139,8 @@ def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = (), 
         found.append(finding("R-1", name, f"{counts['debug']} debug section name(s)"))
     if TRIAL_MARK in seen:
         found.append(finding("R-5", name, "is of a trial installation, never of a release"))
+    if COMPUTER_MARK in seen:
+        found.append(finding("R-5", name, "opens the disk and TPM of one physical computer, never in a release"))
     for label in HOST_PATTERNS:  # R-2 covers every shipped file, text included
         if counts[label]:
             found.append(finding("R-2", name, f"{counts[label]} match(es) of build-host pattern {label!r}"))

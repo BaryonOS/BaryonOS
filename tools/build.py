@@ -5,6 +5,7 @@ import argparse
 import json
 import importlib.util
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -493,8 +494,8 @@ def trial_name(loader_feature, kernel_feature=None):
     No receipt, log or message contains the name or this path.
     """
     # A trial that was asked for with another or an empty setting must not become an ordinary loader.
-    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME")) and key != "BARYON_TRIAL_EK_NAME"
-           for key in os.environ):
+    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME"))
+           and key not in ("BARYON_TRIAL_EK_NAME", "BARYON_TRIAL_COMPUTER") for key in os.environ):
         raise ValueError("The setting of a trial installation is BARYON_TRIAL_EK_NAME")
     if (value := os.environ.get("BARYON_TRIAL_EK_NAME")) is None:
         return None
@@ -516,10 +517,30 @@ def trial_name(loader_feature, kernel_feature=None):
     return path
 
 
-def check_trial_drivers(kernel_feature):
+def trial_computer(trial):
+    """The file with the devices of that computer (kernel/src/m2/computer.rs), or None: then both stops for
+    physical computers stay. As private as the name: no receipt, log or message has a value of it or its path."""
+    if (value := os.environ.get("BARYON_TRIAL_COMPUTER")) is None:
+        return None
+    if trial is None:
+        raise ValueError("BARYON_TRIAL_COMPUTER belongs only to a trial installation")
+    path = Path(value).resolve()
+    if not value or path.is_relative_to(ROOT.resolve()):
+        raise ValueError("The devices of the trial computer must be in a file outside the repository")
+    try:
+        text = path.read_bytes()
+    except OSError:
+        raise ValueError("The devices of the trial computer cannot be read") from None
+    device = rb"[0-9a-f]{2}:[0-9a-f]{8}/"
+    if not re.fullmatch(rb"(?:--:-{8}/|" + device + rb")" + device * 2 + rb"[0-9a-f]{16}", text):
+        raise ValueError("The devices of the trial computer have another form")
+    return path
+
+
+def check_trial_drivers(features):
     """A second disk of the trial computer stays out of reach: the kernel has no SATA driver."""
     tree = subprocess.run(["cargo", "+1.101.0", "tree", "--locked", "-p", "os-kernel", "--target", "x86_64-unknown-none",
-                           "--edges", "normal", "--prefix", "none", "--features", f"{kernel_feature},trial-installation"],
+                           "--edges", "normal", "--prefix", "none", "--features", features],
                           cwd=ROOT, check=True, capture_output=True, text=True).stdout
     names = {line.split()[0] for line in tree.splitlines() if line.strip()}
     if "os-kernel" not in names or (found := {name for name in names if "ahci" in name or "sata" in name}):
@@ -542,6 +563,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if trial is None and MEASURE_FEATURE in (kernel_feature or "").split(","):
         raise ValueError(f"{MEASURE_FEATURE} works on one computer only: BARYON_TRIAL_EK_NAME must name its key")
     measured, trial = (trial, None) if kernel_feature == MEASURE_FEATURE else (None, trial)
+    computer = trial_computer(trial)
     if native_smp_handoff_required(kernel_feature):
         if loader_feature not in (None, "smp-handoff"):
             raise ValueError("native SMP needs the matching SMP handoff loader")
@@ -1007,6 +1029,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         run_logged([sys.executable, "-B", str(ROOT / "tools/check_stack_depth.py"), *users], f"stack-depth-{label}")
     # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
     remaps = path_remaps(environment())
+    if computer:
+        extra_env |= {"BARYON_TRIAL_EK_NAME": str(trial), "BARYON_TRIAL_COMPUTER": str(computer)}
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
         flags = remaps
         if package == "os-kernel" and kernel_feature in (
@@ -1025,7 +1049,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
-            args += ["--features", feature + (",trial-installation" if trial else "")]
+            args += ["--features", feature + (",trial-installation" if trial else "")
+                     + (",trial-computer" if computer and package == "os-kernel" else "")]
         if package == "os-kernel" and kernel_feature == "native-update-policy-probe":
             # Omit non-loadable symbols so the TEST probe fits the unchanged signed slot.
             args[2] = "rustc"
@@ -1041,14 +1066,14 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if job_build.source_tree_sha256() != qsim_report["job"]["source_tree_sha256"]:
             raise ValueError("AI job source changed during the build; rebuild on an unchanged source")
     if trial:
-        check_trial_drivers(kernel_feature)
+        check_trial_drivers(f"{kernel_feature},trial-installation" + (",trial-computer" if computer else ""))
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
     check_injection(kernel_feature, kernel.read_bytes())
     if kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE):
         check_product_inputs(loader, kernel, users)
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
-                "trial": trial is not None,
+                "trial": trial is not None, "trial_computer": computer is not None,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
                 "kernel": {"sha256": sha256(kernel), **inspect_elf(kernel)}}

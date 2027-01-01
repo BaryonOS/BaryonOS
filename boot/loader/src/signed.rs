@@ -252,7 +252,8 @@ pub fn media(fw: &Firmware, handle: efi::Handle) -> Result<block_io::Media> {
 
 /// The first store on the disk that this loader was read from. Only when that disk
 /// has no partition for a store, the first one on any other disk: an installation
-/// medium never starts what is on the disk to install on, also when it is damaged.
+/// medium never starts what is on the disk to install on, also when it is damaged. A trial never
+/// looks at another disk, so it cannot write to one either.
 fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
     let mut guid = block_io::PROTOCOL_GUID;
     let mut count = 0usize;
@@ -288,7 +289,7 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
     {
         // SAFETY: The firmware filled `count` handles into the pool buffer.
         let handle = unsafe { *handles.add(index) };
-        if !own && own_store {
+        if !own && (own_store || cfg!(feature = "trial-installation")) {
             break;
         }
         if own != on_disk(fw, handle, boot) {
