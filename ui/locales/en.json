@@ -3864,7 +3864,7 @@
   "keyboard_not_ascii": {
    "text": "Not typed: this sign cannot be used here.",
    "critical": true,
-   "context": "After a key such as é in a password. One attempt with a missing sign counts as wrong, so 'nothing was typed' must be clear. One line of 488 points."
+   "context": "After a key such as an e with an accent in a password. One attempt with a missing sign counts as wrong, so 'nothing was typed' must be clear. One line of 488 points."
   },
   "language_name": {
    "text": "English",
