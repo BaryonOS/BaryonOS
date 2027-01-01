@@ -1,5 +1,34 @@
 # Current project status
 
+## Processor protections and twenty-process capacity — 1 January 2027
+
+[PR #2581](https://github.com/BaryonOS/BaryonOS/pull/2581) merged as
+`ba6f3e4207ef`; its complete tree matches the tested queue composition and all
+27 merge-group workflows passed. The kernel selects and verifies its own page
+tables before enabling advertised SMEP, SMAP and UMIP. Local protected and
+legacy starts, strict user-page fault cases, four-CPU execution and three S3
+cycles retain their source bindings. Processor identity and microcode revision
+reports do not claim that a mitigation has been activated.
+
+The separate twenty-process candidate at runtime `d5f44c626327` provides 120
+endpoints and queues of 20 messages, preserving six owned endpoints per process
+and space for the other 19 senders. Existing authority, wire layout and refusal
+rules remain unchanged. Host tests and an independent AI source reading pass.
+M3/M4, supervisor quota, physical-memory exhaustion, audio IPC/full receiver,
+IPC wait and four SMP cases pass: 44 local TCG guests, raw exit 33, with replayed
+oracles and retained artifact hashes. General M3 and quota cover 20 processes;
+the existing SMP workloads retain their 16/18-process sizes.
+
+A paired canonical `native-system` release build adds 804 KiB to the loaded
+kernel range, below the 1 MiB budget. Both authority tables remain static;
+individual emitted frames do not establish a complete kernel stack bound.
+The documented 16-condition IPC-wait workload, with about 1,000 rights and every
+queue occupancy, has a maximum case median of batch means of 7.681 microseconds
+on the host. This is a finite release-build measurement, not an individual
+latency maximum or native performance guarantee. Installation of this candidate,
+hosted integration and hardware acceptance remain separate; no criterion or
+score is promoted. See the [assessment](progress/assessments/2027-01-01-twenty-processes.json).
+
 ## Scalar x86 word fill and bounded scan observations — 30 December 2026
 
 The kernel and native SDK `memset` fill complete words and an exact byte tail.

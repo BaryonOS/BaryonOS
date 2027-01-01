@@ -348,7 +348,7 @@ mod tests {
                 .unwrap();
         }
         fn fill(&mut self, peer: usize) {
-            for _ in 0..16 {
+            for _ in 0..capability_core::QUEUE_CAPACITY {
                 self.io
                     .send(send(self.replies[peer]), &Outgoing::new(0, &[]).unwrap())
                     .unwrap();
@@ -484,7 +484,7 @@ mod tests {
         let mut m = Model::new(1);
         let mut s = source(&m);
         let mut raw = Raw::default();
-        for _ in 0..16 {
+        for _ in 0..capability_core::QUEUE_CAPACITY {
             m.peers[0]
                 .send(send(m.requests[0]), &Outgoing::new(0, &[]).unwrap())
                 .unwrap();
@@ -500,7 +500,7 @@ mod tests {
         assert_eq!(p.deadline(), 202);
         assert_eq!(parked(&s, 180), p);
         assert_eq!(raw.reads, 0);
-        for _ in 0..16 {
+        for _ in 0..capability_core::QUEUE_CAPACITY {
             m.engine.borrow_mut().receive(POLICY, m.ingress[0]).unwrap();
         }
         s.step(3, &mut raw, &mut m.peers[0]).unwrap();
@@ -571,7 +571,7 @@ mod tests {
             .interests()
             .any(|i| i == Interest::Send(send(m.replies[3]))));
         assert_eq!(m.readiness(plan), Ok(0));
-        (0..16).for_each(|_| assert_ne!(heard(&mut m, 3), None));
+        (0..capability_core::QUEUE_CAPACITY).for_each(|_| assert_ne!(heard(&mut m, 3), None));
         m.step();
         m.step();
         assert_eq!((heard(&mut m, 3), heard(&mut m, 3)), (wake, None));

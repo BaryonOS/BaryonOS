@@ -11,16 +11,7 @@ use core::ptr;
 #[repr(C, align(16))]
 #[derive(Clone, Copy)]
 struct Image([u8; 512]);
-const _: () = assert!(
-    core::mem::size_of::<Image>() == 512
-        && core::mem::align_of::<Image>() == 16
-        && MAX
-            == if cfg!(feature = "native-smp-m3-load") {
-                18
-            } else {
-                16
-            }
-);
+const _: () = assert!(core::mem::size_of::<Image>() == 512 && core::mem::align_of::<Image>() == 16);
 static mut IMAGES: [Image; MAX] = [Image([0; 512]); MAX];
 #[no_mangle]
 static mut m3_fpu_current: u64 = 0;

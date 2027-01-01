@@ -39,11 +39,11 @@ or reading a physical frame of the other live process with error5.
 The observer checks vector14, error code, CR2 and RIP and lets the other
 process demonstrably continue working before the slot is reused.
 
-OOM is a separate negative 128MiB profile with sixteen processes.
+OOM is a separate negative 128MiB profile with twenty processes.
 Each requests bounded portions of64 pages until the real kernel reports Quota or
 OutOfMemory and keeps those frames occupied. No fixture artificially withdraws
 frames from the pool. At least one process must report real physical exhaustion.
-Only when all sixteen are blocked may fifteen exit. The
+Only when all twenty are blocked may nineteen exit. The
 remaining OOM process must then receive one new zero-filled page exactly at
 the old suffix boundary. This does not widen the existing quota.
 
@@ -66,10 +66,10 @@ For every case:
 
 Normal and fault tests require three clean lives,21 argument refusals,
 6 quota refusals and one slot reuse. Normally three processes exit;
-a fault test counts one fault and two normal exits. OOM requires sixteen lives,
-sixteen exits,112 argument refusals, at least one physical OOM, one recovery,
+a fault test counts one fault and two normal exits. OOM requires twenty lives,
+twenty exits, 140 argument refusals, at least one physical OOM, one recovery,
 4096 recovered zero bytes and no slot reuse. The number of physical OOMs plus
-quota refusals must be sixteen; package layout or VM allocation details may
+quota refusals must be twenty; package layout or VM allocation details may
 not be used to precook this distinction.
 
 A source-bound successful VM test proves only these concrete properties

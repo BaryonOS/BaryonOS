@@ -155,10 +155,10 @@ cap-handle/rights pairs and all 32 payload words. Nothing is sliced by len
 or cap_count, and no unused byte is treated as implicitly 0. Queued cap IDs
 are then hashed separately as before. This removes the 1024 temporary
 320B encodes per digest without skipping any field or byte. QUEUE_CAPACITY
-is 16, hence 64×16=1024 messages and 327680B of temporary encode output per
+was 16, hence 64×16=1024 messages and 327680B of temporary encode output per
 old digest; a doubly checked EAGAIN incurred 655360B for this alone. These are
-the numbers with 64 endpoints; since ADR-ENDPOINT-SHARE-20261223 there are 96,
-hence 1536 messages.
+the numbers with 64 endpoints and a queue of 16; there are now 120 endpoints with a
+queue of 20 (ADR-QUEUE-SHARE-20261223), hence 2400 messages.
 
 A 40-word message may be added as a zero run only after every header/cap
 field and every payload word has actually been found to be 0. On any
@@ -179,9 +179,9 @@ Longer runs receive the same wrapping factor through binary exponentiation.
 That complete arbitrary-state fallback is separately cold/noinline, so it
 is not copied into every hot-path word operation. Invalid fully zeroed
 tables are still examined by the complete fallback. The fixed maximum
-stream contains 97359 words: 1 lastPID, 16×(2+256×4) processes/slots,
-1024×12 nodes, 96×(8+16×44) endpoints/queues, 4×9 block,
-8×7 launch, 16×9 process and 11×6 console/entropy/network/POWER words.
+stream contains 139707 words: 1 lastPID, 20×(2+256×4) processes/slots,
+1024×12 nodes, 120×(8+20×44) endpoints/queues, 4×9 block,
+8×7 launch, 20×9 process and 11×6 console/entropy/network/POWER words.
 The local usize zero counter cannot overflow under these fixed bounds.
 
 No heap, unsafe, raw cast, wire/struct-layout change, expansion of rights or
@@ -202,7 +202,7 @@ Alongside all 47 existing core tests, five active test groups were added:
 - All 320 wire bytes × 8 individual bits × 5 initial hash values, plus 256
   fully mixed messages; forbidden sender/reserved values, cap fields beyond
   count, large len/count values and every trailing payload byte still participate.
-- Exact zero-run factors around 0/1/40/64/65 and up to the 97359 words of a
+- Exact zero-run factors around 0/1/40/64/65 and up to all words of a
   fully zeroed engine, plus 10000 mixed zero/nonzero words.
 - Actual registrations, full/wrapped queues, EAGAIN equality, cap transfer/revoke,
   all object classes, reported process death, close and exit. After the
