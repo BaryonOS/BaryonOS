@@ -2283,11 +2283,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Keep the five default suggestions. Additional windows use the
         // launcher's manifest actions, independent of the filtered row.
         if !q.is_empty() {
-            use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+            use nieuw_os_graphics::text::labels::{dutch, ENGLISH};
             let alternate = if ui.language_tag() == "en" {
-                DUTCH
+                dutch()
             } else {
-                ENGLISH
+                &ENGLISH
             };
             let names = [
                 alternate.photos(),
@@ -2307,7 +2307,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
-            let session = [ui, &alternate].iter().any(|l| {
+            let session = [ui, alternate].iter().any(|l| {
                 [l.session(), l.switch_user(), l.shutdown(), l.restart()]
                     .into_iter()
                     .any(matches)

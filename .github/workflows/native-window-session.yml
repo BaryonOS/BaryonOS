@@ -181,6 +181,10 @@ jobs:
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.101.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml --lib --test text_size --features inter-atlas,text-scale,compact-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host-atlas.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.101.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml --test language_file --features dutch-from-file 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host-dutch.txt"
+            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.101.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml --test language_file --features compact-atlas,dutch-from-file 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host-dutch-compact.txt"
+            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.101.0 test --offline --locked --manifest-path ui/native/Cargo.toml --test library_contract --features inter-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/ui-host-atlas.txt"
             cargo +1.101.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets --features assist-link -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy-assist.txt"
           ) &
