@@ -41,6 +41,9 @@ AUTH_TPM_CASES = tuple(f"WINDOW:AUTHTPM:{case}:PASS".encode()
                        for case in ("ENROL", "UNLOCK", "WRONG_SECRET", "WRONG_LENGTH", "UNKNOWN_OPERATION",
                                     "BUSY", "BAD_POINTER", "AFTER_LOCK", "FOREIGN_CALLER", "LOCK",
                                     "AUTH_ENDED"))
+# Issue 2401: the memory for the derivation, used by AUTH and wiped by the kernel after its end. It lies
+# above 256 MiB, so the boots that end in a power cut have too little memory for it and go on without it.
+AUTH_BLOCK_CASES = (b"WINDOW:AUTHTPM:BLOCK:PASS", b"WINDOW:AUTHTPM:BLOCK_WIPED:PASS")
 # Issue 1675: power cuts after a sign-in; the TPM may count none of them. The last boot
 # enters a wrong secret, the right one and a wrong one, and ends in a power-off: without
 # TPM2_Shutdown after the last wrong secret that stop counts too.
@@ -274,10 +277,11 @@ def check_lost_input(control, process, directory, case, deadline):
         wait(lambda: gone in b"".join(line + b"\n" for line in serial().split(b"\n")[:-1]
                                       if line.startswith((b"USB:READY", b"INPUT:"))),
              "The page stayed after a keyboard was connected")
-        time.sleep(3)
-        control.command("screendump", {"filename": "closed.ppm"})
-        if one_colour(directory / "closed.ppm") > 0.8:
-            raise ValueError("The page is still on the screen after a keyboard was connected")
+
+        def closed():
+            control.command("screendump", {"filename": "closed.ppm"})
+            return one_colour(directory / "closed.ppm") <= 0.8
+        wait(closed, "The page is still on the screen after a keyboard was connected")
     process.terminate()
     process.wait(timeout=10)
 
@@ -780,6 +784,9 @@ def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
     for line in (b"TPMCRB:READY", *cases):
         if lines.count(line) != 1:
             raise ValueError(f"Missing or repeated AUTH_TPM case {line.decode()}")
+    if not cut and [line for line in lines if line in (*AUTH_BLOCK_CASES, cases[-1])] != [
+            AUTH_BLOCK_CASES[0], cases[-1], AUTH_BLOCK_CASES[1]]:
+        raise ValueError("The memory for the derivation was not used once and wiped after the end of AUTH")
     # The LOCK of the test and the one of the power-off, each at its own place.
     locked, last, stop = b"SYSTEM:LOCK:LOCKED", cases[-1], b"TPMCRB:STOP:WITHHELD"
     order = [line for line in lines if line in (locked, b"WINDOW:AUTHTPM:LOCK:PASS", last, stop)]
@@ -804,7 +811,7 @@ def auth_tpm_rests(raw: bytes, cut: bool) -> bool:
     """All cases are there, and `TPM2_Shutdown` followed the last right secret."""
     lines = raw.split(b"\n")[:-1]
     cases, right = (AUTH_TPM_CASES[:2], 1) if cut else (AUTH_TPM_CASES, 7)
-    return (all(case in lines for case in cases)
+    return (all(case in lines for case in (cases if cut else (*cases, *AUTH_BLOCK_CASES)))
             and b"TPMCRB:CLEAR" in lines[lines.index(cases[right]):])
 
 
@@ -1000,7 +1007,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     immutable = {p.relative_to(directory).as_posix(): sha256(p) for p in directory.rglob("*")
                  if p.is_file() and p.name not in {"OVMF_VARS.fd", "volume.img"}}
     originals = {str(p): sha256(p) for p in (code, variables, bios_rom, vga_rom)}
-    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
+    memory = 512 if tpm and not tpm_cut else 256
+    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", f"{memory}M",
                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
                "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",

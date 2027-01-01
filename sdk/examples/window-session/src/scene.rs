@@ -304,7 +304,6 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
-    pub documents: crate::recent_documents::RecentDocuments,
     /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
     /// user asked, and when a write was last seen.
     stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
@@ -466,6 +465,7 @@ impl Scene {
 
     /// Construct only the app windows named by this boot manifest. Capacity
     /// does not make an inactive slot visible, focusable or addressable.
+    /// Inlined, so that the scene is on the stack once and not also in the frame of the caller.
     #[inline(always)]
     pub fn with_apps(
         width: u32,
@@ -533,7 +533,6 @@ impl Scene {
         Ok(Self {
             sticky_page: shell.page(),
             shell,
-            documents: Default::default(),
             stop: None,
             last_activity: None,
             lit: None,
@@ -637,7 +636,7 @@ impl Scene {
                     (start + step) % self.active_count
                 }
             })
-            .find(|index| !self.shell.closed[*index] && (!live_only || !self.retired[*index]))
+            .find(|index| self.shell.is_window(*index) && (!live_only || !self.retired[*index]))
     }
 
     /// Recomputes the dock Frost into `backing` only when what lies behind
@@ -1193,7 +1192,7 @@ impl Scene {
     fn open_windows(&mut self) {
         self.cancel_pointer();
         self.switcher = Some(Switcher {
-            selected: if self.shell.closed[self.focused] {
+            selected: if !self.shell.is_window(self.focused) {
                 self.next_window(self.focused, false, false)
             } else {
                 Some(self.focused)
@@ -1209,7 +1208,7 @@ impl Scene {
         (taller(Size::Small), taller(Size::Body))
     }
     fn switcher_windows(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.active_count).filter(|index| !self.shell.closed[*index])
+        (0..self.active_count).filter(|index| self.shell.is_window(*index))
     }
 
     fn switcher_row(&self, selected: usize, down: bool) -> Option<usize> {
@@ -1282,7 +1281,7 @@ impl Scene {
     }
 
     pub fn switcher_card(&self, index: usize) -> Rect {
-        if index >= self.active_count || self.shell.closed[index] {
+        if index >= self.active_count || !self.shell.is_window(index) {
             return Rect::default();
         }
         let r = self.switcher_bounds();
@@ -1291,7 +1290,7 @@ impl Scene {
         let columns = count.clamp(1, Switcher::COLUMNS) as u32;
         let rows = (count as u32).div_ceil(columns);
         let position = (0..index)
-            .filter(|other| !self.shell.closed[*other])
+            .filter(|other| self.shell.is_window(*other))
             .count() as u32;
         // Keep the approved two-card geometry byte-for-byte; additional
         // manifest windows use a bounded grid within the same overlay.
@@ -1313,7 +1312,7 @@ impl Scene {
 
     /// Fit a live app image inside its card without stretching its aspect ratio.
     pub fn switcher_preview(&self, index: usize) -> Result<Rect, Invalid> {
-        if index >= self.active_count || self.shell.closed[index] {
+        if index >= self.active_count || !self.shell.is_window(index) {
             return Err(Invalid);
         }
         self.preview_in_card(index, self.switcher_card(index))
@@ -2044,11 +2043,7 @@ impl Scene {
         }
         let empty = |items: &[bool]| !items[..self.active_count].contains(&false);
         if states != self.shell.hidden && empty(&states) != empty(&self.shell.hidden) {
-            damage.mark(self.shell.desktop_row(self.width, self.scale));
-            damage.mark(
-                self.shell
-                    .desktop_windows_band(self.width, self.height, self.scale),
-            );
+            damage.mark(self.shell.desktop_area(self.width, self.height, self.scale));
         }
         let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
@@ -2439,11 +2434,7 @@ impl Scene {
 
     fn mark_leaves(&self, damage: &mut Damage) {
         // A change in leaf visibility can move or remove the row outside its frame.
-        damage.mark(self.shell.desktop_row(self.width, self.scale));
-        damage.mark(
-            self.shell
-                .desktop_windows_band(self.width, self.height, self.scale),
-        );
+        damage.mark(self.shell.desktop_area(self.width, self.height, self.scale));
         for leaf in 0..self.active_count {
             damage.mark(self.paint_bounds(leaf));
         }
@@ -3486,6 +3477,7 @@ impl Scene {
             &self.shell.closed[..self.active_count],
             self.shell.clock_utc,
         )
+        .with_unopened(self.shell.unopened())
     }
 
     /// Return the physical-pixel rectangle occupied by the dock.
@@ -3958,14 +3950,10 @@ impl Scene {
             || self.dock().intersects(rect)
             || self.app_board().is_some()
             || (!self.shell.hidden[..self.active_count].contains(&false)
-                && (self
+                && self
                     .shell
-                    .desktop_row(self.width, self.scale)
-                    .intersects(rect)
-                    || self
-                        .shell
-                        .desktop_windows_band(self.width, self.height, self.scale)
-                        .intersects(rect)))
+                    .desktop_area(self.width, self.height, self.scale)
+                    .intersects(rect))
         {
             self.shell.render_with_hover(
                 &mut c,
@@ -4117,7 +4105,7 @@ impl Scene {
             self.paint_panel_close(c, close);
         }
         for index in 0..self.active_count {
-            if self.shell.closed[index] {
+            if !self.shell.is_window(index) {
                 continue;
             }
             let name = app_name(index);
@@ -4653,11 +4641,84 @@ mod tests {
         scene
     }
     #[test]
+    fn assistive_technology_gets_a_view_of_the_open_session_only() {
+        use crate::{shell::Page, view::ROOM};
+        let mut out = [0; ROOM];
+        for account in [true, false] {
+            let mut scene = opened(account);
+            let length = scene.session_view(&mut out).unwrap();
+            assert_eq!(scene.sem1_encode(&mut [0; ROOM]), Ok(length));
+            assert_eq!(scene.session_view(&mut out[..length - 1]), None);
+            for page in [Page::Lock, Page::Users, Page::Auth, Page::Unlocking] {
+                scene.shell.open(page);
+                assert_eq!(scene.session_view(&mut out), None, "{page:?}");
+            }
+            for page in [Page::Desktop, Page::Search, Page::Settings, Page::Launcher] {
+                scene.shell.open(page);
+                assert!(scene.session_view(&mut out).is_some(), "{page:?}");
+            }
+        }
+        let mut scene = opened(true);
+        scene.shell.lock();
+        assert_eq!(scene.session_view(&mut out), None);
+    }
+    #[test]
+    fn assistive_technology_gets_no_page_of_the_setup_or_the_recovery_key() {
+        use crate::shell::Page;
+        for page in [
+            Page::Welcome,
+            Page::Language,
+            Page::ProfileName,
+            Page::Password,
+            Page::Storage,
+            Page::Summary,
+            Page::Installer,
+            Page::RecoveryKey,
+            Page::RecoveryCopy,
+        ] {
+            assert!(!sem1::session_page(page), "{page:?}");
+        }
+    }
+    #[test]
+    fn the_lock_page_ends_a_view_before_the_kernel_locks() {
+        use crate::view::{Reading, Views, ROOM};
+        // The kernel still says that the session is open.
+        let open = Some([1 << 22, 7, 1, 3, 5]);
+        for asks in [true, false] {
+            let (mut scene, mut views) = (opened(true), Views::new());
+            let mut room = [0; ROOM];
+            let mut reading = Reading::new(&mut room);
+            let first = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let (piece, length) = first.unwrap();
+            assert_eq!(reading.take(&piece[..length]), Ok(None));
+            scene.shell.lock();
+            if asks {
+                let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+                assert_eq!(next, None);
+            } else {
+                scene.cover_view(&mut views);
+            }
+            assert!(views.is_empty());
+            // Nothing comes back when the desktop does.
+            let scene = opened(true);
+            let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            assert_eq!(next, None);
+        }
+    }
+    #[test]
     fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
         use crate::{recent_documents::source, session::AccountId, shell::Page};
         let one = AccountId::new(1);
         let mut scene = opened(true);
+        // The windows are open, and the setting is not read yet.
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        scene.shell.hidden.fill(true);
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        crate::shell::with_settings(&mut scene.shell, false);
         assert_eq!(source(&scene.shell, one, Some(40)), Some(40));
+        crate::shell::with_settings(&mut scene.shell, true);
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        crate::shell::with_settings(&mut scene.shell, false);
         assert_eq!(source(&scene.shell, one, None), None);
         // Not one account, or an unknown number of them.
         assert_eq!(source(&scene.shell, None, Some(40)), None);
@@ -4667,7 +4728,10 @@ mod tests {
         scene.shell.lock();
         assert_eq!(source(&scene.shell, one, Some(40)), None);
         for only in [None, one] {
-            assert_eq!(source(&opened(false).shell, only, Some(40)), None);
+            let mut guest = opened(false);
+            guest.shell.hidden.fill(true);
+            crate::shell::with_settings(&mut guest.shell, false);
+            assert_eq!(source(&guest.shell, only, Some(40)), None);
         }
     }
     fn press(

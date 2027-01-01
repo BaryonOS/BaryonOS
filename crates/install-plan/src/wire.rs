@@ -52,6 +52,59 @@ impl Name {
     }
 }
 
+/// The last characters of the number that a disk gives about itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tail {
+    len: usize,
+    bytes: [u8; Self::MAX],
+}
+impl Tail {
+    pub const MAX: usize = 8;
+
+    /// `None` when it is empty or long, or has more than visible ASCII.
+    pub fn new(tail: &str) -> Option<Self> {
+        if tail.is_empty()
+            || tail.len() > Self::MAX
+            || tail.contains(|c: char| !c.is_ascii_graphic())
+        {
+            return None;
+        }
+        let mut bytes = [0; Self::MAX];
+        bytes[..tail.len()].copy_from_slice(tail.as_bytes());
+        Some(Self {
+            len: tail.len(),
+            bytes,
+        })
+    }
+    /// At most `count` characters, from the end.
+    pub fn last(&self, count: usize) -> &str {
+        let from = self.len.saturating_sub(count);
+        core::str::from_utf8(&self.bytes[from..self.len]).unwrap_or_default()
+    }
+}
+
+/// How a disk is connected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Port {
+    /// The kernel does not say it. It then says nothing about the number of the disk.
+    Unknown,
+    Nvme,
+    Sata,
+    Virtual,
+}
+
+/// Why the kernel gives no access to a disk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unusable {
+    Silent,
+    WrongAnswer,
+    SectorSize,
+    /// Its access to memory cannot be limited, so it was not asked anything.
+    Unprotected,
+    /// It is healthy, but of a form that has no support.
+    Form,
+}
+
 /// One disk of the list, whether it can be used or not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Drive {
@@ -62,6 +115,11 @@ pub struct Drive {
     /// `None`: no unique identity, or it does not read. With an entry, its capacity
     /// is that of the disk.
     pub entry: Option<DiskEntry>,
+    pub port: Port,
+    /// `None`: the disk gives no number, or `port` is unknown.
+    pub tail: Option<Tail>,
+    /// With a reason there is no entry.
+    pub unusable: Option<Unusable>,
 }
 
 /// The place of a disk in one list. A list counts when all its places are there.
@@ -163,7 +221,7 @@ pub enum Message {
     Refused,
     /// Service to screen: there is no disk; the number of the list.
     NoDrives(u32),
-    /// Service to screen: there are more than `MAX_DISKS`; the number of the list.
+    /// Service to screen: there are more than the list has room for; the number of the list.
     TooMany(u32),
     Drive(Place, Drive),
     /// Service to screen, in the place of a list: nothing can be installed in this start.
@@ -191,6 +249,13 @@ pub enum Message {
         list: u32,
         index: u8,
         why: NoRows,
+    },
+    /// Screen to service: open this disk again before the consent goes to init. The service
+    /// answers with the same message when it is still what the list said, and otherwise with
+    /// a new list.
+    Again {
+        list: u32,
+        index: u8,
     },
 }
 
@@ -266,6 +331,15 @@ impl Message {
                     .entry
                     .map_or(drive.capacity_sectors, |entry| entry.capacity_sectors);
                 out.put(&capacity.to_le_bytes());
+                out.put(&[
+                    drive.port as u8,
+                    drive.unusable.map_or(0, |why| why as u8 + 1),
+                ]);
+                let tail = drive
+                    .tail
+                    .map_or((0, [0; Tail::MAX]), |tail| (tail.len, tail.bytes));
+                out.put(&[tail.0 as u8]);
+                out.put(&tail.1);
                 if let Some(entry) = drive.entry {
                     let (kind, version) = match entry.classification {
                         Classification::Blank => (1, 0),
@@ -357,6 +431,11 @@ impl Message {
                 };
                 out.put(&[*index, why]);
             }
+            Self::Again { list, index } => {
+                out.put(&[15]);
+                out.put(&list.to_le_bytes());
+                out.put(&[*index]);
+            }
         }
         out.bytes
     }
@@ -384,6 +463,28 @@ impl Message {
                 let name: [u8; Name::MAX] = read.take()?;
                 let name = Name::new(core::str::from_utf8(name.get(..len)?).ok()?)?;
                 let capacity_sectors = read.u64()?;
+                let port = match read.byte()? {
+                    0 => Port::Unknown,
+                    1 => Port::Nvme,
+                    2 => Port::Sata,
+                    3 => Port::Virtual,
+                    _ => return None,
+                };
+                let unusable = match read.byte()? {
+                    0 => None,
+                    1 => Some(Unusable::Silent),
+                    2 => Some(Unusable::WrongAnswer),
+                    3 => Some(Unusable::SectorSize),
+                    4 => Some(Unusable::Unprotected),
+                    5 => Some(Unusable::Form),
+                    _ => return None,
+                };
+                let len = usize::from(read.byte()?);
+                let tail: [u8; Tail::MAX] = read.take()?;
+                let tail = match len {
+                    0 => None,
+                    _ => Some(Tail::new(core::str::from_utf8(tail.get(..len)?).ok()?)?),
+                };
                 let (kind, version) = (read.byte()?, read.u32()?);
                 let classification = match kind {
                     0 => None,
@@ -403,6 +504,9 @@ impl Message {
                     }),
                     None => None,
                 };
+                if unusable.is_some() && entry.is_some() {
+                    return None;
+                }
                 Self::Drive(
                     place,
                     Drive {
@@ -410,6 +514,9 @@ impl Message {
                         capacity_sectors,
                         medium,
                         entry,
+                        port,
+                        tail,
+                        unusable,
                     },
                 )
             }
@@ -487,6 +594,10 @@ impl Message {
                     _ => return None,
                 },
             },
+            15 => Self::Again {
+                list: read.u32()?,
+                index: read.byte()?,
+            },
             _ => return None,
         };
         if matches!(message, Self::Working(p) if p.total == 0 || p.done > p.total) {
@@ -516,6 +627,9 @@ mod tests {
             capacity_sectors: 1 << 40,
             medium: false,
             entry,
+            port: Port::Nvme,
+            tail: Tail::new("0001A2B"),
+            unusable: None,
         };
         Message::Drive(place, drive)
     }
@@ -534,6 +648,27 @@ mod tests {
             Message::Complete,
             drive(None),
         ];
+        for (port, tail, unusable) in [
+            (Port::Unknown, None, None),
+            (Port::Nvme, Tail::new("12345678"), Some(Unusable::Silent)),
+            (Port::Sata, Tail::new("7"), Some(Unusable::WrongAnswer)),
+            (Port::Virtual, None, Some(Unusable::SectorSize)),
+            (Port::Nvme, None, Some(Unusable::Unprotected)),
+            (Port::Nvme, None, Some(Unusable::Form)),
+        ] {
+            let Message::Drive(place, drive) = drive(None) else {
+                unreachable!()
+            };
+            all.push(Message::Drive(
+                place,
+                Drive {
+                    port,
+                    tail,
+                    unusable,
+                    ..drive
+                },
+            ));
+        }
         for classification in [
             Classification::Blank,
             Classification::Interrupted,
@@ -586,6 +721,7 @@ mod tests {
         ] {
             all.push(Message::NoRows { list, index, why });
         }
+        all.push(Message::Again { list, index });
         all.push(Message::Inside {
             list,
             index,
@@ -692,6 +828,15 @@ mod tests {
             });
             assert_eq!(Message::decode(&message.encode()).is_some(), valid);
         }
+    }
+
+    #[test]
+    fn the_end_of_a_number_is_short_and_visible() {
+        for bad in ["", "123456789", "12 34", "12\n", "\u{7f}", "é"] {
+            assert!(Tail::new(bad).is_none(), "{bad:?}");
+        }
+        let tail = Tail::new("0001A2B").unwrap();
+        assert_eq!((tail.last(4), tail.last(8)), ("1A2B", "0001A2B"));
     }
 
     #[test]

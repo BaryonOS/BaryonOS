@@ -1524,8 +1524,9 @@ def changed_rows(before: bytes, after: bytes) -> list[int]:
 
 
 def press_drawn(qmp, directory: Path, key: str) -> list[int]:
-    """One key, then wait until the screen changed and stood still. The input service holds 16 events
-    and drops all of them when more wait, so a run of keys must not get ahead of a slow guest.
+    """One key, or a chord as "meta_l+a", then wait until the screen changed and stood still. The input
+    service holds 16 events and drops all of them when more wait, so a run of keys must not get ahead
+    of a slow guest.
     `qmp` ends the wait at the deadline of the case. Returns the rows that changed."""
     def screen() -> bytes:
         if qmp.command("screendump", {"filename": "key.ppm"}) != {}:
@@ -1534,7 +1535,8 @@ def press_drawn(qmp, directory: Path, key: str) -> list[int]:
 
     try:
         before = last = screen()
-        reply = qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
+        reply = qmp.command("send-key", {"keys": [{"type": "qcode", "data": one} for one in key.split("+")],
+                                         "hold-time": 30})
         if reply != {}:
             raise RuntimeError(f"unexpected send-key reply {reply!r}")
         while True:

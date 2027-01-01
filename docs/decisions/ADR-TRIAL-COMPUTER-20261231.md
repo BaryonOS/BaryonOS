@@ -51,7 +51,7 @@ With both files neither text is in any of these kernels, and the mark of the tri
 | 1. A verified mark before a renewal | `Renew` in `drivers/tpm-crb/src/o2.rs` | `forgotten` of `tools/run_sign_in_update.py` |
 | 2. `NV_UndefineSpace` for one purpose | `DefineEpoch` in the same file, with the right that `enrols` names in `crates/kernel-core/src/auth_tpm.rs` | Making the account, in every installation of the trial |
 | 3. The enrolment right ends at the first sign-in | `signed_in` in `crates/kernel-core/src/auth_tpm.rs` | The host test `the_first_sign_in_ends_the_enrolment_right_until_the_next_start` |
-| 4. Owner, endorsement and lockout passwords | `boot/loader/src/installer.rs` and `tpm_hauth.rs` | `owner-password` of the trial |
+| 4. Owner, endorsement and lockout passwords | `boot/loader/src/installer.rs` and `tpm_hauth.rs` | `left-key` and `owner-password` of the trial |
 ## Limits
 
 - Passing in a virtual machine proves nothing about a physical disk, IOMMU or TPM.

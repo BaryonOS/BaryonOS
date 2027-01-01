@@ -19,6 +19,8 @@ use nieuw_os_input_core::{
     CancelReason,
 };
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
+#[cfg(feature = "sign-in")]
+use nieuw_os_sdk_runtime::Handle;
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
 use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
@@ -32,7 +34,8 @@ use nieuw_os_window_session::shell::Page;
 use nieuw_os_window_session::{
     app_exit::{session_opened, SESSION_LOCKED},
     auth_broker::{native::Link, Broker},
-    boot::AUTH_AT,
+    boot::{AUTH_AT, READER_AT},
+    view::{self, Views},
 };
 use nieuw_os_window_session::{
     app_exit::{
@@ -67,6 +70,22 @@ unsafe impl<T> Sync for Single<T> {}
 static AUTH: Single<Link> = Single(Link::new());
 #[cfg(feature = "sign-in")]
 static SIGN_IN: Single<Broker<&'static Link>> = Single(Broker::new(&AUTH.0));
+#[cfg(feature = "sign-in")]
+static VIEWS: Single<core::cell::RefCell<Views>> = Single(core::cell::RefCell::new(Views::new()));
+/// The reader of the screen asks for a piece of the view. One attempt to answer: this never
+/// waits for it, and it asks again.
+#[cfg(feature = "sign-in")]
+#[inline(never)]
+fn show_reader(boot: &Bootstrap, opened: bool, scene: &Scene, sender: u64, request: &[u8]) {
+    let asked = (native::assist_of(boot.observe, sender).ok()).filter(|_| opened);
+    let answer = scene.answer_reader(&mut VIEWS.0.borrow_mut(), sender, request, asked);
+    let to = Handle::from_raw(support::word(READER_AT as u64));
+    if let (Some((bytes, length)), Ok(to)) = (answer, to) {
+        if let Ok(message) = Outgoing::new(view::TAG, &bytes[..length]) {
+            let _ = native::send(SendEndpoint::from_handle(to), &message);
+        }
+    }
+}
 
 struct Backing(UnsafeCell<[u32; MAX_PIXELS]>);
 // SAFETY: One thread acquires this private allocation once in nonreturning
@@ -838,8 +857,8 @@ fn run() -> ! {
                 files.ended.is_none() && !scene.is_retired(FILES) && !scene.shell.closed[FILES];
             let source = recent_documents::source(&scene.shell, only, runs.then_some(files.pid));
             if scene
-                .documents
-                .turn(source, &mut queues[FILES])
+                .shell
+                .follow_documents(source, &mut queues[FILES])
                 .unwrap_or_else(|_| fail(23))
             {
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
@@ -1197,6 +1216,11 @@ fn run() -> ! {
                     ShellCommand::Notifications => scene.open_notifications(&mut damage),
                     ShellCommand::Windows => scene.show_windows(&mut damage),
                     ShellCommand::Open(index) => scene.ask_open(index),
+                    ShellCommand::OpenDocument(line) => scene
+                        .shell
+                        .documents
+                        .open(line, scene.focused, &mut queues[FILES])
+                        .unwrap_or_else(|_| fail(23)),
                     ShellCommand::Type(key, modifiers) => {
                         scene.type_into_front(key, modifiers, queues);
                     }
@@ -1485,6 +1509,8 @@ fn run() -> ! {
                 }
             }
         }
+        #[cfg(feature = "sign-in")]
+        scene.cover_view(&mut VIEWS.0.borrow_mut());
         for _ in 0..4 {
             let Some(reply) = services.and_then(service_reply) else {
                 break;
@@ -1496,12 +1522,19 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
+            #[cfg(feature = "sign-in")]
+            if message.2 == view::TAG {
+                show_reader(&boot, opened, scene, message.0, message.3);
+                continue;
+            }
             project_service!();
             if let Some(installer) = (scene.shell.installer())
                 .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
             {
                 if message.1 == 0 {
-                    installer.receive(false, message.2, message.3);
+                    if let Some(wish) = installer.receive(false, message.2, message.3) {
+                        *scene.shell.wish() = Some(wish);
+                    }
                 }
             } else if projects.is_some_and(|service| service.pid() == message.0) {
                 project_question!(Some(message));
@@ -1541,6 +1574,13 @@ fn run() -> ! {
                         list: *list,
                         index: *index,
                         first: *first,
+                    }),
+                ),
+                Some(Wish::Again(list, index)) => (
+                    link.send,
+                    Some(Message::Again {
+                        list: *list,
+                        index: *index,
                     }),
                 ),
                 Some(Wish::Stop) => (link.send, Some(Message::Stop)),
@@ -1727,7 +1767,7 @@ fn run() -> ! {
             // Init answers a consent on its own channel, not on that of the installer.
             if message.sender() == boot.init_pid && message.tag() == install::TAG {
                 if let Some(installer) = scene.shell.installer() {
-                    installer.receive(true, message.tag(), message.payload());
+                    let _ = installer.receive(true, message.tag(), message.payload());
                     continue;
                 }
             }
@@ -1736,6 +1776,7 @@ fn run() -> ! {
                 #[cfg(feature = "sign-in")]
                 if message.payload() == SESSION_LOCKED {
                     opened = false;
+                    VIEWS.0.borrow_mut().clear();
                     // Not a second time after a lock of the person: that asked for this one.
                     presentation
                         .abort(&mut display, &mut damage)
@@ -1981,7 +2022,7 @@ fn run() -> ! {
                         ) => reply,
                         Ok(Action::Documents(list, names, reply)) => {
                             follow_documents!();
-                            if scene.documents.take(list, names) {
+                            if scene.shell.documents.take(list, names) {
                                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                             }
                             reply
@@ -1989,8 +2030,13 @@ fn run() -> ! {
                         Ok(Action::DocumentOpened(list, line, opened, reply)) => {
                             follow_documents!();
                             let answered = scene
-                                .documents
-                                .opened(list, line, opened, scene.focused, &mut queues[FILES])
+                                .shell
+                                .document_opened(
+                                    (list, line),
+                                    opened,
+                                    scene.focused,
+                                    &mut queues[FILES],
+                                )
                                 .unwrap_or_else(|_| fail(23));
                             match answered {
                                 Answered::Nothing => {}

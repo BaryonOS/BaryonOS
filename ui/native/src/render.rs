@@ -468,6 +468,13 @@ impl Layout {
             layout.editor.height = bottom
                 .saturating_sub(layout.editor.y)
                 .max(32 + d::LINE_HEIGHT);
+            // Two lines of the status at the chosen text size, taken from the text above.
+            let more = 2 * (layout.line_height() - d::LINE_HEIGHT);
+            if grow != 0 && layout.editor.height >= more + 32 + 3 * layout.line_height() {
+                layout.editor.height -= more;
+                layout.status.y -= more;
+                layout.status.height += more;
+            }
         }
         let max = match screen {
             Screen::Rename | Screen::ConfirmPurge => 272,
@@ -668,6 +675,14 @@ impl Layout {
     }
     pub fn line_height(&self) -> u32 {
         u32::from(self.line_height)
+    }
+    /// The size of the line about the place in the text, below the status.
+    fn position_percent(&self) -> u16 {
+        if self.status.height >= 2 * self.line_height() {
+            self.text_percent
+        } else {
+            100
+        }
     }
     pub fn text_font(&self) -> Font {
         self.body_at(self.text_percent)
@@ -1197,6 +1212,8 @@ impl<'a> Frame<'a> {
         let layout = &frame.layout;
         if view.screen == Screen::Editor
             && layout.status.height >= 48
+            // Without room for two large lines the message comes first.
+            && (frame.status_percent == 100 || layout.position_percent() > 100)
             && !matches!(view.status, Status::Saving { .. })
             && wrapped_lines(
                 frame.displayed_status_text(),
@@ -1250,7 +1267,8 @@ impl<'a> Frame<'a> {
     #[inline(never)]
     fn position_part(&mut self, name: &str, value: u64) -> bool {
         let scale = self.view.viewport.scale();
-        let font = scale.font(Size::Small, Weight::Regular);
+        let percent = self.layout.position_percent();
+        let font = scale.font_at(Size::Small, Weight::Regular, percent);
         let label = &mut self.position;
         let saved = label.len;
         if saved > 0 {
@@ -1834,7 +1852,8 @@ impl<'a> Frame<'a> {
             },
             paint.divider(),
         );
-        if self.status_percent > 100 && self.position.len == 0 {
+        let position = layout.position_percent();
+        if self.status_percent > 100 && (self.position.len == 0 || position > 100) {
             let font = layout.body_at(self.status_percent);
             paint.text_in(
                 status_x,
@@ -1853,10 +1872,12 @@ impl<'a> Frame<'a> {
             );
         }
         if self.position.len != 0 {
-            paint.small(
+            let up = 19 * u32::from(position) / 100;
+            paint.text_in(
                 d::PAD,
-                viewport.logical_height() - 19,
+                viewport.logical_height() - up,
                 self.position.as_str(),
+                layout.scale.font_at(Size::Small, Weight::Regular, position),
                 p.muted,
             );
         }

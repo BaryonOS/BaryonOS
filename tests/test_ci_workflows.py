@@ -2384,6 +2384,16 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                             break
                 self.assertCountEqual(Path(tmp, "records").read_text(encoding="utf-8").splitlines(), expected)
 
+    def test_io_uring_is_off_before_any_guest_starts(self):
+        """#2312: with io_uring the main loop of QEMU can sleep on, whichever QEMU the gate uses."""
+        action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
+        # Only the packages of Ubuntu are installed before it.
+        step = action["runs"]["steps"][1]
+        self.assertEqual(set(step), {"name", "shell", "run"})
+        self.assertEqual(step["run"].splitlines(), [
+            "set -euo pipefail", "sudo sysctl -w kernel.io_uring_disabled=2",
+            'test "$(cat /proc/sys/kernel/io_uring_disabled)" = 2'])
+
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
@@ -4568,6 +4578,13 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         found = [step for step in self.jobs[job]["steps"] if needle in step.get("run", "")]
         self.assertEqual(len(found), 1, needle)
         return found[0]
+
+    def test_the_pages_before_a_session_are_built_for_every_pull_request(self):
+        """#1717: only this build sees app code in the program that asks for secrets; the nightly round comes too late."""
+        step = self.step("native-window-session", "test-window-session-console")
+        self.assertIn("matrix.mode == 'session-route'", step["if"])
+        self.assertIn('NOS_BUILD_DIR="$NOS_BUILD_DIR/console" python3', step["run"])
+        self.assertNotIn("continue-on-error", step)
 
     def test_every_report_assertion_and_locator_rule_stays_in_its_step(self):
         self.assertEqual(window_step_problems(self.jobs), [])

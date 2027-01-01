@@ -34,6 +34,7 @@ pub struct Orbit {
     pub power: Rect,
     percent: u16,
     apps: [Rect; APP_SLOTS.len()],
+    unopened: usize,
 }
 
 /// The bar keeps its height, so a sign in it stops growing at 28.
@@ -175,6 +176,7 @@ impl Orbit {
             status,
             power: button(power_x, TARGET),
             percent,
+            unopened: 0,
             files: apps[0],
             calculator: apps[1],
             apps,
@@ -187,7 +189,13 @@ impl Orbit {
 
     pub(crate) fn window_count(&self) -> &'static str {
         const COUNTS: [&str; APP_SLOTS.len() + 1] = ["0", "1", "2", "3", "4", "5", "6"];
-        COUNTS[self.apps.iter().filter(|app| app.width != 0).count()]
+        let shown = self.apps.iter().filter(|app| app.width != 0).count();
+        COUNTS[shown.saturating_sub(self.unopened)]
+    }
+    /// The apps that run without a window that a person opened or can see.
+    pub(crate) fn with_unopened(mut self, unopened: usize) -> Self {
+        self.unopened = unopened;
+        self
     }
 
     /// The original shortcut index 2 is Search, independent of app slot 2.

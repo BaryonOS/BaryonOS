@@ -444,9 +444,29 @@ fn prepare(
     let tpm = tpm.ok_or(Refusal::NoTpm)?;
     let mut token = [0; 32];
     tpm_probe::random(fw, b"baryon-os loader install token v1", &mut token).map_err(|_| Refusal::NoRandom)?;
+    let (locked, limits) = tpm.limits().map_err(|reason| {
+        tpm_step(reason);
+        Refusal::TpmRefuses
+    })?;
+    if locked || !limits.hold() {
+        tpm_step((b"LIMITS", u64::from(limits.attempts) << 32 | u64::from(limits.seconds)));
+        return Err(Refusal::TpmLimits);
+    }
+    // A TPM without P-384 keeps the key that is made next, so what can refuse goes first.
+    let owned = tpm.owner_password().and_then(|set| Ok(set || tpm.owner_off()?));
+    if owned.map_err(|reason| {
+        tpm_step(reason);
+        Refusal::TpmRefuses
+    })? {
+        tpm_step((b"OWNER", 0));
+        return Err(Refusal::TpmRefuses);
+    }
     // The first start of the new disk needs both, and by then the disk is erased.
-    tpm.endorsement()
-        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name, true))
+    #[cfg(feature = "trial-installation")]
+    let name = Ok(super::trial_installation::BOUND);
+    #[cfg(not(feature = "trial-installation"))]
+    let name = tpm.endorsement();
+    name.and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name, true))
         .map_err(|error| {
             let refusal = match error {
                 tpm_session::Error::NoTemplate | tpm_session::Error::Hidden => Refusal::TpmOld,
@@ -457,14 +477,7 @@ fn prepare(
             tpm_step(tpm_probe::session_fail(error));
             refusal
         })?;
-    let (locked, limits) = tpm.limits().map_err(|reason| {
-        tpm_step(reason);
-        Refusal::TpmRefuses
-    })?;
-    if locked || !limits.hold() {
-        tpm_step((b"LIMITS", u64::from(limits.attempts) << 32 | u64::from(limits.seconds)));
-        return Err(Refusal::TpmLimits);
-    }
+    // After the key, which takes room in the TPM too.
     tpm.accepts(&found.indices, cut).map_err(|reason| {
         tpm_step(reason);
         Refusal::TpmRefuses

@@ -173,6 +173,16 @@ runs:
           sha256sum /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd \
             /usr/share/seabios/vgabios-stdvga.bin
         } | tee "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
+    - name: Keep io_uring out of the main loop of QEMU
+      shell: bash
+      # With io_uring the main loop of QEMU can miss a wake-up and sleep on; the guest then stops for good, about once
+      # in 2,000 firmware starts here (#2312). QEMU falls back to epoll by itself when the kernel refuses io_uring.
+      # Reported as https://gitlab.com/qemu-project/qemu/-/work_items/4581. This step can go once every pinned QEMU
+      # that is built with io_uring is a release that holds the repair.
+      run: |
+        set -euo pipefail
+        sudo sysctl -w kernel.io_uring_disabled=2
+        test "$(cat /proc/sys/kernel/io_uring_disabled)" = 2
     - name: Restore the newest firmware
       if: ${{ inputs.emulators != '' }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

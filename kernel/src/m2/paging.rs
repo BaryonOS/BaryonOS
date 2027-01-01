@@ -1,4 +1,4 @@
-//! Only 4-KiB leaves. Tables are exclusive PageTable(0) allocations, never freed
+//! Only 4-KiB leaves, except the block of the sign-in service (`link_block`). Tables are exclusive PageTable(0) allocations, never freed
 //! while active. Mapping changes are bootstrap-only until M3 supplies invalidation.
 use super::{zero, FRAME_COUNT};
 use core::{
@@ -10,6 +10,8 @@ const PRESENT: u64 = 1;
 const WRITE: u64 = 2;
 const USER: u64 = 4;
 const NX: u64 = 1 << 63;
+/// In a page directory: this entry is a leaf of 2 MiB, not a table.
+const LARGE: u64 = 128;
 const ADDRESS: u64 = 0x000f_ffff_ffff_f000;
 #[cfg(feature = "native-ai-artifact")]
 const ARTIFACT_PDPT_INDEX: usize = 2;
@@ -1152,7 +1154,7 @@ impl Paging {
         true
     }
     /// The page directory entry that covers `va` in the user half.
-    #[cfg(feature = "native-window-session-net")]
+    #[cfg(any(feature = "native-window-session-net", feature = "native-auth-tpm"))]
     fn directory_entry(&self, va: u64) -> (u64, usize) {
         assert!((0x40000000..0x80000000).contains(&va) && va.is_multiple_of(512 * PAGE));
         let mut table = self.root;
@@ -1183,6 +1185,36 @@ impl Paging {
         };
         read(table, index) & !(1 << 5) == expected
     }
+    /// Puts the physical range at `first` at `va`, `count` leaves of 2 MiB that the process can
+    /// write and never execute. This space does not own the memory, so `destroy` leaves it.
+    /// The kernel accepts no pointer into it: every lookup here answers that nothing is there.
+    #[cfg(feature = "native-auth-tpm")]
+    pub fn link_block(&mut self, va: u64, first: u64, count: usize) {
+        for index in 0..count as u64 {
+            let (table, at) = self.directory_entry(va + index * BLOCK_LEAF);
+            assert_eq!(read(table, at), 0, "block window in use");
+            write(table, at, block_leaf(first, index));
+        }
+    }
+    /// Whether `va` has exactly this range, or nothing for 0, between two empty entries.
+    #[cfg(feature = "native-auth-tpm")]
+    pub fn has_block(&self, va: u64, first: u64, count: usize) -> bool {
+        let entry = |va| {
+            let (table, at) = self.directory_entry(va);
+            read(table, at)
+        };
+        entry(va - BLOCK_LEAF) == 0
+            && entry(va + count as u64 * BLOCK_LEAF) == 0
+            && (0..count as u64).all(|index| {
+                let expected = if first == 0 {
+                    0
+                } else {
+                    block_leaf(first, index)
+                };
+                // The processor sets Accessed and Dirty.
+                entry(va + index * BLOCK_LEAF) & !(1 << 5 | 1 << 6) == expected
+            })
+    }
     pub fn map_tables(&mut self, frames: &mut Frames<FRAME_COUNT>) {
         // Newly needed PTs can themselves require identity mappings. The fixed
         // table bound makes this a bounded bootstrap fixed point.
@@ -1193,14 +1225,28 @@ impl Paging {
             i += 1;
         }
     }
+    /// Whether a present `entry` is a leaf of 2 MiB. Only the block of the sign-in service has
+    /// those, in its own space. Everywhere else, and in every other image, one is a fault of
+    /// the tables; in a page table the same bit would change the memory type.
+    fn large(&self, entry: u64, va: u64, shift: u8) -> bool {
+        let large = entry & LARGE != 0;
+        #[cfg(feature = "native-auth-tpm")]
+        let allowed = shift == 21 && super::m3::derivation::covers(self.asid, va);
+        #[cfg(not(feature = "native-auth-tpm"))]
+        let allowed = {
+            let _ = (va, shift);
+            false
+        };
+        assert!(!large || allowed, "large page");
+        large
+    }
     pub fn leaf(&self, va: u64) -> u64 {
         let mut table = self.root;
         for shift in [39, 30, 21] {
             let entry = read(table, ((va >> shift) & 511) as usize);
-            if entry & PRESENT == 0 {
+            if entry & PRESENT == 0 || self.large(entry, va, shift) {
                 return 0;
             }
-            assert_eq!(entry & 128, 0);
             table = entry & ADDRESS;
         }
         read(table, ((va >> 12) & 511) as usize)
@@ -1213,10 +1259,9 @@ impl Paging {
         let mut user = true;
         for shift in [39, 30, 21, 12] {
             let entry = read(table, ((va >> shift) & 511) as usize);
-            if entry & PRESENT == 0 {
+            if entry & PRESENT == 0 || self.large(entry, va, shift) {
                 return None;
             }
-            assert_eq!(entry & 128, 0);
             writable &= entry & WRITE != 0;
             executable &= entry & NX == 0;
             user &= entry & USER != 0;
@@ -1279,10 +1324,9 @@ impl Paging {
                 // Every output page gets a fresh leaf and frame-owner check.
                 read(table, index)
             };
-            if entry & PRESENT == 0 {
+            if entry & PRESENT == 0 || self.large(entry, va, shift) {
                 return None;
             }
-            assert_eq!(entry & 128, 0);
             writable &= entry & WRITE != 0;
             executable &= entry & NX == 0;
             user &= entry & USER != 0;
@@ -1401,6 +1445,14 @@ impl Paging {
             }
         }
     }
+}
+#[cfg(feature = "native-auth-tpm")]
+const BLOCK_LEAF: u64 = 512 * PAGE;
+#[cfg(feature = "native-auth-tpm")]
+fn block_leaf(first: u64, index: u64) -> u64 {
+    let pa = first + index * BLOCK_LEAF;
+    assert!(pa.is_multiple_of(BLOCK_LEAF) && pa & !ADDRESS == 0);
+    pa | PRESENT | WRITE | USER | LARGE | NX
 }
 fn read(table: u64, index: usize) -> u64 {
     assert_eq!(table % PAGE, 0);
@@ -1552,6 +1604,27 @@ pub fn physical<R>(pa: u64, operation: impl FnOnce(*mut u8) -> R) -> R {
                 .read(),
             "scratch cannot alias executable frame writable"
         );
+        let (va, entry) = scratch_slot();
+        if entry.read_volatile() != 0 {
+            scratch_busy();
+        }
+        entry.write_volatile(pa | PRESENT | WRITE | NX);
+        compiler_fence(Ordering::SeqCst);
+        let result = operation(va as *mut u8);
+        entry.write_volatile(0);
+        invalidate(va);
+        result
+    }
+}
+/// `physical` for one page above the frame pool. The pool has no owner, alias or executable
+/// record of it, so the caller must know that it is memory and that nobody uses it now.
+#[cfg(feature = "native-auth-tpm")]
+pub fn physical_above<R>(pa: u64, operation: impl FnOnce(*mut u8) -> R) -> R {
+    assert_eq!(pa & !ADDRESS, 0);
+    assert!(pa >= PAGE * FRAME_COUNT as u64);
+    // SAFETY: As in `physical`: this CPU's slot and PTE alone, IF=0 and a busy PTE stops. The
+    // caller has exclusive access to the page, and the pointer lives only for this callback.
+    unsafe {
         let (va, entry) = scratch_slot();
         if entry.read_volatile() != 0 {
             scratch_busy();
