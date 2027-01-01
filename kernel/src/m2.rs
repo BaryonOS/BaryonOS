@@ -40,6 +40,8 @@ mod ports;
     feature = "acpi-s5-core"
 ))]
 pub(crate) mod power;
+#[cfg(any(feature = "native-window-session", feature = "native-hw-inventory"))]
+mod protections;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]
 mod rtc;
 #[cfg(feature = "second-clock")]
@@ -404,6 +406,8 @@ extern "C" fn run() -> ! {
         crate::screen::moved();
         serial::require();
     }
+    #[cfg(any(feature = "native-window-session", feature = "native-hw-inventory"))]
+    protections::report();
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
     // The pool was filled from the memory map alone: reading these tables already needs pages.
     let devices = _discovery.device_memory().into_iter().flatten();

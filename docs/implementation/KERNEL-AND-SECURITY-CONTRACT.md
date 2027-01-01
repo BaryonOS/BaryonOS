@@ -66,6 +66,10 @@ Normal interrupt gates are DPL0; only `0x80` is DPL3. Use `iretq`, not `sysret`.
 
 `CR4` has SMEP, SMAP and UMIP set on a processor that reports them, and clear on one that does not; such a processor still starts. The other processors take the same `CR4`, and the wake from sleep restores it. The kernel reads and writes the memory of a program only through its own scratch alias, never through the program's address, so no kernel path needs `RFLAGS.AC` set. A program can set that flag and a gate keeps it. Every entry from user mode therefore loads clean flags before any Rust runs. The trials `test-m3-user-read`, `test-m3-user-write` and `test-m3-user-exec` let the kernel use a page of a program that has set AC; the processor must refuse each one. One kernel thread in the multiprocessor self-test (K06 step 5e) sets AC for itself, before any program runs.
 
+At the start the kernel reads what the processor says about its own protections and prints, as `CPU:` lines on the
+serial port, which measures it needs (`kernel_core::protections`). No answer, an unknown maker or a missing microcode bit
+counts as open. In a virtual machine the lines hold what the host reports. This only reports: it switches no measure on.
+
 A user fault (`#PF`, `#GP`, `#UD`, `#NM`, etc.) terminates that process, records bounded local metadata and lets other processes continue. A kernel fault or double fault stops in a controlled way; do not try to continue a possibly damaged kernel. Fault logs contain no page content or secrets. On process exit: mark `Dying`, stop scheduling, close own endpoints, clean up cap rights, switch to a safe address space/stack and only then release frames/tables. Never release the active stack or active CR3 tables.
 
 ## 3. Scheduler with demonstrable progress
