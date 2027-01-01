@@ -157,6 +157,8 @@ _start:
     cmp rax, 22
     je .Lagain_spin
     cmp rax, 23
+    je .Lunused_entry
+    cmp rax, 24
     je .Lalignment_flag
     mov edi, 0xe2
     jmp .Lexit
@@ -258,6 +260,9 @@ _start:
     popfq
     xor eax, eax
     int 0x80
+    jmp .Lunexpected_return
+.Lunused_entry:
+    syscall
     jmp .Lunexpected_return
 .Lexit_seven:
     mov edi, 7

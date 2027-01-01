@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Ligue um teclado ou rato diretamente a este computador. Este ecrã fecha-se então sozinho.",
-   "source": "cfe93dac",
+   "text": "Ligue um teclado ou rato diretamente a este computador. Se nada acontecer, experimente outra porta USB. Este ecrã fecha-se sozinho assim que o teclado ou o rato funcionar.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -3091,6 +3091,11 @@
   "saved": {
    "text": "Estas escolhas mantêm-se após reiniciar.",
    "source": "8db08d78",
+   "status": "ai-verified"
+  },
+  "settings_newer": {
+   "text": "As alterações não são mantidas até a versão mais recente voltar.",
+   "source": "36a4dc75",
    "status": "ai-verified"
   },
   "none_saved": {
@@ -4413,6 +4418,71 @@
    "source": "dfbce41e",
    "status": "ai-verified"
   },
+  "calculator_key_clear": {
+   "text": "Limpar",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Abrir parêntese",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Fechar parêntese",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Vírgula decimal",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Mais",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Menos",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Vezes",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Dividido por",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Igual a",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Somar à memória",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Subtrair da memória",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Limpar a memória",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Resultado",
+   "source": "6e7d50e8",
+   "status": "ai-verified"
+  },
   "photos_denied": {
    "text": "O acesso a esta imagem foi recusado.",
    "source": "f2899193",
@@ -5161,6 +5231,81 @@
   "more_languages": {
    "text": "Mais",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Que teclado é este?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Compare estas cinco teclas com as suas: à direita de Tab, à direita de T, em baixo à esquerda, Shift com 2, à direita de L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Proposto",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Estas são as minhas teclas",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Experimente as suas teclas",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Nada disto é guardado.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Esquema do teclado",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Alterar",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "O esquema aplica-se a este arranque e é mantido depois de iniciar sessão.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "O esquema aplica-se apenas aqui. Nada do que tinha definido muda.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Um só esquema aplica-se a todos os teclados deste dispositivo.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Este esquema não tem letras latinas. As palavras-passe escrevem-se com Inglês (EUA).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "A sua palavra-passe continua a mesma, mas está agora noutras teclas.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "O esquema do teclado mudou. Escreva de novo.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Não foi escrito: este sinal não pode ser usado aqui.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

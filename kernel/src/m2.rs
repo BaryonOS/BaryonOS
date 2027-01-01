@@ -12,6 +12,8 @@ mod arch;
     feature = "acpi-s5-core"
 ))]
 mod clock;
+#[cfg(any(feature = "native-nvme-look", feature = "trial-computer"))]
+mod computer;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
 #[cfg(any(feature = "native-window-session", feature = "native-nvme-probe"))]
@@ -250,8 +252,9 @@ extern "C" fn run() -> ! {
         serial::fail_in(b"WINDOW", b"SERVICES_ON_MEDIUM");
     }
     // The sign-in runs only in a virtual machine. This stop may go when the conditions for a
-    // physical TPM in docs/contracts/TPM2-CRB.md are met. There is no screen here yet.
-    #[cfg(feature = "native-sign-in")]
+    // physical TPM in docs/contracts/TPM2-CRB.md are met. There is no screen here yet. The trial
+    // installation on one computer has `computer::admit` instead, for this and for the disk.
+    #[cfg(all(feature = "native-sign-in", not(feature = "trial-computer")))]
     if !arch::hypervisor_bit() {
         serial::fail_in(b"WINDOW", b"NOT_A_VIRTUAL_MACHINE");
     }
@@ -397,6 +400,8 @@ extern "C" fn run() -> ! {
     paging.map_tables(frames);
     #[cfg(feature = "test-m3-stray-interrupt")]
     arch::stray_interrupt();
+    #[cfg(feature = "test-m3-syscall")]
+    arch::leave_syscall_on();
     arch::protection();
     arch::activate(paging.root);
     #[cfg(feature = "framebuffer")]
@@ -422,6 +427,8 @@ extern "C" fn run() -> ! {
     // The screen and the restart work from here. No disk was opened and USB was not started yet.
     #[cfg(feature = "native-window-session-net")]
     let nvme_disk = nvme_disk.unwrap_or_else(|code| nvme::stop(code));
+    #[cfg(feature = "trial-computer")]
+    computer::admit(&_discovery, nvme_disk.as_ref(), choosing);
     #[cfg(feature = "native-window-session-net")]
     m3::take_trial(info);
     #[cfg(feature = "native-xhci-probe")]
@@ -444,6 +451,10 @@ extern "C" fn run() -> ! {
                 nvme::check_ports(_discovery, disk, &map, frames, &mut paging);
             }
             xhci::start_session(_discovery, disk, &map, frames, &mut paging);
+            #[cfg(feature = "trial-computer")]
+            if nvme_disk.is_some() && !xhci::kept_off() {
+                nvme::stop(b"USB_NOT_KEPT_OFF");
+            }
         }
     }
     #[cfg(feature = "virtio-snd-transport")]

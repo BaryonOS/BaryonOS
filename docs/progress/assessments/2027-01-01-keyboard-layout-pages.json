@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "7a0302b82b11cde42527c30d7b78de020170f10a",
+  "branch": "claude/project-thread-yxe4o1",
+  "task": "Choose the keyboard layout at first use, at the sign-in, in a recovery start and in Settings (#2438)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A person can choose one of 32 keyboard layouts before the first password and at any later moment. A choice at the sign-in is stored only after a right password, and a recovery start stores nothing. Host tests and native trials in an emulated computer pass; no physical keyboard and no person has tried it. Files and Sheets still read US keys. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

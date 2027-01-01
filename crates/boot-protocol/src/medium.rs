@@ -17,7 +17,7 @@ pub const MEDIUM_SIZE: usize = 24;
 pub const MEDIUM_BASE: u64 = 131_120;
 /// Most sectors of one image: the loader starts no longer one, and its length is checked
 /// before it is used.
-pub const MEDIUM_IMAGE: u32 = 32_768;
+pub const MEDIUM_IMAGE: u32 = 65_536;
 /// The first version had one fixed length and no lengths of images.
 const MAGIC: [u8; 8] = *b"BOSMEDI2";
 const _: () = {
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn the_length_of_an_image_has_a_limit() {
         let most = Medium::new(START, [MEDIUM_IMAGE; 2]).unwrap();
-        assert_eq!((most.sectors(), MEDIUM_IMAGE), (196_656, 32_768));
+        assert_eq!((most.sectors(), MEDIUM_IMAGE), (262_192, 65_536));
         let none = Medium::new(START, [0; 2]).unwrap();
         assert_eq!(none.sectors(), 131_120);
         for images in [

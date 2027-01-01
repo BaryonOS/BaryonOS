@@ -1,11 +1,13 @@
 //! Synthetic hostile-controller tests. No physical timing, DMA drain or audio evidence.
-use baryon_os_hda::{Access, Budget, Controller, Error, Layout, Parameter, Progress};
+use baryon_os_hda::{Access, Budget, Controller, Error, Layout, Parameter, Progress, Verb};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
 const C: u64 = 0x1000;
 const R: u64 = 0x3000;
+const LIST: u64 = 0x5000;
+const SOUND: [u64; 4] = [0x6000, 0x8000, 0x9000, 0xb000];
 struct World {
     regs: [u8; 0x1000],
     corb: [u8; 4096],
@@ -37,6 +39,12 @@ struct World {
     lose_on_stop: bool,
     ignore_stop: Option<u64>,
     ignore_bme_clear: bool,
+    /// Codecs that report themselves after a reset.
+    present: u16,
+    resets: usize,
+    reset_at: u64,
+    /// A late answer of this codec comes just before the next one.
+    late: Option<u32>,
     dma_writes: usize,
     queue_writes: usize,
     engine_starts: usize,
@@ -68,9 +76,19 @@ impl World {
             }
         }
     }
+    fn answer_of(&mut self, codec: u32, value: u32) {
+        let next = (self.get16(0x58) + 1) % self.count(0x5e);
+        let at = usize::from(next) * 8;
+        self.rirb[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        self.rirb[at + 4..at + 8].copy_from_slice(&codec.to_le_bytes());
+        self.set16(0x58, next);
+    }
     fn response(&mut self, wp: u16) {
-        if self.silent
-            || self.regs[0x4c] != 2
+        if self.silent {
+            self.set16(0x4a, wp);
+            return;
+        }
+        if self.regs[0x4c] != 2
             || self.regs[0x5c] & 2 == 0
             || self.pci & 4 == 0
             || self.response_count == self.get16(0x5a)
@@ -89,6 +107,9 @@ impl World {
         assert!(codec < 15);
         if !self.corb_stall {
             self.set16(0x4a, wp);
+        }
+        if let Some(codec) = self.late.take() {
+            self.answer_of(codec, 0xdead_beef);
         }
         for _ in 0..self.burst {
             let next = (self.get16(0x58) + 1) % self.count(0x5e);
@@ -148,6 +169,10 @@ impl Model {
             lose_on_stop: false,
             ignore_stop: None,
             ignore_bme_clear: false,
+            present: 1,
+            resets: 0,
+            reset_at: 0,
+            late: None,
             dma_writes: 0,
             queue_writes: 0,
             engine_starts: 0,
@@ -248,6 +273,11 @@ impl Access for Model {
         self.change(|w| {
             w.writes += 1;
             let o = o as usize;
+            if o == 0x0e {
+                let codecs = w.get16(0x0e) & !v;
+                w.set16(0x0e, codecs);
+                return;
+            }
             if o == 0x4a && v == 0x8000 && w.rp_stuck {
                 return;
             }
@@ -279,10 +309,34 @@ impl Access for Model {
             if o == 8 && w.reset_stuck {
                 return;
             }
-            w.set32(o as usize, v);
-            if o == 8 && v == 1 {
-                w.set16(0x0e, 1);
+            if o == 8 && v & 1 == 0 && w.get32(8) & 1 != 0 {
+                assert_eq!(w.pci & 4, 0, "reset while the controller can reach memory");
+                for run in [0x4c, 0x5c, 0x80, 0xa0, 0xc0] {
+                    assert_eq!(w.regs[run] & 2, 0, "reset while {run:#x} runs");
+                }
+                let kept = (
+                    w.get16(0x0c),
+                    w.get16(0x0e),
+                    w.regs[0x4e] & 0xf0,
+                    w.regs[0x5e] & 0xf0,
+                );
+                w.regs[8..].fill(0);
+                w.set16(0x0c, kept.0);
+                w.set16(0x0e, kept.1);
+                (w.regs[0x4e], w.regs[0x5e]) = (kept.2, kept.3);
+                w.crst_seen = 0;
+                w.resets += 1;
+                w.reset_at = w.now;
             }
+            if o == 8 && v & 1 != 0 && w.get32(8) & 1 == 0 {
+                assert!(
+                    w.resets == 0 || w.now - w.reset_at >= 100,
+                    "reset too short"
+                );
+                let codecs = w.get16(0x0e) | w.present;
+                w.set16(0x0e, codecs);
+            }
+            w.set32(o as usize, v);
         });
     }
     fn dma_read32(&self, a: u64) -> u32 {
@@ -297,6 +351,10 @@ impl Access for Model {
             w.writes += 1;
             w.dma_writes += 1;
             assert!(a.is_multiple_of(4));
+            if SOUND.contains(&(a & !0xfff)) {
+                assert_eq!(v, 0, "sound in a test without a stream");
+                return;
+            }
             let (page, o) = if (C..C + 4096).contains(&a) {
                 (&mut w.corb, (a - C) as usize)
             } else {
@@ -318,7 +376,11 @@ fn budget() -> Budget {
     Budget::new(100_000, 1000).unwrap()
 }
 fn controller(m: &Model) -> Controller<Model> {
-    Controller::new(m.clone(), Layout::new(0x1000, C, R).unwrap(), 7)
+    Controller::new(
+        m.clone(),
+        Layout::new(0x1000, C, R, LIST, SOUND).unwrap(),
+        7,
+    )
 }
 fn step(m: &Model, c: &mut Controller<Model>) -> Result<Progress, Error> {
     m.change(|w| w.now += 100);
@@ -335,14 +397,19 @@ fn ready(m: &Model, c: &mut Controller<Model>) {
 }
 #[test]
 fn layout_and_constructor_are_io_free_and_drop_retains_adapter() {
-    for (bar, a, b) in [
-        (0x7f, C, R),
-        (0x1000, 0, R),
-        (0x1000, C + 1, R),
-        (0x1000, C, C + 128),
-        (0x1000, u64::MAX - 127, R),
+    for (bar, a, b, list, last) in [
+        (0x7f, C, R, LIST, SOUND[3]),
+        (0x1000, 0, R, LIST, SOUND[3]),
+        (0x1000, C + 1, R, LIST, SOUND[3]),
+        (0x1000, C, C + 128, LIST, SOUND[3]),
+        (0x1000, u64::MAX - 127, R, LIST, SOUND[3]),
+        (0x1000, C, R, R, SOUND[3]),
+        (0x1000, C, R, LIST, C),
+        (0x1000, C, R, LIST, SOUND[1]),
+        (0x1000, C, R, LIST, 0u64.wrapping_sub(4096)),
     ] {
-        assert_eq!(Layout::new(bar, a, b), Err(Error::Layout));
+        let sound = [SOUND[0], SOUND[1], SOUND[2], last];
+        assert_eq!(Layout::new(bar, a, b, list, sound), Err(Error::Layout));
     }
     let m = Model::new();
     {
@@ -352,43 +419,182 @@ fn layout_and_constructor_are_io_free_and_drop_retains_adapter() {
     assert_eq!(m.drops.get(), 0);
 }
 #[test]
-fn active_or_unknown_cold_entry_never_mutates_or_allows_stop_bypass() {
-    for fault in 0..11 {
+fn every_state_of_the_firmware_is_taken_over_by_one_complete_reset() {
+    for left in 0..11 {
         let m = Model::new();
-        m.change(|w| match fault {
-            0 => w.owned = false,
-            1 => w.pci |= 4,
-            2 => w.set32(8, 1),
-            3 => w.set32(8, 2),
-            4 => w.regs[0x4c] = 2,
-            5 => w.regs[0x5c] = 2,
-            6 => w.regs[0x80] = 2,
-            7 => w.regs[0xa0] = 2,
-            8 => w.set32(0x70, 1),
-            9 => w.pci = u16::MAX,
-            _ => {
-                w.set16(0, 0x1109); // One bidirectional stream after input and output.
-                w.regs[0xc0] = 2;
+        m.change(|w| {
+            // A codec that is gone, and one the firmware let wake the computer.
+            w.set16(0x0e, 5);
+            w.set16(0x0c, 5);
+            w.pci |= 5;
+            if left > 1 {
+                w.set32(8, 1);
+            }
+            match left {
+                0 | 2 => {}
+                1 => w.set32(8, 2),
+                3 => w.set32(8, 0x101),
+                4 => w.regs[0x4c] = 2,
+                5 => w.regs[0x5c] = 3,
+                6 => w.regs[0x80] = 2,
+                7 => w.regs[0xa0] = 0x1e,
+                8 => w.set32(0x70, 1),
+                9 => w.set32(0x20, u32::MAX),
+                _ => {
+                    w.set16(0, 0x1109); // One bidirectional stream after input and output.
+                    w.regs[0xc0] = 2;
+                }
             }
         });
-        {
-            let mut c = controller(&m);
-            assert!(c.start(budget()).is_err());
-            assert_eq!(m.change(|w| w.writes), 0);
-            assert_eq!(c.stop(budget()), Err(Error::State));
-            assert_eq!(m.change(|w| w.writes), 0);
-            assert_eq!(c.start(budget()), Err(Error::State));
-        }
-        assert_eq!(m.drops.get(), 0);
+        let mut c = controller(&m);
+        ready(&m, &mut c);
+        m.change(|w| {
+            assert_eq!(w.resets, 1);
+            assert_eq!((w.get16(0x0c), w.get32(0x20), w.get32(8)), (0, 0, 1));
+            assert_eq!(w.pci & 0x407, 0x406);
+        });
     }
+}
+#[test]
+fn a_stream_that_does_not_stop_or_a_lost_function_is_never_reset() {
+    let m = Model::new();
+    m.change(|w| {
+        w.set32(8, 1);
+        w.regs[0xa0] = 2;
+        w.ignore_stop = Some(0xa0);
+    });
+    let mut c = controller(&m);
+    c.start(budget()).unwrap();
+    assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+    assert_eq!(expire(&m, &mut c), Err(Error::Timeout));
+    assert_eq!(m.change(|w| (w.resets, w.pci & 4, w.dma_writes)), (0, 0, 0));
+    for lost in [false, true] {
+        let m = Model::new();
+        m.change(|w| {
+            if lost {
+                w.pci = u16::MAX
+            } else {
+                w.owned = false
+            }
+        });
+        let mut c = controller(&m);
+        assert!(c.start(budget()).is_err());
+        assert_eq!(c.stop(budget()), Err(Error::State));
+        assert_eq!(c.start(budget()), Err(Error::State));
+        assert_eq!(m.change(|w| w.writes), 0);
+    }
+}
+#[test]
+fn a_silent_codec_is_left_out_and_the_next_one_still_answers() {
+    let m = Model::new();
+    m.change(|w| w.present = 5);
+    let mut c = controller(&m);
+    c.start(budget()).unwrap();
+    while step(&m, &mut c).unwrap() != (Progress::Ready { codecs: 5 }) {}
+    let ask = Verb::Parameter(Parameter::VendorId);
+    m.change(|w| w.silent = true);
+    c.command(0, 0, ask, budget()).unwrap();
+    assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+    assert_eq!(expire(&m, &mut c), Ok(Progress::Silent));
+    m.change(|w| w.silent = false);
+    assert_eq!(c.command(0, 0, ask, budget()), Err(Error::Request));
+    for _ in 0..300 {
+        c.command(2, 0, ask, budget()).unwrap();
+        assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+    }
+}
+#[test]
+fn a_codec_that_answers_late_is_dropped_once_and_never_mistaken_for_another() {
+    for before in [true, false] {
+        for commands in [0, 300] {
+            let m = Model::new();
+            m.change(|w| w.present = 5);
+            let mut c = controller(&m);
+            c.start(budget()).unwrap();
+            while step(&m, &mut c).unwrap() != (Progress::Ready { codecs: 5 }) {}
+            let ask = Verb::Parameter(Parameter::VendorId);
+            m.change(|w| w.silent = true);
+            c.command(0, 0, ask, budget()).unwrap();
+            assert_eq!(expire(&m, &mut c), Ok(Progress::Silent));
+            m.change(|w| w.silent = false);
+            for _ in 0..commands {
+                c.command(2, 0, ask, budget()).unwrap();
+                assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+            }
+            if before {
+                m.change(|w| w.answer_of(0, 0xdead_beef));
+            } else {
+                m.change(|w| w.late = Some(0));
+            }
+            c.command(2, 0, ask, budget()).unwrap();
+            // Both are there, and the caller comes after the limit.
+            assert_eq!(expire(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+            // It owed one answer, not two.
+            m.change(|w| w.late = Some(0));
+            c.command(2, 0, ask, budget()).unwrap();
+            assert!(step(&m, &mut c).is_err());
+        }
+    }
+}
+#[test]
+fn an_answer_that_is_there_counts_even_when_the_caller_comes_too_late() {
+    let m = Model::new();
+    let mut c = controller(&m);
+    ready(&m, &mut c);
+    c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget())
+        .unwrap();
+    assert_eq!(expire(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+}
+#[test]
+fn a_start_that_takes_too_long_never_turns_dma_on() {
+    for calls in 0..12 {
+        let m = Model::new();
+        let mut c = controller(&m);
+        c.start(budget()).unwrap();
+        if (0..calls).any(|_| step(&m, &mut c).unwrap() != Progress::Pending) {
+            return;
+        }
+        let before = m.change(|w| (w.pci & 4, w.writes));
+        assert_eq!(expire(&m, &mut c), Err(Error::Timeout));
+        assert_eq!(m.change(|w| (w.pci & 4, w.writes)), before);
+    }
+}
+#[test]
+fn the_reset_lasts_100_us_and_a_ring_of_two_has_no_silent_codec() {
+    let m = Model::new();
+    m.change(|w| w.regs[0x5e] = 0x10);
+    let mut c = controller(&m);
+    c.start(budget()).unwrap();
+    loop {
+        m.change(|w| w.now += 7); // The model checks the length.
+        if c.poll().unwrap() != Progress::Pending {
+            break;
+        }
+    }
+    m.change(|w| w.silent = true);
+    c.command(0, 0, Verb::PinSense, budget()).unwrap();
+    assert_eq!(expire(&m, &mut c), Err(Error::Timeout));
+}
+#[test]
+fn stop_refuses_another_number_of_streams() {
+    let m = Model::new();
+    let mut c = controller(&m);
+    ready(&m, &mut c);
+    m.change(|w| {
+        w.regs[0xa0] = 2;
+        w.set16(0, 1);
+    });
+    assert_eq!(c.stop(budget()), Err(Error::Readback));
+    assert_eq!(m.change(|w| w.pci & 4), 0);
 }
 #[test]
 fn caps_full_span_and_32bit_bounds_are_checked_before_stream_reads_or_writes() {
     let m = Model::new();
     m.change(|w| w.mmio_limit = 0x80);
-    let mut c = Controller::new(m.clone(), Layout::new(0x80, C, R).unwrap(), 7);
+    let mut c = Controller::new(m.clone(), Layout::new(0x80, C, R, LIST, SOUND).unwrap(), 7);
     assert_eq!(c.start(budget()), Err(Error::Layout));
-    assert_eq!(m.change(|w| w.writes), 0);
+    // Only its access to memory went off.
+    assert_eq!(m.change(|w| w.writes), 1);
     for fault in 0..5 {
         let m = Model::new();
         m.change(|w| match fault {
@@ -399,13 +605,13 @@ fn caps_full_span_and_32bit_bounds_are_checked_before_stream_reads_or_writes() {
             _ => w.set16(0, 0x1100),
         });
         let layout = if fault == 4 {
-            Layout::new(0x1000, 1 << 32, R).unwrap()
+            Layout::new(0x1000, 1 << 32, R, LIST, SOUND).unwrap()
         } else {
-            Layout::new(0x80, C, R).unwrap()
+            Layout::new(0x80, C, R, LIST, SOUND).unwrap()
         };
         let mut c = Controller::new(m.clone(), layout, 7);
         assert!(c.start(budget()).is_err());
-        assert_eq!(m.change(|w| w.writes), 0);
+        assert_eq!(m.change(|w| w.writes), 1);
     }
 }
 #[test]
@@ -455,14 +661,14 @@ fn interrupt_delivery_masks_and_local_response_status_are_required_before_public
         });
         let before = m.change(|w| w.writes);
         assert_eq!(
-            c.get_parameter(0, 0, Parameter::VendorId, budget()),
+            c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget()),
             Err(Error::Readback)
         );
         assert_eq!(m.change(|w| w.writes), before);
         assert_eq!(c.error(), Some(Error::Readback));
         assert_eq!(c.start(budget()), Err(Error::State));
         assert_eq!(
-            c.get_parameter(0, 0, Parameter::VendorId, budget()),
+            c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget()),
             Err(Error::State)
         );
     }
@@ -474,10 +680,15 @@ fn typed_commands_wrap_without_touching_ring_canaries_and_stop_never_rearms() {
         let mut c = controller(&m);
         ready(&m, &mut c);
         for n in 0..260 {
-            c.get_parameter(0, (n % 0x80) as u8, Parameter::VendorId, budget())
-                .unwrap();
+            c.command(
+                0,
+                (n % 0x80) as u8,
+                Verb::Parameter(Parameter::VendorId),
+                budget(),
+            )
+            .unwrap();
             assert_eq!(
-                c.get_parameter(0, 0, Parameter::VendorId, budget()),
+                c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget()),
                 Err(Error::State)
             );
             assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
@@ -490,7 +701,7 @@ fn typed_commands_wrap_without_touching_ring_canaries_and_stop_never_rearms() {
         assert_eq!(step(&m, &mut c), Ok(Progress::Stopped));
         assert_eq!(c.start(budget()), Err(Error::State));
         assert_eq!(
-            c.get_parameter(0, 0, Parameter::VendorId, budget()),
+            c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget()),
             Err(Error::State)
         );
         assert_eq!(
@@ -513,7 +724,7 @@ fn asynchronous_completion_between_register_reads_is_not_a_controller_fault() {
                 w.complete_after_read = Some(read_edge);
                 w.queue_writes
             });
-            c.get_parameter(0, 0, Parameter::VendorId, budget())
+            c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget())
                 .unwrap();
             m.change(|w| {
                 assert_eq!(w.deferred_wp, Some(1));
@@ -571,12 +782,12 @@ fn a_response_that_never_reached_memory_is_never_delivered() {
             let mut c = controller(&m);
             ready(&m, &mut c);
             for _ in 0..commands {
-                c.get_parameter(0, 0, Parameter::VendorId, budget())
+                c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget())
                     .unwrap();
                 assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
             }
             m.change(|w| w.lose_response = true);
-            c.get_parameter(0, 0, Parameter::VendorId, budget())
+            c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget())
                 .unwrap();
             assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
             if arrives {
@@ -601,7 +812,7 @@ fn a_status_bit_without_a_response_is_acknowledged_and_never_a_response() {
         w.regs[0x5d] = 1;
         w.complete_after_read = Some(u64::MAX); // Hold the completion back.
     });
-    c.get_parameter(0, 0, Parameter::VendorId, budget())
+    c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget())
         .unwrap();
     assert_eq!(m.change(|w| w.regs[0x5d]), 0);
     m.change(|w| w.regs[0x5d] = 1);
@@ -657,7 +868,12 @@ fn malformed_targets_do_not_publish_and_response_faults_are_terminal() {
     let writes = m.change(|w| w.writes);
     for (codec, node) in [(15, 0), (1, 0), (0, 128)] {
         assert_eq!(
-            c.get_parameter(codec, node, Parameter::SubNodeCount, budget()),
+            c.command(
+                codec,
+                node,
+                Verb::Parameter(Parameter::SubNodeCount),
+                budget()
+            ),
             Err(Error::Request)
         );
     }
@@ -668,11 +884,11 @@ fn malformed_targets_do_not_publish_and_response_faults_are_terminal() {
             let mut c = controller(&m);
             ready(&m, &mut c);
             m.change(|w| w.ext = Some(ext));
-            c.get_parameter(0, 0, Parameter::RevisionId, budget())
+            c.command(0, 0, Verb::Parameter(Parameter::RevisionId), budget())
                 .unwrap();
             assert_eq!(step(&m, &mut c), Err(Error::Response));
             assert_eq!(
-                c.get_parameter(0, 0, Parameter::VendorId, budget()),
+                c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget()),
                 Err(Error::State)
             );
         }
@@ -690,8 +906,13 @@ fn index_overrun_correlation_and_idle_response_faults_never_look_ready() {
             1 => w.corb_stall = true,
             _ => {}
         });
-        c.get_parameter(0, 0, Parameter::FunctionGroupType, budget())
-            .unwrap();
+        c.command(
+            0,
+            0,
+            Verb::Parameter(Parameter::FunctionGroupType),
+            budget(),
+        )
+        .unwrap();
         m.change(|w| match fault {
             2 => w.set16(0x58, 256),
             3 => w.regs[0x5d] |= 4,
@@ -714,7 +935,7 @@ fn index_overrun_correlation_and_idle_response_faults_never_look_ready() {
     m.change(|w| w.set16(0x58, 1));
     let writes = m.change(|w| w.writes);
     assert_eq!(
-        c.get_parameter(0, 0, Parameter::VendorId, budget()),
+        c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget()),
         Err(Error::Index)
     );
     assert_eq!(m.change(|w| w.writes), writes);
@@ -729,12 +950,21 @@ fn clock_poll_budget_timeout_and_ownership_uncertainty_are_retained() {
             let mut c = controller(&m);
             ready(&m, &mut c);
             m.change(|w| w.silent = true);
-            c.get_parameter(0, 0, Parameter::VendorId, Budget::new(1000, 1).unwrap())
-                .unwrap();
+            c.command(
+                0,
+                0,
+                Verb::Parameter(Parameter::VendorId),
+                Budget::new(1000, 1).unwrap(),
+            )
+            .unwrap();
             match fault {
                 0 => m.change(|w| w.now -= 1),
-                1 => m.change(|w| w.now += 1001),
+                1 => m.change(|w| {
+                    w.set16(0x4a, 0); // The command never left.
+                    w.now += 1001;
+                }),
                 2 => {
+                    m.change(|w| w.set16(0x4a, 0));
                     assert_eq!(c.poll(), Ok(Progress::Pending));
                 }
                 _ => m.change(|w| w.owned = false),
@@ -755,7 +985,7 @@ fn clock_poll_budget_timeout_and_ownership_uncertainty_are_retained() {
     let mut c = controller(&m);
     c.start(budget()).unwrap();
     m.change(|w| w.lose_on_dma = true);
-    for _ in 0..10 {
+    for _ in 0..50 {
         if step(&m, &mut c) == Err(Error::Ownership) {
             return;
         }
@@ -820,7 +1050,7 @@ fn uncertain_stop_never_rearms_or_releases_the_adapter() {
             });
             let after = m.change(|w| (w.writes, w.dma_writes, w.queue_writes, w.engine_starts));
             assert_eq!(
-                c.get_parameter(0, 0, Parameter::VendorId, budget()),
+                c.command(0, 0, Verb::Parameter(Parameter::VendorId), budget()),
                 Err(Error::State)
             );
             assert_eq!(c.start(budget()), Err(Error::State));

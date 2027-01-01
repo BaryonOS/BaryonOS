@@ -90,7 +90,7 @@ These hold before any interface detail and are the review target.
  ───────────────────            ────────────────────────          ───────────────            ───────
  Frame::semantics  ──SEM1──▶  per-surface tree store       ──▶  session view (ASSIST-READ) ─▶ TTS ──IPC──▶ audio broker (H, AUDIO)
  activate/set_value ◀─SEM1──   focus/z-order from           ◀──  action request (ASSIST-ACT) ─▶ braille line ──▶ HID driver (H02)
-                               InputRouter; shell nodes          event queue, presentation   ─▶ focus rect (magnifier, later)
+                               InputRouter; shell nodes          presentation                ─▶ focus rect (magnifier, later)
 ```
 
 - **Application:** produces its bounded tree from its own state, as today, and sends
@@ -208,12 +208,12 @@ answer. A shell that shows the lock, a list of users, a request for authenticati
 the recovery key has no snapshot. The compositor has one endpoint on which only the
 broker sends. It reads one message there in each turn, after those of the services, so at most
 one new snapshot. A broker that asks without end cannot fill the queue of the services. It
-costs one snapshot in each turn and keeps the compositor awake. Trees of applications, deltas, announcements and actions are not built.
+costs one snapshot in each turn and keeps the compositor awake. In the product, trees of applications, deltas, announcements and actions are not built; for the TEST build see below.
 
 **Between an application and the compositor** the messages exist as a library
 (`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them. Only a TEST build
 uses them: with `BARYON_OS_APP_TREES=1`, Sheets sends the tree of its window and the compositor keeps it
-(`sdk/examples/window-session/src/app_tree.rs`), and no reader gets it. In the product nothing sends
+(`sdk/examples/window-session/src/app_tree.rs`). In the product nothing sends
 or takes them. The rules follow the Builder's verdict on #1309 (1 January 2027)
 and replace the list above where they differ:
 
@@ -241,18 +241,41 @@ and replace the list above where they differ:
 - The check refuses a secret field that contradicts itself. It cannot see that an application
   describes a secret as ordinary text; for applications that stays a rule to follow.
 
-`tools/run_table_editor.py --trees` compares the tree in the compositor with the one that the host
+`tools/run_table_editor.py --smoke --trees` compares the tree in the compositor with the one that the host
 makes of the same window, and lets Sheets send a part, a bad tree and a flood while another window
-gets a key. Open for the step that gives the tree to the reader: a lock halfway a tree, with no text
-left in writable memory; a new process in the same window; window and generation on every view, and a
-reader that erases its copy when they change. Before the product: the measurements and the room in the compositor, the setting of
-section 8.2, without which the reader gets no tree of an application, and how the reader hears
-of a change.
+gets a key. It also fails when a picture comes before the erasure, or a message is not counted.
+
+In the same TEST build of the sign-in profile the reader gets that tree, on the two endpoints that
+it has for the shell:
+
+- A question names nothing, or the window, number and offset of the piece that it wants. The
+  compositor keeps no copy and no state for the reader: each answer is one piece of the tree that
+  it has now, with its window and number. Any other number, no active window and no tree all give
+  the same empty answer. On a page that no reader may see there is no answer at all.
+- The right and the open session are asked of the kernel for every piece, as for the shell.
+- The number goes up with each whole tree, also for another window or a new process in the same
+  one. A reading that was cut short may start again with the same number.
+- The reader erases what it has when a number, window or length changes, and at each new reading.
+- At a lock the compositor erases the tree before anything else of that message. The screen then
+  has no active window, and the kernel ends the reader.
+
+`tools/run_window_sign_in.py --trees --case reader-window` shows on the installed disk that the
+reader has the same bytes as the compositor; that a lock halfway a tree leaves no text of it in the
+writable pages of any process but the application, no digest and no reader; that a new process in the
+same window gives a new number; and that a reader that asks without waiting stops neither the keys
+nor the next tree.
+
+Before the product: the measurements and the room in the compositor, the setting of section 8.2,
+without which the reader gets no tree of an application, and [how the reader hears of a
+change](U04-S3-CHANGES.md), agreed and not built. The reader now asks ten times a second.
 
 ## 7. Event channel
 
-The compositor derives events by comparing committed trees; applications do not emit
-them, so an application cannot fake focus or misrepresent another surface.
+The reader derives events by comparing the tree it holds with the next one; applications do
+not emit them. The compositor names the window and its number, so an application cannot fake
+focus between windows or misrepresent another surface. The compositor sends one wake without
+content for each question of the reader ([U04-S3-CHANGES](U04-S3-CHANGES.md), agreed on
+1 January 2027, not built).
 
 | Event | Trigger | Coalescing |
 |---|---|---|
@@ -262,11 +285,13 @@ them, so an application cannot fake focus or misrepresent another surface.
 | `StructureChanged(surface, generation)` | nodes added, removed or moved to another parent | latest per surface |
 | `Announcement(politeness, text)` | `ANNOUNCE` or `live` node change | assertive interrupts polite; polite queues, bounded |
 | `WindowChanged(surface)` | window opened, closed, activated | latest wins |
-| `Resync(session epoch)` | queue overflow or epoch change | replaces every pending event |
 
-The queue is bounded (initial 64 entries). On overflow the oldest events are dropped
-and one `Resync` is queued; the broker then rereads the session view. No event is
-blocking for the application or the compositor's frame loop.
+There is no queue of events and no `Resync`: every wake means "read again", and a slow reader
+gets the latest state. Two rules:
+
+- An event about a secret field never says more than that it is one.
+- A `live` message stays on the screen until the person goes on or it is replaced. One that
+  came and went between two readings is lost.
 
 **Latency.** Screen-reader speech uses the R02-L1 feedback class: p95 ≤ 100 ms from the
 semantic event to the first audible sample (U's client requirement on #564,
@@ -480,7 +505,7 @@ here.
 | N-A7 | Secure field value, characters or length in the tree, events, speech or braille | absent; tests read every output |
 | N-A8a | Read or output after LOCK: queued speech, assistive PCM, braille line, review cursor | read refused; nothing spoken or shown after LOCK; queues discarded before the lock surface appears |
 | N-A8b | S3 while the broker has not reported clean | S3 refused with a visible reason |
-| N-A9 | Event flood from one surface | coalesced; one `Resync`; other surfaces unaffected |
+| N-A9 | Event flood from one surface | at most one wake for each question; the reader gets the latest state; other surfaces unaffected |
 | N-A10 | Network or storage access from broker, TTS or braille component | no such capability present |
 | N-A11 | Pre-login grant after UNLOCK; pre-login grant reading the user session behind a lock screen | revoked; refused |
 | N-A12 | Decision on a trusted surface with no provenance token, a replayed token, a token for another node or surface, or a token from a previous epoch | refused; no dialog state change |

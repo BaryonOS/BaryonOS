@@ -115,6 +115,14 @@ fn click(shell: &mut Desktop, label: &str) {
     shell.mouse(at, true, true, 1280, 720, 1);
     shell.mouse(at, false, false, 1280, 720, 1);
 }
+/// Its letters and digits are on the keys of English (US).
+const KEYBOARD: &str = "English (US, international)";
+fn first(shell: &Desktop) -> &'static str {
+    let all = shell.controls(1280, 720, 1);
+    let label = all[0].unwrap().label;
+    let mut names = ui_core::LAYOUTS.iter().map(|layout| layout.name);
+    names.find(|name| *name == label).unwrap()
+}
 /// The service answers until nothing is asked any more.
 fn settle(shell: &mut Desktop, service: &mut Service<Disk>) -> usize {
     let mut asked = 0;
@@ -122,7 +130,7 @@ fn settle(shell: &mut Desktop, service: &mut Service<Disk>) -> usize {
         let reply = service.handle(DESKTOP, 0, proto::TAG, &frame).unwrap();
         shell.settings_reply(PID, 0, proto::TAG, &reply);
         asked += 1;
-        assert!(asked < 9);
+        assert!(asked < 12);
     }
     asked
 }
@@ -162,6 +170,20 @@ fn make_account(shell: &mut Desktop) {
 /// Up to the save of the account, without its answer.
 fn ask_account(shell: &mut Desktop) {
     click(shell, UI.setup_next());
+    // The layout of the country is proposed. An own choice counts at once.
+    assert_eq!(
+        (shell.page(), first(shell)),
+        (Page::Keyboard, "België, Belgique (AZERTY)")
+    );
+    press(shell, PhysicalKey::E, false);
+    while first(shell) != KEYBOARD {
+        press(shell, PhysicalKey::E, false);
+    }
+    enter(shell);
+    assert_eq!(shell.page(), Page::Keyboard);
+    enter(shell);
+    assert_eq!((shell.page(), shell.detail()), (Page::TryKeys, KEYBOARD));
+    enter(shell);
     assert_eq!(shell.page(), Page::ProfileName);
     type_text(shell, "Ann");
     enter(shell);
@@ -203,8 +225,8 @@ fn the_first_choices_are_stored_after_the_account() {
     assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
     make_account(&mut shell);
     assert_eq!(shell.page(), Page::Auth);
-    // The settings and the correction are two requests.
-    assert_eq!(settle(&mut shell, &mut service), 2);
+    // The settings, the correction and the keyboard are three requests.
+    assert_eq!(settle(&mut shell, &mut service), 3);
     assert_eq!(shell.notice(), UI.profile_created());
     assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
 
@@ -233,6 +255,8 @@ fn the_first_choices_are_stored_after_the_account() {
         shell.settings().correction,
         Correction::from_quarters(-4).unwrap()
     );
+    shell.open(Page::Keyboard);
+    assert_eq!(first(&shell), KEYBOARD);
 
     // The language of the firmware is only a proposal: a language that was chosen stays.
     shell.propose_language(Language::from_code("en"));
@@ -255,7 +279,7 @@ fn the_first_choices_are_stored_after_the_account() {
     assert_eq!(settle(&mut shell, &mut service), 0);
 
     // A disk that refuses: the account stays, and the screen says what is not saved.
-    for full in [0, 1] {
+    for full in [0, 1, 2] {
         let (mut shell, mut service) = start(EMPTY);
         choose(&mut shell);
         make_account(&mut shell);
@@ -289,7 +313,7 @@ fn the_first_choices_are_stored_after_the_account() {
     let (mut shell, mut service) = start(EMPTY);
     choose(&mut shell);
     make_account(&mut shell);
-    for step in 1..=2 {
+    for step in 1..=3 {
         let frame = shell.take_settings_request().expect("a change");
         service.handle(DESKTOP, 0, proto::TAG, &frame).unwrap();
         shell.settings_tick(step * 100_000);
@@ -304,9 +328,9 @@ fn the_first_choices_are_stored_after_the_account() {
     let (mut shell, _) = start(EMPTY);
     choose(&mut shell);
     make_account(&mut shell);
-    for step in 1..=3 {
+    for step in 1..=4 {
         assert_eq!(shell.clock(), "13:30");
-        assert_eq!(UI.language_tag(), "nl", "three attempts");
+        assert_eq!(UI.language_tag(), "nl", "four attempts");
         shell.settings_tick(step * 100_000);
     }
     assert_eq!(shell.notice(), UI.settings_not_saved());
@@ -341,8 +365,8 @@ fn the_first_choices_are_stored_after_the_account() {
     shell.settings_tick(100_000);
     assert_eq!(
         settle(&mut shell, &mut service),
-        3,
-        "a read and two changes"
+        4,
+        "a read and three changes"
     );
     assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
     // A service that has gone cannot be asked again.
@@ -383,4 +407,92 @@ fn the_first_choices_are_stored_after_the_account() {
     assert_eq!((UI.language_tag(), shell.notice()), ("nl", UI.checking()));
     assert!(shell.accounts_reply(Some(&[])));
     assert_eq!((UI.language_tag(), shell.notice()), ("en", ""));
+
+    layout_from_settings();
+}
+
+/// A layout chosen in Settings counts once it is stored, and never before.
+fn layout_from_settings() {
+    const FRENCH: &str = "Français (AZERTY)";
+    let row = |shell: &Shell| {
+        let all = shell.controls(1280, 720, 1);
+        let mut all = all.iter().flatten();
+        let row = all.find(|c| c.label.starts_with(UI.keyboard_row()));
+        row.unwrap().label.rsplit(" · ").next().unwrap().to_string()
+    };
+    let answer = |shell: &mut Shell, service: &mut Service<Disk>| {
+        while let Some(frame) = shell.take_settings_request() {
+            let reply = service.handle(DESKTOP, 0, proto::TAG, &frame).unwrap();
+            shell.settings_reply(PID, 0, proto::TAG, &reply);
+        }
+    };
+    let tap = |shell: &mut Shell, key| {
+        for action in [KeyAction::Press, KeyAction::Release] {
+            let event = KeyboardEvent {
+                key,
+                action,
+                modifiers: Default::default(),
+            };
+            shell.key(event, 1280, 720, 1);
+        }
+    };
+    let ask = |shell: &mut Shell, letter| {
+        shell.open(Page::Desktop);
+        use PhysicalKey::{Enter, A, E, F3, R, T, Y, Z};
+        for key in [F3, A, Z, E, R, T, Y, Enter, Enter] {
+            tap(shell, key);
+        }
+        assert_eq!(shell.page(), Page::Keyboard);
+        tap(shell, letter);
+        tap(shell, Enter);
+    };
+    let start = |disk| {
+        let mut shell = Shell::new(true);
+        shell.connect_settings(PID, 1, 100, 0);
+        let mut service = Service::new(disk, DESKTOP);
+        answer(&mut shell, &mut service);
+        (shell, service)
+    };
+    use PhysicalKey::{Enter, Escape, F};
+
+    let (mut shell, mut service) = start(EMPTY);
+    // Whoever goes back or away keeps nothing.
+    for page in [None, Some(Page::Lock)] {
+        ask(&mut shell, F);
+        tap(&mut shell, Enter);
+        assert_eq!((shell.page(), shell.detail()), (Page::TryKeys, FRENCH));
+        assert_eq!(shell.notice_line(), UI.keyboard_same_password());
+        match page {
+            Some(page) => {
+                shell.open(page);
+                shell.open(Page::Settings);
+            }
+            None => tap(&mut shell, Escape),
+        }
+        assert!(shell.take_settings_request().is_none());
+        assert_eq!(row(&shell), "English (US)");
+    }
+    ask(&mut shell, F);
+    tap(&mut shell, Enter);
+    tap(&mut shell, Enter);
+    assert_eq!(shell.page(), Page::Settings);
+    assert_eq!(row(&shell), "English (US)", "not stored yet");
+    answer(&mut shell, &mut service);
+    assert_eq!((row(&shell).as_str(), shell.notice()), (FRENCH, ""));
+
+    // A disk that refuses, and a service that does not answer: the row stays as it is.
+    for silent in [false, true] {
+        let (mut shell, mut service) = start(EMPTY);
+        service.media_mut().full = (!silent).then_some(0);
+        ask(&mut shell, F);
+        tap(&mut shell, Enter);
+        tap(&mut shell, Enter);
+        if silent {
+            shell.take_settings_request();
+            shell.settings_tick(100_000);
+        }
+        answer(&mut shell, &mut service);
+        assert_eq!(row(&shell), "English (US)");
+        assert_eq!(shell.notice(), UI.settings_not_saved());
+    }
 }

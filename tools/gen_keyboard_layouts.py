@@ -62,8 +62,8 @@ LAYOUTS = (
     ("ro", "Română"),
     ("mt", "Malti"),
     ("gr", "Ελληνικά"),
-    ("bg", "Български (БДС)"),
-    ("bg(phonetic)", "Български (фонетична)"),
+    ("bg", "Български (BDS)"),
+    ("bg(phonetic)", "Български (QWERTY)"),
 )
 NOT_LATIN = ("gr", "bg")
 # The places of `place` in layout.rs, as evdev key codes.
