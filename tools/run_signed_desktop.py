@@ -252,6 +252,15 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
     return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 
+def reserve_for_device(directory: Path, start: int, end: int) -> list[str]:
+    """A DMAR table that names `start..end` as memory of device 2, without a unit. The memory map stays as it is, as
+    with firmware that forgot to list it there."""
+    scope = bytes((1, 8, 0, 0, 0, 0, 2, 0))
+    region = struct.pack("<HHHHQQ", 1, 24 + len(scope), 0, 0, start, end - 1) + scope
+    (directory / "dmar.bin").write_bytes(bytes((38, *bytes(11))) + region)
+    return ["-acpitable", "sig=DMAR,rev=1,oem_id=BARYON,oem_table_id=TEST,data=dmar.bin"]
+
+
 def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qemu: str, roms: tuple,
             control: Path | None = None) -> list[str]:
     """Make the run directory of one boot and return the QEMU command; `volume` names a new volume or is an image."""

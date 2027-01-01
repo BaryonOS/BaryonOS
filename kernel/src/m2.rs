@@ -308,8 +308,6 @@ extern "C" fn run() -> ! {
         let range = Range::pages(d.physical_start, d.number_of_pages).expect("descriptor range");
         frames.admit(range, d.memory_type, d.attributes, &retained);
     }
-    #[cfg(feature = "native-auth-tpm")]
-    m3::derivation::choose(&map, &retained);
     frames
         .retain_kernel(Range {
             start: info.kernel_reserved_start,
@@ -407,6 +405,16 @@ extern "C" fn run() -> ! {
         serial::require();
     }
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
+    // The pool was filled from the memory map alone: reading these tables already needs pages.
+    let devices = _discovery.device_memory().into_iter().flatten();
+    if devices.fold(0, |taken, (start, end)| {
+        taken + frames.withdraw(Range { start, end })
+    }) > 0
+    {
+        serial::write(b"M2:POOL:DEVICE_MEMORY_TAKEN_OUT\n");
+    }
+    #[cfg(feature = "native-auth-tpm")]
+    m3::derivation::choose(&map, &retained, _discovery);
     // The screen and the restart work from here. No disk was opened and USB was not started yet.
     #[cfg(feature = "native-window-session-net")]
     let nvme_disk = nvme_disk.unwrap_or_else(|code| nvme::stop(code));

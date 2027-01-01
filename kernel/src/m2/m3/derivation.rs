@@ -27,14 +27,24 @@ static BLOCK: AtomicU64 = AtomicU64::new(0);
 static WIPED: AtomicU64 = AtomicU64::new(0);
 static LOOKED: AtomicU64 = AtomicU64::new(u64::MAX);
 
-/// Before the first process, with every range that the kernel keeps outside its pool.
-pub(in crate::m2) fn choose(map: &boot_protocol::MemoryMap, retained: &[kernel_core::Range]) {
+/// Before the first process, with every range that the kernel keeps outside its pool and those
+/// that the firmware reserved for devices. Without readable tables nobody knows those: no block.
+pub(in crate::m2) fn choose(
+    map: &boot_protocol::MemoryMap,
+    retained: &[kernel_core::Range],
+    discovery: &boot_protocol::acpi::Discovery,
+) {
+    let Some(devices) = discovery.device_memory() else {
+        return;
+    };
+    let kept = (retained.iter().copied())
+        .chain(devices.map(|(start, end)| kernel_core::Range { start, end }));
     let ranges = (0..map.len()).map(|index| {
         let d = map.descriptor(index).unwrap();
         let range = kernel_core::Range::pages(d.physical_start, d.number_of_pages).unwrap();
         (range, d.memory_type, d.attributes)
     });
-    BLOCK.store(place(ranges, retained).map_or(0, |b| b.start), Relaxed);
+    BLOCK.store(place(ranges, kept).map_or(0, |b| b.start), Relaxed);
 }
 
 /// For every new process, before it runs for the first time.

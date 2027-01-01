@@ -885,6 +885,8 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if memory := getattr(person, "memory", None):
         command[command.index("-m") + 1] = memory
+    if reserved := getattr(person, "reserved", None):
+        command += rsd.reserve_for_device(directory, *reserved)
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
     if clock := getattr(person, "clock", None):
@@ -996,6 +998,22 @@ class LittleMemory(Unread):
     memory, cause, why = "256M", LITTLE_MEMORY, "too little memory"
 
 
+class MovedBlock(First):
+    """The firmware reserved the first place of the block and the end of the general pool for a device, and its
+    memory map does not say so."""
+    memory, reserved = "512M", (240 << 20, 320 << 20)
+
+    def steps(self):
+        yield from super().steps()
+        if b"M2:POOL:DEVICE_MEMORY_TAKEN_OUT" not in self.serial:
+            raise RuntimeError("memory of a device stayed in the general pool")
+
+
+class DeviceMemory(Unread):
+    """The same for all memory above 256 MiB: nothing is left in which a password can become a key."""
+    memory, reserved, cause, why = "512M", (256 << 20, 512 << 20), LITTLE_MEMORY, "memory reserved for a device"
+
+
 class NewerVolume(Unread):
     """A newer version wrote the volume. That is no damage."""
     cause, why = NEWER, "a volume of a newer version"
@@ -1088,6 +1106,7 @@ CASES = {
     "lock-deriving": (First, RaisedDeriving),
     "little-memory": (LittleMemory,),
     "less-memory": (First, LittleMemory),
+    "device-memory": (MovedBlock, DeviceMemory),
     "types-on": (First, TypesOn),
     "cut-making": (CutMaking, After),
     "cut-shown": (CutShown, First),

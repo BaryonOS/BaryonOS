@@ -2,7 +2,7 @@
 //! gives no right to DMA. The layout follows AMD's I/O virtualization specification,
 //! document 48882, and was compared with revision 3.11 of April 2026, chapter 5; the
 //! tests also read tables that QEMU made.
-use crate::acpi::{read_u16, read_u32, read_u64, validate_table, Error};
+use crate::acpi::{read_u16, read_u32, read_u64, validate_table, DeviceMemory, Error};
 use crate::PAGE_SIZE;
 
 /// More than one unit is refused for DMA anyway; this keeps the inventory small.
@@ -232,6 +232,12 @@ impl Ivrs {
 
     /// `table` is one whole table, its header included.
     pub fn parse(table: &[u8]) -> Result<Self, Error> {
+        let mut memory = DeviceMemory::NONE;
+        Self::read(table, &mut memory)
+    }
+
+    /// The same, and `memory` gets what the definitions name.
+    pub(crate) fn read(table: &[u8], memory: &mut DeviceMemory) -> Result<Self, Error> {
         validate_table(table, b"IVRS")?;
         if table.len() < HEADER {
             return Err(Error::Ivrs);
@@ -268,7 +274,8 @@ impl Ivrs {
                     }
                 }
                 0x20..=0x22 => {
-                    memory_definition(block)?;
+                    let (start, end) = memory_definition(block)?;
+                    memory.add(start, end);
                     result.has_memory_definitions = true;
                 }
                 _ => result.has_other_blocks = true,
@@ -438,7 +445,7 @@ fn device_entry(rest: &[u8]) -> Result<(&[u8], &[u8]), Error> {
     rest.split_at_checked(length).ok_or(Error::Ivrs)
 }
 
-fn memory_definition(block: &[u8]) -> Result<(), Error> {
+fn memory_definition(block: &[u8]) -> Result<(u64, u64), Error> {
     if block.len() != 32 {
         return Err(Error::Ivrs);
     }
@@ -450,7 +457,7 @@ fn memory_definition(block: &[u8]) -> Result<(), Error> {
     {
         return Err(Error::Ivrs);
     }
-    Ok(())
+    Ok((start, start + length))
 }
 
 #[cfg(test)]
@@ -698,14 +705,15 @@ mod tests {
     #[test]
     fn memory_definitions_and_the_address_width_have_limits() {
         let good = block(0x40, IOMMU, 0xfed8_0000, &[1, 0, 0, 0]);
-        let memory = |kind: u8, size: usize, start: u64, length: u64| {
+        let mut named = DeviceMemory::NONE;
+        let mut memory = |kind: u8, size: usize, start: u64, length: u64| {
             let mut block = vec![0; 32];
             block[0] = kind;
             block[2] = size as u8;
             block[16..24].copy_from_slice(&start.to_le_bytes());
             block[24..32].copy_from_slice(&length.to_le_bytes());
             block.resize(size, 0);
-            parse(&body(&[good.clone(), block]))
+            Ivrs::read(&table(&body(&[good.clone(), block])), &mut named)
         };
         for kind in 0x20..=0x22 {
             let table = memory(kind, 32, 0x1000, 0x1000).unwrap();
@@ -724,6 +732,7 @@ mod tests {
         ] {
             assert_eq!(memory(0x20, size, start, length), Err(Error::Ivrs));
         }
+        assert!(named.ranges().eq([(0x1000, 0x2000); 3]));
         let width = |bits: u8, base| {
             let mut body = body(&[block(0x10, IOMMU, base, &[])]);
             body[1] = bits;

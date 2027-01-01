@@ -19,6 +19,16 @@ memory. Those 64 MiB are one fixed block that only this service can have.
    2 MiB, above 256 MiB, inside one range of ordinary write-back memory of the firmware map, and outside
    everything that is retained. `kernel_core::derivation::place` decides this. The installer has to use the
    same function before its first write.
+   Memory that the firmware reserved for a device is outside it too, as named in the structures of DMAR
+   (VT-d 8.4) and the memory definitions of IVRS. The memory map should list that memory as reserved, and this
+   is for firmware that forgot. When the list of tables, MCFG, DMAR or IVRS is damaged, or lies in memory
+   that the kernel does not read tables from, the reading stops, nobody knows what is reserved and there is no
+   block, also when the damaged table is not one that names such memory. The screen then also says
+   that there is too little memory. The installer reads the tables with the same code and the same limits.
+   The general pool is filled from the memory map before these tables can be read, because reading them
+   needs pages. Free pages that they name leave the pool right after that, before the first process and
+   before any device gets access; what is in use by then stays: the kernel, its stack, what the loader handed over, and the
+   first page tables.
 2. **A kind of its own.** It never enters the frame pool and does not count in the quota of a process.
    The kernel keeps no mapping of it and accepts no pointer into it, and no driver gets its address. A build
    that combines it with the weight pool of the local AI, which starts at the same address, stops until that
