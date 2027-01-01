@@ -32,6 +32,7 @@ pub mod pci_bar;
 pub mod pci_root;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub mod recovery;
+#[cfg(not(feature = "smp-legacy-wire"))]
 pub mod recovery_start;
 #[cfg(feature = "smp-legacy-wire")]
 pub mod smp;
