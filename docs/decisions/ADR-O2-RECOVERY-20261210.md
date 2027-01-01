@@ -1048,6 +1048,13 @@ recovery key are left, and nothing in the new TPM knows the account.
   How a loader lets an installed disk start on a TPM that it does not know is decided in
   ADR-TPM-RECOVERY-PROOF-20270101, and not built.
 
+**Third amendment of 1 January 2027: a damaged `FLOOR` counts as gone.** Decided by the Builder
+workstream after an independent AI reading. The second amendment removes no epoch index when `FLOOR` is
+damaged or never written. That left such a computer without a way back, and it protected nobody,
+because whoever can damage `FLOOR` can also remove it. Item 4 of ADR-TPM-RECOVERY-PROOF-20270101 now
+says what missing and damaged mean. The recovery start removes the eight indices in both cases, still
+only after the person confirmed it. A TPM that gives an error or does not answer removes none. Not built.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row
