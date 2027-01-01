@@ -139,12 +139,19 @@ impl<'a> Canvas<'a> {
             i32::try_from(bottom).ok()?,
         ))
     }
+    // The clipped coordinates lie within this canvas, including on partial tiles.
+    // Keep the row loop out of the rounded shape loop on size-optimised targets.
+    #[inline(never)]
+    fn fill_row(&mut self, left: i32, right: i32, y: i32, color: u32) {
+        let row = (y - self.rect.y) as usize * self.rect.width as usize;
+        let start = row + (left - self.rect.x) as usize;
+        let end = row + (right - self.rect.x) as usize;
+        self.pixels[start..end].fill(color & 0x00ff_ffff);
+    }
     pub fn fill_rect(&mut self, r: Rect, color: u32) {
         if let Some((l, t, right, bottom)) = self.clipped(r) {
             for y in t..bottom {
-                for x in l..right {
-                    self.pixel(x, y, color);
-                }
+                self.fill_row(l, right, y, color);
             }
         }
     }
@@ -228,6 +235,14 @@ impl<'a> Canvas<'a> {
             )
         });
         for y in t..bottom {
+            // Between the corner arcs every sample of a solid fill is covered.
+            if stroke == 0
+                && alpha == 255
+                && (radius..r.height - radius).contains(&((y - r.y) as u32))
+            {
+                self.fill_row(l, right, y, color);
+                continue;
+            }
             for x in l..right {
                 let hidden = inner.map_or(0, |inner| {
                     rounded_samples(inner, radius.saturating_sub(stroke), x, y)
