@@ -297,6 +297,21 @@ fn the_question_keeps_the_keyboard_when_saving_is_no_longer_possible() {
     assert_eq!(sheets.ask(), None);
 }
 
+/// Files opens a newer version while the question before a close is open.
+#[test]
+fn the_question_keeps_the_keyboard_when_the_file_opens_again() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    sheets.request_close();
+    while sheets.focus() != Action::Save {
+        keys(&mut sheets, &[PhysicalKey::Tab]);
+    }
+    let revision = host.borrow_mut().save(FILE, b"x,b\nc,d\n");
+    sheets.open(FILE, revision, true);
+    assert!(sheets.actions().contains(&sheets.focus()));
+    tree(&sheets, SIZE, 1, |_| {});
+}
+
 /// 100 rows of 16 cells in the largest window: more cells in view than a tree holds.
 #[test]
 fn the_largest_table_fits_with_the_header_and_the_cursor() {

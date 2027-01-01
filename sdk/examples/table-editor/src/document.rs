@@ -673,6 +673,7 @@ impl<'a, T: Transport> Document<'a, T> {
             }
             Err(error) => self.failed(error),
         }
+        self.keep_focus();
     }
 
     /// Files gave the right again after the volume service was replaced. Only for the
@@ -749,7 +750,11 @@ impl<'a, T: Transport> Document<'a, T> {
     fn reopen(&mut self) {
         self.notice = Some(Notice::Reopen);
         self.changes += 1;
-        // An open question can have lost the choice with the keyboard.
+        self.keep_focus();
+    }
+
+    /// An open question can lose the choice with the keyboard.
+    fn keep_focus(&mut self) {
         if self.ask.is_some() && !self.actions().contains(&self.focus) {
             self.focus = Action::Keep;
         }
