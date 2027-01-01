@@ -10,6 +10,8 @@ variables and the TPM of that start:
   password is refused and the right one opens.
 - `fallback`: the power goes three times, once at the first page and twice while the release waits for somebody, the
   last time after 150 seconds in which the kernel neither confirms nor restarts. The loader then starts release 1, where the password still opens, and does not try the update again.
+- `among-others`: the update on one disk with our partitions in another order, between partitions of other systems.
+  No byte outside the update store and the volume changes.
 - `no-keyboard`: release 3 has no PS/2 keyboard, while its USB controller runs without one. A key does nothing, so
   nobody signs in. After three starts release 1 is back, and its keyboard signs in.
 - `usb-keyboard`: a computer with only a USB keyboard keeps the update after a sign-in.
@@ -74,6 +76,7 @@ from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import report_error
 import hw_inventory_image as esp_image
 import install_disk
+import run_disk_layouts as layouts
 from run import intel_iommu_args
 import run_product_boot as rpb
 import run_signed_desktop as rsd
@@ -405,6 +408,10 @@ class AfterReset(rsi.Look):
 
 class OwnFirst(First):
     """The account on the one disk, with its own recovery key."""
+
+
+class OtherFirst(First):
+    """The account between other partitions. The class holds the recovery key, and the cases run side by side."""
 
 
 class OwnRenews(Renews):
@@ -800,6 +807,7 @@ class Computer:
     def keep(self, directory) -> None:
         self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
         self.volume = (directory / "volume.img").read_bytes()
+        (directory / "store.img").unlink()  # 385 MiB for each start; `state` has the same bytes.
 
     def boot(self, person, lines, trial=(), signed=True, runs=True, usb: list[str] | None = None) -> dict:
         """`runs`: the desktop goes on; otherwise the kernel resets the machine.
@@ -853,7 +861,7 @@ class OneDisk(Computer):
         rpb.place(store, "recovery-0", "d5")
         self.state = bytes(store), self.state[1]
         self.disk = rpb.OUT / f"{name}-disk.img"
-        install_disk.write(self.disk, self.state[0], esp_image.build_image(rpb.OUT / "esp-desktop"), install_disk.SIZE)
+        install_disk.write(self.disk, self.state[0], esp_image.installation_image(rpb.OUT / "esp-desktop"), install_disk.SIZE)
         self.parts = install_disk.check(self.disk, self.state[0])
         self.volume = self.part("data")
 
@@ -890,6 +898,18 @@ class OneDisk(Computer):
         self.disk = directory / "disk.img"
         self.state = self.part("store"), (directory / "OVMF_VARS.fd").read_bytes()
         self.volume = self.part("data")
+
+
+class AmongOthers(OneDisk):
+    """That disk with our partitions in another order, between partitions of other systems."""
+
+    def __init__(self, name, report, kept, options):
+        super().__init__(name, report, kept, options)
+        self.parts = layouts.spread(self.disk)
+
+    def others(self) -> str:
+        """The digest of all bytes but those of the update store and the volume."""
+        return layouts.outside(self.disk, *sorted((self.parts["store"], self.parts["data"])))
 
 
 def system(serial: bytes, signed: bool) -> tuple[list[str], bytes]:
@@ -1104,6 +1124,13 @@ def forgotten(computer: OneDisk) -> None:
     computer.boot(InTrial, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS, "CONFIRMED"))
 
 
+def among_others(computer: AmongOthers) -> None:
+    before = computer.others()
+    computer.boot(OtherFirst, FIRST)
+    update(computer)
+    expect("the bytes outside our partitions", computer.others(), before)
+
+
 def changes(old: bytes, new: bytes, most: int = 8) -> list[int]:
     """The first sectors that differ; a changed length counts as its first extra or missing sector."""
     if old == new:
@@ -1160,7 +1187,7 @@ def without_accounts(volume: bytes) -> bytes:
 
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "second-copy": second_copy,
-         "both-damaged": both_damaged, "asked": asked, "recovery": recovery, "forgotten": forgotten,
+         "both-damaged": both_damaged, "asked": asked, "recovery": recovery, "forgotten": forgotten, "among-others": among_others,
          "locked-out": locked_out, "idle-lock": idle_lock,
          "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
@@ -1216,7 +1243,7 @@ def main() -> int:
         def run(name, case, kept) -> Computer | None:
             report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False)
             try:
-                computer = (OneDisk if name == "forgotten" else Computer)(name, report, kept, options)
+                computer = {"forgotten": OneDisk, "among-others": AmongOthers}.get(name, Computer)(name, report, kept, options)
                 case(computer)
                 report["passed"] = source_hash() == frozen
             except Exception as error:
@@ -1231,7 +1258,7 @@ def main() -> int:
         old = first.state, first.volume, first.tpm
         # Two at a time on a hosted runner, which has four CPUs; one start uses one and its TPM another.
         with ThreadPoolExecutor(max(2, min(6, (os.cpu_count() or 4) // 4))) as pool:
-            results = list(pool.map(lambda name: run(name, CASES[name], new if name in ("no-account", "forgotten") else old),
+            results = list(pool.map(lambda name: bool(run(name, CASES[name], new if name in ("no-account", "forgotten", "among-others") else old)),
                                     dict.fromkeys(args.case or CASES)))
     finally:
         build()  # restore the normal artifacts, as tools/test.py does

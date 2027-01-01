@@ -2634,6 +2634,75 @@ fn the_recovery_pages_are_whole_and_readable_at_every_size() {
     }
 }
 
+/// The letters of the language file are on pages that every app has, so an app can measure
+/// which ones the desktop reads. With another secret those are the same.
+#[test]
+fn no_look_at_a_shared_letter_depends_on_a_secret_on_the_screen() {
+    use nieuw_os_graphics::probe;
+    let backing = std::vec![0; crate::scene::MAX_PIXELS];
+    let key = "Z9Y8-WVUT-SRQP-NMKJ-HGFE-DCBA-7654-3210";
+    for (w, h, scale) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+        for (percent, page) in [100, 125, 150, 200]
+            .into_iter()
+            .flat_map(|n| [Page::Auth, Page::RecoveryKey, Page::RecoveryCopy].map(|p| (n, p)))
+        {
+            let draw = |password: &[u8], key: &str| {
+                let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+                scene.shell.settings.text_percent = percent;
+                scene.shell.setup_preview = true;
+                scene.shell.recovery = Recovery::Shown;
+                scene.shell.recovery_key.set(key);
+                if page == Page::Auth {
+                    scene.shell.flow = entry().flow;
+                    scene.shell.form_in_test = true;
+                }
+                scene.shell.open(page);
+                for &byte in password {
+                    if page == Page::Auth {
+                        scene.shell.flow.push_password_byte(byte).unwrap();
+                    }
+                }
+                scene.shell.revealed = page == Page::Auth;
+                if page == Page::RecoveryCopy {
+                    for (group, part) in scene.shell.recovery_copy.iter_mut().zip(key.split('-')) {
+                        group.set(part);
+                    }
+                }
+                let mut frame = std::vec![0; (w * h) as usize];
+                let mut texts = Vec::new();
+                let reads = probe::letter_reads(|| {
+                    texts = probe::record(|| {
+                        let all = Rect::new(0, 0, w, h);
+                        scene.render(all, &mut frame, &backing).unwrap();
+                    });
+                });
+                // Each text with a part of the secret, a password that is cut to its field too.
+                let secret = |text: &str| {
+                    text.len() > 3
+                        && (password.ends_with(text.as_bytes())
+                            || key.contains(text.trim_end_matches('-')))
+                };
+                let shown: Vec<_> = texts.iter().filter(|t| secret(&t.text)).collect();
+                assert!(!shown.is_empty(), "{page:?} {w} {percent}: not drawn");
+                assert!(
+                    shown.iter().all(|t| t.font.is_private()),
+                    "{page:?} {w} {percent}: a secret in shared letters"
+                );
+                reads
+            };
+            let one = draw(b"wWmM#@%& 0123", TEST_KEY);
+            assert!(
+                !one.is_empty(),
+                "the other texts come from the language file"
+            );
+            assert!(
+                one == draw(b"iIl1.,;: jtfr", key),
+                "{page:?} {w} {percent}: the reads depend on the secret"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_page_with_the_key_warns_not_to_share_it_at_every_size() {
     use nieuw_os_graphics::probe;

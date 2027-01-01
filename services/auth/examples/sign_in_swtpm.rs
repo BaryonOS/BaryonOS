@@ -22,6 +22,7 @@ use nieuw_os_tpm_crb::o2::{Op, EPOCH_FIRST};
 use std::path::Path;
 use swtpm::Swtpm;
 
+mod keys;
 mod swtpm;
 
 const ACCOUNT: u64 = 7;
@@ -1170,6 +1171,14 @@ fn main() {
     if keyed {
         tpm.forget_tries();
         meddle(&mut tpm, &guest, other, &new_u);
+    }
+    if let Some(kind) = kind {
+        let dir = Path::new(&dir).join("keys");
+        std::fs::create_dir(&dir).expect("a second state dir");
+        drop(tpm);
+        let mut tpm = Swtpm::start(&binary, &dir);
+        tpm.enrolled(kind);
+        keys::run(&mut tpm);
     }
     println!("SIGNIN:PASS");
 }

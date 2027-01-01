@@ -67,6 +67,43 @@ impl Backdrop {
 std::thread_local! {
     static DRAWN: RefCell<Option<Vec<Drawn>>> = const { RefCell::new(None) };
 }
+std::thread_local! {
+    static READS: RefCell<Option<Vec<usize>>> = const { RefCell::new(None) };
+}
+pub(crate) fn letter_read(what: usize) {
+    READS.with(|reads| {
+        if let Some(reads) = &mut *reads.borrow_mut() {
+            reads.push(what);
+        }
+    });
+}
+/// Every look in a letter set, which other processes can see, while `run` runs in this thread.
+pub fn letter_reads(run: impl FnOnce()) -> Vec<usize> {
+    READS.with(|reads| *reads.borrow_mut() = Some(Vec::new()));
+    run();
+    READS
+        .with(|reads| reads.borrow_mut().take())
+        .unwrap_or_default()
+}
+/// Tests of a program with the emergency set draw from `latin`, as the program does with a
+/// language file. This takes that away for the whole process, as without the file.
+#[cfg(feature = "compact-atlas")]
+pub fn without_letters() {
+    WITHOUT.store(true, Relaxed);
+}
+#[cfg(feature = "compact-atlas")]
+static WITHOUT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+#[cfg(feature = "compact-atlas")]
+pub(crate) fn latin() -> Option<&'static crate::letters::LetterSet<'static>> {
+    static LATIN: std::sync::OnceLock<crate::letters::LetterSet<'static>> =
+        std::sync::OnceLock::new();
+    (!WITHOUT.load(Relaxed)).then(|| {
+        LATIN.get_or_init(|| {
+            let file = include_bytes!("../assets/letters-latin.bnls");
+            crate::letters::LetterSet::parse(file).unwrap()
+        })
+    })
+}
 /// The texts that `frame` draws.
 pub fn record(frame: impl FnOnce()) -> Vec<Drawn> {
     DRAWN.with(|d| *d.borrow_mut() = Some(Vec::new()));

@@ -35,6 +35,7 @@ curves.
 | Peer certificates (`services/net-tls`, `services/nas`) | Ed25519 | Yes | ML-DSA-65 before pairing or remote storage enters the product. No product image uses this code yet |
 | Proof of the enrolled TPM and the salted session (`crates/tpm-session`, ADR-B03-TPM-IDENTITY-20261222) | ECDH P-384 with the endorsement key, before 31 December 2026 P-256; RSA-2048 on a TPM without P-384 | On a curve of the accepted size, or on RSA, alone | P-384 or RSA-2048 now, ML-KEM later. See item 5 |
 | Check of the loader by the firmware (UEFI Secure Boot) | Set by the firmware and its certificates; the test chain has RSA-2048 keys | Not on a curve, but classical | Remains. The dual signatures of a release start after this check and do not cover it |
+| Exchange with a security key (`crates/security-key-session`, #2406, not in a product) | ECDH and ECDSA P-256, AES-256-CBC, HMAC-SHA-256 | The exchange and the signature, yes | Forced by the standard, which offers nothing else yet. Only inside this exchange, and never the only protection: a sealed share in the TPM stands beside it. Follow the standard when it gets a post-quantum form |
 | Device licence key (ADR-DEVICE-LICENCE-20261216, not built) | ECC P-256 | Yes | Decide again before it is built |
 | Signatures on hardware test records (`docs/drivers/hw-allowed-signers`) | SSH keys | Yes | Development evidence, no product trust. Follows the signing tools |
 
