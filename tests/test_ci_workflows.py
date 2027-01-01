@@ -4766,13 +4766,14 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 self.assertTrue(any("window-session/" in line for line in calls))
                 self.assertTrue(any("--features assist-link" in line for line in calls))
                 self.assertTrue(any("window-session/" in line and "--features" not in line for line in calls))
-                for flags in ("--features trial-installation", "--features sign-in,project-keys"):
+                for flags in ("--features trial-installation", "--features sign-in,project-keys", "--features try-session"):
                     self.assertEqual(sum(flags in line for line in calls), 1)
                 for line in calls:
                     app = ("materiaal/" in line or "calculator/" in line
-                           or "--features trial-installation" in line or "--features sign-in," in line)
+                           or "--features trial-installation" in line or "--features sign-in," in line
+                           or "--features try-session" in line)
                     target = "target-apps" if app else "target"
-                    feature = re.search("--features (assist-link|try-session|inter-atlas)", line)
+                    feature = re.search("--features (assist-link|inter-atlas)", line)
                     self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):

@@ -157,7 +157,7 @@ jobs:
         run: |
           # Run independent app and scene tests on this runner. Separate Cargo
           # outputs avoid build locks. Join all three before collecting evidence.
-          # The app checks finish first. Run two independent scene profiles there
+          # The app checks finish first. Run three independent scene profiles there
           # while the default and assist-link suites still draw their screens.
           (
             set -eo pipefail
@@ -176,8 +176,6 @@ jobs:
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
             # Tests behind features that no other host run enables. Only the targets with such tests; the programs need the native target.
-            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --lib --features try-session 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-try.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.101.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml --lib --test text_size --features inter-atlas,text-scale,compact-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host-atlas.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
@@ -205,6 +203,8 @@ jobs:
             cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --lib --features trial-installation 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-trial.txt" || status=$?
           CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
             cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --lib --features sign-in,project-keys 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-sign-in.txt" || status=$?
+          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+            cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --lib --features try-session 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-try.txt" || status=$?
           wait "$scene" || status=$?
           wait "$assist" || status=$?
           exit "$status"
