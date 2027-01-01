@@ -22,6 +22,41 @@ def log(requests, magic=0x6A736677736872, flags=0) -> bytes:
 
 
 class Target(unittest.TestCase):
+    def test_empty_nvme_scan_covers_the_target_in_order(self):
+        def read(cid, sector):
+            return f"pci_nvme_read cid {cid} nsid 1 nlb 256 count 131072 lba {sector:#x}\n"
+
+        size = 3 * 131072
+        first, middle, last = read(7, 0), read(8, 256), read(9, 512)
+
+        def check(data):
+            with tempfile.TemporaryDirectory() as temporary:
+                directory = Path(temporary)
+                trace = directory / "target-reads.txt"
+                trace.write_text(data, encoding="ascii")
+                try:
+                    runner.check_empty_scan(directory, size)
+                finally:
+                    saved = directory / "first-install.trace"
+                    self.assertEqual(saved.read_text(encoding="ascii"), data)
+                    self.assertFalse(trace.exists())
+
+        check(read(1, 0) + first + middle + last + read(10, 0))
+        check(read(65534, 0) + read(0, 256) + read(1, 512))
+        prefix = "1234@1735689600.123456:"
+        check(prefix + first + prefix + middle + prefix + last)
+        for bad in (prefix + first + prefix + middle + prefix + middle,
+                    first + "unrelated:" + middle + last,
+                    first * 3, first + last + middle, first + middle + middle,
+                    first + read(8, 257) + last, first + read(7, 256) + last,
+                    read(65535, 0) + read(0, 256) + read(1, 512),
+                    first + middle.replace("nsid 1", "nsid 2") + last,
+                    first + middle.replace("131072", "512") + last):
+            with self.subTest(trace=bad):
+                self.assertEqual(runner.long_reads(bad), 3)
+                with self.assertRaisesRegex(ValueError, "contiguous"):
+                    check(bad)
+
     def test_service_refusal_must_be_the_only_outcome(self):
         token = b"BOOT:INSTALLER:TOKEN\r\n"
         exit_boot = b"BOOT:EBS_OK\n"
