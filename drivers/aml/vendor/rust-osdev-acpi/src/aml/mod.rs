@@ -255,9 +255,9 @@ impl<H: Handler> Interpreter<H> {
                         let operand = target.clone().unwrap_reference();
                         let value = match *operand {
                             Object::FieldUnit(ref field) => {
-                                self.do_field_read(field)?.to_integer(self.integer_size)?
+                                self.do_field_read(field)?.to_integer_implicit(self.integer_size)?
                             }
-                            _ => operand.to_integer(self.integer_size)?,
+                            _ => operand.to_integer_implicit(self.integer_size)?,
                         };
                         let new_value = self.int(if op.op == Opcode::Increment {
                             value.wrapping_add(1)
@@ -289,6 +289,8 @@ impl<H: Handler> Interpreter<H> {
                             Argument::Object(source2),
                             Argument::Object(target)
                         ]);
+                        let source1 = source1.clone().unwrap_transparent_reference();
+                        let source2 = source2.clone().unwrap_transparent_reference();
                         let source1 = source1.as_buffer()?;
                         let source2 = source2.as_buffer()?;
                         let result = {
@@ -300,7 +302,13 @@ impl<H: Handler> Interpreter<H> {
                                 }
                             }
                             let (first, second) = (strip_end_tag(source1), strip_end_tag(source2));
-                            object_size(first.len() + second.len() + 2)?;
+                            object_size(
+                                first
+                                    .len()
+                                    .checked_add(second.len())
+                                    .and_then(|length| length.checked_add(2))
+                                    .ok_or(AmlError::TooMuch(Limit::Size))?,
+                            )?;
                             let mut buffer = Vec::from(first);
                             buffer.extend_from_slice(second);
                             // Add a new end-tag
@@ -1642,8 +1650,8 @@ impl<H: Handler> Interpreter<H> {
     fn do_binary_maths(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(left), Argument::Object(right), Argument::Object(target)]);
 
-        let left = left.clone().unwrap_transparent_reference().to_integer(self.integer_size)?;
-        let right = right.clone().unwrap_transparent_reference().to_integer(self.integer_size)?;
+        let left = left.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
+        let right = right.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
 
         let result = match op.op {
             Opcode::Add => left.wrapping_add(right),
@@ -1676,8 +1684,8 @@ impl<H: Handler> Interpreter<H> {
             Argument::Object(quotient_target)
         ]);
 
-        let dividend = dividend.clone().unwrap_transparent_reference().to_integer(self.integer_size)?;
-        let divisor = divisor.clone().unwrap_transparent_reference().to_integer(self.integer_size)?;
+        let dividend = dividend.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
+        let divisor = divisor.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
         let quotient = dividend.checked_div(divisor).ok_or(AmlError::DivideByZero)?;
 
         self.do_store(remainder_target.clone(), Object::Integer(dividend % divisor).wrap())?;
@@ -1689,7 +1697,8 @@ impl<H: Handler> Interpreter<H> {
 
     fn do_unary_maths(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(operand), Argument::Object(target)]);
-        let operand = self.int(operand.clone().unwrap_transparent_reference().to_integer(self.integer_size)?);
+        let operand =
+            self.int(operand.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?);
 
         let result = match op.op {
             // The position of the highest bit, counted from 1; 0 if there is none.
@@ -1709,7 +1718,7 @@ impl<H: Handler> Interpreter<H> {
     fn do_logical_op(&self, context: &mut MethodContext, op: OpInFlight) -> Result<(), AmlError> {
         if op.op == Opcode::LNot {
             extract_args!(op => [Argument::Object(operand)]);
-            let operand = operand.clone().unwrap_transparent_reference().as_integer()?;
+            let operand = operand.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
             context.contribute_arg(Argument::Object(self.truth(operand == 0).wrap()));
             context.retire_op(op);
             return Ok(());
@@ -1719,15 +1728,20 @@ impl<H: Handler> Interpreter<H> {
         let left = left.clone().unwrap_transparent_reference();
         let right = right.clone().unwrap_transparent_reference();
 
-        let mut int_size = self.integer_size;
+        if matches!(op.op, Opcode::LAnd | Opcode::LOr) {
+            let left = left.to_integer_implicit(self.integer_size)?;
+            let right = right.to_integer_implicit(self.integer_size)?;
+            let result = if op.op == Opcode::LAnd { left != 0 && right != 0 } else { left != 0 || right != 0 };
+            context.contribute_arg(Argument::Object(self.truth(result).wrap()));
+            context.retire_op(op);
+            return Ok(());
+        }
 
         // Make sure both sides are the same type.
         let right = match *left {
-            Object::Integer(_) => &Object::Integer(right.to_integer(self.integer_size)?),
+            Object::Integer(_) => &Object::Integer(right.to_integer_implicit(self.integer_size)?),
             Object::String(_) => &Object::String(right.as_string()?.into_owned()),
             Object::Buffer(_) => {
-                // When doing && or ||, uACPI and NT only compare the first 4 bytes of a buffer.
-                int_size = IntegerSize::FourBytes;
                 if right.typ() == ObjectType::Buffer {
                     &*right
                 } else {
@@ -1739,8 +1753,6 @@ impl<H: Handler> Interpreter<H> {
 
         let ordering = left.aml_cmp(right);
         let result = match op.op {
-            Opcode::LAnd => (left.to_integer(int_size)? > 0) && (right.to_integer(int_size)? > 0),
-            Opcode::LOr => (left.to_integer(int_size)? > 0) || (right.to_integer(int_size)? > 0),
             Opcode::LNotEqual => ordering?.is_ne(),
             Opcode::LLessEqual => ordering?.is_le(),
             Opcode::LGreaterEqual => ordering?.is_ge(),
@@ -1950,7 +1962,7 @@ impl<H: Handler> Interpreter<H> {
         let result = match source1.typ() {
             ObjectType::Integer => {
                 let source1 = source1.as_integer()?;
-                let source2 = source2.to_integer(self.integer_size)?;
+                let source2 = source2.to_integer_implicit(self.integer_size)?;
                 let mut buffer = Vec::new();
                 if self.integer_size == IntegerSize::EightBytes {
                     buffer.extend_from_slice(&source1.to_le_bytes());
@@ -1995,7 +2007,7 @@ impl<H: Handler> Interpreter<H> {
     /// Read the digits in one base and write them in the other.
     fn do_bcd(&self, context: &mut MethodContext, op: OpInFlight, from: u64, to: u64) -> Result<(), AmlError> {
         extract_args!(op => [Argument::Object(value), Argument::Object(target)]);
-        let mut value = value.clone().unwrap_transparent_reference().to_integer(self.integer_size)?;
+        let mut value = value.clone().unwrap_transparent_reference().to_integer_implicit(self.integer_size)?;
 
         let mut result = 0u64;
         let mut place = 1u64;

@@ -1594,3 +1594,259 @@ fn reviewed_expanded_buffer_strings_use_exact_final_length() {
         .unwrap();
     assert!(matches!(&*saved, Object::String(value) if value == accepted));
 }
+
+#[test]
+fn reviewed_implicit_numeric_operands_share_hex_rules_but_explicit_stays_decimal() {
+    use aml_interpreter::aml::object::Object;
+    for (revision, long, ones) in [
+        (1, 0x1234_5678, 0xffff_ffff),
+        (2, 0x1234_5678_9abc_def0, u64::MAX),
+    ] {
+        let interpreter = review_interpreter(revision);
+        let binary = |name: &str, a: Object, b: Object| {
+            interpreter.evaluate(name.parse().unwrap(), vec![a.wrap(), b.wrap()])
+        };
+        let answer = binary("\\AMIX", Object::String("10".into()), Object::Integer(1));
+        assert!(
+            matches!(answer.as_ref().map(|value| value.as_integer()), Ok(Ok(17))),
+            "{answer:?}"
+        );
+        for (text, expected) in [
+            ("aFtail", 0xaf),
+            ("0x10", 0),
+            ("123456789ABCDEF01", long),
+            ("é", 0),
+            ("FZ", 15),
+        ] {
+            for (a, b) in [
+                (Object::String(text.into()), Object::Integer(0)),
+                (Object::Integer(0), Object::String(text.into())),
+            ] {
+                assert_eq!(
+                    binary("\\AMIX", a, b).unwrap().as_integer().unwrap(),
+                    expected,
+                    "revision {revision}: {text}"
+                );
+            }
+        }
+        assert_eq!(
+            binary("\\ADIV", Object::String("10".into()), Object::Integer(2))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            8
+        );
+        assert_eq!(
+            interpreter
+                .evaluate(
+                    "\\ANOT".parse().unwrap(),
+                    vec![Object::String("A".into()).wrap()]
+                )
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            ones ^ 10
+        );
+        assert_eq!(
+            interpreter
+                .evaluate("\\AINC".parse().unwrap(), vec![])
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            17
+        );
+        assert_eq!(
+            interpreter
+                .evaluate("\\ADEC".parse().unwrap(), vec![])
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            16
+        );
+        for (name, left, right, expected) in [
+            ("\\LGAN", "A", 1, ones),
+            ("\\LGAN", "0", 1, 0),
+            ("\\LGOR", "A", 0, ones),
+        ] {
+            assert_eq!(
+                binary(name, Object::String(left.into()), Object::Integer(right))
+                    .unwrap()
+                    .as_integer()
+                    .unwrap(),
+                expected
+            );
+            assert_eq!(
+                binary(name, Object::Integer(right), Object::String(left.into()))
+                    .unwrap()
+                    .as_integer()
+                    .unwrap(),
+                expected
+            );
+        }
+        assert_eq!(
+            interpreter
+                .evaluate(
+                    "\\LGNT".parse().unwrap(),
+                    vec![Object::String("A".into()).wrap()]
+                )
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            interpreter
+                .evaluate(
+                    "\\LGNT".parse().unwrap(),
+                    vec![Object::String("0".into()).wrap()]
+                )
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            ones
+        );
+        for name in ["\\AMIX", "\\LGAN", "\\LGOR"] {
+            for (a, b) in [
+                (Object::String(String::new()), Object::Integer(0)),
+                (Object::Integer(0), Object::String(String::new())),
+            ] {
+                assert!(binary(name, a, b).is_err());
+            }
+        }
+        let reference = Object::Reference {
+            kind: aml_interpreter::aml::object::ReferenceKind::RefOf,
+            inner: Object::Integer(16).wrap(),
+        };
+        assert!(
+            binary("\\AMIX", reference, Object::Integer(1)).is_err(),
+            "implicit conversion must not add reference authority"
+        );
+        for (text, expected) in [("10", 10), ("0x10", 16)] {
+            assert_eq!(
+                interpreter
+                    .evaluate(
+                        "\\XNUM".parse().unwrap(),
+                        vec![Object::String(text.into()).wrap()]
+                    )
+                    .unwrap()
+                    .as_integer()
+                    .unwrap(),
+                expected
+            );
+        }
+        assert_eq!(
+            interpreter
+                .evaluate(
+                    "\\MBIN".parse().unwrap(),
+                    vec![Object::String("10".into()).wrap()]
+                )
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            0x16
+        );
+        let joined = binary("\\MCAT", Object::Integer(1), Object::String("10".into())).unwrap();
+        let mut expected = vec![0; if revision == 1 { 8 } else { 16 }];
+        expected[0] = 1;
+        expected[if revision == 1 { 4 } else { 8 }] = 16;
+        assert_eq!(joined.as_buffer().unwrap(), &expected);
+    }
+}
+
+#[test]
+fn reviewed_resource_concatenation_evaluates_argument_and_local_buffers() {
+    use aml_interpreter::aml::{object::Object, AmlError, Limit, MAX_OBJECT};
+    let interpreter = review_interpreter(2);
+    let first = vec![0x22, 0x20, 0, 0x79, 0];
+    let second = vec![0x22, 0x40, 0, 0x79, 0];
+    let answer = interpreter.evaluate(
+        "\\RARG".parse().unwrap(),
+        vec![
+            Object::Buffer(first.clone()).wrap(),
+            Object::Buffer(second.clone()).wrap(),
+        ],
+    );
+    assert!(answer.is_ok(), "{answer:?}");
+    let expected = [0x22, 0x20, 0, 0x22, 0x40, 0, 0x79, 0];
+    assert_eq!(answer.unwrap().as_buffer().unwrap(), &expected);
+    assert_eq!(
+        interpreter
+            .evaluate("\\RLOC".parse().unwrap(), vec![])
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
+        &expected
+    );
+    // Synthetic size-bound fixture; no resource-descriptor validity claim for padding bytes.
+    let mut full = vec![0; MAX_OBJECT];
+    full[MAX_OBJECT - 2] = 0x79;
+    let call = |a: Object, b: Object| {
+        interpreter.evaluate("\\RARG".parse().unwrap(), vec![a.wrap(), b.wrap()])
+    };
+    let answer = call(Object::Buffer(full.clone()), Object::Buffer(vec![0x79, 0])).unwrap();
+    assert_eq!(answer.as_buffer().unwrap(), &full);
+    let retained = interpreter
+        .evaluate("\\RCAT".parse().unwrap(), vec![])
+        .unwrap();
+    assert_eq!(
+        retained.as_buffer().unwrap(),
+        &[0; 8],
+        "existing nonempty buffer keeps its length on ordinary Store"
+    );
+    assert!(matches!(
+        call(
+            Object::Buffer(full.clone()),
+            Object::Buffer(vec![1, 0x79, 0])
+        ),
+        Err(AmlError::TooMuch(Limit::Size))
+    ));
+    for (a, b) in [
+        (Object::String("bad".into()), Object::Buffer(second)),
+        (Object::Buffer(first), Object::String("bad".into())),
+    ] {
+        assert!(call(a, b).is_err());
+    }
+    let retained_after = interpreter
+        .evaluate("\\RCAT".parse().unwrap(), vec![])
+        .unwrap();
+    assert_eq!(
+        retained_after.as_buffer().unwrap(),
+        retained.as_buffer().unwrap()
+    );
+}
+
+#[test]
+fn reviewed_buffer_comparison_orders_bytes_before_length() {
+    use aml_interpreter::aml::object::Object;
+    for (revision, truth) in [(1, 0xffff_ffff), (2, u64::MAX)] {
+        let interpreter = review_interpreter(revision);
+        for (left, right) in [
+            (vec![0xff], vec![0, 0]),
+            (vec![], vec![0]),
+            (vec![1], vec![1, 0]),
+            (vec![1, 0], vec![1]),
+            (vec![0, 255], vec![1]),
+            (vec![0, 255], vec![0, 254, 0]),
+            (vec![0x80], vec![0x7f]),
+            (vec![1, 2], vec![1, 2]),
+        ] {
+            for (method, relation) in [
+                ("\\GCMP", left > right),
+                ("\\LCMP", left < right),
+                ("\\ECMP", left == right),
+            ] {
+                let answer = interpreter.evaluate(
+                    method.parse().unwrap(),
+                    vec![
+                        Object::Buffer(left.clone()).wrap(),
+                        Object::Buffer(right.clone()).wrap(),
+                    ],
+                );
+                assert!(
+                    matches!(answer.as_ref().map(|value| value.as_integer()), Ok(Ok(value)) if value == if relation { truth } else { 0 }),
+                    "revision {revision}, {method}: {left:?} vs {right:?}: {answer:?}"
+                );
+            }
+        }
+    }
+}

@@ -99,3 +99,10 @@ is checked before output allocation or destination mutation. The same final-leng
 to the terminator added by `ToBuffer(String)` and to buffer decimal/hex strings; exact-limit
 outputs are accepted without charging a temporary trailing separator. Existing String-to-String
 and explicit `ToString` text behavior, byte formats and all size limits remain unchanged.
+
+Implicit numeric operands now reuse the Store hexadecimal-string conversion, including arithmetic,
+logical integer operators, integer concatenation and BCD inputs. Explicit `ToInteger` keeps its
+separate decimal/`0x` syntax. Resource concatenation evaluates transparent local/argument buffer
+references before applying the existing end-tag/checksum policy and size bound. Buffer relational
+comparison uses unsigned byte lexicographic ordering, with length breaking equal-prefix ties.
+Strict timeout, sleep, index and length operand rules remain outside these corrections.

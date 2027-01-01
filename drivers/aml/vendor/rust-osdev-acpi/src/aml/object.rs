@@ -364,7 +364,18 @@ impl Object {
         }
     }
 
-    /// Converts the object to an integer. Used for both implicit and explicit conversions.
+    /// Implicit numeric operands share the hexadecimal string conversion used by Store.
+    pub(crate) fn to_integer_implicit(&self, integer_size: IntegerSize) -> Result<u64, AmlError> {
+        if matches!(self, Object::String(_)) {
+            let mut integer = Object::Integer(0);
+            integer.replace_with_implicit_casting(self.clone(), integer_size)?;
+            integer.as_integer()
+        } else {
+            self.to_integer(integer_size)
+        }
+    }
+
+    /// Converts the object to an integer with explicit `ToInteger` string syntax.
     ///
     /// To avoid the cast, use [`Object::as_integer`] instead.
     pub fn to_integer(&self, integer_size: IntegerSize) -> Result<u64, AmlError> {
@@ -597,13 +608,7 @@ impl Object {
         match (self, &other) {
             (Object::Integer(a), Object::Integer(b)) => Ok(a.cmp(b)),
             (Object::String(a), Object::String(b)) => Ok(a.cmp(b)),
-            (Object::Buffer(a), Object::Buffer(b)) => {
-                let size_cmp = a.len().cmp(&b.len());
-                if size_cmp != Ordering::Equal {
-                    return Ok(size_cmp);
-                }
-                Ok(a.cmp(b))
-            }
+            (Object::Buffer(a), Object::Buffer(b)) => Ok(a.cmp(b)),
             _ => Err(AmlError::InvalidOperationOnObject { op: Operation::LogicalOp, typ: self.typ() }),
         }
     }

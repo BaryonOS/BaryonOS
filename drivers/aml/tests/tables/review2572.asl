@@ -161,4 +161,27 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REV2572", 1)
     Method (TBUF, 1) { Return (ToBuffer (Arg0, CNBF)) }
     Method (DSTR, 1) { Return (ToDecimalString (Arg0, CNDC)) }
     Method (HSTR, 1) { Return (ToHexString (Arg0, CNHX)) }
+
+    Method (AMIX, 2) { Return (Add (Arg0, Arg1)) }
+    Method (ADIV, 2) { Divide (Arg0, Arg1, , Local0); Return (Local0) }
+    Method (ANOT, 1) { Return (Not (Arg0)) }
+    Method (LGAN, 2) { Return (LAnd (Arg0, Arg1)) }
+    Method (LGOR, 2) { Return (LOr (Arg0, Arg1)) }
+    Method (LGNT, 1) { Return (LNot (Arg0)) }
+    Method (MCAT, 2) { Return (Concatenate (Arg0, Arg1)) }
+    Method (MBIN, 1) { Return (ToBCD (Arg0)) }
+    Method (XNUM, 1) { Return (ToInteger (Arg0)) }
+    Name (INCX, "10")
+    Method (AINC) { Return (Increment (INCX)) }
+    Method (ADEC) { Return (Decrement (INCX)) }
+    Name (RCAT, Buffer (0) {})
+    Method (RARG, 2) { Return (ConcatenateResTemplate (Arg0, Arg1, RCAT)) }
+    Method (RLOC) {
+        Local0 = Buffer (5) { 0x22, 0x20, 0, 0x79, 0 }
+        Local1 = Buffer (5) { 0x22, 0x40, 0, 0x79, 0 }
+        Return (ConcatenateResTemplate (Local0, Local1))
+    }
+    Method (GCMP, 2) { Return (LGreater (Arg0, Arg1)) }
+    Method (LCMP, 2) { Return (LLess (Arg0, Arg1)) }
+    Method (ECMP, 2) { Return (LEqual (Arg0, Arg1)) }
 }
