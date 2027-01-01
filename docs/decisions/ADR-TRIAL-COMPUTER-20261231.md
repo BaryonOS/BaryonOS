@@ -57,6 +57,7 @@ With both files neither text is in any of these kernels, and the mark of the tri
 - Passing in a virtual machine proves nothing about a physical disk, IOMMU or TPM.
 - The time of a physical TPM is not measured yet. That comes before the disk is emptied.
 - An IOMMU that is found but cannot be switched on, memory reserved for another device, and a USB controller of a newer or unnamed kind are checked by code and not tried in QEMU.
+- No case of `tools/run_trial_installation.py` reaches these stop codes: `NVME_NUMBER`, `NVME_RESERVED`, `NVME_ISOLATION`, `NVME_RECORD`, `NVME_MOVED`, `NVME_OPEN`, `NVME_START`, `NVME_START_KIND` and `NVME_START_TIME`.
 - Emptying the disk, using the image, installing and ending the trial each need their own approval. This record gives none.
 
 **Rollback:** Revert the change as a whole. Both stops then hold again. A trial that runs is ended first, with its own medium.

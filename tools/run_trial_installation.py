@@ -51,13 +51,13 @@ ENDED, UNFINISHED, KEPT, CANCELLED = (T + word for word in (b"ENDED", b"UNFINISH
 DESKTOP = b"WINDOW:MANIFEST:PASS"
 COMPUTER_MARK, SAME = b"BOOT:TRIAL_COMPUTER:NOT_A_RELEASE", b"TRIAL_COMPUTER:SAME"
 # The computer of `--computer`. A case changes one of these at a time.
-SHAPE = dict(iommu=True, port="pcie-root-port", port_at=0xc, disk="", usb_at=0xb, processor="", more=())
+SHAPE = dict(iommu=True, port="pcie-root-port", port_at=0xc, disk="", usb="qemu-xhci", usb_at=0xb, processor="", more=())
 # A stop switches the virtual machine off. Paused, its last lines and screen can still be read.
 PAUSE = ("-action", "shutdown=pause")
 
 
 def shaped_usb() -> list[str]:
-    return ["-device", f"qemu-xhci,id=usb,addr={SHAPE['usb_at']:#x}"]
+    return ["-device", f"{SHAPE['usb']},id=usb,addr={SHAPE['usb_at']:#x}"]
 
 
 def shaped_target(_target: str, with_medium: bool) -> list[str]:
@@ -624,7 +624,9 @@ DIFFERENT = {
     "another port": (dict(port="ioh3420"), b"OTHER_PORT"),
     "another disk": (dict(disk=",use-intel-id=on"), b"OTHER_DISK"),
     "USB in another place": (dict(usb_at=0xe), b"OTHER_USB"),
-    "a second USB controller": (dict(more=("-device", "qemu-xhci,id=second,addr=0xe")), b"OTHER_USB"),
+    "another USB controller in the same place": (dict(usb="nec-usb-xhci"), b"OTHER_USB"),
+    # Before the right one: the last controller is then the right one, and only their number can refuse.
+    "a second USB controller": (dict(more=("-device", "qemu-xhci,id=second,addr=0xa")), b"OTHER_USB"),
     "an older USB controller": (dict(more=("-device", "ich9-usb-uhci1,id=old,addr=0xe")), b"OLDER_USB"),
     "no IOMMU": (dict(iommu=False), b"NVME_UNIT"),
 }
