@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "8131b56d7e262cd466994132f150c3c2beff2ac0",
+  "assessment_basis": "tested_commit",
+  "branch": "codex/desktop-app-keyboard",
+  "task": "Use the selected keyboard layout for text in Files and Spreadsheets",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a signed test image Files saved French and German keyboard input and displayed the exact text after a cold start. Spreadsheets has host coverage including a single non-ASCII letter followed by Enter. The test image predates a test comment correction. Installed Spreadsheets input and physical keyboards remain unverified. No criterion is accepted."
+}

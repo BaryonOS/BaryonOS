@@ -207,8 +207,10 @@ window or a page over the apps drops it, and the key does its own work once. Bac
 Escape take only the accent away. The accent of a password field is another one and never
 reaches an app. The on-screen keyboard shows US English and types what it shows.
 
-The queue of an app erases the text of a key when the app has taken it, and at a lock. No
-program uses opcode 54 yet: Files and Sheets follow.
+The queue of an app erases the text of a key when the app has taken it, and at a lock. Files
+and Sheets use opcode 54 and keep no accent themselves; text counts before a shortcut, so a
+sign with AltGr is typed and starts nothing. A key that starts an accent with AltGr does not
+reach the app, which could take it for its own shortcut with Alt.
 
 ## Apps that wait for input
 

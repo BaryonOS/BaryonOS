@@ -13,7 +13,7 @@ use nieuw_os_document_session::{
     EditMode,
 };
 use nieuw_os_graphics::text::labels::{set_language, UI};
-use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+use ui_core::{find, KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::Status;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,32 +89,22 @@ pub enum Action {
 
 pub const PIN_LIMIT: usize = 3;
 const MENU_LEN: usize = 8;
+/// In characters.
 const QUERY_LIMIT: usize = 24;
 
-/// Rank only the visible label. The query contains ASCII from the keyboard.
-fn match_rank(label: &[u8], query: &[u8]) -> Option<u8> {
-    if label
-        .get(..query.len())
-        .is_some_and(|start| start.eq_ignore_ascii_case(query))
-    {
+/// Rank only the visible label. Capitals do not count, in any letter set.
+fn match_rank(label: &str, query: &str) -> Option<u8> {
+    if find::starts_with(label, query) {
         return Some(0);
     }
-    let contains = |term: &[u8]| {
-        label
-            .windows(term.len())
-            .any(|part| part.eq_ignore_ascii_case(term))
-    };
+    let contains = |term: &str| find::contains(label, term);
     if contains(query) {
         return Some(1);
     }
-    if !query.contains(&b' ') {
+    if !query.contains(' ') {
         return None;
     }
-    query
-        .split(|&byte| byte == b' ')
-        .filter(|word| !word.is_empty())
-        .all(contains)
-        .then_some(2)
+    query.split_ascii_whitespace().all(contains).then_some(2)
 }
 
 /// What is at a place of the window.
@@ -382,7 +372,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     fn matches(&self) -> impl Iterator<Item = Action> + '_ {
         // Collapse spaces for ranking without changing what the person typed.
-        let mut bytes = [0; QUERY_LIMIT];
+        let mut bytes = [0; 4 * QUERY_LIMIT];
         let mut len = 0;
         for word in self.query.split_ascii_whitespace() {
             if len != 0 {
@@ -392,6 +382,7 @@ impl<'a, T: Transport> Document<'a, T> {
             bytes[len..len + word.len()].copy_from_slice(word.as_bytes());
             len += word.len();
         }
+        let query = core::str::from_utf8(&bytes[..len]).unwrap_or_default();
 
         // Score once, then walk each rank in the original menu order.
         let actions = self.menu_actions();
@@ -407,7 +398,7 @@ impl<'a, T: Transport> Document<'a, T> {
                             .unwrap_or(PIN_LIMIT) as u8,
                     )
                 } else {
-                    match_rank(label.as_bytes(), &bytes[..len])
+                    match_rank(label, query)
                 };
             }
         }
@@ -445,10 +436,10 @@ impl<'a, T: Transport> Document<'a, T> {
         };
     }
 
-    fn find(&mut self, key: PhysicalKey, m: KeyboardModifiers) -> bool {
+    fn find(&mut self, key: PhysicalKey, m: KeyboardModifiers, text: &str) -> bool {
         use PhysicalKey::*;
         let searching = self.ask == Some(Ask::Find);
-        if m.alt() || m.super_key() {
+        if text.is_empty() && (m.alt() || m.super_key()) {
             return false;
         }
         if m.control() {
@@ -463,18 +454,17 @@ impl<'a, T: Transport> Document<'a, T> {
         } else if searching && key == Backspace {
             self.query.pop();
         } else {
-            let Some(ch) = ui_core::us_character(key, m.shift(), false) else {
-                return false;
-            };
-            if !(ch.is_ascii_graphic() || ch == b' ' && searching) {
+            if text.is_empty() || text == " " && !searching {
                 return false;
             }
-            if self.query.len() >= QUERY_LIMIT || self.query.try_reserve(1).is_err() {
+            if self.query.chars().count() + text.chars().count() > QUERY_LIMIT
+                || self.query.try_reserve(text.len()).is_err()
+            {
                 self.focus = Action::Keep;
                 self.changes += 1;
                 return true;
             }
-            self.query.push(char::from(ch));
+            self.query.push_str(text);
         }
         self.show_matches();
         true
@@ -484,7 +474,7 @@ impl<'a, T: Transport> Document<'a, T> {
         self.ask = Some(Ask::Find);
         self.result = 0;
         // A single stray character followed by Enter still closes the menu.
-        if !self.query.is_empty() && self.query.trim_ascii().len() < 2 {
+        if !self.query.is_empty() && self.query.trim_ascii().chars().nth(1).is_none() {
             self.focus = Action::Keep;
         } else {
             self.focus_match();
@@ -900,7 +890,7 @@ impl<'a, T: Transport> Document<'a, T> {
             .flatten()
     }
 
-    fn edit_goal(&mut self, key: PhysicalKey) -> bool {
+    fn edit_goal(&mut self, key: PhysicalKey, typed: &str) -> bool {
         use PhysicalKey::*;
         let text = &mut self.goal.text;
         if key == Backspace {
@@ -919,7 +909,11 @@ impl<'a, T: Transport> Document<'a, T> {
                 Keypad9 => b'9',
                 KeypadDecimal => b'.',
                 KeypadSubtract => b'-',
-                _ => ui_core::us_character(key, false, false).unwrap_or(0),
+                // On AZERTY a digit needs Shift.
+                _ => match *typed.as_bytes() {
+                    [sign] => sign,
+                    _ => 0,
+                },
             };
             if !matches!(digit, b'0'..=b'9' | b'.' | b',' | b'-') {
                 return false;
@@ -956,12 +950,24 @@ impl<'a, T: Transport> Document<'a, T> {
         true
     }
 
+    /// On US English, for a caller without a layout.
     pub fn key(&mut self, event: KeyboardEvent) {
         self.window_key(event, true);
     }
 
     /// Only a complete preview in the presented frame can authorize Use.
     pub fn window_key(&mut self, event: KeyboardEvent, target_visible: bool) {
+        self.handle_key(event, None, target_visible);
+    }
+
+    /// Use the text supplied by the window, even when a key produced no character.
+    pub fn window_text(&mut self, event: KeyboardEvent, typed: &str, target_visible: bool) {
+        if !crate::editor::shortcut_text(event, typed) {
+            self.handle_key(event, Some(typed), target_visible);
+        }
+    }
+
+    fn handle_key(&mut self, event: KeyboardEvent, text: Option<&str>, target_visible: bool) {
         use PhysicalKey::*;
         if self.ask == Some(Ask::Target)
             && self.focus == Action::UseTarget
@@ -973,13 +979,20 @@ impl<'a, T: Transport> Document<'a, T> {
         let press = event.action == KeyAction::Press;
         let m = event.modifiers;
         if self.ask.is_some() {
-            if press && matches!(self.ask, Some(Ask::Menu | Ask::Find)) && self.find(event.key, m) {
+            let mut sign = [0; 4];
+            let typed = text.unwrap_or_else(|| {
+                ui_core::us_text(event).map_or("", |c| c.encode_utf8(&mut sign))
+            });
+            if press
+                && matches!(self.ask, Some(Ask::Menu | Ask::Find))
+                && self.find(event.key, m, typed)
+            {
                 return;
             }
             if self.ask == Some(Ask::Target)
                 && press
-                && !(m.shift() || m.control() || m.alt() || m.super_key())
-                && self.edit_goal(event.key)
+                && (!typed.is_empty() || !(m.shift() || m.control() || m.alt() || m.super_key()))
+                && self.edit_goal(event.key, typed)
             {
                 return;
             }
@@ -1069,7 +1082,7 @@ impl<'a, T: Transport> Document<'a, T> {
                 _ => self.write,
             }
         {
-            self.cell_key(event);
+            self.cell_key(event, text);
         }
     }
 
@@ -1132,7 +1145,7 @@ impl<'a, T: Transport> Document<'a, T> {
     }
 
     fn press(&mut self, key: PhysicalKey, left_shift: bool, left_control: bool) {
-        self.cell_key(KeyboardEvent {
+        let event = KeyboardEvent {
             key,
             action: KeyAction::Press,
             modifiers: KeyboardModifiers {
@@ -1140,15 +1153,20 @@ impl<'a, T: Transport> Document<'a, T> {
                 left_control,
                 ..KeyboardModifiers::default()
             },
-        });
+        };
+        self.cell_key(event, None);
     }
 
     /// A key for the cells. Undo and redo also go past a table that was replaced.
-    fn cell_key(&mut self, event: KeyboardEvent) {
+    fn cell_key(&mut self, event: KeyboardEvent, text: Option<&str>) {
         if self.swaps(event) {
             return self.swap();
         }
-        self.cells.key(event);
+        if let Some(typed) = text {
+            self.cells.window_key(event, typed);
+        } else {
+            self.cells.key(event);
+        }
     }
 
     fn swaps(&self, event: KeyboardEvent) -> bool {
@@ -1389,8 +1407,8 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// The keyboard went to another window, or keys were lost.
     pub fn cancel_input(&mut self) {
-        self.cancel_search();
         self.cells.drop_accent();
+        self.cancel_search();
     }
 
     fn save(&mut self) {
@@ -1552,5 +1570,18 @@ impl<'a, T: Transport> Document<'a, T> {
         self.replaced = None;
         self.review = None;
         self.sent = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::match_rank;
+
+    #[test]
+    fn the_menu_finds_a_label_in_every_letter_set_without_regard_to_capitals() {
+        assert_eq!(match_rank("Éditer la ligne", "éD"), Some(0));
+        assert_eq!(match_rank("Вмъкване на ред", "РЕД"), Some(1));
+        assert_eq!(match_rank("Ένθεση γραμμής", "ΓΡΑΜΜΉΣ έν"), Some(2));
+        assert_eq!(match_rank("Éditer la ligne", "editer"), None);
     }
 }

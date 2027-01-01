@@ -85,7 +85,10 @@ impl Typing {
         let mut text = Text::default();
         match key.action {
             KeyAction::Press => self.spent = None,
-            KeyAction::Repeat if self.spent == Some(key.key) => return None,
+            KeyAction::Repeat if self.spent == Some(key.key) => {
+                self.accent = waits;
+                return None;
+            }
             KeyAction::Repeat if waits.is_none() => {}
             // The last press was the accent itself, or a modifier after it.
             _ => {
@@ -108,6 +111,11 @@ impl Typing {
         // A key that stays down starts no accent: nobody would see it.
         let accent = accent.filter(|_| key.action == KeyAction::Press);
         self.accent = accent.map(|accent| (accent, app, self.presses));
+        // An app could take an accent with AltGr for its own shortcut with Alt.
+        if self.accent.is_some() && key.modifiers.right_alt && !shifts(key.key) {
+            self.spent = Some(key.key);
+            return None;
+        }
         Some(text)
     }
 }
@@ -251,6 +259,21 @@ mod tests {
         types(&mut typing, FRENCH, stroke(LeftBracket, Press));
         assert_eq!(types(&mut typing, FRENCH, stroke(key, Press)), None);
         typing
+    }
+
+    #[test]
+    fn an_accent_with_alt_gr_is_no_shortcut_of_the_app() {
+        // On Irish the dot above is AltGr with H, and Files has Alt+H.
+        const IRISH: u8 = 3;
+        let mut typing = Typing::default();
+        let mut dot = stroke(H, Press);
+        dot.modifiers.right_alt = true;
+        assert_eq!(types(&mut typing, IRISH, dot), None);
+        dot.action = Repeat;
+        assert_eq!(types(&mut typing, IRISH, dot), None);
+        dot.action = Release;
+        assert_eq!(types(&mut typing, IRISH, dot), said(""));
+        assert_eq!(types(&mut typing, IRISH, stroke(C, Press)), said("ċ"));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! Bounded software raster and Set-1 input for the graphical bootstrap.
 //! No hardware access, allocation, app authority or persistence lives here.
 
+pub mod find;
 mod font;
 pub use font::glyph;
 mod input;
@@ -14,8 +15,8 @@ pub mod semantics;
 pub mod transcript;
 pub use input::{EditResult, KeyCode, KeyEvent, Keyboard, Modifiers, TextLine};
 pub use keyboard::{
-    accented, us_accent, us_character, KeyAction, KeyboardError, KeyboardEvent, KeyboardModifiers,
-    PhysicalKey, Set1Keyboard,
+    accented, us_accent, us_character, us_text, KeyAction, KeyboardError, KeyboardEvent,
+    KeyboardModifiers, PhysicalKey, Set1Keyboard,
 };
 pub use layout::{Accent, Layout, LAYOUTS};
 pub use mouse::{Cursor, MouseButtons, MouseError, MouseEvent, Ps2Mouse};
