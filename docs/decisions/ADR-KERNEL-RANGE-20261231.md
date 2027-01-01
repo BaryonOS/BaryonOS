@@ -34,7 +34,10 @@ installed product. Each had 4,095 more before, by the same account. So no pages 
 ## Risk
 
 The firmware must have the whole range free. Otherwise the loader stops with `KERNEL_RESERVATION` and changes
-nothing, and that computer cannot start the system. A virtual machine does not show this. So the range is on `main`
+nothing, and that computer cannot start the system. It happens in a virtual machine with 128 MiB, where the firmware
+keeps 128 KiB at `0x03B6C000`; the trial that uses up all memory therefore has 144 MiB, 16 MiB more, as the kernel has.
+With 256 MiB, the least that any other trial has, the range is free. A virtual machine does not show what the firmware
+of a physical computer does. So the range is on `main`
 before the next image for a physical computer is built, or it waits until the trial there is over. It is never new in
 the image that installs.
 
