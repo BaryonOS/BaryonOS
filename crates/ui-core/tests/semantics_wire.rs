@@ -415,3 +415,62 @@ fn any_message_leaves_a_whole_valid_tree_or_none() {
     }
     assert!(whole > 1_000, "{whole}");
 }
+
+#[test]
+fn an_equal_tree_of_the_same_window_is_no_change() {
+    let mut room = Room::new();
+    let mut desk = room.desk();
+    assert_eq!(desk.now(), Some(0));
+    let [a, b] = ['a', 'b'].map(|mark| tree(900, mark));
+    let mut now = 0;
+    let mut next = |desk: &mut Desk, body: &[u8]| {
+        now += PAUSE;
+        assert_eq!(send(desk, now, body, now).0, Progress::Whole);
+        desk.now()
+    };
+    assert_eq!(next(&mut desk, &a), Some(1));
+    for _ in 0..3 {
+        assert_eq!(next(&mut desk, &a), Some(1));
+    }
+    assert_eq!(next(&mut desk, &b), Some(2));
+    assert_eq!(next(&mut desk, &a), Some(3));
+    // Equal text in another size, or after another window, is another tree.
+    for other in [
+        None,
+        Some(Active {
+            process: 41,
+            ..WINDOW
+        }),
+    ] {
+        let before = desk.now();
+        desk.show(other);
+        assert_eq!(desk.now(), Some(0));
+        desk.show(Some(WINDOW));
+        desk.received(true);
+        assert!(next(&mut desk, &a) > before);
+    }
+    // So it is after a refused one: until then the reader could hear that there is none.
+    let before = desk.now();
+    desk.extra(APP, 0);
+    assert_eq!(desk.now(), Some(0));
+    assert!(next(&mut desk, &a) > before);
+}
+
+#[test]
+fn a_tree_on_its_way_is_no_change_until_it_ends_or_stalls() {
+    let mut room = Room::new();
+    let mut desk = room.desk();
+    let body = tree(900, 'a');
+    assert_eq!(send(&mut desk, 0, &body, 1).0, Progress::Whole);
+    assert_eq!(status(desk.accept(APP, PAUSE, &first(&body, 2))), 0);
+    desk.expire(PAUSE + STALL - 1);
+    assert!(desk.now().is_none() && desk.tree().is_empty());
+    desk.expire(PAUSE + STALL);
+    assert_eq!(desk.now(), Some(0));
+    // Nothing of it is left, and a whole tree never stalls.
+    let late = PAUSE + STALL;
+    assert_eq!(send(&mut desk, late, &body, 3).0, Progress::Whole);
+    desk.expire(u64::MAX);
+    assert_eq!((desk.now(), desk.tree()), (Some(2), &body[..]));
+    drop(desk);
+}

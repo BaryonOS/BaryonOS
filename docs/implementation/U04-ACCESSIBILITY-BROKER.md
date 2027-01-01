@@ -253,8 +253,12 @@ it has for the shell:
   it has now, with its window and number. Any other number, no active window and no tree all give
   the same empty answer. On a page that no reader may see there is no answer at all.
 - The right and the open session are asked of the kernel for every piece, as for the shell.
-- The number goes up with each whole tree, also for another window or a new process in the same
-  one. A reading that was cut short may start again with the same number.
+- Another window, size or process gives another number, and so does a whole tree with other bytes. An
+  equal tree of the same window keeps its number. A reading that was cut short may start again with the same number.
+- When the reader has used a tree it says which number it has, and sleeps. It gets one empty message
+  when there is something else, and then asks again ([how](U04-S3-CHANGES.md)). Without one it says so
+  again after 10 seconds.
+- A tree of which no next piece comes for a second is over, as a refused one is.
 - The reader erases what it has when a number, window or length changes, and at each new reading.
 - At a lock the compositor erases the tree before anything else of that message. The screen then
   has no active window, and the kernel ends the reader.
@@ -262,20 +266,20 @@ it has for the shell:
 `tools/run_window_sign_in.py --trees --case reader-window` shows on the installed disk that the
 reader has the same bytes as the compositor; that a lock halfway a tree leaves no text of it in the
 writable pages of any process but the application, no digest and no reader; that a new process in the
-same window gives a new number; and that a reader that asks without waiting stops neither the keys
+same window gives a new number; that the reader asks nothing for half a minute in which nothing
+changes; and that a reader that asks without waiting stops neither the keys
 nor the next tree.
 
 Before the product: [the measurements and the room in the compositor](U04-S3-MEMORY.md), the setting of section 8.2,
-without which the reader gets no tree of an application, and [how the reader hears of a
-change](U04-S3-CHANGES.md), agreed and not built. The reader now asks ten times a second.
+without which the reader gets no tree of an application, and the same wake for the view of the shell.
 
 ## 7. Event channel
 
 The reader derives events by comparing the tree it holds with the next one; applications do
 not emit them. The compositor names the window and its number, so an application cannot fake
 focus between windows or misrepresent another surface. The compositor sends one wake without
-content for each question of the reader ([U04-S3-CHANGES](U04-S3-CHANGES.md), agreed on
-1 January 2027, not built).
+content for each question of the reader ([U04-S3-CHANGES](U04-S3-CHANGES.md);
+built for the window of an application, in the TEST build only).
 
 | Event | Trigger | Coalescing |
 |---|---|---|

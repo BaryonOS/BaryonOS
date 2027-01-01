@@ -31,6 +31,8 @@ pub const MESSAGE: usize = HEADER + CHUNK;
 pub const ROOM: usize = 64 * 1024;
 /// Time after any piece before another tree may begin, in ticks of 10 ms.
 pub const PAUSE: u64 = 5;
+/// A tree without its next piece ends this long after the last one, as a refused one does.
+pub const STALL: u64 = 100;
 /// The most messages that one endpoint of the kernel holds; a test of Sheets compares them.
 pub const QUEUE: u8 = 16;
 const PIECE: u16 = 1;
@@ -83,6 +85,13 @@ impl Header {
         };
         (header.encode(operation) == *bytes).then_some((header, body))
     }
+}
+
+/// FNV-1a: finds a change, and is no protection. Of a short text it tells the text.
+pub fn digest(tree: &[u8]) -> u64 {
+    tree.iter().fold(0xcbf2_9ce4_8422_2325, |sum, &byte| {
+        (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+    })
 }
 
 /// The side of the application: one tree on its way.
@@ -168,8 +177,14 @@ pub struct Desk<'b> {
     active: Option<Active>,
     pieces: Assembler<'b>,
     whole: bool,
-    /// How many trees came whole, of any window: no two have the same number.
+    /// Of the newest whole tree. Trees of any two windows have another number; an equal tree
+    /// of the same window keeps it, so that typing in a field whose text is not in the tree is
+    /// no change for a reader that has the tree.
     count: u64,
+    /// Length and digest of the tree with that number, also while the next one of this window
+    /// is on its way. They go when that one is refused or ends, and with the window.
+    /// Zeros and no `Option`: `None` would leave the digest in memory.
+    before: (usize, u64),
     /// No tree may begin before this tick.
     rest: u64,
     /// So many messages may still come that waited before the window became the active one.
@@ -182,6 +197,7 @@ impl<'b> Desk<'b> {
             pieces: Assembler::new(room),
             whole: false,
             count: 0,
+            before: (0, 0),
             rest: 0,
             old: 0,
         }
@@ -220,6 +236,13 @@ impl<'b> Desk<'b> {
     fn erase(&mut self) {
         self.pieces.discard();
         self.whole = false;
+        self.before = (0, 0);
+    }
+    /// Call this in every turn: an application that stops halfway a tree leaves none.
+    pub fn expire(&mut self, now: u64) {
+        if self.pieces.active != 0 && now >= self.rest.saturating_add(STALL - PAUSE) {
+            self.erase();
+        }
     }
     /// The tree, valid for the size of the active window; empty while there is none.
     pub fn tree(&self) -> &[u8] {
@@ -229,6 +252,11 @@ impl<'b> Desk<'b> {
     /// The number of the tree in [`Self::tree`].
     pub fn count(&self) -> u64 {
         self.count
+    }
+    /// The number of the tree that a reader can get now, 0 for none, and `None` while the next
+    /// one is on its way: only its end is a change.
+    pub fn now(&self) -> Option<u64> {
+        (self.pieces.active == 0).then_some(if self.whole { self.count } else { 0 })
     }
     /// The answer to `message` from `sender`, the process that the kernel names, at tick
     /// `now`. What is not a piece gets none.
@@ -258,15 +286,19 @@ impl<'b> Desk<'b> {
     }
     fn take(&mut self, size: (u32, u32), header: Header, piece: &[u8]) -> Result<(), Error> {
         if header.offset == 0 {
-            self.erase();
+            self.pieces.discard();
+            self.whole = false;
             self.pieces.begin(header.generation, header.last)?;
         }
         ensure(header.last as usize == self.pieces.length, Error::Size)?;
         (self.pieces).chunk(header.generation, header.offset, piece)?;
         if self.pieces.received == self.pieces.length {
-            check(self.pieces.commit(header.generation)?, size)?;
+            let tree = self.pieces.commit(header.generation)?;
+            check(tree, size)?;
+            let this = (tree.len(), digest(tree));
             self.whole = true;
-            self.count += 1;
+            self.count += u64::from(self.before != this);
+            self.before = this;
         }
         Ok(())
     }

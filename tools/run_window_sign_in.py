@@ -703,12 +703,13 @@ class ReaderWindow(Look, Second):
     the screen or the reader, another process in the window gives another tree, and a reader that asks without end stops
     nobody."""
     TEXT, HOLD, FLOOD, SHEETS, COMPOSITOR = "quartzviolinmoss", 1, 2, 4, 4
-    AT = ("whole", "window", "generation", "length", "digest", "ended", "half", "asked", "order")  # assist.rs
+    AT = ("whole", "window", "generation", "length", "digest", "ended", "half", "asked", "order", "waits", "wakes",
+          "too_fast", "took")  # assist.rs
 
     def reads_now(self):
         memory = guest_memory(self.pid)
         # app_tree.rs: length and digest are the second and third.
-        return dict(zip(self.AT, words(memory, READER, 9) or [0] * 9)), (words(memory, SCREEN, 3) or [0] * 3)[1:]
+        return dict(zip(self.AT, words(memory, READER, len(self.AT)) or [0] * len(self.AT))), (words(memory, SCREEN, 3) or [0] * 3)[1:]
 
     def tell(self, order):
         guest_memory(self.pid, order, mark=READER, after=8 * self.AT.index("order"))
@@ -723,6 +724,44 @@ class ReaderWindow(Look, Second):
         if not seen():
             raise RuntimeError(f"{step}: the reader has {self.got}, the screen {self.reads_now()[1]}")
         self.note(f"{step}: {self.got}")
+
+    def quiet(self, seconds=32):
+        """Nothing changes: the reader says each 10 seconds that it waits, and asks nothing."""
+        yield lambda: self.waited(5)
+        before, since = self.reads_now()[0], time.monotonic()
+        yield lambda: self.waited(seconds)
+        after, passed = self.reads_now()[0], time.monotonic() - since
+        new = {name: after[name] - before[name] for name in ("whole", "ended", "asked", "waits", "wakes")}
+        self.note(f"quiet for {passed:.0f} s: {new}")
+        if any(new[name] for name in ("whole", "ended", "asked", "wakes")) or not 2 <= new["waits"] <= passed / 10 + 1:
+            raise RuntimeError(f"the reader did not sleep for {passed:.0f} s in which nothing changed: {new}")
+
+    def read_times(self, step, length, *keys):
+        """Ticks of 10 ms from the first question of the reader to the whole tree, after each key."""
+        ticks = []
+        for key in keys:
+            before, started = self.reads_now()[0], time.monotonic()
+            self.press(key)
+            while True:
+                now = self.reads_now()[0]
+                if now["whole"] > before["whole"] and length(now["length"]):
+                    break
+                if time.monotonic() - started > 60:
+                    raise RuntimeError(f"{step}: the tree after a key did not come: {now}")
+                yield lambda: True
+            ticks.append(now["took"])
+        self.note(f"{step}: {now['length']} bytes, ticks {ticks}")
+
+    def measure(self):
+        """The same with an ordinary window, a move of the focus, and the largest tree (full_tree.rs)."""
+        few = lambda length: 0 < length < 4096
+        yield from self.read_times("move of the focus", few, *["down", "up"] * 2)
+        yield from self.read_times("letter in an ordinary window", few, *"abcd")
+        self.press("esc")
+        self.type("ful")
+        yield from self.read_times("letter in the fullest window", lambda length: length == 37969, *"labc")
+        self.press("esc")
+        yield lambda: few(self.reads_now()[0]["length"]) or self.waited(60)
 
     def find(self, step):
         """How often the text is in the writable pages of each process, by slot."""
@@ -756,6 +795,8 @@ class ReaderWindow(Look, Second):
         # The letters come one by one, each with a tree: wait for the one with all of them.
         yield lambda: self.TEXT.encode() in guest_memory(self.pid).rpartition(SCREEN)[2][:1 << 16] or self.waited(60)
         yield from self.same("with a text", self.got["generation"])
+        yield from self.quiet()
+        yield from self.measure()
         yield from self.find("with a text")
         if self.COMPOSITOR not in self.found or len(self.found) != 2:
             raise RuntimeError("the search does not find the text in the screen and Sheets alone")
@@ -766,11 +807,15 @@ class ReaderWindow(Look, Second):
         yield lambda: self.reads_now()[0]["half"] or self.waited(30)
         if not self.reads_now()[0]["half"]:
             raise RuntimeError("the reader did not stop halfway")
+        # Of a short text the digest tells the text.
+        digest = struct.pack("<Q", self.reads_now()[1][1])
+        if digest == bytes(8) or digest not in guest_memory(self.pid):
+            raise RuntimeError("the search does not find the digest of the tree before the lock")
         yield from self.lock()
         yield from self.reader(0)
         yield from self.find("locked halfway")
-        kept = self.found - sheets, self.reads_now()[1], guest_memory(self.pid).count(READER)
-        if kept != (set(), (0, 0), 0):
+        kept = self.found - sheets, self.reads_now()[1], guest_memory(self.pid).count(READER), guest_memory(self.pid).count(digest)
+        if kept != (set(), (0, 0), 0, 0):
             raise RuntimeError(f"the screen or the reader kept something of the window: {kept}")
         yield from self.form()
         yield from self.enter()
@@ -783,6 +828,8 @@ class ReaderWindow(Look, Second):
         if self.serial.count(b"WINDOW:APP_START_PID:") == started:
             raise RuntimeError("Sheets is still the same process")
         self.tell(self.FLOOD)
+        # It sees the order when it wakes.
+        self.press("down")
         yield lambda: self.waited(3)
         before = self.reads_now()
         self.type("a")
