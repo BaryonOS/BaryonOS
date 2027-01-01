@@ -230,6 +230,11 @@ impl<H: Hardware, A: Access> Session<H, A> {
         }
     }
 
+    /// The way to memory, to ask it something.
+    pub fn access(&self) -> &A {
+        &self.access
+    }
+
     /// Received frames that were dropped because they were wrong.
     pub fn dropped(&self) -> u64 {
         self.card.dropped()
