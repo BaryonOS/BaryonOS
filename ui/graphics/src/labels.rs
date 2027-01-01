@@ -452,7 +452,7 @@ catalog! {
     network_time_left: "Address valid for", "Adres geldig voor";
     no_input: "No keyboard or mouse works", "Geen toetsenbord of muis werkt";
     no_input_found: "Baryon OS found no keyboard or mouse that it can use.", "Baryon OS heeft geen toetsenbord of muis gevonden die het kan gebruiken.";
-    no_input_connect: "Connect a keyboard or mouse directly to this computer. This screen then closes by itself.", "Sluit een toetsenbord of muis rechtstreeks aan op deze computer. Dit scherm sluit dan vanzelf.";
+    no_input_connect: "Connect a keyboard or mouse directly to this computer. If nothing happens, try another USB port. This screen closes by itself once the keyboard or mouse works.", "Sluit een toetsenbord of muis rechtstreeks aan op deze computer. Gebeurt er niets, probeer dan een andere USB-poort. Dit scherm sluit vanzelf zodra het toetsenbord of de muis werkt.";
     no_input_off: "To turn the computer off, hold the power button until the screen goes dark.", "Houd de aan-uitknop ingedrukt tot het scherm donker wordt om de computer uit te zetten.";
     usb_rule: "USB is off. Baryon OS turns USB on only when the computer can keep USB devices out of its memory.", "USB is uit. Baryon OS zet USB alleen aan als de computer USB-apparaten uit zijn geheugen kan houden.";
     usb_later: "There is nothing you can change now. A later version of Baryon OS may support this computer.", "Je kunt er nu niets aan veranderen. Een latere versie van Baryon OS ondersteunt deze computer misschien wel.";
@@ -1122,6 +1122,19 @@ catalog! {
     keyboard_no_latin: "This layout has no Latin letters. Passwords are typed with English (US).", "Deze indeling heeft geen Latijnse letters. Wachtwoorden typ je met Engels (VS).";
     keyboard_same_password: "Your password stays the same, but it is on other keys now.", "Je wachtwoord blijft hetzelfde, maar zit nu onder andere toetsen.";
     keyboard_change: "Change", "Wijzigen";
+    calculator_key_clear: "Clear", "Wissen";
+    calculator_key_bracket_open: "Open bracket", "Haakje openen";
+    calculator_key_bracket_close: "Close bracket", "Haakje sluiten";
+    calculator_key_comma: "Decimal comma", "Decimaalkomma";
+    calculator_key_plus: "Plus", "Plus";
+    calculator_key_minus: "Minus", "Min";
+    calculator_key_times: "Times", "Keer";
+    calculator_key_divide: "Divided by", "Gedeeld door";
+    calculator_key_equals: "Equals", "Is gelijk aan";
+    calculator_key_memory_add: "Add to memory", "Bij geheugen optellen";
+    calculator_key_memory_subtract: "Subtract from memory", "Van geheugen aftrekken";
+    calculator_key_memory_clear: "Clear memory", "Geheugen wissen";
+    calculator_result: "Result", "Uitkomst";
 }
 
 /// The words of the current language. Read them again for every frame.

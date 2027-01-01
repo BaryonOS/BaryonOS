@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Ligue um teclado ou rato diretamente a este computador. Este ecrã fecha-se então sozinho.",
-   "source": "cfe93dac",
+   "text": "Ligue um teclado ou rato diretamente a este computador. Se nada acontecer, experimente outra porta USB. Este ecrã fecha-se sozinho assim que o teclado ou o rato funcionar.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -4416,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "A memória está cheia. Limpe-a primeiro.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Limpar",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Abrir parêntese",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Fechar parêntese",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Vírgula decimal",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Mais",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Menos",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Vezes",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Dividido por",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Igual a",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Somar à memória",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Subtrair da memória",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Limpar a memória",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Resultado",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {

@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Prijunkite klaviatūrą arba pelę tiesiai prie šio kompiuterio. Tada šis ekranas užsidarys pats.",
-   "source": "cfe93dac",
+   "text": "Prijunkite klaviatūrą arba pelę tiesiai prie šio kompiuterio. Jei nieko neįvyksta, pabandykite kitą USB jungtį. Šis ekranas užsidarys pats, kai tik klaviatūra arba pelė veiks.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -4416,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "Atmintis pilna. Pirma ją išvalykite.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Išvalyti",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Atidaromasis skliaustas",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Uždaromasis skliaustas",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Dešimtainis kablelis",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plius",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Minus",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Padauginti iš",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Padalyti iš",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Lygu",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Pridėti prie atminties",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Atimti iš atminties",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Išvalyti atmintį",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Rezultatas",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {

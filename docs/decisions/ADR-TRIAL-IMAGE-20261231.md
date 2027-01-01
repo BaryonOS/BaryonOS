@@ -112,6 +112,11 @@ nothing ([ADR-NVME-ANY-PLACE-20261231](ADR-NVME-ANY-PLACE-20261231.md)).
 
 ## A disk that is not empty (proposal, for the project owner)
 
+**Proposed change of 31 December 2026.** Two rows below change. *How:* with `clean all` from an existing
+operating-system installation medium, which the way back needs anyway, because it writes zeros to every
+sector and the installer accepts only zeros. An erase command of the disk does not promise that. *Identity:* the kernel compares places,
+numbers and the exact size ([ADR-TRIAL-COMPUTER-20261231](ADR-TRIAL-COMPUTER-20261231.md)), not the serial number.
+
 The installer refuses a disk with anything on it, and that stays. A trial image gets no function that empties
 a disk or removes a partition; issue #2460 decides that for other images. Such a function would be one wrong
 choice away from the loss of somebody's files, and the refusal is the last protection when a wrong disk is chosen.

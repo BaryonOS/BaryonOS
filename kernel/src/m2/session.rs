@@ -62,6 +62,8 @@ pub fn adopt(info: &BootInfo) {
     // too and the medium cannot mix the two kinds.
     #[cfg(feature = "trial-installation")]
     serial::write(b"BOOT:TRIAL_INSTALLATION:NOT_A_RELEASE\n");
+    #[cfg(feature = "trial-computer")]
+    serial::write(b"BOOT:TRIAL_COMPUTER:NOT_A_RELEASE\n");
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has
     // this extension in bounds; any bytes are a valid array.
     let bytes =
