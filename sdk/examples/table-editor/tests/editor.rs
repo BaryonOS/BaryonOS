@@ -787,6 +787,25 @@ fn accent(editor: &mut Editor, left_shift: bool, then: &[PhysicalKey]) {
     keys(editor, then);
 }
 
+/// A key that gives `text` on another layout.
+fn typed(editor: &mut Editor, key: PhysicalKey, modifiers: KeyboardModifiers, text: &str) {
+    editor.window_key(
+        KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers,
+        },
+        text,
+    );
+}
+
+fn alt_gr() -> KeyboardModifiers {
+    KeyboardModifiers {
+        right_alt: true,
+        ..KeyboardModifiers::default()
+    }
+}
+
 fn repeat(editor: &mut Editor, key: PhysicalKey) {
     editor.key(KeyboardEvent {
         key,
@@ -980,4 +999,53 @@ fn shifted_digits_commit_as_literal_symbols() {
     }
     keys(&mut editor, &[Enter]);
     assert_eq!(editor.table().cell(1, 0), Some("!@#$%^&*()"));
+}
+
+#[test]
+fn a_cell_takes_the_text_of_the_layout_and_not_the_sign_of_the_key() {
+    let mut editor = Editor::sample().unwrap();
+    // The first character opens the cell, as any other does.
+    typed(&mut editor, E, KeyboardModifiers::default(), "é");
+    assert_eq!((editor.draft(), editor.draft_caret()), (Some("é"), 2));
+    // AZERTY: a digit with Shift, a letter without it, and a sign with AltGr.
+    typed(&mut editor, Digit1, shift(), "1");
+    typed(&mut editor, Digit7, KeyboardModifiers::default(), "è");
+    typed(&mut editor, Digit0, alt_gr(), "@");
+    typed(&mut editor, D, KeyboardModifiers::default(), "δ");
+    typed(&mut editor, Quote, alt_gr(), "'q");
+    assert_eq!(editor.draft(), Some("é1è@δ'q"));
+    // A key that types nothing here, such as one that waits for a letter.
+    typed(&mut editor, LeftBracket, KeyboardModifiers::default(), "");
+    typed(&mut editor, E, alt_gr(), "");
+    repeat(&mut editor, Backspace);
+    keys(&mut editor, &[Backspace, Backspace]);
+    assert_eq!(editor.draft(), Some("é1è@"));
+    keys(&mut editor, &[Enter]);
+    assert_eq!(editor.table().cell(0, 0), Some("é1è@"));
+    // A sign with AltGr opens a cell too; without a table there is nothing to type in.
+    typed(&mut editor, E, alt_gr(), "€");
+    assert_eq!(editor.draft(), Some("€"));
+    let mut empty = Editor::new(Table::import(b"", Limits::default()).unwrap(), vec![]).unwrap();
+    typed(&mut empty, E, alt_gr(), "€");
+    assert_eq!(empty.draft(), None);
+}
+
+#[test]
+fn shortcut_text_neither_opens_nor_changes_a_cell() {
+    let mut editor = Editor::sample().unwrap();
+    let shortcut = KeyboardModifiers {
+        left_super: true,
+        ..alt_gr()
+    };
+    typed(&mut editor, E, shortcut, "€");
+    assert_eq!(editor.draft(), None);
+    typed(&mut editor, E, alt_gr(), "€");
+    let left_alt = KeyboardModifiers {
+        left_alt: true,
+        ..KeyboardModifiers::default()
+    };
+    for modifiers in [shortcut, left_alt, control()] {
+        typed(&mut editor, E, modifiers, "€");
+        assert_eq!((editor.draft(), editor.draft_caret()), (Some("€"), 3));
+    }
 }

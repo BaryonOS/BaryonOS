@@ -98,12 +98,13 @@ class SmokeContract(unittest.TestCase):
         events = block(acknowledged, "match offer.event()")
         keys = block(events, "Event::Key(key) =>")
         # The same two calls must account for the entire dispatch, including superseded offers.
-        handlers = re.compile(r"\beditor\s*\.\s*((?:window_|gap_)?key)\s*\(")
-        self.assertEqual(handlers.findall(keys), ["gap_key", "window_key"])
+        handlers = re.compile(r"\beditor\s*\.\s*((?:window_|gap_)?key|window_text)\s*\(")
+        self.assertEqual(handlers.findall(keys), ["gap_key", "window_text"])
         self.assertEqual(handlers.findall(dispatch), handlers.findall(keys))
         self.assertRegex(keys, r"if !\(gap_visible\s*&& presented == editor\.generation\(\)\s*"
                                r"&& gap\.as_ref\(\)\.is_some_and\(\|shown\| editor\.gap_key\(shown, key\)\)\)")
-        self.assertRegex(keys, r"editor\.window_key\(\s*key,\s*target_visible && presented == editor\.generation\(\),?\s*\)")
+        self.assertRegex(keys, r"editor\.window_text\(\s*key,\s*offer\.text\(\)\.as_str\(\),\s*"
+                               r"target_visible && presented == editor\.generation\(\),?\s*\)")
         # A click acts only on what the person sees, even inside a nested choice.
         visible = block(events, "if (left || right) && presented == editor.generation()")
         self.assertEqual(dispatch.count("editor.click("), 1)

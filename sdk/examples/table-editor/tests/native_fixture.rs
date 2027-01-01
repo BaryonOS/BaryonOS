@@ -111,40 +111,27 @@ fn press(editor: &mut Sheets, key: PhysicalKey, left_shift: bool) {
         },
     });
 }
-/// Right Alt with a quote holds the accent of the next letter.
-fn accent(editor: &mut Sheets, left_shift: bool) {
-    editor.key(KeyboardEvent {
-        key: PhysicalKey::Quote,
-        action: KeyAction::Press,
-        modifiers: KeyboardModifiers {
-            right_alt: true,
-            left_shift,
-            ..KeyboardModifiers::default()
-        },
-    });
-}
 fn write(editor: &mut Sheets, text: &str) {
     use PhysicalKey::*;
     const LETTERS: [PhysicalKey; 26] = [
         A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
     ];
     for ch in text.chars() {
-        let letter = match ch {
-            '\u{e9}' => {
-                accent(editor, false);
-                'e'
-            }
-            '\u{ef}' => {
-                accent(editor, true);
-                'i'
-            }
-            ch => ch,
-        };
-        let key = match letter {
+        let key = match ch {
             ' ' => Space,
+            '\u{e9}' => E,
+            '\u{ef}' => I,
             letter => LETTERS[usize::from(letter as u8 - b'a')],
         };
-        press(editor, key, false);
+        // The desktop puts the accent on the letter.
+        let event = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        };
+        editor
+            .0
+            .window_text(event, ch.encode_utf8(&mut [0; 4]), true);
     }
 }
 fn enter(editor: &mut Sheets, text: &str) {

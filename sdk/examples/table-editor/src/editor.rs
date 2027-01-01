@@ -165,7 +165,7 @@ pub struct Editor {
     /// First row and column in view at the last click or page movement; see `render::first`.
     view: (usize, usize),
     viewport: Option<(u32, nieuw_os_graphics::Scale)>,
-    /// Held for the next character, as in the text editor of Files.
+    /// Only raw US keys compose here. Window text is already composed.
     accent: Option<u8>,
     /// Repeats of a key that held or dropped an accent do nothing.
     spent: Option<PhysicalKey>,
@@ -175,6 +175,12 @@ pub struct Editor {
     generation: u64,
     edits: u64,
     refusals: u64,
+}
+
+// Only Shift and AltGr can contribute layout text. Leave empty shortcuts intact.
+pub(crate) fn shortcut_text(event: KeyboardEvent, text: &str) -> bool {
+    let m = event.modifiers;
+    !text.is_empty() && (m.super_key() || m.left_alt || m.control())
 }
 
 impl Editor {
@@ -694,6 +700,17 @@ impl Editor {
     /// One key from the focused-app input stream. Releases are ignored.
     /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
     pub fn key(&mut self, event: KeyboardEvent) {
+        self.handle_key(event, None);
+    }
+
+    /// The window supplies composed text, including an explicit empty string for a dead key.
+    pub fn window_key(&mut self, event: KeyboardEvent, typed: &str) {
+        if !shortcut_text(event, typed) {
+            self.handle_key(event, Some(typed));
+        }
+    }
+
+    fn handle_key(&mut self, event: KeyboardEvent, text: Option<&str>) {
         if !matches!(event.action, KeyAction::Press | KeyAction::Repeat)
             || (event.action == KeyAction::Repeat
                 && matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter))
@@ -701,27 +718,34 @@ impl Editor {
             return;
         }
         let (key, m) = (event.key, event.modifiers);
-        if event.action == KeyAction::Press {
+        let (shift, control) = (m.shift(), m.control());
+        let mut sign = [0; 2];
+        let (typed, alt) = if let Some(text) = text {
+            self.drop_accent();
             self.spent = None;
-        } else if self.spent == Some(key) {
-            return;
-        }
-        let accent = match key {
-            PhysicalKey::LeftShift | PhysicalKey::RightShift => None,
-            _ => self.accent.take(),
+            (text, text.is_empty() && (m.alt() || m.super_key()))
+        } else {
+            if event.action == KeyAction::Press {
+                self.spent = None;
+            } else if self.spent == Some(key) {
+                return;
+            }
+            let accent = match key {
+                PhysicalKey::LeftShift | PhysicalKey::RightShift => None,
+                _ => self.accent.take(),
+            };
+            let held = us_accent(key, m).filter(|_| self.table.rows() > 0);
+            if held.is_some()
+                || accent.is_some() && matches!(key, PhysicalKey::Escape | PhysicalKey::Backspace)
+            {
+                self.accent = held;
+                self.spent = Some(key);
+                return;
+            }
+            let raw = us_character(key, shift, m.caps_lock)
+                .map_or("", |byte| accented(accent, byte, &mut sign));
+            (raw, m.alt() || m.super_key())
         };
-        let held = us_accent(key, m).filter(|_| self.table.rows() > 0);
-        if held.is_some()
-            || accent.is_some() && matches!(key, PhysicalKey::Escape | PhysicalKey::Backspace)
-        {
-            self.accent = held;
-            self.spent = Some(key);
-            return;
-        }
-        let (shift, control, alt) = (m.shift(), m.control(), m.alt() || m.super_key());
-        let mut typed = [0; 2];
-        let typed = us_character(key, shift, m.caps_lock)
-            .map_or("", |byte| accented(accent, byte, &mut typed));
         let result = if self.draft.is_some() {
             if control || alt {
                 return;

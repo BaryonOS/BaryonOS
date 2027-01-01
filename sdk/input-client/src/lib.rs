@@ -12,7 +12,6 @@ pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
-use ui_core::{us_character, KeyAction, KeyboardEvent};
 
 /// Validated correlation expectations and already granted channels. Neither a
 /// client ID, expected PID nor a dimension grants authority; kernel metadata
@@ -60,15 +59,9 @@ impl Offer {
     pub fn text(&self) -> KeyText {
         self.text.unwrap_or_else(|| {
             let mut text = KeyText::default();
-            if let Event::Key(KeyboardEvent {
-                key,
-                action: KeyAction::Press | KeyAction::Repeat,
-                modifiers: m,
-            }) = self.event
-            {
-                if !(m.control() || m.alt() || m.super_key()) {
-                    text.0[0] = us_character(key, m.shift(), m.caps_lock).unwrap_or(0);
-                }
+            if let Event::Key(key) = self.event {
+                // All of it is ASCII.
+                text.0[0] = ui_core::us_text(key).map_or(0, |sign| sign as u8);
             }
             text
         })
@@ -525,6 +518,36 @@ impl<T: Transport> Session<T> {
 mod tests {
     use super::*;
     use nieuw_os_sdk_runtime::Handle;
+    #[test]
+    fn fallback_text_is_only_for_a_press_or_repeat() {
+        use ui_core::{KeyAction::*, KeyboardEvent, PhysicalKey};
+
+        for (action, expected) in [(Press, "a"), (Repeat, "a"), (Release, ""), (Pulse, "")] {
+            let offer = Offer {
+                event: Event::Key(KeyboardEvent {
+                    key: PhysicalKey::A,
+                    action,
+                    modifiers: Default::default(),
+                }),
+                text: None,
+                look: Look::default(),
+                epoch: 1,
+                sequence: 1,
+                generation: 1,
+            };
+            assert_eq!(offer.text().as_str(), expected);
+            assert_eq!(
+                Offer {
+                    text: Some(KeyText::default()),
+                    ..offer
+                }
+                .text()
+                .as_str(),
+                ""
+            );
+        }
+    }
+
     struct Never {
         sends: usize,
         closes: usize,

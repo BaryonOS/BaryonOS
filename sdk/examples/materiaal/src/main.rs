@@ -564,7 +564,7 @@ fn start(config: &Bootstrap, abi: u64, deferred: bool) -> &'static mut FilesApp 
     let window_session = support::word(656) == 1;
     let input = open_input(config, geometry, 8);
     let input = if window_session {
-        input.with_window_look()
+        input.with_window_text()
     } else {
         input
     };
@@ -659,7 +659,7 @@ fn rebind(app: &mut FilesApp, config: &mut Bootstrap, abi: u64, resized: bool) -
         support::put(672, count);
     }
     let input = open_input(config, geometry, 21);
-    let bound = app.rebind_presentation(input.with_window_look(), surface, geometry);
+    let bound = app.rebind_presentation(input.with_window_text(), surface, geometry);
     if bound.is_err() && !resized {
         fail(22);
     }
