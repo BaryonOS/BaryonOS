@@ -4720,6 +4720,44 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertIn("projects-files/run/*/failed-screen.png", upload["path"])
         self.assertNotIn("window-files-projects", self.jobs["normal-and-package"]["needs"])
 
+    def test_sign_in_examples_use_separate_state_and_report_every_exit(self):
+        """CI-EVIDENCE: one build, three isolated examples and no lost failure at the join."""
+        script = self.step("window-files-projects", "sign_in_swtpm")["run"]
+        stub = r"""
+        swtpm() { return 1; }
+        cargo() {
+          echo "$*" >> calls
+          if [[ $2 == test ]]; then return 0; fi
+          [[ $2 == build && $FAIL != build ]] || return 42
+        }
+        """
+        for failure in ("", "build", "keyed", "sha256", "rsa"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                example = Path(tmp) / "release/examples/sign_in_swtpm"
+                example.parent.mkdir(parents=True)
+                example.write_text("""#!/bin/bash
+[[ $1 == swtpm && $2 == "$RUNNER_TEMP/sign-in-$3" && -d $2 ]] || exit 77
+mkdir "$2/used" || exit 78
+echo "ran $3"
+if [[ $FAIL == "$3" ]]; then exit 42; fi
+""", encoding="utf-8")
+                example.chmod(0o700)
+                result = subprocess.run(
+                    ["bash", "-c", stub + script], cwd=tmp,
+                    env={**os.environ, "RUNNER_TEMP": tmp, "CI_EVIDENCE_DIR": tmp,
+                         "CARGO_TARGET_DIR": tmp, "FAIL": failure},
+                    capture_output=True, text=True, timeout=15, check=False,
+                )
+                self.assertEqual(result.returncode, 42 if failure else 0, result.stderr)
+                self.assertEqual((Path(tmp) / "calls").read_text().splitlines(), [
+                    "+1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --test auth_service -- --ignored",
+                    "+1.101.0 build --offline --locked --release -p auth-core --example sign_in_swtpm",
+                ])
+                evidence = (Path(tmp) / "sign-in-tpm.txt").read_text().splitlines()
+                expected = [line for kind in ("keyed", "sha256", "rsa")
+                            for line in (f"sign_in_swtpm {kind}", f"ran {kind}")]
+                self.assertEqual(evidence, [] if failure == "build" else expected)
+
     def test_six_proof_artifacts_keep_unique_names(self):
         names = []
         for job in self.jobs.values():
