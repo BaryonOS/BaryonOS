@@ -1850,3 +1850,199 @@ fn reviewed_buffer_comparison_orders_bytes_before_length() {
         }
     }
 }
+
+#[test]
+fn reviewed_string_left_relations_implicitly_convert_only_the_right_data() {
+    use aml_interpreter::aml::{
+        object::{Object, ReferenceKind},
+        AmlError, Limit, MAX_OBJECT,
+    };
+    for (revision, truth, one, number) in [
+        (1, 0xffff_ffff, "00000001", "55667788"),
+        (2, u64::MAX, "0000000000000001", "1122334455667788"),
+    ] {
+        let interpreter = review_interpreter(revision);
+        let compare = |method: &str, a: Object, b: Object| {
+            interpreter.evaluate(method.parse().unwrap(), vec![a.wrap(), b.wrap()])
+        };
+        let equal = compare("\\ECMP", Object::String(one.into()), Object::Integer(1));
+        assert!(
+            matches!(equal.as_ref().map(|value| value.as_integer()), Ok(Ok(value)) if value == truth),
+            "revision {revision}: {equal:?}"
+        );
+        for (text, right, converted) in [
+            (number, Object::Integer(0x1122_3344_5566_7788), number),
+            ("00 80 FF", Object::Buffer(vec![0, 0x80, 0xff]), "00 80 FF"),
+            ("", Object::Buffer(vec![]), ""),
+            (
+                "same\0tail",
+                Object::String("same\0tail".into()),
+                "same\0tail",
+            ),
+            ("", Object::String(String::new()), ""),
+        ] {
+            for (method, relation) in [
+                ("\\ECMP", text == converted),
+                ("\\GCMP", text > converted),
+                ("\\LCMP", text < converted),
+            ] {
+                assert_eq!(
+                    compare(method, Object::String(text.into()), right.clone())
+                        .unwrap()
+                        .as_integer()
+                        .unwrap(),
+                    if relation { truth } else { 0 }
+                );
+            }
+        }
+        assert_eq!(
+            compare(
+                "\\GCMP",
+                Object::String(format!("{one}F")),
+                Object::Integer(1)
+            )
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+            truth
+        );
+        assert_eq!(
+            compare(
+                "\\LCMP",
+                Object::String("00 80 FE".into()),
+                Object::Buffer(vec![0, 0x80, 0xff])
+            )
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+            truth
+        );
+        let count = (MAX_OBJECT + 1) / 3;
+        let expected = vec!["FF"; count].join(" ");
+        assert_eq!(
+            compare(
+                "\\ECMP",
+                Object::String(expected.clone()),
+                Object::Buffer(vec![255; count])
+            )
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+            truth
+        );
+        assert!(matches!(
+            compare(
+                "\\ECMP",
+                Object::String(expected),
+                Object::Buffer(vec![255; count + 1])
+            ),
+            Err(AmlError::TooMuch(Limit::Size))
+        ));
+        let reference = Object::Reference {
+            kind: ReferenceKind::RefOf,
+            inner: Object::Integer(1).wrap(),
+        };
+        assert!(compare("\\ECMP", Object::String(one.into()), reference).is_err());
+        // Integer-left behavior stays implicit hex, independently of String-left formatting.
+        assert_eq!(
+            compare("\\ECMP", Object::Integer(16), Object::String("10".into()))
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+            truth
+        );
+    }
+}
+
+#[test]
+fn reviewed_buffer_left_relations_include_nonempty_string_terminators() {
+    use aml_interpreter::aml::{
+        object::{Object, ReferenceKind},
+        AmlError, Limit, MAX_OBJECT,
+    };
+    for (revision, truth) in [(1, 0xffff_ffff), (2, u64::MAX)] {
+        let interpreter = review_interpreter(revision);
+        let compare = |method: &str, a: Object, b: Object| {
+            interpreter.evaluate(method.parse().unwrap(), vec![a.wrap(), b.wrap()])
+        };
+        let equal = compare(
+            "\\ECMP",
+            Object::Buffer(vec![b'a', b'b', 0]),
+            Object::String("ab".into()),
+        );
+        assert!(
+            matches!(equal.as_ref().map(|value| value.as_integer()), Ok(Ok(value)) if value == truth),
+            "revision {revision}: {equal:?}"
+        );
+        for text in ["", "a\0b", "é", "ab"] {
+            let mut converted = text.as_bytes().to_vec();
+            if !text.is_empty() {
+                converted.push(0);
+            }
+            assert_eq!(
+                compare(
+                    "\\ECMP",
+                    Object::Buffer(converted.clone()),
+                    Object::String(text.into())
+                )
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+                truth
+            );
+            let mut larger = converted.clone();
+            larger.push(0);
+            assert_eq!(
+                compare(
+                    "\\GCMP",
+                    Object::Buffer(larger),
+                    Object::String(text.into())
+                )
+                .unwrap()
+                .as_integer()
+                .unwrap(),
+                truth
+            );
+            if !converted.is_empty() {
+                converted.pop();
+                assert_eq!(
+                    compare(
+                        "\\LCMP",
+                        Object::Buffer(converted),
+                        Object::String(text.into())
+                    )
+                    .unwrap()
+                    .as_integer()
+                    .unwrap(),
+                    truth
+                );
+            }
+        }
+        let mut full = vec![b'x'; MAX_OBJECT - 1];
+        full.push(0);
+        assert_eq!(
+            compare(
+                "\\ECMP",
+                Object::Buffer(full),
+                Object::String("x".repeat(MAX_OBJECT - 1))
+            )
+            .unwrap()
+            .as_integer()
+            .unwrap(),
+            truth
+        );
+        assert!(matches!(
+            compare(
+                "\\ECMP",
+                Object::Buffer(vec![]),
+                Object::String("x".repeat(MAX_OBJECT))
+            ),
+            Err(AmlError::TooMuch(Limit::Size))
+        ));
+        let reference = Object::Reference {
+            kind: ReferenceKind::RefOf,
+            inner: Object::String("ab".into()).wrap(),
+        };
+        assert!(compare("\\ECMP", Object::Buffer(vec![b'a', b'b', 0]), reference).is_err());
+    }
+}

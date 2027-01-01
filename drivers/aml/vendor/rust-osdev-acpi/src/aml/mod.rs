@@ -1738,16 +1738,32 @@ impl<H: Handler> Interpreter<H> {
         }
 
         // Make sure both sides are the same type.
+        let mut converted_string = Object::String(String::new());
         let right = match *left {
             Object::Integer(_) => &Object::Integer(right.to_integer_implicit(self.integer_size)?),
-            Object::String(_) => &Object::String(right.as_string()?.into_owned()),
-            Object::Buffer(_) => {
-                if right.typ() == ObjectType::Buffer {
-                    &*right
-                } else {
-                    &Object::Buffer(right.to_buffer(self.integer_size)?)
-                }
+            Object::String(_) if right.typ() == ObjectType::String => &*right,
+            Object::String(_) => {
+                converted_string.replace_with_implicit_casting((*right).clone(), self.integer_size)?;
+                &converted_string
             }
+            Object::Buffer(_) => match &*right {
+                Object::Buffer(_) => &*right,
+                Object::String(string) => {
+                    let length = if string.is_empty() {
+                        0
+                    } else {
+                        string.len().checked_add(1).ok_or(AmlError::TooMuch(Limit::Size))?
+                    };
+                    object_size(length)?;
+                    let mut buffer = Vec::with_capacity(length);
+                    buffer.extend_from_slice(string.as_bytes());
+                    if !string.is_empty() {
+                        buffer.push(0);
+                    }
+                    &Object::Buffer(buffer)
+                }
+                _ => &Object::Buffer(right.to_buffer(self.integer_size)?),
+            },
             _ => Err(AmlError::InvalidOperationOnObject { op: Operation::LogicalOp, typ: left.typ() })?,
         };
 

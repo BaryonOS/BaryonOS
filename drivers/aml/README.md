@@ -106,3 +106,9 @@ separate decimal/`0x` syntax. Resource concatenation evaluates transparent local
 references before applying the existing end-tag/checksum policy and size bound. Buffer relational
 comparison uses unsigned byte lexicographic ordering, with length breaking equal-prefix ties.
 Strict timeout, sleep, index and length operand rules remain outside these corrections.
+
+Relational Source1-driven conversion also uses the existing Store string conversion for Integer or
+Buffer operands compared against a String. String/String comparison keeps its original values.
+When Source1 is a Buffer, a nonempty String Source2 includes its NUL terminator, with the final
+length bounded before allocation; an empty String becomes an empty Buffer. This correction is
+local to relational harmonization and does not change `to_buffer` or field-write behavior.
