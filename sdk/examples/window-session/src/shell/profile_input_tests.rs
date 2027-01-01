@@ -723,6 +723,11 @@ fn leaving_a_running_request_locks_the_service_and_ignores_its_reply() {
                     shell.activate(1);
                 }
             }
+            // This desktop has no page to go back to: ENTRY asks for the password.
+            if cfg!(feature = "console") && activating && action == 1 {
+                assert_eq!((shell.page(), shell.broker.locks), (Page::Unlocking, 0));
+                continue;
+            }
             assert!(shell.broker.locks > 0, "{activating} {action}");
             let page = shell.page();
             assert!(matches!(page, Page::Lock | Page::Users));
@@ -2474,6 +2479,7 @@ fn the_service_names_the_accounts_and_first_use_follows_only_none() {
         (Unread::Drive, UI.drive_silent()),
         (Unread::Damaged, UI.sign_in_damaged()),
         (Unread::Newer, UI.sign_in_newer()),
+        (Unread::LittleMemory, UI.little_memory()),
     ] {
         let mut shell = list_shell();
         assert!(shell.accounts_unknown(why));
@@ -2624,6 +2630,75 @@ fn the_recovery_pages_are_whole_and_readable_at_every_size() {
                     std::fs::write(name, out).unwrap();
                 }
             }
+        }
+    }
+}
+
+/// The letters of the language file are on pages that every app has, so an app can measure
+/// which ones the desktop reads. With another secret those are the same.
+#[test]
+fn no_look_at_a_shared_letter_depends_on_a_secret_on_the_screen() {
+    use nieuw_os_graphics::probe;
+    let backing = std::vec![0; crate::scene::MAX_PIXELS];
+    let key = "Z9Y8-WVUT-SRQP-NMKJ-HGFE-DCBA-7654-3210";
+    for (w, h, scale) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+        for (percent, page) in [100, 125, 150, 200]
+            .into_iter()
+            .flat_map(|n| [Page::Auth, Page::RecoveryKey, Page::RecoveryCopy].map(|p| (n, p)))
+        {
+            let draw = |password: &[u8], key: &str| {
+                let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+                scene.shell.settings.text_percent = percent;
+                scene.shell.setup_preview = true;
+                scene.shell.recovery = Recovery::Shown;
+                scene.shell.recovery_key.set(key);
+                if page == Page::Auth {
+                    scene.shell.flow = entry().flow;
+                    scene.shell.form_in_test = true;
+                }
+                scene.shell.open(page);
+                for &byte in password {
+                    if page == Page::Auth {
+                        scene.shell.flow.push_password_byte(byte).unwrap();
+                    }
+                }
+                scene.shell.revealed = page == Page::Auth;
+                if page == Page::RecoveryCopy {
+                    for (group, part) in scene.shell.recovery_copy.iter_mut().zip(key.split('-')) {
+                        group.set(part);
+                    }
+                }
+                let mut frame = std::vec![0; (w * h) as usize];
+                let mut texts = Vec::new();
+                let reads = probe::letter_reads(|| {
+                    texts = probe::record(|| {
+                        let all = Rect::new(0, 0, w, h);
+                        scene.render(all, &mut frame, &backing).unwrap();
+                    });
+                });
+                // Each text with a part of the secret, a password that is cut to its field too.
+                let secret = |text: &str| {
+                    text.len() > 3
+                        && (password.ends_with(text.as_bytes())
+                            || key.contains(text.trim_end_matches('-')))
+                };
+                let shown: Vec<_> = texts.iter().filter(|t| secret(&t.text)).collect();
+                assert!(!shown.is_empty(), "{page:?} {w} {percent}: not drawn");
+                assert!(
+                    shown.iter().all(|t| t.font.is_private()),
+                    "{page:?} {w} {percent}: a secret in shared letters"
+                );
+                reads
+            };
+            let one = draw(b"wWmM#@%& 0123", TEST_KEY);
+            assert!(
+                !one.is_empty(),
+                "the other texts come from the language file"
+            );
+            assert!(
+                one == draw(b"iIl1.,;: jtfr", key),
+                "{page:?} {w} {percent}: the reads depend on the secret"
+            );
         }
     }
 }
@@ -3002,6 +3077,24 @@ fn the_first_choices_wait_for_the_list_after_leaving_during_the_save() {
                 !list.is_empty(),
             );
         }
+    }
+}
+
+/// The list says that the account exists, and the settings could never be read.
+#[test]
+fn choices_that_cannot_be_saved_after_an_uncertain_account_are_named() {
+    for notice in [UI.setup_unknown(), UI.checking()] {
+        let mut shell = list_shell();
+        shell.accounts_reply(Some(&[]));
+        shell.connect_settings(1, 1, 100, 0);
+        shell.settings_send_failed();
+        shell.setup.stage = setup::Stage::Unknown;
+        shell.settings.region.zone = settings::Zone::Central;
+        shell.open(Page::Users);
+        shell.notice.set(notice);
+        shell.accounts_reply(Some(&[listed(9, "Anna")]));
+        assert_ne!(shell.settings.region.zone, settings::Zone::Central);
+        assert_eq!(shell.notice(), UI.settings_not_saved());
     }
 }
 
@@ -4167,6 +4260,10 @@ fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
                 (Page::Session, Forgot::No),
                 (Page::Auth, Forgot::No),
                 (Page::Auth, Forgot::Explained),
+                (Page::Search, Forgot::No),
+                (Page::ProfileName, Forgot::No),
+                (Page::Password, Forgot::No),
+                (Page::Summary, Forgot::No),
             ] {
                 for theme in [Theme::Dark, Theme::Light, Theme::Contrast] {
                     for text in [UI.settings_defaulted(), UI.settings_not_saved()]
@@ -4206,15 +4303,50 @@ fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
                         }
                         // The space under the last letters may reach into the edge of a button.
                         let words = Rect::new(at.x, at.y, at.width, at.height - 4 * s);
+                        let first = shell.controls(w, h, s)[0].unwrap().bounds.y;
                         for c in shell.controls(w, h, s).iter().flatten() {
                             let end = c.bounds.y + c.bounds.height as i32;
+                            // Search has no line that it can give away: its results do.
+                            let free = page == Page::Search && c.bounds.y > first;
                             assert!(
-                                !c.bounds.intersects(words) && end <= h as i32,
+                                (free || !c.bounds.intersects(words)) && end <= h as i32,
                                 "{place}: {}",
                                 c.label
                             );
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// The board leaves no line above the fields, so the refusal stays below them.
+#[test]
+fn a_refusal_is_drawn_also_with_the_keyboard_on_the_screen() {
+    use nieuw_os_graphics::probe;
+    for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (2560, 1440, 2)] {
+        for percent in [100, 150, 200] {
+            for page in [Page::ProfileName, Page::Password] {
+                let mut shell = Shell::new(true);
+                shell.settings.text_percent = percent;
+                shell.open(page);
+                shell.keyboard = Some(Layout::Abc);
+                shell.notice.set(UI.password_mismatch());
+                let mut pixels = std::vec![0; (w * h) as usize];
+                let drawn = probe::record(|| {
+                    let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                    shell.render(&mut canvas, w, h, s, 0);
+                });
+                let at = shell.notice_bounds(shell.panel(w, h, s), s);
+                let font = shell.font(Size::Small, Weight::Regular, s);
+                for line in settings::wrap(UI.password_mismatch(), font, at.width) {
+                    assert!(
+                        drawn
+                            .iter()
+                            .any(|t| t.text == line && t.lost == 0 && t.contrast >= 450),
+                        "{page:?} {w}x{h}@{s} {percent}: {line}"
+                    );
                 }
             }
         }

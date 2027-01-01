@@ -14,10 +14,29 @@ use super::{app_name, work_names, Scene};
 use crate::keyboard::{Key, Keyboard};
 use crate::shell::{Field, Page};
 use crate::sticky::{Stay, NAMES};
+#[cfg(any(test, feature = "sign-in"))]
+use crate::view::{self, Views};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::Rect;
 use nieuw_os_surface_protocol::MAX_DOCUMENTS;
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
+
+/// A page of the open session. The lock, the sign-in, the setup and the recovery key are for a
+/// reader for before the sign-in, which is not there yet. A new page is refused until it is
+/// named here.
+#[cfg(any(test, feature = "sign-in"))]
+pub(super) const fn session_page(page: Page) -> bool {
+    matches!(
+        page,
+        Page::Desktop
+            | Page::Search
+            | Page::Settings
+            | Page::Session
+            | Page::Capability
+            | Page::Launcher
+            | Page::Question
+    )
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -896,6 +915,38 @@ impl Scene {
             }
         }
         out.finish((self.width, self.height))
+    }
+
+    /// The view for assistive technology in an open session. Nothing while another page
+    /// covers the desktop, and nothing while the screen shows what `sem1_nodes` cannot
+    /// describe.
+    #[cfg(any(test, feature = "sign-in"))]
+    pub fn session_view(&self, out: &mut [u8]) -> Option<usize> {
+        if !session_page(self.shell.page()) {
+            return None;
+        }
+        self.sem1_encode(out).ok()
+    }
+    /// The screen shows its lock page before the kernel has locked the session. From then on
+    /// nothing is left of a view from before, also not for its later pieces.
+    #[cfg(any(test, feature = "sign-in"))]
+    pub fn cover_view(&self, views: &mut Views) {
+        if !session_page(self.shell.page()) {
+            views.clear();
+        }
+    }
+    /// `Views::answer` with the view of this desktop.
+    #[cfg(any(test, feature = "sign-in"))]
+    pub fn answer_reader(
+        &self,
+        views: &mut Views,
+        sender: u64,
+        request: &[u8],
+        asked: Option<[u64; 5]>,
+    ) -> Option<([u8; view::MESSAGE], usize)> {
+        self.cover_view(views);
+        let asked = asked.filter(|_| session_page(self.shell.page()));
+        views.answer(sender, request, asked, |out| self.session_view(out))
     }
 
     /// Encodes the shell's SEM1 snapshot body into `out`; returns its length.

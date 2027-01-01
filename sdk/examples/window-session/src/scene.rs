@@ -323,7 +323,7 @@ pub struct Scene {
     blanked: bool,
     /// Covers everything, also a dark screen: nobody can press a key to see it.
     no_input: crate::no_input::NoInput,
-    sticky: StickyKeys,
+    pub(crate) sticky: StickyKeys,
     dimmed: bool,
     discard_button_tail: bool,
     pub width: u32,
@@ -740,6 +740,12 @@ impl Scene {
             && !self.shell.blocks_apps()
             && !self.overlay_is_open()
             && !self.switcher_is_open()
+    }
+    /// The surface of the active window; none while a page or a choice is over the windows.
+    #[cfg(feature = "app-trees")]
+    pub fn active_geometry(&self) -> Option<Geometry> {
+        self.keyboard_focus_visible(self.focused)
+            .then(|| self.windows[self.focused].geometry)
     }
     fn minimize_state(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count {
@@ -2471,6 +2477,7 @@ impl Scene {
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
         (self.shell.stops_here()
+            || self.shell.asked_by_settings()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2491,6 +2498,8 @@ impl Scene {
     pub fn begin_turn(&mut self, now: u64) {
         (self.last_activity, self.lit) = (Some(now), None);
         (self.blanked, self.dimmed) = (false, false);
+        // The desktop did not see which keys went up while the other process had the keyboard.
+        self.sticky = StickyKeys::default();
         self.shell.signed_in_elsewhere();
     }
 
@@ -2787,10 +2796,11 @@ impl Scene {
     /// these.
     fn keeps_typed(&self) -> bool {
         use crate::shell::Page;
-        matches!(
-            self.shell.page(),
-            Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
-        )
+        self.shell.asked_by_settings()
+            || matches!(
+                self.shell.page(),
+                Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
+            )
     }
 
     /// Whether a page covers the apps, drops what was typed, and signs a person in.
@@ -4639,6 +4649,71 @@ mod tests {
         scene.shell.open(crate::shell::Page::Unlocking);
         assert!(scene.finish_unlock(false, [Some(1); 2]));
         scene
+    }
+    #[test]
+    fn assistive_technology_gets_a_view_of_the_open_session_only() {
+        use crate::{shell::Page, view::ROOM};
+        let mut out = [0; ROOM];
+        for account in [true, false] {
+            let mut scene = opened(account);
+            let length = scene.session_view(&mut out).unwrap();
+            assert_eq!(scene.sem1_encode(&mut [0; ROOM]), Ok(length));
+            assert_eq!(scene.session_view(&mut out[..length - 1]), None);
+            for page in [Page::Lock, Page::Users, Page::Auth, Page::Unlocking] {
+                scene.shell.open(page);
+                assert_eq!(scene.session_view(&mut out), None, "{page:?}");
+            }
+            for page in [Page::Desktop, Page::Search, Page::Settings, Page::Launcher] {
+                scene.shell.open(page);
+                assert!(scene.session_view(&mut out).is_some(), "{page:?}");
+            }
+        }
+        let mut scene = opened(true);
+        scene.shell.lock();
+        assert_eq!(scene.session_view(&mut out), None);
+    }
+    #[test]
+    fn assistive_technology_gets_no_page_of_the_setup_or_the_recovery_key() {
+        use crate::shell::Page;
+        for page in [
+            Page::Welcome,
+            Page::Language,
+            Page::ProfileName,
+            Page::Password,
+            Page::Storage,
+            Page::Summary,
+            Page::Installer,
+            Page::RecoveryKey,
+            Page::RecoveryCopy,
+        ] {
+            assert!(!sem1::session_page(page), "{page:?}");
+        }
+    }
+    #[test]
+    fn the_lock_page_ends_a_view_before_the_kernel_locks() {
+        use crate::view::{Reading, Views, ROOM};
+        // The kernel still says that the session is open.
+        let open = Some([1 << 22, 7, 1, 3, 5]);
+        for asks in [true, false] {
+            let (mut scene, mut views) = (opened(true), Views::new());
+            let mut room = [0; ROOM];
+            let mut reading = Reading::new(&mut room);
+            let first = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let (piece, length) = first.unwrap();
+            assert_eq!(reading.take(&piece[..length]), Ok(None));
+            scene.shell.lock();
+            if asks {
+                let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+                assert_eq!(next, None);
+            } else {
+                scene.cover_view(&mut views);
+            }
+            assert!(views.is_empty());
+            // Nothing comes back when the desktop does.
+            let scene = opened(true);
+            let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            assert_eq!(next, None);
+        }
     }
     #[test]
     fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {

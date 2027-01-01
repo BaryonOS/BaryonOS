@@ -91,7 +91,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::take(true, Command::None);
         }
         let session_open =
-            !self.entry_page() && self.page != Page::Unlocking && !onboarding(self.page);
+            !self.entry_page() && self.page != Page::Unlocking && !self.first_use(self.page);
         if session_open && key.modifiers.super_key() && key.key == PhysicalKey::L {
             self.super_chord = true;
             self.lock();
@@ -191,6 +191,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 | Page::Capability
                 | Page::Launcher => self.open(Page::Desktop),
                 Page::Question => self.answer_question(false),
+                _ if self.asked_by_settings() => self.return_to_settings(),
                 // Escape cancels onboarding like its Annuleren row.
                 page if onboarding(page) && self.reset == Reset::Off => self.open(Page::Users),
                 _ => {}
@@ -342,7 +343,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // The fields of a new password hold one byte too many, so a longer entry is refused.
             _ => text.len(),
         };
-        if text.is_ascii() && (text.len() == 1 || text.len() <= room) {
+        if self.page == Page::Place && action == setup::FIELD && !text.is_ascii() {
+            // The search of a place does not look at accents.
+            for letter in crate::places::plain(text).filter(char::is_ascii) {
+                self.edit_field(action, false, Some(letter as u8));
+            }
+        } else if text.is_ascii() && (text.len() == 1 || text.len() <= room) {
             for byte in text.bytes() {
                 self.edit_field(action, false, Some(byte));
             }
@@ -387,6 +393,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let mut accepted = backspace || byte.is_some();
         match action {
             // No credential is collected unless the broker accepts one.
+            // Only basic Latin: the private letters that show it (`body_for`) have no other. Before
+            // a password may hold another character, `emergency.rs` in ui/graphics must have it.
             23 if self.password_available() && self.enabled(self.focus) => {
                 let result = if backspace {
                     self.flow.backspace_password()
@@ -446,9 +454,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     })
                     .map(|(_, letter)| (letter, board.bounds(), board.is_for_app()));
             }
-            // The second half of a double click on a result must not reach Session's rows.
-            if self.page == Page::Session
-                && (self.session_at).is_some_and(|t| self.now_ms.saturating_sub(t) < 500)
+            // The second half of a double click must not reach the page that the first opened.
+            if (matches!(self.page, Page::Session | Page::Settings) || self.asked_by_settings())
+                && (self.pressed_at).is_some_and(|t| self.now_ms.saturating_sub(t) < 500)
             {
                 self.cancel_pointer();
                 return Effect::take(false, Command::None);
@@ -633,10 +641,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 && search_close(self.panel(width, height, scale), scale)
                     .contains(x as i32, y as i32)
                 // A click beside the panel leads back to the desktop, as Escape does.
-                || matches!(
-                    self.page,
-                    Page::Launcher | Page::Search | Page::Settings | Page::Session
-                ) && !self
+                || (self.asked_by_settings()
+                    || matches!(
+                        self.page,
+                        Page::Launcher | Page::Search | Page::Settings | Page::Session
+                    ))
+                    && !self
                     .panel(width, height, scale)
                     .contains(x as i32, y as i32))
             .then_some(0)

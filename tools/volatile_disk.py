@@ -15,6 +15,18 @@ import threading
 OPTION, REPLY, REQUEST, ANSWER = 0x49484156454F5054, 0x0003E889045565A9, 0x25609513, 0x67446698
 READ, WRITE, CLOSE, FLUSH = range(4)
 EIO, EINVAL = 5, 22
+ZEROS = bytes(1 << 20)
+
+
+def write_sparse(path: Path, data: bytes | bytearray) -> None:
+    """The file has every byte of `data`. A block of zeros takes no room on the computer that runs this."""
+    with path.open("wb") as file:
+        file.truncate(len(data))
+        for at in range(0, len(data), len(ZEROS)):
+            block = data[at:at + len(ZEROS)]
+            if block != ZEROS[:len(block)]:
+                file.seek(at)
+                file.write(block)
 
 
 class VolatileDisk:
@@ -41,7 +53,7 @@ class VolatileDisk:
             part = min(keep, length)
             self.medium[at:at + part] = view[at:at + part]
             keep -= part
-        self.path.write_bytes(self.medium)
+        write_sparse(self.path, self.medium)
         self.dirty.clear()
 
     def __enter__(self) -> VolatileDisk:

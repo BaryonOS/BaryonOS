@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "438f95858225e12534b33b4cc41c5ed9fc732f83",
+  "branch": "claude/nightly-reader-bare",
+  "task": "Try every night that a screen reader without the right to read gets no view of the session (#2479)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One existing trial joins the nightly list. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

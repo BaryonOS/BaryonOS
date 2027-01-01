@@ -25,8 +25,6 @@ pub trait Port {
     /// False while the last packet is still under way.
     fn send(&mut self, key: u64, packet: &[u8; PACKET]) -> Result<bool, Gone>;
     fn receive(&mut self, key: u64) -> Result<Option<[u8; PACKET]>, Gone>;
-    /// Fresh random bytes, or nothing when there are none yet.
-    fn nonce(&mut self) -> Option<[u8; 8]>;
 }
 
 /// This process ends, and a new one looks for a key with a number above `after`.
@@ -78,6 +76,8 @@ impl Exchange {
 
 pub struct Service {
     after: u64,
+    /// For the next opening. Each has its own, one higher than the last.
+    nonce: Option<u64>,
     key: u64,
     stage: Stage,
     info: Info,
@@ -103,6 +103,7 @@ impl Service {
     pub fn new(after: u64) -> Self {
         Self {
             after,
+            nonce: None,
             key: 0,
             stage: Stage::Empty,
             info: Info::default(),
@@ -126,8 +127,7 @@ impl Service {
 
     fn advance(&mut self, now: u64, port: &mut impl Port) -> Result<(), Gone> {
         if self.stage == Stage::Empty {
-            // Without random bytes no key is taken.
-            let Some(nonce) = port.nonce() else {
+            let Some(nonce) = self.nonce else {
                 return Ok(());
             };
             if let Some(key) = port.open(self.after) {
@@ -143,7 +143,7 @@ impl Service {
             return Ok(());
         }
         if let Some(packet) = packet {
-            if let Err(error) = self.packet(&packet, now, port) {
+            if let Err(error) = self.packet(&packet, now) {
                 self.stage = Stage::Broken(error);
             }
             if !self.busy() {
@@ -169,17 +169,13 @@ impl Service {
         )
     }
 
-    fn open(&mut self, nonce: [u8; 8], now: u64) {
-        self.stage = Stage::Opening(nonce);
+    fn open(&mut self, nonce: u64, now: u64) {
+        self.nonce = Some(nonce.wrapping_add(1));
+        self.stage = Stage::Opening(nonce.to_le_bytes());
         self.exchange = Exchange::new(Receiver::opening(), now);
     }
 
-    fn packet(
-        &mut self,
-        packet: &[u8; PACKET],
-        now: u64,
-        port: &mut impl Port,
-    ) -> Result<(), Fault> {
+    fn packet(&mut self, packet: &[u8; PACKET], now: u64) -> Result<(), Fault> {
         let exchange = &mut self.exchange;
         match exchange.receiver.push(packet) {
             Ok(Progress::Other) => return Ok(()),
@@ -194,7 +190,7 @@ impl Service {
                 if matches!(self.stage, Stage::Opening(_) | Stage::Info(_))
                     && now.saturating_sub(self.found) < OPENING =>
             {
-                let nonce = port.nonce().ok_or(Fault::Silent)?;
+                let nonce = self.nonce.ok_or(Fault::Silent)?;
                 self.open(nonce, now);
                 return Ok(());
             }
@@ -326,6 +322,17 @@ impl Service {
                 }
                 None => reply(wire::INVALID, &[]),
             };
+        }
+        if message.op == wire::SEED {
+            let status = match <[u8; 8]>::try_from(message.body) {
+                Ok(_) if self.nonce.is_some() => wire::BUSY,
+                Ok(seed) => {
+                    self.nonce = Some(u64::from_le_bytes(seed));
+                    wire::OK
+                }
+                Err(_) => wire::INVALID,
+            };
+            return reply(status, &[]);
         }
         let status = match message.body.split_first_chunk::<8>() {
             // A question for a key that left never goes to another one.

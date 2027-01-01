@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "4a16bb0957d167b959520f13c1710072a4c2bc35",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Library for a new approval after a firmware update changed PCR 7 (#1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The driver and the sign-in library can approve a start whose PCR 7 changed, with the same password. Tried on a simulated TPM only. No loader makes the check that it needs and no kernel offers it, so no criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

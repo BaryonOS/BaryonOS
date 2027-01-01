@@ -1,5 +1,7 @@
 //! The languages of the real language file, as `tools/language_resource.py` packs it.
 //! One test, because the choice of a language holds for the whole program.
+// A program with only the emergency set has other built-in letters; see src/emergency.rs.
+#![cfg(not(feature = "compact-atlas"))]
 use nieuw_os_graphics::text::labels::{
     languages, next_language, open_languages, set_language, ENGLISH, UI,
 };

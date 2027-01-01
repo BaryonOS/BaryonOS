@@ -8,6 +8,7 @@ mod arch;
     feature = "native-xhci-probe",
     feature = "native-acpi-s5",
     feature = "native-system-power",
+    feature = "native-tpm-measure",
     feature = "acpi-s5-core"
 ))]
 mod clock;
@@ -51,6 +52,8 @@ mod sleep;
 pub(crate) mod smp;
 #[cfg(feature = "virtio-snd-transport")]
 mod snd;
+#[cfg(feature = "native-tpm-measure")]
+mod tpm_measure;
 #[cfg(feature = "native-xhci-probe")]
 // The first look only takes USB from the firmware and never starts it.
 #[cfg_attr(feature = "native-nvme-look", allow(dead_code))]
@@ -60,7 +63,7 @@ use crate::serial;
 use boot_protocol::endorsement::{Endorsement, ENDORSEMENT_OFFSET, ENDORSEMENT_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 use boot_protocol::language::{Language, LANGUAGE_OFFSET, LANGUAGE_SIZE};
 #[cfg(feature = "native-window-session-installer")]
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
@@ -88,7 +91,7 @@ static mut VOLUME_ID: [u8; 16] = [0; 16];
 static mut PCI_ROOT: PciRoot = PciRoot::NONE;
 #[cfg(feature = "native-auth-tpm")]
 static mut ENDORSEMENT: Endorsement = Endorsement::NONE;
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 static mut LANGUAGE: Language = Language::NONE;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
@@ -156,7 +159,7 @@ fn pci_root() -> PciRoot {
     unsafe { PCI_ROOT }
 }
 /// What the firmware of the computer is set to; only the desktop gets it.
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 fn language() -> Language {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { LANGUAGE }
@@ -284,7 +287,7 @@ extern "C" fn run() -> ! {
         let bytes = (info.bootinfo_start + ENDORSEMENT_OFFSET) as *const [u8; ENDORSEMENT_SIZE];
         ENDORSEMENT = Endorsement::decode(&bytes.read());
     }
-    #[cfg(feature = "native-window-session-net")]
+    #[cfg(feature = "native-window-session")]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
     // this is the only write of LANGUAGE.
     unsafe {
@@ -305,8 +308,6 @@ extern "C" fn run() -> ! {
         let range = Range::pages(d.physical_start, d.number_of_pages).expect("descriptor range");
         frames.admit(range, d.memory_type, d.attributes, &retained);
     }
-    #[cfg(feature = "native-auth-tpm")]
-    m3::derivation::choose(&map, &retained);
     frames
         .retain_kernel(Range {
             start: info.kernel_reserved_start,
@@ -404,6 +405,16 @@ extern "C" fn run() -> ! {
         serial::require();
     }
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
+    // The pool was filled from the memory map alone: reading these tables already needs pages.
+    let devices = _discovery.device_memory().into_iter().flatten();
+    if devices.fold(0, |taken, (start, end)| {
+        taken + frames.withdraw(Range { start, end })
+    }) > 0
+    {
+        serial::write(b"M2:POOL:DEVICE_MEMORY_TAKEN_OUT\n");
+    }
+    #[cfg(feature = "native-auth-tpm")]
+    m3::derivation::choose(&map, &retained, _discovery);
     // The screen and the restart work from here. No disk was opened and USB was not started yet.
     #[cfg(feature = "native-window-session-net")]
     let nvme_disk = nvme_disk.unwrap_or_else(|code| nvme::stop(code));
@@ -525,6 +536,8 @@ extern "C" fn run() -> ! {
         // Halts instead of using the isa-debug-exit port (undefined on physical PCs).
         #[cfg(feature = "native-hw-inventory")]
         hw_inventory::run(info, _discovery, &map, frames, &mut paging);
+        #[cfg(feature = "native-tpm-measure")]
+        tpm_measure::run(info, _discovery, frames, &mut paging);
         #[cfg(feature = "native-nvme-look")]
         look::run(_discovery, &map, frames, &mut paging);
         #[cfg(not(feature = "firmware-screen"))]
@@ -607,3 +620,19 @@ fn is_zero(address: u64) -> bool {
 }
 // Every retained loader range M2 identity-maps must be trackable by `Frames`.
 const _: () = assert!(FRAME_COUNT as u64 * PAGE == boot_protocol::ALLOCATION_LIMIT);
+
+/// Copies and validates the loader's firmware-facts extension.
+#[cfg(any(feature = "native-hw-inventory", feature = "native-tpm-measure"))]
+fn secure_boot(info: &BootInfo) -> Option<boot_protocol::firmware::SecureBoot> {
+    use boot_protocol::firmware::{self, FACTS_OFFSET, FACTS_SIZE};
+    let address = info.bootinfo_start.checked_add(FACTS_OFFSET)?;
+    let end = address.checked_add(FACTS_SIZE as u64)?;
+    if end > info.bootinfo_start.checked_add(info.bootinfo_len)? {
+        return None;
+    }
+    // SAFETY: BootInfo validation established an aligned, retained, identity-
+    // mapped one-page handoff allocation; the 16 bytes lie within it and are
+    // copied by value before parsing. A loader without the extension left them zero.
+    let bytes = unsafe { core::ptr::read_unaligned(address as *const [u8; FACTS_SIZE]) };
+    firmware::decode(&bytes).ok()
+}

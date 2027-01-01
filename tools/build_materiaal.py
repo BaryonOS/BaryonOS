@@ -189,7 +189,7 @@ def native_workspace(example: Path, environment: dict, features: str):
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
                 image_viewer=False, auth=False, assist=False, project_keys=False,
                 document_close=False, auth_tpm_test=False, installer=False, installer_test=False, sign_in=False,
-                try_session=False, trial=False, console=False):
+                try_session=False, trial=False, console=False, app_trees=False):
     if auth and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("AUTH requires its separate window-session build profile")
     if assist and (not window_session or auth or probe or fault_injection or session_preview
@@ -281,6 +281,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and image_viewer: command.append("--document-apps")
             if package == "window-session" and document_close: command.append("--test-document-close")
             if package=="window-session" and fault_injection: command.append("--fault-injection")
+            if package == "window-session" and app_trees: command.append("--app-trees")
             if package == "window-session" and session_preview: command.append("--session-preview")
             if save_conflict and package == "materiaal": command.append("--test-save-conflict")
             # The kernel of these profiles asks for the probe; the product has none.

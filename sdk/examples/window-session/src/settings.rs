@@ -168,7 +168,7 @@ pub fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
 }
 const DEVICES: usize = 1;
 pub(super) const DISPLAY: usize = 3;
-const TIME_LANGUAGE: usize = 7;
+pub(super) const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
 const UPDATES: usize = 10;
@@ -196,6 +196,7 @@ pub enum Target {
     LockTimer,
     Language,
     TimeZone,
+    SetClock,
     Reset,
     UndoReset,
     /// One setting of `RESETS` that would go back to its default.
@@ -243,6 +244,7 @@ impl Target {
             Self::Language => 93,
             Self::StickyKeys => 94,
             Self::TimeZone => 95,
+            Self::SetClock => 124,
             Self::UndoChange => 96,
             Self::Proposed(i) => 112 + i as u8,
             Self::ApplyReset => 121,
@@ -284,6 +286,7 @@ impl Target {
             121 => Self::ApplyReset,
             122 => Self::KeepSettings,
             123 => Self::Documents,
+            124 => Self::SetClock,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -324,6 +327,7 @@ impl Target {
             Self::LockTimer => UI.lock_5(),
             Self::Language => UI.language(),
             Self::TimeZone => UI.zone_utc(),
+            Self::SetClock => UI.set_clock(),
             Self::Reset | Self::ApplyReset => UI.reset_settings(),
             Self::Proposed(i) => RESETS[i].label(theme, reduced_motion, pointer),
             Self::KeepSettings => UI.editor_cancel(),
@@ -359,6 +363,7 @@ impl Target {
             | Self::LockTimer
             | Self::Language
             | Self::TimeZone
+            | Self::SetClock
             | Self::Documents => Icon::Settings,
             Self::Reset
             | Self::UndoReset
@@ -567,10 +572,11 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
 }
 /// Every setting that Search can find: its page, and other words for it, written
 /// as in `SYNONYMS`.
-const CONTROLS: [(usize, Target, &str); 14] = [
+const CONTROLS: [(usize, Target, &str); 15] = [
     (0, Target::Quick, "pins,shortcuts,vastgezet"),
     (TIME_LANGUAGE, Target::Language, "translation,vertaling"),
     (TIME_LANGUAGE, Target::TimeZone, "clock,summer time,klok,zomertijd"),
+    (TIME_LANGUAGE, Target::SetClock, "time,wrong time,tijd"),
     (DISPLAY, Target::BlankTimer, "screen off,turn off screen,scherm uit"),
     (DISPLAY, Target::LockTimer, "screen lock,lock screen,schermvergrendeling"),
     (DISPLAY, Target::TextSize, "font size,larger text,bigger text,zoom,lettergrootte,grotere tekst"),
@@ -594,6 +600,7 @@ fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) ->
         Target::Quick => [labels.quick_controls(); 2],
         Target::Language => [labels.language(); 2],
         Target::TimeZone => [labels.zone_utc(); 2],
+        Target::SetClock => [labels.set_clock(); 2],
         Target::BlankTimer => [labels.blank_never(); 2],
         Target::LockTimer => [labels.lock_5(); 2],
         Target::TextSize => [labels.text_size_100(); 2],
@@ -836,6 +843,9 @@ pub struct Settings {
     pub input: Input,
     pub timers: Timers,
     pub region: Region,
+    /// The row with the place, in the language of the screen.
+    zone_text: [u8; 128],
+    zone_length: u8,
     /// What the clock of the computer is off by.
     pub correction: Correction,
     /// Why USB is off, for the page Devices.
@@ -936,6 +946,8 @@ impl Settings {
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
+            zone_text: [0; 128],
+            zone_length: 0,
             correction: Correction::NONE,
             usb_off: None,
             motion_stopped: false,
@@ -1651,10 +1663,21 @@ impl Settings {
             .chain(self.items(false, view))
             .chain(core::iter::once(Target::Back))
     }
-    /// shortcut: the row steps through five zones, so it leaves another place alone until
-    /// Settings has the page to choose one.
-    pub(super) fn steps_zone(&self) -> bool {
-        self.region.zone.number() <= Zone::Eastern.number()
+    /// The row of the time zone names the place.
+    pub(super) fn name_zone(&mut self) {
+        let names = crate::places::Names::open();
+        let place = names.place(self.region.zone).unwrap_or("");
+        let parts = [action_name(UI.zone_utc()), VALUE, place];
+        self.zone_length = 0;
+        for letter in parts.iter().flat_map(|part| part.chars()) {
+            let letter = crate::places::drawn(letter);
+            let from = usize::from(self.zone_length);
+            let Some(room) = self.zone_text.get_mut(from..from + letter.len_utf8()) else {
+                break;
+            };
+            letter.encode_utf8(room);
+            self.zone_length += letter.len_utf8() as u8;
+        }
     }
     pub(super) fn control_focus(&self, target: Target, view: View<'_>) -> Option<usize> {
         self.targets(view).position(|item| item == target)
@@ -1707,7 +1730,7 @@ impl Settings {
             ],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
-            TIME_LANGUAGE => &[Target::Language, Target::TimeZone],
+            TIME_LANGUAGE => &[Target::Language, Target::TimeZone, Target::SetClock],
             ACCESSIBILITY => &[
                 Target::Theme,
                 Target::Motion,
@@ -1761,29 +1784,25 @@ impl Settings {
             (Target::Proposed(i), Some(reset)) => {
                 reset.rows[i].map_or("", |row| reset.texts.get(row.1))
             }
+            (Target::Pin(i), _) => self.label(PINNABLE[i], view),
+            (Target::TimeZone, _) if !matches!(self.region.zone, Zone::None | Zone::Utc) => {
+                core::str::from_utf8(&self.zone_text[..usize::from(self.zone_length)])
+                    .unwrap_or(UI.zone_utc())
+            }
             _ => self.value_label(target, view),
         }
     }
-    /// The same words for what no proposal can hold, such as a result of Search.
-    pub(super) fn value_label(&self, target: Target, view: View<'_>) -> &'static str {
+    /// The same words for a setting without a text of its own.
+    fn value_label(&self, target: Target, view: View<'_>) -> &'static str {
         match target {
             _ if self.loading(target) => UI.pins_loading(),
             Target::EditPins if self.pin_state == PinState::Failed => UI.pins_reload(),
             Target::EditPins if self.quick == Quick::Editing => UI.finish_pins(),
-            Target::Pin(i) => self.value_label(PINNABLE[i], view),
             Target::PrimaryButton if self.input.right_primary => UI.primary_right(),
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on(),
             Target::Documents if self.region.hide_documents => UI.desktop_documents(),
             Target::Motion if self.motion_stopped => UI.motion_normal(),
             Target::StopMotion if self.motion_stopped => UI.motion_stopped(),
-            Target::TimeZone => match self.region.zone {
-                Zone::None | Zone::Utc => UI.zone_utc(),
-                Zone::Azores => UI.zone_azores(),
-                Zone::Western => UI.zone_western(),
-                Zone::Central => UI.zone_central(),
-                Zone::Eastern => UI.zone_eastern(),
-                zone => (crate::places::Names::open().place(zone)).unwrap_or(UI.time_language()),
-            },
             Target::TextSize => match self.text_percent {
                 125 => UI.text_size_125(),
                 150 => UI.text_size_150(),
@@ -2017,7 +2036,8 @@ impl Settings {
                 Target::StickyKeys => Symbol::Keyboard,
                 Target::KeepPointer => Symbol::Visible,
                 Target::TextSize => Symbol::Accessibility,
-                Target::TimeZone => Symbol::Clock,
+                Target::TimeZone => Symbol::Location,
+                Target::SetClock => Symbol::Clock,
                 Target::Language => Symbol::Internet,
                 Target::BlankTimer => Symbol::Desktop,
                 Target::LockTimer => Symbol::Lock,

@@ -21,6 +21,7 @@ from run_graphics import QmpPipe, ppm
 from run_system import check_esp, check_image
 import run_qsim_job
 import run_window_session as window
+import run_window_session_net as net
 import volume_disk
 
 FEATURE = "native-window-session-qsim"
@@ -39,6 +40,7 @@ SETUP_HINTS = {
     "launch": "Check QEMU execution permissions and launch prerequisites",
 }
 SERVICES_READY = "WINDOW:INITMASK:00000000000000000255"
+SETTINGS_SHOWN = "WINDOW:SETTINGS:SHOWN:"  # Zero until the desktop shows what the service answered.
 FORBIDDEN = ("FAIL", "PANIC", "WINDOW:FAULT_SLOT:", "WINDOW:RESTART_GENERATION:")
 SERIAL_LIMIT = 4 * 1024 * 1024
 FIELDS = ("DESKTOP", "SERVICE_CASES", "REPLIES", "REQUESTS", "MAX_WORK", "CANCELLATIONS",
@@ -201,24 +203,28 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             stage = "guest"
             control = QmpPipe(process, deadline)
 
-            def wait_for(marker: str):
+            def wait_for(marker: str, report: bool = False):
                 while True:
                     # Sample exit before reading: a marker written just before exit is still seen.
                     done = process.poll() is not None or time.monotonic() >= deadline
                     text = serial(directory / "serial.txt", live=True)
                     if any(word in text for word in FORBIDDEN):
                         raise ValueError("Guest reported a failure")
-                    if marker in text.splitlines():
+                    lines = text.splitlines()
+                    if (any(line.startswith(marker) and line[len(marker):].strip("0") for line in lines)
+                            if report else marker in lines):
                         return text
                     if done:
                         raise TimeoutError(f"Missing {marker}")
                     time.sleep(0.1)
 
-            def keys(*sequence: str):
-                for chord in sequence:
-                    control.command("send-key", {"keys": [{"type": "qcode", "data": key}
-                                                            for key in chord.split("+")], "hold-time": 80})
-                    time.sleep(0.45)
+            def key(chord: str):
+                control.command("send-key", {"keys": [{"type": "qcode", "data": one} for one in chord.split("+")],
+                                             "hold-time": 80})
+
+            def screen() -> bytes:
+                control.command("screendump", {"filename": "screen.ppm"})
+                return private_path(directory / "screen.ppm", regular=True).read_bytes()
 
             def capture(name: str):
                 path = directory / (name + ".ppm")
@@ -231,21 +237,25 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 return b"".join(pixels[(y * width + 220) * 3:(y * width + 710) * 3] for y in range(150, 189))
 
             wait_for(SERVICES_READY)
-            time.sleep(6)
-            keys("meta_l+a", *["down"] * 5)
-            time.sleep(2)
+            # The services are ready before the desktop is drawn, and a slow machine stops for
+            # seconds between two parts of one screen.
+            wait_for(SETTINGS_SHOWN, report=True)
+            settled(screen, deadline, pause=2.5)
+            for chord in ("meta_l+a", *["down"] * 5):
+                net.press_drawn(control, directory, chord)
             before = settled(lambda: capture("selected"), deadline)
             if "QSIMJOB:DESKTOP:" in serial(directory / "serial.txt", live=True):
                 raise ValueError("Result before the first user action")
             results = []
             for number in (1, 2):
-                keys("ret")
+                key("ret")
                 wait_for(f"QSIMJOB:DESKTOP:{number:020d}")
                 # The guest prints this marker only after the desktop has drawn the result.
                 results.append(settled(lambda: capture(f"result-{number}"), deadline))
             if results[0] == before or results[0] != results[1]:
                 raise ValueError("Missing or inconsistent repeated result pixels")
-            keys("esc", "f10")
+            net.press_drawn(control, directory, "esc")
+            key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
         report["raw_qemu_exit"] = process.returncode
         report["observed"] = validate_serial(serial(directory / "serial.txt"), process.returncode)

@@ -1615,7 +1615,7 @@ impl State {
             let pa = batch.take(self.frames, Owner::User(p.pid, Kind::Stack), left);
             self.add_user(&mut p, va, pa, Kind::Stack, true, false, true);
         }
-        #[cfg(feature = "native-window-session-net")]
+        #[cfg(feature = "native-window-session")]
         window_session::language::link(self.frames, slot, &mut p);
         #[cfg(feature = "native-auth-tpm")]
         derivation::link(slot, &mut p);
@@ -1804,13 +1804,13 @@ impl State {
         // L01: PDPT entry 2 is empty or exactly the verified artifact link.
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::audit_window(p.pid, tables);
-        #[cfg(feature = "native-window-session-net")]
+        #[cfg(feature = "native-window-session")]
         window_session::language::audit_process(i, tables);
         #[cfg(feature = "native-auth-tpm")]
         derivation::audit_process(i, tables);
     }
     fn audit(&self) {
-        #[cfg(feature = "native-window-session-net")]
+        #[cfg(feature = "native-window-session")]
         window_session::language::audit(self.frames);
         for i in 0..self.amount {
             if self.processes[i].status != Status::Dead {
@@ -3063,7 +3063,8 @@ fn event(source: *const u64) -> *const u64 {
             || matches!(number, 0xd0..=0xd4)
             || cfg!(any(
                 feature = "test-session-assist",
-                feature = "test-window-session-assist"
+                feature = "test-window-session-assist",
+                feature = "native-sign-in"
             )) && number == 0xd5;
         #[cfg(any(
             feature = "test-session-principal",
@@ -3075,7 +3076,8 @@ fn event(source: *const u64) -> *const u64 {
         if matches!(number, 0xd0..=0xd4)
             || cfg!(any(
                 feature = "test-session-assist",
-                feature = "test-window-session-assist"
+                feature = "test-window-session-assist",
+                feature = "native-sign-in"
             )) && number == 0xd5
         {
             let (rax, rdx) = session::syscall(state, current, number, args);

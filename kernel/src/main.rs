@@ -173,9 +173,32 @@ compile_error!(
     )
 ))]
 compile_error!("native-nvme-look is a kernel of its own, never part of a product kernel");
+// It writes to the TPM of a physical computer, so nothing else may be in it.
+#[cfg(all(
+    feature = "native-tpm-measure",
+    any(
+        feature = "milestone-m3",
+        feature = "framebuffer",
+        feature = "usb-input",
+        feature = "nvme-disk",
+        feature = "native-hw-inventory",
+        feature = "native-smp",
+        feature = "native-rtc",
+        feature = "native-acpi-s5",
+        feature = "acpi-s3-core",
+        feature = "native-xhci-probe",
+        feature = "native-virtio-snd-probe",
+        feature = "native-dispi-probe"
+    )
+))]
+compile_error!("native-tpm-measure is a kernel of its own, never part of a product kernel");
 #[cfg(all(
     feature = "firmware-screen",
-    not(any(feature = "native-hw-inventory", feature = "native-nvme-look"))
+    not(any(
+        feature = "native-hw-inventory",
+        feature = "native-nvme-look",
+        feature = "native-tpm-measure"
+    ))
 ))]
 compile_error!("firmware-screen is internal; select a profile that owns it");
 // K1 (H03-T3b): the transport is internal and only reachable through a profile.
