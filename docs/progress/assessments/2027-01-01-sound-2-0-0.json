@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "f6959651dd4334c1936d227b9b3574785a785620",
+  "branch": "claude/project-thread-8kye0g",
+  "task": "System sounds 2.0.0 as an asset package",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 93 system sounds on one pulse, with their source, rules and checks. Only files: the sound crate still binds 1.3.0, the product image has no audio and nobody has tested the sounds with participants. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
