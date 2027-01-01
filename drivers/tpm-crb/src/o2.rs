@@ -143,6 +143,13 @@ fn mark(state: &[u8], counter: u64) -> [u8; DIGEST] {
 /// [`Op::Renew`] has the PAK sign the digest of this first. It is neither an approval nor
 /// a mark, and says only that the caller has the authValue of the loaded PAK.
 const PROOF: &[u8] = b"baryon-o2-pak-proof-v1";
+/// The Name of a public area.
+fn name(public: &[u8]) -> [u8; NAME] {
+    let mut name = [0; NAME];
+    name[1] = 0x0B;
+    name[2..].copy_from_slice(&sha256(&[public]));
+    name
+}
 fn sha256(parts: &[&[u8]]) -> [u8; DIGEST] {
     let mut hash = Sha256::new();
     parts.iter().for_each(|part| hash.update(part));
@@ -150,6 +157,9 @@ fn sha256(parts: &[&[u8]]) -> [u8; DIGEST] {
 }
 
 const PCRS: u32 = 1 << 7 | 1 << 13;
+const CC_NV_WRITE: u32 = 0x137;
+/// One `NV_Read` of the proof.
+const READ: usize = codec::MAX_NV_DATA;
 const CC_NV_INCREMENT: u32 = if cfg!(feature = "measure-index") {
     0x137 // NV_Write: only a counter can be incremented.
 } else {
@@ -157,6 +167,8 @@ const CC_NV_INCREMENT: u32 = if cfg!(feature = "measure-index") {
 };
 /// A policy session without a key or a binding: its nonce protects nothing.
 const NONCE: [u8; 16] = [0; 16];
+/// Where `Present` is in the program of [`Op::MakeRoom`].
+const MAKE_ROOM: usize = 8;
 /// How often a command is sent again. The kernel waits before each: see `auth_tpm::AGAIN_TICKS`.
 const RETRIES: u8 = 100;
 /// The bit of a response code that names a parameter, a handle or a session.
@@ -241,9 +253,6 @@ pub enum Op {
     /// when it is the one of [`Exchange::checked`], because the TPM cannot tell which start
     /// has it. Without a new password the sealed object and its generation stay. A share stays
     /// or is absent, never new: a recovery makes no keys. One that stays only in a keyed exchange.
-    ///
-    /// [`Self::from_raw`] does not know it: no kernel offers this before its loader makes that
-    /// check.
     Reapprove = 17,
     /// For a new `U` (ADR-O2-RECOVERY-20261210 item 6). The fields of [`Self::Change`] up to
     /// the wrapped PAK, the new wrapped PAK, epoch number, authValue of the new PAK → what
@@ -262,8 +271,39 @@ pub enum Op {
     /// stored signature says anything here, so it signs only with a PAK and for an epoch index
     /// that the kernel saw made in this same start ([`Exchange::made`]), and only for a PCR 7
     /// of [`Exchange::checked`]. No older set can be approved with it.
-    /// [`Self::from_raw`] does not know it either.
     Adopt = 19,
+    /// Nothing → nothing. Makes room in a TPM without a registration: when the TPM says that one of
+    /// the two records of [`Exchange::base`] is not there, or it is not what it must be, every
+    /// epoch index goes (ADR-TPM-RECOVERY-PROOF-20270101, item 6). With both in place it removes
+    /// nothing and succeeds too. An error of the TPM ends it where it is.
+    ///
+    /// Only in a recovery start with the PCR 7 of [`Exchange::checked`], and only as
+    /// [`Exchange::new`]: the kernel reads for itself. Whoever can change those answers on the
+    /// way can also remove the indices, because the owner password is empty.
+    MakeRoom = 20,
+    /// Nothing → nothing. Writes what [`Exchange::proof`] got in an index of its own and reads it
+    /// back. The same conditions as [`Self::MakeRoom`]. An earlier proof goes first. The TPM
+    /// itself checks that this is a recovery start with that PCR 7.
+    Prove = 21,
+}
+/// A record that the loader keeps in the TPM.
+#[derive(Clone, Copy)]
+pub struct BaseRecord {
+    pub index: NvIndex,
+    /// Of its public area after it was written.
+    pub name: [u8; NAME],
+    /// Whether these bytes are such a record.
+    pub valid: fn(&[u8; codec::MAX_NV_DATA]) -> bool,
+}
+pub const PROOF_LEN: usize = codec::MAX_NV_WRITE;
+/// The index of [`Op::Prove`]; its size is [`PROOF_LEN`].
+#[derive(Clone, Copy)]
+pub struct ProofIndex {
+    pub index: NvIndex,
+    pub attributes: u32,
+    pub policy: [u8; DIGEST],
+    /// Of its public area after it was written.
+    pub name: [u8; NAME],
 }
 /// What [`Op::Change`] changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,6 +353,10 @@ impl Op {
             Self::Renew,
             Self::Check,
             Self::Interval,
+            Self::Reapprove,
+            Self::Adopt,
+            Self::MakeRoom,
+            Self::Prove,
             #[cfg(feature = "security-key")]
             Self::SealShare,
             #[cfg(feature = "security-key")]
@@ -327,7 +371,7 @@ impl Op {
     }
     pub const fn request_len(self) -> usize {
         match self {
-            Self::Pcrs | Self::Interval => 0,
+            Self::Pcrs | Self::Interval | Self::MakeRoom | Self::Prove => 0,
             Self::EpochRead => 1,
             Self::CreatePak | Self::CreateEao => DIGEST,
             Self::DefineEpoch => DIGEST + 1,
@@ -348,7 +392,9 @@ impl Op {
     }
     pub const fn reply_len(self) -> usize {
         match self {
-            Self::DefineEpoch | Self::EpochAdvance | Self::Check => 0,
+            Self::DefineEpoch | Self::EpochAdvance | Self::Check | Self::MakeRoom | Self::Prove => {
+                0
+            }
             Self::Pcrs => 2 * DIGEST,
             Self::Interval => 4,
             Self::Mark => DIGEST,
@@ -366,7 +412,12 @@ impl Op {
     /// authValues and `U`, which never leave the principal in clear.
     pub const fn keyed_request(self) -> Range<usize> {
         match self {
-            Self::Pcrs | Self::CreatePak | Self::CreateEao | Self::Interval => 0..0,
+            Self::Pcrs
+            | Self::CreatePak
+            | Self::CreateEao
+            | Self::Interval
+            | Self::MakeRoom
+            | Self::Prove => 0..0,
             Self::DefineEpoch | Self::EpochRead | Self::Check => 0..self.request_len(),
             Self::Seal => DIGEST..2 * DIGEST,
             Self::SealShare => 0..DIGEST,
@@ -389,6 +440,8 @@ impl Op {
     /// The program in a session salted to the endorsement key.
     const fn keyed_program(self) -> &'static [Do] {
         match self {
+            // `start` refuses them.
+            Self::MakeRoom | Self::Prove => &[],
             Self::Pcrs => &[Do::Ek, Do::Start, Do::FlushEk, Do::PcrPair],
             // No session: whoever changes the answer changes a text.
             Self::Interval => &[Do::Interval],
@@ -596,6 +649,35 @@ impl Op {
             Self::Interval => &[Do::Interval],
             // `start` refuses them.
             Self::SealShare | Self::Share | Self::Change | Self::Replace => &[],
+            // The last three again for every number, see `take`.
+            Self::MakeRoom => &[
+                Do::Pcr(7),
+                Do::Pcr(13),
+                Do::BaseThere(0),
+                Do::BaseName(0),
+                Do::BaseValue(0),
+                Do::BaseThere(1),
+                Do::BaseName(1),
+                Do::BaseValue(1),
+                Do::Present,
+                Do::Undefine,
+                Do::Gone,
+            ],
+            Self::Prove => &[
+                Do::Pcr(7),
+                Do::Pcr(13),
+                Do::ProofThere,
+                Do::ProofUndefine,
+                Do::ProofDefine,
+                Do::Session,
+                Do::State,
+                Do::WriteOnly,
+                Do::ProofWrite,
+                Do::ProofName,
+                Do::ProofValue(0),
+                Do::ProofValue(1),
+                Do::ProofValue(2),
+            ],
             Self::CreatePak => &[Do::Srk, Do::CreatePak],
             Self::CreateEao => &[Do::Srk, Do::CreateEao],
             Self::DefineEpoch => &[Do::Undefine, Do::Define],
@@ -711,6 +793,20 @@ enum Do {
     Password,
     Unseal,
     Interval,
+    /// Of the record with this number, in an [`Op::MakeRoom`].
+    BaseThere(usize),
+    BaseName(usize),
+    BaseValue(usize),
+    /// After `Undefine`: the index is not there.
+    Gone,
+    ProofThere,
+    ProofUndefine,
+    ProofDefine,
+    WriteOnly,
+    ProofWrite,
+    ProofName,
+    /// This part of [`READ`] bytes.
+    ProofValue(usize),
     /// Only in a keyed program.
     Ek,
     Start,
@@ -838,6 +934,92 @@ struct Running {
     counter: u64,
 }
 
+/// What the kernel of a recovery start remembers of the operations of the sign-in service, so
+/// that it signs and proves only for what it saw itself. Another holder, which is an instance of
+/// the service between two locks, starts with nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Witness<H = ()> {
+    holder: Option<H>,
+    /// Of the last collected CreatePak, and optionally the epoch defined after it.
+    made: Option<([u8; NAME], Option<u8>)>,
+    /// What the last operation signed for, before the [`Op::Check`] of it.
+    signed: Option<(u8, [u8; NAME])>,
+    opened: Option<(u8, [u8; NAME])>,
+    /// A start proves one account, whoever asks.
+    proven: Option<(u8, [u8; NAME])>,
+}
+impl<H: Copy + PartialEq> Witness<H> {
+    pub const fn new() -> Self {
+        Self {
+            holder: None,
+            made: None,
+            signed: None,
+            opened: None,
+            proven: None,
+        }
+    }
+    fn forget(&mut self, holder: H) {
+        *self = Self {
+            holder: Some(holder),
+            proven: self.proven,
+            ..Self::new()
+        };
+    }
+    /// Before an exchange starts, whatever becomes of it: what it replaces counts no longer, and
+    /// a new PAK signs once.
+    pub fn begins(&mut self, holder: H, exchange: &mut Exchange) {
+        if self.holder != Some(holder) {
+            self.forget(holder);
+        }
+        match exchange.op() {
+            // The proof names a counter that would go.
+            Op::MakeRoom if self.proven.is_some() => exchange.abort(),
+            Op::CreatePak | Op::MakeRoom => self.forget(holder),
+            // Also when it fails: the TPM can have written by then.
+            Op::Prove => self.proven = self.proven.or(self.opened),
+            Op::DefineEpoch => {
+                if let Some((_, number)) = &mut self.made {
+                    *number = None;
+                }
+            }
+            Op::Replace | Op::Adopt | Op::Renew | Op::Reapprove => {
+                (self.signed, self.opened) = (None, None);
+                let made = self.made.take();
+                if matches!(exchange.op(), Op::Replace | Op::Adopt) {
+                    if let Some((pak, number)) = made {
+                        exchange.made(pak, number);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    /// When the service collects the result of an exchange, good or bad.
+    pub fn ended(&mut self, exchange: &Exchange) {
+        if let Some(pak) = exchange.pak() {
+            self.made = Some((pak, None));
+        }
+        if let Some(number) = exchange.defined() {
+            if let Some((_, epoch)) = &mut self.made {
+                *epoch = Some(number);
+            }
+        }
+        match (exchange.op(), exchange.account()) {
+            (_, None) => {}
+            (Op::Check, account) => self.opened = self.signed.filter(|_| self.signed == account),
+            (_, account) => self.signed = account,
+        }
+    }
+    /// The account that [`Op::Prove`] may name, after [`Self::begins`]: the number of its epoch index
+    /// and the Name. After `Renew` and `Reapprove` the TPM verified the stored approval. After
+    /// `Adopt` it is an account with keys of this start. That the recovery key opened it is then
+    /// the word of the sign-in service, which alone holds that key.
+    pub fn opened(&self) -> Option<(u8, [u8; NAME])> {
+        self.opened
+            .filter(|_| self.proven.is_none_or(|one| self.opened == Some(one)))
+    }
+}
+
 /// Holds authValues and `U`; dropping it wipes them. Fill [`Self::request_mut`]
 /// in place, then call [`Self::start`]: moving a filled value leaves a copy.
 pub struct Exchange {
@@ -851,6 +1033,11 @@ pub struct Exchange {
     made: Option<([u8; NAME], Option<u8>)>,
     /// See [`Self::only_new`].
     only_new: bool,
+    /// See [`Self::base`] and [`Self::proof`].
+    base: Option<[BaseRecord; 2]>,
+    proof: Option<ProofIndex>,
+    /// The epoch number of an [`Op::MakeRoom`].
+    room: u8,
     /// What the PAK signs or has signed.
     digests: [[u8; DIGEST]; PROVES + 1],
     /// The same for a share: of its stored approval, then for each of [`PHASES`].
@@ -906,6 +1093,9 @@ impl Exchange {
             checked: None,
             made: None,
             only_new: false,
+            base: None,
+            proof: None,
+            room: 0,
             digests: [[0; DIGEST]; PROVES + 1],
             share: [[0; DIGEST]; 1 + PHASES.len()],
             skips: 0,
@@ -974,6 +1164,31 @@ impl Exchange {
     pub fn only_new(&mut self) {
         self.only_new = true;
     }
+    /// The two records without which [`Op::MakeRoom`] removes the epoch indices.
+    pub fn base(&mut self, records: [BaseRecord; 2]) {
+        self.base = Some(records);
+    }
+    /// The index of [`Op::Prove`] and its content. All of it comes from the kernel.
+    pub fn proof(&mut self, index: ProofIndex, bytes: &[u8; PROOF_LEN]) {
+        self.proof = Some(index);
+        self.input[..PROOF_LEN].copy_from_slice(bytes);
+    }
+    /// After an operation that signs or an [`Op::Check`] ended well: the epoch number that it
+    /// named and the Name of that index.
+    pub fn account(&self) -> Option<(u8, [u8; NAME])> {
+        let signs = matches!(self.op, Op::Renew | Op::Reapprove | Op::Adopt | Op::Check);
+        (signs && self.outcome().is_ok())
+            .then(|| (self.input[self.op.number_at()], self.running.name))
+    }
+    /// After [`Op::CreatePak`] ended well: the Name of the PAK that it returned.
+    pub fn pak(&self) -> Option<[u8; NAME]> {
+        (self.op == Op::CreatePak && self.outcome().is_ok()).then_some(self.running.name)
+    }
+    /// After [`Op::DefineEpoch`] ended well: its number.
+    pub fn defined(&self) -> Option<u8> {
+        (self.op == Op::DefineEpoch && self.outcome().is_ok())
+            .then(|| self.input[self.op.number_at()])
+    }
     pub const fn op(&self) -> Op {
         self.op
     }
@@ -1041,7 +1256,10 @@ impl Exchange {
                 let (number, heard, command) = question?;
                 (number, heard, command.bytes().len())
             }
-            None if self.keyed => (0, self.outcome().map_err(|_| Error::Input)?, 0),
+            // The two without a session have nothing to tell.
+            None if self.keyed || matches!(self.op, Op::MakeRoom | Op::Prove) => {
+                (0, self.outcome().map_err(|_| Error::Input)?, 0)
+            }
             None => return Err(Error::Input),
         };
         heard_at[..heard.len()].copy_from_slice(heard);
@@ -1106,6 +1324,16 @@ impl Exchange {
                 Op::SealShare | Op::Share | Op::Change | Op::Replace
             )
         {
+            self.abort();
+            return Err(Error::Input);
+        }
+        let ready = match self.op {
+            _ if self.aborted => false,
+            Op::MakeRoom => !self.keyed && self.base.is_some() && self.checked.is_some(),
+            Op::Prove => !self.keyed && self.proof.is_some() && self.checked.is_some(),
+            _ => true,
+        };
+        if !ready {
             self.abort();
             return Err(Error::Input);
         }
@@ -1325,7 +1553,7 @@ impl Exchange {
             Answer::Refused(rc) => match step {
                 // No index to replace is the normal case. If the TPM refused
                 // for another reason, the definition that follows fails.
-                Do::Undefine if !self.keyed => self.at += 1,
+                Do::Undefine if self.op == Op::DefineEpoch && !self.keyed => self.at += 1,
                 // The result of the program stands. Only a format-one code is
                 // about the handle and says that nothing is loaded there.
                 step if step.cleans() => {
@@ -1438,7 +1666,11 @@ impl Exchange {
 
     /// The epoch index that the last byte of the request names.
     fn epoch(&self) -> Result<NvIndex, Error> {
-        match self.input[self.op.number_at()] {
+        let number = match self.op {
+            Op::MakeRoom => self.room,
+            op => self.input[op.number_at()],
+        };
+        match number {
             number @ 0..EPOCHS => NvIndex::new(EPOCH_FIRST + u32::from(number)),
             _ => Err(Error::Input),
         }
@@ -1456,6 +1688,22 @@ impl Exchange {
         self.made.is_some_and(|(made, number)| {
             made == pak && (self.op != Op::Adopt || number == Some(self.input[self.op.number_at()]))
         })
+    }
+
+    fn record(&self, number: usize) -> Result<&BaseRecord, Error> {
+        self.base
+            .as_ref()
+            .map(|base| &base[number])
+            .ok_or(Error::Input)
+    }
+
+    fn proof_index(&self) -> Result<&ProofIndex, Error> {
+        self.proof.as_ref().ok_or(Error::Input)
+    }
+
+    /// Where the part of the proof with this number is.
+    fn proof_part(part: usize) -> Range<usize> {
+        part * READ..PROOF_LEN.min((part + 1) * READ)
     }
 
     fn object(&self, object: usize) -> Result<ObjectHandle, Error> {
@@ -1654,6 +1902,62 @@ impl Exchange {
             Do::AuthValue => Request::PolicyAuthValue {
                 session: session()?,
             },
+            Do::Gone => Request::NvIndexPresent {
+                index: self.epoch()?,
+            },
+            Do::BaseThere(at) => Request::NvIndexPresent {
+                index: self.record(at)?.index,
+            },
+            Do::BaseName(at) => Request::NvReadPublicArea {
+                index: self.record(at)?.index,
+            },
+            Do::BaseValue(at) => Request::NvRead {
+                index: self.record(at)?.index,
+                auth: empty,
+                size: codec::MAX_NV_DATA as u16,
+                offset: 0,
+            },
+            Do::ProofThere => Request::NvIndexPresent {
+                index: self.proof_index()?.index,
+            },
+            Do::ProofUndefine => Request::NvUndefineSpace {
+                index: self.proof_index()?.index,
+                owner_auth: empty,
+            },
+            Do::ProofDefine => {
+                let proof = self.proof_index()?;
+                Request::NvDefineSpace {
+                    owner_auth: empty,
+                    public: codec::NvDefinition {
+                        index: proof.index,
+                        attributes: proof.attributes,
+                        auth_policy: Some(&proof.policy),
+                        size: PROOF_LEN as u16,
+                    },
+                }
+            }
+            Do::WriteOnly => Request::PolicyCommandCode {
+                session: session()?,
+                code: CC_NV_WRITE,
+            },
+            Do::ProofWrite => Request::NvWrite {
+                index: self.proof_index()?.index,
+                auth: Auth::Policy(session()?),
+                data: &self.input[..PROOF_LEN],
+                offset: 0,
+            },
+            Do::ProofName => Request::NvReadPublicArea {
+                index: self.proof_index()?.index,
+            },
+            Do::ProofValue(part) => {
+                let range = Self::proof_part(part);
+                Request::NvRead {
+                    index: self.proof_index()?.index,
+                    auth: empty,
+                    size: range.len() as u16,
+                    offset: range.start as u16,
+                }
+            }
             Do::FlushSalted => Request::FlushSalted {
                 session: self.salted.ok_or(Error::Input)?,
             },
@@ -1697,7 +2001,39 @@ impl Exchange {
             (Do::LoadSealed, Response::Object { handle, .. }) => self.objects[ITEM] = Some(handle),
             (Do::Session, Response::Session { handle, .. }) => self.session = Some(handle),
             // A policy session ends with the command that it authorized.
-            (Do::Increment, Response::Empty) => self.session = None,
+            (Do::Increment | Do::ProofWrite, Response::Empty) => self.session = None,
+            // A record that is not there, or not what it must be: on to the epoch indices.
+            (Do::BaseThere(_), Response::NvIndexPresent(true)) => {}
+            (Do::BaseThere(_), Response::NvIndexPresent(false)) => self.make_room(),
+            (Do::BaseName(at), Response::NvPublicArea(area)) => {
+                if area.name != self.record(at)?.name {
+                    self.make_room();
+                }
+            }
+            (Do::BaseName(_), Response::NvOtherArea) => self.make_room(),
+            (Do::BaseValue(at), Response::Data { len, bytes }) => {
+                if usize::from(len) != bytes.len() {
+                    return Err(Error::Protocol);
+                }
+                if !(self.record(at)?.valid)(&bytes) {
+                    self.make_room();
+                } else if at == 1 {
+                    // Both are in place: `advance` adds the last one.
+                    self.at = self.op.program().len() - 1;
+                }
+            }
+            (Do::Present, Response::NvIndexPresent(true)) => {}
+            // Past `Undefine` and `Gone`.
+            (Do::Present, Response::NvIndexPresent(false)) => {
+                self.at += 2;
+                self.next_room();
+            }
+            (Do::Gone, Response::NvIndexPresent(false)) => self.next_room(),
+            (Do::ProofThere, Response::NvIndexPresent(there)) => self.at += usize::from(!there),
+            (Do::ProofName, Response::NvPublicArea(area))
+                if area.name == self.proof_index()?.name => {}
+            (Do::ProofValue(part), Response::Data { len, bytes })
+                if bytes.get(..usize::from(len)) == Some(&self.input[Self::proof_part(part)]) => {}
             // Not recomputed. In a keyed exchange the principal compares it with the area; in
             // the other one nobody notices a false name, which then ends up in an approval.
             (Do::EpochName, Response::NvPublicArea(area)) => {
@@ -1728,6 +2064,9 @@ impl Exchange {
                 | Do::Authorize
                 | Do::Password
                 | Do::AuthValue
+                | Do::ProofUndefine
+                | Do::ProofDefine
+                | Do::WriteOnly
                 | Do::FlushSession
                 | Do::FlushSalted
                 | Do::FlushObject(_),
@@ -1736,6 +2075,19 @@ impl Exchange {
             _ => return Err(Error::Protocol),
         }
         Ok(())
+    }
+
+    /// To `Present`, which `advance` adds one to.
+    fn make_room(&mut self) {
+        self.at = MAKE_ROOM - 1;
+    }
+
+    /// The same three steps for the next number, if there is one.
+    fn next_room(&mut self) {
+        self.room += 1;
+        if self.room < EPOCHS {
+            self.make_room();
+        }
     }
 
     /// Takes over what a step told of the running state: into the reply, or into what
@@ -1771,6 +2123,11 @@ impl Exchange {
                     || self.op == Op::Adopt && !self.made_here()
                     || matches!(self.op, Op::Reapprove | Op::Adopt)
                         && self.checked != Some(running.pcr7) =>
+            {
+                self.abort();
+            }
+            (Op::MakeRoom | Op::Prove, Do::Pcr(13))
+                if running.pcr13 != RECOVERY || self.checked != Some(running.pcr7) =>
             {
                 self.abort();
             }
@@ -1851,7 +2208,8 @@ impl Exchange {
             if matches!(step, Do::CreatePak) {
                 let mut public = [0; PAK_PUBLIC];
                 command.decode_pak(bytes, &mut [0; MAX_PRIVATE], &mut public)?;
-                self.made = Some((pak_name(&public), None));
+                self.running.name = pak_name(&public);
+                self.made = Some((self.running.name, None));
             }
         } else {
             match (step, command.decode(bytes)?) {
@@ -1903,6 +2261,9 @@ impl Exchange {
         let command = codec::encode(self.request(step)?, &mut buffer[..])?;
         decode(step, &command, bytes, &mut reply)?;
         self.reply.copy_from_slice(&reply[..]);
+        if matches!(step, Do::CreatePak) {
+            self.running.name = name(&self.reply[..PAK_PUBLIC]);
+        }
         if matches!(step, Do::Unseal) {
             self.session = None;
         }
@@ -2034,5 +2395,249 @@ mod tests {
         let mut exchange = filled(Op::Approve, 0);
         exchange.abort();
         assert!(wiped(&exchange));
+    }
+}
+
+#[cfg(test)]
+mod witness {
+    use super::*;
+
+    #[test]
+    fn what_a_holder_did_ends_with_it_and_a_start_proves_one_account() {
+        let (one, other) = (Some((1, [1; NAME])), Some((2, [2; NAME])));
+        let seen = Witness {
+            holder: Some(7),
+            made: Some(([3; NAME], Some(1))),
+            signed: one,
+            opened: one,
+            proven: None,
+        };
+        let after = |mut witness: Witness<u8>, holder, op| {
+            witness.begins(holder, &mut Exchange::new(op));
+            witness
+        };
+        assert_eq!(after(seen, 7, Op::Check), seen);
+        for gone in [
+            after(seen, 8, Op::Check),
+            after(seen, 7, Op::CreatePak),
+            after(seen, 7, Op::MakeRoom),
+        ] {
+            let holder = gone.holder;
+            assert_eq!(
+                gone,
+                Witness {
+                    holder,
+                    ..Witness::new()
+                }
+            );
+        }
+        for op in [Op::Adopt, Op::Renew, Op::Reapprove] {
+            let signs = after(seen, 7, op);
+            assert_eq!((signs.made, signs.opened()), (None, None), "{op:?}");
+        }
+        // From its first try, and also for the next instance of the service.
+        let mut proves = after(seen, 7, Op::Prove);
+        assert_eq!(after(proves, 7, Op::MakeRoom), proves);
+        assert_eq!(proves.opened(), one);
+        proves = after(proves, 8, Op::Check);
+        proves.opened = other;
+        assert_eq!(after(proves, 8, Op::Prove).opened(), None);
+        proves.opened = one;
+        assert_eq!(after(proves, 8, Op::Prove).opened(), one);
+    }
+
+    #[test]
+    fn a_check_opens_only_the_account_that_was_signed_for() {
+        let over = |op: Op, number, name: u8| {
+            let mut exchange = Exchange::new(op);
+            exchange.at = op.program().len();
+            exchange.input[op.number_at()] = number;
+            exchange.running.name = [name; NAME];
+            assert!(exchange.outcome().is_ok());
+            exchange
+        };
+        for op in [Op::Adopt, Op::Renew, Op::Reapprove] {
+            let mut seen = Witness::<u8>::new();
+            seen.ended(&over(Op::Check, 1, 1));
+            assert_eq!(seen.opened(), None, "nothing signed");
+            seen.ended(&over(op, 1, 1));
+            assert_eq!(seen.opened(), None, "not checked");
+            for (number, name) in [(1, 2), (2, 1)] {
+                seen.ended(&over(Op::Check, number, name));
+                assert_eq!(seen.opened(), None, "another account");
+            }
+            let mut refused = over(Op::Check, 1, 1);
+            refused.refused = Some(1);
+            seen.ended(&refused);
+            assert_eq!(seen.opened(), None, "refused");
+            seen.ended(&over(Op::Check, 1, 1));
+            assert_eq!(seen.opened(), Some((1, [1; NAME])));
+        }
+    }
+
+    /// A TPM that lies, or somebody on its wires. `swtpm` never answers like this.
+    #[test]
+    fn a_false_answer_ends_the_change_of_the_records() {
+        const SEVEN: [u8; DIGEST] = [7; DIGEST];
+        const PROOF: [u8; NAME] = {
+            let mut name = [0x33; NAME];
+            (name[0], name[1]) = (0, 0x0b);
+            name
+        };
+        let index = |number| NvIndex::new(number).unwrap();
+        let base = |number| BaseRecord {
+            index: index(number),
+            name: [0x22; NAME],
+            valid: |_| false,
+        };
+        let ready = |op: Op| {
+            let mut exchange = Exchange::new(op);
+            exchange.base([base(EPOCH_FIRST), base(EPOCH_FIRST + 1)]);
+            exchange.proof(
+                ProofIndex {
+                    index: index(EPOCH_FIRST),
+                    attributes: 0,
+                    policy: [0; DIGEST],
+                    name: PROOF,
+                },
+                &[0x44; PROOF_LEN],
+            );
+            exchange
+        };
+        for op in [Op::MakeRoom, Op::Prove] {
+            assert_eq!(ready(op).start(), Err(Error::Input), "no PCR 7");
+            let mut checked = ready(op);
+            checked.checked(SEVEN);
+            assert_eq!(checked.start(), Ok(()));
+        }
+        // What one step makes of one answer, and what the TPM is asked after it.
+        let after = |op: Op, step: usize, answer: Response| {
+            let mut exchange = ready(op);
+            exchange.checked(SEVEN);
+            exchange.start().unwrap();
+            exchange.at = step;
+            let taken = exchange.accept(Answer::Decoded(answer));
+            let goes_on = exchange.pending().is_some();
+            assert!(taken.is_ok() || (!goes_on && exchange.outcome().is_err()));
+            (taken.is_ok(), goes_on)
+        };
+        let at = |op: Op, is: fn(&Do) -> bool| op.program().iter().position(is).unwrap();
+        // The index is still there after its removal.
+        let removed = at(Op::MakeRoom, |step| matches!(step, Do::Gone));
+        let gone = |there| after(Op::MakeRoom, removed, Response::NvIndexPresent(there));
+        assert_eq!(gone(false), (true, true));
+        assert_eq!(gone(true), (false, false));
+        // The Name of the proof is another one.
+        let step = at(Op::Prove, |step| matches!(step, Do::ProofName));
+        let named = |name: [u8; NAME]| {
+            let mut out = [0; codec::MAX_COMMAND];
+            let command = codec::encode(
+                Request::NvReadPublicArea {
+                    index: index(EPOCH_FIRST),
+                },
+                &mut out,
+            )
+            .unwrap();
+            // Header, TPM2B_NV_PUBLIC without a policy, TPM2B_NAME.
+            let mut reply = [0; 62];
+            reply[..2].copy_from_slice(&codec::NO_SESSIONS.to_be_bytes());
+            reply[5] = 62;
+            reply[11] = 14;
+            reply[12..16].copy_from_slice(&EPOCH_FIRST.to_be_bytes());
+            reply[17] = 0x0b;
+            reply[25] = 8;
+            reply[27] = NAME as u8;
+            reply[28..].copy_from_slice(&name);
+            after(Op::Prove, step, command.decode(&reply).unwrap())
+        };
+        assert_eq!(named(PROOF), (true, true));
+        let mut other = PROOF;
+        other[NAME - 1] ^= 1;
+        assert_eq!(named(other), (false, false));
+        // Each part of the value, with its last byte changed or missing.
+        for part in 0..3 {
+            let len = Exchange::proof_part(part).len();
+            let value = |len: usize, last: u8| {
+                let mut bytes = [0x44; codec::MAX_NV_DATA];
+                bytes[len - 1] = last;
+                let len = len as u8;
+                after(Op::Prove, step + 1 + part, Response::Data { len, bytes })
+            };
+            assert_eq!(value(len, 0x44), (true, part < 2), "{part}");
+            assert_eq!(value(len, 0x45), (false, false), "{part}");
+            assert_eq!(value(len - 1, 0x44), (false, false), "{part}");
+        }
+    }
+
+    #[test]
+    fn collected_keys_are_shared_by_replace_and_adopt_and_consumed_on_failure() {
+        let completed = |op| {
+            let mut exchange = Exchange::new(op);
+            exchange.at = op.program().len();
+            exchange.running.name = [3; NAME];
+            if op == Op::DefineEpoch {
+                exchange.input[op.number_at()] = 1;
+            }
+            assert!(exchange.outcome().is_ok());
+            exchange
+        };
+        let prepare = || {
+            let mut seen = Witness::new();
+            let mut pak = completed(Op::CreatePak);
+            seen.begins(7, &mut pak);
+            // A successful TPM result alone does not count before collection.
+            let mut uncollected = seen;
+            let mut attempt = Exchange::new(Op::Replace);
+            uncollected.begins(7, &mut attempt);
+            assert_eq!(attempt.made, None);
+            seen.ended(&pak);
+            assert_eq!(seen.made, Some(([3; NAME], None)));
+            let mut epoch = completed(Op::DefineEpoch);
+            seen.begins(7, &mut epoch);
+            seen.ended(&epoch);
+            assert_eq!(seen.made, Some(([3; NAME], Some(1))));
+            seen
+        };
+        for (first, second) in [(Op::Replace, Op::Adopt), (Op::Adopt, Op::Replace)] {
+            let mut seen = prepare();
+            let mut first = Exchange::new(first);
+            seen.begins(7, &mut first);
+            assert_eq!(first.made, Some(([3; NAME], Some(1))));
+            first.abort();
+            seen.ended(&first);
+            let mut second = Exchange::new(second);
+            seen.begins(7, &mut second);
+            assert_eq!(
+                second.made, None,
+                "a failed first use cannot restore the key"
+            );
+        }
+        for op in [Op::Replace, Op::Adopt] {
+            let mut seen = prepare();
+            let mut other = Exchange::new(op);
+            seen.begins(8, &mut other);
+            assert_eq!(other.made, None, "another holder has no collected key");
+        }
+    }
+
+    /// One collected key goes to either Replace or Adopt, never both.
+    #[test]
+    fn a_made_key_goes_to_replace_or_adopt_once() {
+        let made = Some(([3; NAME], Some(1)));
+        for op in [Op::Replace, Op::Adopt, Op::Renew, Op::Reapprove] {
+            let mut seen = Witness {
+                holder: Some(7),
+                made,
+                ..Witness::new()
+            };
+            let mut exchange = Exchange::new(op);
+            seen.begins(7, &mut exchange);
+            assert_eq!(
+                exchange.made,
+                made.filter(|_| matches!(op, Op::Replace | Op::Adopt)),
+                "{op:?}"
+            );
+            assert_eq!(seen.made, None, "used once");
+        }
     }
 }

@@ -131,6 +131,11 @@ fn talk(
 ) -> Result<(), Stop> {
     let mut look = Look::new();
     link.next(&mut look)?;
+    if matches!(op, Op::MakeRoom | Op::Prove) {
+        // The kernel does these for itself: nothing to authorize and nothing to read.
+        let over = look.number() == 0 && look.command().is_empty() && look.heard().is_empty();
+        return over.then_some(()).ok_or(Stop::Distrust);
+    }
     if op == Op::Interval {
         // Not signed, so only for a text. The kernel checked that it is this property.
         let (_, value) = look.heard().split_last_chunk::<4>().ok_or(Stop::Distrust)?;

@@ -403,7 +403,7 @@ fn nv_define_space_rejects_bad_type_or_size_before_writing() {
     };
     for (attributes, size) in [
         (trial_tpm::ATTR_UPDATE_ORDINARY, 0),
-        (trial_tpm::ATTR_UPDATE_ORDINARY, 65),
+        (trial_tpm::ATTR_UPDATE_ORDINARY, 161),
         (trial_tpm::ATTR_UPDATE_COUNTER, 64),
         (trial_tpm::ATTR_UPDATE_COUNTER, 7),
         (2 << 4, 8), // bit field
@@ -491,8 +491,8 @@ fn nv_write_policy_and_password_sizes_are_bounded() {
     );
     assert!(small.iter().all(|&b| b == 0xa5));
     assert!(Password::new(&[1u8; 33]).is_err());
-    let d = [0u8; 65];
-    for n in [0usize, 65] {
+    let d = [0u8; 161];
+    for n in [0usize, 161] {
         assert_eq!(
             enc_err(Request::NvWrite {
                 index: index(0x0100_B300),
@@ -780,6 +780,23 @@ fn nv_read_public_area_refuses_foreign_index_alg_and_odd_policy() {
     let mut alg = good.clone();
     alg[17] = 0x04; // nameAlg SHA-1
     assert_eq!(decode(req(), &alg), Err(Error::Protocol));
+    // Unless the whole answer fits that kind: then the index has another public area.
+    for (kind, size) in [(4, 20), (12, 48), (13, 64)] {
+        let mut body = vec![0, 14 + size as u8];
+        body.extend(0x0100_B300u32.to_be_bytes());
+        body.extend([0, kind, 0, 4, 0, 4, 0, size as u8]);
+        body.extend(vec![1; size]);
+        body.extend([0, 64, 0, 2 + size as u8, 0, kind]);
+        body.extend(vec![2; size]);
+        let other = rsp(codec::NO_SESSIONS, &body);
+        assert_eq!(decode(req(), &other), Ok(Response::NvOtherArea));
+        truncations_fail(req, &other);
+        for at in [15, 17, 10 + 2 + 14 + size + 3] {
+            let mut wrong = other.clone();
+            wrong[at] ^= 1;
+            assert!(decode(req(), &wrong).is_err(), "{kind} {at}");
+        }
+    }
     let mut name_alg = good.clone();
     let n = name_alg.len();
     name_alg[n - 33] = 0x04; // name's hash algorithm
@@ -1183,8 +1200,8 @@ fn nv_write_owner_matches_the_swtpm_transcript_and_is_bounded() {
     };
     assert_eq!(enc(at(29)).len(), 128);
     assert_eq!(enc(at(32)).len(), 131);
-    let d = [0u8; 65];
-    for n in [0usize, 65] {
+    let d = [0u8; 161];
+    for n in [0usize, 161] {
         assert_eq!(
             enc_err(Request::NvWriteOwner {
                 index: index(trial_tpm::NV_HAUTH.handle),

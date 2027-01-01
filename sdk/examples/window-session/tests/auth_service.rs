@@ -472,7 +472,9 @@ impl Tpm for Model {
                 );
                 reply[wrapped(SEALED_PUBLIC) + 1] = 0x0B;
             }
-            Op::Reapprove | Op::Adopt => unreachable!("no kernel offers this"),
+            Op::Reapprove | Op::Adopt | Op::MakeRoom | Op::Prove => {
+                unreachable!("only after a check that no loader makes yet")
+            }
             Op::Renew => {
                 if request[148 + PAK_PUBLIC + 2..][..32] != *auth {
                     return Err(BAD_AUTH);

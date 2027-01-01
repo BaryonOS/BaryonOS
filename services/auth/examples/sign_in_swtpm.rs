@@ -23,6 +23,7 @@ use std::path::Path;
 use swtpm::Swtpm;
 
 mod keys;
+mod room;
 mod swtpm;
 
 const ACCOUNT: u64 = 7;
@@ -1026,13 +1027,16 @@ fn main() {
         updated(&mut tpm, &mut drbg, &rk, &set);
         let used = [index(&set), index(&other)];
         let (set, _) = add(&mut tpm, 10, SECRET, &used).expect("another");
-        moved(&mut tpm, &mut drbg, &rk, &set, &dir, &|dir| {
+        let other = |dir: &Path| {
             let mut tpm = Swtpm::start(&binary, dir);
             if let Some(kind) = kind {
                 tpm.enrolled(kind);
             }
             tpm
-        });
+        };
+        moved(&mut tpm, &mut drbg, &rk, &set, &dir, &other);
+        std::fs::create_dir(dir.join("room")).expect("an empty directory");
+        room::room(&mut drbg, &rk, &set, other(&dir.join("room")));
         if kind == Some(codec::EkKind::Rsa2048) {
             tpm.removed();
         }

@@ -1059,6 +1059,18 @@ and damaged mean. The recovery start removes the eight indices when one of the t
 damaged, still only after the person confirmed it. A TPM that gives an error or does not answer
 removes none. Not built.
 
+**Fourth amendment of 1 January 2027: C6 for the kernel step.** `NV_UndefineSpace` is now allowed in three
+places, all on fixed indices: `DefineEpoch` in an ordinary start, on the one number it makes again;
+`MakeRoom`, on the eight epoch indices under the condition of the third amendment; and `Prove`, on
+`0x0100B307` only. `NV_Write` is allowed in `Prove` only, and `NV_Read` there and in `MakeRoom`. The
+kernel step of the second and third amendment and the proof of ADR-TPM-RECOVERY-PROOF-20270101 are built
+and tested on simulated TPMs. They wait for a record of the loader that no loader writes yet, so no start
+offers them. `Reapprove` and `Adopt` wait for the same record. Where the earlier amendments say that
+`Op::from_raw` does not know a number, or that this step is not built, this one replaces them.
+
+`Adopt`, `MakeRoom` and `Prove` need the enrolment right of C7. For their limit see limit 7 of
+ADR-TPM-RECOVERY-PROOF-20270101.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row

@@ -881,8 +881,6 @@ fn a_new_approval_names_the_pcr_7_of_now_and_only_a_checked_one() {
         exchange.request_mut()[32..][..input(3, what).len()].copy_from_slice(&input(3, what));
         assert_eq!(exchange.start(), Err(Error::Input), "{what}");
     }
-    // No kernel can offer it.
-    assert_eq!(Op::from_raw(Op::Reapprove as u64), None);
 }
 
 /// Nothing stored is verified, so it signs only with a PAK and for a number that the kernel
@@ -938,8 +936,6 @@ fn an_account_from_another_tpm_is_signed_only_for_keys_made_in_this_start() {
         let (_, _, exchange) = asks(right, made, 4, RECOVERY, 5, Some(refused));
         assert_eq!(exchange.outcome(), Err(Some(0x2db)));
     }
-    // No kernel can offer it.
-    assert_eq!(Op::from_raw(Op::Adopt as u64), None);
     // In a recovery start no index is removed: only `NV_DefineSpace` is sent.
     let mut exchange = Exchange::new(Op::DefineEpoch);
     exchange.only_new();
