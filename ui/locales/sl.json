@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Priključite tipkovnico ali miško neposredno na ta računalnik. Ta zaslon se nato sam zapre.",
-   "source": "cfe93dac",
+   "text": "Priključite tipkovnico ali miško neposredno na ta računalnik. Če se nič ne zgodi, poskusite z drugimi vrati USB. Ta zaslon se sam zapre, takoj ko tipkovnica ali miška deluje.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -4416,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "Pomnilnik je poln. Najprej ga počistite.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Počisti",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Oklepaj",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Zaklepaj",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Decimalna vejica",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Minus",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Krat",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Deljeno z",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Je enako",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Prištej k pomnilniku",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Odštej od pomnilnika",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Počisti pomnilnik",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Rezultat",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {

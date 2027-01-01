@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Ceangail méarchlár nó luch go díreach leis an ríomhaire seo. Dúnfaidh an scáileán seo uaidh féin ansin.",
-   "source": "cfe93dac",
+   "text": "Ceangail méarchlár nó luch go díreach leis an ríomhaire seo. Mura dtarlaíonn aon rud, bain triail as port USB eile. Dúnann an scáileán seo uaidh féin a luaithe a oibríonn an méarchlár nó an luch.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -4416,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "Tá an chuimhne lán. Glan í ar dtús.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Glan",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Oscail lúibín",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Dún lúibín",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Camóg dheachúil",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Móide",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Lúide",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Faoi",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Roinnte ar",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Cothrom le",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Suimigh leis an gcuimhne",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Dealaigh ón gcuimhne",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Glan an chuimhne",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Toradh",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {
