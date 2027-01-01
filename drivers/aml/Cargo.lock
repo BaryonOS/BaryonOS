@@ -3,8 +3,8 @@
 version = 4
 
 [[package]]
-name = "aml-interpreter"
-version = "0.1.0"
+name = "acpi"
+version = "7.0.0-pre2"
 dependencies = [
  "bit_field",
 ]
@@ -13,7 +13,7 @@ dependencies = [
 name = "aml-reader"
 version = "0.1.0"
 dependencies = [
- "aml-interpreter",
+ "acpi",
 ]
 
 [[package]]

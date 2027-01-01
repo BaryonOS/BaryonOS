@@ -1,6 +1,6 @@
 [package]
-name = "aml-interpreter"
-version = "0.1.0"
+name = "acpi"
+version = "7.0.0-pre2"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT OR Apache-2.0"

@@ -8,7 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-aml-interpreter = { path = "vendor/rust-osdev-acpi" }
+aml-interpreter = { package = "acpi", path = "vendor/rust-osdev-acpi" }
 
 [profile.release]
 panic = "abort"

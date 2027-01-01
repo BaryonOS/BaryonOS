@@ -10,7 +10,7 @@ HOME = "drivers/aml"
 VENDOR = ROOT / HOME / "vendor/rust-osdev-acpi"
 # The process that reads battery and lid comes here once it exists; never the kernel or the loader.
 ALLOWED = {f"{HOME}/Cargo.toml", f"{HOME}/vendor/rust-osdev-acpi/Cargo.toml"}
-NAMES = {"aml-interpreter", "aml-reader"}
+NAMES = {"acpi", "aml-reader"}
 
 
 def links_it(manifest: Path, text: str) -> bool:
@@ -61,6 +61,10 @@ class AmlVendor(unittest.TestCase):
         for name in ("LICENCE-MIT", "LICENCE-APACHE"):
             digest = hashlib.sha256((VENDOR / name).read_bytes()).hexdigest()
             self.assertIn(f"| `{name}` | `{digest}` |", readme)
+
+    def test_the_archive_of_the_source_is_the_recorded_one(self):
+        digest = hashlib.sha256((VENDOR.parent / "upstream/acpi-7.0.0-pre2.crate").read_bytes()).hexdigest()
+        self.assertIn(digest, (VENDOR / "README.md").read_text(encoding="utf-8"))
 
     def test_our_own_part_forbids_unsafe(self):
         self.assertIn("#![forbid(unsafe_code)]", (ROOT / HOME / "src/lib.rs").read_text(encoding="utf-8"))

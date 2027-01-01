@@ -177,7 +177,7 @@ contains it. `tools/tests/test_aml_vendor.py` refuses every other package.
 
 | Crate | Provenance/licence | Selection |
 |---|---|---|
-| `aml-interpreter` | the changed copy of rust-osdev `acpi` at `8f187a91` in `drivers/aml/vendor/`; MIT OR Apache-2.0 | the interpreter alone; seven of its eight dependencies are left out |
+| `acpi` 7.0.0-pre2 | the changed copy of rust-osdev `acpi` at `8f187a91` in `drivers/aml/vendor/`; MIT OR Apache-2.0 | the interpreter alone; seven of its eight dependencies are left out |
 | `bit_field =0.10.4` | phil-opp/rust-bit-field; MIT OR Apache-2.0 | no dependency, build script or `unsafe`; `no_std` |
 
 On 1 January 2027 the OSV database had no entry for `acpi` or `bit_field`. The interpreter has

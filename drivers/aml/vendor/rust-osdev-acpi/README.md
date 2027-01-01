@@ -4,6 +4,7 @@
 |---|---|
 | Source | <https://github.com/rust-osdev/acpi>, folder `acpi` |
 | Commit | `8f187a917b646f81b6d7504946a1f69fc620985a` |
+| Release before it | `acpi` 7.0.0-pre2, unchanged in [`../upstream`](../upstream), SHA-256 `5ea29996baf40c2ea61ac0aa2494a57366872be3316ad5bfc57fe174b320939e`. The package keeps this name and version, so the lists of components show where it comes from |
 | Licence | MIT OR Apache-2.0, MIT selected; both texts are unchanged copies in this folder |
 
 SHA-256 of the original files that are used here:
