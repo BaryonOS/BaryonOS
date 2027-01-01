@@ -12,7 +12,9 @@
 //! Limits:
 //! - Only high speed, and only the first logical unit.
 //! - A card that is put in a reader later is not seen until the reader is plugged in again.
-//! - Some disks give all bytes and then a wrong count of them. Their reads fail.
+//! - A disk that gives all bytes and then a wrong count of them is not used.
+//! - A disk that wants a command before it starts to turn is not used.
+//! - A card reader that reports a change after each reset is given up at the first error.
 
 use crate::boot_interface::endpoint_mask;
 use crate::DescriptorIter;
@@ -23,16 +25,23 @@ pub const PACKET: u16 = 512;
 pub const MAX_READ: u32 = 64 * 1024;
 /// What [`Step::Pause`] asks for.
 pub const PAUSE_MS: u64 = 100;
-/// Pauses before a disk that is not ready is given up: together ten seconds.
+/// The caller gives a disk up when it is not ready after this time. Only the caller has a clock;
+/// without it, a disk that answers every step slowly could take minutes.
+pub const START_LIMIT_MS: u64 = 20_000;
+/// Pauses before a disk that is not ready is given up.
 const PAUSES: u8 = 100;
-/// Resets in a row without a good read between them, or reads in a row that failed for another
-/// reason than a bad place on the disk. After that the disk is given up.
+/// What a reset costs of them: some sticks need a second before they answer.
+const RESET_PAUSES: u8 = 10;
+/// Reads in a row that fail for another reason than a bad place on the disk. After that the
+/// disk is given up.
 const FAILURES: u8 = 3;
 
 const COMMAND_BYTES: usize = 31;
 const STATUS_BYTES: usize = 13;
 const INQUIRY_BYTES: u8 = 36;
 const SENSE_BYTES: u8 = 18;
+/// The part of it that is used.
+const SENSE_USED: u32 = 13;
 const CAPACITY_BYTES: u8 = 8;
 
 /// The only interface of a device that stores blocks.
@@ -139,7 +148,8 @@ pub enum Step {
     /// [`Outcome::Bytes`].
     Receive(u8),
     /// Ask it for at most so many bytes of blocks and answer with [`Outcome::Blocks`].
-    /// Nobody may see them before [`Event::Read`] says that they are right.
+    /// Nobody may see them before [`Event::Read`] says that they are right, and then only as a
+    /// copy that the device cannot change any more.
     ReceiveBlocks(u32),
     /// Clear the halt of this endpoint, in the controller and in the device.
     ClearHalt(u8),
@@ -158,7 +168,7 @@ pub enum Outcome<'a> {
     Bytes(&'a [u8]),
     /// So many bytes of blocks came.
     Blocks(u32),
-    /// The endpoint halted.
+    /// The endpoint halted, by a stall or an error on the bus.
     Stalled,
     /// Another error, or no end within the limit of the caller.
     Failed,
@@ -183,7 +193,8 @@ pub enum Gone {
     NotReady,
     /// It has too many blocks, or blocks of another size.
     Size,
-    /// The card was changed. What was read before belongs to another disk.
+    /// The card was changed, or that is not certain. What was read before may belong to another
+    /// disk.
     Changed,
     /// It broke the protocol and a reset did not help, or it failed too often.
     Broken,
@@ -248,6 +259,8 @@ pub struct Disk {
     answer: [u8; INQUIRY_BYTES as usize],
     pauses: u8,
     failures: u8,
+    /// The read ended with a reset, so nothing told yet why.
+    reset: bool,
 }
 
 impl Disk {
@@ -263,6 +276,7 @@ impl Disk {
             answer: [0; INQUIRY_BYTES as usize],
             pauses: 0,
             failures: 0,
+            reset: false,
         }
     }
 
@@ -277,6 +291,7 @@ impl Disk {
         if count == 0 || count_bytes > MAX_READ || end.is_none_or(|end| end > size.blocks) {
             return false;
         }
+        self.reset = false;
         self.begin(Task::Read { first, count });
         true
     }
@@ -330,6 +345,8 @@ impl Disk {
             (Phase::Data, Outcome::Stalled) => Phase::ClearData,
             (Phase::ClearData, Outcome::Done) => Phase::Status,
             (Phase::Status, Outcome::Stalled) => Phase::ClearStatus,
+            // Some sticks end their data with an empty packet.
+            (Phase::Status, Outcome::Bytes([])) => Phase::StatusAgain,
             (Phase::ClearStatus, Outcome::Done) => Phase::StatusAgain,
             (Phase::Status | Phase::StatusAgain, Outcome::Bytes(status)) => {
                 match self.passed(status) {
@@ -339,7 +356,15 @@ impl Disk {
             }
             (Phase::Reset, Outcome::Done) => Phase::ClearInput,
             (Phase::ClearInput, Outcome::Done) => Phase::ClearOutput,
-            (Phase::ClearOutput, Outcome::Done) => return self.failed(true),
+            (Phase::ClearOutput, Outcome::Done) => {
+                // A change of the card can be the reason, so that is asked first.
+                if matches!(self.task, Task::Read { .. }) {
+                    self.reset = true;
+                    self.begin(Task::Sense);
+                    return None;
+                }
+                return self.unexplained();
+            }
             (Phase::Reset | Phase::ClearInput | Phase::ClearOutput, _) => {
                 return self.gone(Gone::Broken)
             }
@@ -411,11 +436,16 @@ impl Disk {
         if word(0) != *b"USBS" || word(4) != self.tag.to_le_bytes() {
             return None;
         }
+        let rest = u32::from_le_bytes(word(8));
+        // Only so many bytes mean something (6.7.2).
+        let relevant = self.length().checked_sub(rest)?.min(self.received);
+        let needed = match self.task {
+            Task::Inquiry => 1,
+            Task::Sense => SENSE_USED,
+            _ => self.length(),
+        };
         match status[12] {
-            // shortcut: a wrong count after all bytes is refused; see the limits above.
-            0 if self.received == self.length() && word(8) == [0; 4] => Some(true),
-            // Sense data may be shorter, and only its start counts.
-            0 if self.task == Task::Sense && self.received >= 14 => Some(true),
+            0 if relevant >= needed => Some(true),
             1 => Some(false),
             _ => None,
         }
@@ -425,7 +455,7 @@ impl Disk {
     fn ended(&mut self, passed: bool) -> Option<Event> {
         match self.task {
             Task::Sense if passed => return self.explained(),
-            Task::Sense => return self.failed(true),
+            Task::Sense => return self.unexplained(),
             _ if !passed => self.begin(Task::Sense),
             // 0 is a disk, in use at this logical unit (SPC, INQUIRY).
             Task::Inquiry if self.answer[0] != 0 => return self.gone(Gone::Kind),
@@ -446,7 +476,6 @@ impl Disk {
                     block_bytes,
                 };
                 self.size = Some(size);
-                self.failures = 0;
                 self.phase = Phase::Idle;
                 return Some(Event::Ready(size));
             }
@@ -462,32 +491,40 @@ impl Disk {
     /// Judges the sense data of the command that failed (SPC, fixed format).
     fn explained(&mut self) -> Option<Event> {
         let (key, code) = (self.answer[2] & 15, self.answer[12]);
-        let fixed = matches!(self.answer[0] & 0x7f, 0x70 | 0x71);
-        match (fixed, key) {
-            (true, 2) if code == 0x3a => self.gone(if self.size.is_some() {
-                Gone::Changed
-            } else {
-                Gone::Empty
-            }),
-            // Not ready, or something changed. Normal at the start, and later another disk.
-            (true, 2 | 6) if self.size.is_some() => self.gone(Gone::Changed),
-            // A bad place on the disk says nothing about the other blocks.
-            (true, 3) => self.failed(false),
-            _ => self.failed(self.size.is_some()),
+        if !matches!(self.answer[0] & 0x7f, 0x70 | 0x71) {
+            return self.unexplained();
+        }
+        match key {
+            // After a reset there may be nothing to tell.
+            0 if !self.reset => self.unexplained(),
+            2 if code == 0x3a && self.size.is_none() => self.gone(Gone::Empty),
+            // Not ready, or something changed: normal at the start only.
+            2 | 6 if self.size.is_some() => self.gone(Gone::Changed),
+            _ if self.size.is_none() => self.again(1),
+            _ => {
+                // A bad place on the disk says nothing about the other blocks.
+                self.failures += u8::from(key != 3);
+                if self.failures >= FAILURES {
+                    return self.gone(Gone::Broken);
+                }
+                self.phase = Phase::Idle;
+                Some(Event::Read(false))
+            }
         }
     }
 
-    /// The command failed, and the disk can take the next one.
-    fn failed(&mut self, counts: bool) -> Option<Event> {
-        self.failures += u8::from(counts);
-        if self.failures >= FAILURES {
-            return self.gone(Gone::Broken);
-        }
+    /// A command failed and the disk does not say why. Once it is in use, another card can be
+    /// the reason, and the disk tells that only once.
+    fn unexplained(&mut self) -> Option<Event> {
         if self.size.is_some() {
-            self.phase = Phase::Idle;
-            return Some(Event::Read(false));
+            return self.gone(Gone::Changed);
         }
-        self.pauses += 1;
+        self.again(RESET_PAUSES)
+    }
+
+    /// Begins the start again after a pause.
+    fn again(&mut self, cost: u8) -> Option<Event> {
+        self.pauses += cost;
         if self.pauses > PAUSES {
             return self.gone(Gone::NotReady);
         }
@@ -496,7 +533,6 @@ impl Disk {
     }
 
     fn gone(&mut self, reason: Gone) -> Option<Event> {
-        self.size = None;
         self.phase = Phase::Gone;
         Some(Event::Gone(reason))
     }
