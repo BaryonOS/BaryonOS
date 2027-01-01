@@ -142,6 +142,21 @@ fn finds_file_systems_without_a_table_in_an_mbr_and_in_a_gpt() {
             fat.image.put(0, 446 + 16, &[1]);
             found(fat, 0, 4);
 
+            // One damaged entry does not hide the partition beside it.
+            let mut fat = made(100);
+            mbr(&mut fat.image, &[(0x0c, 10, 5), (0x0c, 100, total)]);
+            fat.image.put(0, 446, &[1]);
+            let mut disk = Disk::new(&mut fat.image).unwrap();
+            let table = disk.table().unwrap();
+            assert_eq!(disk.partition(&table, 0), Err(Error::Table));
+            let partition = disk.partition(&table, 1).unwrap().unwrap();
+            assert!(disk.open(&partition).is_ok());
+
+            // Program code of a file system at block 0 that looks like one good entry.
+            let mut plain = made(0);
+            plain.image.put(0, 446, &[0]);
+            found(plain, 0, 1);
+
             let mut fat = made(100);
             let end = fat.start + fat.total - 1;
             gpt(&mut fat.image, &[(0, 0), (100, end)]);

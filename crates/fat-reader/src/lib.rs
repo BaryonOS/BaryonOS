@@ -140,6 +140,11 @@ pub struct Disk<B> {
     buffer: [u8; MAX_BLOCK],
 }
 
+/// Whether the first byte of an entry of an MBR says neither "start from here" nor "do not".
+fn impossible(entry: &[u8]) -> bool {
+    entry[0] & 0x7f != 0
+}
+
 impl<B: Blocks> Disk<B> {
     pub fn new(source: B) -> Result<Self, Error> {
         let (size, count) = (source.size(), source.count());
@@ -174,9 +179,10 @@ impl<B: Blocks> Disk<B> {
 
     /// Finds out how the disk is divided. A stick often has no table and one file system from
     /// its first block. Both ways have the same mark at the end of the first sector, and the
-    /// first sector of a file system has program code where a table would be. So it is a table
-    /// only if every used entry has a possible first byte. Some tools describe the whole stick
-    /// in an entry from block 0: that is no table if a FAT file system starts there.
+    /// first sector of a file system has program code where a table would be. So it is no table if
+    /// no used entry has a possible first byte. If a FAT file system starts at block 0, one
+    /// impossible entry is enough, and so is an entry from block 0: some tools describe the
+    /// whole stick that way. Without one there, a damaged entry does not hide the others.
     pub fn table(&mut self) -> Result<Table, Error> {
         let sector = self.load(0)?;
         let used = || {
@@ -185,8 +191,9 @@ impl<B: Blocks> Disk<B> {
         };
         if sector[510..512] != [0x55, 0xaa]
             || used().next().is_none()
-            || used().any(|entry| entry[0] & 0x7f != 0)
-            || (used().any(|entry| le32(entry, 8) == 0) && volume::is_fat(sector))
+            || used().all(impossible)
+            || (used().any(|entry| impossible(entry) || le32(entry, 8) == 0)
+                && volume::is_fat(sector))
         {
             return Ok(Table(Kind::Whole));
         }
@@ -228,8 +235,8 @@ impl<B: Blocks> Disk<B> {
                     return Ok(None);
                 }
                 let start = u64::from(le32(entry, 8));
-                if start == 0 {
-                    // The table itself stands there.
+                // The table itself stands at block 0.
+                if impossible(entry) || start == 0 {
                     return Err(Error::Table);
                 }
                 (start, start + u64::from(le32(entry, 12)))
