@@ -144,8 +144,9 @@ def check_sound(case: str, payload: bytes) -> dict:
         raise ValueError(f"the recording differs from the sound at frame {at}: {result}")
     if case in WHOLE and len(heard) != len(PATTERN):
         raise ValueError(f"not all of the sound came out: {result}")
-    # By then 100 periods were sent. At most four still waited, and the codec of QEMU keeps up to two more.
-    if case in PART and not 94 * 480 <= len(heard) // FRAME <= 100 * 480:
+    # By then 100 periods were sent. At most four still waited, and the codec of QEMU keeps up to three (1.9 to 3.1
+    # measured with a timer of 1 ms). One more, because QEMU records in steps of 10 ms.
+    if case in PART and not 92 * 480 <= len(heard) // FRAME <= 100 * 480:
         raise ValueError(f"the sound ended at another moment: {result}")
     return result
 
