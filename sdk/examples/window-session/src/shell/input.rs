@@ -29,8 +29,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     | PhysicalKey::End
                     | PhysicalKey::Delete
             )
+            && self.finish_accent()
+            && matches!(key.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter)
         {
-            self.finish_accent();
+            // An attempt without that sign would count as a wrong password.
+            return Effect::take(true, Command::None);
         }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
@@ -193,6 +196,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Page::Question => self.answer_question(false),
                 _ if self.asked_by_settings() => self.return_to_settings(),
                 // Escape cancels onboarding like its Annuleren row.
+                Page::Keyboard if self.asks_keys() => self.back(),
                 page if onboarding(page) && self.reset == Reset::Off => self.open(Page::Users),
                 _ => {}
             }
@@ -267,6 +271,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let command = action.map_or(Command::None, |action| self.activate(action));
             return Effect::take(true, command);
         }
+        if self.page == Page::Keyboard && types && key.key != PhysicalKey::Space {
+            let mut out = [0; 6];
+            let layout = self.key_layout(true);
+            let text = layout.text(&mut None, key.key, key.modifiers, &mut out);
+            if let Some(letter) = text.and_then(|text| text.chars().next()) {
+                self.jump_keys(letter);
+            }
+            return Effect::take(true, Command::None);
+        }
         // Preserve the first printable key when moving from Menu to Search.
         // Space already activates the selected row. A held Super+A must not type.
         if self.page == Page::Launcher && key.action == KeyAction::Press && types {
@@ -306,7 +319,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if shortcut || !self.enabled(self.focus) {
                 return Effect::take(false, Command::None);
             }
-            let layout = self.key_layout(true);
+            // The field to try the keys shows what they say, also in Greek.
+            let layout = self.key_layout(self.page != Page::TryKeys);
             if key.key == PhysicalKey::Backspace {
                 self.edit_field(action, true, None);
             } else if let Some(text) =
@@ -323,36 +337,48 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.page == Page::Search || self.page == Page::Settings && self.focus == 0
     }
     /// The sign of an accent after which no letter comes, before the field is left. A
-    /// search goes on without it, so the results stay as they are.
-    fn finish_accent(&mut self) {
+    /// search goes on without it, so the results stay as they are. True when the field
+    /// cannot hold the sign.
+    fn finish_accent(&mut self) -> bool {
         if self.edits_query() {
             self.accent = None;
         }
-        let Some(sign) = self.key_layout(true).finish(&mut self.accent) else {
-            return;
+        let latin = self.page != Page::TryKeys;
+        let Some(sign) = self.key_layout(latin).finish(&mut self.accent) else {
+            return false;
         };
-        if let Some(action) = self.field_action(self.focus) {
-            self.type_text(action, sign.encode_utf8(&mut [0; 4]));
-        }
+        self.field_action(self.focus)
+            .is_some_and(|action| !self.type_text(action, sign.encode_utf8(&mut [0; 4])))
     }
     /// All of the text of one key or nothing: half of it would be a wrong password.
-    fn type_text(&mut self, action: u8, text: &str) {
+    /// False when it was nothing.
+    fn type_text(&mut self, action: u8, text: &str) -> bool {
+        if self.page == Page::TryKeys {
+            self.try_text(text);
+            return true;
+        }
         let room = match action {
             23 => MAX_PASSWORD_BYTES - self.flow.password_len(),
             24 => self.name.room(),
             // The fields of a new password hold one byte too many, so a longer entry is refused.
             _ => text.len(),
         };
+        let fits = text.is_ascii() && (text.len() == 1 || text.len() <= room);
         if self.page == Page::Place && action == setup::FIELD && !text.is_ascii() {
             // The search of a place does not look at accents.
             for letter in crate::places::plain(text).filter(char::is_ascii) {
                 self.edit_field(action, false, Some(letter as u8));
             }
-        } else if text.is_ascii() && (text.len() == 1 || text.len() <= room) {
+            return true;
+        }
+        if fits {
             for byte in text.bytes() {
                 self.edit_field(action, false, Some(byte));
             }
+        } else {
+            self.tell_gap(Gap::NotTyped);
         }
+        fits
     }
     /// The groups read as one field: a full group leads to the next one, and
     /// Backspace in an empty group to the end of the one before.
@@ -385,6 +411,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return;
         }
         self.wrong_copy = None;
+        self.gap = Gap::None;
         self.notice.clear();
     }
     /// One edit of a field other than the search field, from the physical
@@ -416,7 +443,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => accepted = false,
         }
         // Typing ends a refusal, so the same refusal is announced again.
-        if accepted && !self.countdown {
+        // More text does not bring back what is missing, so only Backspace ends that notice.
+        if accepted && backspace {
+            self.gap = Gap::None;
+        }
+        if accepted && !self.countdown && self.gap == Gap::None {
             self.notice.clear();
         }
         self.answer_setup();
@@ -440,7 +471,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return self.wished(request);
         }
         if down {
-            self.finish_accent();
+            if self.finish_accent() {
+                return Effect::take(true, Command::None);
+            }
             self.on_board = false;
             // Without a board only `pointed` ends it.
             if let Some(board) = self.keyboard(width, height, scale) {
@@ -455,7 +488,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .map(|(_, letter)| (letter, board.bounds(), board.is_for_app()));
             }
             // The second half of a double click must not reach the page that the first opened.
-            if (matches!(self.page, Page::Session | Page::Settings) || self.asked_by_settings())
+            if (matches!(self.page, Page::Session | Page::Settings | Page::TryKeys)
+                || matches!(self.page, Page::Keyboard | Page::Auth | Page::RecoveryCopy)
+                || self.asked_by_settings())
                 && (self.pressed_at).is_some_and(|t| self.now_ms.saturating_sub(t) < 500)
             {
                 self.cancel_pointer();
@@ -911,7 +946,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             )
         } else {
             let (left, room) = input_area(bounds, self.wide(20) * scale, scale);
-            let (text, cursor) = visible_input(self.query(), self.caret, font, room);
+            let (text, cursor) =
+                visible_input(self.query(), self.caret, |text| font.measure(text), room);
             (left + 2 * scale as i32, text, self.caret - cursor)
         };
         let mut advance = 0;

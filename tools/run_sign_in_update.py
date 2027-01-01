@@ -332,7 +332,7 @@ class Environment(rsi.Look):
             raise RuntimeError(f"page {self.page} after a wrong recovery key")
         right_environment(self.serial)
         self.gone(other_key())
-        for _ in range(11):  # seven groups, the button, the screen keyboard and Restart come first
+        for _ in range(12):  # seven groups, the button, both for the keyboard and Restart come first
             self.press("tab")
         self.note("asks to shut down")
         self.press("ret")
@@ -343,11 +343,15 @@ class Renews(rsi.Look):
     """The recovery key opens the way to a new password. Restart ends the start."""
     ends, card, account = b"POWER:RESET:WRITE", True, First
 
+    def keyboard(self):
+        yield from ()
+
     def steps(self):
         yield self.at(rsi.LOCK)
         self.press("ret")
         yield self.at(rsi.RECOVERY_COPY)
         yield lambda: self.waited(5)
+        yield from self.keyboard()
         self.type(self.account.paper)
         self.press("ret")
         yield lambda: self.page == rsi.PASSWORD or self.waited(60)
@@ -370,6 +374,24 @@ class Renews(rsi.Look):
         self.note("asks to restart")
         self.press("ret")
         yield lambda: self.ends in self.serial
+
+
+class RenewsOnAzerty(Renews):
+    """The person sits at a French keyboard and chooses it beside the recovery key. The start after it has the
+    layout of the settings again, because a recovery start saves nothing."""
+    places = rsi.AZERTY
+
+    def keyboard(self):
+        for _ in range(10):  # seven groups, the button and the screen keyboard come first
+            self.press("tab")
+        self.press("ret")
+        yield self.at(rsi.KEYS)
+        yield from self.look("the keyboard page beside the recovery key", 2)
+        self.press("f")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(rsi.RECOVERY_COPY)
+        yield from self.look("the recovery key on another layout", 2)
 
 
 class AfterReset(rsi.Look):
@@ -1063,13 +1085,13 @@ def recovery(computer: Computer) -> None:
     rpb.place(store, "recovery-0", "d5")
     computer.state = bytes(store), computer.state[1]
     volume = computer.volume
-    for person in (Environment, Renews):
+    for person in (Environment, RenewsOnAzerty):
         settled = requested(computer)
         result = computer.boot(person, ENVIRONMENT, runs=False)
         expect("the end of the start", result["power"], [person.ends.decode()])
         expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
         # Only a new password writes.
-        expect("a changed volume", computer.volume != volume, person is Renews)
+        expect("a changed volume", computer.volume != volume, person is RenewsOnAzerty)
     computer.boot(AfterReset, RELEASE)
     store = bytearray(computer.state[0])
     rpb.place(store, "A", "d6")

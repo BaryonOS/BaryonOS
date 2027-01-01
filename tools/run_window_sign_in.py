@@ -24,7 +24,6 @@ from pathlib import Path
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import report_error
 import run_product_boot as rpb
-import run_settings
 import run_signed_desktop as rsd
 import run_tpm
 import run_window_session_net as net
@@ -37,6 +36,7 @@ LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
 SETTINGS = 6
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
 RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK, TIME = range(18, 23)
+KEYS, TRY_KEYS = 23, 24
 SHELL = re.compile(rb"^WINDOW:SIGN_IN:PAGE:0*(\d+)\r?$", re.M)
 APP_START = re.compile(rb"^WINDOW:APP_START_PID:\d+\r?$", re.M)
 LOCKED_NOW = b"WINDOW:SIGN_IN:LOCKED"
@@ -54,7 +54,6 @@ END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, N
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
 LATE, AFTER = "late words", "words of later"
-FRENCH = 5  # The position in `LAYOUTS` of crates/ui-core/src/layout_table.rs.
 # The keys of a character where they are not the key of that name on a US keyboard.
 US = {" ": ("spc",)}
 AZERTY = {" ": ("spc",), "a": ("q",), "q": ("a",), "z": ("w",), "w": ("z",), "m": ("semicolon",),
@@ -84,7 +83,7 @@ def guest_memory(pid: int, order: int | None = None) -> bytes:
 class Person(net.RelinkFault):
     """Types what a person types. `steps` yields the condition it waits for; see `evidence` for what is kept."""
     reads = True  # The next reader of the screen gets a view.
-    steps, tpm, places, secret, volume = None, True, US, SECRET, "empty"
+    steps, tpm, places, secret, volume, layout = None, True, US, SECRET, "empty", "e"
 
     def __init__(self, run_dir, deadline):
         super().__init__(run_dir, deadline)
@@ -203,6 +202,14 @@ class First(Person):
         yield self.at(CHECK)
         for _ in range(3):
             self.press("shift", "tab")
+        self.press("ret")
+        yield self.at(KEYS)
+        # The first layout with this letter, Enter to choose it and Enter to go on.
+        self.press(self.layout)
+        self.press("ret")
+        self.press("ret")
+        yield self.at(TRY_KEYS)
+        self.type("test")
         self.press("ret")
         yield self.at(NAME)
         self.type("test person")
@@ -337,11 +344,10 @@ class Second(First):
 
 
 class OnAzerty:
-    """The settings of the disk say that the keyboard is French. Every text is typed by the places of that
-    keyboard, so on another layout the recovery key would be refused and the second start would not open."""
-    places, secret = AZERTY, "public test words #1"
-    volume = run_settings.system_image((run_settings.SLOT_OBJECTS_SYSTEM[0], run_settings.encode_record(
-        1, run_settings.settings_value(2, False, 100), None, keyboard=FRENCH)))
+    """The person chooses the French keyboard in first use. From there every text is typed by the places of that
+    keyboard, so on another layout the recovery key would be refused and the second start, which reads the choice
+    from the disk, would not open."""
+    places, secret, layout = AZERTY, "public test words #1", "f"
 
 
 class FirstOnAzerty(OnAzerty, First):
@@ -350,6 +356,62 @@ class FirstOnAzerty(OnAzerty, First):
 
 class SecondOnAzerty(OnAzerty, Second):
     pass
+
+
+class OtherKeys(First):
+    """The account was made on an English keyboard and the person sits at a French one: the layout is chosen on
+    the page of the password, before the first try."""
+    places = AZERTY
+
+    def steps(self):
+        yield from self.form()
+        # Before Restart and Shut down.
+        for _ in range(3):
+            self.press("shift", "tab")
+        self.press("ret")
+        yield self.at(KEYS)
+        self.note("the keyboard page before the sign-in")
+        self.press("f")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(AUTH)
+        yield from self.enter()
+        # Until the choice is saved; the next start uses it.
+        yield lambda: self.waited(5)
+
+
+class KeptKeys(Second):
+    """The next start already has the layout that was chosen on the page of the password."""
+    places = AZERTY
+
+
+class KeysInSettings(Second):
+    """Another keyboard comes on the computer, and the person chooses its layout in Settings and tries it there."""
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        yield lambda: self.waited(5)  # keys while the desktop opens are dropped
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("azerty")
+        yield lambda: self.waited(2)
+        self.press("ret")
+        yield self.at(SETTINGS)
+        self.press("ret")
+        yield self.at(KEYS)
+        self.press("f")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(TRY_KEYS)
+        self.places = AZERTY
+        self.type("azerty")
+        self.press("ret")
+        yield self.at(SETTINGS)
+        self.note("chosen in Settings")
+        yield lambda: self.waited(5)  # until it is stored
+        yield from self.lock()
+        yield from self.form()
+        yield from self.enter()
 
 
 class AfterPreview(Second):
@@ -1041,9 +1103,10 @@ class ClockAgain(Second):
 
 # The boots of each case; the first one gets its `volume`.
 CASES = {
-    "goal": (Clock, ClockAgain),
     "azerty": (FirstOnAzerty, SecondOnAzerty),
     "older-chip": (FirstOlder, Again),
+    "goal": (Clock, ClockAgain),
+    "other-keys": (First, OtherKeys, KeptKeys),
     "extend": (MoreTime, Second),
     "physical": (Physical,),
     "computer": (ComputerFirst, ComputerSecond),
@@ -1069,6 +1132,7 @@ CASES = {
     "tpm-silent": (First, Silent, Again),
     "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),
+    "keys-in-settings": (First, KeysInSettings, KeptKeys),
     "newer": (First, NewerVolume),
     "lockout": (First, LockedOut, StillLockedOut),
 }
@@ -1094,7 +1158,8 @@ def play(case, report, state, env, *machine) -> None:
         if prepare and volume != before:
             raise ValueError("the start changed the volume")
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
-    if case in ("goal", "azerty") and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
+    wrong = {"goal": [0, 1], "azerty": [0, 1], "other-keys": [0, 0, 1]}
+    if case in wrong and [result["tpm_failed_attempts"] for result in report["boots"]] != wrong[case]:
         raise ValueError("the TPM did not count exactly the one wrong password")
     if case == "delay" and report["boots"][1]["tpm_failed_attempts"] < 6:
         raise ValueError("the TPM did not count the wrong passwords of the earlier start")
