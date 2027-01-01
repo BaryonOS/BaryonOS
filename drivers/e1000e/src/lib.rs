@@ -3,13 +3,11 @@
 #![deny(missing_docs)]
 //! Wired network card Intel 82574L: one receive and one transmit ring, by polling.
 //!
-//! The library has two halves that do not trust each other. [`Control`] is for the kernel: it
-//! alone reaches registers. [`Rings`] is for the driver process: it has the rings and the
-//! buffers, and can only ask the kernel to move a ring tail. The process never gets a register,
-//! because the same registers can rewrite the permanent memory of the card.
+//! For the kernel, which keeps the registers and the rings. No process gets them: the same
+//! registers can rewrite the permanent memory of the card.
 //!
-//! Everything that the card writes is checked. A value that cannot be right closes the half that
-//! saw it, and only a reset opens the card again. These checks do not replace an IOMMU: the card
+//! Everything that the card writes is checked. A value that cannot be right closes the card,
+//! and only a reset opens it again. These checks do not replace an IOMMU: the card
 //! writes to every address that a descriptor names and the IOMMU lets through.
 //!
 //! Source of every register and field: Intel 82574 GbE Controller Family Datasheet, revision 2.5
@@ -19,8 +17,7 @@
 mod control;
 mod rings;
 
-pub use control::{received_frame, Control, Link, Registers, REGISTER_PAGES};
-pub use rings::{Card, Received, Ring, Rings};
+pub use control::{Card, Hardware, Link, REGISTER_PAGES};
 pub use virtio_core::Error;
 
 /// Bytes of one memory page.

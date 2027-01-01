@@ -1,20 +1,28 @@
-//! The kernel's half: reset, settings, link and the two ring tails.
-use crate::{
-    Error, Pool, BUFFER_BYTES, MAX_FRAME_BYTES, MIN_FRAME_BYTES, RECEIVE_ENTRIES, TRANSMIT_ENTRIES,
-    TRANSMIT_RING,
-};
+//! Reset, settings and link.
+use crate::{Error, Pool, RECEIVE_ENTRIES, TRANSMIT_ENTRIES, TRANSMIT_RING};
+use core::ops::Range;
 
 /// The only pages of the register region that are used. The kernel maps no other page of it, and
 /// never the flash or I/O regions. Page 0x1000, left out here, can write the permanent memory
 /// without any check (EEWR).
 pub const REGISTER_PAGES: [u32; 4] = [0x0000, 0x2000, 0x3000, 0x5000];
 
-/// Registers of one card. Every value read is untrusted.
-pub trait Registers {
+/// Registers, ring page and transmit page of one card. Every value read is untrusted.
+pub trait Hardware {
     /// One 32-bit read at an offset inside [`REGISTER_PAGES`], a multiple of 4.
     fn read(&self, offset: u32) -> u32;
     /// One 32-bit write at an offset inside [`REGISTER_PAGES`], a multiple of 4.
     fn write(&mut self, offset: u32, value: u32);
+    /// One 32-bit read of the ring page, in a single access, at a multiple of 4.
+    fn load(&self, offset: usize) -> u32;
+    /// One 32-bit write of the ring page, at a multiple of 4.
+    fn store(&mut self, offset: usize, value: u32);
+    /// Writes zero to bytes of the transmit page.
+    fn clear(&mut self, bytes: Range<usize>);
+    /// Orders all earlier memory and register accesses before all later ones.
+    fn barrier(&self);
+    /// Waits at least 1 microsecond without any access to the card.
+    fn pause(&self);
 }
 
 // Device control
@@ -33,7 +41,10 @@ const EEC: u32 = 0x0010;
 const LOADED: u32 = 1 << 9;
 /// Flow control addresses, type and timer: zero while pause frames are off (4.6.2).
 const FLOW: [u32; 4] = [0x0028, 0x002c, 0x0030, 0x0170];
-// Interrupt mask clear
+/// Causes of interrupts. A read clears them, because all of them are masked (ICR, case 1).
+const ICR: u32 = 0x00c0;
+const LINK_CHANGED: u32 = 1 << 2;
+// Interrupt mask clear. All of them stay masked, which erratum 12 asks for before a read of ICR.
 const IMC: u32 = 0x00d8;
 // Receive control: on, broadcast accepted, pause frames dropped, checksum removed,
 // 2,048-byte buffers. Not set: bad frames, every address, long frames, loopback.
@@ -41,7 +52,8 @@ const RCTL: u32 = 0x0100;
 const RCTL_RUN: u32 = 1 << 1 | 1 << 15 | 1 << 22 | 1 << 26;
 // 4.6.6 and its own text, transmit control: on, padding, collision values of full duplex
 const TCTL: u32 = 0x0400;
-const TCTL_RUN: u32 = 1 << 1 | 1 << 3 | 0x0f << 4 | 0x3f << 12;
+const TCTL_ON: u32 = 1 << 1;
+const TCTL_RUN: u32 = TCTL_ON | 1 << 3 | 0x0f << 4 | 0x3f << 12;
 // 4.6.6 and the text of TIPG itself advise different gaps. Both are legal; this is the longer one.
 const TIPG: u32 = 0x0410;
 const TIPG_RUN: u32 = 8 | 2 << 10 | 10 << 20;
@@ -50,14 +62,14 @@ const RDBAL: u32 = 0x2800;
 const RDBAH: u32 = 0x2804;
 const RDLEN: u32 = 0x2808;
 const RDH: u32 = 0x2810;
-const RDT: u32 = 0x2818;
+pub(crate) const RDT: u32 = 0x2818;
 const RXDCTL: u32 = 0x2828;
 // Transmit ring
 const TDBAL: u32 = 0x3800;
 const TDBAH: u32 = 0x3804;
 const TDLEN: u32 = 0x3808;
 const TDH: u32 = 0x3810;
-const TDT: u32 = 0x3818;
+pub(crate) const TDT: u32 = 0x3818;
 const TXDCTL: u32 = 0x3828;
 /// Write back each descriptor at once: threshold one, counted in descriptors.
 const WRITE_BACK: u32 = 1 << 16 | 1 << 24;
@@ -86,9 +98,6 @@ const GONE: u32 = u32::MAX;
 /// Longest wait for the card to end its memory requests. The data sheet gives no limit. This is a
 /// choice: the card repeats a request without an answer after 21 to 42 ms (clarification 1).
 const QUIET_MS: u64 = 100;
-/// The card needs 1 us after a reset before any access. A clock in milliseconds shows that only
-/// after two steps.
-const RESET_PAUSE_MS: u64 = 2;
 /// Longest wait for the end of a reset. The data sheet gives no limit.
 const RESET_MS: u64 = 1_000;
 
@@ -104,28 +113,55 @@ pub struct Link {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum State {
+pub(crate) enum State {
     Unknown,
-    Quieting { until: u64 },
+    Quieting {
+        until: u64,
+    },
     Quiet,
-    Resetting { since: u64 },
+    Resetting {
+        since: u64,
+    },
     Ready,
+    Started,
     Running,
+    /// Closed until a reset.
+    Stopped(Error),
+    /// Closed until the computer restarts.
     Quarantined(Error),
 }
 
-/// One card, as the kernel holds it.
-pub struct Control<R> {
-    registers: R,
-    state: State,
+/// One card. Its frames are in `rings.rs`.
+pub struct Card<H> {
+    pub(crate) hardware: H,
+    pub(crate) pool: Pool,
+    pub(crate) state: State,
+    up: bool,
+    /// Next receive entry to look at.
+    pub(crate) receive: u32,
+    /// Bytes of the frame in that entry, until it is released.
+    pub(crate) held: Option<usize>,
+    /// Transmit entry in use, or the next one.
+    pub(crate) transmit: u32,
+    /// shortcut: one frame is under way at a time, as the client has one; use the other seven
+    /// entries when a measurement asks for it.
+    pub(crate) until: Option<u64>,
+    pub(crate) dropped: u64,
 }
-impl<R: Registers> Control<R> {
-    /// A card in an unknown state, perhaps still running for the firmware.
-    pub fn new(registers: R) -> Self {
-        Self {
-            registers,
+impl<H: Hardware> Card<H> {
+    /// A card in an unknown state, perhaps still running for the firmware. Nothing is written.
+    pub fn new(hardware: H, pool: Pool) -> Result<Self, Error> {
+        Ok(Self {
+            hardware,
+            pool: pool.checked()?,
             state: State::Unknown,
-        }
+            up: false,
+            receive: 0,
+            held: None,
+            transmit: 0,
+            until: None,
+            dropped: 0,
+        })
     }
 
     /// Starts a reset, from any state but quarantine. Bus mastering stays as it is: the card must
@@ -139,15 +175,18 @@ impl<R: Registers> Control<R> {
             }
             _ => {}
         }
-        let control = self.registers.read(CTRL);
+        let control = self.hardware.read(CTRL);
         if control == GONE {
             return Err(self.quarantine(Error::Offline));
         }
-        self.registers.write(IMC, u32::MAX);
-        self.registers.write(CTRL, CTRL_RUN | MASTER_DISABLE);
+        self.hardware.write(IMC, u32::MAX);
+        self.hardware.write(CTRL, CTRL_RUN | MASTER_DISABLE);
         self.state = State::Quieting {
             until: now_ms.saturating_add(QUIET_MS),
         };
+        self.up = false;
+        self.held = None;
+        self.until = None;
         Ok(())
     }
 
@@ -158,7 +197,7 @@ impl<R: Registers> Control<R> {
             State::Quiet => Ok(true),
             State::Quarantined(error) => Err(error),
             State::Quieting { until } => {
-                let status = self.registers.read(STATUS);
+                let status = self.hardware.read(STATUS);
                 if status == GONE {
                     Err(self.quarantine(Error::Offline))
                 } else if status & MASTER_ENABLED == 0 {
@@ -181,8 +220,9 @@ impl<R: Registers> Control<R> {
             State::Quarantined(error) => return Err(error),
             _ => return Err(Error::Invalid),
         }
-        self.registers
-            .write(CTRL, CTRL_RUN | MASTER_DISABLE | RESET);
+        self.hardware.write(CTRL, CTRL_RUN | MASTER_DISABLE | RESET);
+        // The card takes no access right after the reset bit (CTRL).
+        self.hardware.pause();
         self.state = State::Resetting { since: now_ms };
         Ok(())
     }
@@ -194,18 +234,14 @@ impl<R: Registers> Control<R> {
             State::Ready => Ok(true),
             State::Quarantined(error) => Err(error),
             State::Resetting { since } => {
-                let passed = now_ms.saturating_sub(since);
-                if passed < RESET_PAUSE_MS {
-                    return Ok(false);
-                }
-                let control = self.registers.read(CTRL);
+                let control = self.hardware.read(CTRL);
                 // All ones has the reset bit too: a card that is gone ends at the limit. Loading
                 // later would put the address from the factory over ours (RAH).
-                if control & RESET == 0 && self.registers.read(EEC) & LOADED != 0 {
-                    self.registers.write(IMC, u32::MAX);
+                if control & RESET == 0 && self.hardware.read(EEC) & LOADED != 0 {
+                    self.hardware.write(IMC, u32::MAX);
                     self.state = State::Ready;
                     Ok(true)
-                } else if passed >= RESET_MS {
+                } else if now_ms.saturating_sub(since) >= RESET_MS {
                     Err(self.quarantine(Error::Timeout))
                 } else {
                     Ok(false)
@@ -215,25 +251,26 @@ impl<R: Registers> Control<R> {
         }
     }
 
-    /// Sets the card up after a reset. `address` replaces the address from the factory, which is
-    /// never returned or kept. Afterwards the caller turns bus mastering on, and only then lets
-    /// the driver process start; without a buffer the card drops what it receives.
-    pub fn start(&mut self, address: [u8; 6], pool: Pool) -> Result<(), Error> {
+    /// Sets the card and both rings up after a reset. `address` replaces the address from the
+    /// factory, which is never returned or kept. Afterwards the caller turns bus mastering on and
+    /// calls [`Self::open`]; without a buffer the card drops what it receives.
+    pub fn start(&mut self, address: [u8; 6]) -> Result<(), Error> {
         match self.state {
             State::Ready => {}
             State::Quarantined(error) => return Err(error),
             _ => return Err(Error::Invalid),
         }
-        let pool = pool.checked()?;
         // A group address, or none at all, is no address of a card.
         if address[0] & 1 != 0 || address == [0; 6] {
             return Err(Error::Invalid);
         }
+        self.fill_rings();
+        let pool = self.pool;
         let [a, b, c, d, e, f] = address;
         let low = u32::from_le_bytes([a, b, c, d]);
         let high = u32::from(u16::from_le_bytes([e, f])) | ADDRESS_VALID;
         let transmit = pool.rings + TRANSMIT_RING as u64;
-        let card = &mut self.registers;
+        let card = &mut self.hardware;
 
         card.write(CTRL, CTRL_RUN);
         let strap = card.read(GCR);
@@ -276,57 +313,63 @@ impl<R: Registers> Control<R> {
         card.write(TIPG, TIPG_RUN);
         card.write(TCTL, TCTL_RUN);
         card.write(RCTL, RCTL_RUN);
+        self.state = State::Started;
+        Ok(())
+    }
+
+    /// Gives the card its first buffers. Bus mastering is on.
+    pub fn open(&mut self) -> Result<(), Error> {
+        match self.state {
+            State::Started => {}
+            State::Quarantined(error) => return Err(error),
+            _ => return Err(Error::Invalid),
+        }
+        self.hardware.barrier();
+        // A tail equal to the head means an empty ring, so one entry stays ours.
+        self.hardware.write(RDT, RECEIVE_ENTRIES - 1);
         self.state = State::Running;
         Ok(())
     }
 
-    /// The cable, for the driver process and the network service.
+    /// The cable. A link that was up and is lost, however short, closes the card until a reset:
+    /// the card may still hold a frame and would send it when the cable returns, perhaps to
+    /// another network. Between the return and this call it can do so, so call this often. A new link counts as up at the first call without a change before it.
     pub fn link(&mut self) -> Result<Link, Error> {
         self.running()?;
-        let status = self.registers.read(STATUS);
+        // First the state, then the changes: what happens in between is seen now, what comes
+        // later at the next call.
+        let status = self.hardware.read(STATUS);
+        let causes = self.hardware.read(ICR);
         if status == GONE {
             return Err(self.quarantine(Error::Offline));
         }
+        let up = status & 2 != 0 && causes & LINK_CHANGED == 0;
+        if self.up && !up {
+            return Err(self.stop(Error::Offline));
+        }
+        self.up = up;
         Ok(Link {
-            up: status & 2 != 0,
+            up,
             full_duplex: status & 1 != 0,
             megabits: [10, 100, 1000, 1000][(status >> 6 & 3) as usize],
         })
     }
 
-    /// Moves a ring tail for the driver process, whose `index` is untrusted.
-    pub fn tail(&mut self, ring: crate::Ring, index: u32) -> Result<(), Error> {
-        self.running()?;
-        let (register, entries) = match ring {
-            crate::Ring::Receive => (RDT, RECEIVE_ENTRIES),
-            crate::Ring::Transmit => (TDT, TRANSMIT_ENTRIES),
-        };
-        if index >= entries {
-            return Err(Error::Range);
-        }
-        self.registers.write(register, index);
-        Ok(())
-    }
-
-    fn running(&self) -> Result<(), Error> {
+    pub(crate) fn running(&self) -> Result<(), Error> {
         match self.state {
             State::Running => Ok(()),
-            State::Quarantined(error) => Err(error),
-            _ => Err(Error::Offline),
+            State::Stopped(error) | State::Quarantined(error) => Err(error),
+            _ => Err(Error::Invalid),
         }
+    }
+    /// The transmitter goes off at once; what the card still holds stays there until the reset.
+    pub(crate) fn stop(&mut self, error: Error) -> Error {
+        self.hardware.write(TCTL, TCTL_RUN & !TCTL_ON);
+        self.state = State::Stopped(error);
+        error
     }
     fn quarantine(&mut self, error: Error) -> Error {
         self.state = State::Quarantined(error);
         error
     }
-}
-
-/// Where a frame that the driver process reports lies in the receive pages, or `None` for a slot
-/// or length that it cannot have. The kernel asks this before it copies.
-pub fn received_frame(slot: u32, length: usize) -> Option<core::ops::Range<usize>> {
-    if slot >= RECEIVE_ENTRIES || !(MIN_FRAME_BYTES..=MAX_FRAME_BYTES).contains(&length) {
-        return None;
-    }
-    let start = slot as usize * BUFFER_BYTES;
-    Some(start..start + length)
 }
