@@ -128,7 +128,7 @@ not announced. Words that a small window leaves out or cuts off are there in ful
 - Sending it needs room first: with the tree and its encoder in use the code is over 136,000
   bytes, and the linker script allows 131,072.
 - A key that shows a sign says a word in the language of the desktop (`calculator_key_*`).
-  The comma is called a decimal comma in every language, because the key always shows one.
+  The key for decimals always shows a comma, so its name never says point.
 
 `tests/readable.rs` compares the tree with the drawn texts and the places that answer a
 click in every language; `tests/semantic_tree.rs` also compares the focus with the pixels

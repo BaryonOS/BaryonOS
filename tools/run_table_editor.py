@@ -364,7 +364,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False, mea
         wait_tree("after the flood", "chosen")
 
     def gaps():
-        """A pause of 150 to 250 ms before each key, never in step with the clock of the guest or with a tree."""
+        """A pause of 150 to 250 ms, never in step with the clock of the guest or with a tree."""
         for index in range(MEASURED_KEYS):
             time.sleep(0.15 + index * 37 % 100 / 1000)
             yield

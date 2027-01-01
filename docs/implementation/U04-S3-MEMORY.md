@@ -69,7 +69,7 @@ all). Less is possible if no tree is made during an export or a calculation, but
 ## Measurement
 
 `tools/run_table_editor.py --measure` types in Sheets, 40 keys for each number. The next key comes 150 to 250 ms after the last one
-was answered, drawn and described, and about five times a second for the processor time. In a TEST
+was answered and drawn, 450 to 550 ms after a tree was whole, and about five times a second for the processor time. In a TEST
 build a text that begins with `full` gives each tree the size of the fullest window: 499 nodes and 37,969 bytes.
 Run it with and without trees; the difference is the cost.
 
