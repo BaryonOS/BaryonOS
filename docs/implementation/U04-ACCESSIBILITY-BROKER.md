@@ -208,12 +208,12 @@ answer. A shell that shows the lock, a list of users, a request for authenticati
 the recovery key has no snapshot. The compositor has one endpoint on which only the
 broker sends. It reads one message there in each turn, after those of the services, so at most
 one new snapshot. A broker that asks without end cannot fill the queue of the services. It
-costs one snapshot in each turn and keeps the compositor awake. Trees of applications, deltas, announcements and actions are not built.
+costs one snapshot in each turn and keeps the compositor awake. In the product, trees of applications, deltas, announcements and actions are not built; for the TEST build see below.
 
 **Between an application and the compositor** the messages exist as a library
 (`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them. Only a TEST build
 uses them: with `BARYON_OS_APP_TREES=1`, Sheets sends the tree of its window and the compositor keeps it
-(`sdk/examples/window-session/src/app_tree.rs`), and no reader gets it. In the product nothing sends
+(`sdk/examples/window-session/src/app_tree.rs`). In the product nothing sends
 or takes them. The rules follow the Builder's verdict on #1309 (1 January 2027)
 and replace the list above where they differ:
 
@@ -251,7 +251,7 @@ it has for the shell:
 - A question names nothing, or the window, number and offset of the piece that it wants. The
   compositor keeps no copy and no state for the reader: each answer is one piece of the tree that
   it has now, with its window and number. Any other number, no active window and no tree all give
-  the same empty answer.
+  the same empty answer. On a page that no reader may see there is no answer at all.
 - The right and the open session are asked of the kernel for every piece, as for the shell.
 - The number goes up with each whole tree, also for another window or a new process in the same
   one. A reading that was cut short may start again with the same number.
@@ -267,7 +267,7 @@ nor the next tree.
 
 Before the product: the measurements and the room in the compositor, the setting of section 8.2,
 without which the reader gets no tree of an application, and [how the reader hears of a
-change](U04-S3-CHANGES.md), a proposal. The reader now asks ten times a second.
+change](U04-S3-CHANGES.md), agreed and not built. The reader now asks ten times a second.
 
 ## 7. Event channel
 

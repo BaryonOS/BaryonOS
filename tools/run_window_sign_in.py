@@ -692,7 +692,7 @@ class ReaderWindow(Look, Second):
                       re.findall(rb"WINDOW:TEXT:SLOT:(\d+)\r?\nWINDOW:TEXT:COUNT:(\d+)", part)}
         everywhere = guest_memory(self.pid).count(self.TEXT.encode())
         self.note(f"{step}: the text by process {self.found}, in all memory {everywhere}")
-        # The one that is left is in the order itself. This also finds the kernel, and a text over two pages.
+        # The one that is left is in the order itself. This also finds the kernel, and a text over two pages that lie next to each other.
         if everywhere != sum(self.found.values()) + 1:
             raise RuntimeError(f"{step}: the text is outside the processes, {everywhere} times in all")
         self.found = {slot for slot, count in self.found.items() if count}
