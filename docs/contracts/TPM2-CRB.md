@@ -663,7 +663,8 @@ second index is a note of 8 bytes: which part is done, the count at the end of s
 PCR 13 is extended as at every start of the product, until the power goes off.
 
 It clears nothing, changes no password or limit and tries no wrong password. It stops before the
-first write when an owner or endorsement password is set, the TPM is locked out, its limits are not
+first write when an owner or endorsement password is set, the TPM is locked out or one wrong attempt
+away from it, its limits are not
 those of a supported computer, one of the places is in use, or the key is another one. A command that
 the TPM did not do (`YIELDED`, `TESTING`, `NV_RATE`, `RETRY`) is sent again after 50 ms, for 5 s.
 

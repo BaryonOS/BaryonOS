@@ -660,6 +660,10 @@ fn measure(bench: &mut Bench, made: &mut bool) -> Ended {
     {
         return Err((1, b"FOREIGN"));
     }
+    // A cut after the sign-in can count one attempt. That one may not lock the TPM for everybody.
+    if note.is_none() && failed + 1 >= most {
+        return Err((1, b"ONE_ATTEMPT_LEFT"));
+    }
     let pcr7 = at(1, bench.pcr(7))?;
     let mut mark = [0, failed as u8, 0, 0, 0, 0, 0, 0];
     mark[2..].copy_from_slice(&pcr7[..6]);

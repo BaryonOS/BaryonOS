@@ -384,6 +384,7 @@ jobs:
           NOS_QEMU_ACCEL: kvm
         run: python3 -B -u tools/run_trial_installation.py --timeout 600 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Measure a virtual TPM, and cut the power at each write to it
+        if: ${{ !cancelled() }}
         run: |
           python3 -B -u tools/run_tpm_measure.py
           python3 -B -u tools/run_tpm_measure.py --rsa

@@ -53,13 +53,20 @@ def squatted(tpm):
     tpm.define(tpm_seed.RH_OWNER, NOTE, tpm_seed.AUTHWRITE | tpm_seed.AUTHREAD | tpm_seed.NO_DA, size=8)
 
 
-# What is done to the TPM before the start, and the last line. The first five stop before a key is made.
+def one_left(tpm):
+    """The next wrong attempt locks the TPM."""
+    tpm_seed.few_attempts(tpm)
+    tpm_seed.da_counted(tpm)
+
+
+# What is done to the TPM before the start, and the last line. The first six stop before a key is made.
 REFUSED = {
     "owner-password": (tpm_seed.foreign_owner, "MEASURE:STOPPED:STEP=1:PASSWORD_OR_LOCKED"),
     "endorsement-password": (tpm_seed.foreign_endorsement, "MEASURE:STOPPED:STEP=1:PASSWORD_OR_LOCKED"),
     "locked-out": (tpm_seed.locked_out, "MEASURE:STOPPED:STEP=1:PASSWORD_OR_LOCKED"),
     "limits": (lambda tpm: tpm_seed.set_test_policy(tpm, tpm_seed.LIMITS["limits-wide"]),
                "MEASURE:STOPPED:STEP=1:LIMITS"),
+    "one-left": (one_left, "MEASURE:STOPPED:STEP=1:ONE_ATTEMPT_LEFT"),
     "foreign-index": (squatted, "MEASURE:STOPPED:STEP=1:FOREIGN"),
     "other-computer": (None, "MEASURE:STOPPED:STEP=3:OTHER_COMPUTER"),
 }
