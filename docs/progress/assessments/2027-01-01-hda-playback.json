@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "e90ebd1ba61f0a49bf465201523ff9274a53baa3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-qz6o24",
+  "task": "HD Audio library: playback over one output stream and one card for the kernel",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The HD Audio library plays 48 kHz stereo sound, chooses an output by its plug, ends the sound when a plug goes in or out, and wipes it at a stop. Host tests with a controller and codec model; on the emulated controller all 192,000 frames of the recording equal the sound that went in. No kernel part, product sound or physical evidence; H03 stays open."
+}

@@ -6,6 +6,8 @@ use std::{
 };
 const C: u64 = 0x1000;
 const R: u64 = 0x3000;
+const LIST: u64 = 0x5000;
+const SOUND: [u64; 4] = [0x6000, 0x8000, 0x9000, 0xb000];
 struct World {
     regs: [u8; 0x1000],
     corb: [u8; 4096],
@@ -349,6 +351,10 @@ impl Access for Model {
             w.writes += 1;
             w.dma_writes += 1;
             assert!(a.is_multiple_of(4));
+            if SOUND.contains(&(a & !0xfff)) {
+                assert_eq!(v, 0, "sound in a test without a stream");
+                return;
+            }
             let (page, o) = if (C..C + 4096).contains(&a) {
                 (&mut w.corb, (a - C) as usize)
             } else {
@@ -370,7 +376,11 @@ fn budget() -> Budget {
     Budget::new(100_000, 1000).unwrap()
 }
 fn controller(m: &Model) -> Controller<Model> {
-    Controller::new(m.clone(), Layout::new(0x1000, C, R).unwrap(), 7)
+    Controller::new(
+        m.clone(),
+        Layout::new(0x1000, C, R, LIST, SOUND).unwrap(),
+        7,
+    )
 }
 fn step(m: &Model, c: &mut Controller<Model>) -> Result<Progress, Error> {
     m.change(|w| w.now += 100);
@@ -387,14 +397,19 @@ fn ready(m: &Model, c: &mut Controller<Model>) {
 }
 #[test]
 fn layout_and_constructor_are_io_free_and_drop_retains_adapter() {
-    for (bar, a, b) in [
-        (0x7f, C, R),
-        (0x1000, 0, R),
-        (0x1000, C + 1, R),
-        (0x1000, C, C + 128),
-        (0x1000, u64::MAX - 127, R),
+    for (bar, a, b, list, last) in [
+        (0x7f, C, R, LIST, SOUND[3]),
+        (0x1000, 0, R, LIST, SOUND[3]),
+        (0x1000, C + 1, R, LIST, SOUND[3]),
+        (0x1000, C, C + 128, LIST, SOUND[3]),
+        (0x1000, u64::MAX - 127, R, LIST, SOUND[3]),
+        (0x1000, C, R, R, SOUND[3]),
+        (0x1000, C, R, LIST, C),
+        (0x1000, C, R, LIST, SOUND[1]),
+        (0x1000, C, R, LIST, 0u64.wrapping_sub(4096)),
     ] {
-        assert_eq!(Layout::new(bar, a, b), Err(Error::Layout));
+        let sound = [SOUND[0], SOUND[1], SOUND[2], last];
+        assert_eq!(Layout::new(bar, a, b, list, sound), Err(Error::Layout));
     }
     let m = Model::new();
     {
@@ -576,7 +591,7 @@ fn stop_refuses_another_number_of_streams() {
 fn caps_full_span_and_32bit_bounds_are_checked_before_stream_reads_or_writes() {
     let m = Model::new();
     m.change(|w| w.mmio_limit = 0x80);
-    let mut c = Controller::new(m.clone(), Layout::new(0x80, C, R).unwrap(), 7);
+    let mut c = Controller::new(m.clone(), Layout::new(0x80, C, R, LIST, SOUND).unwrap(), 7);
     assert_eq!(c.start(budget()), Err(Error::Layout));
     // Only its access to memory went off.
     assert_eq!(m.change(|w| w.writes), 1);
@@ -590,9 +605,9 @@ fn caps_full_span_and_32bit_bounds_are_checked_before_stream_reads_or_writes() {
             _ => w.set16(0, 0x1100),
         });
         let layout = if fault == 4 {
-            Layout::new(0x1000, 1 << 32, R).unwrap()
+            Layout::new(0x1000, 1 << 32, R, LIST, SOUND).unwrap()
         } else {
-            Layout::new(0x80, C, R).unwrap()
+            Layout::new(0x80, C, R, LIST, SOUND).unwrap()
         };
         let mut c = Controller::new(m.clone(), layout, 7);
         assert!(c.start(budget()).is_err());

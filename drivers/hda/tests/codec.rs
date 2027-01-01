@@ -242,6 +242,9 @@ fn both_outputs_of_a_laptop_get_a_way_without_the_microphone() {
         expect: None
     }));
     let mute: Vec<_> = map.switch(&speaker, None).collect();
+    for tag in [0, 16, 255] {
+        assert!(map.switch(&speaker, Some(tag)).eq(mute.iter().copied()));
+    }
     assert_eq!(mute[0].verb, off);
     assert_eq!(
         mute[1],
