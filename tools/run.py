@@ -15,7 +15,7 @@ import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command
 from gate_contract import (
-    FAIL_MARKERS as BASE_FAIL_MARKERS,
+    PAGE_PROTECTIONS, FAIL_MARKERS as BASE_FAIL_MARKERS,
     MILESTONE_MARKERS as BASE_MILESTONE_MARKERS,
     M1_MARKERS,
     guest_expectation,
@@ -508,8 +508,8 @@ def run_gate_case(phase, group, *, label=None):
     if expectation is None:
         raise ValueError(f"Unknown guest gate case: {phase}/{group}")
     required_markers, expected_exit, forbidden_markers = expectation
-    # qemu64 reports none of the three page protections; those trials add them.
-    cpu_extra = ",+smep,+smap,+umip" if group.startswith("test-m3-user-") else ""
+    # The memory trials of M2 keep a processor without the page protections: it must still start.
+    cpu_extra = "" if phase == "m2" else PAGE_PROTECTIONS
     return run_guest(label or group, required_markers=required_markers, cpu_extra=cpu_extra,
                      expected_exit=expected_exit, forbidden_markers=forbidden_markers)
 

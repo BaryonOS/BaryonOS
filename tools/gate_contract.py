@@ -8,6 +8,8 @@ M3_CASES = ("peer-read", "peer-write", "kernel-write", "stack-exec", "heap-exec"
             "guard-low", "guard-high", "cli", "x87", "xmm", "avx", "ud", "syscall", "exit",
             "b-exit", "invalid-rsp")
 # The kernel itself uses a page of a program; the processor refuses it.
+# A processor of today has these three; `qemu64` reports none of them.
+PAGE_PROTECTIONS = ",+smep,+smap,+umip"
 M3_USER_PAGE_CASES = ("user-read", "user-write", "user-exec")
 M3_NONFAULT_CASES = ("exit", "b-exit", "invalid-rsp")
 M3_EVENT_MARKERS = {
