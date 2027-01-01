@@ -2,7 +2,7 @@
 
 39 sounds for 96 events. Each sound is one gesture that resembles what it reports: a timer ticks and runs off, an empty battery stalls, a recorder starts to turn. The set replaces the sounds of 1.3.0. All 59 identifiers of 1.3.0 are kept and 37 are added for calls, proposals, alarms, watching, speech input and security keys.
 
-**State.** This is an asset and source package. `services/system-sound` holds these sounds as data, but the product image has no audio yet. Nothing here plays in the operating system. The project owner approved the 19 sounds of the first table on 1 January 2027; the 20 of the second follow the same rules and start off.
+**State.** This is an asset and source package. `services/system-sound` holds these sounds as data, but the product image has no audio yet. A product build holds only the 12 sounds of `PRODUCT` in its `generate.py`. Nothing here plays in the operating system. The project owner approved the 19 sounds of the first table on 1 January 2027; the 20 of the second follow the same rules and start off.
 
 ## Rules for the design
 
@@ -16,11 +16,12 @@
 
 - Meaning never depends on sound. Each event names its visible and accessible equivalent in `equivalent`.
 - Play only after the result is certain. Never queue or replay; drop a cue after `expiry_ms`.
-- Play at most one cue at a time. A higher `priority` replaces it after a fade of 10 ms, so danger (5) is heard over a call (3) or an alarm (4). A replaced call or alarm does not resume by itself.
+- Play at most one cue at a time. A higher `priority` replaces it after a fade of 10 ms, so danger (5) is heard over a call (3) or an alarm (4). A replaced call or alarm resumes only when its owner asks again.
 - `default` is the state before a person chooses. Of 96 events, 20 start on; `background` means on only when the task runs out of sight.
 - Silent plays nothing. Reduced plays only events with `reduced`, at half gain. Focus passes only events with `focus` set to `allow`, and a person can remove each of those.
+- On a locked screen only events with `locked` set to `allow` play: alarms, calls, messages, danger, the battery and signs of watching. They tell nothing about content. Anything else fades out when the screen locks.
 - An alarm that a person set and a lost device that a person rings may pass Silent. This needs its own decision in the audio service; the present crate does not do it.
-- Events with `loop_ms` hold one round and repeat until answered or stopped. The alarm clock starts with `alarm.clock` and continues with `alarm.clock.more` when nobody responds.
+- Events with `loop_ms` hold one round and repeat until answered or stopped. Their owner renews them every second; without that they fade out after three seconds, so a program that hangs leaves no alarm ringing. An owner must also set an end of its own. The alarm clock starts with `alarm.clock` and continues with `alarm.clock.more` when nobody responds.
 - A public warning from the authorities is not in this set. It follows the rules of each country and must not resemble a house sound.
 
 ## Sounds that start on

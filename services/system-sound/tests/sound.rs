@@ -1,5 +1,6 @@
+#![cfg_attr(not(feature = "every-sound"), allow(unused_imports))]
 use nieuw_os_audio_player::wire;
-use nieuw_os_system_sound::{Output, Period, Profile, Session, SoundId, ALL, LEASE_MS};
+use nieuw_os_system_sound::{Message, Output, Period, Profile, Session, SoundId, ALL, LEASE_MS};
 use nieuw_os_virtio_snd::{pcm, queue};
 use std::path::Path;
 
@@ -12,6 +13,7 @@ fn full() -> Output {
         interaction: 100,
         mono: false,
         focus: false,
+        locked: false,
         focus_exceptions: [true; ALL.len()],
         enabled: [None; ALL.len()],
     }
@@ -41,6 +43,7 @@ fn asset(id: SoundId) -> Vec<u8> {
     std::fs::read(dir.join(format!("{}.s16le", sound(id)))).unwrap()
 }
 
+#[cfg(feature = "every-sound")]
 #[test]
 fn every_period_matches_the_release_and_fits_the_sdk_and_driver() {
     assert_eq!(ALL.len(), 96);
@@ -337,4 +340,114 @@ fn a_repeating_cue_fades_out_when_its_lease_ends_and_a_single_one_has_none() {
         assert_eq!(p, expected);
     }
     assert!(!session.next_period(u64::MAX, Some(&out), &mut p));
+}
+
+#[test]
+fn a_locked_screen_passes_only_the_listed_events_and_fades_the_rest() {
+    use SoundId::*;
+    let mut out = full();
+    out.enabled.fill(Some(true));
+    out.locked = true;
+    let passed = eligible(&out, false);
+    for id in [
+        Lock,
+        SoundId::Message,
+        Timer,
+        AlarmClock,
+        CallIncoming,
+        DeviceFind,
+        Security,
+    ] {
+        assert!(passed.contains(&id), "{id:?}");
+    }
+    for id in [
+        Confirm, FileDone, Permission, AuthFailed, KeyPress, KeyTouch,
+    ] {
+        assert!(!passed.contains(&id), "{id:?}");
+    }
+    // Locking fades a cue that may not go on, and the lock sound follows it.
+    for lock_cue in [false, true] {
+        let mut session = Session::default();
+        let mut p = [0; wire::PERIOD_BYTES];
+        out.locked = false;
+        assert!(session.start(Permission, false, 0, 0, Some(&out), &mut p));
+        for _ in 0..3 {
+            assert!(session.next_period(0, Some(&out), &mut p));
+        }
+        out.locked = true;
+        if lock_cue {
+            assert!(!session.start(Confirm, false, 1, 1, Some(&out), &mut p));
+            assert!(session.start(Lock, false, 1, 1, Some(&out), &mut p));
+        } else {
+            assert!(session.next_period(1, Some(&out), &mut p));
+        }
+        assert!(p.iter().any(|&b| b != 0));
+        assert_eq!(p[wire::PERIOD_BYTES - 4..], [0; 4]);
+        assert_eq!(session.next_period(1, Some(&out), &mut p), lock_cue);
+        if lock_cue {
+            assert_eq!(p, asset(Lock)[..wire::PERIOD_BYTES]);
+        }
+    }
+}
+
+#[test]
+fn messages_survive_the_trip_and_anything_unexpected_is_refused() {
+    let mut policy = full();
+    policy.profile = Profile::Reduced;
+    policy.master = 1;
+    policy.system = 2;
+    policy.notifications = 3;
+    policy.interaction = 0;
+    policy.locked = true;
+    for (index, choice) in policy.enabled.iter_mut().enumerate() {
+        *choice = [None, Some(false), Some(true)][index % 3];
+        policy.focus_exceptions[index] = index % 5 == 0;
+    }
+    let last = ALL[ALL.len() - 1];
+    for message in [
+        Message::Cue {
+            id: last,
+            background: true,
+            committed_ms: 0x0102_0304_0506_0708,
+        },
+        Message::Stop(last),
+        Message::Policy(policy),
+    ] {
+        let (bytes, length) = message.encode();
+        assert_eq!(Message::decode(&bytes[..length]), Some(message));
+        let mut longer = bytes.to_vec();
+        longer.push(0);
+        for wrong in (0..=longer.len()).filter(|&n| n != length) {
+            assert_eq!(Message::decode(&longer[..wrong]), None, "{wrong}");
+        }
+        // Every value of every byte is either refused or means exactly itself.
+        for at in 0..length {
+            for value in 0..=u8::MAX {
+                let mut changed = bytes;
+                changed[at] = value;
+                if let Some(message) = Message::decode(&changed[..length]) {
+                    assert_eq!(message.encode(), (changed, length));
+                }
+            }
+        }
+    }
+    let (bytes, length) = Message::Policy(full()).encode();
+    for (at, value) in [(1, 3), (2, 101), (5, 255), (6, 8), (7, 3), (102, 8)] {
+        let mut changed = bytes;
+        changed[at] = value;
+        assert_eq!(Message::decode(&changed[..length]), None, "byte {at}");
+    }
+    assert_eq!(Message::decode(&[2, ALL.len() as u8]), None);
+    assert_eq!(Message::decode(&[4, 0]), None);
+}
+
+#[cfg(not(feature = "every-sound"))]
+#[test]
+fn a_product_build_plays_only_what_it_holds() {
+    let mut out = full();
+    out.enabled.fill(Some(true));
+    let played: std::collections::BTreeSet<_> =
+        eligible(&out, false).into_iter().map(sound).collect();
+    assert_eq!(played.len(), 12, "{played:?}");
+    assert!(REPEATS.iter().all(|&id| !played.contains(&sound(id))));
 }

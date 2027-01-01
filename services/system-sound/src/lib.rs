@@ -8,6 +8,9 @@
 
 include!(concat!(env!("OUT_DIR"), "/sounds.rs"));
 
+mod wire;
+pub use wire::{Message, MESSAGE_MAX};
+
 pub type Period = [u8; 480 * 4];
 
 /// How long a repeating cue goes on without `renew`. An owner that ends or
@@ -34,6 +37,7 @@ struct Entry {
     expiry_ms: u64,
     repeat_ms: u64,
     focus: bool,
+    locked: bool,
     reduced: bool,
     /// Plays again from the start until the caller stops it or its lease ends.
     repeats: bool,
@@ -47,7 +51,7 @@ impl SoundId {
     }
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Profile {
     Silent,
     Reduced,
@@ -56,6 +60,7 @@ pub enum Profile {
 
 /// Effective preferences from the trusted owner. Gains are integer percentages.
 /// Missing preferences or an unavailable output route must be passed as None.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Output {
     pub profile: Profile,
     pub master: u8,
@@ -64,6 +69,8 @@ pub struct Output {
     pub interaction: u8,
     pub mono: bool,
     pub focus: bool,
+    /// The screen is locked. The owner says so before the cue that belongs to it.
+    pub locked: bool,
     pub focus_exceptions: [bool; ALL.len()],
     pub enabled: [Option<bool>; ALL.len()],
 }
@@ -72,6 +79,9 @@ impl Output {
     fn gain(&self, id: SoundId, background: bool) -> Option<i32> {
         let index = id as usize;
         let entry = &ENTRIES[index];
+        if entry.packed.is_empty() {
+            return None;
+        }
         let enabled = self.enabled[index].unwrap_or(match entry.default {
             DefaultSetting::On => true,
             DefaultSetting::Off => false,
@@ -95,6 +105,10 @@ impl Output {
             _ => return None,
         };
         Some(i32::from(self.master) * i32::from(category) * scale)
+    }
+
+    fn lock_allows(&self, id: SoundId) -> bool {
+        !self.locked || ENTRIES[id as usize].locked
     }
 }
 
@@ -172,7 +186,8 @@ fn fade_out(period: &mut Period) {
 impl Session {
     /// Stage the first period now or drop the result. No queue or replay.
     /// A cue with a higher priority replaces the current one: the first period
-    /// then fades the old cue out and the new one follows. A replaced call or
+    /// then fades the old cue out and the new one follows. So does any allowed cue
+    /// when the screen was locked during one that is not. A replaced call or
     /// alarm does not resume by itself; its owner starts it again.
     /// Times are from the same monotonic clock. The caller must bound busy
     /// retries and retain the staged period until commit or cancellation.
@@ -195,7 +210,9 @@ impl Session {
             {
                 // Nothing of the old cue is heard, so it holds nothing back.
                 self.stop();
-            } else if entry.priority <= ENTRIES[playing.id as usize].priority {
+            } else if output.is_some_and(|out| out.lock_allows(playing.id))
+                && entry.priority <= ENTRIES[playing.id as usize].priority
+            {
                 return false;
             }
         }
@@ -210,7 +227,11 @@ impl Session {
         let Some(next) = now_ms.checked_add(entry.repeat_ms) else {
             return false;
         };
-        if output.and_then(|out| out.gain(id, background)).is_none() {
+        if output
+            .filter(|out| out.lock_allows(id))
+            .and_then(|out| out.gain(id, background))
+            .is_none()
+        {
             return false;
         }
         let replaces = self.next_period(now_ms, output, period);
@@ -249,7 +270,8 @@ impl Session {
 
     /// Call only after the previous commit. No output, end or a policy change
     /// that silences the cue clears staging and consumes the remainder. A
-    /// repeating cue whose lease has ended fades out in this period.
+    /// repeating cue whose lease has ended, or a cue that a locked screen does not
+    /// allow, fades out in this period.
     pub fn next_period(
         &mut self,
         now_ms: u64,
@@ -281,7 +303,7 @@ impl Session {
             frame[2..].copy_from_slice(&((right * gain / 20_000) as i16).to_le_bytes());
         }
         let entry = &ENTRIES[playing.id as usize];
-        if entry.repeats && now_ms >= playing.until_ms {
+        if !output.lock_allows(playing.id) || (entry.repeats && now_ms >= playing.until_ms) {
             fade_out(period);
             return true;
         }
