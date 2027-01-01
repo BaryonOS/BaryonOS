@@ -1,6 +1,6 @@
 {
   "date": "2027-01-01",
-  "source_commit": "f3079f1836b32e15795d2015215a245ed134cb7f",
+  "source_commit": "67a168f0e5334c1f2ad0ee7c152604c5cb824c6c",
   "assessment_basis": "parent_commit",
   "branch": "claude/project-thread-aekkc8",
   "task": "The stored form of security keys beside the password of an account",
