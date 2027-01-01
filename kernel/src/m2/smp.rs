@@ -4711,6 +4711,9 @@ fn build_space(
 }
 
 extern "C" fn nos_smp_proc_thread(tid: u64) -> ! {
+    // SAFETY: sets only AC, and only for this thread. It is the one place where the kernel reads
+    // and writes a program's page by its own address, in this self-test before any program runs.
+    unsafe { asm!("pushfq", "or dword ptr [rsp], 0x40000", "popfq") };
     let tid = tid as usize;
     let own = SPACE_PATTERN[usize::from(tid != 0)];
     loop {
