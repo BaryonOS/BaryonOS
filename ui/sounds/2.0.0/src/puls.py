@@ -35,7 +35,7 @@ def tail(n, sec=.12): return np.clip((n - 1 - np.arange(n)) / (sec * SR), 0, 1) 
 
 
 class Mix:
-    def __init__(s, d): s.b = np.zeros((int(d * SR), 2))
+    def __init__(self, d): self.b = np.zeros((int(d * SR), 2))
 
 
 def kmax(x):
@@ -88,7 +88,7 @@ def put(m,x,at,g=1.,pan=0.):
 
 def space(tag,sec,pre,lowcut=220,size=1.):
     N=int(sec*1.3*SR); r=rng('sp'+tag); t=np.arange(N)/SR; o=[]
-    for c in (0,1):
+    for _ in (0,1):
         y=0
         for a,b,k in ((120,500,.8),(500,2000,1.),(2000,6000,.65),(6000,14000,.35)): z=bp(r.standard_normal(N),a,b); y=y+z*np.exp(-6.9*t/(sec*k))
         y*=np.clip((t-.012*size)/(.03*size),0,1); y/=np.sqrt((y**2).sum())
