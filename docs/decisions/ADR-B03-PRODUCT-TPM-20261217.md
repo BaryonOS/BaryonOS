@@ -611,3 +611,11 @@ The record for the kernel has a new mark, `BOSMEDI2`, and both lengths. The kern
 against the limit and the memory map, and gives them to the installer. The installed disk is
 zero behind an image, so it keeps every byte that it had. A medium with the older record, whose
 digest covers whole places, gets no token. Rebuild the installation medium.
+
+## Amendment of 1 January 2027 — recovery without a signature of the project
+
+Decided by the project owner, not built. In the rows "Replaced" and "Reset" of the table,
+and in "Unknown identity" when the disk holds an account, recovery means the recovery key and the
+proof of ADR-TPM-RECOVERY-PROOF-20270101, and no longer the signed record of REL-05 section 10.5.
+The row "Unverifiable" has no route yet; that record says why.
+The restricted recovery environment and the rule "never automatic" stay.

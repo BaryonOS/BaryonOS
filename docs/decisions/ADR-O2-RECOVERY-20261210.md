@@ -1045,7 +1045,8 @@ recovery key are left, and nothing in the new TPM knows the account.
   makes the check and no kernel offers the operation. The change that adds its number to
   `Op::from_raw` also adds it to `kernel_core::auth_tpm::renews`, and lets the recovery
   environment offer `CreatePak`, `CreateEao`, `DefineEpoch` and `EpochAdvance` for this only.
-  How a loader lets an installed disk start on a TPM that it does not know is not decided.
+  How a loader lets an installed disk start on a TPM that it does not know is decided in
+  ADR-TPM-RECOVERY-PROOF-20270101, and not built.
 
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
