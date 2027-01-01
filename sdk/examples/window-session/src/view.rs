@@ -18,6 +18,10 @@ const PIECE: u16 = 2;
 /// The same for the window of an application, the one with the keyboard focus (TEST only).
 const ASK_WINDOW: u16 = 3;
 const PIECE_WINDOW: u16 = 4;
+/// The reader has used what it read, and names the tree that it has in `generation`. It gets
+/// one empty [`WAKE`] when the screen has another one (TEST only).
+const WAIT: u16 = 5;
+const WAKE: u16 = 6;
 /// `ASSIST_READ` and `SESSION_ACTIVE` of the kernel (`capability_core`).
 const ASSIST_READ: u64 = 1 << 22;
 const ACTIVE: u64 = 1;
@@ -81,7 +85,7 @@ fn piece(operation: u16, place: Place, view: &[u8]) -> ([u8; MESSAGE], usize) {
 pub struct Window<'a> {
     /// From 1. Another process in the same place has the same number.
     pub number: u64,
-    /// No two trees have the same one, whichever the window or the process.
+    /// Another one for each window, process and size, and when the bytes change.
     pub generation: u64,
     pub tree: &'a [u8],
 }
@@ -125,6 +129,80 @@ pub fn answer_window(
     }
     (offset < window.tree.len() && offset.is_multiple_of(CHUNK))
         .then(|| piece(PIECE_WINDOW, place, window.tree))
+}
+
+/// Is this the message of a reader that waits for a change?
+pub fn waits(message: &[u8]) -> bool {
+    matches!(Place::decode(WAIT, message), Some((_, [])))
+}
+/// What a reader sends that has the tree with this number, or 0 for none.
+pub fn wait(holds: u64) -> [u8; HEADER] {
+    let place = Place {
+        generation: holds,
+        ..Place::default()
+    };
+    place.encode(WAIT)
+}
+/// Is this answer only the hint to read again?
+pub fn is_wake(answer: &[u8]) -> bool {
+    Place::decode(WAKE, answer) == Some((Place::default(), &[]))
+}
+
+/// Counts the readings in a row that ended before their last piece. That is not silence: speech
+/// will say that this window changes too fast to read.
+#[derive(Default)]
+pub struct Pace(u8);
+impl Pace {
+    pub fn whole(&mut self) {
+        self.0 = 0;
+    }
+    /// A reading ended; `begun` when it had a piece. An answer that there is nothing to read at
+    /// all says nothing of the pace.
+    pub fn ended(&mut self, begun: bool) {
+        self.0 = self.0.saturating_add(u8::from(begun));
+    }
+    pub fn too_fast(&self) -> bool {
+        self.0 >= 3
+    }
+}
+
+/// The side of the screen: one reader that waits, and the number that it has. Each question
+/// gets at most one wake, so wakes never outnumber questions.
+#[derive(Default)]
+pub struct Waiting(Option<([u64; 4], u64)>);
+impl Waiting {
+    /// `sender` and `asked` are as for [`Views::answer`]. A new question replaces the one before.
+    pub fn keep(&mut self, sender: u64, message: &[u8], asked: Option<[u64; 5]>) {
+        if let (Some(reader), Some((place, []))) =
+            (reader(sender, asked), Place::decode(WAIT, message))
+        {
+            if message == wait(place.generation) {
+                self.0 = Some((reader, place.generation));
+            }
+        }
+    }
+    /// The wake to send now, if any. `now` is the number that the reader can get, 0 for none,
+    /// `None` while that is not decided. `ask` is asked again about the reader: after a lock, or
+    /// without the right, the question ends without a wake. Call [`Self::clear`] when it is sent.
+    pub fn due(
+        &mut self,
+        now: Option<u64>,
+        ask: impl FnOnce(u64) -> Option<[u64; 5]>,
+    ) -> Option<[u8; HEADER]> {
+        let (who, holds) = self.0?;
+        if now? == holds {
+            return None;
+        }
+        if reader(who[0], ask(who[0])) != Some(who) {
+            self.clear();
+            return None;
+        }
+        Some(Place::default().encode(WAKE))
+    }
+    /// At a lock, and after the wake.
+    pub fn clear(&mut self) {
+        self.0 = None;
+    }
 }
 
 /// The side of the screen: at most one view, for one reader in one opening of a session.
@@ -303,6 +381,107 @@ mod tests {
             (views.answer(READER, &reading.request(), Some(OPEN), draw(2 * CHUNK + 1))).unwrap();
         assert_eq!(reading.take(&piece[..length]), Ok(None));
         (views, reading.request())
+    }
+
+    #[test]
+    fn a_question_gets_one_empty_wake_when_there_is_something_else() {
+        let mut waiting = Waiting::default();
+        let ask = |who| (who == READER).then_some(OPEN);
+        for holds in [0, 7] {
+            waiting.keep(READER, &wait(holds), Some(OPEN));
+            // The same one, and one on its way.
+            assert!(waiting.due(Some(holds), |_| panic!("asked")).is_none());
+            assert!(waiting.due(None, |_| panic!("asked")).is_none());
+            let wake = waiting.due(Some(8), ask).unwrap();
+            // It says nothing: not which window, number or length.
+            assert!(is_wake(&wake) && wake == Place::default().encode(WAKE));
+            // With a full queue it stays due.
+            assert_eq!(waiting.due(Some(9), ask), Some(wake));
+            waiting.clear();
+            assert!(waiting.due(Some(9), |_| panic!("asked")).is_none());
+        }
+        // A newer question replaces the one before.
+        waiting.keep(READER, &wait(1), Some(OPEN));
+        waiting.keep(READER, &wait(2), Some(OPEN));
+        assert!(waiting.due(Some(2), ask).is_none() && waiting.due(Some(1), ask).is_some());
+    }
+
+    #[test]
+    fn three_readings_cut_short_in_a_row_are_too_fast_until_one_is_whole() {
+        let mut pace = Pace::default();
+        for begun in [true, false, true, false] {
+            pace.ended(begun);
+            assert!(!pace.too_fast());
+        }
+        pace.ended(true);
+        assert!(pace.too_fast());
+        (0..300).for_each(|_| pace.ended(true));
+        assert!(pace.too_fast());
+        pace.whole();
+        assert!(!pace.too_fast());
+    }
+
+    #[test]
+    fn a_question_without_the_right_or_from_before_a_lock_gets_no_wake() {
+        let without = [0, 7, ACTIVE, 3, 5];
+        let locked = [ASSIST_READ, 7, 2, 3, 5];
+        let mut waiting = Waiting::default();
+        for asked in [None, Some(without), Some(locked)] {
+            waiting.keep(READER, &wait(0), asked);
+            assert!(waiting.0.is_none());
+        }
+        // Another session, or one that was locked and opened in between.
+        let later = [
+            [ASSIST_READ, 8, ACTIVE, 3, 5],
+            [ASSIST_READ, 7, ACTIVE, 4, 5],
+            [ASSIST_READ, 7, ACTIVE, 3, 6],
+        ];
+        for now in [None, Some(without), Some(locked)]
+            .into_iter()
+            .chain(later.map(Some))
+        {
+            waiting.keep(READER, &wait(0), Some(OPEN));
+            assert!(waiting.due(Some(1), |_| now).is_none() && waiting.0.is_none());
+        }
+        // Every byte but the number has one valid value.
+        for at in (0..HEADER).filter(|at| !(24..32).contains(at)) {
+            let mut message = wait(3);
+            message[at] ^= 1;
+            waiting.keep(READER, &message, Some(OPEN));
+            assert!(waiting.0.is_none(), "{at}");
+        }
+        waiting.keep(READER, &[&wait(3)[..], &[0]].concat(), Some(OPEN));
+        assert!(waiting.0.is_none());
+    }
+
+    #[test]
+    fn a_reading_that_an_equal_tree_cuts_short_ends_well() {
+        let tree = [5; 2 * CHUNK];
+        let mut room = vec![0; ROOM];
+        let mut reading = Reading::of_window(&mut room);
+        let whole = Window {
+            number: 1,
+            generation: 4,
+            tree: &tree,
+        };
+        let ask = |reading: &mut Reading, window| {
+            let (answer, length) =
+                answer_window(READER, &reading.request(), Some(OPEN), Some(window)).unwrap();
+            reading
+                .take(&answer[..length])
+                .map(|tree| tree.map(<[u8]>::to_vec))
+        };
+        assert_eq!(ask(&mut reading, whole), Ok(None));
+        // The next one is on its way, so there is none.
+        assert!(ask(&mut reading, Window { tree: &[], ..whole }).is_err());
+        reading.again();
+        let mut waiting = Waiting::default();
+        waiting.keep(READER, &wait(0), Some(OPEN));
+        assert!(waiting.due(None, |_| Some(OPEN)).is_none());
+        assert!(waiting.due(Some(4), |_| Some(OPEN)).is_some());
+        // The same number, from its start.
+        assert_eq!(ask(&mut reading, whole), Ok(None));
+        assert_eq!(ask(&mut reading, whole), Ok(Some(tree.to_vec())));
     }
 
     #[test]

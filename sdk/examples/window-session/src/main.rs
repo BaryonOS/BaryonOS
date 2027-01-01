@@ -64,7 +64,7 @@ mod app_tree;
 #[cfg(feature = "app-trees")]
 use app_tree::Trees;
 #[cfg(feature = "app-trees")]
-use ui_core::semantics::wire::TAG as TREE;
+use ui_core::semantics::wire::{STALL, TAG as TREE};
 use ui_core::{KeyAction, PhysicalKey};
 
 #[cfg(feature = "sign-in")]
@@ -97,6 +97,22 @@ fn show_reader(
     if let (Some((bytes, length)), Ok(to)) = (answer, to) {
         if let Ok(message) = Outgoing::new(view::TAG, &bytes[..length]) {
             let _ = native::send(SendEndpoint::from_handle(to), &message);
+        }
+    }
+}
+
+/// Tells a reader that waits that there is something else to read: one attempt in each turn,
+/// and with a full queue again in the next one.
+#[cfg(all(feature = "app-trees", feature = "sign-in"))]
+#[inline(never)]
+fn wake_reader(boot: &Bootstrap, waiting: &mut view::Waiting, now: Option<u64>) {
+    let wake = waiting.due(now, |who| native::assist_of(boot.observe, who).ok());
+    let to = Handle::from_raw(support::word(READER_AT as u64));
+    if let (Some(wake), Ok(to)) = (wake, to) {
+        if let Ok(message) = Outgoing::new(view::TAG, &wake) {
+            if !native::send(SendEndpoint::from_handle(to), &message).is_err_and(|e| e.is_again()) {
+                waiting.clear();
+            }
         }
     }
 }
@@ -802,6 +818,8 @@ fn run() -> ! {
     // SAFETY: Only here, once: `run` does not return.
     #[cfg(feature = "app-trees")]
     let mut trees = unsafe { Trees::new() };
+    #[cfg(all(feature = "app-trees", feature = "sign-in"))]
+    let mut waiting = view::Waiting::default();
     #[cfg(feature = "app-trees")]
     macro_rules! follow_tree {
         () => {
@@ -1596,9 +1614,23 @@ fn run() -> ! {
         // does not fill their queue and costs one view in each turn.
         #[cfg(feature = "sign-in")]
         if let Ok(question) = native::receive(boot.asked) {
-            received_this_pass = true;
+            // A reader that only waits does not keep the screen awake.
+            #[cfg(feature = "app-trees")]
+            let waits = view::waits(question.payload());
+            #[cfg(not(feature = "app-trees"))]
+            let waits = false;
+            received_this_pass |= !waits;
             if question.cap_count() != 0 {
                 let _ = native::close_received_caps(&question);
+            } else if question.tag() == view::TAG && waits {
+                #[cfg(feature = "app-trees")]
+                waiting.keep(
+                    question.sender(),
+                    question.payload(),
+                    native::assist_of(boot.observe, question.sender())
+                        .ok()
+                        .filter(|_| opened && ours),
+                );
             } else if question.tag() == view::TAG {
                 #[cfg(not(feature = "app-trees"))]
                 let window = None;
@@ -1898,6 +1930,8 @@ fn run() -> ! {
                     VIEWS.0.borrow_mut().clear();
                     #[cfg(feature = "app-trees")]
                     trees.clear();
+                    #[cfg(feature = "app-trees")]
+                    waiting.clear();
                     // Not a second time after a lock of the person: that asked for this one.
                     presentation
                         .abort(&mut display, &mut damage)
@@ -2397,6 +2431,20 @@ fn run() -> ! {
             528,
             u64::from(!damage.has_pending() && !scene.is_appearing()),
         );
+        // At the end of the turn: every piece and every page of this turn counts.
+        #[cfg(feature = "app-trees")]
+        {
+            // Long before the longer sleep, which needs no deadline for it.
+            const _: () = assert!(STALL < Quiet::AFTER_TICKS);
+            trees.expire(now);
+            follow_tree!();
+            #[cfg(feature = "sign-in")]
+            if opened && ours {
+                wake_reader(&boot, &mut waiting, trees.now());
+            } else {
+                waiting.clear();
+            }
+        }
         let quiescent = CompositorState {
             ingress_empty,
             received: received_this_pass,

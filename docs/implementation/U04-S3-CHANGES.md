@@ -1,12 +1,24 @@
 # U04 S3: how the screen reader hears of a change
 
 **Status:** option C agreed by the Builder on 1 January 2027 (#1309, comment 8280725677). Its decisions are at the end and go before the text above them.
-Nothing here is built or measured. It adds to sections 6, 7 and 9 of [the design](U04-ACCESSIBILITY-BROKER.md).
+
+**Built, in the TEST build only:** the question, the wake and the sleep of the reader for the window of an application
+(rules 1 to 3 and 5 to 7, and decision 6), the number that an equal tree keeps, and "changes too fast to read" as a state of the reader.
+**Not built:** the same for the shell, more pieces for each question (decision 1), events (decision 4), speech.
+
+- A tree on its way keeps the length and digest of the one before, or an equal one could not be found. They are overwritten with the window, and when that tree is refused or stalls.
+- **Open:** an application that sends a piece just within each second keeps a large tree on its way for minutes. The reader then keeps the older tree and does not hear that it is old. A limit for the whole tree is for the Builder to decide.
+- **Open:** equal trees are no change for a reader that has the tree. If they come faster than it can read, each one cuts a reading short, and the reader is woken again for the same number. The number of wakes then follows the typing. No test types in a secret field yet; no application of the TEST build has one in its tree.
+- The end of a stalled tree needs no deadline in the sleep: the compositor sleeps long only after 200 ticks without work, and a tree stalls after 100.
+- A wake that is older than the reading is dropped by the reader. Answers to older questions come before the wake, because one process sends both in order.
+- In the session of the TEST build the compositor did not reach its long sleep, without any message of the reader: applications that sleep each send a message to the input queue about once a second (found on 1 January 2027, #2195). So the last test below shows only that the reader asks nothing.
+
+The text below is the design. It adds to sections 6, 7 and 9 of [the design](U04-ACCESSIBILITY-BROKER.md).
 Lines are of `main` at `5dbd3a81d`; **[T]** marks code of the TEST build `BARYON_OS_APP_TREES`, in the change that adds this page. `ws/` is `sdk/examples/window-session/src/`, `m3/` is `kernel/src/m2/m3/`. One tick is 10 ms.
 
 ## What exists
 
-- **Endpoints.** The reader asks on an endpoint where only it sends. The compositor answers on one where only it sends (`m3/window_reader.rs:136-149`). A queue holds 16 messages (`crates/capability-core/src/lib.rs:159`).
+- **Endpoints.** The reader asks on an endpoint where only it sends. The compositor answers on one where only it sends (`m3/window_reader.rs:136-149`). The focus change drains the endpoint using the 20-message kernel queue capacity (`wire::QUEUE`), plus the message being handled.
 - **Sleep.** `ipc_wait` sleeps until one of up to 16 endpoints has a message, or until a deadline at most 1,000 ticks away (`m3/wait.rs:5-6`). The kernel looks again before it chooses the next process (`m3/wait.rs:243`).
 - **The pattern.** An application says once that it sleeps and what focus it knows. The compositor sends one empty `WAKE_TAG` and forgets the sleep; with a full queue it tries again later (`ws/input.rs:467-504`, `ws/main.rs:1787-1800`). The input service does the same (`sdk/examples/input-service/src/policy.rs:355-380`).
 - **The reader today.** In the product it reads the shell once, then wakes each second for nothing. [T] asks for the window every 100 ms (`ws/assist.rs:191`).
@@ -106,7 +118,7 @@ So C meets its own part, and a full large tree probably does not fit the 100 ms.
 3. **The wake carries nothing.**
 4. **The reader makes the events.** Section 7 of the design says so, with two rules for secret fields and `live` messages.
 5. **Shell check:** only while a question is held, only after a picture, once in 5 ticks. Measure it with a moving pointer. Above 1 ms in a turn, a count of changes replaces it.
-6. **An application that stops halfway a tree.** One second without a next piece ends the tree, as a refused one does, and the reader hears that there is none. That moment is one deadline in the sleep of the compositor, so that it does not stay awake for it.
+6. **An incomplete tree.** In the TEST build a delivery ends after 100 ticks without a piece or 1,000 ticks from its first accepted piece, whichever comes first. A replacement generation during that delivery keeps the same total deadline. At either boundary the compositor rejects even the final piece before assembly. The current turn also checks expiry without incoming messages. After loss the reader can learn that no tree is available even if a new partial tree has started. A change of focus, process, epoch or size discards the old delivery.
 
 Three additions:
 
