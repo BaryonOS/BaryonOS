@@ -91,7 +91,7 @@ adds these functions. They carry no points in the current 100-point register,
 so 100% on it does not claim them. The first installable image comes first.
 
 1. A VPN with one existing open protocol.
-2. Third-party games: play from another PC, then a graphics driver, then a closed compatibility environment.
+2. Third-party games that run on Baryon OS itself: a base for native games, then one graphics driver, then a closed environment for named titles made for another system ([amendment of 1 January 2027](decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20270101-games)).
 3. Remote control of an own PC.
 
 The NAS functions follow in a later version. As the coordinator reads that
@@ -110,7 +110,8 @@ Recorded by ADR-RELEASE-SCOPE-20261203. Deferred means postponed, not rejected; 
 | 802.1X | Education and business networks, including eduroam. |
 | Proxy | A separate proxy function. The VPN is in scope as case 404. |
 | Wider screen sharing | Extend UC03 window sharing to multiple windows and full screen. Remote control of an own PC is in scope as case 408. |
-| Wider gaming | Titles, hardware, 4K/8K, high refresh rates, gaming APIs, DRM and anti-cheat beyond the named combinations of cases 405 to 407, where technically and legally feasible. |
+| Play from another PC | A later addition; see [case 405](implementation/PRODUCT-TASKS.md#network-games-and-remote-control). |
+| Wider gaming | Titles, hardware, 4K/8K, high refresh rates, gaming APIs, DRM and anti-cheat beyond the named combinations of cases 406 and 407, where technically and legally feasible. |
 | Bluetooth beyond the FR-H03 devices | Keyboards, mice, controllers, headphones and headsets first. |
 | Managed deployment, developer profile, other architectures | Separate profiles and tracks (support boundaries C1–C4). |
 
