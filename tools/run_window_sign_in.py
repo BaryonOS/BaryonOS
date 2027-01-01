@@ -35,7 +35,7 @@ import volume_disk
 FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
 LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
-SETTINGS = 6
+SETTINGS, LAUNCHER = 6, 15
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
 RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK, TIME = range(18, 23)
 KEYS, TRY_KEYS = 23, 24
@@ -415,6 +415,18 @@ class KeysInSettings(Second):
         yield self.at(SETTINGS)
         self.note("chosen in Settings")
         yield lambda: self.waited(5)  # until it is stored
+        self.press("esc")
+        yield self.at(DESKTOP)
+        # Super+A is at the A of the new layout. The key that says A on an English one does nothing.
+        self.press("meta_l", "a")
+        yield lambda: self.waited(2)
+        if self.page != DESKTOP:
+            raise RuntimeError("a shortcut still goes by the place of the key")
+        self.press("meta_l", "q")
+        yield self.at(LAUNCHER)
+        self.press("esc")
+        yield self.at(DESKTOP)
+        self.note("a shortcut follows the letter")
         yield from self.lock()
         yield from self.form()
         yield from self.enter()
