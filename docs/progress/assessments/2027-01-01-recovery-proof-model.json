@@ -1,6 +1,6 @@
 {
   "date": "2027-01-01",
-  "source_commit": "81e07aff19a9440e54212a85d5ca62548eab4083",
+  "source_commit": "ef620d5895139278f52e1715d0de42f7a494f49c",
   "branch": "claude/project-thread-fo2z1m",
   "task": "Model the proof of a recovery and what the loader does with it (#1741)",
   "previous_score": 49,
