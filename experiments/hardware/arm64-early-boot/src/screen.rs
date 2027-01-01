@@ -11,7 +11,7 @@ const LINE: u64 = 16;
 const SIDES: core::ops::RangeInclusive<u32> = 320..=8192;
 
 /// A validated 32-bit picture buffer. [`Screen::find`] is the only constructor, so every field
-/// satisfies what the SAFETY comment in [`Screen::dot`] relies on.
+/// satisfies what the SAFETY comment in `Screen::dot` relies on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Screen {
     base: u64,
@@ -49,7 +49,13 @@ impl Screen {
     /// more than one, another pixel format, sizes that do not fit its own range, or a range that
     /// touches this program or the tree, or is not wholly inside one reserved region of RAM.
     // shortcut: picture memory outside RAM is refused too; accept it once a board needs it.
-    pub fn find(blob: &[u8], image: (u64, u64), tree: (u64, u64)) -> Option<Screen> {
+    ///
+    /// # Safety
+    /// The drawing methods write to the address this returns. `blob` must be the tree handed over
+    /// for the machine this runs on, with physical addresses in use (MMU off), and `image` and
+    /// `tree` the ranges this program and the blob really occupy. The checks here bound what a
+    /// wrong tree can do; they cannot know whether the memory it names exists.
+    pub unsafe fn find(blob: &[u8], image: (u64, u64), tree: (u64, u64)) -> Option<Screen> {
         let mut ram = Ranges([(0, 0); MAX_RANGES], 0);
         let mut reserved = Ranges([(0, 0); MAX_RANGES], 0);
         let mut parent: &[u8] = b"";
@@ -259,7 +265,8 @@ mod tests {
                 NAMES.to_vec(),
             ]
             .concat();
-            Screen::find(&blob, IMAGE, TREE)
+            // SAFETY: these tests only compare the result; nothing is drawn through it.
+            unsafe { Screen::find(&blob, IMAGE, TREE) }
         }
     }
 

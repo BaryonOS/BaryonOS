@@ -162,12 +162,12 @@ def qemu_tree(kernel, dtb, s0_path, timeout=20):
     return rc, out, (s0.read_text(errors="replace") if s0.exists() else "")
 
 
-def qemu_screen(tmp, dtb, timeout=20):
+def qemu_screen(tmp, dtb, kernel=BIN, timeout=20):
     """Boot until the guest powers off, then return the framebuffer with a 4 KiB margin each side."""
     sock, dump = tmp / "qmp", tmp / "pixels"
     cmd = [QEMU, "-M", "virt", "-cpu", "cortex-a57", "-m", "256", "-nic", "none", "-display", "none",
-           "-serial", "none", "-monitor", "none", "-kernel", str(BIN), "-dtb", str(dtb),
-           "-no-reboot", "-no-shutdown", "-qmp", f"unix:{sock},server=on,wait=off"]
+           "-serial", "none", "-monitor", "none", "-kernel", str(kernel), "-dtb", str(dtb),
+           "-no-reboot", "-no-shutdown", "-S", "-qmp", f"unix:{sock},server=on,wait=off"]
     process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + timeout
@@ -180,22 +180,32 @@ def qemu_screen(tmp, dtb, timeout=20):
             connection.connect(str(sock))
             stream = connection.makefile("rw")
             stream.readline()  # greeting
+            reasons = []
 
             def ask(command, **arguments):
                 stream.write(json.dumps({"execute": command, "arguments": arguments}) + "\n")
                 stream.flush()
                 while True:
-                    reply = json.loads(stream.readline())
+                    line = stream.readline()
+                    if not line:
+                        raise RuntimeError("QEMU closed the connection")
+                    reply = json.loads(line)
+                    if reply.get("event") == "SHUTDOWN":
+                        reasons.append(reply["data"]["reason"])
                     if "error" in reply:
                         raise RuntimeError(reply["error"])
                     if "return" in reply:
                         return reply["return"]
 
             ask("qmp_capabilities")
-            while ask("query-status")["status"] != "shutdown":
+            ask("cont")  # started paused, so the shutdown event cannot be missed
+            # The status alone is also "shutdown" after a reset under -no-reboot.
+            while ask("query-status")["status"] != "shutdown" or not reasons:
                 if time.monotonic() > deadline:
                     raise RuntimeError("no power-off")
                 time.sleep(0.05)
+            if reasons != ["guest-shutdown"]:
+                raise RuntimeError(f"not a power-off: {reasons}")
             ask("pmemsave", val=FB - 4096, size=FB_STRIDE * FB_H + 8192, filename=str(dump))
         return dump.read_bytes()
     finally:
@@ -310,6 +320,15 @@ def main():
             ok = rc == 0 and out == ""
             results.append(report("no-uart -> silent stop", ok,
                                   f"rc={rc} out={out!r} (no marker, clean SYSTEM_OFF)"))
+
+        # A reset must not count as the power-off that checks 7 and 8 wait for.
+        tree = compile_dts(tmp, SCREEN_DTS, "screen")
+        if broken and tree:
+            try:
+                qemu_screen(tmp, tree, kernel=broken)
+                results.append(report("screen: reset is refused", False, "a reset passed"))
+            except RuntimeError as error:
+                results.append(report("screen: reset is refused", "guest-reset" in str(error), str(error)))
 
         # 7-8. Screen: the exact picture in a reserved buffer, and no write at all without it.
         for name, text, want in (
