@@ -1,6 +1,15 @@
-<!-- source: ee6e4f1c status: ai-verified -->
+<!-- source: a166ac38 status: ai-verified -->
 <h2>De computer waarvoor Baryon OS wordt gebouwd</h2>
-<p>Baryon OS wordt gebouwd voor pc’s met een 64-bits processor van Intel of AMD (x86_64) en UEFI-firmware. Voor de installatie is een TPM 2.0-beveiligingschip nodig. Het wordt nu alleen getest in QEMU, een programma dat een computer nabootst. Dat laat niet zien of een bepaalde laptop, pc, videokaart of wifi-adapter werkt.</p>
+<p>Baryon OS wordt gebouwd voor pc’s met een 64-bits processor van Intel of AMD (x86_64) en UEFI-firmware. Voor de installatie is een TPM 2.0-beveiligingschip nodig. De meeste tests draaien in QEMU, een programma dat een computer nabootst. Op één laptop is het een paar keer op proef gestart. Geen van beide laat zien of een andere laptop, pc, videokaart of wifi-adapter werkt.</p>
+
+<h2>Proefstarts op één laptop</h2>
+<p>Op 31 december 2026 en 1 januari 2027 zijn testversies vanaf een USB-stick gestart op één laptop met een Intel-processor. Er is niets geïnstalleerd.</p>
+<ul>
+  <li><strong>Bureaublad.</strong> Het bureaublad verscheen, en het ingebouwde toetsenbord en touchpad werkten. Rekenmachine, het menu en Instellingen waren te gebruiken.</li>
+  <li><strong>Uitschakelen.</strong> Bij de eerste proef met het bureaublad bleef de laptop aanstaan toen het systeem werd afgesloten. Met een herstelde versie schakelde hij zichzelf uit.</li>
+  <li><strong>NVMe-schijf.</strong> Een apart testprogramma startte de ingebouwde schijf, vroeg welke schijf het was en stopte hem weer. Het programma bevat geen opdracht om gegevens te lezen of te schrijven. Het systeem dat al op de schijf stond, startte daarna normaal.</li>
+</ul>
+<p>Installeren, lezen en schrijven op de ingebouwde schijf, USB-toetsenborden en -muizen, netwerk, geluid en slaapstand zijn op deze laptop niet getest. De resultaten zeggen niets over andere modellen. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/drivers/HARDWARE-TARGETS.md#first-start-on-a-physical-computer">Testverslag <span aria-hidden="true">↗</span></a></p>
 
 <h2>Wat op echte computers nog moet werken</h2>
 <p>De release-eisen omvatten nog steeds een matrix van ondersteunde hardware, veilige installatie en herstel, bruikbaar beeld en geluid, netwerkhardware, slaapstand en ontwaken, warmte- en accugedrag, DMA/IOMMU-grenzen en herhaalde gecombineerde werkbelasting. Die functies kunnen falen op manieren die een virtuele machine niet nabootst.</p>
@@ -13,8 +22,8 @@
   <li><strong>Weigering.</strong> Een schijf waarop al gegevens stonden of die te klein was, werd geweigerd en bleef ongewijzigd.</li>
 </ul>
 <p>Bij latere tests was het medium een virtuele USB-stick en het doel een lege schijf, waaronder een nagebootste NVMe-schijf. Het geïnstalleerde systeem startte zonder het medium. Er kon een account worden gemaakt, en na afsluiten kon de gebruiker zich aanmelden en het opgeslagen document weer openen.</p>
-<p>Deze resultaten tonen niet aan dat installatie op een fysieke computer werkt. NVMe is alleen getest met nagebootste schijven. Tijdens de installatie leest de firmware het USB-medium; het systeem zelf heeft geen algemeen stuurprogramma voor USB-opslag. Er is geen hulpmiddel waarmee gebruikers een installatiemedium kunnen maken.</p>
-<p>USB-toetsenborden en -muizen werken in een virtuele machine. Een fysieke USB-controller is nog niet geprobeerd, en op veel echte computers blijft USB uit, omdat het systeem die daar nog niet kan afschermen. Werkt er geen toetsenbord of muis, dan staat op het scherm waarom en wat je kunt doen.</p>
+<p>Deze resultaten tonen niet aan dat installatie op een fysieke computer werkt. Lezen en schrijven op NVMe-schijven is alleen getest met nagebootste schijven. Tijdens de installatie leest de firmware het USB-medium; het systeem zelf heeft geen algemeen stuurprogramma voor USB-opslag. Er is geen hulpmiddel waarmee gebruikers een installatiemedium kunnen maken.</p>
+<p>USB-toetsenborden en -muizen werken in een virtuele machine. Ze zijn nog niet op een fysieke computer geprobeerd, en op veel echte computers blijft USB uit, omdat het systeem die daar nog niet kan afschermen. Werkt er geen toetsenbord of muis, dan staat op het scherm waarom en wat je kunt doen.</p>
 
 <h2>Wat een ondersteund apparaat nodig heeft</h2>
 <p>Van een met naam genoemde referentieconfiguratie moeten de exacte firmware en onderdelen worden vastgelegd, de normale paden en de foutpaden worden getest en de beperkingen worden gepubliceerd. Bewijs voor één apparaat betekent niet dat elke pc wordt ondersteund. Voor installatie op een echte schijf of firmwarebewerkingen zijn afzonderlijke, expliciete toestemming en herstelbare procedures nodig.</p>

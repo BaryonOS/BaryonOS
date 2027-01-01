@@ -290,8 +290,8 @@ evidence = ["sdk/examples/project-service/tests/process.rs:2", "sdk/examples/pro
 [[crate_escape]]
 crate = "services/system-sound"
 when = "always"
-inputs = ["ui/sounds/1.3.0/masters/**", "ui/sounds/1.3.0/native/events.json", "ui/sounds/1.3.0/native/pcm/**"]
-evidence = ["services/system-sound/build.rs:5", "services/system-sound/generate.py:20", "services/system-sound/generate.py:26"]
+inputs = ["ui/sounds/2.0.0/events.json", "ui/sounds/2.0.0/pcm/**"]
+evidence = ["services/system-sound/build.rs:5", "services/system-sound/generate.py:20", "services/system-sound/generate.py:29"]
 
 [[workflow]]
 path = ".github/workflows/aarch64-early-boot.yml"
@@ -616,7 +616,7 @@ inputs = ["services/pdf-render/**"]
 evidence = []
 
 [[workflow.job]]
-# The ignored tests of the nvme, ahci and hda drivers and pci-core on emulated devices; no loader or
+# The ignored tests of the nvme, e1000e, ahci and hda drivers and pci-core on emulated devices; no loader or
 # kernel is built.
 id = "nvme-qemu"
 needs = ["select"]
@@ -625,7 +625,7 @@ name = "nvme-qemu"
 class = "rwa"
 activation = "automatic"
 timeout_minutes = 15
-cargo = ["drivers/nvme/Cargo.toml", "drivers/ahci/Cargo.toml", "drivers/hda/Cargo.toml", "crates/pci-core/Cargo.toml"]
+cargo = ["drivers/nvme/Cargo.toml", "drivers/e1000e/Cargo.toml", "drivers/ahci/Cargo.toml", "drivers/hda/Cargo.toml", "crates/pci-core/Cargo.toml"]
 inputs = [".github/actions/setup-qemu/**", "tools/ci/emulators/**", "tools/ci/build_emulators.sh"]
 evidence = []
 
@@ -663,7 +663,7 @@ evidence = ["desktop-nightly-evidence"]
 id = "apps"
 class = "operational"
 activation = "schedule"
-timeout_minutes = 45
+timeout_minutes = 60
 evidence = ["apps-nightly-evidence"]
 
 [[workflow.job]]

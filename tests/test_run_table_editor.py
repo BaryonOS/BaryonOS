@@ -252,7 +252,10 @@ class FormatAppOptIn(unittest.TestCase):
         self.assertRegex(source, r'if cfg!\(feature = "sample"\) \{\s+Document::sample\(')
         manifest = (path.parent / "Cargo.toml").read_text()
         self.assertNotRegex(manifest, r'(?m)^(?!sample = ).*"sample"')
-        self.assertNotIn("--sample", (Path(table.ROOT) / "tools/build_materiaal.py").read_text())
+        # The desktop build takes the sample table only for the TEST build that sends its tree (#1309).
+        builder = (Path(table.ROOT) / "tools/build_materiaal.py").read_text()
+        self.assertEqual([line.strip() for line in builder.splitlines() if "--sample" in line],
+                         ['if package == "table-editor" and app_trees: command += ["--sample", "--send-trees"]'])
 
     def test_table_editor_needs_the_window_session_profile(self):
         with patch.dict(os.environ, {"NOS_FORMAT_APP": "table-editor"}), \
@@ -262,6 +265,17 @@ class FormatAppOptIn(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "NOS_FORMAT_APP"):
                 build.build(None, None)
             run_logged.assert_not_called()
+
+    def test_app_trees_are_refused_outside_their_test_builds(self):
+        for value in ("1", "yes", ""):
+            with self.subTest(value=value), patch.dict(os.environ, {"BARYON_OS_APP_TREES": value}), \
+                    patch.object(build, "source_hash", return_value="0" * 64), \
+                    patch.object(build, "ensure_lockfile"), \
+                    patch.object(build, "run_logged") as run_logged:
+                os.environ.pop("NOS_FORMAT_APP", None)
+                with self.assertRaisesRegex(ValueError, "BARYON_OS_APP_TREES"):
+                    build.build(None, None)
+                run_logged.assert_not_called()
 
 
 class FailedSetupReport(unittest.TestCase):

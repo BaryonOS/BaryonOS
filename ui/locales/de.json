@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Schließ eine Tastatur oder Maus direkt an diesen Computer an. Dann schließt sich dieser Bildschirm von selbst.",
-   "source": "cfe93dac",
+   "text": "Schließ eine Tastatur oder Maus direkt an diesen Computer an. Wenn nichts passiert, probiere einen anderen USB-Anschluss. Dieser Bildschirm schließt sich von selbst, sobald die Tastatur oder Maus funktioniert.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -3091,6 +3091,11 @@
   "saved": {
    "text": "Diese Auswahl bleibt nach einem Neustart erhalten.",
    "source": "8db08d78",
+   "status": "ai-verified"
+  },
+  "settings_newer": {
+   "text": "Änderungen werden nicht gespeichert, bis die neuere Version zurück ist.",
+   "source": "36a4dc75",
    "status": "ai-verified"
   },
   "none_saved": {
@@ -4413,6 +4418,71 @@
    "source": "dfbce41e",
    "status": "ai-verified"
   },
+  "calculator_key_clear": {
+   "text": "Löschen",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Klammer auf",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Klammer zu",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Dezimalkomma",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Minus",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Mal",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Geteilt durch",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Gleich",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Zum Speicher addieren",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Vom Speicher subtrahieren",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Speicher löschen",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Ergebnis",
+   "source": "6e7d50e8",
+   "status": "ai-verified"
+  },
   "photos_denied": {
    "text": "Der Zugriff auf dieses Bild wurde verweigert.",
    "source": "f2899193",
@@ -5161,6 +5231,81 @@
   "more_languages": {
    "text": "Mehr",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Welche Tastatur ist das?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Vergleiche diese fünf Tasten mit deinen: rechts von Tab, rechts von T, links unten, Shift mit 2, rechts von L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Vorschlag",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Das sind meine Tasten",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Probiere deine Tasten aus",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Nichts davon wird behalten.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Tastaturlayout",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Ändern",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Das Layout gilt für diesen Start und wird behalten, wenn du dich angemeldet hast.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Das Layout gilt nur hier. Nichts, was du eingestellt hattest, ändert sich.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Ein Layout gilt für alle Tastaturen an diesem Gerät.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Dieses Layout hat keine lateinischen Buchstaben. Passwörter werden mit Englisch (USA) getippt.",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Dein Passwort bleibt gleich, liegt jetzt aber auf anderen Tasten.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Das Tastaturlayout wurde geändert. Gib alles neu ein.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Nicht eingegeben: Dieses Zeichen geht hier nicht.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

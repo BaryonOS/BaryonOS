@@ -1,0 +1,8 @@
+[package]
+name = "fat-reader"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+boot-protocol = { path = "../boot-protocol" }

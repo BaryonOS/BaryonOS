@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Ceangail méarchlár nó luch go díreach leis an ríomhaire seo. Dúnfaidh an scáileán seo uaidh féin ansin.",
-   "source": "cfe93dac",
+   "text": "Ceangail méarchlár nó luch go díreach leis an ríomhaire seo. Mura dtarlaíonn aon rud, bain triail as port USB eile. Dúnann an scáileán seo uaidh féin a luaithe a oibríonn an méarchlár nó an luch.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -3091,6 +3091,11 @@
   "saved": {
    "text": "Coinnítear na roghanna seo tar éis atosaithe.",
    "source": "8db08d78",
+   "status": "ai-verified"
+  },
+  "settings_newer": {
+   "text": "Ní choinnítear athruithe go dtí go mbeidh an leagan níos nuaí ar ais.",
+   "source": "36a4dc75",
    "status": "ai-verified"
   },
   "none_saved": {
@@ -4413,6 +4418,71 @@
    "source": "dfbce41e",
    "status": "ai-verified"
   },
+  "calculator_key_clear": {
+   "text": "Glan",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Oscail lúibín",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Dún lúibín",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Camóg dheachúil",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Móide",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Lúide",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Faoi",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Roinnte ar",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Cothrom le",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Suimigh leis an gcuimhne",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Dealaigh ón gcuimhne",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Glan an chuimhne",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Toradh",
+   "source": "6e7d50e8",
+   "status": "ai-verified"
+  },
   "photos_denied": {
    "text": "Diúltaíodh rochtain ar an íomhá seo.",
    "source": "f2899193",
@@ -5161,6 +5231,81 @@
   "more_languages": {
    "text": "Tuilleadh",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Cén méarchlár é seo?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Cuir na cúig eochair seo i gcomparáid le do chuid féin: ar dheis de Tab, ar dheis de T, thíos ar chlé, Shift le 2, ar dheis de L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Molta",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Is iad seo m'eochracha",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Triail d'eochracha",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Ní choinnítear aon chuid de.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Leagan amach an mhéarchláir",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Athraigh",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Baineann an leagan amach leis an tosú seo, agus coinnítear é nuair a bheidh tú sínithe isteach.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Baineann an leagan amach leis an áit seo amháin. Ní athraíonn aon rud a bhí socraithe agat.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Baineann leagan amach amháin le gach méarchlár ar an ngléas seo.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Níl litreacha Laidineacha sa leagan amach seo. Clóscríobhtar pasfhocail le Béarla (SAM).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Fanann do phasfhocal mar an gcéanna, ach tá sé ar eochracha eile anois.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Athraíodh leagan amach an mhéarchláir. Clóscríobh arís é.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Níor clóscríobhadh é: ní féidir an comhartha seo a úsáid anseo.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

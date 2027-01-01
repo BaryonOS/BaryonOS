@@ -452,7 +452,7 @@ catalog! {
     network_time_left: "Address valid for", "Adres geldig voor";
     no_input: "No keyboard or mouse works", "Geen toetsenbord of muis werkt";
     no_input_found: "Baryon OS found no keyboard or mouse that it can use.", "Baryon OS heeft geen toetsenbord of muis gevonden die het kan gebruiken.";
-    no_input_connect: "Connect a keyboard or mouse directly to this computer. This screen then closes by itself.", "Sluit een toetsenbord of muis rechtstreeks aan op deze computer. Dit scherm sluit dan vanzelf.";
+    no_input_connect: "Connect a keyboard or mouse directly to this computer. If nothing happens, try another USB port. This screen closes by itself once the keyboard or mouse works.", "Sluit een toetsenbord of muis rechtstreeks aan op deze computer. Gebeurt er niets, probeer dan een andere USB-poort. Dit scherm sluit vanzelf zodra het toetsenbord of de muis werkt.";
     no_input_off: "To turn the computer off, hold the power button until the screen goes dark.", "Houd de aan-uitknop ingedrukt tot het scherm donker wordt om de computer uit te zetten.";
     usb_rule: "USB is off. Baryon OS turns USB on only when the computer can keep USB devices out of its memory.", "USB is uit. Baryon OS zet USB alleen aan als de computer USB-apparaten uit zijn geheugen kan houden.";
     usb_later: "There is nothing you can change now. A later version of Baryon OS may support this computer.", "Je kunt er nu niets aan veranderen. Een latere versie van Baryon OS ondersteunt deze computer misschien wel.";
@@ -540,6 +540,7 @@ catalog! {
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
+    settings_newer: "Changes are not kept until the newer version is back.", "Wijzigingen worden niet bewaard totdat de nieuwere versie terug is.";
     none_saved: "No choices are saved yet.", "Er zijn nog geen keuzes bewaard.";
     no_access: "This version cannot show yet which apps can use what.", "Deze versie kan nog niet laten zien welke app wat kan gebruiken.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
@@ -1106,6 +1107,34 @@ catalog! {
     recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Vertel deze herstelsleutel nooit aan iemand. Niemand mag erom vragen, ook niet iemand van Baryon OS.";
     preview_end: "This is a preview of Baryon OS. Its support ends on:", "Dit is een previewversie van Baryon OS. De ondersteuning eindigt op:";
     preview_after: "After that day it keeps starting, and you can still open and copy your files.", "Na die dag blijft het systeem starten en kun je je bestanden nog steeds openen en kopiëren.";
+    keyboard_title: "Which keyboard is this?", "Welk toetsenbord is dit?";
+    keyboard_compare: "Compare these five keys with yours: right of Tab, right of T, left below, Shift with 2, right of L.", "Vergelijk deze vijf toetsen met die van jou: rechts van Tab, rechts van T, linksonder, Shift met 2, rechts van L.";
+    keyboard_yes: "These are my keys", "Dit zijn mijn toetsen";
+    keyboard_try: "Try your keys", "Probeer je toetsen";
+    keyboard_try_kept: "Nothing of it is kept.", "Er wordt niets van bewaard.";
+    keyboard_cleared: "The keyboard layout changed. Type it again.", "De toetsenbordindeling is veranderd. Typ het opnieuw.";
+    keyboard_not_ascii: "Not typed: this sign cannot be used here.", "Niet getypt: dit teken kan hier niet worden gebruikt.";
+    keyboard_proposed: "Proposed", "Voorstel";
+    keyboard_row: "Keyboard layout", "Toetsenbordindeling";
+    keyboard_start_only: "The layout counts for this start, and is kept when you have signed in.", "De indeling geldt voor deze start en blijft bewaard als je je hebt aangemeld.";
+    keyboard_here_only: "The layout counts here only. Nothing you had set changes.", "De indeling geldt alleen hier. Niets wat je had ingesteld verandert.";
+    keyboard_all: "One layout counts for every keyboard on this device.", "Eén indeling geldt voor elk toetsenbord op dit apparaat.";
+    keyboard_no_latin: "This layout has no Latin letters. Passwords are typed with English (US).", "Deze indeling heeft geen Latijnse letters. Wachtwoorden typ je met Engels (VS).";
+    keyboard_same_password: "Your password stays the same, but it is on other keys now.", "Je wachtwoord blijft hetzelfde, maar zit nu onder andere toetsen.";
+    keyboard_change: "Change", "Wijzigen";
+    calculator_key_clear: "Clear", "Wissen";
+    calculator_key_bracket_open: "Open bracket", "Haakje openen";
+    calculator_key_bracket_close: "Close bracket", "Haakje sluiten";
+    calculator_key_comma: "Decimal comma", "Decimaalkomma";
+    calculator_key_plus: "Plus", "Plus";
+    calculator_key_minus: "Minus", "Min";
+    calculator_key_times: "Times", "Keer";
+    calculator_key_divide: "Divided by", "Gedeeld door";
+    calculator_key_equals: "Equals", "Is gelijk aan";
+    calculator_key_memory_add: "Add to memory", "Bij geheugen optellen";
+    calculator_key_memory_subtract: "Subtract from memory", "Van geheugen aftrekken";
+    calculator_key_memory_clear: "Clear memory", "Geheugen wissen";
+    calculator_result: "Result", "Uitkomst";
 }
 
 /// The words of the current language. Read them again for every frame.
@@ -1116,6 +1145,14 @@ pub static UI: Current = Current;
 pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
+/// The languages that the letters in use can draw. The emergency set has no accents.
+fn own_languages() -> &'static [&'static Labels] {
+    if super::only_emergency() {
+        &LANGUAGES[..1]
+    } else {
+        &LANGUAGES
+    }
+}
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
 /// The language file, and the languages of it that have been used. Their numbers follow
 /// those of `LANGUAGES`. A language is checked once; its texts stay in the file.
@@ -1123,25 +1160,39 @@ static FILE: FillOnce<Resource<'static>> = FillOnce::new();
 static CHECKED: [FillOnce<Labels>; 22] = [const { FillOnce::new() }; 22];
 
 /// Offer the languages of the language file from now on. On a fault, and without a
-/// file, there are the languages of the image only.
+/// file, there are the languages of the image only. A program that holds only the emergency
+/// set draws from the file at once, and refuses a file without good letters.
 pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
-    FILE.set(Resource::parse(file)?);
+    let file = Resource::parse(file)?;
+    #[cfg(feature = "compact-atlas")]
+    super::draw_letters(&file, "latin")?;
+    FILE.set(file);
     Ok(())
+}
+/// The letters for the languages of the image.
+fn draw_own() {
+    #[cfg(feature = "compact-atlas")]
+    if let Some(file) = FILE.get() {
+        // Checked when the file was opened.
+        let _ = super::draw_letters(file, "latin");
+        return;
+    }
+    super::draw_built_in();
 }
 
 /// Choose the language of every later frame, and its letters. Without a choice, or
 /// with a language that is missing or damaged, that is the language of the image.
 /// True when the words are now other ones: then draw everything again.
 pub fn set_language(tag: Option<&str>) -> bool {
-    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag() == tag);
+    let own = |tag| own_languages().iter().position(|l| l.language_tag() == tag);
     let index = match tag.map(|tag| own(tag).ok_or(tag)) {
         Some(Err(tag)) => from_file(tag),
         built_in => {
-            super::draw_built_in();
+            draw_own();
             built_in.and_then(Result::ok)
         }
     };
-    let index = index.unwrap_or(OWN);
+    let index = index.unwrap_or(if super::only_emergency() { 0 } else { OWN });
     LANGUAGE.swap(index, Ordering::Relaxed) != index
 }
 
@@ -1149,19 +1200,6 @@ pub fn set_language(tag: Option<&str>) -> bool {
 /// `local`. This checks the whole part, so keep the answer while a page needs it.
 pub fn place_names(tag: &str, list: MessageList) -> Option<Words<'static>> {
     FILE.get()?.places(tag, list).ok()
-}
-
-/// Draw with letters for the name of every language, on a page where a person chooses one.
-/// The letters of the image itself have only those for its own languages.
-pub fn draw_every_name(on: bool) {
-    if LANGUAGE.load(Ordering::Relaxed) >= LANGUAGES.len() {
-        return; // Every set of the file has them.
-    }
-    match FILE.get().filter(|_| on) {
-        // On a fault the letters of the image stay.
-        Some(file) => drop(super::draw_letters(file, "latin")),
-        None => super::draw_built_in(),
-    }
 }
 
 /// The number of a language of the file, after its letters are in use.
@@ -1180,14 +1218,14 @@ fn from_file(tag: &str) -> Option<usize> {
     };
     let index = read();
     if index.is_none() {
-        super::draw_built_in();
+        draw_own();
     }
     index
 }
 
 /// The tags that can be chosen: those of the image and then those of the file.
 pub fn languages() -> impl Iterator<Item = &'static str> {
-    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag());
+    let built_in = own_languages().iter().map(|labels| labels.language_tag());
     let file = FILE.get().into_iter().flat_map(|file| file.languages());
     built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag() != *tag)))
 }

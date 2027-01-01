@@ -826,7 +826,8 @@ fn a_renewal_that_the_tpm_does_not_verify_signs_nothing_that_can_be_stored() {
 #[test]
 fn a_new_approval_names_the_pcr_7_of_now_and_only_a_checked_one() {
     let input =
-        |generation: u32, changes: u8| [&renewal(generation)[..], &[8; 32], &[changes]].concat();
+        // Without a share: zeros for its id and its signature.
+        |generation: u32, changes: u8| [&renewal(generation)[..], &[changes], &[0; 48], &[8; 32]].concat();
     let (_, renewed, _) = signed(Op::Renew, &renewal(3), RECOVERY);
     let old = "bdcab9079e21b0b3d0a0e325edc68d79114b44a97c1d70843e9e9d7753f54893";
     let same = [
@@ -845,7 +846,7 @@ fn a_new_approval_names_the_pcr_7_of_now_and_only_a_checked_one() {
         }
         assert_eq!(digests, expected, "{changes}");
         assert_eq!(codes[6..9], [0x15d, 0x177, 0x177]);
-        let reply: Vec<u8> = [4, 5, 6, 7].map(|b| [b; 32]).concat();
+        let reply: Vec<u8> = [4, 5, 6, 7, 0, 0, 0].map(|b| [b; 32]).concat();
         assert_eq!(exchange.outcome(), Ok(&reply[..]));
     }
     for refused in 0..3 {
@@ -875,8 +876,11 @@ fn a_new_approval_names_the_pcr_7_of_now_and_only_a_checked_one() {
 
     let mut exchange = Exchange::new(Op::Reapprove);
     fill(&mut exchange, &wrapped_areas()[0], 2);
-    exchange.request_mut()[32..][..input(3, 2).len()].copy_from_slice(&input(3, 2));
-    assert_eq!(exchange.start(), Err(Error::Input), "neither of the two");
+    // A new share, one that stays in a password exchange, and no change at all.
+    for what in 2..=u8::MAX {
+        exchange.request_mut()[32..][..input(3, what).len()].copy_from_slice(&input(3, what));
+        assert_eq!(exchange.start(), Err(Error::Input), "{what}");
+    }
     // No kernel can offer it.
     assert_eq!(Op::from_raw(Op::Reapprove as u64), None);
 }
@@ -968,7 +972,10 @@ fn a_check_verifies_only_the_approvals_of_the_next_counter() {
         assert_eq!(exchange.outcome(), Err(Some(0x2db)));
         assert!(!exchange.leaked());
     }
-    let others = [PHASES[0], PHASES[1], PHASES[2], [0; 32]].map(|pcr13| (pcr13, 5, 2));
+    // An ordinary start checks the same after a change.
+    let (_, digests, exchange) = signed(Op::Check, &input(4), PHASES[0]);
+    assert_eq!((digests.len(), exchange.outcome()), (3, Ok(&[][..])));
+    let others = [PHASES[1], PHASES[2], [0; 32]].map(|pcr13| (pcr13, 5, 2));
     for (pcr13, counter, codes) in others.into_iter().chain([(RECOVERY, u64::MAX, 4)]) {
         let (sent, digests, exchange) = asked(Op::Check, &input(4), pcr13, counter, None);
         assert_eq!((sent.len(), digests.len()), (codes, 0));

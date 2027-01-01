@@ -22,9 +22,11 @@ pub use nieuw_os_tpm_crb::codec::{refusal, Refusal};
 use nieuw_os_tpm_crb::codec::{EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC};
 pub use nieuw_os_tpm_crb::o2::Op;
 use nieuw_os_tpm_crb::o2::{
-    wrapped, EPOCHS, EPOCH_FIRST, PHASES, RECOVERY, REPLY_MAX, REQUEST_MAX,
+    wrapped, Change, Share, EPOCHS, EPOCH_FIRST, PHASES, RECOVERY, REPLY_MAX, REQUEST_MAX,
 };
 use zeroize::Zeroizing;
+
+pub mod keys;
 
 const _: () = assert!(
     *EPOCH_INDICES.start() == EPOCH_FIRST
@@ -499,7 +501,7 @@ pub fn renew(
     u: &Secret,
     secret: &[u8],
 ) -> Result<Set, Error> {
-    again(tpm, drbg, slots, u, Some(secret), Op::Renew)
+    again(tpm, drbg, slots, u, Some(secret), Op::Renew, None)
 }
 
 /// As [`renew`], for a start with another PCR 7 than that of the last sign-in: the firmware or
@@ -520,6 +522,18 @@ pub fn reapprove(
     u: &Secret,
     secret: Option<&[u8]>,
 ) -> Result<Set, Error> {
+    reapproved(tpm, drbg, slots, other, u, secret, None)
+}
+
+fn reapproved(
+    tpm: &mut (impl Tpm + Derive),
+    drbg: &mut Drbg,
+    slots: &Slots,
+    other: &Slots,
+    u: &Secret,
+    secret: Option<&[u8]>,
+    keys: Option<&mut keys::Keys>,
+) -> Result<Set, Error> {
     if let ([Some(state), ..], [Some(other), ..], None) = (slots, other, secret) {
         let state = State::decode(state)?;
         // An unreadable side holds no password that counts.
@@ -529,7 +543,7 @@ pub fn reapprove(
             return Err(Error::NeedsPassword);
         }
     }
-    again(tpm, drbg, slots, u, secret, Op::Reapprove)
+    again(tpm, drbg, slots, u, secret, Op::Reapprove, keys)
 }
 
 /// An existing account in another TPM than the one that `slots` belongs to, or in the same one
@@ -622,6 +636,7 @@ fn epoch_at(tpm: &mut impl Tpm, number: u8) -> Result<Option<[u8; NAME_BYTES]>, 
 }
 
 /// [`Op::Renew`] or [`Op::Reapprove`], and the set for the other side.
+#[allow(clippy::too_many_arguments)]
 fn again(
     tpm: &mut (impl Tpm + Derive),
     drbg: &mut Drbg,
@@ -629,13 +644,114 @@ fn again(
     u: &Secret,
     secret: Option<&[u8]>,
     op: Op,
+    // The keys that stay; they get the new signatures.
+    keys: Option<&mut keys::Keys>,
 ) -> Result<Set, Error> {
-    let [Some(state), Some(seal), Some(approvals), Some(rcv)] = *slots else {
-        return Err(O2Error::NoSet.into());
-    };
     if secret.is_some_and(<[u8]>::is_empty) {
         return Err(O2Error::EmptySecret.into());
     }
+    let proven = proven(tpm, slots, RECOVERY, op)?;
+    let (state, number) = (&proven.state, proven.number);
+    let secret = match secret {
+        Some(secret) => {
+            let salt = random(drbg);
+            let key = tpm.derive(secret, &salt)?;
+            Some((next(state.generation)?, salt, key))
+        }
+        None => None,
+    };
+
+    let mut request = Request::new();
+    proven.head(&mut request, u);
+    if op == Op::Reapprove {
+        let what = Change {
+            password: secret.is_some(),
+            share: keys.as_ref().map_or(Share::None, |_| Share::Kept),
+        };
+        let (id, mac) = match &keys {
+            Some(keys) => (keys.share, keys.macs[proven.stored.0]),
+            None => ([0; 16], [0; 32]),
+        };
+        request.put(&[what.raw()]).put(&id).put(&mac);
+        request.put(&proven.stored.1.pcr7);
+    }
+    request
+        .wrapped(state.pak_public.as_slice(), state.pak_private.as_slice())
+        .put(&[number]);
+    let signed = run(tpm, op, &request).map_err(not_signed)?;
+    if let Some(keys) = keys {
+        keys::approved(keys, &signed[..]);
+    }
+    let seal = match secret {
+        None => proven.seal,
+        Some((generation, salt, key)) => {
+            let (blob_public, blob_private, srk_name) = seal_secret(
+                tpm,
+                &state.pak_name,
+                generation,
+                &salt,
+                u,
+                &key,
+                state.account,
+            )?;
+            Seal {
+                generation,
+                salt: *salt,
+                srk_name,
+                blob_public,
+                blob_private,
+                ..proven.seal
+            }
+        }
+    };
+    // Not taken out of its result: a second copy of 4 KiB would stay on the stack.
+    let set = proven.next_set(seal, &signed[..]);
+    if let Ok(set) = &set {
+        check(tpm, set, u, number)?;
+    }
+    set
+}
+
+fn next<N: TryFrom<u64> + Into<u64>>(value: N) -> Result<N, O2Error> {
+    let next = value.into().checked_add(1).ok_or(O2Error::Format)?;
+    N::try_from(next).map_err(|_| O2Error::Format)
+}
+
+fn not_signed(fault: Fault) -> Error {
+    match fault {
+        Fault::Refused(rc) if NOT_SIGNED.contains(&rc) => Error::NotApproved,
+        // The PAK belongs to another TPM or was altered.
+        Fault::Refused(rc) if refusal(rc) == Refusal::Integrity => Error::TpmChanged,
+        fault => fault.into(),
+    }
+}
+
+/// A whole stored set from which a next one can be made, and what the TPM says of now.
+struct Proven<'a> {
+    state: State,
+    seal: Seal,
+    rcv: &'a [u8],
+    pcr7: [u8; 32],
+    /// The epoch counter.
+    counter: u64,
+    number: u8,
+    /// The stored approval that the TPM has to verify, and its place in the record.
+    stored: (usize, Approval),
+}
+
+/// Refuses a set that is not whole, a start other than `phase`, and a transition that is
+/// not over. The TPM decides about the signatures later; this only finds them. For
+/// [`Op::Reapprove`] they may name another PCR 7.
+#[inline(never)] // Its copies leave the stack before the TPM is asked again.
+fn proven<'a>(
+    tpm: &mut impl Tpm,
+    slots: &Slots<'a>,
+    phase: [u8; 32],
+    op: Op,
+) -> Result<Proven<'a>, Error> {
+    let [Some(state), Some(seal), Some(approvals), Some(rcv)] = *slots else {
+        return Err(O2Error::NoSet.into());
+    };
     let (state, seal) = (State::decode(state)?, Seal::decode(seal)?);
     let approvals = Approvals::decode(approvals)?;
     // The new record names the digests of the new set, so a mixed set would become a whole one.
@@ -646,126 +762,93 @@ fn again(
         return Err(O2Error::Format.into());
     }
     let (pcr7, pcr13) = pcrs(tpm)?;
-    if pcr13 != RECOVERY {
+    if pcr13 != phase {
         return Err(Error::NotApproved);
     }
-    // `State::decode` refused every index out of the range.
-    let number = (state.epoch_index - EPOCH_FIRST) as u8;
-    let (counter, epoch_name) = read_epoch(tpm, number).map_err(|fault| match fault {
-        Fault::Refused(_) => Error::TpmChanged,
-        fault => fault.into(),
-    })?;
-    if epoch_name != state.epoch_name {
-        return Err(Error::TpmChanged);
-    }
+    let (number, counter) = counter(tpm, &state)?;
     // Item 4: an approval of a later epoch would outlive the first new sign-in.
     settled(&approvals, counter).map_err(|_| Error::NotApproved)?;
-    // The TPM decides; this only finds what it has to verify.
-    let stored = approvals
-        .entries()
-        .iter()
-        .filter(|a| a.branch == Branch::Closed && a.generation == state.generation)
-        .filter(|a| a.pcr7 == pcr7 || op == Op::Reapprove)
-        .find(|a| a.bound == counter && state.mark.c_m == counter)
+    let mut entries = approvals.entries().iter().enumerate();
+    let (at, stored) = entries
+        .find(|(_, a)| {
+            a.branch == Branch::Closed
+                && a.generation == state.generation
+                && (a.pcr7 == pcr7 || op == Op::Reapprove)
+                && a.bound == counter
+                && state.mark.c_m == counter
+        })
         .ok_or(Error::NotApproved)?;
-    let next = |value: u64| value.checked_add(1).ok_or(O2Error::Format);
-    let (bound, set_seq) = (next(counter)?, next(state.set_seq)?);
-    let changes = u8::from(secret.is_some());
-    let generation = state.generation.checked_add(changes.into());
-    let generation = generation.ok_or(O2Error::Format)?;
-    let secret = match secret {
-        Some(secret) => {
-            let salt = random(drbg);
-            let key = tpm.derive(secret, &salt)?;
-            Some((salt, key))
-        }
-        None => None,
-    };
-
-    let mut request = Request::new();
-    request
-        .put(&o2::pak_auth(&state.enrol_salt, u, state.account)[..])
-        .put(&state.generation.to_le_bytes())
-        .put(&state.account.to_le_bytes())
-        .put(&state.mark.tss_seq.to_le_bytes())
-        .put(&state.mark.tss_digest)
-        .put(&stored.mac)
-        .put(&state.mark.mac);
-    if op == Op::Reapprove {
-        request.put(&stored.pcr7).put(&[changes]);
-    }
-    request
-        .wrapped(state.pak_public.as_slice(), state.pak_private.as_slice())
-        .put(&[number]);
-    let signed = run(tpm, op, &request).map_err(|fault| match fault {
-        Fault::Refused(rc) if NOT_SIGNED.contains(&rc) => Error::NotApproved,
-        // The PAK belongs to another TPM or was altered.
-        Fault::Refused(rc) if refusal(rc) == Refusal::Integrity => Error::TpmChanged,
-        fault => fault.into(),
-    })?;
-    let approvals = Approvals::new(&Branch::ALL.map(|branch| Approval {
-        branch,
-        generation,
-        bound,
+    Ok(Proven {
+        state,
+        seal,
+        rcv,
         pcr7,
-        approved_policy: policy::approved(&pcr7, &branch.pcr13(), &epoch_name, bound),
-        mac: array(&signed[32 * branch as usize..]),
-    }))?;
-    let mark = array(&signed[32 * Branch::ALL.len()..]);
-
-    let seal = match secret {
-        Some((salt, key)) => {
-            let (blob_public, blob_private, srk_name) = seal_secret(
-                tpm,
-                &state.pak_name,
-                generation,
-                &salt,
-                u,
-                &key,
-                state.account,
-            )?;
-            Seal::new(Seal {
-                generation,
-                salt: *salt,
-                srk_name,
-                blob_public,
-                blob_private,
-                ..seal
-            })?
-        }
-        None => seal,
-    };
-    let mut set = Set {
-        records: [[0; RECORD_MAX]; 4],
-        lengths: [0; 4],
-    };
-    set.put(1, |out| seal.encode(out));
-    set.put(2, |out| approvals.encode(out));
-    set.put(3, |out| {
-        out[..rcv.len()].copy_from_slice(rcv);
-        rcv.len()
-    });
-    let [_, seal, approvals, rcv] = set.slots().map(|slot| slot.expect("encoded"));
-    let state = State::new(State {
-        set_seq,
-        last_epoch: bound,
-        generation,
-        mark: Mark {
-            c_m: bound,
-            mac: mark,
-            ..state.mark
-        },
-        set_digests: set_digests(seal, approvals, rcv),
-        ..state
-    })?;
-    set.put(0, |out| state.encode(out));
-    check(tpm, &set, u, number)?;
-    Ok(set)
+        counter,
+        number,
+        stored: (at, *stored),
+    })
 }
 
-/// A renewed set as it will be stored, before it is. No start of now can open it, so this is
-/// all that can be tried: it is whole, `u` opens the epoch secret in it, and the TPM loads
-/// the sealed object and finds its own signatures right.
+impl Proven<'_> {
+    /// The fields that [`Op::Renew`] and [`Op::Change`] start with.
+    fn head<'r>(&self, request: &'r mut Request, u: &Secret) -> &'r mut Request {
+        let state = &self.state;
+        request
+            .put(&o2::pak_auth(&state.enrol_salt, u, state.account)[..])
+            .put(&state.generation.to_le_bytes())
+            .put(&state.account.to_le_bytes())
+            .put(&state.mark.tss_seq.to_le_bytes())
+            .put(&state.mark.tss_digest)
+            .put(&self.stored.1.mac)
+            .put(&state.mark.mac)
+    }
+
+    /// The set with this seal record, for the next epoch. `signed`: the approvals of its
+    /// password object and the mark, as the TPM signed them.
+    #[inline(never)] // Its copies leave the stack before the TPM is asked again.
+    fn next_set(&self, seal: Seal, signed: &[u8]) -> Result<Set, Error> {
+        let (pcr7, generation, bound) = (self.pcr7, seal.generation, next(self.counter)?);
+        let epoch_name = &self.state.epoch_name;
+        let approvals = Approvals::new(&Branch::ALL.map(|branch| Approval {
+            branch,
+            generation,
+            bound,
+            pcr7,
+            approved_policy: policy::approved(&pcr7, &branch.pcr13(), epoch_name, bound),
+            mac: array(&signed[32 * branch as usize..]),
+        }))?;
+        let seal = Seal::new(seal)?;
+        let mut set = Set {
+            records: [[0; RECORD_MAX]; 4],
+            lengths: [0; 4],
+        };
+        set.put(1, |out| seal.encode(out));
+        set.put(2, |out| approvals.encode(out));
+        set.put(3, |out| {
+            out[..self.rcv.len()].copy_from_slice(self.rcv);
+            self.rcv.len()
+        });
+        let [_, seal, approvals, rcv] = set.slots().map(|slot| slot.expect("encoded"));
+        let state = State::new(State {
+            set_seq: next(self.state.set_seq)?,
+            last_epoch: bound,
+            generation,
+            mark: Mark {
+                c_m: bound,
+                mac: array(&signed[32 * Branch::ALL.len()..]),
+                ..self.state.mark
+            },
+            set_digests: set_digests(seal, approvals, rcv),
+            ..self.state
+        })?;
+        set.put(0, |out| state.encode(out));
+        Ok(set)
+    }
+}
+
+/// The next set as it will be stored, before it is. This tries what no opening of now can: it
+/// is whole, `u` opens the epoch secret in it, and the TPM loads the sealed object and finds
+/// its own signatures right.
 fn check(tpm: &mut impl Tpm, set: &Set, u: &Secret, number: u8) -> Result<(), Error> {
     let [state, seal, approvals, rcv] = set.slots().map(|slot| slot.expect("encoded"));
     let (state, whole) = (State::decode(state)?, (seal, approvals, rcv));
@@ -820,6 +903,7 @@ pub fn check_key(slots: Option<&Slots>, typed: &[u8]) -> Result<Secret, Error> {
 /// `U` under the `key` of a password in a new sealed object of this blob generation, and the name of the
 /// storage root key.
 #[allow(clippy::type_complexity)]
+#[inline(never)]
 fn seal_secret(
     tpm: &mut impl Tpm,
     pak_name: &[u8; NAME_BYTES],
@@ -899,29 +983,25 @@ fn attempt(
     seal: &Seal,
     approvals: &Approvals,
     secret: &[u8],
+    key: &mut Option<Secret>,
+    now: ([u8; 32], [u8; 32]),
+) -> Result<Secret, Error> {
+    let (approval, u) = unseal(tpm, state, seal, approvals, secret, key, now)?;
+    raise(tpm, state, seal, &approval, &u)?;
+    Ok(u)
+}
+
+fn unseal(
+    tpm: &mut (impl Tpm + Derive),
+    state: &State,
+    seal: &Seal,
+    approvals: &Approvals,
+    secret: &[u8],
     // Made once, and only when everything else is right.
     key: &mut Option<Secret>,
-    (pcr7, pcr13): ([u8; 32], [u8; 32]),
-) -> Result<Secret, Error> {
-    // `State::decode` refused every index out of the range.
-    let number = (state.epoch_index - EPOCH_FIRST) as u8;
-    let (counter, name) = read_epoch(tpm, number).map_err(|fault| match fault {
-        // The index is gone, or was never written.
-        Fault::Refused(_) => Error::TpmChanged,
-        fault => fault.into(),
-    })?;
-    if name != state.epoch_name {
-        return Err(Error::TpmChanged);
-    }
-    let approval = approvals
-        .entries()
-        .iter()
-        .filter(|a| a.generation == state.generation && a.pcr7 == pcr7 && a.bound >= counter)
-        // The digest alone would admit any value that the PAK once signed.
-        .filter(|a| a.branch.pcr13() == pcr13)
-        .filter(|a| a.approved_policy == policy::approved(&pcr7, &pcr13, &name, a.bound))
-        .max_by_key(|a| a.bound)
-        .ok_or(Error::NotApproved)?;
+    now: ([u8; 32], [u8; 32]),
+) -> Result<(Approval, Secret), Error> {
+    let (number, _, approval) = live(tpm, state, approvals, now)?;
     let key = match key {
         Some(key) => &*key,
         None => &*key.insert(tpm.derive(secret, &seal.salt)?),
@@ -941,27 +1021,82 @@ fn attempt(
     let mut u: Secret = Zeroizing::new([0; KEY_BYTES]);
     let request = &request.bytes[..request.at];
     tpm.run(Op::Unseal, request, &mut u[..])
-        .map_err(|fault| match fault {
-            Fault::Refused(rc) => match refusal(rc) {
-                Refusal::AuthFail => Error::WrongSecret,
-                Refusal::Lockout => Error::Lockout,
-                Refusal::PolicyFail => Error::NotApproved,
-                // The private areas belong to another TPM or were altered.
-                Refusal::Integrity => Error::TpmChanged,
-                Refusal::Other if rc == ANOTHER_POLICY => Error::NotApproved,
-                Refusal::Other => fault.into(),
-            },
-            fault => fault.into(),
-        })?;
+        .map_err(not_opened)?;
     o2::mask(&mut u, &seal.salt, key, state.account);
+    Ok((approval, u))
+}
 
-    let e = epoch::open(
-        &seal.sealed_e,
-        &state.enrol_salt,
-        &u,
-        state.account,
-        &state.epoch_name,
-    )?;
+/// What a refused `Unseal` says.
+fn not_opened(fault: Fault) -> Error {
+    match fault {
+        Fault::Refused(rc) => match refusal(rc) {
+            Refusal::AuthFail => Error::WrongSecret,
+            Refusal::Lockout => Error::Lockout,
+            Refusal::PolicyFail => Error::NotApproved,
+            // The private areas belong to another TPM or were altered.
+            Refusal::Integrity => Error::TpmChanged,
+            Refusal::Other if rc == ANOTHER_POLICY => Error::NotApproved,
+            Refusal::Other => fault.into(),
+        },
+        fault => fault.into(),
+    }
+}
+
+/// The number of the epoch index of this account and its value.
+fn counter(tpm: &mut impl Tpm, state: &State) -> Result<(u8, u64), Error> {
+    // `State::decode` refused every index out of the range.
+    let number = (state.epoch_index - EPOCH_FIRST) as u8;
+    let (counter, name) = read_epoch(tpm, number).map_err(|fault| match fault {
+        // The index is gone, or was never written.
+        Fault::Refused(_) => Error::TpmChanged,
+        fault => fault.into(),
+    })?;
+    if name != state.epoch_name {
+        return Err(Error::TpmChanged);
+    }
+    Ok((number, counter))
+}
+
+/// The approval of this set for the running state with its place in the record, and the
+/// number of the epoch index.
+fn live(
+    tpm: &mut impl Tpm,
+    state: &State,
+    approvals: &Approvals,
+    (pcr7, pcr13): ([u8; 32], [u8; 32]),
+) -> Result<(u8, usize, Approval), Error> {
+    let (number, counter) = counter(tpm, state)?;
+    let name = &state.epoch_name;
+    let (at, approval) = approvals
+        .entries()
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| a.generation == state.generation && a.pcr7 == pcr7 && a.bound >= counter)
+        // The digest alone would admit any value that the PAK once signed.
+        .filter(|(_, a)| a.branch.pcr13() == pcr13)
+        .filter(|(_, a)| a.approved_policy == policy::approved(&pcr7, &pcr13, name, a.bound))
+        .max_by_key(|(_, a)| a.bound)
+        .ok_or(Error::NotApproved)?;
+    Ok((number, at, *approval))
+}
+
+/// The epoch secret, when `u` is of this account.
+fn opens(state: &State, seal: &Seal, u: &Secret) -> Result<Secret, O2Error> {
+    let (salt, name) = (&state.enrol_salt, &state.epoch_name);
+    epoch::open(&seal.sealed_e, salt, u, state.account, name)
+}
+
+/// The end of every opening: `u` has to open the epoch secret, and the counter goes up to the
+/// bound of `approval`, which the TPM just verified.
+fn raise(
+    tpm: &mut impl Tpm,
+    state: &State,
+    seal: &Seal,
+    approval: &Approval,
+    u: &Secret,
+) -> Result<(), Error> {
+    let number = (state.epoch_index - EPOCH_FIRST) as u8;
+    let e = opens(state, seal, u)?;
     let eao_auth = o2::eao_auth(&state.enrol_salt, &e, state.account);
     let mut epoch = Epoch {
         tpm,
@@ -972,13 +1107,13 @@ fn attempt(
     };
     let booted = Booted {
         branch: approval.branch,
-        pcr7,
+        pcr7: approval.pcr7,
         generation: state.generation,
     };
     // An un-raised counter leaves a revoked approval live: no session (item 4).
     // Only the approval that the TPM just verified may move the counter.
     match raise_counter(&mut epoch, &Approvals::new(&[*approval])?, &booted) {
-        Ok(_) => Ok(u),
+        Ok(_) => Ok(()),
         // Without a fault: the TPM reported an increment that it did not make.
         Err(O2Error::Busy) => Err(epoch.fault.unwrap_or(Fault::Unavailable).into()),
         Err(error) => Err(error.into()),

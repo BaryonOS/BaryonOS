@@ -1,6 +1,15 @@
-<!-- source: ee6e4f1c status: ai-verified -->
+<!-- source: a166ac38 status: ai-verified -->
 <h2>El ordenador para el que se construye Baryon OS</h2>
-<p>Baryon OS se construye para PC con procesador Intel o AMD de 64 bits (x86_64) y firmware UEFI. Para instalarlo hace falta un chip de seguridad TPM 2.0. Por ahora solo se prueba en QEMU, un programa que imita un ordenador. Eso no demuestra que funcione un portátil, un PC, una tarjeta gráfica o un adaptador wifi concretos.</p>
+<p>Baryon OS se construye para PC con procesador Intel o AMD de 64 bits (x86_64) y firmware UEFI. Para instalarlo hace falta un chip de seguridad TPM 2.0. La mayoría de las pruebas se hacen en QEMU, un programa que imita un ordenador. En un portátil se han hecho algunos arranques de prueba. Ni lo uno ni lo otro demuestra que funcione otro portátil u otro PC, otra tarjeta gráfica u otro adaptador wifi.</p>
+
+<h2>Arranques de prueba en un portátil</h2>
+<p>El 31 de diciembre de 2026 y el 1 de enero de 2027 se arrancaron versiones de prueba desde una memoria USB en un solo portátil con procesador Intel. No se instaló nada.</p>
+<ul>
+  <li><strong>Escritorio.</strong> El escritorio apareció, y el teclado y el panel táctil integrados funcionaron. Se pudieron usar la Calculadora, el menú y Ajustes.</li>
+  <li><strong>Apagado.</strong> En la primera prueba del escritorio, el portátil siguió encendido al apagar el sistema. Con una versión corregida, se apagó por sí solo.</li>
+  <li><strong>Disco NVMe.</strong> Un programa de prueba aparte puso en marcha el disco integrado, le pidió que se identificara y lo detuvo. El programa no contiene ninguna orden para leer o escribir datos. El sistema que ya estaba en el disco arrancó después con normalidad.</li>
+</ul>
+<p>En este portátil no se han probado la instalación, la lectura y escritura en el disco integrado, los teclados y ratones USB, la red, el sonido ni la suspensión. Los resultados no dicen nada sobre otros modelos. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/drivers/HARDWARE-TARGETS.md#first-start-on-a-physical-computer">Informe de la prueba <span aria-hidden="true">↗</span></a></p>
 
 <h2>Lo que aún debe funcionar en ordenadores reales</h2>
 <p>Los requisitos para publicar una versión todavía incluyen una matriz de hardware compatible, una instalación y recuperación seguras, gráficos y audio utilizables, hardware de red, suspensión y reactivación, comportamiento térmico y de la batería, límites de DMA/IOMMU y cargas de trabajo combinadas y repetidas. Esas funciones pueden fallar de maneras que una máquina virtual no reproduce.</p>
@@ -13,8 +22,8 @@
   <li><strong>Rechazo.</strong> Un disco que ya contenía datos o que era demasiado pequeño se rechazó y quedó sin cambios.</li>
 </ul>
 <p>En pruebas posteriores, el medio fue una memoria USB virtual y el destino un disco vacío, incluida una unidad NVMe emulada. El sistema instalado arrancó sin el medio. Se pudo crear una cuenta y, tras apagar, el usuario pudo iniciar sesión y volver a abrir el documento guardado.</p>
-<p>Estos resultados no demuestran que la instalación funcione en un ordenador físico. NVMe solo se ha probado con unidades emuladas. Durante la instalación, el firmware lee el medio USB; el propio sistema no tiene un controlador general para almacenamiento USB. No hay ninguna herramienta con la que los usuarios puedan crear un medio de instalación.</p>
-<p>Los teclados y ratones USB funcionan en una máquina virtual. Todavía no se ha probado ningún controlador USB físico y, en muchos ordenadores reales, el USB permanece desactivado, porque el sistema todavía no puede aislarlo allí. Si no funciona ningún teclado ni ratón, la pantalla explica por qué y qué puedes hacer.</p>
+<p>Estos resultados no demuestran que la instalación funcione en un ordenador físico. La lectura y la escritura en unidades NVMe solo se han probado con unidades emuladas. Durante la instalación, el firmware lee el medio USB; el propio sistema no tiene un controlador general para almacenamiento USB. No hay ninguna herramienta con la que los usuarios puedan crear un medio de instalación.</p>
+<p>Los teclados y ratones USB funcionan en una máquina virtual. Todavía no se han probado en un ordenador físico y, en muchos ordenadores reales, el USB permanece desactivado, porque el sistema todavía no puede aislarlo allí. Si no funciona ningún teclado ni ratón, la pantalla explica por qué y qué puedes hacer.</p>
 
 <h2>Lo que necesita un dispositivo compatible</h2>
 <p>Una configuración de referencia identificada por su nombre necesita que se registren su firmware y sus componentes exactos, que se prueben sus rutas normales y de fallo y que se publiquen sus limitaciones. La evidencia sobre un dispositivo no implica compatibilidad con todos los PC. La instalación en un disco real o las operaciones de firmware requieren una autorización explícita aparte y procedimientos que permitan la recuperación.</p>

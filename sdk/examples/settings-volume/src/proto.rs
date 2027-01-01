@@ -7,7 +7,8 @@
 //! Byte 40 is 1 when the volume may miss the last saved change (`change_lost`),
 //! byte 41 is the correction of the clock in quarter hours (`correction`), byte 42
 //! is the number of the keyboard layout (`keyboard`), and byte 43 of a `DEFAULTED` reply
-//! is 1 when the store is not empty and cannot be read (`damaged`). `value` is
+//! is 1 when the store is not empty and cannot be read (`damaged`), or 2 when a later
+//! version of the system wrote it and this one still knows the choices (`later`). `value` is
 //! the `encode` report-word encoding of a full `Settings` record. In a CORRECT or
 //! KEYBOARD request it is the new correction or number in its low byte.
 //!
@@ -15,7 +16,7 @@
 //! anyone else gets no reply and changes no state; the drop is only counted.
 
 use nieuw_os_settings_core::{
-    later_keyboard, Correction, Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme,
+    Correction, Error, Later, MediaError, Settings, SettingsMedia, SettingsStore, Theme,
 };
 
 use crate::encode;
@@ -34,7 +35,8 @@ pub const OP_KEYBOARD: u16 = 4;
 
 /// `value` is the committed record.
 pub const COMMITTED: u64 = 0;
-/// No valid record exists (blank or corrupt store); `value` is the defaults.
+/// No valid record exists (blank or corrupt store); `value` is the defaults, or what the
+/// record of a later version tells.
 pub const DEFAULTED: u64 = 1;
 /// The medium could not be read; `value` is 0.
 pub const UNAVAILABLE: u64 = 2;
@@ -127,7 +129,7 @@ pub fn parse_reply(bytes: &[u8], request: Request) -> Option<(u64, u64)> {
     }
     let status = word(bytes, 24);
     let value = word(bytes, 32);
-    if bytes[43] > u8::from(status == DEFAULTED) {
+    if bytes[43] > 2 * u8::from(status == DEFAULTED) {
         return None;
     }
     (status <= FAILED && (status != UNAVAILABLE || value == 0)).then_some((status, value))
@@ -142,6 +144,12 @@ pub fn change_lost(reply: &[u8]) -> bool {
 /// Whether a `DEFAULTED` reply hides choices that a person did make but that cannot be read.
 pub fn damaged(reply: &[u8]) -> bool {
     reply.get(43) == Some(&1)
+}
+
+/// Whether the choices of a `DEFAULTED` reply come from the record of a later version of the
+/// system. They count, but this version changes nothing in that record.
+pub fn later(reply: &[u8]) -> bool {
+    reply.get(43) == Some(&2)
 }
 
 /// The correction of the clock in a reply that `parse_reply` accepted.
@@ -163,10 +171,10 @@ pub fn keyboard(reply: &[u8]) -> u8 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum View {
     Committed(Settings, Correction, u8),
-    /// With the keyboard layout that a record of a later system still tells.
+    /// With what a record of a later system still tells.
     Defaulted {
         damaged: bool,
-        keyboard: u8,
+        later: Option<Later>,
     },
     Unavailable,
 }
@@ -250,13 +258,18 @@ impl<M: SettingsMedia> Service<M> {
             Err(Error::Media(MediaError::Io | MediaError::Full) | Error::ReadbackMismatch) => {
                 View::Unavailable
             }
+            Err(Error::UnsupportedVersion) => {
+                match nieuw_os_settings_core::later(&mut self.media, defaults()) {
+                    Ok(later) => View::Defaulted {
+                        damaged: later.is_none(),
+                        later,
+                    },
+                    Err(_) => View::Unavailable,
+                }
+            }
             Err(error) => View::Defaulted {
                 damaged: error != Error::NotInitialized,
-                keyboard: if error == Error::UnsupportedVersion {
-                    later_keyboard(&mut self.media)
-                } else {
-                    0
-                },
+                later: None,
             },
         };
     }
@@ -278,7 +291,10 @@ impl<M: SettingsMedia> Service<M> {
     fn report(&self) -> (u64, u64) {
         match self.view {
             View::Committed(settings, ..) => (COMMITTED, encode(settings)),
-            View::Defaulted { .. } => (DEFAULTED, encode(defaults())),
+            View::Defaulted { later, .. } => {
+                let settings = later.map_or_else(defaults, |later| later.settings);
+                (DEFAULTED, encode(settings))
+            }
             View::Unavailable => (UNAVAILABLE, 0),
         }
     }
@@ -374,9 +390,14 @@ impl<M: SettingsMedia> Service<M> {
                 reply[41] = correction.quarters() as u8;
                 reply[42] = keyboard;
             }
-            View::Defaulted { damaged, keyboard } => {
-                reply[42] = keyboard;
-                reply[43] = u8::from(status == DEFAULTED && damaged);
+            View::Defaulted { damaged, later } => {
+                if let Some(later) = later {
+                    reply[41] = later.correction.quarters() as u8;
+                    reply[42] = later.keyboard;
+                }
+                if status == DEFAULTED {
+                    reply[43] = u8::from(damaged) | u8::from(later.is_some()) << 1;
+                }
             }
             View::Unavailable => {}
         }

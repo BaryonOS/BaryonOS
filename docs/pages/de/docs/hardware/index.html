@@ -61,10 +61,11 @@
 <summary>Auf dieser Seite<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
 <li><a href="#part-1">Der Computer, für den Baryon OS gebaut wird</a></li>
-<li><a href="#part-2">Was auf echten Computern noch funktionieren muss</a></li>
-<li><a href="#part-3">Das Installationsprogramm</a></li>
-<li><a href="#part-4">Was ein unterstütztes Gerät braucht</a></li>
-<li><a href="#part-5">Was ein Release braucht</a></li>
+<li><a href="#part-2">Probestarts auf einem Laptop</a></li>
+<li><a href="#part-3">Was auf echten Computern noch funktionieren muss</a></li>
+<li><a href="#part-4">Das Installationsprogramm</a></li>
+<li><a href="#part-5">Was ein unterstütztes Gerät braucht</a></li>
+<li><a href="#part-6">Was ein Release braucht</a></li>
 </ol>
 </details>
 </div><div class="budget-card">
@@ -77,24 +78,35 @@
 <nav class="rail" aria-label="Auf dieser Seite">
 <ol>
 <li><a href="#part-1">Der Computer, für den Baryon OS gebaut wird</a></li>
-<li><a href="#part-2">Was auf echten Computern noch funktionieren muss</a></li>
-<li><a href="#part-3">Das Installationsprogramm</a></li>
-<li><a href="#part-4">Was ein unterstütztes Gerät braucht</a></li>
-<li><a href="#part-5">Was ein Release braucht</a></li>
+<li><a href="#part-2">Probestarts auf einem Laptop</a></li>
+<li><a href="#part-3">Was auf echten Computern noch funktionieren muss</a></li>
+<li><a href="#part-4">Das Installationsprogramm</a></li>
+<li><a href="#part-5">Was ein unterstütztes Gerät braucht</a></li>
+<li><a href="#part-6">Was ein Release braucht</a></li>
 </ol>
 </nav>
 <article class="text">
 
 <section id="part-1" aria-labelledby="h-1">
 <h2 id="h-1">Der Computer, für den Baryon OS gebaut wird</h2>
-<p>Baryon OS wird für PCs mit einem 64-Bit-Prozessor von Intel oder AMD (x86_64) und UEFI-Firmware gebaut. Für die Installation ist ein TPM-2.0-Sicherheitschip nötig. Derzeit wird es nur in QEMU getestet, einem Programm, das einen Computer nachbildet. Das zeigt nicht, ob ein bestimmter Laptop oder PC, eine bestimmte Grafikkarte oder ein bestimmter WLAN-Adapter funktioniert.</p>
+<p>Baryon OS wird für PCs mit einem 64-Bit-Prozessor von Intel oder AMD (x86_64) und UEFI-Firmware gebaut. Für die Installation ist ein TPM-2.0-Sicherheitschip nötig. Die meisten Tests laufen in QEMU, einem Programm, das einen Computer nachbildet. Auf einem Laptop gab es einige Probestarts. Beides zeigt nicht, ob ein anderer Laptop oder PC, eine andere Grafikkarte oder ein anderer WLAN-Adapter funktioniert.</p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">Was auf echten Computern noch funktionieren muss</h2>
-<p>Zu den Release-Anforderungen gehören weiterhin eine Matrix der unterstützten Hardware, sichere Installation und Wiederherstellung, Nutzbarkeit von Grafik und Audio, Netzwerkhardware, Energiesparmodus und Aufwachen, Temperatur- und Akkuverhalten, DMA/IOMMU-Grenzen und wiederholte kombinierte Arbeitslasten. Diese Funktionen können auf eine Weise ausfallen, die eine virtuelle Maschine nicht abbildet.</p>
+<h2 id="h-2">Probestarts auf einem Laptop</h2>
+<p>Am 31. Dezember 2026 und am 1. Januar 2027 wurden Testversionen von einem USB-Stick auf einem einzigen Laptop mit Intel-Prozessor gestartet. Es wurde nichts installiert.</p>
+<ul>
+  <li><strong>Desktop.</strong> Der Desktop erschien, und die eingebaute Tastatur und das Touchpad funktionierten. Rechner, Menü und Einstellungen ließen sich benutzen.</li>
+  <li><strong>Ausschalten.</strong> Beim ersten Probestart mit dem Desktop blieb der Laptop beim Herunterfahren des Systems eingeschaltet. Mit einer korrigierten Version schaltete er sich selbst aus.</li>
+  <li><strong>NVMe-Laufwerk.</strong> Ein eigenes Testprogramm startete das eingebaute Laufwerk, fragte ab, um welches Laufwerk es sich handelt, und stoppte es wieder. Das Programm enthält keinen Befehl zum Lesen oder Schreiben von Daten. Das System, das sich bereits auf dem Laufwerk befand, startete danach normal.</li>
+</ul>
+<p>Installation, Lesen und Schreiben auf dem eingebauten Laufwerk, USB-Tastaturen und -Mäuse, Netzwerk, Ton und Energiesparmodus wurden auf diesem Laptop nicht getestet. Die Ergebnisse sagen nichts über andere Modelle aus. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/drivers/HARDWARE-TARGETS.md#first-start-on-a-physical-computer">Testbericht <span aria-hidden="true">↗</span></a></p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
-<h2 id="h-3">Das Installationsprogramm</h2>
+<h2 id="h-3">Was auf echten Computern noch funktionieren muss</h2>
+<p>Zu den Release-Anforderungen gehören weiterhin eine Matrix der unterstützten Hardware, sichere Installation und Wiederherstellung, Nutzbarkeit von Grafik und Audio, Netzwerkhardware, Energiesparmodus und Aufwachen, Temperatur- und Akkuverhalten, DMA/IOMMU-Grenzen und wiederholte kombinierte Arbeitslasten. Diese Funktionen können auf eine Weise ausfallen, die eine virtuelle Maschine nicht abbildet.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">Das Installationsprogramm</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Der Entwicklungs-Build enthält ein Programm, das das System von seinem Installationsmedium installiert. Es fragt nach einer Bestätigung und erhält Schreibzugriff auf nur einen Datenträger. Alle Tests verwendeten virtuelle Datenträger in einer virtuellen Maschine. Eine frühere Version des Programms lieferte diese Ergebnisse:</p>
 <ul>
   <li><strong>Installation.</strong> Das Programm installierte das System auf einem leeren Datenträger, und das System startete danach allein von diesem Datenträger.</li>
@@ -102,15 +114,15 @@
   <li><strong>Ablehnung.</strong> Ein Datenträger, der bereits Daten enthielt oder zu klein war, wurde abgelehnt und blieb unverändert.</li>
 </ul>
 <p>In späteren Tests war das Medium ein virtueller USB-Stick und das Ziel ein leerer Datenträger, auch ein emuliertes NVMe-Laufwerk. Das installierte System startete ohne das Medium. Ein Konto ließ sich anlegen, und nach dem Herunterfahren konnte sich der Benutzer anmelden und das gespeicherte Dokument wieder öffnen.</p>
-<p>Diese Ergebnisse zeigen nicht, dass die Installation auf einem physischen Computer funktioniert. NVMe wurde nur mit emulierten Laufwerken getestet. Während der Installation liest die Firmware das USB-Medium; das System selbst hat keinen allgemeinen Treiber für USB-Speicher. Es gibt kein Werkzeug, mit dem Benutzer ein Installationsmedium erstellen können.</p>
-<p>USB-Tastaturen und -Mäuse funktionieren in einer virtuellen Maschine. Ein physischer USB-Controller wurde noch nicht ausprobiert, und auf vielen echten Computern bleibt USB ausgeschaltet, weil das System es dort noch nicht abschirmen kann. Funktioniert weder Tastatur noch Maus, steht auf dem Bildschirm, warum das so ist und was du tun kannst.</p>
-</section>
-<section id="part-4" aria-labelledby="h-4">
-<h2 id="h-4">Was ein unterstütztes Gerät braucht</h2>
-<p>Für eine benannte Referenzkonfiguration müssen die genaue Firmware und die genauen Komponenten erfasst, die normalen Pfade und die Fehlerpfade getestet und die Einschränkungen veröffentlicht werden. Nachweise für ein Gerät bedeuten keine Unterstützung für jeden PC. Installationen auf echten Datenträgern oder Firmware-Operationen erfordern eine gesonderte ausdrückliche Genehmigung und Verfahren, die eine Wiederherstellung ermöglichen.</p>
+<p>Diese Ergebnisse zeigen nicht, dass die Installation auf einem physischen Computer funktioniert. Lesen und Schreiben auf NVMe-Laufwerken wurde nur mit emulierten Laufwerken getestet. Während der Installation liest die Firmware das USB-Medium; das System selbst hat keinen allgemeinen Treiber für USB-Speicher. Es gibt kein Werkzeug, mit dem Benutzer ein Installationsmedium erstellen können.</p>
+<p>USB-Tastaturen und -Mäuse funktionieren in einer virtuellen Maschine. Auf einem physischen Computer wurden sie noch nicht ausprobiert, und auf vielen echten Computern bleibt USB ausgeschaltet, weil das System es dort noch nicht abschirmen kann. Funktioniert weder Tastatur noch Maus, steht auf dem Bildschirm, warum das so ist und was du tun kannst.</p>
 </section>
 <section id="part-5" aria-labelledby="h-5">
-<h2 id="h-5">Was ein Release braucht</h2>
+<h2 id="h-5">Was ein unterstütztes Gerät braucht</h2>
+<p>Für eine benannte Referenzkonfiguration müssen die genaue Firmware und die genauen Komponenten erfasst, die normalen Pfade und die Fehlerpfade getestet und die Einschränkungen veröffentlicht werden. Nachweise für ein Gerät bedeuten keine Unterstützung für jeden PC. Installationen auf echten Datenträgern oder Firmware-Operationen erfordern eine gesonderte ausdrückliche Genehmigung und Verfahren, die eine Wiederherstellung ermöglichen.</p>
+</section>
+<section id="part-6" aria-labelledby="h-6">
+<h2 id="h-6">Was ein Release braucht</h2>
 <p>Ein Release ist mehr als ein bootfähiges Image. Es erfordert reproduzierbare Artefakte, Lizenzen und Herkunftsnachweise, barrierefreie Wiederherstellung, Regelungen für Patches und Wartung, verantwortungsvolle Meldewege, Nachweise unter anhaltender Arbeitslast und abgeschlossene Produktaufgaben auf dem endgültigen integrierten Quellstand.</p>
 </section>
 </article>

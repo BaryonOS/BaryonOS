@@ -1369,9 +1369,9 @@ class CatalogueValidationTests(TestCase):
 
         execs = ci_impact.executions(catalogue)
         ci_impact.attach_globs(catalogue, execs, [read])
-        for path in ("masters/access.anchor.wav", "native/events.json", "native/pcm/access.anchor.s16le"):
+        for path in ("events.json", "pcm/message.s16le"):
             with self.subTest(path=path):
-                _, hits, _ = ci_impact.classify(["ui/sounds/1.3.0/" + path], catalogue["policy"], execs)
+                _, hits, _ = ci_impact.classify(["ui/sounds/2.0.0/" + path], catalogue["policy"], execs)
                 self.assertIn("component-leaves#component-quality/small-suites", hits)
 
     def test_real_catalogue_registers_the_token_guard_script_for_its_native_users(self):

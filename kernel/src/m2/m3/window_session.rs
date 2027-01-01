@@ -41,7 +41,7 @@ mod key_gates;
 #[cfg(feature = "native-key-gates")]
 #[path = "window_keys.rs"]
 mod keys;
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 #[path = "window_language.rs"]
 pub(super) mod language;
 #[cfg(feature = "native-window-session-net")]
@@ -1849,7 +1849,7 @@ pub(super) fn poll(s: &mut State) {
     input::poll(s);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
-    #[cfg(feature = "native-window-session-net")]
+    #[cfg(feature = "native-window-session")]
     language::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);

@@ -713,7 +713,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         let bytes = unsafe { core::slice::from_raw_parts(file_address as *const u8, file_length) };
         let plan = elf_loader_core::parse(bytes).map_err(|_| b"ELF_INVALID" as Failure)?;
         entry = plan.entry;
-        // SAFETY: Exact 16 MiB fixed span was exclusively reserved before loading.
+        // SAFETY: The exact fixed span was exclusively reserved before loading.
         // No typed values or aliases exist within the destination yet.
         unsafe {
             ptr::write_bytes(KERNEL_START as *mut u8, 0, KERNEL_LEN as usize);
