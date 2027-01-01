@@ -27,6 +27,8 @@ test-snd-fence-reinit = ["native-virtio-snd-probe"]
 # Kernel-only playback over an emulated Intel HD Audio controller on bus 0, behind an Intel IOMMU (IF0, polling). No
 # syscall, ring-3 path, capability or recording.
 native-hda = ["milestone-m2", "if0-device-window", "acpi-s5-core", "dep:pci-core", "dep:baryon-os-hda"]
+# Both trials in one: the sound card beside the disk and USB, behind one IOMMU.
+native-hda-beside = ["native-hda", "native-nvme-probe"]
 test-snd-quarantine = ["native-virtio-snd-probe"]
 usb-input = ["native-xhci-probe"]
 # Call 0x96 for the key service. No product, installer or trial profile may reach it before the

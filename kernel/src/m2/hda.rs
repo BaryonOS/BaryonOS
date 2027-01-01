@@ -57,6 +57,8 @@ struct Host {
 }
 static mut LEASE: MaybeUninit<device::DeviceLease> = MaybeUninit::uninit();
 static mut HOST: Option<Host> = None;
+/// Too large for the stack of the kernel, beside what the callers keep there.
+static mut CARD: MaybeUninit<Card<Window>> = MaybeUninit::uninit();
 /// There is one window, so one card for the whole run.
 static TAKEN: AtomicBool = AtomicBool::new(false);
 /// Function on bus 0 whose registers are mapped and open, or `NONE`. For [`cut`], which can come
@@ -185,7 +187,7 @@ impl Access for Window {
 
 /// The card and its place in the computer. After an error or a stop it never starts again.
 pub struct Sound {
-    card: Card<Window>,
+    card: &'static mut Card<Window>,
     done: bool,
 }
 
@@ -236,6 +238,8 @@ pub fn open(
     opened
 }
 
+// Its own frame, which is gone before the sound starts.
+#[inline(never)]
 fn prepare(
     route: &Route,
     pci: &mut Mechanism1,
@@ -281,10 +285,9 @@ fn prepare(
             clock,
         });
     }
-    Ok(Sound {
-        card: Card::new(Window(()), layout, 1),
-        done: false,
-    })
+    // SAFETY: As for LEASE: written once, and `Sound` has the only reference from here on.
+    let card = unsafe { (*ptr::addr_of_mut!(CARD)).write(Card::new(Window(()), layout, 1)) };
+    Ok(Sound { card, done: false })
 }
 
 /// The card must see what the processor wrote, so it may not ask to pass the caches by.
@@ -374,7 +377,7 @@ fn lease(
 
 impl Sound {
     pub fn card(&mut self) -> &mut Card<Window> {
-        &mut self.card
+        self.card
     }
     /// One short step, on every tick of the kernel. None: the sound of this run is over.
     pub fn tick(&mut self) -> Option<Status> {

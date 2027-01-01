@@ -490,11 +490,14 @@ extern "C" fn run() -> ! {
         paging.begin_scratch(frames);
         nvme_probe::run(_discovery, frames, &mut paging, &map);
     }
-    #[cfg(feature = "native-hda")]
+    // Beside the disk, the trial of the disk starts it.
+    #[cfg(all(feature = "native-hda", not(feature = "native-hda-beside")))]
     {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
-        hda_probe::run(_discovery, &map, frames, &mut paging);
+        if let Some(opened) = hda_probe::open(_discovery, &map, frames, &mut paging) {
+            hda_probe::run(opened, || {});
+        }
     }
     #[cfg(feature = "native-window-session-net")]
     if let Some(disk) = &nvme_disk {

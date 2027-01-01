@@ -171,6 +171,8 @@ jobs:
           python3 -B tools/tokenguard.py run -- python3 -B tools/run_nvme.py
           python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature native-nvme-probe-usb-off
           python3 -B tools/tokenguard.py run -- python3 -B tools/run_nvme.py --case intel-bus-512-kept-off
+          python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature native-hda-beside
+          python3 -B tools/tokenguard.py run -- python3 -B tools/run_nvme.py --case intel-bus-512-sound --case intel-bus-4096-sound --case intel-bus-512-sound-astray --case intel-bus-4096-sound-astray --case intel-bus-512-sound-recorded --case intel-bus-4096-sound-recorded
       - name: First look at one disk, which cannot write to it
         run: |
           set -euo pipefail

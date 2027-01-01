@@ -689,6 +689,14 @@ pub(super) fn state(requester: u16) -> Option<(bool, Result<Option<Fault>, Error
     };
     Some((open, unit.fault(requester)))
 }
+/// For the trial: whether an Intel unit holds a record that the kernel did not read yet.
+#[cfg(feature = "native-hda-beside")]
+pub(super) fn pending() -> bool {
+    unit().is_some_and(|unit| match &unit.hardware {
+        Hardware::Intel(unit) => unit.registers.read32(0x34) & 2 != 0,
+        Hardware::Amd(_) => false,
+    })
+}
 /// For the trial: takes the pages of a device away while its bus mastering is still on.
 #[cfg(feature = "native-nvme-probe")]
 pub(super) fn withhold(requester: u16) -> Result<(), Error> {

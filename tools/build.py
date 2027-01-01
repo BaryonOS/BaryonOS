@@ -299,7 +299,7 @@ KERNEL_FEATURES += ["test-h03-audio-right"]
 # H03 row 6: broker-only PCM submission on the TEST profile.
 KERNEL_FEATURES += ["test-h03-audio-pcm"]
 # Kernel-only playback over Intel HD Audio (own line, same reason).
-KERNEL_FEATURES += ["native-hda"]
+KERNEL_FEATURES += ["native-hda", "native-hda-beside"]
 # Issue 1755: kernel-only NVMe disk fixture (own line, same reason).
 KERNEL_FEATURES += ["native-nvme-probe", "native-nvme-probe-usb-off"]
 # A first look at the disk of one computer, which BARYON_LOOK_TARGET names (kernel/src/m2/look.rs). It pairs with the

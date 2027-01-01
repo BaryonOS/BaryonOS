@@ -62,8 +62,13 @@ class Hda(unittest.TestCase):
         source = (gate.ROOT / "kernel/src/main.rs").read_text(encoding="utf-8")
         rule = source[:source.index('compile_error!("native-hda exclusively')].rsplit("#[cfg(", 1)[1]
         self.assertIn('all(\n    feature = "native-hda",\n    any(', rule)
-        for product in ("milestone-m3", "framebuffer", "nvme-disk", "native-xhci-probe"):
+        for product in ("milestone-m3", "framebuffer", "native-window-session"):
             self.assertIn(f'feature = "{product}",', rule)
+        # A disk or USB only in the trial with both, and that one is also a trial of the disk.
+        self.assertIn('not(feature = "native-hda-beside"),\n            any(feature = "native-xhci-probe", feature = "nvme-disk")', rule)
+        features = (gate.ROOT / "kernel/Cargo.toml").read_text(encoding="utf-8")
+        self.assertIn('native-hda-beside = ["native-hda", "native-nvme-probe"]\n', features)
+        self.assertEqual(features.count("native-hda-beside"), 1)
 
 
 if __name__ == "__main__":

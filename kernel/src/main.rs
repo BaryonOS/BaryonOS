@@ -237,10 +237,13 @@ compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audi
         feature = "native-rtc",
         feature = "native-acpi-s5",
         feature = "native-acpi-s3",
-        feature = "native-xhci-probe",
-        feature = "nvme-disk",
+        feature = "native-window-session",
         feature = "virtio-snd-transport",
-        feature = "native-dispi-probe"
+        feature = "native-dispi-probe",
+        all(
+            not(feature = "native-hda-beside"),
+            any(feature = "native-xhci-probe", feature = "nvme-disk")
+        )
     )
 ))]
 compile_error!("native-hda exclusively owns the single-CPU IF0 sound card fixture");

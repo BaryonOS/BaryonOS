@@ -1,6 +1,6 @@
 # ADR-HDA-KERNEL-20270101 — Playback over Intel HD Audio from the kernel
 
-**Status:** Proposed for virtual machines, in the test image `native-hda` only. No product image contains it, and nothing here was tried on hardware.
+**Status:** Proposed for virtual machines, in the test images `native-hda` and `native-hda-beside` only. No product image contains it, and nothing here was tried on hardware.
 
 ## Context
 
@@ -40,8 +40,16 @@ Until now the kernel could only play through the sound device of a virtual machi
 | `cut-early` | A card that is cut off while it starts does not come back at the next tick |
 | `fault`, `power-off`, `restart` | The sound ends within the periods that were sent, and nothing repeats in the 300 ms after it |
 
+`native-hda-beside` has the same card with an NVMe disk and a USB keyboard behind one IOMMU. Six cases in `tools/run_nvme.py`, each with sectors of 512 and of 4096 bytes:
+
+| Case | What it shows |
+| --- | --- |
+| `sound` | The disk reads after every tick of the sound and USB works; all of the sound comes out once and in order. A disk that is slow on the host can cause whole periods of silence in between, and the kernel counts them |
+| `sound-astray` | The card writes to a page of the kernel, and right after that another device fills the only fault record of this IOMMU. The disk reads and writes on, the keyboard works, and neither is blamed |
+| `sound-recorded` | The same, but the faults of the card are recorded: a record is lost, and the disk and USB close. This is what "not recorded" prevents |
+
 The IOMMU and the card are those of QEMU. Its codec keeps up to 20 ms of sound, so the trial waits that long before an ordinary stop.
 
-The longest tick took about 30,000 instructions, and the runner refuses more than 50,000. That says nothing about the time on real hardware. Not tested: a card with memory reserved by the firmware, one with "No Snoop" on, and that the entry in the IOMMU opens before bus mastering and not after it.
+The longest tick took about 30,000 instructions, and the runner refuses more than 50,000. That says nothing about the time on real hardware. Not tested: an AMD IOMMU, a card with memory reserved by the firmware, one with "No Snoop" on, and that the entry in the IOMMU opens before bus mastering and not after it.
 
-**Rollback:** Remove the feature `native-hda` with `kernel/src/m2/hda.rs`, `hda_probe.rs`, `tools/run_hda.py` and its step in `native-xhci.yml`. No other kernel contains any of it, and nothing is stored on a disk.
+**Rollback:** Remove the features `native-hda` and `native-hda-beside` with `kernel/src/m2/hda.rs`, `hda_probe.rs`, `tools/run_hda.py` and its step in `native-xhci.yml`, and the cases with sound in `nvme_probe.rs` and `tools/run_nvme.py`. No other kernel contains any of it, and nothing is stored on a disk.

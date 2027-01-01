@@ -63,6 +63,17 @@ class Nvme(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gate.check_serial(case, accepted, 33, False)
 
+    def test_only_counted_pauses_of_whole_periods_pass(self):
+        sound, pause = bytes(range(1, 241)) * 32, bytes(1920)
+        count = f"{gate.SILENT}{2:016x}"
+        self.assertEqual(gate.without_pauses(pause[:400] + sound[:3840] + pause * 2 + sound[3840:] + pause * 3, count),
+                         (pause[:400] + sound + pause * 3, 2))
+        for bad, line in ((sound[:1920] + pause * 3 + sound[1920:], count), (sound[:1920] + pause + sound[1920:], "")):
+            with self.assertRaises(ValueError):
+                gate.without_pauses(bad, line)
+        # Half a period of silence stays in the recording, where it is an error.
+        self.assertNotEqual(gate.without_pauses(sound[:1920] + pause[:960] + sound[1920:], count)[0], sound)
+
     def test_the_image_changes_only_where_the_kernel_writes(self):
         for case, sector in (("bus-512", 512), ("bus-4096", 4096)):
             with self.subTest(case=case):

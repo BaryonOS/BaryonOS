@@ -1,6 +1,7 @@
 //! The trial of the sound card: start, two seconds of sound, stop, and what goes wrong. The
 //! machine says with a test device `edu` at a place of its own which case this is. Everything that
-//! only a trial does to the card is here; `hda` calls it.
+//! only a trial does to the card is here; `hda` calls it. With `native-hda-beside` the trial of the
+//! disk runs it, beside a disk and USB that work.
 use super::{
     clock::Clock,
     hda::{self, Refused, Sound},
@@ -19,7 +20,11 @@ use pci_core::{Mechanism1, PciAddress, PciConfigAccess};
 /// The device `edu`.
 const EDU: u32 = 0x11e8_1234;
 /// Places of it on bus 0, from this one on, in the order of the cases.
-const FIRST: u8 = 16;
+const FIRST: u8 = if cfg!(feature = "native-hda-beside") {
+    20
+} else {
+    16
+};
 /// The IOMMU records what the card does wrong.
 const RECORDS: u32 = 1;
 /// The firmware left the card running.
@@ -116,22 +121,32 @@ fn say(name: &[u8]) {
     serial::write(b"\n");
 }
 
-struct Trial {
+pub struct Opened {
+    sound: Sound,
+    clock: Clock,
+    /// A page of the kernel, filled, that the card must not change.
+    guard: u64,
+}
+struct Trial<F> {
     sound: Sound,
     clock: Clock,
     next: u64,
     longest: u64,
+    /// What else the computer does after each tick.
+    beside: F,
 }
-impl Trial {
+impl<F: FnMut()> Trial<F> {
     /// The next tick of the kernel.
     fn tick(&mut self) -> Option<Status> {
         while self.clock.now_us() < self.next {
             spin_loop();
         }
-        self.next += TICK_US;
+        // As a timer: a tick that was missed does not come later.
         let before = self.clock.now_us();
+        self.next = before + TICK_US;
         let status = self.sound.tick();
         self.longest = self.longest.max(self.clock.now_us() - before);
+        (self.beside)();
         status
     }
     fn until(&mut self, wanted: impl Fn(Status) -> bool) -> Option<Status> {
@@ -198,6 +213,9 @@ impl Trial {
         serial::hex(b"HDA:PLAYED:", counts.played.into());
         serial::hex(b"HDA:STARVED:", counts.starved.into());
         serial::hex(b"HDA:LATE:", counts.late.into());
+        // A disk that is slow on the host can leave the card without sound for a period.
+        #[cfg(feature = "native-hda-beside")]
+        serial::hex(b"HDA:SILENT:", counts.silent.into());
     }
 }
 
@@ -215,12 +233,12 @@ fn marks() -> u32 {
     })
 }
 
-pub fn run(
+pub fn open(
     discovery: &Discovery,
     memory: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
-) {
+) -> Option<Opened> {
     say(b"BEGIN");
     CASE.store(marks(), Relaxed);
     let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_CLOCK"));
@@ -235,14 +253,29 @@ pub fn run(
     GUARD.store(guard, Relaxed);
     let sound = match hda::open(discovery, frames, paging, memory) {
         Ok(sound) => sound,
-        Err(Refused::Absent) => return say(b"ABSENT"),
-        Err(Refused::Isolation) => return say(b"REFUSED:ISOLATION"),
         Err(refused) => {
-            serial::hex(b"HDA:REFUSED:", refused as u64);
-            return;
+            match refused {
+                Refused::Absent => say(b"ABSENT"),
+                Refused::Isolation => say(b"REFUSED:ISOLATION"),
+                _ => serial::hex(b"HDA:REFUSED:", refused as u64),
+            }
+            return None;
         }
     };
     say(b"CONTAINED");
+    Some(Opened {
+        sound,
+        clock,
+        guard,
+    })
+}
+
+pub fn run(opened: Opened, beside: impl FnMut()) {
+    let Opened {
+        sound,
+        clock,
+        guard,
+    } = opened;
     if is(USED) {
         hda::left_running();
     }
@@ -251,6 +284,7 @@ pub fn run(
         clock,
         next: clock.now_us(),
         longest: 0,
+        beside,
     };
     if is(CUT_EARLY) {
         for _ in 0..7 {
