@@ -2,7 +2,7 @@
 
 Proposal for the Builder, who decides; nothing here changes the product. It answers condition 1 of the verdict
 on [#1309](https://github.com/BaryonOS/BaryonOS/issues/1309#issuecomment-8270174605): a memory plan, and the
-means to measure. The measurement has not run yet. The design is section 6 of
+measurement of the time. The design is section 6 of
 [U04-ACCESSIBILITY-BROKER](U04-ACCESSIBILITY-BROKER.md).
 
 ## Memory of the compositor
@@ -43,7 +43,7 @@ desktop now draws with the letters of the language file. The largest parts of th
 | I. A higher limit for every process | any | `USER_QUOTA`, `MAPS` in `kernel/src/m2/m3.rs` and their tests change, and every process may take more memory. |
 
 **Recommendation: A, as now in the TEST build.** It keeps 64 KiB, 512 nodes and the room for pictures, and needs
-no saving first. B waits for the measurement: it is only worth 16 pages if readings are often cut short
+no saving first. B is only worth 16 pages if readings are often cut short
 ([U04-S3-CHANGES](U04-S3-CHANGES.md), decision 1). C is the first saving when the desktop needs more room.
 
 **Consequence for security.** A adds no call, right, mapping or reader. One buffer means that a new, unfinished or refused tree erases the last good one (N-A2
@@ -87,6 +87,30 @@ Run it with and without trees; the difference is the cost.
   nodes is not in the numbers, and neither is drawing a window of 1920 by 1080.
 - Without KVM the numbers say nothing about the limit. The report names the accelerator.
 
+### Result
+
+Three pairs of runs with KVM on a hosted machine, 1 January 2027, run
+[53149246583](https://github.com/BaryonOS/BaryonOS/actions/runs/53149246583) on `ecfd1a9b1` (the code of this page on
+`43cefd970`). The run was cancelled after this step. Each number is the lowest and highest of the three runs, 40 keys each.
+
+| Number | Without trees | With a tree of 37,969 bytes |
+|---|---|---|
+| Key to answer of Sheets, median | 12.1 to 13.6 ms | 13.5 to 15.6 ms |
+| Key to picture, median | 87.1 to 87.8 ms | 93.1 to 94.4 ms |
+| Key to picture, 95th percentile | 96.3 to 97.3 ms | 100.6 to 116.7 ms |
+| Key to the whole tree, median | | 133 to 138 ms |
+| Key to the whole tree, 95th percentile | | 144 to 149 ms |
+| First to last piece | | 50 ms (5 ticks; once 6) |
+| Processor time for a key | 107 to 108 ms | 116 to 121 ms |
+
+- **The 100 ms of section 7 does not hold for the fullest window.** The tree alone is whole after some 135 ms, before
+  the reader has asked for it and before any speech. The way of the pieces takes 50 ms of that. Most of the rest is the
+  picture, which Sheets sends first.
+- So "the focused node first" for the reader is not enough by itself: the way from the application has to become
+  shorter too. Candidates: the tree before the picture, more pieces in a turn, or only what changed (`UPDATE`).
+- A tree costs 8 to 14 ms of processor time for each key and makes the picture some 6 ms later. Only a TEST build pays that.
+- The way from the compositor to the reader is not measured yet.
+
 ### To run it with KVM on a hosted machine
 
 No workflow has to change. As with `claude/measure-theme-fixed` on 30 December 2026, a branch that is never merged
@@ -117,6 +141,6 @@ step "Flashes in each theme". Cancel the run after that step; only a run on `mai
 
 ## Not checked
 
-- No run in a virtual machine, so none of the times exists yet.
+- A smaller tree, such as that of an ordinary window, and a physical computer.
 - The trial image, the recovery image and the desktop to try have other options; their pages were not counted.
 - A was built only to count pages: no run, and the tests that compare Dutch and English were not changed.
