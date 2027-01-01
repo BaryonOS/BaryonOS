@@ -294,10 +294,10 @@ LINE = (380, 2, 900, 58)  # what stays above Files while the person looks there
 
 
 def guest(d: Desktop) -> None:
-    """From the lock to the choice of a profile, and from there to the same desktop."""
-    d.keys("ret")
-    d.settle()
-    d.keys("ret")
+    """From the lock past the choice of a profile and its page to the same desktop."""
+    for _ in range(3):
+        d.keys("ret")
+        d.settle()
 
 
 def asks(start) -> None:
