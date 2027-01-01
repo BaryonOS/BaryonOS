@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "f3079f1836b32e15795d2015215a245ed134cb7f",
+  "branch": "claude/project-thread-d6eqxx",
+  "task": "Translate the two texts about a computer with too little memory and shorten the name of the Privacy page in seven languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The texts exist in all 24 languages. A second language model assessed them, with back-translations; no person has reviewed them. The installer pages and two pages of Settings were drawn in every language on the host. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
