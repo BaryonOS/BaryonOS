@@ -42,7 +42,7 @@ The kernel feature `native-nvme-look` has no hold. It is a kernel of its own, wi
 
 ## Stopping the disk
 
-At power-off and at a restart that a person asks for, the kernel first ends every process. Then it ends the queues of the disk, at most one second for each of the two, tells the disk that the power goes off and waits for its answer: 5 seconds, or twice what the disk itself says it needs. Together this takes at most 60 seconds. The notice also goes out when the disk does not answer about its queues or still has a request. The page then says `P0 STOPPING THE DISK` and asks the person to wait one minute, also at a restart. After the answer it takes the registers and the memory away from the disk. The log says `NVME:STOPPED`, or `NVME:NOT_STOPPED` with the reason.
+At power-off and at a restart that a person asks for, the kernel first ends every process. Then it ends the queues of the disk, at most one second for each of the two, tells the disk that the power goes off and waits for its answer: 5 seconds, or twice what the disk itself says it needs. Together this takes at most 60 seconds. The notice also goes out when the disk does not answer about its queues or still has a request. The page then says `P0 STOPPING THE DISK` and asks the person to wait two minutes, also at a restart. After the answer it takes the registers and the memory away from the disk. The log says `NVME:STOPPED`, or `NVME:NOT_STOPPED` with the reason.
 
 - Without an answer the computer goes on, and the disk is not reset, because it can still be saving its own tables. What was saved had its flush before; the disk counts a loss of power.
 - The USB controller stops too, at most one second, and then loses its access to memory. Before, it lost that access while it still worked.
