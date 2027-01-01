@@ -63,9 +63,12 @@ impl<'a> Map<'a> {
     /// Map `start..end`, widened to whole pages. `None`: empty, too high, no table left, or a part
     /// was mapped before. The map is then incomplete and must not be used.
     pub fn add(&mut self, start: u64, end: u64, kind: Kind) -> Option<()> {
+        if start >= end {
+            return None;
+        }
         let end = end.checked_add(PAGE - 1)? & !(PAGE - 1);
         let mut at = start & !(PAGE - 1);
-        if at >= end || end > 1 << 39 {
+        if end > 1 << 39 {
             return None;
         }
         let never = if self.el2 { 1 << 54 } else { 3 << 53 }; // not executable
@@ -164,6 +167,8 @@ mod tests {
         };
         assert_eq!(add(&[(0x1000, 0x1000)]), None, "empty");
         assert_eq!(add(&[(0x2000, 0x1000)]), None, "reversed");
+        assert_eq!(add(&[(0x2001, 0x2001)]), None, "empty inside a page");
+        assert_eq!(add(&[(0x2002, 0x2001)]), None, "reversed inside a page");
         assert_eq!(add(&[(0x1000, u64::MAX)]), None, "overflow");
         assert_eq!(add(&[((1 << 39) - 4096, 1 << 39)]), Some(()), "last page");
         assert_eq!(add(&[(1 << 39, (1 << 39) + 1)]), None, "too high");
