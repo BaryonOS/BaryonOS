@@ -30,7 +30,7 @@ pub const PAUSE_MS: u64 = 100;
 pub const START_LIMIT_MS: u64 = 20_000;
 /// Pauses before a disk that is not ready is given up.
 const PAUSES: u8 = 100;
-/// What a reset costs of them: some sticks need a second before they answer.
+/// How many of them follow a reset without a command between them: some sticks need a second before they answer.
 const RESET_PAUSES: u8 = 10;
 /// Reads in a row that fail for another reason than a bad place on the disk. After that the
 /// disk is given up.
@@ -228,7 +228,8 @@ enum Task {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Phase {
     Idle,
-    Pause,
+    /// So many pauses are left.
+    Pause(u8),
     Command,
     Data,
     /// The data ended with a halt.
@@ -300,7 +301,7 @@ impl Disk {
     pub fn step(&self) -> Option<Step> {
         Some(match self.phase {
             Phase::Idle | Phase::Gone => return None,
-            Phase::Pause => Step::Pause,
+            Phase::Pause(_) => Step::Pause,
             Phase::Command => Step::Send(self.command()),
             Phase::Data => match self.task {
                 Task::Read { .. } => Step::ReceiveBlocks(self.length()),
@@ -322,7 +323,8 @@ impl Disk {
     pub fn finished(&mut self, outcome: Outcome) -> Option<Event> {
         self.phase = match (self.phase, outcome) {
             (Phase::Idle | Phase::Gone, _) => return None,
-            (Phase::Pause, _) => {
+            (Phase::Pause(left @ 2..), _) => Phase::Pause(left - 1),
+            (Phase::Pause(_), _) => {
                 self.begin(Task::Inquiry);
                 return None;
             }
@@ -522,13 +524,13 @@ impl Disk {
         self.again(RESET_PAUSES)
     }
 
-    /// Begins the start again after a pause.
+    /// Begins the start again after this many pauses.
     fn again(&mut self, cost: u8) -> Option<Event> {
         self.pauses += cost;
         if self.pauses > PAUSES {
             return self.gone(Gone::NotReady);
         }
-        self.phase = Phase::Pause;
+        self.phase = Phase::Pause(cost);
         None
     }
 

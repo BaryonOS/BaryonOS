@@ -1,4 +1,6 @@
-use nieuw_os_usb_core::storage::{select, Disk, Event, Gone, Outcome, Size, Step, Storage};
+use nieuw_os_usb_core::storage::{
+    select, Disk, Event, Gone, Outcome, Size, Step, Storage, PAUSE_MS,
+};
 
 const INTERFACE: [u8; 9] = [9, 4, 0, 0, 2, 8, 6, 0x50, 0];
 const INPUT: [u8; 7] = [7, 5, 0x81, 2, 0, 2, 0];
@@ -622,14 +624,20 @@ fn an_empty_packet_before_the_status_is_passed_once() {
 fn a_stick_that_needs_a_second_gets_it() {
     let mut model = Model::new();
     let mut disk = Disk::new(STICK);
-    let mut left = 8;
-    let end = run(&mut disk, &mut model, |step, answer| {
-        if matches!(step, Step::Send(_)) && left > 0 {
-            left -= 1;
-            return Answer::Stalled;
+    // Each command that comes too early begins the second again.
+    let (mut tries, mut paused) = (0, 0);
+    let end = run(&mut disk, &mut model, |step, answer| match step {
+        Step::Pause => {
+            paused += PAUSE_MS;
+            answer
         }
-        answer
+        Step::Send(_) if paused < 1_000 => {
+            (tries, paused) = (tries + 1, 0);
+            Answer::Stalled
+        }
+        _ => answer,
     });
+    assert_eq!(tries, 1);
     assert!(matches!(end, Some(Event::Ready(_))), "{end:?}");
 }
 
