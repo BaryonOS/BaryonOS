@@ -62,7 +62,8 @@ the first start after the authenticated enrolment in the recovery environment, u
 recovery start used and never with a lower version than a record that is still there. Until then the
 registration is unfinished, and not `ANCHOR_LOST`. Only an authenticated enrolment can make this state,
 and the loader accepts it only with proof of that enrolment. A missing record, a cleared variable or a
-changed disk never makes it; then it is `ANCHOR_LOST`. The form of that proof is designed with the code.
+changed disk never makes it; then it is `ANCHOR_LOST`. The form of that proof is in
+ADR-TPM-RECOVERY-PROOF-20270101 (amendment of 1 January 2027).
 
 The separate route for security updates without a working TPM, which the project owner required on
 17 December 2026, is in ADR-LOADER-REPLACEMENT-20261231. Until it is built such a computer receives no new

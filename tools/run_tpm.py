@@ -453,6 +453,25 @@ class SlowExtend(BadRandom):
         return data
 
 
+class SlowCommands(BadRandom):
+    """A TPM that answers every command just inside the limit of one command, while `slow`. An operation of AUTH has
+    10 s for all its commands together, so it ends too early (docs/contracts/TPM2-CRB.md)."""
+    SECONDS = 1.9
+
+    def __init__(self):
+        super().__init__("refused")
+        self.slow = False
+
+    def request(self, data: bytes) -> bytes:
+        if self.slow:
+            self.spoiled += 1
+            time.sleep(self.SECONDS)
+        return data
+
+    def answer(self, data: bytes) -> bytes:
+        return data
+
+
 def commands(log: str):
     """The commands in a swtpm log of level 20."""
     for block in re.findall(r"SWTPM_IO_Read: length \d+\n((?: [0-9A-F]{2})+ ?\n(?:(?: [0-9A-F]{2})+ ?\n)*)", log):

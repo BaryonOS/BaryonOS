@@ -3714,6 +3714,28 @@ mod usb_stick {
     }
 
     #[test]
+    fn the_end_of_another_entry_is_not_the_end_of_this_one() {
+        let mut run = with_stick(|command, _| first_read(Mode::Silent, command));
+        let stick = run.stick();
+        assert_eq!(run.controller.stick_read(stick, 5, 1), Ok(true));
+        run.events(20);
+        let waiting = |world: &World| {
+            let slots = world.slots.iter().enumerate();
+            let mut found = slots.filter_map(|(at, slot)| Some((at, slot.as_ref()?.waiting[IN]?)));
+            found.next().expect("the stick owes the data")
+        };
+        let (number, entry) = run.model.set(|world| waiting(world));
+        for pointer in [entry.0 - 16, entry.0 + 16, 0] {
+            run.model
+                .set(|world| world.event([pointer as u32, 1 << 24, transfer_event(number, IN)]));
+            run.events(5);
+            assert_eq!(run.model.set(|world| waiting(world)), (number, entry));
+            let mut bytes = [0; PAGE_BYTES];
+            assert_eq!(run.controller.stick_take(stick, &mut bytes), Ok(None));
+        }
+    }
+
+    #[test]
     fn a_recovery_has_the_order_of_the_standard_and_the_stick_goes_on() {
         const RESET: [u8; 8] = [0x21, 0xff, 0, 0, 0, 0, 0, 0];
         const FROM: [u8; 8] = [2, 1, 0, 0, 0x81, 0, 0, 0];

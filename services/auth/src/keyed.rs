@@ -9,7 +9,7 @@ use nieuw_os_tpm_crb::codec::{
     PAK_PUBLIC, SEALED_PUBLIC,
 };
 pub use nieuw_os_tpm_crb::o2::Look;
-use nieuw_os_tpm_crb::o2::{wrapped, Op, ANSWER_MAX, EPOCH_FIRST};
+use nieuw_os_tpm_crb::o2::{wrapped, Op, ANSWER_MAX, CHANGE_AT, EPOCH_FIRST, PHASES};
 pub use tpm_session::ENTROPY;
 use tpm_session::{cp_hash, ek_kind, ek_name, name, salt, AuthValue, Name, Role, SessionKey};
 use zeroize::Zeroizing;
@@ -98,14 +98,28 @@ fn sized(bytes: &[u8], at: usize) -> Result<(&[u8], usize), Stop> {
 fn target(op: Op, request: &[u8]) -> Name {
     let (public, after) = match op {
         Op::EpochAdvance => (EAO_PUBLIC, 0),
-        Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt => (PAK_PUBLIC, 0),
+        Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt | Op::Change => {
+            (PAK_PUBLIC, 0)
+        }
         // It uses the PAK and only loads the object behind it.
         Op::Check => (PAK_PUBLIC, wrapped(SEALED_PUBLIC)),
-        Op::Unseal => (SEALED_PUBLIC, 0),
+        Op::Unseal | Op::Share => (SEALED_PUBLIC, 0),
+        Op::Replace => (PAK_PUBLIC, wrapped(PAK_PUBLIC)),
         _ => return [0; 34],
     };
-    let at = request.len() - 1 - after - wrapped(public);
+    let at = op.number_at() - after - wrapped(public);
     name(&request[at..at + public])
+}
+
+/// The signatures that an [`Op::Change`] or [`Op::Replace`] has to make and to verify.
+fn asks(request: &[u8]) -> Option<(usize, usize)> {
+    let (made, right) = (PHASES.len() + 1, 2);
+    match *request.get(CHANGE_AT)? >> 1 {
+        0 => Some((made, right)),
+        1 => Some((made + PHASES.len(), right)),
+        2 => Some((made + PHASES.len(), right + 1)),
+        _ => None,
+    }
 }
 
 fn talk(
@@ -154,9 +168,12 @@ fn talk(
     let empty = AuthValue::EMPTY;
     let auth = match op {
         Op::Pcrs | Op::EpochRead | Op::DefineEpoch | Op::Check => AuthValue::EMPTY,
+        // The share has none.
+        Op::SealShare | Op::Share => AuthValue::EMPTY,
         _ => AuthValue::new(request[..DIGEST].try_into().map_err(|_| Stop::Distrust)?),
     };
-    let target = target(op, request);
+    let mut auth = auth;
+    let mut target = target(op, request);
     let (mut srk, mut index) = ([0; 34], [0; 34]);
     let (mut signatures, mut verified) = (0, 0);
     let mut proved = false;
@@ -187,14 +204,24 @@ fn talk(
                 }
                 (Op::CreatePak, 0x153) => wrap(got, PAK_PUBLIC, reply)?,
                 (Op::CreateEao, 0x153) => wrap(got, EAO_PUBLIC, reply)?,
-                (Op::Seal, 0x153) => {
+                (Op::Seal | Op::SealShare, 0x153) => {
                     let (item, parent) = reply.split_at_mut(wrapped(SEALED_PUBLIC));
                     wrap(got, SEALED_PUBLIC, item)?;
                     parent.copy_from_slice(&srk);
                 }
                 // It only proves that the PAK takes this authValue, before the TPM verifies.
-                (Op::Renew | Op::Reapprove, 0x15d) if !core::mem::replace(&mut proved, true) => {}
-                (Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt, 0x15d) => {
+                (Op::Renew | Op::Reapprove | Op::Change | Op::Replace, 0x15d)
+                    if !core::mem::replace(&mut proved, true) => {}
+                (
+                    Op::Approve
+                    | Op::Mark
+                    | Op::Renew
+                    | Op::Reapprove
+                    | Op::Adopt
+                    | Op::Change
+                    | Op::Replace,
+                    0x15d,
+                ) => {
                     // `TPMT_SIGNATURE` with an HMAC of SHA-256.
                     let mac = got.strip_prefix(&[0, 5, 0, 0x0b]).ok_or(Stop::Distrust)?;
                     let place = reply.get_mut(DIGEST * signatures..DIGEST * (signatures + 1));
@@ -202,12 +229,22 @@ fn talk(
                     place.ok_or(Stop::Distrust)?.copy_from_slice(mac);
                     signatures += 1;
                 }
-                (Op::Renew | Op::Reapprove | Op::Check, 0x177) => verified += 1,
-                (Op::Unseal, 0x15e) if command.attributes & ENCRYPT != 0 => {
+                (Op::Renew | Op::Reapprove | Op::Check | Op::Change, 0x177) => verified += 1,
+                // From here on the new PAK signs, and the old one nothing more.
+                (Op::Replace, 0x177) => {
+                    verified += 1;
+                    if verified == 2 {
+                        let (rest, value) = request.split_last_chunk().ok_or(Stop::Distrust)?;
+                        let at = op.number_at() - wrapped(PAK_PUBLIC);
+                        target = name(&rest[at..at + PAK_PUBLIC]);
+                        auth = AuthValue::new(value);
+                    }
+                }
+                (Op::Unseal | Op::Share, 0x15e) if command.attributes & ENCRYPT != 0 => {
                     let u = accepted.open::<DIGEST>().ok_or(Stop::Distrust)?;
                     reply.copy_from_slice(&u[..]);
                 }
-                (Op::Unseal, 0x15e) => return Err(Stop::Distrust),
+                (Op::Unseal | Op::Share, 0x15e) => return Err(Stop::Distrust),
                 _ => {}
             }
         }
@@ -217,7 +254,8 @@ fn talk(
             // account, or the traffic could lead to another one.
             let answer = split(&mut heard)?;
             let (area, end) = sized(answer, 10)?;
-            let number = EPOCH_FIRST + u32::from(*request.last().ok_or(Stop::Distrust)?);
+            let number =
+                EPOCH_FIRST + u32::from(*request.get(op.number_at()).ok_or(Stop::Distrust)?);
             if !area.starts_with(&number.to_be_bytes()) || !heard.is_empty() {
                 return Err(Stop::Distrust);
             }
@@ -232,11 +270,25 @@ fn talk(
             return match (op, signatures, verified) {
                 (Op::Approve, 3, 0)
                 | (Op::Mark, 1, 0)
-                | (Op::Renew | Op::Reapprove, 4, 2)
+                | (Op::Renew, 4, 2)
                 | (Op::Adopt, 4, 0)
                 | (Op::Check, 0, 3) => Ok(()),
+                // What was asked decides how much of it there has to be.
+                (Op::Reapprove | Op::Change | Op::Replace, made, right)
+                    if asks(request) == Some((made, right)) =>
+                {
+                    reply[DIGEST * made..].fill(0);
+                    Ok(())
+                }
                 (
-                    Op::Approve | Op::Mark | Op::Renew | Op::Reapprove | Op::Adopt | Op::Check,
+                    Op::Approve
+                    | Op::Mark
+                    | Op::Renew
+                    | Op::Reapprove
+                    | Op::Adopt
+                    | Op::Check
+                    | Op::Change
+                    | Op::Replace,
                     ..,
                 ) => Err(Stop::Ended(Fault::Unavailable)),
                 _ => Ok(()),
@@ -266,15 +318,20 @@ fn talk(
                 Op::CreateEao => &[0],
                 _ => &[],
             };
-            size = 2 + DIGEST + 2 + data.len();
+            let (value, data): (&[u8], _) = match op {
+                Op::SealShare => (&[], &request[DIGEST..]),
+                _ => (&request[..DIGEST], data),
+            };
+            size = 2 + value.len() + 2 + data.len();
             if size > SENSITIVE || !parameters.starts_with(&(size as u16).to_be_bytes()) {
                 return Err(Stop::Distrust);
             }
             let place = parameters.get_mut(2..2 + size).ok_or(Stop::Distrust)?;
-            place[..2].copy_from_slice(&(DIGEST as u16).to_be_bytes());
-            place[2..2 + DIGEST].copy_from_slice(&request[..DIGEST]);
-            place[2 + DIGEST..4 + DIGEST].copy_from_slice(&(data.len() as u16).to_be_bytes());
-            place[4 + DIGEST..].copy_from_slice(data);
+            place[..2].copy_from_slice(&(value.len() as u16).to_be_bytes());
+            let (sent, rest) = place[2..].split_at_mut(value.len());
+            sent.copy_from_slice(value);
+            rest[..2].copy_from_slice(&(data.len() as u16).to_be_bytes());
+            rest[2..].copy_from_slice(data);
         }
         let secret = (size > 0).then(|| &mut parameters[2..2 + size]);
         let turn = key.turn(role, secret);

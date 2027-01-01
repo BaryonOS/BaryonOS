@@ -58,6 +58,8 @@ firmware, speech and larger language files still come. 64 MiB is six times the p
   segments of the present image span about 14.1 MB. That is no part of the disk format. The limits of the
   place and of the loader become two constants. Loader and update service refuse an image above the limit of
   the loader before anything is written. A release above it comes only after a new loader (#2418).
+  Amended by ADR-KERNEL-RANGE-20261231: the limit of the loader is an image file of 32 MiB, and its
+  segments fit in 32 MiB less one page. A loader on a kept disk holds these two numbers.
 - The smallest disk is the start of the data partition, 64 MiB of data and the second partition table:
   about 515 MiB.
 

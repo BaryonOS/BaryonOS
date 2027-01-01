@@ -1,31 +1,10 @@
-//! The driver process's half: descriptors and buffers.
+//! Descriptors and frames.
+use crate::control::{State, RDT, TDT};
 use crate::{
-    Error, Pool, BUFFER_BYTES, MAX_FRAME_BYTES, MIN_FRAME_BYTES, RECEIVE_ENTRIES, TRANSMIT_ENTRIES,
-    TRANSMIT_RING,
+    Card, Error, Hardware, BUFFER_BYTES, MAX_FRAME_BYTES, MIN_FRAME_BYTES, RECEIVE_ENTRIES,
+    TRANSMIT_ENTRIES, TRANSMIT_RING,
 };
-
-/// Which ring tail to move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ring {
-    /// Buffers for the card to fill.
-    Receive,
-    /// Frames for the card to send.
-    Transmit,
-}
-
-/// The ring page, the transmit buffer and the kernel calls of the driver process.
-pub trait Card {
-    /// One 32-bit read of the ring page, in a single access, at a multiple of 4. Untrusted.
-    fn load(&self, offset: usize) -> u32;
-    /// One 32-bit write of the ring page, at a multiple of 4.
-    fn store(&mut self, offset: usize, value: u32);
-    /// Writes zero to bytes of the transmit buffer.
-    fn clear(&mut self, bytes: core::ops::Range<usize>);
-    /// Orders all earlier memory accesses before all later ones.
-    fn barrier(&self);
-    /// Asks the kernel to move a ring tail.
-    fn tail(&mut self, ring: Ring, index: u32) -> Result<(), Error>;
-}
+use core::ops::Range;
 
 // Command bits of a transmit descriptor (7.2.10.1.4): whole frame, add the checksum, report.
 const COMMAND: u32 = (1 | 1 << 1 | 1 << 3) << 24;
@@ -36,96 +15,56 @@ const WIRE_BYTES: usize = 60;
 const DONE: u32 = 1;
 const END: u32 = 1 << 1;
 
-/// A frame in the receive pages, for the kernel to copy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Received {
-    /// Buffer number.
-    pub slot: u32,
-    /// Bytes of the frame.
-    pub length: usize,
-}
-
-/// Both rings of a card that the kernel has just started.
-pub struct Rings<C> {
-    card: C,
-    pool: Pool,
-    receive: u32,
-    held: Option<Received>,
-    transmit: u32,
-    /// shortcut: one frame is under way at a time, as the client has one; use the other seven
-    /// entries when a measurement asks for it.
-    until: Option<u64>,
-    dropped: u64,
-    closed: Option<Error>,
-}
-impl<C: Card> Rings<C> {
-    /// Fills the receive ring and gives all but one of its buffers to the card.
-    pub fn start(card: C, pool: Pool) -> Result<Self, Error> {
-        let mut rings = Self {
-            card,
-            pool: pool.checked()?,
-            receive: 0,
-            held: None,
-            transmit: 0,
-            until: None,
-            dropped: 0,
-            closed: None,
-        };
-        for entry in 0..TRANSMIT_ENTRIES {
-            rings.describe(TRANSMIT_RING, entry, 0, 0);
-        }
-        for slot in 0..RECEIVE_ENTRIES {
-            rings.describe_buffer(slot);
-        }
-        rings.card.barrier();
-        // A tail equal to the head means an empty ring, so one entry stays ours.
-        rings.card.tail(Ring::Receive, RECEIVE_ENTRIES - 1)?;
-        Ok(rings)
-    }
-
-    /// The next frame, which stays the same one until [`Self::release`]. Frames that the card
-    /// marks as bad are dropped and counted, at most one ring full in one call.
-    pub fn received(&mut self) -> Result<Option<Received>, Error> {
-        self.open()?;
-        for _ in 0..RECEIVE_ENTRIES {
-            if self.held.is_some() {
-                break;
-            }
-            let slot = self.receive;
-            let at = slot as usize * 16;
-            let word = self.card.load(at + 12);
+impl<H: Hardware> Card<H> {
+    /// Where the next frame lies in the receive pages. It stays the same one until
+    /// [`Self::release`]. Each call looks at one descriptor: a frame that the card marks as bad is
+    /// dropped and counted, and the answer is then `None` as well. The link is not looked at:
+    /// after a short loss this can be a frame of another network until [`Self::link`] is called.
+    pub fn received(&mut self) -> Result<Option<Range<usize>>, Error> {
+        self.running()?;
+        if self.held.is_none() {
+            let at = self.receive as usize * 16;
+            let word = self.hardware.load(at + 12);
             if word & DONE == 0 {
-                break;
+                return Ok(None);
             }
             // The length counts only with the status, so it is read after it.
-            self.card.barrier();
-            let length = (self.card.load(at + 8) & 0xffff) as usize;
+            self.hardware.barrier();
+            let length = (self.hardware.load(at + 8) & 0xffff) as usize;
             // Long frames are off, so each frame ends in its first buffer.
             if word & END == 0 || length > BUFFER_BYTES {
-                return Err(self.close(Error::Protocol));
+                return Err(self.stop(Error::Protocol));
             }
             let errors = word >> 8 & 0xff;
-            if errors == 0 && (MIN_FRAME_BYTES..=MAX_FRAME_BYTES).contains(&length) {
-                self.held = Some(Received { slot, length });
-            } else {
-                self.dropped += 1;
-                self.give_back(slot)?;
+            if errors != 0 || !(MIN_FRAME_BYTES..=MAX_FRAME_BYTES).contains(&length) {
+                self.dropped = self.dropped.saturating_add(1);
+                self.give_back();
+                return Ok(None);
             }
+            self.held = Some(length);
         }
-        Ok(self.held)
+        let start = self.receive as usize * BUFFER_BYTES;
+        Ok(self.held.map(|length| start..start + length))
     }
 
     /// Gives the buffer of the frame from [`Self::received`] back to the card, after the copy.
     pub fn release(&mut self) -> Result<(), Error> {
-        self.open()?;
-        let frame = self.held.take().ok_or(Error::Invalid)?;
-        self.give_back(frame.slot)
+        self.running()?;
+        self.held.take().ok_or(Error::Invalid)?;
+        self.give_back();
+        Ok(())
     }
 
-    /// Sends the first `length` bytes of the transmit buffer. Until [`Self::sent`] is true that
-    /// buffer belongs to the card. `now` and `timeout` are in the caller's own unit.
+    /// Whether a frame may be copied into the transmit page: no other one is under way.
+    pub fn can_send(&self) -> bool {
+        self.state == State::Running && self.until.is_none()
+    }
+
+    /// Sends the first `length` bytes of the transmit page. Until [`Self::sent`] is true that
+    /// page belongs to the card. `now` and `timeout` are in the caller's own unit. Without a link
+    /// the answer is [`Error::Offline`]; whether a reset is needed, [`Self::link`] tells.
     pub fn send(&mut self, length: usize, now: u64, timeout: u64) -> Result<(), Error> {
-        self.open()?;
+        self.running()?;
         if self.until.is_some() {
             return Err(Error::Busy);
         }
@@ -133,33 +72,35 @@ impl<C: Card> Rings<C> {
             return Err(Error::Range);
         }
         let until = now.checked_add(timeout).ok_or(Error::Range)?;
+        if !self.link()?.up {
+            return Err(Error::Offline);
+        }
         if length < WIRE_BYTES {
-            self.card.clear(length..WIRE_BYTES);
+            self.hardware.clear(length..WIRE_BYTES);
         }
         let word = COMMAND | length.max(WIRE_BYTES) as u32;
         self.describe(TRANSMIT_RING, self.transmit, self.pool.transmit, word);
-        self.card.barrier();
+        self.hardware.barrier();
         let next = (self.transmit + 1) % TRANSMIT_ENTRIES;
-        if let Err(error) = self.card.tail(Ring::Transmit, next) {
-            return Err(self.close(error));
-        }
+        self.hardware.write(TDT, next);
         self.until = Some(until);
         Ok(())
     }
 
     /// Whether the card has taken the frame of [`Self::send`]. That says nothing about the cable
-    /// or the other side. A card that is too late is closed, because it may still read the buffer.
+    /// or the other side. A card that is too late is closed, because it may still read the page.
     pub fn sent(&mut self, now: u64) -> Result<bool, Error> {
-        self.open()?;
+        self.running()?;
         let until = self.until.ok_or(Error::Invalid)?;
+        self.link()?;
         let at = TRANSMIT_RING + self.transmit as usize * 16;
-        if self.card.load(at + 12) & DONE != 0 {
-            self.card.barrier();
+        if self.hardware.load(at + 12) & DONE != 0 {
+            self.hardware.barrier();
             self.transmit = (self.transmit + 1) % TRANSMIT_ENTRIES;
             self.until = None;
             Ok(true)
         } else if now >= until {
-            Err(self.close(Error::Timeout))
+            Err(self.stop(Error::Timeout))
         } else {
             Ok(false)
         }
@@ -170,14 +111,23 @@ impl<C: Card> Rings<C> {
         self.dropped
     }
 
-    fn give_back(&mut self, slot: u32) -> Result<(), Error> {
+    /// Writes every descriptor of both rings.
+    pub(crate) fn fill_rings(&mut self) {
+        (self.receive, self.transmit) = (0, 0);
+        for entry in 0..TRANSMIT_ENTRIES {
+            self.describe(TRANSMIT_RING, entry, 0, 0);
+        }
+        for slot in 0..RECEIVE_ENTRIES {
+            self.describe_buffer(slot);
+        }
+    }
+    fn give_back(&mut self) {
+        let slot = self.receive;
         self.describe_buffer(slot);
-        self.card.barrier();
+        self.hardware.barrier();
         self.receive = (slot + 1) % RECEIVE_ENTRIES;
         // The entry just cleared becomes the one that stays ours, and the one before it goes.
-        self.card
-            .tail(Ring::Receive, slot)
-            .map_err(|error| self.close(error))
+        self.hardware.write(RDT, slot);
     }
     fn describe_buffer(&mut self, slot: u32) {
         let address = self.pool.receive + u64::from(slot) * BUFFER_BYTES as u64;
@@ -190,14 +140,7 @@ impl<C: Card> Rings<C> {
             .into_iter()
             .enumerate()
         {
-            self.card.store(at + i * 4, value);
+            self.hardware.store(at + i * 4, value);
         }
-    }
-    fn open(&self) -> Result<(), Error> {
-        self.closed.map_or(Ok(()), Err)
-    }
-    fn close(&mut self, error: Error) -> Error {
-        self.closed = Some(error);
-        error
     }
 }

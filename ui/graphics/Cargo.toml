@@ -10,8 +10,8 @@ locale-nl = []
 # Draw text::Font from the generated Inter 4.001 atlas instead of Open Sans.
 # Swaps the atlas module: the two are never linked together.
 inter-atlas = []
-# Trade a small decode step for a smaller read-only compositor image.
-compact-atlas = ["inter-atlas"]
+# Letters come from the language file; build in only the emergency set.
+compact-atlas = ["inter-atlas", "text-scale"]
 # Host tests only: record each drawn text and whether it can be read.
 text-probe = []
 # Keep fixed-size applications within their native code budget.

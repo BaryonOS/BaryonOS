@@ -11,7 +11,7 @@
     {
       "case": "normal",
       "passed": true,
-      "run_directory": "/home/simon/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-normal-c15ee63f14",
+      "run_directory": "<home>/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-normal-c15ee63f14",
       "raw_qemu_exit": 33,
       "duration_s": 2.0379477169990423,
       "evidence": {
@@ -50,7 +50,7 @@
     {
       "case": "no-device",
       "passed": true,
-      "run_directory": "/home/simon/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-no-device-4e9745669f",
+      "run_directory": "<home>/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-no-device-4e9745669f",
       "raw_qemu_exit": 33,
       "duration_s": 1.8772950640013732,
       "evidence": {
@@ -89,7 +89,7 @@
     {
       "case": "stuck",
       "passed": true,
-      "run_directory": "/home/simon/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-stuck-9c4d31fbba",
+      "run_directory": "<home>/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-stuck-9c4d31fbba",
       "raw_qemu_exit": 33,
       "duration_s": 1.9411880610023218,
       "evidence": {
@@ -128,7 +128,7 @@
     {
       "case": "timeout",
       "passed": true,
-      "run_directory": "/home/simon/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-timeout-cd9171056a",
+      "run_directory": "<home>/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-timeout-cd9171056a",
       "raw_qemu_exit": 33,
       "duration_s": 2.598484403999464,
       "evidence": {
@@ -167,7 +167,7 @@
     {
       "case": "restart",
       "passed": true,
-      "run_directory": "/home/simon/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-restart-d9cff44ab6",
+      "run_directory": "<home>/.copilot/session-state/0fc9ee51f1e94fc69b3031941f626af0/files/sprint-keyring/build/run/keyring-restart-d9cff44ab6",
       "raw_qemu_exit": 33,
       "duration_s": 2.217890449999686,
       "evidence": {

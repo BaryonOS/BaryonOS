@@ -495,7 +495,13 @@ impl Queue {
     /// `reply` is on its way to the app.
     pub fn sent(&mut self, reply: &[u8; wire::SIZE]) {
         let operation = u16::from_le_bytes([reply[6], reply[7]]) & !wire::REPLY;
-        if operation == Operation::PeekLookFocus as u16 && self.length == 0 && reply[40] == 0 {
+        // 1: no event. An error says nothing of the focus.
+        let empty = reply[24..32] == 1u64.to_le_bytes();
+        if operation == Operation::PeekLookFocus as u16
+            && empty
+            && self.length == 0
+            && reply[40] == 0
+        {
             self.lost_focus = false;
         }
     }
@@ -1157,8 +1163,11 @@ mod tests {
         q.lose_focus();
         assert!(q.must_wake(true));
         q.woken();
-        // A reply that did not go away tells nothing, and neither does an event.
+        // A reply that did not go away tells nothing, and neither does an error or an event.
         assert_eq!(ask(&mut q, 3)[40], 0);
+        let error = q.handle(42, &req(Operation::PeekLookFocus, 3, 0)).unwrap();
+        assert_eq!(word(&error, 24), Error::StaleRequest as u64);
+        q.sent(&error);
         q.push(Event::PointerLeave).unwrap();
         let event = ask(&mut q, 4);
         q.sent(&event);

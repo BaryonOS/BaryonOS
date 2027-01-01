@@ -224,6 +224,10 @@ pub fn spoken(zone: Zone, language: &str) -> bool {
 fn text(names: Option<Words<'static>>, index: usize) -> Option<&'static str> {
     names?.get(index)
 }
+/// The code of the country of a place, such as NL.
+pub fn country_code(zone: Zone) -> Option<&'static str> {
+    zones::country_entry(zones::country(zone.number())?).map(|(code, _)| code)
+}
 fn number(name: &str) -> Option<Zone> {
     let mut all = 1..=zones::COUNT as u16;
     Zone::from_number(all.find(|place| zones::name(*place) == Some(name))?)

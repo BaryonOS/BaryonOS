@@ -12,6 +12,8 @@ mod arch;
     feature = "acpi-s5-core"
 ))]
 mod clock;
+#[cfg(any(feature = "native-nvme-look", feature = "trial-computer"))]
+mod computer;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
 #[cfg(any(feature = "native-window-session", feature = "native-nvme-probe"))]
@@ -63,7 +65,7 @@ use crate::serial;
 use boot_protocol::endorsement::{Endorsement, ENDORSEMENT_OFFSET, ENDORSEMENT_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 use boot_protocol::language::{Language, LANGUAGE_OFFSET, LANGUAGE_SIZE};
 #[cfg(feature = "native-window-session-installer")]
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
@@ -91,7 +93,7 @@ static mut VOLUME_ID: [u8; 16] = [0; 16];
 static mut PCI_ROOT: PciRoot = PciRoot::NONE;
 #[cfg(feature = "native-auth-tpm")]
 static mut ENDORSEMENT: Endorsement = Endorsement::NONE;
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 static mut LANGUAGE: Language = Language::NONE;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
@@ -159,7 +161,7 @@ fn pci_root() -> PciRoot {
     unsafe { PCI_ROOT }
 }
 /// What the firmware of the computer is set to; only the desktop gets it.
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 fn language() -> Language {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { LANGUAGE }
@@ -248,8 +250,9 @@ extern "C" fn run() -> ! {
         serial::fail_in(b"WINDOW", b"SERVICES_ON_MEDIUM");
     }
     // The sign-in runs only in a virtual machine. This stop may go when the conditions for a
-    // physical TPM in docs/contracts/TPM2-CRB.md are met. There is no screen here yet.
-    #[cfg(feature = "native-sign-in")]
+    // physical TPM in docs/contracts/TPM2-CRB.md are met. There is no screen here yet. The trial
+    // installation on one computer has `computer::admit` instead, for this and for the disk.
+    #[cfg(all(feature = "native-sign-in", not(feature = "trial-computer")))]
     if !arch::hypervisor_bit() {
         serial::fail_in(b"WINDOW", b"NOT_A_VIRTUAL_MACHINE");
     }
@@ -287,7 +290,7 @@ extern "C" fn run() -> ! {
         let bytes = (info.bootinfo_start + ENDORSEMENT_OFFSET) as *const [u8; ENDORSEMENT_SIZE];
         ENDORSEMENT = Endorsement::decode(&bytes.read());
     }
-    #[cfg(feature = "native-window-session-net")]
+    #[cfg(feature = "native-window-session")]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
     // this is the only write of LANGUAGE.
     unsafe {
@@ -395,6 +398,8 @@ extern "C" fn run() -> ! {
     paging.map_tables(frames);
     #[cfg(feature = "test-m3-stray-interrupt")]
     arch::stray_interrupt();
+    #[cfg(feature = "test-m3-syscall")]
+    arch::leave_syscall_on();
     arch::protection();
     arch::activate(paging.root);
     #[cfg(feature = "framebuffer")]
@@ -418,6 +423,8 @@ extern "C" fn run() -> ! {
     // The screen and the restart work from here. No disk was opened and USB was not started yet.
     #[cfg(feature = "native-window-session-net")]
     let nvme_disk = nvme_disk.unwrap_or_else(|code| nvme::stop(code));
+    #[cfg(feature = "trial-computer")]
+    computer::admit(&_discovery, nvme_disk.as_ref(), choosing);
     #[cfg(feature = "native-window-session-net")]
     m3::take_trial(info);
     #[cfg(feature = "native-xhci-probe")]
@@ -440,6 +447,10 @@ extern "C" fn run() -> ! {
                 nvme::check_ports(_discovery, disk, &map, frames, &mut paging);
             }
             xhci::start_session(_discovery, disk, &map, frames, &mut paging);
+            #[cfg(feature = "trial-computer")]
+            if nvme_disk.is_some() && !xhci::kept_off() {
+                nvme::stop(b"USB_NOT_KEPT_OFF");
+            }
         }
     }
     #[cfg(feature = "virtio-snd-transport")]

@@ -10,6 +10,7 @@ pub mod boot_interface;
 pub mod boot_session;
 pub mod hid_control;
 pub mod hotplug;
+pub mod network;
 pub mod security_key;
 pub mod storage;
 

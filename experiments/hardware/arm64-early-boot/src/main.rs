@@ -7,14 +7,17 @@
 //!   * sets up a stack and runs from either EL1 or EL2,
 //!   * finds the PL011 UART from the device tree (`arm,pl011`); when the tree names no usable
 //!     one it stops silently, writing to no guessed address,
-//!   * writes exactly one boot marker line when a UART was found, and
+//!   * writes exactly one boot marker line when a UART was found,
+//!   * draws one fixed picture when the tree names a framebuffer that passes every check in
+//!     `Screen::find`, and
 //!   * powers the machine off with PSCI SYSTEM_OFF so the emulator exits cleanly.
 //!
 //! The device-tree parsing, UART-address validation and the validated [`Uart`] handle live in
 //! the crate library so host `cargo test` can exercise them; this file is only the bare-metal
-//! entry. No storage, interrupts, MMU or device state beyond the UART is touched. The only
-//! memory written is this program's own stack and the memory-mapped UART registers. The image
-//! is linked at 0 but runs at its load address, so only PC-relative data may be referenced.
+//! entry. Storage, interrupts and the MMU are not touched. The only memory written is this
+//! program's own stack, the memory-mapped UART registers and the visible pixels of that
+//! framebuffer. The image is linked at 0 but runs at its load address, so only PC-relative data
+//! may be referenced.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 #![deny(unsafe_op_in_unsafe_fn)]
 
@@ -27,7 +30,11 @@ fn main() {
 
 #[cfg(target_os = "none")]
 mod firmware {
-    use arm64_early_boot::{discover, fdt};
+    use arm64_early_boot::{
+        discover, fdt,
+        map::{self, Kind, Map, Table},
+        screen::Screen,
+    };
     use core::arch::{asm, global_asm};
 
     /// The one line this program exists to print. "Baryon OS" is the product display name.
@@ -70,8 +77,9 @@ _start:
     b.lo    4b
     dsb     sy
     adrp    x0, _start
-    adrp    x1, __stack_end
+    adrp    x1, __tables_end
     mov     x2, x19
+    adrp    x3, __stack_start
     bl      start
 .balign 2048
 vectors:
@@ -156,8 +164,79 @@ vectors:
         unsafe { asm!("brk #0", options(noreturn)) }
     }
 
+    /// Turn on the caches with an identity map of this image and the picture, and nothing else.
+    /// When that cannot be done, translation stays off: drawing still works, only slowly.
+    ///
+    /// # Safety
+    /// Translation is off and this is the only running processor. `image..stack` holds this code,
+    /// `stack..image_end` its stack and then `map::TABLES` unused pages, all page-aligned. The
+    /// caller uses nothing outside the image and `picture` from here on.
+    unsafe fn map_memory(image: u64, stack: u64, image_end: u64, picture: (u64, u64)) {
+        let el2 = current_el_is_hyp();
+        if el2 {
+            let control: u64;
+            // SAFETY: reads a system register that exists at EL2; no memory effect.
+            unsafe { asm!("mrs {}, hcr_el2", out(reg) control, options(nomem, nostack)) };
+            if control >> 34 & 1 == 1 {
+                return; // host mode (E2H) lays out the registers below in another way
+            }
+        }
+        let base = image_end - map::TABLES as u64 * map::PAGE;
+        for at in (base..image_end).step_by(16) {
+            // SAFETY: cache maintenance on this image's own unused pages.
+            unsafe { asm!("dc civac, {}", in(reg) at) };
+        }
+        // SAFETY: a barrier; no older line can cover the tables after it.
+        unsafe { asm!("dsb sy") };
+        for at in (base..image_end).step_by(8) {
+            // SAFETY: aligned and inside those pages.
+            unsafe { (at as *mut u64).write_volatile(0) };
+        }
+        // SAFETY: page-aligned, zeroed just now, and per the contract used by nothing else.
+        let tables = unsafe { &mut *(base as *mut [Table; map::TABLES]) };
+        let mut map = Map::new(tables, base, el2);
+        if map.add(image, stack, Kind::Code).is_none()
+            || map.add(stack, image_end, Kind::Data).is_none()
+            || map.add(picture.0, picture.1, Kind::Picture).is_none()
+        {
+            return;
+        }
+        let size: u64;
+        // SAFETY: reads a system register only; no memory effect.
+        unsafe { asm!("mrs {}, id_aa64mmfr0_el1", out(reg) size, options(nomem, nostack)) };
+        let size = (size & 0xF).min(5); // physical address size; at most 48 bits
+        let walk = 25 | 1 << 8 | 1 << 10 | 3 << 12; // 39-bit addresses, 4 KiB pages, cached walks
+                                                    // SAFETY: the map names all memory used from here on, at unchanged addresses. The control
+                                                    // registers are written whole, so nothing the firmware left decides how it is read.
+        unsafe {
+            if el2 {
+                asm!(
+                    "dsb sy", "msr mair_el2, {mair}", "msr tcr_el2, {tcr}",
+                    "msr ttbr0_el2, {root}", "isb",
+                    "tlbi alle2", "ic iallu", "dsb sy", "isb",
+                    "msr sctlr_el2, {on}", "isb",
+                    mair = in(reg) map::ATTRIBUTES,
+                    tcr = in(reg) walk | size << 16 | 1 << 23 | 1u64 << 31,
+                    root = in(reg) base,
+                    on = in(reg) 0x30C5_0830u64 | 0x1005, // reserved ones; I, C and M
+                );
+            } else {
+                asm!(
+                    "dsb sy", "msr mair_el1, {mair}", "msr tcr_el1, {tcr}",
+                    "msr ttbr0_el1, {root}", "isb",
+                    "tlbi vmalle1", "ic iallu", "dsb sy", "isb",
+                    "msr sctlr_el1, {on}", "isb",
+                    mair = in(reg) map::ATTRIBUTES,
+                    tcr = in(reg) walk | 1 << 23 | size << 32,
+                    root = in(reg) base,
+                    on = in(reg) 0x30D0_0800u64 | 0x1005, // reserved ones; I, C and M
+                );
+            }
+        }
+    }
+
     #[no_mangle]
-    unsafe extern "C" fn start(image: u64, image_end: u64, tree_ptr: u64) -> ! {
+    unsafe extern "C" fn start(image: u64, image_end: u64, tree_ptr: u64, stack: u64) -> ! {
         // SAFETY: `tree_ptr` is x0 exactly as the previous boot stage left it -- null or a readable
         // DTB per the AArch64 Linux Image boot protocol -- which is `read_blob`'s precondition; it
         // validates the header and bounds the span before returning any slice.
@@ -168,6 +247,23 @@ vectors:
             for &byte in MARKER {
                 uart.put(byte);
             }
+        }
+        // SAFETY: the boot stage handed over this tree for this machine, the MMU is off, and the
+        // two ranges are the linker's image bounds and the blob that was just read.
+        if let Some(screen) = unsafe { Screen::find(blob, (image, image_end), tree) } {
+            for at in screen.lines() {
+                // SAFETY: cache maintenance on the validated buffer: no stale dirty line may be
+                // written back over the pixels, which bypass the cache.
+                unsafe { asm!("dc civac, {}", in(reg) at) };
+            }
+            // SAFETY: a barrier; it orders the eviction before the pixels.
+            unsafe { asm!("dsb sy") };
+            // SAFETY: the bounds come from the linker script, the boot protocol starts one
+            // processor with translation off, and the tree and the UART are not used again.
+            unsafe { map_memory(image, stack, image_end, screen.range()) };
+            screen.sign_of_life();
+            // SAFETY: a barrier; the pixels reach memory before the power-off call.
+            unsafe { asm!("dsb sy") };
         }
         let hypervisor_call = found
             .hypervisor_call
