@@ -46,6 +46,7 @@ LOADER_MARKERS = (
 SERVICE_MARKERS = (
     f"UPDATE:POLICY_PROBE:COUNT:{CASE_COUNT:020d}",
     f"UPDATE:POLICY_PROBE:MASK:{EXPECTED_MASK:020d}",
+    f"UPDATE:POLICY_PROBE:BEHIND_GRANT:{5:020d}",  # The refusal of the sector behind the policy inbox.
     "UPDATE:POLICY_PROBE:PASS",
 )
 EXPECTED_MARKERS = (
@@ -55,13 +56,13 @@ EXPECTED_MARKERS = (
     "UPDATE:NO_BUNDLE", "UPDATE:RESOURCES:PASS", "UPDATE:PASS", "M1:PASS",
 )
 EXPECTED_NUMBERS = {
-    "POLICY_PROBE:COUNT": CASE_COUNT, "POLICY_PROBE:MASK": EXPECTED_MASK,
+    "POLICY_PROBE:COUNT": CASE_COUNT, "POLICY_PROBE:MASK": EXPECTED_MASK, "POLICY_PROBE:BEHIND_GRANT": 5,
     "IMAGE_VERSION": 1, "CURRENT_VERSION": 1, "RESULT": 4,
     "HEADER_ACTIVE": 0, "HEADER_GENERATION": 1, "ACTIVE_VERSION": 1,
     "RUNNING_SLOT": 0, "INBOX_VERSION": 0, "INBOX_REJECT": 0,
     "INSTALLED_VERSION": 0, "COPIED_SECTORS": 0,
-    "SERVICE_WRITES": 0, "SERVICE_FLUSHES": 0, "BROKER:WRITES": 0,
-    "BROKER:FLUSHES": 0, "BROKER:HEADER_WRITES": 0, "BROKER:OTHER_WRITES": 0,
+    "SERVICE_WRITES": 1, "SERVICE_FLUSHES": 0, "BROKER:WRITES": 1,
+    "BROKER:FLUSHES": 0, "BROKER:HEADER_WRITES": 0, "BROKER:OTHER_WRITES": 1,
 }
 
 
@@ -89,15 +90,21 @@ def evaluate(stdout: str, rc, timed_out: bool, killed: bool, running: bool) -> d
     return numbers
 
 
+def written(store: bytes) -> bytes:
+    """The store after the one write of the probe."""
+    last = (disk.POLICY_INBOX + disk.POLICY_SECTORS - 1) * disk.SECTOR
+    return store[:last] + b"\x5a" * disk.SECTOR + store[last + disk.SECTOR:]
+
+
 def check_store(before: bytes, after: bytes, manifest: bytes, image: bytes) -> dict:
-    if before != after:
-        raise ValueError("read-only probe changed the slot image")
+    if after != written(before):
+        raise ValueError("the probe changed another byte than the last sector of the policy inbox")
     oracle = disk.analyse(after)
     if oracle["header"] != {"active": 0, "generation": 1}:
         raise ValueError("probe slot header differs from the explicit fixture")
     if not disk.manifest_region_is(after, "A", manifest) or not disk.image_region_is(after, "A", image):
         raise ValueError("slot A differs from the source-bound probe kernel")
-    if any(disk.region(after, disk.SLOT_B_MANIFEST, (disk.HEADER_COPY - disk.SLOT_B_MANIFEST) * disk.SECTOR)):
+    if any(disk.region(before, disk.SLOT_B_MANIFEST, (disk.HEADER_COPY - disk.SLOT_B_MANIFEST) * disk.SECTOR)):
         raise ValueError("probe requires an empty slot B and inbox")
     return oracle
 
@@ -159,7 +166,7 @@ def run(*, timeout: int = run_update.MAX_TIMEOUT) -> dict:
     run_update.update_tool(env, "pack", "--out", str(store), "--active", "A", "--generation", "1",
                            "--slot-a-manifest", str(signed), "--slot-a-image", str(run_dir / "kernel.elf"))
     before = store.read_bytes()
-    check_store(before, before, signed.read_bytes(), kernel.read_bytes())
+    check_store(before, written(before), signed.read_bytes(), kernel.read_bytes())
     command = run_update.qemu_command(qemu, run_dir, run_dir)
     started = datetime.now(timezone.utc).isoformat()
     start = time.monotonic()

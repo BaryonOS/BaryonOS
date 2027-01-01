@@ -85,9 +85,9 @@ version = "0.1.0"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "nieuw-os-catalog-client"
@@ -138,7 +138,6 @@ name = "nieuw-os-input-core"
 version = "0.1.0"
 dependencies = [
  "nieuw-os-sdk-runtime",
- "nieuw-os-usb-core",
  "ui-core",
 ]
 
@@ -184,7 +183,6 @@ dependencies = [
  "nieuw-os-display-client",
  "nieuw-os-input-core",
  "nieuw-os-sdk-runtime",
- "nieuw-os-usb-core",
 ]
 
 [[package]]
@@ -217,10 +215,6 @@ dependencies = [
  "nieuw-os-catalog-client",
  "nieuw-os-sdk-runtime",
 ]
-
-[[package]]
-name = "nieuw-os-usb-core"
-version = "0.1.0"
 
 [[package]]
 name = "nieuw-os-window-session"
