@@ -817,7 +817,8 @@ pub struct Later {
 /// The choices after `recover` gave `UnsupportedVersion`: the computer went back to this version,
 /// and the person keeps the own keys, text size and lock time. Only bytes with a fixed place are
 /// used, from the last whole record; none when it is not clear which that is. Each value that
-/// this version does not know becomes that of `defaults` and leaves the others alone.
+/// this version does not know becomes that of `defaults` and leaves the others alone; an unknown
+/// place shows UTC and an unknown language is no choice, because a guess would be wrong.
 pub fn later<M: SettingsMedia>(media: &mut M, defaults: Settings) -> Result<Option<Later>, Error> {
     let (mut last, mut found) = (0, None);
     for slot in 0..2 {

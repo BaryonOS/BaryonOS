@@ -6,6 +6,7 @@ use nieuw_os_calculator::{
 };
 use nieuw_os_graphics::probe;
 use std::collections::BTreeSet;
+mod semantics;
 
 /// The least size, the one below which the keys stand at the side, a taller one that has room at both scales, the sizes where the
 /// layout changes, that of a large screen and a wider one.
@@ -233,6 +234,7 @@ fn check_states(tag: &str, states: &[(String, Model)], first: usize) -> BTreeSet
                         );
                     }
                     let drawn = probe::record(|| draw(&model, view));
+                    semantics::matches_the_window(&model, view, &drawn);
                     let mut faults = probe::faults(&drawn);
                     faults.extend(probe::overlaps(&drawn));
                     for text in faults {

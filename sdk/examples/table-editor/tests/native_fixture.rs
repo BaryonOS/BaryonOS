@@ -53,6 +53,9 @@ const TEXT: &str = "a café with a naïve menu and a very long list of meals";
 /// tools/run_table_editor.py.
 const CLICKS: [(u32, u32); 4] = [(266, 172), (173, 124), (80, 148), (80, 306)];
 
+#[path = "../src/full_tree.rs"]
+mod full_tree;
+
 /// The sample build has no volume, so nothing is sent.
 struct NoVolume;
 impl Transport for NoVolume {
@@ -207,6 +210,24 @@ fn tree(sheets: &Sheets) -> Vec<u8> {
     let length = encode(&nodes[..count], BODY, &mut out).unwrap();
     out.truncate(length);
     out
+}
+
+/// What the app sends for `--measure` is as large as the fullest window, and no rule refuses it.
+#[test]
+fn a_full_tree_has_the_size_of_the_fullest_window() {
+    let mut editor = sample();
+    write(&mut editor, "full");
+    for letters in [0, 40] {
+        write(&mut editor, &"a".repeat(letters));
+        let view = View::new(&editor.0, BODY.0, BODY.1, 1);
+        let (mut text, mut out) = (vec![0; sem1::TEXT_BYTES], vec![0; wire::ROOM]);
+        let mut nodes = vec![Node::default(); MAX_NODES];
+        let count = view.sem1_nodes(&mut text, &mut nodes).unwrap();
+        let length = encode(&nodes[..count], BODY, &mut out).unwrap();
+        let count = full_tree::fill(&mut nodes, count, length);
+        let length = encode(&nodes[..count], BODY, &mut out).unwrap();
+        assert_eq!((count, length), (full_tree::NODES, full_tree::BYTES));
+    }
 }
 
 #[test]

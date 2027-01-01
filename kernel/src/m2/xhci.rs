@@ -827,7 +827,10 @@ pub(super) fn off() -> Option<u8> {
 /// Before the computer turns off or restarts: the controller stops, at most 1 s, and then loses
 /// its access to memory, also when it did not stop. After a failure of the kernel only that last
 /// step remains: the failure can come from this driver.
-#[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
+#[cfg(all(
+    feature = "usb-input",
+    any(not(feature = "native-nvme-probe"), feature = "native-hda-beside")
+))]
 pub(super) fn quiet() {
     let Some(live) = live() else { return };
     #[cfg(feature = "automatic-reset")]
@@ -1220,7 +1223,7 @@ fn prepare(
         frames,
         paging,
         lease,
-        root_bridge(&route),
+        route.bridges(),
         &[&grants[0], &grants[1]],
     )?;
     CONTAINED.store(true, Ordering::Release);

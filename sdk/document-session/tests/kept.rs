@@ -785,6 +785,71 @@ fn a_removal_that_fails_is_tried_again() {
     }
 }
 
+/// Power goes at every write of the removal of discarded text: from the moment that the
+/// volume marked it as deleted, no start offers it, and the next look finishes the rest.
+#[test]
+fn discarded_text_never_comes_back_after_its_mark() {
+    let (mut cut, mut offered, mut unfinished) = (0, 0, 0);
+    loop {
+        let host = Host::on(three_versions());
+        let mut run = files(&host);
+        run.open(0).unwrap();
+        type_over(&mut run, b"given up");
+        keep(&mut run).unwrap();
+        run.discard_changes().unwrap();
+        let base = host.borrow().disk.changes;
+        host.borrow_mut().disk.cut = Some(base + cut);
+        let done = run.forget_kept().is_ok();
+        let host = Host::on(host.borrow().disk.after(|_| true, None));
+        let mut next = files(&host);
+        if next.find_kept().unwrap().is_some() {
+            assert_eq!(unfinished, 0, "cut {cut}: it came back");
+            offered += 1;
+        } else {
+            unfinished += usize::from(!done);
+            assert!(matches!(
+                link(&host, Binding::Full).stat(KEPT.start),
+                Err(Error::NotFound { .. })
+            ));
+        }
+        if done {
+            break;
+        }
+        cut += 1;
+    }
+    assert!(offered > 0 && unfinished > 3, "{offered} {unfinished}");
+}
+
+/// Files looks again before `KEEP` ends once the text was saved or discarded.
+#[test]
+fn text_that_is_no_longer_needed_goes_at_once() {
+    for save in [true, false] {
+        let host = Host::on(three_versions());
+        let mut run = files(&host);
+        run.open(0).unwrap();
+        type_over(&mut run, b"text");
+        run.keep_unsaved(500);
+        if save {
+            run.save().unwrap();
+        } else {
+            run.discard_changes().unwrap();
+        }
+        // A disk that refuses is not asked at every turn.
+        host.borrow_mut().fail = Some((wire::DELETE, KEPT.start));
+        let before = host.borrow().operations.len();
+        run.keep_unsaved(501);
+        let asked = host.borrow().operations.len();
+        assert!(asked > before);
+        for now in 502..1501 {
+            run.keep_unsaved(now);
+        }
+        assert_eq!(host.borrow().operations.len(), asked);
+        host.borrow_mut().fail = None;
+        run.keep_unsaved(1501);
+        assert_eq!(found(&host.borrow().disk.durable.clone()), None);
+    }
+}
+
 /// The draft goes to another document. Its text is on the disk at every moment.
 #[test]
 fn text_that_moves_to_a_copy_is_never_gone() {

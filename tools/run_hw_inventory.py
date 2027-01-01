@@ -37,6 +37,7 @@ import re
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import time
 import uuid
@@ -52,6 +53,9 @@ from run_graphics import open_paused_qmp as open_qmp, run_reference
 
 # A command/response buffer where many computers have it, and not where QEMU puts its own TPM.
 TPM_TABLE = bytes(4) + (0x1_FD21_0040).to_bytes(8, "little") + (7).to_bytes(4, "little")
+# An AMD unit at 00:00.2 for every device, and memory that the firmware keeps for the devices 01:00.0 to 01:00.7.
+AMD_TABLE = (bytes((0, 0x28, 0, 0)) + bytes(8) + struct.pack("<BBHHHQHHI", 0x10, 0, 28, 2, 0x40, 0xFED80000, 0, 0, 0) + bytes((1, 0, 0, 0))
+             + struct.pack("<BBHHHQQQ", 0x22, 7, 32, 0x100, 0x107, 0, 0x1000, 0x1000))
 CASES = {
     # No VT-d unit, hypervisor bit cleared, AMD vendor string.
     "plain": dict(cpu="qemu64,vendor=AuthenticAMD,-hypervisor", vendor="AuthenticAMD", hypervisor="0",
@@ -81,6 +85,8 @@ CASES = {
                   tpm="HWINV:ACPI:TPM2=7:00000001fd210040", interrupts="HWINV:ACPI:INTERRUPTS=CLOSABLE",
                   dmar="HWINV:ACPI:DMAR=PRESENT:DRHD=1", acpi="ACPI:DISCOVERY:MCFG_DMAR"),
 }
+CASES["amd"] = CASES["plain"] | dict(
+    devices=["-acpitable", "sig=IVRS,rev=2,data=ivrs.bin"], details=(r"IVRS:024:00280000.*", r"IVRS:048:010000002207200000010701", r"IVRS:054:.*"))
 CASES["image"] = CASES["plain"]  # same machine; only the boot medium differs
 DISPLAY = ["-device", "VGA,id=picture"]
 CASES["screen"] = CASES["iommu"] | dict(devices=[*CASES["iommu"]["devices"], *DISPLAY])
@@ -294,6 +300,7 @@ def run_case(case: str, *, build_directory: Path = BUILD, run_root: Path | None 
         raise ValueError("HW-INV build artifacts changed")
     medium = "fat:esp"
     (directory / "tpm2.bin").write_bytes(TPM_TABLE)
+    (directory / "ivrs.bin").write_bytes(AMD_TABLE)
     image = None
     if case == "image":
         image = write_image(build_directory, directory / "hw-inventory.img")

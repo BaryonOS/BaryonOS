@@ -88,7 +88,8 @@ impl Machine {
             .arg(format!("unix:{},server=on,wait=off", socket.display()))
             .args(["-device", &format!("{controller},id=x,addr=4")]);
         for device in devices {
-            command.args(["-device", device]);
+            let drive = device.strip_prefix("drive:");
+            command.args(drive.map_or(["-device", device], |drive| ["-drive", drive]));
         }
         let mut child = command
             .stdin(Stdio::piped())
@@ -423,4 +424,74 @@ fn devices_behind_hubs_work_and_leave_with_their_hub() {
     run.machine.key("c", false);
     assert_eq!(run.keys(), [(vec![], vec![6])]);
     run.stop();
+}
+
+/// The stick of QEMU, read-only, behind a port without USB 3, beside a keyboard.
+#[cfg(feature = "usb-storage")]
+#[test]
+#[ignore = "needs QEMU"]
+fn a_stick_is_read_beside_a_keyboard_and_leaves_during_a_read() {
+    for block_bytes in [512, 4096] {
+        let name = format!("stick-{block_bytes}");
+        let path = std::env::temp_dir().join(format!("xhci-{}-{name}.img", std::process::id()));
+        let image: Vec<u8> = (0..1u32 << 18)
+            .flat_map(|word| (word.wrapping_mul(0x9e37_79b9) | 1).to_le_bytes())
+            .collect();
+        std::fs::write(&path, &image).unwrap();
+        let drive = format!(
+            "drive:file={},format=raw,if=none,id=d,read-only=on",
+            path.display()
+        );
+        let stick = format!(
+            "usb-storage,bus=x.0,port=5,drive=d,id=s,\
+             logical_block_size={block_bytes},physical_block_size={block_bytes}"
+        );
+        let devices = [&*drive, &stick, "usb-kbd,bus=x.0,port=1"];
+        let mut run = Run::new(&name, "qemu-xhci,p2=8,p3=1", &devices);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(ready(&run.events(1_500)).len(), 1);
+        let (lifetime, size) = run.controller.stick().expect("a stick");
+        assert_eq!(
+            (
+                size.blocks as usize * block_bytes,
+                size.block_bytes as usize
+            ),
+            (image.len(), block_bytes)
+        );
+        let count = PAGE_BYTES / block_bytes;
+        let mut bytes = [0; PAGE_BYTES];
+        // More than one round of each ring, and the last blocks.
+        for page in (0..70).chain([image.len() / PAGE_BYTES - 1]) {
+            let first = (page * count) as u32;
+            let asked = run.controller.stick_read(lifetime, first, count as u16);
+            assert_eq!(asked, Ok(true));
+            let mut length = None;
+            for _ in 0..1_000 {
+                length = run.controller.stick_take(lifetime, &mut bytes).unwrap();
+                if length.is_some() {
+                    break;
+                }
+                run.events(1);
+            }
+            assert_eq!(length, Some(PAGE_BYTES));
+            assert!(
+                bytes[..] == image[page * PAGE_BYTES..][..PAGE_BYTES],
+                "{page}"
+            );
+        }
+        assert_eq!(
+            run.controller.stick_read(lifetime, size.blocks, 1),
+            Ok(false)
+        );
+        run.machine.key("a", true);
+        assert_eq!(run.keys(), [(vec![4], vec![])]);
+        assert_eq!(run.controller.stick_read(lifetime, 0, 1), Ok(true));
+        run.events(1);
+        run.machine.remove("s");
+        assert_eq!(run.events(300), []);
+        assert_eq!(run.controller.stick(), None);
+        run.machine.key("a", false);
+        assert_eq!(run.keys(), [(vec![], vec![4])]);
+        run.stop();
+    }
 }

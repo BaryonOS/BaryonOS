@@ -43,7 +43,8 @@ text limits and random scan bytes. They do not demonstrate hardware execution.
 
 `Layout::text` turns a physical key into text on one of 32 layouts: plain, Shift,
 right Alt (AltGr), Caps Lock and accents that wait for the next key. The desktop
-shell types its own fields with it; Files and Sheets still use `us_character`.
+shell types its own fields with it, and makes the text that an app gets with its key
+(`with_window_text` in `sdk/input-client`). Files and Sheets still use `us_character`.
 
 - The position in `LAYOUTS` is the number that settings will store. It never changes,
   and an unknown number gives US English.
@@ -59,6 +60,9 @@ shell types its own fields with it; Files and Sheets still use `us_character`.
   shortcut use layout 0 there, and the page names that layout. Every other layout can type all of ASCII, and so every
   sign of a recovery key; a test covers this. On some layouts `<`, `>`, `|` or `\` is
   only on the key beside the left Shift, which a keyboard of the American form lacks.
+- `Layout::letter_key` names a key by its letter, so Ctrl+Z is the key that types a z. No two
+  keys have the same name: on AZERTY the M is beside the L, and the key at the place of M on
+  US English is then the `;`. A test covers all 32 layouts.
 - On US International the accents of `'`, `"`, `` ` ``, `^` and `~` join only the letters
   that people know from that layout, so `'s` and `"T` stay as typed, and `'c` gives ç.
 - The number pad gives no text here.

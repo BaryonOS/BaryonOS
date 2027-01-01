@@ -112,6 +112,28 @@ screen-reader claim. There are no product animations, lorem ipsum or fake button
 Host examples from the preview driver are explicitly RAM render trials;
 real QMP/native visual and control verification remains mandatory.
 
+## Semantic tree
+
+Addition of 1 January 2027: `sem1_nodes` (`src/render/sem1.rs`) gives the tree of the
+window in the form of [U04](../implementation/U04-ACCESSIBILITY-BROKER.md): the
+expression with its caret and selection, the result with its fraction and rounding mark,
+the status line, the twenty keys in the order of Tab, the bars of the history and the
+memory, and the open panel with each value and the question before the history is
+cleared. An error is an assertive alert, a new result is announced politely and a hint is
+not announced. Words that a small window leaves out or cuts off are there in full.
+
+- It allocates nothing: the caller gives the room, `NODES` nodes and `TEXT_BYTES` bytes.
+- The app does not send it: there is no channel yet (slice S3 of U04). For the same
+  reason no node advertises an action. A screen reader cannot use Calculator until then.
+- Sending it needs room first: with the tree and its encoder in use the code is over 136,000
+  bytes, and the linker script allows 131,072.
+- A key that shows a sign says a word in the language of the desktop (`calculator_key_*`).
+  The key for decimals always shows a comma, so its name never says point.
+
+`tests/readable.rs` compares the tree with the drawn texts and the places that answer a
+click in every language; `tests/semantic_tree.rs` also compares the focus with the pixels
+that change, in nine window sizes.
+
 ## Services, grants and lifetime
 
 The calculator needs no volume, document, Key, entropy, network,

@@ -251,8 +251,8 @@ pub enum Op {
     /// and so is a share; the stored signature of a share is not read.
     ///
     /// The old PAK proves itself and the TPM verifies what it signed, as in [`Self::Change`].
-    /// Then it leaves the TPM, and only after that the new one is loaded. Whoever offers this
-    /// takes only a new PAK that [`Self::CreatePak`] returned in this same start.
+    /// Then it leaves the TPM, and only after that the new one is loaded. It signs only with a new
+    /// PAK that the kernel saw made in this same start ([`Exchange::made`]).
     Replace = 18,
     /// PAK authValue, blob generation u32, account u64, trust-state sequence u64, digest of the
     /// trust state, wrapped PAK, epoch number → signature for each of [`PHASES`] and for the
@@ -848,7 +848,7 @@ pub struct Exchange {
     /// See [`Self::checked`].
     checked: Option<[u8; DIGEST]>,
     /// See [`Self::made`].
-    made: Option<([u8; NAME], u8)>,
+    made: Option<([u8; NAME], Option<u8>)>,
     /// See [`Self::only_new`].
     only_new: bool,
     /// What the PAK signs or has signed.
@@ -959,10 +959,15 @@ impl Exchange {
     }
     /// The Name of the PAK that [`Op::CreatePak`] returned and the number that
     /// [`Op::DefineEpoch`] took, both in this start and for the same holder. Without them, or
-    /// for others, [`Op::Adopt`] signs nothing. They come from the kernel and never from the
-    /// caller of the operation.
-    pub fn made(&mut self, pak: [u8; NAME], number: u8) {
+    /// for others, [`Op::Adopt`] signs nothing. [`Op::Replace`] needs the Name alone. They come
+    /// from the kernel and never from the caller of the operation.
+    pub fn made(&mut self, pak: [u8; NAME], number: Option<u8>) {
         self.made = Some((pak, number));
+    }
+    /// The Name of the PAK that an [`Op::CreatePak`] in a session made, for the kernel to keep.
+    pub fn new_pak(&self) -> Option<[u8; NAME]> {
+        let (pak, _) = self.made.filter(|_| self.op == Op::CreatePak)?;
+        self.outcome().is_ok().then_some(pak)
     }
     /// [`Op::DefineEpoch`] removes no index that is there: the exchange then ends, or the TPM
     /// refuses. For a recovery start, in which the index can be of an account on another disk.
@@ -1439,13 +1444,18 @@ impl Exchange {
         }
     }
 
-    /// Whether this PAK and this number are those of [`Self::made`]. The Name comes from the
-    /// request: nobody signs the one that the TPM gives for a loaded object.
-    fn adopts(&self) -> bool {
-        let mut pak = [0; NAME];
-        pak[1] = 0x0B;
-        pak[2..].copy_from_slice(&sha256(&[self.array::<PAK_PUBLIC>(ADOPT_PAK)]));
-        self.made == Some((pak, self.input[self.op.request_len() - 1]))
+    /// Whether the PAK that signs, and for an [`Op::Adopt`] the number, are those of
+    /// [`Self::made`]. The Name comes from the request: nobody signs the one that the TPM gives
+    /// for a loaded object, and the TPM loads no other area.
+    fn made_here(&self) -> bool {
+        let at = match self.op {
+            Op::Adopt => ADOPT_PAK,
+            _ => REPLACE_PAK,
+        };
+        let pak = pak_name(self.array(at));
+        self.made.is_some_and(|(made, number)| {
+            made == pak && (self.op != Op::Adopt || number == Some(self.input[self.op.number_at()]))
+        })
     }
 
     fn object(&self, object: usize) -> Result<ObjectHandle, Error> {
@@ -1742,7 +1752,7 @@ impl Exchange {
                 self.reply[8..8 + NAME].copy_from_slice(&running.name);
             }
             (Op::Approve | Op::Change | Op::Replace, Do::Pcr(13) | Do::PcrPair)
-                if running.pcr13 != PHASES[0] =>
+                if running.pcr13 != PHASES[0] || self.op == Op::Replace && !self.made_here() =>
             {
                 self.abort();
             }
@@ -1758,7 +1768,7 @@ impl Exchange {
             (Op::Renew | Op::Check | Op::Reapprove | Op::Adopt, Do::Pcr(13) | Do::PcrPair)
                 if running.pcr13 != RECOVERY
                     && (self.op != Op::Check || running.pcr13 != PHASES[0])
-                    || self.op == Op::Adopt && !self.adopts()
+                    || self.op == Op::Adopt && !self.made_here()
                     || matches!(self.op, Op::Reapprove | Op::Adopt)
                         && self.checked != Some(running.pcr7) =>
             {
@@ -1838,6 +1848,11 @@ impl Exchange {
             Do::CreatePak | Do::CreateEao | Do::Seal | Do::SealShare | Do::Unseal
         ) {
             command.check(bytes)?;
+            if matches!(step, Do::CreatePak) {
+                let mut public = [0; PAK_PUBLIC];
+                command.decode_pak(bytes, &mut [0; MAX_PRIVATE], &mut public)?;
+                self.made = Some((pak_name(&public), None));
+            }
         } else {
             match (step, command.decode(bytes)?) {
                 (Do::Ek, Response::Endorsement { handle, .. }) => self.objects[EK] = Some(handle),
@@ -1893,6 +1908,13 @@ impl Exchange {
         }
         Ok(())
     }
+}
+
+fn pak_name(public: &[u8; PAK_PUBLIC]) -> [u8; NAME] {
+    let mut name = [0; NAME];
+    name[1] = 0x0B;
+    name[2..].copy_from_slice(&sha256(&[public]));
+    name
 }
 
 /// Without that property a TPM answers with the next one.

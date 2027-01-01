@@ -16,8 +16,10 @@
 //! section 10.2 of the first.
 mod control;
 mod rings;
+mod session;
 
 pub use control::{Card, Hardware, Link, REGISTER_PAGES};
+pub use session::{Access, Sent, Session};
 pub use virtio_core::Error;
 
 /// Bytes of one memory page.
