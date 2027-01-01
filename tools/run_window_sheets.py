@@ -293,6 +293,13 @@ QUESTION = (380, 70, 900, 420)  # where the system asks, above the windows
 LINE = (380, 2, 900, 58)  # what stays above Files while the person looks there
 
 
+def guest(d: Desktop) -> None:
+    """From the lock to the choice of a profile, and from there to the same desktop."""
+    d.keys("ret")
+    d.settle()
+    d.keys("ret")
+
+
 def asks(start) -> None:
     with start("make", None) as d:
         write(d)
@@ -358,7 +365,7 @@ def asks(start) -> None:
         # A lock ends it, and the desktop comes back without it.
         d.keys("meta_l+l")
         d.settle()
-        d.keys("ret")
+        guest(d)
         d.until("the desktop after the lock", lambda: part(QUESTION) == empty)
         # Another table, from the list of Files. Enter stays down into the list, and chooses nothing there.
         asked("ctrl+o")
@@ -452,7 +459,7 @@ def forges(start) -> None:
         d.keys("down", "up")
         d.settle()
         files.expect("the lock", files.fingerprint(d.last, QUESTION), locked)
-        d.keys("ret")
+        guest(d)
         d.until("the desktop after the lock", lambda: files.fingerprint(d.frame(), QUESTION) == empty)
         nothing("no question after a lock")
         for _ in range(3):
