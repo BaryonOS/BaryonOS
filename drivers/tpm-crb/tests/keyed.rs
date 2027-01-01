@@ -1,10 +1,10 @@
 //! The exchange in which the principal authorizes each command, on answers that
 //! swtpm 0.10.1 gave. `crates/tpm-session/examples/exchange.rs` runs every
 //! operation against a TPM.
-use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, EK_POINT, MAX_COMMAND};
+use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, EK_POINT, MAX_COMMAND, PAK_PUBLIC};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, PHASES};
 
-const OPS: [Op; 14] = [
+const OPS: [Op; 18] = [
     Op::Pcrs,
     Op::CreatePak,
     Op::CreateEao,
@@ -19,6 +19,10 @@ const OPS: [Op; 14] = [
     Op::Reapprove,
     Op::Adopt,
     Op::Check,
+    Op::SealShare,
+    Op::Share,
+    Op::Change,
+    Op::Replace,
 ];
 const RETRY: u32 = 0x922;
 /// The first answer: the point and the nonce.
@@ -26,7 +30,7 @@ const FIRST: usize = EK_POINT + DIGEST;
 
 /// These ask again right after the start of the session; the others first send
 /// commands that need no authorization.
-const ASK_AGAIN: [Op; 10] = [
+const ASK_AGAIN: [Op; 13] = [
     Op::Pcrs,
     Op::CreatePak,
     Op::CreateEao,
@@ -37,6 +41,9 @@ const ASK_AGAIN: [Op; 10] = [
     Op::Reapprove,
     Op::Adopt,
     Op::Check,
+    Op::SealShare,
+    Op::Change,
+    Op::Replace,
 ];
 
 /// The answers to `CreatePrimary` of the endorsement key and `StartAuthSession`,
@@ -308,4 +315,57 @@ fn nothing_is_approved_outside_an_ordinary_start() {
             assert_eq!(exchange.outcome(), Err(None));
         }
     }
+}
+
+/// The operations on the share of the security keys.
+const SHARE: [Op; 4] = [Op::SealShare, Op::Share, Op::Change, Op::Replace];
+
+#[test]
+fn a_share_never_passes_the_interface_in_clear_and_has_no_number_without_its_feature() {
+    for op in SHARE {
+        let mut exchange = Exchange::new(op);
+        assert_eq!(exchange.start(), Err(Error::Input));
+        assert!(exchange.command(&mut [0; MAX_COMMAND]).is_none());
+        assert_eq!(exchange.outcome(), Err(None), "{op:?}");
+        let named = Op::from_raw(op as u64);
+        assert_eq!(named, cfg!(feature = "security-key").then_some(op));
+    }
+    assert_eq!(Op::from_raw(Op::Interval as u64), Some(Op::Interval));
+}
+
+#[test]
+fn a_change_takes_only_the_six_changes_that_exist() {
+    use nieuw_os_tpm_crb::o2::{wrapped, Change, Share, CHANGE_AT};
+    let start = |op, what: u8| {
+        let mut exchange = Exchange::keyed(op, &[]);
+        // The request of a keyed exchange lacks the authValue.
+        let (at, request) = (CHANGE_AT - DIGEST, exchange.request_mut());
+        request[at] = what;
+        // One byte of a private area, after an id, a signature and a public area.
+        let private = at + 1 + 16 + DIGEST + PAK_PUBLIC;
+        request[private] = 1;
+        if op == Op::Replace {
+            request[private + wrapped(PAK_PUBLIC)] = 1;
+        }
+        exchange.start()
+    };
+    for what in 0..=u8::MAX {
+        // The public area of zeros is looked at only for a change that exists.
+        let first = if what < 6 {
+            Error::Protocol
+        } else {
+            Error::Input
+        };
+        assert_eq!(start(Op::Change, what), Err(first), "{what}");
+        // A new PAK goes with a new password object, and never with the old share.
+        let first = if matches!(what, 1 | 3) {
+            Error::Protocol
+        } else {
+            Error::Input
+        };
+        assert_eq!(start(Op::Replace, what), Err(first), "{what}");
+    }
+    let raw = [Share::None, Share::New, Share::Kept]
+        .map(|share| [false, true].map(|password| Change { password, share }.raw()));
+    assert_eq!(raw, [[0, 1], [2, 3], [4, 5]]);
 }

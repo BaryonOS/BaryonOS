@@ -1,13 +1,22 @@
 #![no_std]
 #![forbid(unsafe_code)]
-//! Cold, caller-owned HDA controller GET_PARAMETER discovery (Intel HDA 1.0a).
+//! Caller-owned HDA controller (Intel HDA 1.0a): take-over in any state that the firmware left,
+//! typed codec commands, and in [`codec`] the way from a converter to an output.
 //! Setup mutates PCI/MMIO and DMA rings; numeric layouts are not authority.
-//! No firmware handoff, stream setup, PCM, capture or DMA isolation is provided.
+//! No stream setup, PCM, capture or DMA isolation is provided.
 use core::mem::ManuallyDrop;
+
+pub mod codec;
 
 const PAGE: u64 = 4096;
 const CRST: u32 = 1;
 const RUN: u8 = 2;
+/// Run and reset bit of a stream.
+const STREAM_BUSY: u8 = RUN | 1;
+/// Shortest link reset (5.5.1.2).
+const RESET_US: u64 = 100;
+/// 25 frames in which a codec must report itself (4.3).
+const CENSUS_US: u64 = 521;
 // Poll local response status while global and PCI interrupt delivery stay masked.
 const RIRB_ACTIVE: u8 = RUN | 1;
 const BME: u16 = 4;
@@ -21,7 +30,6 @@ const EMPTY: u32 = u32::MAX;
 pub enum Error {
     Layout,
     Ownership,
-    Cold,
     Unsupported,
     State,
     Request,
@@ -79,24 +87,108 @@ impl Budget {
         })
     }
 }
-/// Direct GET_PARAMETER payloads only; no raw verb, indirect node or broadcast.
+/// What `Verb::Parameter` can ask (7.3.4).
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Parameter {
-    VendorId = 0,
-    RevisionId = 2,
-    SubNodeCount = 4,
-    FunctionGroupType = 5,
+    VendorId = 0x00,
+    RevisionId = 0x02,
+    SubNodeCount = 0x04,
+    FunctionGroupType = 0x05,
+    WidgetCapabilities = 0x09,
+    Rates = 0x0a,
+    Formats = 0x0b,
+    PinCapabilities = 0x0c,
+    InputAmplifier = 0x0d,
+    ConnectionListLength = 0x0e,
+    OutputAmplifier = 0x12,
+}
+/// The only commands that a codec can get (7.3.3). There is no raw verb: nothing here can reach
+/// the maker's own settings or the stored pin labels, or turn on the input of a pin.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Verb {
+    Parameter(Parameter),
+    /// Entries from this index on.
+    ConnectionList(u8),
+    Connection,
+    SetConnection(u8),
+    Power,
+    /// Fully on (D0).
+    PowerOn,
+    PinLabel,
+    PinSense,
+    PinControl,
+    /// The output path of a pin on or off, with or without its headphone amplifier. The input path
+    /// and its reference voltage are always off.
+    SetPinControl {
+        output: bool,
+        headphones: bool,
+    },
+    ExternalAmplifier,
+    /// External amplifier on; the other two bits as they were read.
+    ExternalAmplifierOn(u8),
+    /// Both channels of an output amplifier at this step.
+    OutputGain(u8),
+    /// Both channels of one input amplifier; `None` mutes it at its lowest step.
+    InputGain(u8, Option<u8>),
+    Format,
+    /// 48 kHz, 16 bit, stereo: the only format.
+    SetFormat,
+    Stream,
+    /// Link stream of a converter, from its channel 0. Stream 0 is none.
+    SetStream(u8),
+    FunctionReset,
+}
+/// 48 kHz, 16 bit, two channels (3.3.41).
+const FORMAT: u16 = 1 << 4 | 1;
+impl Verb {
+    /// The low 20 bits of a command.
+    fn encode(self) -> u32 {
+        let short = |verb: u32, payload: u8| verb << 8 | u32::from(payload);
+        let long = |verb: u32, payload: u16| verb << 16 | u32::from(payload);
+        match self {
+            Self::Parameter(parameter) => short(0xf00, parameter as u8),
+            Self::ConnectionList(index) => short(0xf02, index),
+            Self::Connection => short(0xf01, 0),
+            Self::SetConnection(index) => short(0x701, index),
+            Self::Power => short(0xf05, 0),
+            Self::PowerOn => short(0x705, 0),
+            Self::PinLabel => short(0xf1c, 0),
+            Self::PinSense => short(0xf09, 0),
+            Self::PinControl => short(0xf07, 0),
+            Self::SetPinControl { output, headphones } => {
+                short(0x707, u8::from(output) << 6 | u8::from(headphones) << 7)
+            }
+            Self::ExternalAmplifier => short(0xf0c, 0),
+            Self::ExternalAmplifierOn(before) => short(0x70c, before & 5 | 2),
+            Self::OutputGain(step) => long(3, 0xb000 | u16::from(step & 0x7f)),
+            Self::InputGain(input, step) => long(
+                3,
+                0x7000
+                    | u16::from(input & 15) << 8
+                    | step.map_or(0x80, |step| u16::from(step & 0x7f)),
+            ),
+            Self::Format => long(0xa, 0),
+            Self::SetFormat => long(2, FORMAT),
+            Self::Stream => short(0xf06, 0),
+            Self::SetStream(stream) => short(0x706, (stream & 15) << 4),
+            Self::FunctionReset => short(0x7ff, 0),
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Progress {
     Pending,
-    Ready { codecs: u16 },
+    Ready {
+        codecs: u16,
+    },
     Response(u32),
+    /// The codec took no notice of the command in time. It is no longer in the list; the others go on.
+    Silent,
     Stopped,
 }
 
-/// Trusted adapter for one never-firmware-executed cold function, BAR and two
+/// Trusted adapter for one function that nothing else uses any more, its BAR and two
 /// coherent ring pages. `owned` validates the live exclusive configuration/DMA
 /// ownership generation; its numeric argument alone grants nothing. Register
 /// operations are volatile, DMA is coherent and `barrier` orders publication and
@@ -124,7 +216,11 @@ pub trait Access {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Phase {
-    Cold,
+    New,
+    Wake,
+    Halt,
+    Enter,
+    Hold,
     Reset,
     Settle,
     RpSet,
@@ -158,6 +254,8 @@ pub struct Controller<A: Access> {
     corb_wp: u16,
     rirb_rp: u16,
     pending_codec: u8,
+    /// Codecs that were silent and may still answer once.
+    late: u16,
     entered: bool,
 }
 impl<A: Access> Controller<A> {
@@ -167,7 +265,7 @@ impl<A: Access> Controller<A> {
             access: ManuallyDrop::new(access),
             layout,
             generation,
-            phase: Phase::Cold,
+            phase: Phase::New,
             error: None,
             last_time: None,
             deadline: 0,
@@ -181,6 +279,7 @@ impl<A: Access> Controller<A> {
             corb_wp: 0,
             rirb_rp: 0,
             pending_codec: 0,
+            late: 0,
             entered: false,
         }
     }
@@ -266,11 +365,12 @@ impl<A: Access> Controller<A> {
         Ok((cap, streams))
     }
     fn streams_stopped(&self, count: u16) -> bool {
-        (0..count).all(|n| self.access.read8(0x80 + u64::from(n) * 0x20) & RUN == 0)
+        (0..count).all(|n| self.access.read8(0x80 + u64::from(n) * 0x20) & STREAM_BUSY == 0)
     }
-    /// Refuses active/unknown entry before the first PCI/MMIO/DMA mutation.
+    /// Takes the controller over in whatever state it was left. Its access to memory goes off
+    /// first and comes back only after a complete reset, with the addresses of `Layout`.
     pub fn start(&mut self, budget: Budget) -> Result<(), Error> {
-        if self.phase != Phase::Cold {
+        if self.phase != Phase::New {
             return Err(Error::State);
         }
         let result = self.start_inner(budget);
@@ -278,32 +378,33 @@ impl<A: Access> Controller<A> {
     }
     fn start_inner(&mut self, budget: Budget) -> Result<(), Error> {
         self.operation(budget)?;
-        let (cap, streams) = self.capabilities()?;
         let command = self.access.pci_command();
-        if command == u16::MAX
-            || command & BME != 0
-            || self.access.read32(8) & 3 != 0
-            || self.access.read8(0x4c) != 0
-            || self.access.read8(0x5c) != 0
-            || self.access.read32(0x70) & 1 != 0
-            || !self.streams_stopped(streams)
-        {
-            return Err(Error::Cold);
+        if command == u16::MAX {
+            return Err(Error::Unsupported);
         }
-        self.gcap = cap;
-        self.streams = streams;
         self.entered = true;
-        self.pci((command | 0x402) & !1)?;
-        self.w32(0x20, 0)?;
-        if self.access.read32(0x20) != 0 {
-            return Err(Error::Readback);
+        self.pci((command | 0x402) & !(BME | 1))?;
+        (self.gcap, self.streams) = self.capabilities()?;
+        if self.access.read32(8) & CRST == 0 {
+            // In reset nothing else takes a write, and a stale codec list could not be cleared.
+            self.w32(8, CRST)?;
+            self.phase = Phase::Wake;
+            return Ok(());
         }
-        self.w16(0x0c, 0)?;
-        if self.access.read16(0x0c) != 0 {
-            return Err(Error::Readback);
-        }
+        self.halt()
+    }
+    /// Turns off everything that could still run for the firmware (3.3.7, 4.5.4).
+    fn halt(&mut self) -> Result<(), Error> {
         self.w32(8, CRST)?;
-        self.phase = Phase::Reset;
+        self.w32(0x20, 0)?;
+        self.w16(0x0c, 0)?;
+        self.w32(0x70, 0)?;
+        self.w8(0x4c, 0)?;
+        self.w8(0x5c, 0)?;
+        for stream in 0..self.streams {
+            self.w8(0x80 + u64::from(stream) * 0x20, 0)?;
+        }
+        self.phase = Phase::Halt;
         Ok(())
     }
     fn size(value: u8) -> Result<(u16, u8), Error> {
@@ -400,6 +501,17 @@ impl<A: Access> Controller<A> {
         }
         Ok(())
     }
+    fn unanswered(&self) -> Result<bool, Error> {
+        self.running()?;
+        // In a ring of two, a late answer and the next one would look like none.
+        Ok(self.rirb_size > 2
+            && self.index(0x4a, self.corb_size)? == self.corb_wp
+            && self.unread()? <= self.late.count_ones() as u16)
+    }
+    fn unread(&self) -> Result<u16, Error> {
+        let wp = self.index(0x58, self.rirb_size)?;
+        Ok((wp + self.rirb_size - self.rirb_rp) % self.rirb_size)
+    }
     fn masked(&self, bus_master: bool) -> Result<(), Error> {
         let expected = 0x402 | if bus_master { BME } else { 0 };
         if self.access.pci_command() & 0x407 != expected
@@ -410,11 +522,12 @@ impl<A: Access> Controller<A> {
         }
         Ok(())
     }
-    pub fn get_parameter(
+    /// One typed command for one part of a codec that reported itself.
+    pub fn command(
         &mut self,
         codec: u8,
         node: u8,
-        parameter: Parameter,
+        verb: Verb,
         budget: Budget,
     ) -> Result<(), Error> {
         if self.phase != Phase::Ready || self.error.is_some() {
@@ -423,33 +536,27 @@ impl<A: Access> Controller<A> {
         if codec > 14 || node > 0x7f || self.codecs & (1 << codec) == 0 {
             return Err(Error::Request);
         }
-        let result = self.request(codec, node, parameter, budget);
+        let result = self.request(codec, node, verb, budget);
         self.record(result)
     }
-    fn request(
-        &mut self,
-        codec: u8,
-        node: u8,
-        parameter: Parameter,
-        budget: Budget,
-    ) -> Result<(), Error> {
+    fn request(&mut self, codec: u8, node: u8, verb: Verb, budget: Budget) -> Result<(), Error> {
         self.operation(budget)?;
         self.running()?;
         if self.index(0x4a, self.corb_size)? != self.corb_wp
             || self.index(0x48, self.corb_size)? != self.corb_wp
-            || self.index(0x58, self.rirb_size)? != self.rirb_rp
+            || self.unread()? > self.late.count_ones() as u16
         {
             return Err(Error::Index);
         }
         // The bit may also come without a response, so a leftover one is no fault.
         self.w8(0x5d, 1)?;
-        let slot = (self.rirb_rp + 1) % self.rirb_size;
+        // The slots before this one are still marked, for the answers that may come late.
+        let slot = (self.rirb_rp + 1 + self.late.count_ones() as u16) % self.rirb_size;
         self.owner()?;
         self.access
             .dma_write32(self.layout.rirb + u64::from(slot) * 8 + 4, EMPTY);
         let next = (self.corb_wp + 1) % self.corb_size;
-        let command =
-            u32::from(codec) << 28 | u32::from(node) << 20 | 0xf00 << 8 | parameter as u32;
+        let command = u32::from(codec) << 28 | u32::from(node) << 20 | verb.encode();
         self.owner()?;
         self.access
             .dma_write32(self.layout.corb + u64::from(next) * 4, command);
@@ -478,7 +585,11 @@ impl<A: Access> Controller<A> {
         self.w8(0x4c, 0)?;
         self.w8(0x5c, 0)?;
         self.pci(self.access.pci_command() & !BME)?;
-        let (_, streams) = self.capabilities()?;
+        let (capabilities, streams) = self.capabilities()?;
+        // Another count would leave streams out of the check.
+        if self.gcap != 0 && capabilities != self.gcap {
+            return Err(Error::Readback);
+        }
         self.streams = streams;
         self.phase = Phase::Stop;
         Ok(())
@@ -487,7 +598,7 @@ impl<A: Access> Controller<A> {
         if self.phase == Phase::Failed {
             return Err(self.error.unwrap_or(Error::State));
         }
-        if matches!(self.phase, Phase::Cold | Phase::Ready | Phase::Stopped) {
+        if matches!(self.phase, Phase::New | Phase::Ready | Phase::Stopped) {
             return Err(Error::State);
         }
         let result = self.poll_inner();
@@ -496,13 +607,36 @@ impl<A: Access> Controller<A> {
     fn poll_inner(&mut self) -> Result<Progress, Error> {
         self.owner()?;
         let now = self.clock()?;
-        if now > self.deadline {
-            return Err(Error::Timeout);
+        // An answer or a stop that is there counts, also when the caller comes late. Everything else
+        // would start a next step, so there the limit comes first.
+        let expired = now > self.deadline || self.polls == 0;
+        let progress = if expired && !matches!(self.phase, Phase::Command | Phase::Stop) {
+            Progress::Pending
+        } else {
+            self.advance(now)?
+        };
+        if progress != Progress::Pending {
+            return Ok(progress);
         }
-        if self.polls == 0 {
-            return Err(Error::Budget);
+        let error = if now > self.deadline {
+            Error::Timeout
+        } else if self.polls == 0 {
+            Error::Budget
+        } else {
+            self.polls -= 1;
+            return Ok(progress);
+        };
+        // Another codec may sleep, such as the one of a screen. Only a command that left
+        // without any answer counts; anything half-finished is a fault of the controller.
+        if self.phase == Phase::Command && self.unanswered()? {
+            self.codecs &= !(1 << self.pending_codec);
+            self.late |= 1 << self.pending_codec;
+            self.phase = Phase::Ready;
+            return Ok(Progress::Silent);
         }
-        self.polls -= 1;
+        Err(error)
+    }
+    fn advance(&mut self, now: u64) -> Result<Progress, Error> {
         if matches!(
             self.phase,
             Phase::Settle | Phase::RpSet | Phase::RpClear | Phase::RirbReset
@@ -510,6 +644,38 @@ impl<A: Access> Controller<A> {
             self.inactive()?;
         }
         match self.phase {
+            Phase::Wake => {
+                if self.access.read32(8) & CRST != 0 {
+                    self.halt()?;
+                }
+            }
+            Phase::Halt => {
+                self.masked(false)?;
+                // Nothing may run when the reset begins (3.3.7).
+                if self.access.read32(8) == CRST
+                    && self.access.read8(0x4c) & RUN == 0
+                    && self.access.read8(0x5c) & RUN == 0
+                    && self.access.read32(0x70) & 1 == 0
+                    && self.streams_stopped(self.streams)
+                {
+                    // The codec list survives a reset (3.3.9): without this it can name absent codecs.
+                    self.w16(0x0e, 0x7fff)?;
+                    self.w32(8, 0)?;
+                    self.phase = Phase::Enter;
+                }
+            }
+            Phase::Enter => {
+                if self.access.read32(8) & CRST == 0 {
+                    self.reset_since = self.clock()?;
+                    self.phase = Phase::Hold;
+                }
+            }
+            Phase::Hold => {
+                if now.saturating_sub(self.reset_since) >= RESET_US {
+                    self.w32(8, CRST)?;
+                    self.phase = Phase::Reset;
+                }
+            }
             Phase::Reset => {
                 let control = self.access.read32(8);
                 if control & !CRST != 0 {
@@ -522,7 +688,7 @@ impl<A: Access> Controller<A> {
                 }
             }
             Phase::Settle => {
-                if now - self.reset_since >= 521 {
+                if now.saturating_sub(self.reset_since) >= CENSUS_US {
                     if self.access.read32(8) != CRST {
                         return Err(Error::Readback);
                     }
@@ -598,29 +764,35 @@ impl<A: Access> Controller<A> {
                 {
                     return Err(Error::Index);
                 }
-                let wp = self.index(0x58, self.rirb_size)?;
-                let delta = (wp + self.rirb_size - self.rirb_rp) % self.rirb_size;
-                if delta > 1 {
+                let mut unread = self.unread()?;
+                if unread > 1 + self.late.count_ones() as u16 {
                     return Err(Error::Overrun);
                 }
                 // A completion can arrive between any two reads, and the pointers can
                 // move before the response is in memory. So a half-finished one is
                 // pending, and only the deadline makes it a fault.
-                if delta == 1 && rp == self.corb_wp {
+                while unread > 0 && rp == self.corb_wp {
                     self.access.barrier();
-                    let address = self.layout.rirb + u64::from(wp) * 8;
+                    let slot = (self.rirb_rp + 1) % self.rirb_size;
+                    let address = self.layout.rirb + u64::from(slot) * 8;
                     let ext = self.access.dma_read32(address + 4);
-                    if ext != EMPTY {
-                        if ext != u32::from(self.pending_codec) {
-                            return Err(Error::Response);
-                        }
-                        self.access.barrier();
-                        let value = self.access.dma_read32(address);
-                        self.w8(0x5d, 1)?;
-                        self.rirb_rp = wp;
+                    if ext == EMPTY {
+                        break;
+                    }
+                    let late = ext < 15 && self.late >> ext & 1 != 0;
+                    if !late && ext != u32::from(self.pending_codec) {
+                        return Err(Error::Response);
+                    }
+                    self.access.barrier();
+                    let value = self.access.dma_read32(address);
+                    self.w8(0x5d, 1)?;
+                    self.rirb_rp = slot;
+                    if !late {
                         self.phase = Phase::Ready;
                         return Ok(Progress::Response(value));
                     }
+                    self.late &= !(1 << ext);
+                    unread -= 1;
                 }
             }
             Phase::Stop => {
@@ -642,5 +814,48 @@ impl<A: Access> Controller<A> {
             _ => return Err(Error::State),
         }
         Ok(Progress::Pending)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Verb::{self, *};
+
+    /// Against the tables of 7.3.3, written out by hand.
+    #[test]
+    fn commands_have_the_bits_of_the_specification() {
+        let pin = |output, headphones| SetPinControl { output, headphones };
+        let table: [(Verb, u32); 27] = [
+            (Parameter(super::Parameter::SubNodeCount), 0xf0004),
+            (Parameter(super::Parameter::OutputAmplifier), 0xf0012),
+            (ConnectionList(8), 0xf0208),
+            (Connection, 0xf0100),
+            (SetConnection(3), 0x70103),
+            (Power, 0xf0500),
+            (PowerOn, 0x70500),
+            (PinLabel, 0xf1c00),
+            (PinSense, 0xf0900),
+            (PinControl, 0xf0700),
+            (pin(false, false), 0x70700),
+            (pin(true, false), 0x70740),
+            (pin(true, true), 0x707c0),
+            (ExternalAmplifier, 0xf0c00),
+            (ExternalAmplifierOn(0xfd), 0x70c07),
+            (ExternalAmplifierOn(0), 0x70c02),
+            (OutputGain(0x57), 0x3b057),
+            (InputGain(2, Some(0x17)), 0x37217),
+            (InputGain(5, None), 0x37580),
+            (Format, 0xa0000),
+            (SetFormat, 0x20011),
+            (Stream, 0xf0600),
+            (SetStream(1), 0x70610),
+            (SetStream(9), 0x70690),
+            (SetStream(0), 0x70600),
+            (SetStream(16), 0x70600),
+            (FunctionReset, 0x7ff00),
+        ];
+        for (verb, bits) in table {
+            assert_eq!(verb.encode(), bits, "{verb:?}");
+        }
     }
 }

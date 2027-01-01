@@ -2,8 +2,11 @@
 //! Built in: Open Sans 1.10, or with feature `inter-atlas` Inter 4.001 at the type-1.0
 //! role sizes (13r 15r 15sb 22sb 48r, and 26r 30r 30sb 44sb at 200 %).
 //! `draw_letters` replaces it by a letter set, which holds the same Inter records.
+//! With feature `compact-atlas` only the emergency set is built in (see `emergency.rs`): the
+//! letters come from the language file, and a secret is never drawn from those.
+#[cfg(any(test, not(feature = "compact-atlas")))]
+use crate::atlas;
 use crate::{
-    atlas,
     language::Resource,
     letters::{Fault, LetterSet},
     Canvas, Rect,
@@ -11,6 +14,9 @@ use crate::{
 use core::sync::atomic::{AtomicU8, Ordering};
 use fill_once::FillOnce;
 
+#[cfg(feature = "compact-atlas")]
+#[path = "emergency.rs"]
+mod emergency;
 #[path = "labels.rs"]
 pub mod labels;
 
@@ -34,6 +40,8 @@ pub struct Font {
     scaled_em: u16,
     // The Inter display record (48r) has no Size/Weight/double combination.
     display: bool,
+    // Never from a letter set: those pages are shared with every app.
+    private: bool,
     // Zero retains the original clock metrics.
     #[cfg(any(test, feature = "text-scale"))]
     line_height: u16,
@@ -49,7 +57,19 @@ impl Font {
             #[cfg(any(test, feature = "text-scale"))]
             line_height: 0,
             display: false,
+            private: false,
         }
+    }
+    /// The same letters for a secret, from memory that no other process has. Other processes
+    /// can measure which shared letters were read. Search, width and drawing all follow this.
+    pub const fn private(self) -> Self {
+        Self {
+            private: true,
+            ..self
+        }
+    }
+    pub const fn is_private(self) -> bool {
+        self.private
     }
     /// The same font at a text size of 100 to 200 percent. 200 percent has letters of its
     /// own at display scale 1; the steps between are drawn from the next larger letters.
@@ -66,7 +86,7 @@ impl Font {
             };
         }
         // Resolve the intended metrics once, before choosing a larger source atlas.
-        let face = Face::of(self);
+        let (em, height) = (self.em(), self.height());
         Self {
             double: true,
             // Only regular roles may use the large regular display record.
@@ -76,8 +96,8 @@ impl Font {
                     (self.size, self.weight),
                     (Size::Small, _) | (Size::Body, Weight::Regular)
                 ),
-            scaled_em: ((u32::from(face.em) * percent + 50) / 100) as u16,
-            line_height: (u32::from(face.height) * percent).div_ceil(100) as u16,
+            scaled_em: ((em * percent + 50) / 100) as u16,
+            line_height: (height * percent).div_ceil(100) as u16,
             ..self
         }
     }
@@ -95,6 +115,7 @@ impl Font {
             #[cfg(any(test, feature = "text-scale"))]
             line_height: 0,
             display: true,
+            private: false,
         }
     }
     /// Physical em for the lock clock. Use the linked display face, including
@@ -134,7 +155,7 @@ impl Font {
             (Size::Title, _, true) => 6,
         }
     }
-    #[cfg(feature = "inter-atlas")]
+    #[cfg(all(feature = "inter-atlas", any(test, not(feature = "compact-atlas"))))]
     fn built_in(self) -> usize {
         self.inter()
     }
@@ -163,19 +184,21 @@ impl Font {
         None
     }
     pub fn height(self) -> u32 {
-        if let Some(height) = self.scaled_line() {
+        let (font, face) = Face::of(self);
+        if let Some(height) = font.scaled_line() {
             return height;
         }
-        if self.scaled_em != 0 {
-            return (u32::from(self.scaled_em) * 106 + 50) / 100;
+        if font.scaled_em != 0 {
+            return (u32::from(font.scaled_em) * 106 + 50) / 100;
         }
-        u32::from(Face::of(self).height) * self.factor()
+        u32::from(face.height) * font.factor()
     }
     pub fn em(self) -> u32 {
-        if self.scaled_em != 0 {
-            return self.scaled_em.into();
+        let (font, face) = Face::of(self);
+        if font.scaled_em != 0 {
+            return font.scaled_em.into();
         }
-        u32::from(Face::of(self).em) * self.factor()
+        u32::from(face.em) * font.factor()
     }
     fn glyph_advance(self, face: &Face, glyph: crate::Glyph) -> u32 {
         let advance = u32::from(glyph.advance);
@@ -194,17 +217,17 @@ impl Font {
     /// Whether this character draws from the active set without the replacement glyph.
     pub fn supports(self, character: char) -> bool {
         character != '\u{fffd}'
-            && match Face::of(self).set {
+            && match Face::of(self).1.set {
                 Some(set) => set.has(character),
-                None => index(character) != atlas::GLYPH_COUNT - 1,
+                None => index(character) != LAST,
             }
     }
     /// Exact 26.6-pixel advance used by `Canvas::text`, including fallback.
     /// Consumers must accumulate before rounding; summing rounded character
     /// widths would make selection and caret drift from rendered text.
     pub fn advance_64(self, character: char) -> u32 {
-        let face = Face::of(self);
-        self.glyph_advance(&face, face.glyph(character))
+        let (font, face) = Face::of(self);
+        font.glyph_advance(&face, face.glyph(character))
     }
     /// Immutable glyph advance in 26.6 fixed-point pixels. Summing these and
     /// flooring a prefix matches the exact placement used by the atlas drawer.
@@ -212,21 +235,30 @@ impl Font {
         self.advance_64(character)
     }
     pub fn measure(self, value: &str) -> u32 {
-        let face = Face::of(self);
+        let (font, face) = Face::of(self);
         let advance = value.chars().fold(0u64, |n, ch| {
-            n.saturating_add(u64::from(self.glyph_advance(&face, face.glyph(ch))))
+            n.saturating_add(u64::from(font.glyph_advance(&face, face.glyph(ch))))
         });
         u32::try_from(advance.div_ceil(64)).unwrap_or(u32::MAX)
     }
 }
+/// The place of the replacement sign.
+#[cfg(not(feature = "compact-atlas"))]
+const LAST: usize = atlas::GLYPH_COUNT - 1;
+#[cfg(feature = "compact-atlas")]
+const LAST: usize = emergency::CHARACTERS - 1;
 fn index(ch: char) -> usize {
     // Both built-in atlases start with the printable ASCII range in order.
     if (' '..='~').contains(&ch) {
         return ch as usize - ' ' as usize;
     }
-    atlas::CHARS
-        .binary_search(&(ch as u32))
-        .unwrap_or(atlas::GLYPH_COUNT - 1)
+    #[cfg(not(feature = "compact-atlas"))]
+    return atlas::CHARS.binary_search(&(ch as u32)).unwrap_or(LAST);
+    #[cfg(feature = "compact-atlas")]
+    match emergency::SIGNS.iter().position(|&sign| sign == ch) {
+        Some(sign) => 95 + sign,
+        None => LAST,
+    }
 }
 /// The letter sets that have been used, and which one draws now: 0 is the built-in atlas.
 static SETS: [FillOnce<LetterSet<'static>>; 4] = [const { FillOnce::new() }; 4];
@@ -258,100 +290,6 @@ pub fn draw_built_in() {
     ACTIVE.store(0, Ordering::Release);
 }
 
-// Each built-in glyph starts with one bit per row. A set bit reuses the
-// preceding encoded row within the same glyph. External letter sets stay raw.
-#[cfg(feature = "compact-atlas")]
-const ROW_BYTES: usize = 197_929;
-#[cfg(feature = "compact-atlas")]
-static PACKED: ([u8; ROW_BYTES], [u32; atlas::GLYPHS.len()]) = {
-    let mut bytes = [0; ROW_BYTES];
-    let mut offsets = [0; atlas::GLYPHS.len()];
-    let mut out = 0;
-    let mut i = 0;
-    while i < offsets.len() {
-        let g = atlas::GLYPHS[i];
-        let mask = out;
-        offsets[i] = mask as u32;
-        out += (g.height as usize).div_ceil(8);
-        let mut start = g.offset as usize;
-        let mut previous = start;
-        let mut y = 0;
-        while y < g.height as usize {
-            let mut end = start;
-            let mut width = 0;
-            let mut same = y != 0;
-            while width < g.width {
-                let run = atlas::DATA[end];
-                width += (run >> 4) + 1;
-                same = same && run == atlas::DATA[previous + (end - start)];
-                end += 1;
-            }
-            assert!(width == g.width);
-            if same && end - start == start - previous {
-                bytes[mask + y / 8] |= 1 << (y % 8);
-            } else {
-                let mut j = start;
-                while j < end {
-                    bytes[out] = atlas::DATA[j];
-                    j += 1;
-                    out += 1;
-                }
-            }
-            previous = start;
-            start = end;
-            y += 1;
-        }
-        i += 1;
-    }
-    assert!(out == bytes.len());
-    (bytes, offsets)
-};
-
-// Only the built-in Inter metrics have these bounds. Keep external records full-width.
-#[cfg(feature = "compact-atlas")]
-fn built_in_glyph(index: usize) -> crate::Glyph {
-    // Store the four-byte span and three remaining metric bytes without padding.
-    #[derive(Clone, Copy)]
-    #[repr(C, packed)]
-    struct Metric {
-        span: u32,
-        top: i8,
-        advance: u16,
-    }
-    static METRICS: [Metric; atlas::GLYPHS.len()] = {
-        let mut table = [Metric {
-            span: 0,
-            top: 0,
-            advance: 0,
-        }; atlas::GLYPHS.len()];
-        let mut i = 0;
-        while i < table.len() {
-            let g = atlas::GLYPHS[i];
-            assert!(g.offset < 1 << 18 && g.width < 64 && g.height < 64);
-            assert!(g.left >= -3 && g.left <= 0 && g.top == g.top as i8 as i16);
-            table[i] = Metric {
-                span: PACKED.1[i]
-                    | ((g.width as u32) << 18)
-                    | ((g.height as u32) << 24)
-                    | ((-g.left as u32) << 30),
-                top: g.top as i8,
-                advance: g.advance,
-            };
-            i += 1;
-        }
-        table
-    };
-    let Metric { span, top, advance } = METRICS[index];
-    crate::Glyph {
-        offset: span & 0x3_ffff,
-        left: -((span >> 30) as i16),
-        top: top.into(),
-        width: ((span >> 18) & 63) as u8,
-        height: ((span >> 24) & 63) as u8,
-        advance,
-    }
-}
-
 /// One record of the letters in use.
 struct Face {
     set: Option<&'static LetterSet<'static>>,
@@ -360,31 +298,49 @@ struct Face {
     height: u16,
 }
 impl Face {
-    fn of(font: Font) -> Self {
+    /// The letters for `font`, and the font that draws with them: the emergency set scales the
+    /// sizes that it does not hold.
+    fn of(font: Font) -> (Font, Self) {
         let active = usize::from(ACTIVE.load(Ordering::Acquire));
         let set = active.checked_sub(1).and_then(|at| SETS.get(at)?.get());
-        let (record, em, height) = match set {
-            Some(set) => {
-                let (em, height) = set.size(font.inter());
-                (font.inter(), em, height)
-            }
-            None => {
-                let face = atlas::FONTS[font.built_in()];
-                (face.first.into(), face.size.into(), face.height.into())
-            }
-        };
-        Self {
-            set,
-            record,
-            em,
-            height,
+        #[cfg(all(feature = "compact-atlas", any(test, feature = "text-probe")))]
+        let set = set.or_else(crate::probe::latin);
+        let set = set.filter(|_| !font.private);
+        if let Some(set) = set {
+            let (em, height) = set.size(font.inter());
+            let record = font.inter();
+            return (
+                font,
+                Self {
+                    set: Some(set),
+                    record,
+                    em,
+                    height,
+                },
+            );
+        }
+        #[cfg(feature = "compact-atlas")]
+        return emergency::face(font);
+        #[cfg(not(feature = "compact-atlas"))]
+        {
+            let face = atlas::FONTS[font.built_in()];
+            let (record, em, height) = (face.first.into(), face.size.into(), face.height.into());
+            (
+                font,
+                Self {
+                    set,
+                    record,
+                    em,
+                    height,
+                },
+            )
         }
     }
     fn glyph(&self, character: char) -> crate::Glyph {
         match self.set {
             Some(set) => set.draws(self.record, character),
             #[cfg(feature = "compact-atlas")]
-            None => built_in_glyph(self.record + index(character)),
+            None => emergency::glyph(self.record + index(character)),
             #[cfg(not(feature = "compact-atlas"))]
             None => atlas::GLYPHS[self.record + index(character)],
         }
@@ -393,14 +349,7 @@ impl Face {
         let start = glyph.offset as usize;
         #[cfg(feature = "compact-atlas")]
         if self.set.is_none() {
-            static DATA: [u8; ROW_BYTES] = PACKED.0;
-            let (mask, rest) = DATA[start..].split_at(usize::from(glyph.height).div_ceil(8));
-            let mut bits = [0; 8];
-            bits[..mask.len()].copy_from_slice(mask);
-            return Rows {
-                repeats: u64::from_le_bytes(bits),
-                ..Rows::raw(rest)
-            };
+            return emergency::rows(glyph);
         }
         #[cfg(feature = "compact-atlas")]
         let data = self.set.map_or(&[][..], LetterSet::rows);
@@ -455,6 +404,15 @@ fn next_row(rest: &mut &'static [u8], width: u8) -> &'static [u8] {
     let (row, tail) = rest.split_at_checked(runs).unwrap_or((&[], &[]));
     *rest = tail;
     row
+}
+
+/// Whether there are no letters but the emergency set.
+fn only_emergency() -> bool {
+    cfg!(feature = "compact-atlas")
+        && Face::of(Font::new(Size::Body, Weight::Regular, false))
+            .1
+            .set
+            .is_none()
 }
 
 // Two adjacent rows, each padded by one transparent sample at both edges.
@@ -609,7 +567,7 @@ pub(crate) fn draw(
     font: Font,
     color: u32,
 ) -> u32 {
-    let face = Face::of(font);
+    let (font, face) = Face::of(font);
     let factor = font.factor();
     let scaled = font.scaled_em != 0;
     let mut advance = 0u64;
@@ -687,41 +645,7 @@ mod tests {
     extern crate std;
     use super::*;
 
-    #[cfg(feature = "compact-atlas")]
-    #[test]
-    fn every_inter_metric_matches_the_generated_atlas() {
-        let fields = |g: crate::Glyph| (g.offset, g.left, g.top, g.width, g.height, g.advance);
-        let face = Face {
-            set: None,
-            record: 0,
-            em: 0,
-            height: 0,
-        };
-        let mut decoded = 0;
-        let mut packed = 0;
-        for (i, glyph) in atlas::GLYPHS.iter().enumerate() {
-            let mut actual = built_in_glyph(i);
-            assert_eq!(actual.offset as usize, packed);
-            let mut rows = face.encoded(actual);
-            actual.offset = decoded as u32;
-            assert_eq!(fields(actual), fields(*glyph), "glyph {i}");
-            let mut original = &atlas::DATA[decoded..];
-            for y in 0..glyph.height {
-                let row = rows.next(actual.width);
-                assert_eq!(
-                    row,
-                    next_row(&mut original, glyph.width),
-                    "glyph {i} row {y}"
-                );
-                decoded += row.len();
-            }
-            packed = PACKED.0.len() - rows.rest.len();
-        }
-        assert_eq!(decoded, atlas::DATA.len());
-        assert_eq!(packed, PACKED.0.len());
-        assert!(packed < decoded);
-    }
-
+    #[cfg(not(feature = "compact-atlas"))]
     #[test]
     fn built_in_indices_match_the_atlas_and_fallback() {
         for (i, &code) in atlas::CHARS.iter().enumerate() {
@@ -1079,6 +1003,7 @@ mod tests {
                 u32::from(atlas::UNWIDENED_SPACE_64[2]) + 128
             );
         }
+        #[cfg(not(feature = "compact-atlas"))]
         #[test]
         fn unknown_characters_fall_back_to_the_visible_last_slot() {
             for record in 0..atlas::FONTS.len() {

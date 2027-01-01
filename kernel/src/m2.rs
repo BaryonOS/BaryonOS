@@ -65,7 +65,7 @@ use crate::serial;
 use boot_protocol::endorsement::{Endorsement, ENDORSEMENT_OFFSET, ENDORSEMENT_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 use boot_protocol::language::{Language, LANGUAGE_OFFSET, LANGUAGE_SIZE};
 #[cfg(feature = "native-window-session-installer")]
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
@@ -93,7 +93,7 @@ static mut VOLUME_ID: [u8; 16] = [0; 16];
 static mut PCI_ROOT: PciRoot = PciRoot::NONE;
 #[cfg(feature = "native-auth-tpm")]
 static mut ENDORSEMENT: Endorsement = Endorsement::NONE;
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 static mut LANGUAGE: Language = Language::NONE;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
@@ -161,7 +161,7 @@ fn pci_root() -> PciRoot {
     unsafe { PCI_ROOT }
 }
 /// What the firmware of the computer is set to; only the desktop gets it.
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 fn language() -> Language {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { LANGUAGE }
@@ -290,7 +290,7 @@ extern "C" fn run() -> ! {
         let bytes = (info.bootinfo_start + ENDORSEMENT_OFFSET) as *const [u8; ENDORSEMENT_SIZE];
         ENDORSEMENT = Endorsement::decode(&bytes.read());
     }
-    #[cfg(feature = "native-window-session-net")]
+    #[cfg(feature = "native-window-session")]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
     // this is the only write of LANGUAGE.
     unsafe {

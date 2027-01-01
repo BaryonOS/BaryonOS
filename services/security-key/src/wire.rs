@@ -21,6 +21,9 @@ pub const POLL: u8 = 2;
 pub const CANCEL: u8 = 3;
 /// `key u64`. Leaves this key and takes the next one.
 pub const NEXT: u8 = 4;
+/// Eight fresh random bytes, once for each process. Before it no key is taken: they tell the answers to this
+/// process from those to an earlier one, and this process has no random source.
+pub const SEED: u8 = 5;
 
 pub const OK: i32 = 0;
 pub const UNAVAILABLE: i32 = -4;

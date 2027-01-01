@@ -255,7 +255,7 @@ The normal success observation requires complete lines in order: `BOOT:EBS_OK`, 
 
 The starting documents named QEMU 10.0.14 and a self-built EDK II `edk2-stable202508` as the reference. The current Windows package and bundled firmware are **not byte-identical to that reference**. The exact firmware build commit has not been independently established; the descriptor, local hashes and package provenance have been recorded. This concerns a development profile without Secure Boot evidence.
 
-**Agreed profile correction during integration:** because of observed firmware overlap, the lead agent designated the kernel reservation **32–48 MiB** (`[0x02000000, 0x03000000)`) and **BootInfo ABI 1.1** as the replacement for the original 2–18 MiB/ABI 1.0. This is an explicit change to the build baseline. This correction has been implemented and the full boot acceptance sequence has passed. The decision and execution evidence are in [DECISIONS.md](DECISIONS.md) and [PROJECT-STATE.md](PROJECT-STATE.md).
+**Agreed profile correction during integration:** because of observed firmware overlap, the lead agent designated the kernel reservation **32–48 MiB** (`[0x02000000, 0x03000000)`) and **BootInfo ABI 1.1** as the replacement for the original 2–18 MiB/ABI 1.0. This is an explicit change to the build baseline. This correction has been implemented and the full boot acceptance sequence has passed. Since 31 December 2026 the range is `[0x02000000, 0x03FFF000)` ([ADR-KERNEL-RANGE-20261231](decisions/ADR-KERNEL-RANGE-20261231.md)). The decision and execution evidence are in [DECISIONS.md](DECISIONS.md) and [PROJECT-STATE.md](PROJECT-STATE.md).
 
 ## Product prototype and quantum trial
 

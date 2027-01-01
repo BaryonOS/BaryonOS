@@ -69,10 +69,6 @@ impl Port for Socket {
             Plug::Device(device) => Ok(self.waiting.take().or_else(|| device(None))),
         }
     }
-
-    fn nonce(&mut self) -> Option<[u8; 8]> {
-        Some(RandomState::new().hash_one(0).to_be_bytes())
-    }
 }
 
 struct SignIn {
@@ -84,7 +80,7 @@ struct SignIn {
 
 impl SignIn {
     fn new(plug: Plug) -> Self {
-        Self {
+        let mut this = Self {
             service: Service::new(0),
             socket: Socket {
                 number: 7,
@@ -93,7 +89,14 @@ impl SignIn {
             },
             now: 1_000,
             request: 0,
-        }
+        };
+        this.seed();
+        this
+    }
+
+    fn seed(&mut self) {
+        let seed = RandomState::new().hash_one(0).to_be_bytes();
+        assert_eq!(self.send(wire::SEED, &[&seed]).0, wire::OK);
     }
 
     fn with(faults: Faults) -> Self {
@@ -310,6 +313,7 @@ fn it_registers_recognises_and_opens() {
             sign_in.socket.number = 8;
             assert_eq!(sign_in.tick(), Err(End { after: 0 }));
             sign_in.service = Service::new(0);
+            sign_in.seed();
             sign_in.settle();
             let recognised = sign_in.ask(&Ask::Recognise {
                 hash: &HASH,
@@ -412,9 +416,27 @@ fn a_key_that_leaves_ends_the_process() {
     assert_eq!(sign_in.send(wire::NEXT, &[&key]).0, wire::OK);
     assert_eq!(sign_in.tick(), Err(End { after: 7 }));
     sign_in.service = Service::new(7);
+    sign_in.seed();
     sign_in.tick().unwrap();
     assert_eq!(sign_in.poll().0.state, State::Empty);
     assert_eq!(sign_in.put(&Ask::Retries), wire::UNAVAILABLE);
+}
+
+#[test]
+fn no_key_is_taken_before_the_random_bytes_came() {
+    let key = SecurityKey::new(*SEED, Some(PIN), Faults::default());
+    let mut sign_in = SignIn::new(Plug::Key(Box::new(key)));
+    sign_in.service = Service::new(0);
+    for wrong in [&[][..], &[1; 7], &[1; 9]] {
+        assert_eq!(sign_in.send(wire::SEED, &[wrong]).0, wire::INVALID);
+    }
+    for _ in 0..SILENCE {
+        sign_in.tick().unwrap();
+        assert_eq!(sign_in.poll().0.state, State::Empty);
+    }
+    sign_in.seed();
+    assert_eq!(sign_in.send(wire::SEED, &[&[1; 8]]).0, wire::BUSY, "once");
+    assert_eq!(sign_in.settle().state, State::Ready);
 }
 
 fn broken(plug: Plug) -> (Fault, u64) {
@@ -477,19 +499,27 @@ fn a_key_that_is_busy_for_an_earlier_process_gets_time() {
     // The channel is free after `refusals` answers.
     let device = |mut refusals: u32| -> Device {
         let mut key = SecurityKey::new(*SEED, Some(PIN), Faults::default());
-        Box::new(move |packet| match packet {
-            Some(packet) if packet[4] != 0x86 && refusals > 0 => {
-                refusals -= 1;
-                let mut busy = [0; PACKET];
-                busy[..4].copy_from_slice(&packet[..4]);
-                busy[4..8].copy_from_slice(&[0xbf, 0, 1, 6]);
-                Some(busy)
+        let mut numbers = Vec::new();
+        Box::new(move |packet| {
+            if let Some(packet) = packet.filter(|packet| packet[4] == 0x86) {
+                let number: [u8; 8] = packet[7..15].try_into().unwrap();
+                assert!(!numbers.contains(&number), "each opening has its own");
+                numbers.push(number);
             }
-            Some(packet) => {
-                key.push(packet);
-                key.receive()
+            match packet {
+                Some(packet) if packet[4] != 0x86 && refusals > 0 => {
+                    refusals -= 1;
+                    let mut busy = [0; PACKET];
+                    busy[..4].copy_from_slice(&packet[..4]);
+                    busy[4..8].copy_from_slice(&[0xbf, 0, 1, 6]);
+                    Some(busy)
+                }
+                Some(packet) => {
+                    key.push(packet);
+                    key.receive()
+                }
+                None => key.receive(),
             }
-            None => key.receive(),
         })
     };
     let mut sign_in = SignIn::new(Plug::Device(device(500)));
@@ -531,7 +561,7 @@ fn damaged_packets_and_messages_never_stop_it() {
             sign_in.tick().unwrap();
             let mut frame: Frame = [0; wire::SIZE];
             let length = random.next() % 40;
-            frame[..4].copy_from_slice(&[(random.next() % 6) as u8, 1, length as u8, 0]);
+            frame[..4].copy_from_slice(&[(random.next() % 7) as u8, 1, length as u8, 0]);
             for byte in &mut frame[16..16 + length as usize] {
                 *byte = (random.next() % 9) as u8;
             }
