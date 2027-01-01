@@ -29,6 +29,10 @@ pub const RESERVED: [(u8, u8); 3] = [
     (16, xhci::firmware::SILENT),
     (17, xhci::firmware::ABSENT),
 ];
+/// A test device at one of these places on bus 0: an AMD machine asks for memory for these
+/// devices, the first for some that are not there, the second for each disk on bus 0 and for
+/// each port above a disk.
+pub const ASKED: [(u8, u16, u16); 2] = [(22, 30 << 3, 30 << 3 | 7), (23, 4 << 3, 7 << 3 | 7)];
 const GUID: [u8; 16] = *b"synthetic-disk-1";
 /// Steps to each disk and its sector size: on bus 0, and behind a root port.
 const PLACES: [(&[u8], u32); 4] = [
