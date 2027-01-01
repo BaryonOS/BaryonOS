@@ -16,6 +16,7 @@ import run_hw_inventory
 # line that the loader adds without a display.
 # The lines between the PCI count and the end are of later runs with more devices, so they
 # also name functions that this list does not have. The converter checks only their form.
+# The CPU lines are of a run on 2027-01-01.
 LOG = """\
 This display cannot show the result. Only the serial port gets it.
 BOOT:EBS_OK
@@ -23,6 +24,16 @@ KERNEL:ENTRY
 BOOTINFO:OK
 KS-01:PASS
 KS-02:PASS
+CPU:INTEL
+CPU:VERSION:00000000000f6b01
+CPU:MICROCODE:0000000000000001
+CPU:GUEST
+CPU:NOT_OPEN:RANDOM_NUMBERS:DIVISION:LFENCE
+CPU:CLOSED:VECTOR_REGISTERS
+CPU:MEASURE_NOT_ON:BRANCH_HISTORY
+CPU:MICROCODE_TOO_OLD:BUFFERS:BETWEEN_PROGRAMS:KERNEL_BRANCHES:RETURNS:STORE_BYPASS
+CPU:NEEDS_TABLES:KERNEL_MEMORY
+CPU:LIMIT:TARGETS_IN_LINE
 ACPI:DISCOVERY:MCFG_DMAR
 DEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT
 KS-03:PASS
@@ -314,7 +325,9 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(failed(case="plain"),
                          {"cpuid_matches_configuration", "dmar_matches_configuration", "kernel_acpi_marker",
                           "tpm_matches_configuration", "interrupts_match_configuration",
-                          "details_match_configuration"})
+                          "details_match_configuration", "processor_plan_fails_closed"})
+        self.assertEqual(failed(text=edit("CPU:MICROCODE_TOO_OLD:BUFFERS:BETWEEN_PROGRAMS:", "CPU:CLOSED:BETWEEN_PROGRAMS:")),
+                         {"processor_plan_fails_closed"})
         for line in ("ACS:00:07.0:005f:0000", "IOMMU:02:00.0:OK"):
             self.assertEqual(failed(text=edit(f"HWINV:{line}\n", "")), {"details_match_configuration"})
         self.assertEqual(failed(text=edit("SECUREBOOT=ABSENT", "SECUREBOOT=1")), {"secure_boot_not_claimed"})
@@ -363,7 +376,8 @@ class ScreenTest(unittest.TestCase):
         return width, height, bytes(pixels)
 
     def test_text_comes_back_from_the_pixels_in_every_size_and_column(self):
-        log = [line.upper() for line in LOG.splitlines()[1:]]
+        # A longer line comes in two rows, as below.
+        log = [line.upper() for line in LOG.splitlines()[1:] if len(line) <= 48]
         for size in ((640, 480, 1), (1280, 800, 2), (1920, 1080, 3)):
             with self.subTest(size=size):
                 # As many rows as the largest letters leave room for.

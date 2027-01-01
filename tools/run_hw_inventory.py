@@ -121,6 +121,8 @@ REQUIRED = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "M2:PASS", "HWINV:BEGI
 # photo of it, so a new line needs a look at what it tells about the computer.
 SCREEN_LINES = re.compile(
     r"BOOT:EBS_OK|KERNEL:ENTRY|BOOTINFO:OK|KS-0[123]:PASS|ACPI:DISCOVERY:[A-Z_]+|"
+    r"CPU:(?:INTEL|AMD|OTHER|GUEST|(?:VERSION|MICROCODE):[0-9A-F]{16}|"
+    r"(?:NOT_OPEN|CLOSED|MEASURE_NOT_ON|MICROCODE_TOO_OLD|NEEDS_TABLES|LIMIT|UNKNOWN)(?::[A-Z_]+)+)|"
     r"DEVICE-EXECUTION:BLOCKED:[A-Z_]+|M[12]:PASS|HWINV:(BEGIN|PASS)|HWINV:CPUID:VENDOR=[A-Z]{12}:HYPERVISOR=[01]|"
     r"HWINV:SECUREBOOT=(0|1|ABSENT)|HWINV:ACPI:DMAR=[A-Z]+:DRHD=[0-9]+|HWINV:PCI:COUNT=[0-9]+|"
     r"HWINV:ACPI:TPM2=(ABSENT|UNCLEAR|[0-9]+:[0-9A-F]{16})|"
@@ -169,6 +171,12 @@ def evaluate(text: str, case: str, qmp_pci: set | None, alive_at_pass: bool) -> 
     checks["loader_names_missing_picture"] = (NO_PICTURE in lines) == (not screen)
     checks["cpuid_matches_configuration"] = block[1] == (
         f"HWINV:CPUID:VENDOR={spec['vendor']}:HYPERVISOR={spec['hypervisor']}")
+    # The emulator offers no microcode bit, so no such measure may be called available.
+    intel = spec["vendor"] == "GenuineIntel"
+    checks["processor_plan_fails_closed"] = (
+        ("CPU:INTEL" if intel else "CPU:AMD") in lines and ("CPU:GUEST" in lines) == (spec["hypervisor"] == "1")
+        and ("CPU:NEEDS_TABLES:KERNEL_MEMORY" in lines) == intel
+        and any(line.startswith("CPU:MICROCODE_TOO_OLD:") and ":BETWEEN_PROGRAMS:" in line for line in lines))
     checks["secure_boot_not_claimed"] = inventory["secure_boot"] in ("disabled", "unknown")
     checks["dmar_matches_configuration"] = block[3] == spec["dmar"]
     checks["tpm_matches_configuration"] = block[4] == spec["tpm"]

@@ -1598,7 +1598,7 @@ class MachineShape(unittest.TestCase):
         with mock.patch.object(runner, "qemu_machine", return_value="pc-q35-8.2"), \
                 mock.patch.object(runner, "qemu_accel", return_value="tcg,thread=single"):
             self.assertEqual(runner.machine_args("default"),
-                             ["-machine", "pc-q35-8.2", "-accel", "tcg,thread=single", "-cpu", "qemu64",
+                             ["-machine", "pc-q35-8.2", "-accel", "tcg,thread=single", "-cpu", "qemu64,+smep,+smap,+umip",
                               "-smp", "1", "-m", "256M"])
             # VM-FR names its machine type explicitly instead of following NOS_QEMU_MACHINE.
             with mock.patch.object(runner, "qemu_machine", return_value="pc-q35-10.0"):

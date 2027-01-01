@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from build_users import path_remaps
 from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
-from gate_contract import M3_CASES, M4_CASES
+from gate_contract import M3_CASES, M3_USER_PAGE_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
 from m6_observer import LIVE_CASES, OBSERVER_CASES
 from public_secret_scan import refuse_public_files
@@ -269,7 +269,7 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "test-smp-clock-masked", "test-smp-clock-divisor", "test-smp-clock-other-cpu",
                    "test-smp-scratch-stall", "test-smp-scratch-slow", "native-smp-m3", "test-smp-m3-fault", "test-smp-m3-fpu-skip", "test-m2-ro", "test-m2-nx",
                    "test-m2-absent", "test-m2-kernel-fault", "test-m2-double-fault",
-                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-stray-interrupt", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
+                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-stray-interrupt", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES + M3_USER_PAGE_CASES),
                    "milestone-m4", *(f"test-m4-{case}" for case, _ in M4_CASES),
                    "milestone-m5", *(f"test-m5-{case}" for case in M5_CASES),
                    "milestone-m6a", *(f"test-m6a-{case}" for case in M6A_CASES),

@@ -507,7 +507,7 @@ python3 -B -u tools/run_smp.py --profile native-smp
     `iretq` restores.
   - GS-3: at most one entry `swapgs`.
   - GS-4: no `gs:`, `call` or Rust before the prologue.
-  - GS-5: `lfence` at the join point.
+  - GS-5: `lfence` at the join point, then clean flags (`RFLAGS.AC=0`).
   - GS-6: NMI/#DF/#MC never `swapgs` or GS; terminal, the CPU follows from the IST address.
   - GS-7: a frame RIP on a `nos_iret_user_*` label (a faulting `iretq`) also swaps.
   - GS-8: IF=0 from the exit `swapgs` until `iretq`.
