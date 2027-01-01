@@ -354,6 +354,14 @@ operation takes a digest:
   too. It means something only right after `Renew`, which proves the PAK. It checks neither the
   mark nor what the disk holds afterwards.
 
+- `Reapprove` is `Renew` for a start whose PCR 7 is not the one of the stored approval, after
+  a firmware update. The request also has that stored PCR 7 and one byte: 0 keeps the generation
+  of the sealed object, 1 takes the next one. Every other byte is refused before the first
+  command. The verification uses the stored PCR 7 and the new signatures the one of now.
+  The exchange ends before it loads the PAK unless the PCR 7 of now is the one given to
+  `Exchange::checked`, which is for the kernel and for a value that the loader checked. No
+  loader makes that check and no kernel offers the operation: `Op::from_raw` does not know it.
+
 - `Interval` reads `TPM_PT_LOCKOUT_INTERVAL`: the seconds after which a TPM that is locked
   out takes one attempt again. It has no session, also in a keyed exchange, and nobody signs
   the answer. So it is only for the text of a screen, never for a decision. Zero means that
@@ -362,11 +370,12 @@ operation takes a digest:
 The kernel offers `Renew` and `Check` only in the recovery environment, and there no other
 operation than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
 
-The caller cannot name a value of PCR 13, a PCR 7, an index name or a bound. An approval
+The caller cannot name a value of PCR 13, an index name or a bound, and a PCR 7 only in
+`Reapprove`, where nothing new is signed for it. An approval
 for a later PCR 7, or for a later epoch in an ordinary start, has no operation yet. The exchange does not check that
 the generation is that of a stored blob. In an exchange authorized by the principal, the
 principal must compute the digest of each `Sign` itself and compare it before it
-authorizes it. For `Renew` it also compares the digest and the signature in both
+authorizes it. For `Renew` and `Reapprove` it also compares the digest and the signature in both
 `VerifySignature` commands with the stored records, and authorizes the first `Sign` after
 them only when the HMAC of both answers is right. Nothing does this yet: the change that
 adds the system call has to.

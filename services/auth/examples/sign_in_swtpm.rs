@@ -8,7 +8,7 @@
 //! `TPM2_Shutdown` follows. No secret is printed. Output: `CHECK` lines, then
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
 use auth_core::protector::{
-    enrol, recover, renew, unlock, Account, Derive, Error, Fault, Secret, Set, Tpm,
+    enrol, reapprove, recover, renew, unlock, Account, Derive, Error, Fault, Secret, Set, Tpm,
 };
 use auth_core::Name;
 use keyring_core::o2::records::{set_digests, Approval, Approvals, Blob, Seal, State, RECORD_MAX};
@@ -381,6 +381,115 @@ fn forgotten(
     println!("CHECK a counter that goes up during a derivation ends the unlock and the renewal");
 }
 
+/// A firmware update changed PCR 7 (ADR-O2-RECOVERY, amendment of 1 January 2027). `set`
+/// belongs to account 9 and no password opened it yet.
+fn updated(tpm: &mut Swtpm, drbg: &mut Drbg, rk: &RecoveryKey, set: &Set) {
+    let start = |tpm: &mut Swtpm, updates: u8, recovery: bool| {
+        (tpm.updates, tpm.recovery, tpm.checked) = (updates, recovery, None);
+        tpm.rest_and_cut();
+        let mut pcrs = [0; 64];
+        tpm.run(Op::Pcrs, &[], &mut pcrs).unwrap();
+        <[u8; 32]>::try_from(&pcrs[..32]).unwrap()
+    };
+    let refused = |out: Result<Set, Error>| out.err().expect("no approval");
+    let old = set.slots();
+    start(tpm, 0, false);
+    let u = unlock(tpm, &old, SECRET).expect("the first sign-in");
+    start(tpm, 1, false);
+    assert_eq!(unlock(tpm, &old, SECRET).err(), Some(Error::NotApproved));
+
+    // Nothing is signed before the loader checked this PCR 7, and no other one helps.
+    let now = start(tpm, 1, true);
+    assert_eq!(refused(renew(tpm, drbg, &old, &u, NEW)), Error::NotApproved);
+    for checked in [None, Some([0xA5; 32])] {
+        for secret in [None, Some(NEW)] {
+            tpm.checked = checked;
+            let before = tpm.signs;
+            let out = reapprove(tpm, drbg, &old, &u, secret);
+            assert_eq!(refused(out), Error::Tpm(Fault::Unavailable));
+            assert_eq!(tpm.signs, before, "not even the proof");
+        }
+    }
+    tpm.checked = Some(now);
+    // A record that names another PCR 7 than the one that the PAK signed.
+    let named = |pcr7: [u8; 32]| {
+        let mut entries = Approvals::decode(old[2].unwrap())
+            .unwrap()
+            .entries()
+            .to_vec();
+        for entry in &mut entries {
+            entry.pcr7 = pcr7;
+        }
+        let (mut approvals, mut state) = (vec![0; RECORD_MAX], [0; RECORD_MAX]);
+        let length = Approvals::new(&entries)
+            .unwrap()
+            .encode((&mut approvals[..]).try_into().unwrap());
+        approvals.truncate(length);
+        let length = State {
+            set_digests: set_digests(old[1].unwrap(), &approvals, old[3].unwrap()),
+            ..State::decode(old[0].unwrap()).unwrap()
+        }
+        .encode(&mut state);
+        (state[..length].to_vec(), approvals)
+    };
+    for pcr7 in [now, [9; 32]] {
+        let (state, approvals) = named(pcr7);
+        let slots = [Some(&state[..]), old[1], Some(&approvals[..]), old[3]];
+        let before = tpm.signs;
+        let out = reapprove(tpm, drbg, &slots, &u, None);
+        assert_eq!(refused(out), Error::NotApproved);
+        assert_eq!(tpm.signs - before, 1, "only the proof");
+    }
+    println!("CHECK after a firmware update nothing is approved without a check and the records");
+
+    let first = tpm.commands;
+    reapprove(tpm, drbg, &old, &u, None).expect("a new approval");
+    let total = tpm.commands - first;
+    for cut in 0..total {
+        tpm.cut = Some(tpm.commands + cut);
+        let out = reapprove(tpm, drbg, &old, &u, None);
+        assert_eq!(refused(out), Error::Tpm(Fault::Unavailable), "cut {cut}");
+        tpm.power_cut(codec::Startup::Clear);
+    }
+    let kept = reapprove(tpm, drbg, &old, &u, None).expect("a new approval");
+    let new = kept.slots();
+    assert_eq!((new[1], new[3]), (old[1], old[3]), "the same sealed object");
+    assert!(*recover(&new, rk).expect("the recovery key") == *u);
+    let chosen = select(&old, &new, 9, 0).expect("two complete sets");
+    assert_eq!(chosen.side, Side::B);
+    // Until the first sign-in the old set opens when the firmware goes back.
+    start(tpm, 0, false);
+    assert_eq!(unlock(tpm, &new, SECRET).err(), Some(Error::NotApproved));
+    unlock(tpm, &old, SECRET).expect("the earlier firmware");
+    start(tpm, 1, false);
+    assert!(*unlock(tpm, &new, SECRET).expect("the same password") == *u);
+    start(tpm, 0, false);
+    assert_eq!(unlock(tpm, &old, SECRET).err(), Some(Error::NotApproved));
+    println!("CHECK {total} power cuts, and the same password opens after a firmware update");
+
+    // A second update before the first sign-in, and the password is forgotten as well.
+    tpm.checked = Some(start(tpm, 2, true));
+    let between = reapprove(tpm, drbg, &new, &u, None).expect("a new approval");
+    tpm.checked = Some(start(tpm, 3, true));
+    let out = reapprove(tpm, drbg, &between.slots(), &u, None);
+    assert_eq!(
+        refused(out),
+        Error::NotApproved,
+        "a bound above the counter"
+    );
+    let last = reapprove(tpm, drbg, &new, &u, Some(NEW)).expect("from the older side");
+    start(tpm, 3, false);
+    assert!(*unlock(tpm, &last.slots(), NEW).expect("the new password") == *u);
+    let out = unlock(tpm, &last.slots(), SECRET);
+    assert_eq!(out.err(), Some(Error::WrongSecret));
+    // The limit that the ADR names: a copy of the disk from between both.
+    start(tpm, 2, false);
+    unlock(tpm, &between.slots(), SECRET).expect("a known limit");
+    tpm.forget_tries();
+    start(tpm, 0, false);
+    println!("CHECK a second update and a forgotten password start from the older side");
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let (binary, dir) = (
@@ -721,6 +830,9 @@ fn main() {
         unlock(&mut tpm, &set.slots(), SECRET).expect("unlock");
         let mut drbg = Drbg::from_entropy(b"other public TEST entropy, never a product seed");
         forgotten(&mut tpm, &mut drbg, &rk, &set, (&other, &u));
+        let index = |set: &Set| State::decode(set.slots()[0].unwrap()).unwrap().epoch_index;
+        let (set, _) = add(&mut tpm, 9, SECRET, &[index(&set), index(&other)]).expect("a third");
+        updated(&mut tpm, &mut drbg, &rk, &set);
         if kind == Some(codec::EkKind::Rsa2048) {
             tpm.removed();
         }

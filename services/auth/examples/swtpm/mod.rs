@@ -31,6 +31,10 @@ pub struct Swtpm {
     pub trial: bool,
     /// The next starts are recovery starts.
     pub recovery: bool,
+    /// How often the firmware changed its Secure Boot state: another PCR 7 in every start.
+    pub updates: u8,
+    /// The PCR 7 that the loader checked. No loader makes that check yet: TEST only.
+    pub checked: Option<[u8; 32]>,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
     derived: std::collections::HashMap<(Vec<u8>, [u8; 32]), Secret>,
@@ -116,6 +120,8 @@ impl Swtpm {
             orderly: Orderly::new(),
             trial: false,
             recovery: false,
+            updates: 0,
+            checked: None,
             now: 0,
             derived: Default::default(),
             ek: None,
@@ -219,6 +225,9 @@ impl Swtpm {
     }
     /// The loader's extend: PCR 13 becomes `Branch::Open` or `Branch::Closed`.
     fn hand_over(&mut self) {
+        for _ in 0..self.updates {
+            self.change_pcr7();
+        }
         self.extend(if self.recovery {
             &DIGEST_RECOVERY
         } else if self.trial {
@@ -416,6 +425,9 @@ impl Tpm for Swtpm {
                 tpm: self,
                 exchange: Exchange::keyed(op, &ek),
             };
+            if let Some(pcr7) = link.tpm.checked {
+                link.exchange.checked(pcr7);
+            }
             link.tpm.traffic.clear();
             let result = Keyed(&mut link).run(op, request, reply);
             // What must stay between the service and the TPM. An authValue is the first part.
@@ -436,6 +448,9 @@ impl Tpm for Swtpm {
             return result;
         }
         let mut exchange = Exchange::new(op);
+        if let Some(pcr7) = self.checked {
+            exchange.checked(pcr7);
+        }
         exchange.request_mut().copy_from_slice(request);
         exchange.start().expect("well-formed request");
         self.drive(&mut exchange)?;

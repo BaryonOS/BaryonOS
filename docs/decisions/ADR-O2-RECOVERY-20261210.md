@@ -935,6 +935,44 @@ password.
 - **Item 8** does not change. Item 5 of that file is an exception for one trial computer,
   approved by the project owner on 31 December 2026. Every other device keeps item 8.
 
+**Amendment of 1 January 2027: a start whose PCR 7 changed.** Decided by the Builder
+workstream. A firmware update that changes the Secure Boot lists gives another PCR 7. No
+stored approval names it, and `Renew` refuses it, so until now nothing opened the account again.
+
+- **A local check in the place of item 3.** Item 3 asks for a signed list with the PK, KEK
+  and `db` of a system. No such list will exist for every maker of computers. For this
+  case, and for a later enrolment of existing data on another TPM, the loader establishes:
+  1. the event log of the firmware replays exactly to the PCR 7 of now;
+  2. Secure Boot is on, and not in setup or audit mode;
+  3. the certificate that admitted the loader is one that the loader has compiled in. Secure
+     Boot alone says too little: someone at the computer can add a certificate of their own and
+     sign the genuine loader with it, and then the approval also holds for their other programs;
+  4. whether the list of revoked programs lost entries since the last approved state. When
+     it did, or that cannot be told, the page says so and the person decides, as item 4
+     allows in recovery. It is never a silent yes.
+- **Who signs.** The loader gives the kernel the PCR 7 that it checked. The kernel compares
+  it with its own reading and signs nothing without it. The sign-in service has no say in it.
+- **One operation, `Reapprove`.** It is `Renew` with the stored PCR 7 in the request. The
+  PAK is proven first, and then the TPM verifies the stored approval and mark at the counter
+  of now, for that stored PCR 7. A false one has no signature that verifies, so the
+  argument gives the caller nothing. Then the kernel signs for the PCR 7 of now and the
+  counter plus one.
+- **The password stays.** The caller chooses between the same sealed object with its
+  generation, and a new password with the next generation. Nothing else. The recovery key is
+  needed in both cases.
+- **Another try before the first sign-in** starts from the older side, as with `Renew`, with the
+  PCR 7 that it names. The older side also still opens when the firmware goes back.
+  Residual: both results count one epoch further than the counter. A copy of the disk from
+  between two tries therefore opens with the password of the first try, also after the first
+  sign-in. When the second try changed a forgotten password, that is the old password.
+  It needs that copy, this TPM and the PCR 7 that the loader checked at the first try.
+- **Security keys** do not exist in the product yet. When they do, a start with a changed PCR 7
+  must not end them: this operation then also verifies and signs the approval of their share.
+- **State.** The operation exists in the driver and in the sign-in library, with tests on a
+  simulated TPM. No loader makes the check, and no kernel offers the operation:
+  `Op::from_raw` does not know its number. Which certificate the loader has compiled in waits
+  for the decision on who signs the loader.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row
