@@ -285,16 +285,18 @@ mod tests {
 
     #[test]
     fn a_partial_backdrop_cannot_supply_a_full_frame() {
+        use crate::theme::ORBITAAL_DARK;
+        let expected = [ORBITAAL_DARK.background, ORBITAAL_DARK.text];
         let kept = Backdrop(Arc::new([
-            AtomicU32::new(0x123456),
+            AtomicU32::new(expected[0]),
             AtomicU32::new(NOT_DRAWN),
         ]));
         let mut pixels = [u32::MAX; 2];
         assert!(!kept.copy_full(&mut pixels));
-        kept.pixel(1, || 0xabcdef);
+        kept.pixel(1, || expected[1]);
         assert!(!kept.copy_full(&mut pixels[..1]));
         assert!(kept.copy_full(&mut pixels));
-        assert_eq!(pixels, [0x123456, 0xabcdef]);
+        assert_eq!(pixels, expected);
     }
 
     #[cfg(feature = "text-probe")]
