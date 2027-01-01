@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "ui/sounds/2.0.0"
-TABLE_SHA256 = "c87c4cf1949aba532d22b50fd1080bdf1430a731c8762beb1bcc18e34f4e2616"
+TABLE_SHA256 = "33ff25e8b41fab5960f29b3da4fcd80c29079c9024e47082c8ada88925158c2c"
 
 
 def checked(path, expected):
@@ -35,6 +35,7 @@ def generate(root):
             and len(data) == periods * 1920
             and not any(data[frames * 4 :])
             and not ("loop_ms" in event and pad)
+            and ("loop_ms" in event) == ("unattended_s" in event)
         ):
             raise ValueError(f"invalid PCM geometry for {key}")
 
@@ -54,6 +55,7 @@ def generate(root):
             locked: {str(event["locked"] == "allow").lower()},
             reduced: {str(event["reduced"]).lower()},
             repeats: {str("loop_ms" in event).lower()},
+            unattended_ms: {event.get("unattended_s", 0) * 1000},
             packed: &{name if kept else "[]"},
         }}''')
     files = "\n".join(

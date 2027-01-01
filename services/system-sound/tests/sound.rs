@@ -327,21 +327,31 @@ fn a_repeating_cue_fades_out_when_its_lease_ends_and_a_single_one_has_none() {
         let mut out = full();
         out.enabled.fill(Some(true));
         let pcm = asset(id);
+        let alone = match id {
+            AlarmClock | AlarmClockMore => 600_000,
+            _ => LEASE_MS,
+        };
         let mut session = Session::default();
         assert!(!session.renew(id, false, T));
         assert!(session.start(id, false, T, T, Some(&out), &mut p));
-        assert!(session.next_period(T + LEASE_MS - 1, Some(&out), &mut p));
-        assert!(session.renew(id, false, T + LEASE_MS - 1));
+        assert!(session.next_period(T + alone - 1, Some(&out), &mut p));
+        assert!(session.renew(id, false, T + alone - 1));
         for index in 2..12 {
-            assert!(session.next_period(T + LEASE_MS, Some(&out), &mut p));
+            assert!(session.next_period(T + alone, Some(&out), &mut p));
             assert_eq!(p, pcm[index * wire::PERIOD_BYTES..][..wire::PERIOD_BYTES]);
         }
-        let end = T + 2 * LEASE_MS - 1;
+        let end = T + alone + LEASE_MS - 1;
         assert!(session.next_period(end, Some(&out), &mut p));
         assert_eq!(p[..], faded(&pcm, 12));
         assert!(!session.renew(id, false, end));
         assert!(!session.next_period(end, Some(&out), &mut p));
     }
+    // An early renewal never shortens the time that an alarm rings by itself.
+    let mut session = Session::default();
+    assert!(session.start(AlarmClock, false, 0, 0, Some(&out), &mut p));
+    assert!(session.renew(AlarmClock, false, 1_000));
+    assert!(session.next_period(599_999, Some(&out), &mut p));
+    assert!(session.next_period(599_999, Some(&out), &mut p));
     // The lease of one cue is not kept by another, and danger plays to its end.
     let mut session = Session::default();
     assert!(session.start(Security, false, 0, 0, Some(&out), &mut p));

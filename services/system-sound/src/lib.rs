@@ -13,8 +13,9 @@ pub use wire::{Message, MESSAGE_MAX};
 
 pub type Period = [u8; 480 * 4];
 
-/// How long a repeating cue goes on without `renew`. An owner that ends or
-/// hangs then leaves no alarm or call ringing.
+/// How much longer a repeating cue goes on after each `renew`. An owner that ends
+/// or hangs leaves no call ringing. An alarm clock is different: silence would let a
+/// person sleep on, so it rings for its own longest time without any renewal.
 pub const LEASE_MS: u64 = 3_000;
 
 enum Category {
@@ -41,6 +42,8 @@ struct Entry {
     reduced: bool,
     /// Plays again from the start until the caller stops it or its lease ends.
     repeats: bool,
+    /// How long it repeats without `renew`, from the start.
+    unattended_ms: u64,
     /// Written by `pack` in `build.rs`.
     packed: &'static [u8],
 }
@@ -245,7 +248,7 @@ impl Session {
             id,
             background,
             remaining: entry.packed,
-            until_ms: now_ms.saturating_add(LEASE_MS),
+            until_ms: now_ms.saturating_add(entry.unattended_ms),
             ending: false,
         });
         if !replaces && !self.next_period(now_ms, output, period) {
@@ -267,7 +270,7 @@ impl Session {
                 if playing.id == id && !playing.ending && ENTRIES[id as usize].repeats =>
             {
                 playing.background = background;
-                playing.until_ms = now_ms.saturating_add(LEASE_MS);
+                playing.until_ms = playing.until_ms.max(now_ms.saturating_add(LEASE_MS));
                 true
             }
             _ => false,
