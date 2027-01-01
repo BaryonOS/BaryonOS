@@ -1,6 +1,6 @@
 # U04 S3: how the screen reader hears of a change
 
-**Status:** proposal, for the Builder to read before any code (#1309, condition 3 of the verdict of 1 January 2027).
+**Status:** option C agreed by the Builder on 1 January 2027 (#1309, comment 8280725677). Its decisions are at the end and go before the text above them.
 Nothing here is built or measured. It adds to sections 6, 7 and 9 of [the design](U04-ACCESSIBILITY-BROKER.md).
 Lines are of `main` at `5dbd3a81d`; **[T]** marks code of the TEST build `BARYON_OS_APP_TREES`, in the change that adds this page. `ws/` is `sdk/examples/window-session/src/`, `m3/` is `kernel/src/m2/m3/`. One tick is 10 ms.
 
@@ -99,11 +99,19 @@ So C meets its own part, and a full large tree probably does not fit the 100 ms.
 | Same answers to an application with and without a reader, and with the setting off | new |
 | Idle for 60 s with a question held: the compositor reaches its long sleep and stays there; the reader wakes 6 times, and once more for the clock | new, #2195 |
 
-## Not solved, and choices for the Builder
+## Decisions of the Builder
 
-1. **A reader that never finishes.** A new tree erases the one being read. If an application changes all the time and reading takes longer than the pause of 50 ms, the reader starts again each time. The compositor may not delay the application for it, as the application would notice. Choices: up to 8 pieces for each question (proposed, after measuring), a longer pause for everybody, or `UPDATE`.
-2. **The 100 ms** for a large window: `UPDATE`, or the focused node first. Needed before speech, not for this step.
-3. **Wake without content** (proposed) or with two numbers.
-4. **Events made by the reader:** changes the text of section 7. Agreed?
-5. **Cost of the shell check** while the pointer moves: one encoding in 5 ticks. If it measures too high, the shell needs its own count of changes, in many places.
-6. **An application that stops halfway a tree** leaves the reader with the one before, without a word. A limit in time would settle it.
+1. **A reader that never finishes.** A new tree erases the one being read, so a window that changes all the time makes the reader start again. Up to 8 pieces for each question, after measuring, and never more than the queue has room for. After three readings in a row that were cut short the reader has a state of its own: "this window changes too fast to read". It is not silence.
+2. **The 100 ms** for a large window is decided before speech, not in this step. Measure both ways first. Then the focused node first, which needs no new message from applications. `UPDATE` comes only if the way from the application alone is too slow: nothing is given away before the whole tree is checked, so "focus first" does not shorten that part.
+3. **The wake carries nothing.**
+4. **The reader makes the events.** Section 7 of the design says so, with two rules for secret fields and `live` messages.
+5. **Shell check:** only while a question is held, only after a picture, once in 5 ticks. Measure it with a moving pointer. Above 1 ms in a turn, a count of changes replaces it.
+6. **An application that stops halfway a tree.** One second without a next piece ends the tree, as a refused one does, and the reader hears that there is none. That moment is one deadline in the sleep of the compositor, so that it does not stay awake for it.
+
+Three additions:
+
+- "An equal tree keeps its number" holds only for the same window, process and size. The length is compared as well as the digest. The digest is erased with the tree.
+- A test shows that a reading which an equal tree cut short ends well: the reader holds nothing, says 0, and is woken when the tree is whole.
+- **Lock and speech stay open, and block speech.** Speech must be silent before the lock page shows, and a wake does not guarantee that. The Builder reads that design before any speech code.
+
+What an application can learn from time is accepted for the TEST build only. It is judged again with the setting of section 8.2.
