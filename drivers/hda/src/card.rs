@@ -158,16 +158,19 @@ impl<A: Access> Card<A> {
     }
     /// Silence at once; what waits is dropped. `tick` until `Closed`, or it is still `NoOutput`.
     pub fn close(&mut self) -> Result<(), Error> {
-        self.stale |= self.asked;
         match self.job {
             // A reset of the stream must end first.
             Job::Prepare => self.job = Job::Cancel,
             Job::Open | Job::Unmute(_) => {
+                self.stale |= self.asked;
                 self.controller.close_stream()?;
                 self.job = Job::Mute(0);
             }
             // Nothing sounds yet, and the next `open` sets everything again.
-            Job::Sense(_) | Job::Connect(_) => self.job = Job::Closed,
+            Job::Sense(_) | Job::Connect(_) => {
+                self.stale |= self.asked;
+                self.job = Job::Closed;
+            }
             Job::Drop => self.job = Job::Mute(0),
             Job::Closed | Job::Cancel | Job::Mute(_) | Job::End | Job::NoOutput => {}
             _ => return Err(Error::State),

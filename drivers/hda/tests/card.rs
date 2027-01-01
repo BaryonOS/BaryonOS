@@ -23,6 +23,7 @@ const DAC: usize = 2;
 const PHONES: usize = 3;
 const SPEAKER: usize = 4;
 const MIC: usize = 5;
+const LINE: usize = 6;
 
 struct World {
     regs: [u8; 0x1000],
@@ -36,12 +37,14 @@ struct World {
     stream: u8,
     format: u16,
     muted: bool,
-    pins: [u8; 6],
-    eapd: [u8; 6],
+    pins: [u8; 7],
+    eapd: [u8; 7],
     plug: bool,
     /// Plug detection of the headphones, and a speaker at all.
     detects: bool,
     speaker: bool,
+    /// A line output whose plug goes in and out with the one of the headphones.
+    line: bool,
     /// This pin keeps no setting.
     stuck_pin: usize,
     /// Frame in the ring, and what came out of each pin.
@@ -84,18 +87,19 @@ impl World {
         match (node, parameter) {
             (0, 0) => 0x1234_5678,
             (0, 4) => 1 << 16 | 1,
-            (1, 4) => 2 << 16 | 4,
+            (1, 4) => 2 << 16 | 5,
             (1, 5) => 1,
             (_, 0xa) => 1 << 6 | 1 << 17,
             (_, 0xb) => 1,
             // Converter with its own output amplifier that can mute.
             (DAC, 9) => 1 | 1 << 2 | 1 << 3,
             (DAC, 0x12) => 1 << 31 | 31 << 8 | 7,
-            (PHONES | SPEAKER | MIC, 9) => 4 << 20 | 1 << 8 | 1,
+            (PHONES | SPEAKER | MIC | LINE, 9) => 4 << 20 | 1 << 8 | 1,
             (PHONES, 0xc) => 1 << 4 | 1 << 3 | u32::from(self.detects) << 2 | 1 << 16,
             (SPEAKER, 0xc) => 1 << 4 | 1 << 16,
+            (LINE, 0xc) => 1 << 4 | 1 << 2,
             (MIC, 0xc) => 1 << 5,
-            (PHONES | SPEAKER, 0xe) => 1,
+            (PHONES | SPEAKER | LINE, 0xe) => 1,
             _ => 0,
         }
     }
@@ -119,7 +123,8 @@ impl World {
                 return match node {
                     PHONES => 2 << 20 | 1 << 4,
                     SPEAKER if self.speaker => 2 << 30 | 1 << 20 | 2 << 4,
-                    SPEAKER => 1 << 30,
+                    LINE if self.line => 4 << 4,
+                    SPEAKER | LINE => 1 << 30,
                     _ => 10 << 20 | 3 << 4,
                 }
             }
@@ -247,11 +252,12 @@ impl Machine {
             stream: 0,
             format: 0,
             muted: true,
-            pins: [0; 6],
-            eapd: [0; 6],
+            pins: [0; 7],
+            eapd: [0; 7],
             plug: false,
             detects: true,
             speaker: true,
+            line: false,
             stuck_pin: 0,
             at: 0,
             fetched: Default::default(),
@@ -565,6 +571,13 @@ fn an_output_that_keeps_no_setting_is_left_but_never_for_a_speaker_behind_a_plug
     card.open().unwrap();
     until(&m, &mut card, Status::NoOutput);
     assert_eq!(m.heard(), []);
+    // Loudspeakers on the line output are no better.
+    let other = Machine::new();
+    other.change(|w| (w.stuck_pin, w.plug, w.line) = (PHONES, true, true));
+    let mut second = other.card();
+    until(&other, &mut second, Status::Closed);
+    second.open().unwrap();
+    until(&other, &mut second, Status::NoOutput);
     m.change(|w| w.plug = false);
     card.open().unwrap();
     until(&m, &mut card, Status::Open(Kind::Speaker));
@@ -751,4 +764,25 @@ fn a_codec_costs_one_tick_for_each_question() {
     let mut card = m.card();
     until(&m, &mut card, Status::Closed);
     m.change(|w| assert!(w.now / 1_000 < w.commands as u64 + 20, "{}", w.now));
+}
+
+#[test]
+fn a_caller_that_keeps_asking_to_close_gets_there() {
+    let m = Machine::new();
+    let mut card = m.card();
+    // During the start it is refused, and nothing is lost.
+    while card.status() != Status::Closed {
+        assert!(m.change(|w| w.now) < 1_000_000);
+        assert_eq!(card.close(), Err(Error::State));
+        m.change(|w| w.advance(1_000));
+        card.tick().unwrap();
+    }
+    card.open().unwrap();
+    until(&m, &mut card, Status::Open(Kind::Speaker));
+    for _ in 0..50 {
+        card.close().unwrap();
+        m.change(|w| w.advance(1_000));
+        card.tick().unwrap();
+    }
+    assert_eq!(card.status(), Status::Closed);
 }

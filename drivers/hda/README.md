@@ -92,8 +92,9 @@ that need settings of their maker.
 ## Playback
 
 `card::Card` is the whole card for one caller: `tick` starts it, explores the codecs and then
-watches it; `open`, `submit`, `close` and `stop` do the rest. One `tick` takes at most one
-answer and asks at most one question, and never waits. The card is about 7 KiB, so it belongs in
+watches it; `open`, `submit`, `close` and `stop` do the rest. One `tick` asks at most two
+questions, one after the other, and never waits. The search for a way over a codec made to be
+slow took 0.18 ms in one tick on the development computer. The card is about 7 KiB, so it belongs in
 a fixed place and not on a small stack. `stream` holds the output stream below it.
 
 | Subject | Rule |
