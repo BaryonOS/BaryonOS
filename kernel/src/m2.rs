@@ -398,6 +398,8 @@ extern "C" fn run() -> ! {
     paging.map_tables(frames);
     #[cfg(feature = "test-m3-stray-interrupt")]
     arch::stray_interrupt();
+    #[cfg(feature = "test-m3-syscall")]
+    arch::leave_syscall_on();
     arch::protection();
     arch::activate(paging.root);
     #[cfg(feature = "framebuffer")]
