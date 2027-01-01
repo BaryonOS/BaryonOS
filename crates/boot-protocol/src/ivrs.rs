@@ -81,6 +81,54 @@ impl Uses {
     }
 }
 
+/// The devices that memory definitions name, as first and last ID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Named {
+    ranges: [(u16, u16); MAX_USES],
+    count: usize,
+    /// A definition is for every device, is unclear or did not fit.
+    all: bool,
+}
+
+impl Named {
+    const NONE: Self = Self {
+        ranges: [(0, 0); MAX_USES],
+        count: 0,
+        all: false,
+    };
+
+    /// Of a block that `memory_definition` accepted. AMD 48882 revision 3.11, tables 112 and 113.
+    fn add(&mut self, block: &[u8]) {
+        let id = |at: usize| u16::from_le_bytes([block[at], block[at + 1]]);
+        let range = match block[0] {
+            0x21 => (id(4), id(4)),
+            0x22 => (id(4), id(6)),
+            _ => return self.all = true,
+        };
+        // Reserved flags, and another segment or a reserved byte.
+        if range.0 > range.1 || block[1] & 0xf0 != 0 || block[8..16] != [0; 8] {
+            return self.all = true;
+        }
+        // Firmware repeats a device for each part of memory.
+        if self.ranges[..self.count].contains(&range) {
+            return;
+        }
+        let Some(place) = self.ranges.get_mut(self.count) else {
+            return self.all = true;
+        };
+        *place = range;
+        self.count += 1;
+    }
+
+    fn has(&self, id: u16) -> bool {
+        let named = &self.ranges[..self.count];
+        self.all
+            || named
+                .iter()
+                .any(|&(first, last)| (first..=last).contains(&id))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ivrs {
     units: [Unit; MAX_UNITS],
@@ -88,8 +136,8 @@ pub struct Ivrs {
     /// Of the first unit. With more than one unit nothing is decided.
     uses: Uses,
     pub physical_address_width: u8,
-    /// The firmware asks that some memory stays reachable for a device.
-    pub has_memory_definitions: bool,
+    /// The firmware asks that some memory stays reachable for these devices.
+    memory_for: Named,
     pub has_other_blocks: bool,
 }
 
@@ -247,7 +295,7 @@ impl Ivrs {
             count: 0,
             uses: Uses::NONE,
             physical_address_width: (read_u32(table, 36)? >> 8 & 0x7f) as u8,
-            has_memory_definitions: false,
+            memory_for: Named::NONE,
             has_other_blocks: false,
         };
         if !(32..=52).contains(&result.physical_address_width) {
@@ -276,7 +324,7 @@ impl Ivrs {
                 0x20..=0x22 => {
                     let (start, end) = memory_definition(block)?;
                     memory.add(start, end);
-                    result.has_memory_definitions = true;
+                    result.memory_for.add(block);
                 }
                 _ => result.has_other_blocks = true,
             }
@@ -326,7 +374,8 @@ impl Ivrs {
     /// soon as the table leaves room for doubt. It is a candidate and no right to DMA.
     ///
     /// The requests of the function carry its own ID, and nothing else uses that ID. Otherwise
-    /// one entry of the device table serves more than one of them.
+    /// one entry of the device table serves more than one of them. The firmware asks for no memory
+    /// for it. What it asks for another device is no doubt: that device gets no memory at all.
     pub fn unit_for_id(&self, id: u16) -> Option<&Unit> {
         let [unit] = self.units() else {
             return None;
@@ -342,13 +391,29 @@ impl Ivrs {
             Use::OffBus(other) | Use::Interrupts(other) => other == id,
         };
         (unit.segment == 0
-            && !self.has_memory_definitions
+            && !self.memory_for.has(id)
             && !self.has_other_blocks
             && !unit.unknown_entries
             && id != unit.device_id
             && (unit.all || uses.iter().any(named))
             && !uses.iter().any(shared))
         .then_some(unit)
+    }
+
+    /// For a trial on a machine whose firmware asks for none. More of it can only lead to more
+    /// refusals.
+    pub fn ask_memory_for(&mut self, first: u16, last: u16) {
+        let mut block = [0; 32];
+        block[0] = 0x22;
+        block[4..6].copy_from_slice(&first.to_le_bytes());
+        block[6..8].copy_from_slice(&last.to_le_bytes());
+        self.memory_for.add(&block);
+    }
+
+    /// Whether the firmware asks that some memory stays reachable for the device with this ID. The
+    /// kernel maps none of it for any device. Doubt is a yes.
+    pub fn has_memory_for(&self, id: u16) -> bool {
+        self.memory_for.has(id)
     }
 
     /// The IDs on any bus that interrupt controllers and timers use. Complete only when
@@ -528,7 +593,7 @@ mod tests {
             let [unit] = table.units() else { panic!() };
             assert_eq!(unit.register_base, 0xfed8_0000);
             assert_eq!((unit.segment, table.physical_address_width), (0, 40));
-            assert!(!table.has_memory_definitions && !table.has_other_blocks);
+            assert!(table.memory_for == Named::NONE && !table.has_other_blocks);
             assert!(table.unit_for(31, 2).is_some() && unit.tunnel);
             // The IOMMU itself, a function that the table does not name, and no function.
             let own = unit.device_id;
@@ -679,6 +744,51 @@ mod tests {
     }
 
     #[test]
+    fn memory_for_a_device_refuses_that_device_only() {
+        let definition = |kind: u8, flags: u8, first: u16, last: u16| {
+            let mut block = vec![0; 32];
+            block[..4].copy_from_slice(&[kind, flags, 32, 0]);
+            block[4..6].copy_from_slice(&first.to_le_bytes());
+            block[6..8].copy_from_slice(&last.to_le_bytes());
+            (block[17], block[25]) = (0x10, 0x10);
+            block
+        };
+        let with = |more: &[Vec<u8>]| {
+            let mut blocks = vec![block(0x40, IOMMU, 0xfed8_0000, &[1, 0, 0, 0])];
+            blocks.extend_from_slice(more);
+            parse(&body(&blocks)).unwrap()
+        };
+        let refused = |table: &Ivrs, id| {
+            assert_eq!(table.unit_for_id(id).is_none(), table.has_memory_for(id));
+            table.has_memory_for(id)
+        };
+        // Read and write at the same address, and the exclusion range.
+        for flags in [7, 8] {
+            let one = with(&[definition(0x21, flags, 0x100, 0)]);
+            assert!(!refused(&one, 0xff) && refused(&one, 0x100) && !refused(&one, 0x101));
+            let range = with(&[definition(0x22, flags, 0x100, 0x107)]);
+            assert!(!refused(&range, 0xff) && refused(&range, 0x100));
+            assert!(refused(&range, 0x107) && !refused(&range, 0x108));
+        }
+        let every = |block| refused(&with(&[block]), 0x300);
+        assert!(every(definition(0x20, 7, 0, 0)));
+        assert!(every(definition(0x22, 7, 0x107, 0x100)), "reversed");
+        assert!(every(definition(0x21, 0x17, 0x100, 0)), "unknown flag");
+        for at in 8..16 {
+            let mut unclear = definition(0x21, 7, 0x100, 0);
+            unclear[at] = 1;
+            assert!(every(unclear), "byte {at}");
+        }
+        // Each device twice, as for two parts of memory, and then one more than fits.
+        let mut many: Vec<_> = (0..MAX_USES as u16 * 2)
+            .map(|at| definition(0x21, 7, 0x100 + at / 2, 0))
+            .collect();
+        assert!(!refused(&with(&many), 0x300) && refused(&with(&many), 0x100));
+        many.push(definition(0x21, 7, 0x200, 0));
+        assert!(refused(&with(&many), 0x300));
+    }
+
+    #[test]
     fn an_id_that_something_off_the_bus_also_uses_gets_no_unit() {
         // A device that ACPI names, with the ID of 00:03.0.
         let mut named = vec![1, 0, 0, 0, 0xf0, 0x18, 0];
@@ -717,9 +827,10 @@ mod tests {
         };
         for kind in 0x20..=0x22 {
             let table = memory(kind, 32, 0x1000, 0x1000).unwrap();
-            assert!(table.has_memory_definitions && !table.has_other_blocks);
-            // For all devices, for one or for a range: the table then names no unit.
-            assert!(table.unit_for(3, 0).is_none());
+            assert!(table.memory_for != Named::NONE && !table.has_other_blocks);
+            // For all devices, or for 00:00.0 only.
+            assert_eq!(table.unit_for(3, 0).is_none(), kind == 0x20);
+            assert!(table.unit_for(0, 0).is_none());
         }
         for (size, start, length) in [
             (28, 0x1000, 0x1000),

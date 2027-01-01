@@ -17,6 +17,8 @@ mod support;
 #[path = "../../calculator/src/bootstrap.rs"]
 mod bootstrap;
 #[cfg(feature = "send-trees")]
+mod full_tree;
+#[cfg(feature = "send-trees")]
 mod trees;
 
 use bootstrap::{

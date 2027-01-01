@@ -150,7 +150,7 @@ HWINV_INTERRUPTS = re.compile(r"HWINV:ACPI:INTERRUPTS=(?:CLOSABLE|NO_UNIT|FIRMWA
 # What stands after the PCI count: IOMMUs, the DMAR table, and the ports, disks and USB controllers. Left out of the JSON too.
 _HWINV_AT = r"[0-9a-f]{2}:[01][0-9a-f]\.[0-7]"
 HWINV_DETAIL = re.compile(
-    r"HWINV:(?:UNIT:(?:[0-9]|1[0-5]):E?CAP=[0-9a-f]{16}|DMAR:[0-9a-f]{3}:(?:[0-9a-f]{2}){1,12}|MORE"
+    r"HWINV:(?:UNIT:(?:[0-9]|1[0-5]):E?CAP=[0-9a-f]{16}|(?:DMAR|IVRS):[0-9a-f]{3}:(?:[0-9a-f]{2}){1,12}|MORE"
     rf"|CFG:{_HWINV_AT}:[0-9a-f]{{2}}:[0-9a-f]{{8}}|PORT:{_HWINV_AT}:[0-9a-f]{{6}}(?::[01][0-9a-f]:[01])?"
     rf"|ERRORS:{_HWINV_AT}(?::[0-9a-f]{{4}}){{3}}"
     rf"|ACS:{_HWINV_AT}:(?:ABSENT|UNCLEAR|[0-9a-f]{{4}}:[0-9a-f]{{4}})"

@@ -45,13 +45,15 @@ const PORT_PAGES: u64 = 16;
 /// How far the inventory follows the list of capabilities of a USB controller.
 const MOST_REGISTERS: u64 = 0x1_0000;
 
-/// The DMAR table as it was read, and its length.
-static mut DMAR: ([u8; 4096], usize) = ([0; 4096], 0);
+/// The table of the IOMMU as it was read, and its length.
+static mut TABLE: ([u8; 4096], usize) = ([0; 4096], 0);
 
-/// Copies the DMAR table while the ACPI tables can be read. A failed read leaves no lines of it.
-pub(super) fn keep_dmar(reader: &mut impl PhysicalRead, address: u64) {
+/// Copies the table of the IOMMU, DMAR on Intel and IVRS on AMD, while the ACPI tables can be
+/// read. A failed read leaves no lines of it.
+pub(super) fn keep_table(reader: &mut impl PhysicalRead, dmar: u64, ivrs: u64) {
+    let address = if dmar == 0 { ivrs } else { dmar };
     // SAFETY: Called once, by the only processor with interrupts off, and `run` reads it later.
-    let (bytes, length) = unsafe { &mut *ptr::addr_of_mut!(DMAR) };
+    let (bytes, length) = unsafe { &mut *ptr::addr_of_mut!(TABLE) };
     let mut head = [0; 8];
     if address == 0 || reader.read(address, &mut head).is_err() {
         return;
@@ -174,12 +176,17 @@ pub(super) fn run(
             serial::write(line.push(b"\n").as_bytes());
         }
     }
-    // SAFETY: `keep_dmar` was the only writer and has ended.
-    let (bytes, length) = unsafe { &*ptr::addr_of!(DMAR) };
+    // SAFETY: `keep_table` was the only writer and has ended.
+    let (bytes, length) = unsafe { &*ptr::addr_of!(TABLE) };
     // Without the common header, which names the maker.
     for (index, part) in bytes[..*length].chunks(12).enumerate().skip(3) {
         let mut line = Line::new();
-        line.push(b"HWINV:DMAR:");
+        // By the first letter of its signature.
+        line.push(if bytes[0] == b'I' {
+            b"HWINV:IVRS:"
+        } else {
+            b"HWINV:DMAR:"
+        });
         push_hex(&mut line, index as u32 * 12, 3);
         line.push(b":");
         for &byte in part {

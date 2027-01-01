@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "b20b90ef899d7b9fd8c75d517b6145c6ef859cb6",
+  "branch": "claude/nightly-keyboards",
+  "task": "Try every night that the chosen keyboard layout holds at first use, at the sign-in and in Settings (#2525)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Three existing trials join the nightly list. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

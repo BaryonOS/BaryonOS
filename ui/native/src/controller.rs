@@ -1576,6 +1576,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.metadata = self.document.metadata().ok();
         Ok(())
     }
+    /// See `DocumentSession::forget_kept`.
+    pub fn forget_kept(&mut self) -> Result<(), StorageError> {
+        self.document.forget_kept()
+    }
     /// See `DocumentSession::keep_unsaved`.
     pub fn keep_unsaved(&mut self, now: u64) {
         self.document.keep_unsaved(now);

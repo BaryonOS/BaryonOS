@@ -34,7 +34,7 @@ profiles. One driver then covers QEMU, VMware and most physical PCs.
 | Input/USB | xHCI + USB-HID boot protocol | `qemu-xhci` | yes | yes | native QEMU fixture only (`qemu-xhci` `1b36:000d`); physical controllers rejected (H02). A general driver (`drivers/xhci`, `controller`) is a library that the kernel does not use yet, tested against a model and the emulated QEMU controllers |
 | Storage | NVMe | `nvme` | yes | yes | `drivers/nvme`, host-tested and tested against the emulated QEMU device; the volume and the installer use it on the emulated controller only, in one fixed slot ([#1950](https://github.com/BaryonOS/BaryonOS/pull/1950) reports installation and restart); physical controllers rejected |
 | Storage | AHCI/SATA | `ich9-ahci` | yes | older PCs | `drivers/ahci` reads and writes in tests against a model and the emulated QEMU controller; no kernel uses it yet |
-| Storage | USB mass storage, Bulk-Only Transport, reading only | `usb-storage` | not tried | most sticks | `drivers/usb/src/storage.rs` is a library with host tests against a model; the USB driver does not use it and refuses every stick. USB 3 ports are not supported |
+| Storage | USB mass storage, Bulk-Only Transport, reading only | `usb-storage` | not tried | most sticks | `drivers/usb/src/storage.rs` is a library with host tests against a model; the USB driver uses it only with the feature `usb-storage`, which no build profile has, and then reads the emulated stick of QEMU. The kernel does not use it. USB 3 ports are not supported |
 | Networking | Intel e1000e (82574/I219 family) | `e1000e` | `e1000e` | Intel Ethernet | next step (H04): `drivers/e1000e` is a library for the 82574L, tested against a model and the emulated card; no kernel or process uses it. The I219 needs its own data sheet and trial |
 | Networking | USB network adapters of the open class (CDC-NCM and CDC-ECM) | `usb-net`, ECM only | not tried | adapters that offer this class, often in a later configuration | `drivers/usb/src/network.rs` is a library with host tests; the USB driver does not use it and refuses every adapter. No traffic was tried, also not in QEMU. USB 3 ports are not supported |
 | Audio | Intel HD Audio | `intel-hda` | `hdaudio` | yes | next step (H03) |
@@ -370,6 +370,8 @@ After the PCI count come lines with facts that the disk and USB drivers need. Al
   the kernel cannot use has no lines.
 - `HWINV:DMAR:<offset>:<bytes>`: the DMAR table without its common header, which names the maker.
   It holds the units, their devices and the memory that the firmware reserved.
+- `HWINV:IVRS:<offset>:<bytes>`: the same of the IVRS table of an AMD computer. A block of type 20, 21 or 22 (hexadecimal)
+  asks that some memory stays reachable, for every device, one device or a range of devices.
 - `HWINV:CFG:<bb>:<dd>.<f>:<header>:<status and command>`: every function on bus 0, every disk
   controller and every xHCI controller.
 - `HWINV:PORT:<place>:<highest, second and first bus>:<kind and slot>:<filled>`: each bridge on

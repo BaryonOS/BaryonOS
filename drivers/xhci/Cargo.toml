@@ -14,6 +14,8 @@ pci-core = { path = "../../crates/pci-core" }
 [features]
 # A security key beside keyboards and mice (issue 2406). No product or trial image has it.
 security-key = []
+# A USB stick that is only read. No product or trial image has it.
+usb-storage = []
 arm64-guest = []
 
 [[example]]

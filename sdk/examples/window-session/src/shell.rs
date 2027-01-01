@@ -2143,6 +2143,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn warning_painted(&mut self, now: u64, visible: bool) {
         self.warned = (visible && self.warns()).then(|| self.warned.unwrap_or(now));
     }
+    /// Say what becomes of the stop that the user asked for.
+    fn say_stop(&mut self, text: &str) {
+        // On these pages the focus stays on the action that the user chose.
+        if self.page != Page::Session && !self.stops_here() {
+            self.open(Page::Session);
+        }
+        self.stop_said = self.now_ms;
+        self.notice.set(text);
+    }
+    pub(crate) fn says_stopping(&self) -> bool {
+        self.notice.as_str() == UI.ins_stopping()
+    }
+    pub(crate) fn say_stopping(&mut self) {
+        self.say_stop(UI.ins_stopping());
+    }
     /// `state` is the kernel's: 1 every write was confirmed, 2 one was not and will not
     /// be, anything else a request still runs. After 2 a second request goes on, once the
     /// warning was visible for a second, so that a double click does not skip it.
@@ -2160,12 +2175,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => Some(UI.storage_busy()),
         };
         if let Some(text) = refusal {
-            // On these pages the focus stays on the action that the user chose.
-            if self.page != Page::Session && !self.stops_here() {
-                self.open(Page::Session);
-            }
-            self.stop_said = self.now_ms;
-            self.notice.set(text);
+            self.say_stop(text);
             return false;
         }
         if (self.page == Page::Session || self.stops_here()) && self.stop_notice() {
