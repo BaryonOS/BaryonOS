@@ -448,6 +448,9 @@ mod tests {
         d.read();
         d.click(Way::Other);
         assert_eq!(d.sent().unwrap().value, OTHER);
+        let header = d.scene.clipboard_notice_bounds();
+        d.turn(None);
+        assert!(d.scene.clipboard_notice_bounds().width < header.width);
         let line = d.scene.shell.app_question_line(d.screen()).unwrap();
         assert!(line.text.as_str().contains(UI.sheets()));
         // Files below it stays in use.
@@ -463,6 +466,8 @@ mod tests {
         assert_eq!(effect.command, Command::Activate(3));
         assert_eq!(d.sent().unwrap().value, NOTHING);
         assert!(d.scene.shell.app_question_line(d.screen()).is_none());
+        d.turn(None);
+        assert_eq!(d.scene.clipboard_notice_bounds(), header);
     }
     /// Only Files gets input while the person looks there.
     #[test]
@@ -825,6 +830,16 @@ mod tests {
             } else {
                 let line = d.scene.shell.app_question_line(screen).unwrap();
                 assert!(line.bounds.x >= 0 && line.nothing.height >= 44 * s, "{at}");
+                for text in texts.iter().filter(|t| t.text == d.scene.header_status()) {
+                    assert!(
+                        !text.ink.intersects(line.bounds),
+                        "{at}: header over question"
+                    );
+                }
+                assert!(
+                    !d.scene.clipboard_notice_bounds().intersects(line.bounds),
+                    "{at}"
+                );
             }
             if let Ok(folder) = std::env::var("QUESTION_IMAGES") {
                 let mut out = std::format!("P6 {w} {h} 255\n").into_bytes();

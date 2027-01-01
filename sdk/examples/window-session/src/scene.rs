@@ -2106,12 +2106,14 @@ impl Scene {
         } else {
             540
         };
-        Rect::new(
-            300 * self.scale as i32,
-            0,
-            self.width.saturating_sub(ends * self.scale),
-            44 * self.scale,
-        )
+        let left = 300 * self.scale;
+        let width = self.width.saturating_sub(ends * self.scale);
+        // Keep the status text and its mouse target to the left of the Files chooser.
+        #[cfg(any(test, feature = "document-apps"))]
+        let width = self.question_line.map_or(width, |line| {
+            width.min((line.x as u32).saturating_sub(left))
+        });
+        Rect::new(left as i32, 0, width, 44 * self.scale)
     }
 
     /// Say in the header that the focused app holds up a session action.
@@ -3097,7 +3099,10 @@ impl Scene {
                 for line in [line, self.question_line].into_iter().flatten() {
                     damage.mark(line);
                 }
+                // A label can disappear or fit again outside the line itself.
+                damage.mark(self.clipboard_notice_bounds());
                 self.question_line = line;
+                damage.mark(self.clipboard_notice_bounds());
             }
             return Ok(true);
         };
