@@ -61,6 +61,8 @@ struct Computer {
     policy: Index,
     epochs: [Option<Name>; EPOCHS],
     slots: [Option<SlotView>; 2],
+    recovery: [Option<SlotView>; 2],
+    inbox: Option<SlotView>,
     minimum: u64,
 }
 const POLICIES: [Record; 2] = [rule(2), rule(3)];
@@ -88,6 +90,8 @@ impl Computer {
             policy: Index::Absent,
             epochs,
             slots: [release(5), None],
+            recovery: [release(9), None],
+            inbox: None,
             minimum: 1,
         }
     }
@@ -144,6 +148,8 @@ impl Computer {
             epochs: self.epochs,
             policies: &POLICIES,
             slots: self.slots,
+            recovery: self.recovery,
+            recovery_inbox: self.inbox,
             health_list: HEALTH_LIST_1,
             minimum: self.minimum,
         }
@@ -193,6 +199,7 @@ impl Computer {
                 let bytes = r.encode();
                 self.registered = Variable::Is(Registered::decode(&bytes).unwrap());
             }
+            Step::RecoveryImage(slot) => self.recovery[usize::from(slot)] = self.inbox,
             Step::RemovePending => self.pending = Variable::Absent,
             Step::RemoveRegistered => self.registered = Variable::Absent,
             Step::RemoveOthers => self.indices.other = false,
@@ -216,10 +223,6 @@ impl Computer {
     }
     /// The version that an ordinary start of the product runs now.
     fn starts(&self) -> Option<u64> {
-        self.starts_beside(9)
-    }
-    /// The same with this version of the recovery image.
-    fn starts_beside(&self, recovery: u64) -> Option<u64> {
         let bytes = |index| match index {
             Index::Written(b) => Some(b),
             _ => None,
@@ -240,7 +243,7 @@ impl Computer {
             },
             HEALTH_LIST_1,
             true,
-            &[release(recovery), None],
+            &self.recovery,
             1,
             true,
         );
@@ -263,8 +266,12 @@ impl Computer {
                     assert_ne!(last, Some(step));
                     let (floor, refused) = (self.tpm_floor(), self.refused());
                     let uefi = self.uefi_floor;
+                    // FLOOR may go for a moment: the firmware has its value by then.
+                    let counts = |c: &Self| c.tpm_floor().max(c.uefi_floor);
+                    let counted = counts(&self);
                     self.take(step);
-                    assert!(self.tpm_floor() >= floor && self.uefi_floor >= uefi);
+                    assert!(self.tpm_floor() >= floor || step == Step::Remove(Place::Floor));
+                    assert!(counts(&self) >= counted && self.uefi_floor >= uefi);
                     assert!(self.refused() >= refused);
                     last = Some(step);
                     all.push(self);
@@ -368,6 +375,13 @@ fn a_new_tpm_a_cleared_one_and_lost_variables() {
 /// all is written.
 #[test]
 fn every_state_ends_in_a_start_or_writes_nothing() {
+    /// The releases, and the recovery image in a slot and in the inbox.
+    const DISKS: [([u64; 2], [u64; 2]); 4] = [
+        ([5, 0], [9, 0]),
+        ([6, 5], [5, 0]),
+        ([6, 0], [5, 9]),
+        ([4, 0], [9, 0]),
+    ];
     let good = Computer::running();
     let kinds = |index: Index| {
         [
@@ -404,7 +418,7 @@ fn every_state_ends_in_a_start_or_writes_nothing() {
                                     Variable::Bad,
                                 ] {
                                     for pending in [Variable::Absent, Variable::Is(pending)] {
-                                        for slots in [[5, 0], [6, 5], [4, 0]] {
+                                        for (slots, recovery) in DISKS {
                                             let mut c = good;
                                             c.indices.trial = trial;
                                             c.indices.floor = floor;
@@ -416,7 +430,10 @@ fn every_state_ends_in_a_start_or_writes_nothing() {
                                             c.uefi_floor = uefi_floor;
                                             c.registered = registered;
                                             c.pending = pending;
-                                            c.slots = slots.map(|v| release(v).filter(|_| v != 0));
+                                            let on_disk = |v| release(v).filter(|_| v != 0);
+                                            c.slots = slots.map(on_disk);
+                                            c.recovery = [on_disk(recovery[0]), None];
+                                            c.inbox = on_disk(recovery[1]);
                                             match c.run() {
                                                 Ok(all) => {
                                                     ended += 1;
@@ -435,7 +452,11 @@ fn every_state_ends_in_a_start_or_writes_nothing() {
                                                 }
                                                 Err(reason) => {
                                                     refused += 1;
-                                                    assert!(matches!(reason, Reason::Release(_)));
+                                                    assert!(matches!(
+                                                        reason,
+                                                        Reason::Release(_)
+                                                            | Reason::RecoveryImage(_)
+                                                    ));
                                                 }
                                             }
                                         }
@@ -553,7 +574,7 @@ fn without_a_floor_no_other_account_may_be_there() {
 }
 
 #[test]
-fn the_version_of_the_recovery_image_counts_only_when_every_floor_is_gone() {
+fn the_version_of_the_recovery_image_counts_on_a_new_tpm() {
     let with = |version, slots: [Option<SlotView>; 2]| Computer {
         proof: Seen::Written(Proof { version, ..GOOD }.encode()),
         slots,
@@ -594,11 +615,12 @@ fn a_refused_version_stays_refused() {
         }
     }
     assert_eq!((c.end().refused(), c.end().starts()), (5, Some(6)));
-    // Also when its trial would wait for a recovery image.
     let mut later = c;
     later.slots[1] = release(7);
-    let end = later.end();
-    assert_eq!((end.starts_beside(5), end.tpm_floor()), (Some(7), 7));
+    assert_eq!(
+        (later.end().starts(), later.end().tpm_floor()),
+        (Some(7), 7)
+    );
     later.slots = [release(8), release(7)];
     assert_eq!(later.end().tpm_floor(), 7);
     // Version 6 was refused too.
@@ -969,4 +991,112 @@ fn a_registration_that_a_medium_left_unfinished_never_looks_finished() {
             assert!(matches!(state.registered, Variable::Is(r) if r.token == [0; 32]));
         }
     }
+}
+
+/// Without the policy record an older policy would count, so it is as if FLOOR were gone.
+#[test]
+fn a_missing_policy_record_is_like_a_missing_floor() {
+    for policy in [
+        Index::Absent,
+        Index::Unwritten,
+        Index::Foreign,
+        Index::Written([1; RECORD_LEN]),
+    ] {
+        let mut c = Computer::running();
+        (c.policy, c.policy_variable) = (policy, None);
+        c.indices.other = true;
+        let all = c.run().unwrap();
+        for (at, state) in all.iter().enumerate() {
+            // FLOOR is gone before the record comes back, so the rule holds until the end.
+            let mut owner = *state;
+            owner.epochs[0] = Some(OWNER);
+            if at + 3 < all.len() {
+                assert_eq!(owner.reason(), Reason::Account, "{at}");
+            }
+        }
+        let end = all.last().unwrap();
+        assert_eq!((end.starts(), end.tpm_floor()), (Some(5), 5));
+        assert_eq!((end.refused(), end.indices.other), (4, false));
+        assert_eq!(end.policy, Index::Written(rule(2).encode()));
+        // The new FLOOR remembers no digest, so the old one asks for none.
+        let mut twin = c;
+        twin.slots[0] = Some(SlotView {
+            version: 5,
+            digest: [0xee; 32],
+        });
+        assert_eq!(twin.end().starts(), Some(5));
+        // The version in the proof counts.
+        c.proof = Seen::Written(Proof { version: 6, ..GOOD }.encode());
+        assert_eq!(c.reason(), Reason::Release(6));
+        c.slots[1] = release(6);
+        assert_eq!(c.end().tpm_floor(), 6);
+    }
+    // With both of them it does not.
+    let mut c = Computer::running();
+    c.registered = Variable::Absent;
+    c.proof = Seen::Written(Proof { version: 6, ..GOOD }.encode());
+    assert_eq!(c.end().tpm_floor(), 5);
+}
+
+#[test]
+fn without_a_recovery_image_at_the_floor_nothing_is_written() {
+    let with = |recovery: [u64; 2], inbox: u64| {
+        let on_disk = |v| release(v).filter(|_| v != 0);
+        let mut c = Computer::running();
+        c.registered = Variable::Is(Registered {
+            token: [7; 32],
+            minimum: 3,
+            ek_name: key(2),
+        });
+        (c.recovery, c.inbox) = (recovery.map(on_disk), on_disk(inbox));
+        c
+    };
+    assert_eq!(with([4, 0], 0).reason(), Reason::RecoveryImage(5));
+    assert_eq!(with([0, 4], 4).reason(), Reason::RecoveryImage(5));
+    assert_eq!(with([4, 5], 9).next(), Next::Do(Step::RemoveRegistered));
+    // From the inbox before the first other write.
+    for (recovery, slot) in [([0, 0], 0), ([4, 0], 0), ([0, 4], 0)] {
+        let c = with(recovery, 5);
+        assert_eq!(c.next(), Next::Do(Step::RecoveryImage(slot)));
+        assert_eq!(c.end().starts(), Some(5));
+    }
+    // Not over the one that runs: the variables are lost, and a cut must leave something.
+    let mut c = with([0, 4], 5);
+    c.uefi_floor = 0;
+    assert_eq!(c.next(), Next::Do(Step::RecoveryImage(0)));
+    (c.recovery, c.inbox) = ([release(4), None], release(5));
+    assert_eq!(c.next(), Next::Do(Step::RecoveryImage(1)));
+    // A release above the floor starts as a trial: only with a recovery image of its version,
+    // and only the highest one.
+    let mut c = with([5, 0], 0);
+    c.slots = [release(6), release(7)];
+    assert_eq!(c.reason(), Reason::RecoveryImage(7));
+    c.recovery[1] = release(6);
+    assert_eq!(c.reason(), Reason::RecoveryImage(7));
+    c.recovery[0] = release(7);
+    assert_eq!(c.end().starts(), Some(7));
+    // Floor 6, and release 6 and its recovery image are both lost.
+    let mut c = with([5, 0], 0);
+    c.slots = [release(5), release(7)];
+    c.uefi_floor = 6;
+    assert_eq!(c.reason(), Reason::RecoveryImage(7));
+}
+
+#[test]
+fn the_longest_registration_takes_every_step() {
+    let mut c = Computer::new();
+    c.registered = Variable::Bad;
+    c.pending = Variable::Bad;
+    (c.recovery, c.inbox) = ([None; 2], release(5));
+    for place in [
+        Place::Trial,
+        Place::Confirm,
+        Place::Floor,
+        Place::Generation,
+        Place::Policy,
+    ] {
+        *c.place(place) = Index::Foreign;
+    }
+    c.indices.other = true;
+    assert_eq!(c.run().unwrap().len() - 1, STEPS);
 }

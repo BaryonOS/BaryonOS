@@ -6,7 +6,9 @@ use crate::policy::u64_at;
 use crate::product_policy::{Rank, Record};
 use crate::registration::{first_floor, Index, Indices, Pending, Registered, Variable};
 use crate::sha256;
-use crate::trial::{confirmed, FloorRecord, SlotView, TrialRecord, TrialState, MAX_ATTEMPTS};
+use crate::trial::{
+    confirmed, install_target, FloorRecord, SlotView, TrialRecord, TrialState, MAX_ATTEMPTS,
+};
 use crate::trial_tpm::{
     NvSpec, ATTR_UPDATE_ORDINARY, NV_PUBLIC_MAX, P_RECOVERY, TPMA_NV_WRITTEN, TPM_ALG_SHA256,
     TPM_CC_NV_WRITE, TPM_CC_POLICY_COMMAND_CODE, TPM_CC_POLICY_PCR,
@@ -138,6 +140,9 @@ pub struct Found<'a> {
     pub policies: &'a [Record],
     /// The releases that verify under [`policy`].
     pub slots: [Option<SlotView>; 2],
+    /// The recovery images that verify under it, and the one in their inbox.
+    pub recovery: [Option<SlotView>; 2],
+    pub recovery_inbox: Option<SlotView>,
     pub health_list: u16,
     /// The lowest version that this loader starts.
     pub minimum: u64,
@@ -155,13 +160,15 @@ pub enum Place {
 /// One write, in this order. The next look shows whether it arrived.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Of a medium that was once started here. It would stop every later start. A
-    /// `REGISTERED` goes before it, or an unfinished registration would look finished.
+    /// The recovery image of the inbox goes to this slot. Without one nothing could start.
+    RecoveryImage(u8),
+    /// First of the records, so that no later write can complete a registration.
+    RemoveRegistered,
+    /// Of a medium that was once started here. It would stop every later start.
     RemovePending,
     /// The variables before the TPM, so that a cut loses no value.
     PolicyVariable(Record),
     UefiFloor(u64),
-    RemoveRegistered,
     /// Every index that [`Found::indices`] calls `other`.
     RemoveOthers,
     Remove(Place),
@@ -192,6 +199,8 @@ pub enum Reason {
     Policy,
     /// No release that could start. It needs this version, or a later one that was not refused.
     Release(u64),
+    /// No recovery image of this version or a later one.
+    RecoveryImage(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -319,27 +328,25 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
     if !found.pcr7 {
         return Err(Reason::Pcr7);
     }
-    // Who removes FLOOR could otherwise get a lower one while the account of the owner still
-    // opens.
+    let policy_record = record(found.policy);
+    // FLOOR and the policy record. Who removes one of them could otherwise get a lower floor or
+    // an older policy while the account of the owner still opens.
+    let base = left.floor.is_some() && policy_record.is_some();
     if found.epochs[usize::from(proof.epoch)] != Some(proof.epoch_name)
-        || (left.floor.is_none() && found.epochs.iter().flatten().count() != 1)
+        || (!base && found.epochs.iter().flatten().count() != 1)
     {
         return Err(Reason::Account);
     }
     let policy = policy(found)?;
     let kept = found.uefi_floor.max(left.floor.map_or(0, |f| f.floor));
     let refused = left.refused();
-    let mut floor = match left.floor {
-        Some(_) => kept,
-        // A false low variable must not help.
-        None => kept.max(proof.version),
-    }
-    .max(found.minimum);
+    // Without the base a false low variable must not help.
+    let ran = if base { 0 } else { proof.version };
+    let mut floor = kept.max(ran).max(found.minimum);
     // The firmware says that a version worked only when the TPM cannot.
     let worked = left.floor.map_or(found.uefi_floor, |f| f.floor);
     if floor > worked && floor <= refused {
-        // As the floor this version would start again. The lowest release above it that is here
-        // starts as the floor also when no recovery image for its trial is there.
+        // As the floor this version would start again.
         floor = (found.slots.iter().flatten())
             .map(|s| s.version)
             .filter(|version| *version > refused)
@@ -349,22 +356,36 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
     // As `trial::step` chooses: at the floor only the release that the TPM remembers.
     let known = left
         .floor
-        .filter(|f| f.floor == floor && f.last_generation != 0)
+        .filter(|f| base && f.floor == floor && f.last_generation != 0)
         .map(|f| f.last_digest);
-    let starts = |s: &SlotView| {
-        s.version > floor.max(refused)
-            || (s.version == floor && known.is_none_or(|digest| digest == s.digest))
+    let at_floor =
+        |s: &SlotView| s.version == floor && known.is_none_or(|digest| digest == s.digest);
+    let releases = || found.slots.iter().flatten();
+    let first = if releases().any(at_floor) {
+        floor
+    } else {
+        // Only as a trial: the highest one, and never without a recovery image of its version.
+        (releases().map(|s| s.version))
+            .filter(|version| *version > floor.max(refused))
+            .max()
+            .ok_or(Reason::Release(floor))?
     };
-    if !found.slots.iter().flatten().any(starts) {
-        return Err(Reason::Release(floor));
+    let enough = |s: &SlotView| s.version >= first;
+    if !found.recovery.iter().flatten().any(enough) {
+        // Not over the image that runs until the floor is raised.
+        let uefi_floor = (found.uefi_floor != 0).then_some(found.uefi_floor);
+        return (found.recovery_inbox.filter(enough))
+            .and_then(|s| install_target(&found.recovery, uefi_floor, found.minimum, s.version))
+            .map(Step::RecoveryImage)
+            .ok_or(Reason::RecoveryImage(first));
     }
 
+    // Here it is not complete, so a registration that is there is an old or a wrong one.
+    if found.registered != Variable::Absent {
+        return Ok(Step::RemoveRegistered);
+    }
     if found.pending != Variable::Absent {
-        return Ok(if found.registered == Variable::Absent {
-            Step::RemovePending
-        } else {
-            Step::RemoveRegistered
-        });
+        return Ok(Step::RemovePending);
     }
     if found.policy_variable != Some(policy) {
         return Ok(Step::PolicyVariable(policy));
@@ -373,18 +394,19 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
         return Ok(Step::UefiFloor(floor));
     }
     let i = &found.indices;
-    // With a valid FLOOR every valid index stays. Without one each index goes, or gets exactly
+    // With the base every valid index stays. Without it each index goes, or gets exactly
     // the content that a new one gets; the highest refused version is all that is kept, and a
     // counter has no content. So a start after a cut needs no memory of what it did.
     let new = TrialRecord {
         max_rejected: refused,
         ..TrialRecord::provisioned()
     };
-    let trial_stays = match left.floor {
-        Some(_) => left.trial.is_some(),
-        None => left.trial == Some(new),
+    let trial_stays = if base {
+        left.trial.is_some()
+    } else {
+        left.trial == Some(new)
     };
-    let old_confirm = left.floor.is_none() && matches!(i.confirm, Index::Written(_));
+    let old_confirm = !base && matches!(i.confirm, Index::Written(_));
     let places = [
         (Place::Trial, i.trial),
         (Place::Confirm, i.confirm),
@@ -398,10 +420,13 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
             .find(|(_, is)| *is == index)
             .map(|(at, _)| *at)
     };
-    let step = if left.trial.is_some() && !trial_stays {
+    Ok(if left.trial.is_some() && !trial_stays {
         // Before the confirmation goes: without that the version would count as refused.
         Step::Trial(new)
-    } else if left.floor.is_none() && i.other {
+    } else if !base && left.floor.is_some() {
+        // Before the policy record comes back: the base stays broken until the last write.
+        Step::Remove(Place::Floor)
+    } else if !base && i.other {
         Step::RemoveOthers
     } else if let Some(place) = first(Index::Foreign) {
         Step::Remove(place)
@@ -413,7 +438,7 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
         Step::Generation
     } else if !trial_stays {
         Step::Trial(new)
-    } else if record(found.policy) != Some(policy) {
+    } else if policy_record != Some(policy) {
         Step::Policy(policy)
     } else if left.floor.is_none_or(|f| f.floor != floor) {
         Step::Floor(FloorRecord {
@@ -427,11 +452,5 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
             minimum: floor,
             ek_name: found.ek_name,
         })
-    };
-    // Here it is not complete, so a registration that is there is an old or a wrong one.
-    Ok(if found.registered == Variable::Absent {
-        step
-    } else {
-        Step::RemoveRegistered
     })
 }
