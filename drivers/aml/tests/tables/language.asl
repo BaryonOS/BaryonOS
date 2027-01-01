@@ -72,7 +72,26 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "LANGUAGE", 1)
         Local6 [0] = 0x12;
         CHK (35, DerefOf (Local6 [0]), 0x12);
         CHK (36, (!Local1), 0);
+        // A copy of a package shares nothing with it; an argument is the package itself.
+        PKGA [0] = 1;
+        CopyObject (PKGA, PKGB);
+        PKGB [0] = 9;
+        DerefOf (PKGB [1]) [0] = 99;
+        CHK (37, DerefOf (PKGA [0]), 1);
+        CHK (38, DerefOf (DerefOf (PKGA [1]) [0]), 5);
+        Local0 = PKGA;
+        Local0 [0] = 7;
+        CHK (39, DerefOf (PKGA [0]), 1);
+        PKGC = PKGA;
+        PKGA [0] = 2;
+        CHK (40, DerefOf (PKGC [0]), 1);
+        SET0 (PKGA);
+        CHK (41, DerefOf (PKGA [0]), 33);
         Return (NBAD)
     }
+    Name (PKGA, Package (2) { 1, Package (1) { 5 } })
+    Name (PKGB, 0)
+    Name (PKGC, Package (1) { 0 })
+    Method (SET0, 1) { Arg0 [0] = 33 }
     Mutex (MTX0, 0)
 }

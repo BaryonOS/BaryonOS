@@ -33,11 +33,13 @@ the region handlers and the logging. With them go all dependencies except `bit_f
 
 - Every access to the computer goes through one `Handler`, which can refuse it. Each is first
   checked against the bounds of its region.
-- Limits on steps, call depth (256), buffers and strings (64 KiB), packages (4096 elements) and
-  chains of references (2048). Time, sleep and the lock of the firmware belong to the `Handler`.
+- Limits on steps, call depth (256), names inside each other (64), buffers and strings (64 KiB),
+  packages (4096 elements), copies (1 MiB) and chains of references (2048). Each entry of a field
+  list is a step. Time, sleep and the lock of the firmware belong to the `Handler`.
 - Errors instead of panics for damaged code.
 - A statement outside a method that fails is skipped; the original gave up the rest of the table.
-- Names that a method made are removed when it returns.
+- Names that a method made are removed when it ends, also after an error.
+- `Break` and `Continue` outside a loop are refused before they leave a block.
 
 ## Repaired
 
@@ -49,13 +51,17 @@ the region handlers and the logging. With them go all dependencies except `bit_f
 - Buffers made from a field were eight times too long.
 - `Connection` in a field list and `CopyObject` to an element of a package were not there.
 - An access type with other bits set beside it.
-- Two places that changed an object while a reference to it was alive.
+- A copied package shared its elements with the original, and a package could not be stored in a
+  package.
+- Places that changed an object while a reference to it was alive.
+- A name in a package that a method returned could not be found any more.
 - Integers of 32 bits for tables of revision 1.
 - The firmware lock for fields that ask for it.
 
 ## Known limits
 
 - `CreateField` of 64 bits or less gives an integer where the reference implementation gives a buffer.
-- Packages nested very deeply can use up the stack when they are released, and objects that point
+- A name that a method made and put in a package that it returns is not found afterwards.
+- Packages nested very deeply and long chains of references can use up the stack when they are released, and objects that point
   at each other are never released. There is no limit on all memory together. Each of these ends
   only the process, which needs its own memory limit.

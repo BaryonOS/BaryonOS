@@ -68,6 +68,11 @@ const GLOBAL_LOCK: Handle = Handle(0);
 
 /// The largest buffer or string, in bytes, and the largest package, in elements.
 pub const MAX_OBJECT: usize = 64 * 1024;
+/// A package can hold the same package many times, so the whole of a copy has a limit too.
+const MAX_COPY: usize = 1024 * 1024;
+const MAX_COPY_DEPTH: usize = 32;
+/// How deep scopes and devices can lie inside each other.
+pub const MAX_NAME_DEPTH: usize = 64;
 pub const MAX_ELEMENTS: usize = 4096;
 
 /// The value returned by the `Revision` opcode.
@@ -130,6 +135,7 @@ impl<H: Handler> Interpreter<H> {
                     trace!("Skipping a statement: {:?}", error);
                     // The table itself is at the bottom; methods that it called are given up.
                     if !above.is_empty() {
+                        self.give_up(&context, &above, 1);
                         context = above.swap_remove(0);
                         above.clear();
                     }
@@ -144,6 +150,7 @@ impl<H: Handler> Interpreter<H> {
     /// invokes the method with the given set of arguments.
     pub fn evaluate(&self, path: AmlName, args: Vec<WrappedObject>) -> Result<WrappedObject, AmlError> {
         trace!("Invoking AML method: {}", path);
+        self.handler.step()?;
 
         let object = self.namespace.lock().get(path.clone())?.clone();
         match &*object {
@@ -176,7 +183,12 @@ impl<H: Handler> Interpreter<H> {
     }
 
     fn do_execute_method(&self, mut context: MethodContext) -> Result<WrappedObject, AmlError> {
-        self.run(&mut context, &mut Vec::new())
+        let mut above = Vec::new();
+        let result = self.run(&mut context, &mut above);
+        if result.is_err() {
+            self.give_up(&context, &above, 0);
+        }
+        result
     }
 
     fn run(
@@ -279,8 +291,10 @@ impl<H: Handler> Interpreter<H> {
                                     buf
                                 }
                             }
-                            let mut buffer = Vec::from(strip_end_tag(source1));
-                            buffer.extend_from_slice(strip_end_tag(source2));
+                            let (first, second) = (strip_end_tag(source1), strip_end_tag(source2));
+                            object_size(first.len() + second.len() + 2)?;
+                            let mut buffer = Vec::from(first);
+                            buffer.extend_from_slice(second);
                             // Add a new end-tag
                             buffer.push(0x79);
                             // Don't calculate the new real checksum - just use 0
@@ -817,10 +831,8 @@ impl<H: Handler> Interpreter<H> {
                                 return Ok(Object::Uninitialized.wrap());
                             }
                         }
-                        BlockKind::Scope { old_scope } => {
-                            let old_scope = old_scope.clone();
+                        BlockKind::Scope { .. } => {
                             context.leave_block()?;
-                            context.current_scope = old_scope;
                             // Go round the loop again to get the next opcode for the new block
                             continue;
                         }
@@ -1519,8 +1531,12 @@ impl<H: Handler> Interpreter<H> {
                     self.continue_loop(context)?;
                 }
                 Opcode::Break => {
+                    // Looked at first, so that an error leaves the blocks as they are.
+                    if !context.in_loop() {
+                        return Err(AmlError::BreakOutsideOfWhile);
+                    }
                     while !matches!(context.current_block.kind, BlockKind::While { .. }) {
-                        context.leave_block().map_err(|_| AmlError::BreakOutsideOfWhile)?;
+                        context.leave_block()?;
                     }
                     context.leave_block()?;
                 }
@@ -1550,6 +1566,7 @@ impl<H: Handler> Interpreter<H> {
         context.remaining(start_pc, pkg_length)?;
 
         while context.current_block.pc < (start_pc + pkg_length) {
+            self.handler.step()?;
             match context.next()? {
                 RESERVED_FIELD => {
                     let length = context.pkglength()?;
@@ -2127,19 +2144,26 @@ impl<H: Handler> Interpreter<H> {
                 let (target_object, implicit_cast_reqd) = target.unwrap_ref_for_store()?;
 
                 if !implicit_cast_reqd {
+                    let copy = self.copy_of(&object)?;
                     unsafe {
-                        *target_object.gain_mut(&token) = (*object).clone();
+                        *target_object.gain_mut(&token) = copy;
                     }
                 } else {
                     match &*target_object {
                         Object::Integer(_) | Object::String(_) | Object::Buffer(_) => {
+                            // Copied first: both can be the same object.
+                            let copy = (*object).clone();
                             let target_object = unsafe { target_object.gain_mut(&token) };
-                            target_object.replace_with_implicit_casting((*object).clone())?;
+                            target_object.replace_with_implicit_casting(copy)?;
+                        }
+                        Object::Package(_) if matches!(*object, Object::Package(_)) => {
+                            let copy = self.copy_of(&object)?;
+                            *unsafe { target_object.gain_mut(&token) } = copy;
                         }
                         Object::BufferField { .. } => {
-                            let target_object = unsafe { target_object.gain_mut(&token) };
                             // A copy, because the value can be the buffer that the field lies in.
                             let value = object.to_buffer(IntegerSize::EightBytes)?;
+                            let target_object = unsafe { target_object.gain_mut(&token) };
                             target_object.write_buffer_field(&value, &token)?
                         }
 
@@ -2192,12 +2216,38 @@ impl<H: Handler> Interpreter<H> {
             Object::FieldUnit(ref field_unit) => self.do_field_write(field_unit, object.clone())?,
             _ => {
                 // Copied first: both can be the same object.
-                let copy = (*object).clone();
+                let copy = self.copy_of(&object)?;
                 *unsafe { dst.gain_mut(&token) } = copy;
             }
         }
 
         Ok(())
+    }
+
+    /// A copy that shares no element of a package with the original. References stay references.
+    fn copy_of(&self, object: &Object) -> Result<Object, AmlError> {
+        self.copy_within(object, &mut { MAX_COPY }, 0)
+    }
+
+    fn copy_within(&self, object: &Object, left: &mut usize, depth: usize) -> Result<Object, AmlError> {
+        self.handler.step()?;
+        let size = match object {
+            Object::Buffer(bytes) => bytes.len(),
+            Object::String(text) => text.len(),
+            _ => 1,
+        };
+        *left = left.checked_sub(size).ok_or(AmlError::TooMuch(Limit::Size))?;
+        let Object::Package(list) = object else {
+            return Ok(object.clone());
+        };
+        if depth == MAX_COPY_DEPTH {
+            return Err(AmlError::TooMuch(Limit::Size));
+        }
+        let list = list.iter().map(|element| match **element {
+            Object::Reference { .. } => Ok(element.clone()),
+            ref element => Ok(self.copy_within(element, left, depth + 1)?.wrap()),
+        });
+        Ok(Object::Package(list.collect::<Result<_, AmlError>>()?))
     }
 
     /// Do a read from a field by performing one or more well-formed accesses to the underlying
@@ -2448,6 +2498,16 @@ impl<H: Handler> Interpreter<H> {
     }
 
     /// Forget the names that a method made, unless the same method is still running further up.
+    /// After an error: remove the names that the methods made, but not those of the first `keep`.
+    fn give_up(&self, context: &MethodContext, above: &[MethodContext], keep: usize) {
+        for context in above[keep..].iter().chain([context]) {
+            if let Some(scope) = context.method_scope() {
+                // Gone already when the same method is there twice.
+                let _ = self.namespace.lock().remove_level(scope.clone());
+            }
+        }
+    }
+
     fn leave_method(&self, context: &MethodContext, above: &[MethodContext]) -> Result<(), AmlError> {
         let Some(scope) = context.method_scope() else {
             return Ok(());
@@ -2461,12 +2521,15 @@ impl<H: Handler> Interpreter<H> {
     /// Return to the beginning of a While loop - either because `Continue` was executed or
     /// because we reached the end of the While block.
     fn continue_loop(&self, context: &mut MethodContext) -> Result<(), AmlError> {
+        if !context.in_loop() {
+            return Err(AmlError::ContinueOutsideOfWhile);
+        }
         loop {
             if let BlockKind::While { start_pc } = context.current_block.kind {
                 context.current_block.pc = start_pc;
                 break;
             }
-            context.leave_block().map_err(|_| AmlError::ContinueOutsideOfWhile)?;
+            context.leave_block()?;
         }
 
         context.start(OpInFlight::new(Opcode::While, &[ResolveBehaviour::TermArg]));
@@ -2755,7 +2818,10 @@ impl MethodContext {
     }
 
     fn leave_block(&mut self) -> Result<(), AmlError> {
-        self.current_block = self.block_stack.pop().ok_or(AmlError::Malformed)?;
+        let outer = self.block_stack.pop().ok_or(AmlError::Malformed)?;
+        if let BlockKind::Scope { old_scope } = mem::replace(&mut self.current_block, outer).kind {
+            self.current_scope = old_scope;
+        }
         Ok(())
     }
 
@@ -2767,6 +2833,11 @@ impl MethodContext {
             Some(rest) if start + length <= block.end => Ok(rest),
             _ => Err(AmlError::Malformed),
         }
+    }
+
+    fn in_loop(&self) -> bool {
+        let mut blocks = self.block_stack.iter().chain([&self.current_block]);
+        blocks.any(|block| matches!(block.kind, BlockKind::While { .. }))
     }
 
     fn method_scope(&self) -> Option<&AmlName> {

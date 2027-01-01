@@ -1,5 +1,5 @@
 use super::{
-    AmlError, Handle,
+    AmlError, Handle, Limit, MAX_NAME_DEPTH,
     object::{Object, ObjectType, WrappedObject},
 };
 use alloc::{
@@ -139,6 +139,9 @@ impl Namespace {
 
         // Don't try to recreate the root scope
         if path != AmlName::root() {
+            if path.0.len() > MAX_NAME_DEPTH {
+                return Err(AmlError::TooMuch(Limit::Size));
+            }
             let (level, last_seg) = self.get_level_for_path_mut(&path)?;
 
             /*
@@ -224,6 +227,8 @@ impl Namespace {
                         }
                     }
 
+                    // A name in a package that a method returned: the level of that method is gone.
+                    Err(AmlError::LevelDoesNotExist(_)) => {}
                     Err(err) => return Err(err),
                 }
 
@@ -286,18 +291,15 @@ impl Namespace {
             return Err(AmlError::InvalidNormalizedName(path.clone()));
         };
 
-        // TODO: this helps with diagnostics, but requires a heap allocation just in case we need to error.
-        let mut traversed_path = AmlName::root();
-
         let mut current_level = &self.root;
-        for level in levels {
-            traversed_path.0.push(*level);
-
+        for (depth, level) in levels.iter().enumerate() {
             let NameComponent::Segment(segment) = level else {
                 return Err(AmlError::InvalidNormalizedName(path.clone()));
             };
-            current_level =
-                current_level.children.get(segment).ok_or(AmlError::LevelDoesNotExist(traversed_path.clone()))?;
+            current_level = current_level
+                .children
+                .get(segment)
+                .ok_or_else(|| AmlError::LevelDoesNotExist(AmlName(path.0[..depth + 2].to_vec())))?;
         }
 
         Ok((current_level, *last_seg))
@@ -310,22 +312,15 @@ impl Namespace {
             return Err(AmlError::InvalidNormalizedName(path.clone()));
         };
 
-        // TODO: this helps with diagnostics, but requires a heap allocation just in case we need to error. We can
-        // improve this by changing the `levels` interation into an `enumerate()`, and then using the index to
-        // create the correct path on the error path
-        let mut traversed_path = AmlName::root();
-
         let mut current_level = &mut self.root;
-        for level in levels {
-            traversed_path.0.push(*level);
-
+        for (depth, level) in levels.iter().enumerate() {
             let NameComponent::Segment(segment) = level else {
                 return Err(AmlError::InvalidNormalizedName(path.clone()));
             };
             current_level = current_level
                 .children
                 .get_mut(segment)
-                .ok_or(AmlError::LevelDoesNotExist(traversed_path.clone()))?;
+                .ok_or_else(|| AmlError::LevelDoesNotExist(AmlName(path.0[..depth + 2].to_vec())))?;
         }
 
         Ok((current_level, *last_seg))

@@ -25,6 +25,8 @@ use guard::Guard;
 pub trait Machine {
     /// Read `width` bytes (1, 2, 4 or 8; always 1 for the controller).
     fn read(&mut self, space: Space, address: u64, width: u8) -> Result<u64, Refused>;
+    /// Whether all these bytes are ordinary memory of the firmware, and not registers of a device.
+    fn is_plain_memory(&mut self, address: u64, width: u8) -> bool;
     /// A lock in memory that the firmware uses too. Must not wait long; `Refused` when it is taken.
     fn lock_firmware(&mut self, take: bool) -> Result<(), Refused>;
     fn now_ns(&mut self) -> u64;
@@ -65,7 +67,8 @@ impl From<AmlError> for Error {
     }
 }
 
-/// Limits for one question, and for loading all tables together.
+/// Limits for one question, for one start method, for loading all tables together, and for all that
+/// happens between loading and the first question together.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub steps: u32,
@@ -77,6 +80,12 @@ pub const QUESTION: Limits = Limits {
     steps: 1_000_000,
     time_ms: 500,
     sleep_ms: 200,
+};
+/// A start method that waits for something that never comes must leave time for the others.
+pub const STARTING: Limits = Limits {
+    steps: 1_000_000,
+    time_ms: 500,
+    sleep_ms: 500,
 };
 pub const LOADING: Limits = Limits {
     steps: 20_000_000,
@@ -91,9 +100,10 @@ pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 pub struct Counts {
     /// Tables that were not read to their end. Then "no battery" is not certain.
     pub incomplete: u32,
-    /// Statements left out while loading, each with everything in it. The same holds.
+    /// Statements left out while loading, each with everything in it, and devices that could not
+    /// say what they are. The same holds.
     pub skipped: u32,
-    /// Start methods that failed.
+    /// Start methods that failed. [`Answer::started`] says it for each device.
     pub failed_starts: u32,
     /// Accesses that were refused, all writes to ports and controller among them.
     pub refused: u32,
@@ -112,6 +122,14 @@ pub enum Flow {
     Idle,
     Charging,
     Discharging,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Answer<T> {
+    pub value: T,
+    /// Whether the start methods for this device all worked. If not, show the value but do not act
+    /// on it. Locking when the lid closes is the exception, because that is the safe side.
+    pub started: bool,
 }
 
 /// One battery. `None` is "unknown". Names and serial numbers are left out on purpose.
@@ -147,6 +165,19 @@ enum Kind {
     Controller,
 }
 
+#[derive(Clone)]
+struct Device {
+    path: AmlName,
+    kind: Kind,
+    started: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Start {
+    there: bool,
+    worked: bool,
+}
+
 const DEVICES: [(&str, Kind); 4] = [
     ("PNP0C0A", Kind::Battery),
     ("ACPI0003", Kind::Charger),
@@ -156,7 +187,7 @@ const DEVICES: [(&str, Kind); 4] = [
 
 pub struct Reader<M: Machine> {
     machine: Interpreter<Guard<M>>,
-    devices: Vec<(AmlName, Kind)>,
+    devices: Vec<Device>,
     counts: Counts,
 }
 
@@ -205,24 +236,27 @@ impl<M: Machine> Reader<M> {
         }
     }
 
-    /// Every battery that is in place. An empty list means "none", if `incomplete` and `skipped` are 0.
-    pub fn batteries(&mut self) -> Result<Vec<Battery>, Error> {
+    /// An answer for each battery that is in place, or that could not tell. An empty list means
+    /// "none" only if `incomplete` and `skipped` are 0.
+    pub fn batteries(&mut self) -> Vec<Result<Answer<Battery>, Error>> {
         let mut found = Vec::new();
-        for path in self.paths(Kind::Battery) {
-            if let Some(battery) = self.ask(|reader| reader.battery(&path))? {
-                found.push(battery);
+        for Device { path, started, .. } in self.all(Kind::Battery) {
+            match self.ask(|reader| reader.battery(&path)) {
+                Ok(None) => {}
+                Ok(Some(value)) => found.push(Ok(Answer { value, started })),
+                Err(error) => found.push(Err(error)),
             }
         }
-        Ok(found)
+        found
     }
 
     /// Whether mains power is connected. `None`: the tables do not say.
-    pub fn charger(&mut self) -> Result<Option<bool>, Error> {
+    pub fn charger(&mut self) -> Result<Option<Answer<bool>>, Error> {
         self.switch(Kind::Charger, "_PSR", |connected, all| connected || all)
     }
 
     /// Whether the lid is open. With several lids, one closed lid counts as closed.
-    pub fn lid_open(&mut self) -> Result<Option<bool>, Error> {
+    pub fn lid_open(&mut self) -> Result<Option<Answer<bool>>, Error> {
         self.switch(Kind::Lid, "_LID", |open, all| open && all)
     }
 
@@ -231,9 +265,9 @@ impl<M: Machine> Reader<M> {
         kind: Kind,
         method: &str,
         join: fn(bool, bool) -> bool,
-    ) -> Result<Option<bool>, Error> {
-        let mut answer = None;
-        for path in self.paths(kind) {
+    ) -> Result<Option<Answer<bool>>, Error> {
+        let mut answer: Option<Answer<bool>> = None;
+        for Device { path, started, .. } in self.all(kind) {
             if self.ask(|reader| reader.status(&path))? & WORKING == 0 {
                 continue;
             }
@@ -241,16 +275,22 @@ impl<M: Machine> Reader<M> {
                 .ask(|reader| reader.number(&path, method))?
                 .ok_or(Error::Answer)?
                 != 0;
-            answer = Some(answer.map_or(value, |all| join(value, all)));
+            answer = Some(match answer {
+                None => Answer { value, started },
+                Some(all) => Answer {
+                    value: join(value, all.value),
+                    started: started && all.started,
+                },
+            });
         }
         Ok(answer)
     }
 
-    fn paths(&self, kind: Kind) -> Vec<AmlName> {
+    fn all(&self, kind: Kind) -> Vec<Device> {
         self.devices
             .iter()
-            .filter(|(_, k)| *k == kind)
-            .map(|(path, _)| path.clone())
+            .filter(|device| device.kind == kind)
+            .cloned()
             .collect()
     }
 
@@ -272,34 +312,50 @@ impl<M: Machine> Reader<M> {
             Ok(true)
         });
 
+        let last = self.machine.handler.deadline(LOADING);
+        // Every device depends on these, and on the controllers.
+        let mut common = true;
         for root in ["\\_INI", "\\_SB._INI"] {
+            self.machine.handler.begin_part(STARTING, last);
             let result = AmlName::from_str(root)
                 .and_then(|path| self.machine.evaluate_if_present(path, vec![]));
-            self.started(result.map(drop));
+            common &= self.started(result.map(drop));
         }
+        let mut found = Vec::new();
+        self.machine.handler.begin_part(LOADING, last);
         for path in all {
-            if let Some(kind) = self.kind(&path) {
-                if self.devices.len() == MAX_DEVICES {
+            let kind = match self.kind(&path) {
+                Ok(kind) => kind,
+                // No steps or time left: that holds for all the others too.
+                Err(AmlError::TooMuch(Limit::Steps | Limit::Time)) => {
                     self.counts.incomplete += 1;
                     break;
                 }
-                self.devices.push((path, kind));
+                Err(_) => {
+                    self.counts.skipped += 1;
+                    None
+                }
+            };
+            if let Some(kind) = kind {
+                if found.len() == MAX_DEVICES {
+                    self.counts.incomplete += 1;
+                    break;
+                }
+                found.push((path, kind));
             }
         }
-        for path in self.paths(Kind::Controller) {
+        for (path, _) in found.iter().filter(|(_, kind)| *kind == Kind::Controller) {
+            self.machine.handler.begin_part(STARTING, last);
             // Space 3, the controller, is now connected.
             let connected = [3, 1].map(|value| Object::Integer(value).wrap()).to_vec();
-            let result = child(&path, "_REG")
+            let result = child(path, "_REG")
                 .and_then(|path| self.machine.evaluate_if_present(path, connected));
-            self.started(result.map(drop));
+            common &= self.started(result.map(drop));
         }
         // ACPI 6.5, 6.5.1: from the top down; `_INI` only where a device is there, and nothing at all
         // below one that is neither there nor working.
-        let mut done: Vec<_> = AmlName::from_str("\\_SB")
-            .into_iter()
-            .map(|name| (name, true))
-            .collect();
-        for (path, kind) in core::mem::take(&mut self.devices) {
+        let mut done: Vec<(AmlName, Start)> = Vec::new();
+        for (path, kind) in found {
             let mut line = vec![path.clone()];
             while let Some(parent) = line.last().and_then(|path| path.parent().ok()) {
                 if parent == AmlName::root() {
@@ -307,31 +363,51 @@ impl<M: Machine> Reader<M> {
                 }
                 line.push(parent);
             }
-            let mut there = true;
-            for above in line.into_iter().rev() {
-                let known = done.iter().find(|(name, _)| *name == above);
-                there = match known {
-                    Some((_, there)) => *there,
-                    None => {
-                        let there = self.start_one(&above);
-                        done.push((above, there));
-                        there
-                    }
-                };
+            let (mut there, mut started) = (true, true);
+            for name in line.into_iter().rev() {
+                // Something above the device is not there. The device itself is asked each time.
                 if !there {
                     break;
                 }
+                let known = done.iter().find(|(above, _)| *above == name);
+                let start = match known {
+                    Some((_, start)) => *start,
+                    None => {
+                        let start = self.start_one(&name, last);
+                        done.push((name.clone(), start));
+                        start
+                    }
+                };
+                started &= start.worked;
+                there = start.there || name == path;
             }
             if there {
-                self.devices.push((path, kind));
+                if kind == Kind::Controller {
+                    common &= started;
+                }
+                self.devices.push(Device {
+                    path,
+                    kind,
+                    started,
+                });
             }
+        }
+        for device in &mut self.devices {
+            device.started &= common;
         }
     }
 
-    /// Returns whether the devices below it count.
-    fn start_one(&mut self, path: &AmlName) -> bool {
+    fn start_one(&mut self, path: &AmlName, last: u64) -> Start {
+        // `\_SB` was started above and has no status.
+        if AmlName::from_str("\\_SB").is_ok_and(|bus| bus == *path) {
+            return Start {
+                there: true,
+                worked: true,
+            };
+        }
+        self.machine.handler.begin_part(STARTING, last);
         let status = self.status(path);
-        // Not known is not the same as not there: the device itself is asked again later.
+        // Not known is not the same as not there.
         let there = !matches!(status, Ok(status) if status & (PRESENT | WORKING) == 0);
         let result = status.and_then(|status| {
             if status & PRESENT == 0 {
@@ -341,18 +417,23 @@ impl<M: Machine> Reader<M> {
                 .evaluate_if_present(child(path, "_INI")?, vec![])
                 .map(drop)
         });
-        self.started(result);
-        there
+        Start {
+            there,
+            worked: self.started(result),
+        }
     }
 
-    fn started(&mut self, result: Result<(), AmlError>) {
+    fn started(&mut self, result: Result<(), AmlError>) -> bool {
         self.machine.handler.end();
         if result.is_err() {
             self.counts.failed_starts += 1;
         }
+        result.is_ok()
     }
 
-    fn kind(&self, path: &AmlName) -> Option<Kind> {
+    /// An error when it is none of the known ones, but a name of it could not be read.
+    fn kind(&self, path: &AmlName) -> Result<Option<Kind>, AmlError> {
+        let mut result = Ok(None);
         let named = |object: &Object| {
             DEVICES.iter().find(|(name, _)| match object {
                 Object::String(text) => text == name,
@@ -361,20 +442,25 @@ impl<M: Machine> Reader<M> {
             })
         };
         for id in ["_HID", "_CID"] {
-            let Ok(Some(value)) =
-                child(path, id).and_then(|path| self.machine.evaluate_if_present(path, vec![]))
-            else {
-                continue;
+            let value =
+                child(path, id).and_then(|path| self.machine.evaluate_if_present(path, vec![]));
+            let value = match value {
+                Ok(Some(value)) => value,
+                Ok(None) => continue,
+                Err(error) => {
+                    result = Err(error);
+                    continue;
+                }
             };
             let found = match &*value {
                 Object::Package(list) => list.iter().find_map(|item| named(item)),
                 other => named(other),
             };
             if let Some((_, kind)) = found {
-                return Some(*kind);
+                return Ok(Some(*kind));
             }
         }
-        None
+        result
     }
 
     fn number(&self, path: &AmlName, name: &str) -> Result<Option<u64>, AmlError> {

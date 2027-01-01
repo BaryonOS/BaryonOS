@@ -1,6 +1,6 @@
 //! Own tables, compiled with `iasl -oa` from the `.asl` file beside them.
-use aml_reader::{Battery, Error, Flow, Limit, Machine, Reader, Refused, Space, Unit};
-use std::{cell::RefCell, rc::Rc};
+use aml_reader::{Answer, Battery, Error, Flow, Limit, Machine, Reader, Refused, Space, Unit};
+use std::{cell::RefCell, rc::Rc, time::Instant};
 
 const LAPTOP: &[u8] = include_bytes!("tables/laptop.aml");
 const HOSTILE: &[u8] = include_bytes!("tables/hostile.aml");
@@ -13,6 +13,8 @@ struct Fake {
     memory: [u8; 256],
     controller: [u8; 256],
     now: u64,
+    /// Real time on top of `now`.
+    since: Option<Instant>,
     locks: i32,
     locked_out: bool,
     asked: Vec<(Space, u64, u8)>,
@@ -22,6 +24,15 @@ struct Fake {
 struct Shared(Rc<RefCell<Fake>>);
 
 const NVS: u64 = 0x7f00_0000;
+/// From here on the memory belongs to a device.
+const REGISTERS: u64 = NVS + 0xf0;
+
+fn sure<T>(value: T) -> Answer<T> {
+    Answer {
+        value,
+        started: true,
+    }
+}
 
 impl Machine for Shared {
     fn read(&mut self, space: Space, address: u64, width: u8) -> Result<u64, Refused> {
@@ -44,6 +55,10 @@ impl Machine for Shared {
             .fold(0, |value, byte| value << 8 | u64::from(*byte)))
     }
 
+    fn is_plain_memory(&mut self, address: u64, width: u8) -> bool {
+        address + u64::from(width) <= REGISTERS
+    }
+
     fn lock_firmware(&mut self, take: bool) -> Result<(), Refused> {
         let mut fake = self.0.borrow_mut();
         if fake.locked_out {
@@ -61,6 +76,9 @@ impl Machine for Shared {
         let mut fake = self.0.borrow_mut();
         fake.now += 1_000;
         fake.now
+            + fake
+                .since
+                .map_or(0, |since| since.elapsed().as_nanos() as u64)
     }
 
     fn sleep_ms(&mut self, milliseconds: u64) {
@@ -82,6 +100,7 @@ fn machine() -> Shared {
         memory: [0; 256],
         controller,
         now: 0,
+        since: None,
         locks: 0,
         locked_out: false,
         asked: Vec::new(),
@@ -119,14 +138,18 @@ fn a_laptop() {
         rate: Some(8_000),
         millivolt: Some(11_500),
     };
-    assert_eq!(reader.batteries().unwrap(), [first]);
+    assert_eq!(reader.batteries(), [Ok(sure(first))]);
     assert_eq!(first.percent(), Some(75));
-    assert_eq!(reader.charger(), Ok(Some(true)));
-    assert_eq!(reader.lid_open(), Ok(Some(true)));
+    assert_eq!(reader.charger(), Ok(Some(sure(true))));
+    assert_eq!(reader.lid_open(), Ok(Some(sure(true))));
 
     // The same program again, with other answers of the controller.
     fake.0.borrow_mut().controller[0x10] = 0b1100;
-    let both = reader.batteries().unwrap();
+    let both: Vec<_> = reader
+        .batteries()
+        .into_iter()
+        .map(|b| b.unwrap().value)
+        .collect();
     assert_eq!(both.len(), 2);
     assert_eq!(
         (both[1].unit, both[1].flow),
@@ -137,8 +160,8 @@ fn a_laptop() {
         (None, None),
         "unknown stays unknown"
     );
-    assert_eq!(reader.charger(), Ok(Some(false)));
-    assert_eq!(reader.lid_open(), Ok(Some(false)));
+    assert_eq!(reader.charger(), Ok(Some(sure(false))));
+    assert_eq!(reader.lid_open(), Ok(Some(sure(false))));
     assert_eq!(fake.0.borrow().locks, 0);
 }
 
@@ -175,11 +198,11 @@ fn a_broken_program_costs_only_its_answer() {
     ];
     for (case, (name, error)) in expected.into_iter().enumerate() {
         fake.0.borrow_mut().controller[0] = case as u8;
-        assert_eq!(reader.batteries(), Err(error), "{name}");
+        assert_eq!(reader.batteries(), [Err(error)], "{name}");
         assert_eq!(fake.0.borrow().locks, 0, "{name}");
         // The next question is answered as if nothing happened.
         fake.0.borrow_mut().controller[0] = 99;
-        assert_eq!(reader.batteries().unwrap().len(), 1, "after: {name}");
+        assert!(matches!(reader.batteries()[..], [Ok(_)]), "after: {name}");
     }
     let fake = fake.0.borrow();
     assert!(
@@ -195,6 +218,9 @@ fn time_ends_a_loop_when_the_steps_do_not() {
         fn read(&mut self, space: Space, address: u64, width: u8) -> Result<u64, Refused> {
             self.0.read(space, address, width)
         }
+        fn is_plain_memory(&mut self, address: u64, width: u8) -> bool {
+            self.0.is_plain_memory(address, width)
+        }
         fn lock_firmware(&mut self, take: bool) -> Result<(), Refused> {
             self.0.lock_firmware(take)
         }
@@ -207,7 +233,7 @@ fn time_ends_a_loop_when_the_steps_do_not() {
         }
     }
     let mut reader = Reader::new(&[HOSTILE], Slow(machine())).unwrap();
-    assert_eq!(reader.batteries(), Err(Error::Limit(Limit::Time)));
+    assert_eq!(reader.batteries(), [Err(Error::Limit(Limit::Time))]);
 }
 
 #[test]
@@ -216,6 +242,39 @@ fn a_lock_that_the_firmware_keeps() {
     let mut reader = Reader::new(&[LAPTOP], fake.clone()).unwrap();
     fake.0.borrow_mut().locked_out = true;
     assert_eq!(reader.charger(), Err(Error::Limit(Limit::FirmwareLock)));
+}
+
+#[test]
+fn a_lock_that_cannot_be_given_back_is_tried_again() {
+    struct Stuck(Shared, Rc<RefCell<bool>>);
+    impl Machine for Stuck {
+        fn read(&mut self, space: Space, address: u64, width: u8) -> Result<u64, Refused> {
+            self.0.read(space, address, width)
+        }
+        fn is_plain_memory(&mut self, address: u64, width: u8) -> bool {
+            self.0.is_plain_memory(address, width)
+        }
+        fn lock_firmware(&mut self, take: bool) -> Result<(), Refused> {
+            if !take && *self.1.borrow() {
+                return Err(Refused);
+            }
+            self.0.lock_firmware(take)
+        }
+        fn now_ns(&mut self) -> u64 {
+            self.0.now_ns()
+        }
+        fn sleep_ms(&mut self, milliseconds: u64) {
+            self.0.sleep_ms(milliseconds);
+        }
+    }
+    let (fake, stuck) = (machine(), Rc::new(RefCell::new(false)));
+    let mut reader = Reader::new(&[LAPTOP], Stuck(fake.clone(), stuck.clone())).unwrap();
+    *stuck.borrow_mut() = true;
+    assert_eq!(reader.charger(), Err(Error::Limit(Limit::FirmwareLock)));
+    assert_eq!(fake.0.borrow().locks, 1);
+    *stuck.borrow_mut() = false;
+    assert_eq!(reader.charger(), Ok(Some(sure(true))));
+    assert_eq!(fake.0.borrow().locks, 0);
 }
 
 #[test]
@@ -259,7 +318,7 @@ fn a_table_that_stops_halfway_is_told_apart_from_no_battery() {
     let mut reader = Reader::new(&[&none], machine()).unwrap();
     assert_eq!(
         (reader.counts().incomplete, reader.batteries()),
-        (0, Ok(vec![]))
+        (0, vec![])
     );
 }
 
@@ -314,6 +373,110 @@ fn the_language() {
     assert_eq!(numbers, [], "these checks failed");
 }
 
+/// A table of our own with `code` in it.
+fn table(code: &[u8]) -> Vec<u8> {
+    changed(LAPTOP, |table| {
+        table.truncate(36);
+        table.extend_from_slice(code);
+    })
+}
+
+/// An operation, the length of what follows in the form of four bytes, and what follows.
+fn package(operation: &[u8], parts: &[&[u8]]) -> Vec<u8> {
+    let parts = parts.concat();
+    let length = parts.len() + 4;
+    let lengths = [
+        0xc0 | (length & 15) as u8,
+        (length >> 4) as u8,
+        (length >> 12) as u8,
+        (length >> 20) as u8,
+    ];
+    [operation, &lengths, &parts].concat()
+}
+
+/// A lid whose `_LID` has this code.
+fn lid(code: &[u8]) -> Vec<u8> {
+    let method = package(&[0x14], &[b"_LID\0", code]);
+    package(
+        &[0x5b, 0x82],
+        &[b"LID0", b"\x08_HID\x0c\x41\xd0\x0c\x0d", &method],
+    )
+}
+
+fn in_real_time() -> (Shared, Instant) {
+    let (fake, start) = (machine(), Instant::now());
+    fake.0.borrow_mut().since = Some(start);
+    (fake, start)
+}
+
+#[test]
+fn a_long_list_of_fields_counts_as_many_steps() {
+    // OperationRegion (REGX, SystemMemory, ...), and in an endless loop a Field of 1.5 MB.
+    let region = b"\x5b\x80REGX\x00\x0c\x00\x00\x00\x7f\x0a\x10";
+    let entries = [0, 1].repeat(750_000);
+    let field = package(&[0x5b, 0x81], &[b"REGX\0", &entries]);
+    let code = package(&[0xa2], &[&[1], &field]);
+    let table = table(&[&region[..], &lid(&code)].concat());
+    let (fake, _) = in_real_time();
+    let mut reader = Reader::new(&[&table], fake).unwrap();
+    let start = Instant::now();
+    assert!(matches!(reader.lid_open(), Err(Error::Limit(_))));
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}
+
+#[test]
+fn a_start_method_that_never_ends_leaves_time_for_the_rest() {
+    let start = package(&[0x14], &[b"_INI\0", &package(&[0xa2], &[&[1]])]);
+    let table = table(&[start, lid(&[0xa4, 1])].concat());
+    let mut reader = Reader::new(&[&table], machine()).unwrap();
+    assert_eq!(reader.counts().incomplete, 0);
+    let open = Answer {
+        value: true,
+        started: false,
+    };
+    assert_eq!(reader.lid_open(), Ok(Some(open)));
+}
+
+#[test]
+fn devices_deep_inside_each_other_are_refused() {
+    let nest = |depth| {
+        (0..depth).fold(vec![], |inner, _| {
+            package(&[0x5b, 0x82], &[b"DEEP", &inner])
+        })
+    };
+    for (depth, incomplete) in [(50, 0), (100, 1), (5_000, 1)] {
+        let (fake, start) = in_real_time();
+        let reader = Reader::new(&[&table(&nest(depth))], fake).unwrap();
+        assert_eq!(reader.counts().incomplete, incomplete, "{depth}");
+        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+    }
+}
+
+#[test]
+fn what_follows_a_failed_statement_lands_where_it_belongs() {
+    use aml_interpreter::aml::{namespace::AmlName, Interpreter};
+    const BREAK: u8 = 0xa5;
+    let stray = package(&[0xa0], &[&[1, BREAK]]);
+    let device = package(&[0x5b, 0x82], &[b"XXXX", &stray, b"\x08VALB\x01"]);
+    let code = [&device[..], b"\x08VALA\x01"].concat();
+    let interpreter = Interpreter::new(Free, 2);
+    assert_eq!(interpreter.load_table(&code).unwrap(), 1);
+    for name in ["\\VALA", "\\XXXX.VALB"] {
+        let value = interpreter.evaluate(name.parse::<AmlName>().unwrap(), vec![]);
+        assert_eq!(value.unwrap().as_integer().unwrap(), 1, "{name}");
+    }
+}
+
+#[test]
+fn a_method_that_fails_leaves_no_names() {
+    use aml_interpreter::aml::{namespace::AmlName, Interpreter};
+    let interpreter = Interpreter::new(Free, REFUSED[8]);
+    interpreter.load_table(&REFUSED[36..]).unwrap();
+    let ask = |name: &str| interpreter.evaluate(name.parse::<AmlName>().unwrap(), vec![]);
+    assert!(ask("\\_SB.BAT1._BIF").is_err());
+    assert!(ask("\\_SB.BAT1._BIF.TMP0").is_err());
+}
+
 struct Free;
 
 impl aml_interpreter::Handler for Free {
@@ -355,9 +518,63 @@ impl aml_interpreter::Handler for Free {
 fn a_refused_statement_does_not_take_the_rest_of_the_table() {
     let mut reader = Reader::new(&[REFUSED], machine()).unwrap();
     let counts = reader.counts();
-    // Three times `If`, the region, and the field in it.
-    assert_eq!((counts.incomplete, counts.skipped), (0, 5), "{counts:?}");
-    assert_eq!(reader.lid_open(), Ok(Some(true)));
+    // Three times `If`, the region, the field in it, and a device without a readable name.
+    assert_eq!((counts.incomplete, counts.skipped), (0, 6), "{counts:?}");
+    // `_LID` also writes a progress code, which costs nothing.
+    assert_eq!(reader.lid_open(), Ok(Some(sure(true))));
+}
+
+#[test]
+fn a_newer_value_of_the_firmware_wins_from_the_private_copy() {
+    let fake = machine();
+    let mut reader = Reader::new(&[LAPTOP], fake.clone()).unwrap();
+    let remaining = |reader: &mut Reader<Shared>| reader.batteries()[0].unwrap().value.remaining;
+    assert_eq!(remaining(&mut reader), Some(30_000), "`_INI` wrote 2015");
+    // Now the firmware writes 1 there, and `_BST` takes its other branch.
+    fake.0.borrow_mut().memory[0] = 1;
+    assert_eq!(remaining(&mut reader), Some(50));
+    fake.0.borrow_mut().memory[0] = 0;
+    assert_eq!(
+        remaining(&mut reader),
+        Some(50),
+        "the copy is gone for good"
+    );
+}
+
+#[test]
+fn a_device_register_in_memory_gets_no_private_copy() {
+    let fake = machine();
+    fake.0.borrow_mut().memory[0xf1] = 1;
+    let mut reader = Reader::new(&[REFUSED], fake.clone()).unwrap();
+    assert_eq!(reader.charger(), Err(Error::Refused));
+    assert_eq!(fake.0.borrow().memory[0xf0], 0);
+}
+
+#[test]
+fn each_battery_answers_for_itself() {
+    let fake = machine();
+    let mut reader = Reader::new(&[REFUSED], fake.clone()).unwrap();
+    assert_eq!(reader.counts().failed_starts, 1);
+    let first = reader.batteries();
+    assert!(
+        matches!(
+            first[..],
+            [Err(Error::Refused), Ok(Answer { started: false, .. })]
+        ),
+        "{first:?}"
+    );
+    assert_eq!(reader.batteries(), first, "nothing is left of a failure");
+    // The bay that was empty at the start is asked again.
+    fake.0.borrow_mut().memory[0x80] = 0x1f;
+    let later = reader.batteries();
+    let Ok(Answer {
+        value,
+        started: true,
+    }) = later[1]
+    else {
+        panic!("{later:?}");
+    };
+    assert_eq!(value.percent(), Some(75));
 }
 
 /// Damaged tables give an answer or an error, within the limits. `AML_ROUNDS` makes it longer.
@@ -399,8 +616,12 @@ fn damaged_tables_end() {
                 }
             }
         });
-        if let Ok(mut reader) = Reader::new(&[&table], machine()) {
+        let (fake, start) = in_real_time();
+        if let Ok(mut reader) = Reader::new(&[&table], fake) {
             let _ = (reader.batteries(), reader.charger(), reader.lid_open());
         }
+        // Loading and starting have 5 seconds each, and each of 32 devices half a second.
+        let time = start.elapsed().as_secs();
+        assert!(time < 30, "round {round} of seed {seed} took {time} s");
     }
 }

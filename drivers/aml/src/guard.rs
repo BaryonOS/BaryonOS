@@ -7,8 +7,17 @@ use core::cell::RefCell;
 
 /// The most bytes of firmware memory that a table can have changed in its private copy.
 const KEPT_BYTES: usize = 64 * 1024;
+/// Ports that only show how far the firmware got. Nothing acts on them, so a write is forgotten
+/// and the program goes on. They cannot be read.
+const PROGRESS_CODES: core::ops::Range<u64> = 0x80..0x84;
 /// Looking at the clock is a system call, so not at every step.
 const STEPS_PER_LOOK: u32 = 1024;
+
+struct Kept {
+    /// What the firmware had there at the time. Once it has something else, that counts.
+    before: u8,
+    written: u8,
+}
 
 pub struct Guard<M>(RefCell<Inner<M>>);
 
@@ -20,9 +29,13 @@ struct Inner<M> {
     /// How often the lock of the firmware is held.
     locked: u32,
     /// Bytes that the tables wrote to memory of the firmware. It never sees them.
-    copy: BTreeMap<u64, u8>,
+    copy: BTreeMap<u64, Kept>,
     refused: u32,
     kept: u32,
+}
+
+fn after(now: u64, limits: Limits) -> u64 {
+    now.saturating_add(limits.time_ms * 1_000_000)
 }
 
 impl<M: Machine> Guard<M> {
@@ -43,18 +56,27 @@ impl<M: Machine> Guard<M> {
         let mut inner = self.0.borrow_mut();
         inner.steps = limits.steps;
         inner.sleep_ms = limits.sleep_ms;
-        inner.until = inner
-            .machine
-            .now_ns()
-            .saturating_add(limits.time_ms * 1_000_000);
+        inner.until = after(inner.machine.now_ns(), limits);
     }
 
-    /// A method that failed halfway must not keep the firmware waiting.
+    /// The end of the time in `limits`, from now.
+    pub fn deadline(&self, limits: Limits) -> u64 {
+        after(self.0.borrow_mut().machine.now_ns(), limits)
+    }
+
+    /// Like `begin`, for one of several parts that must all be over at `last`.
+    pub fn begin_part(&self, limits: Limits, last: u64) {
+        self.begin(limits);
+        let mut inner = self.0.borrow_mut();
+        inner.until = inner.until.min(last);
+    }
+
+    /// A method that failed halfway must not keep the firmware waiting. If the lock cannot be given
+    /// back now, the end of the next question tries again.
     pub fn end(&self) {
         let mut inner = self.0.borrow_mut();
         if inner.locked > 0 {
-            inner.locked = 0;
-            let _ = inner.machine.lock_firmware(false);
+            inner.locked = u32::from(inner.machine.lock_firmware(false).is_err());
         }
     }
 
@@ -80,6 +102,9 @@ impl<M: Machine> Inner<M> {
     fn read(&mut self, space: RegionSpace, address: u64, width: u8) -> Result<u64, AmlError> {
         self.in_time()?;
         if address.checked_add(u64::from(width)).is_none() {
+            return self.refuse(space);
+        }
+        if space == RegionSpace::SystemIO && PROGRESS_CODES.contains(&address) {
             return self.refuse(space);
         }
         let value = match space {
@@ -118,8 +143,12 @@ impl<M: Machine> Handler for Guard<M> {
         let mut inner = self.0.borrow_mut();
         let mut bytes = inner.read(space, address, width)?.to_le_bytes();
         if space == RegionSpace::SystemMemory {
-            for (place, byte) in inner.copy.range(address..address + u64::from(width)) {
-                bytes[(place - address) as usize] = *byte;
+            for (place, byte) in (address..).zip(&mut bytes).take(usize::from(width)) {
+                match inner.copy.get(&place) {
+                    Some(kept) if kept.before == *byte => *byte = kept.written,
+                    Some(_) => drop(inner.copy.remove(&place)),
+                    None => {}
+                }
             }
         }
         Ok(u64::from_le_bytes(bytes))
@@ -133,19 +162,28 @@ impl<M: Machine> Handler for Guard<M> {
         value: u64,
     ) -> Result<(), AmlError> {
         let mut inner = self.0.borrow_mut();
+        if space == RegionSpace::SystemIO
+            && PROGRESS_CODES.contains(&address)
+            && address + u64::from(width) <= PROGRESS_CODES.end
+        {
+            return Ok(());
+        }
         if space != RegionSpace::SystemMemory {
             return inner.refuse(space);
         }
-        // Only memory that the table may read gets a private copy.
-        inner.read(space, address, width)?;
+        // A device register does something when it is written; a copy of it would only mislead.
+        if !inner.machine.is_plain_memory(address, width) {
+            return inner.refuse(space);
+        }
+        let before = inner.read(space, address, width)?.to_le_bytes();
         if inner.copy.len() + usize::from(width) > KEPT_BYTES {
             return Err(AmlError::TooMuch(Limit::Size));
         }
-        for (place, byte) in (address..)
-            .zip(value.to_le_bytes())
+        for (place, (before, written)) in (address..)
+            .zip(before.into_iter().zip(value.to_le_bytes()))
             .take(usize::from(width))
         {
-            inner.copy.insert(place, byte);
+            inner.copy.insert(place, Kept { before, written });
         }
         inner.kept = inner.kept.saturating_add(1);
         Ok(())

@@ -6,11 +6,14 @@ no image contains it, and nothing has been read from a physical computer with it
 
 - `src/lib.rs`: the questions and the limits. `src/guard.rs`: counts, refuses, keeps writes.
 - `vendor/rust-osdev-acpi/`: the interpreter, with its origin and changes.
-- A table can only read. A write to firmware memory goes to a private copy in the process. A write
-  to a port, to the embedded controller or to a device is refused, and that answer with it.
+- A table can only read. A write to ordinary firmware memory goes to a private copy in the process,
+  until the firmware itself changes that byte. A write to a port, to the embedded controller or to
+  a device register is refused, and that answer with it. A progress code to ports `0x80` to `0x83`
+  is forgotten instead.
 - Names and serial numbers of a battery are never returned.
-- An answer is certain only when `incomplete`, `skipped` and `failed_starts` are all 0. The caller
-  decides what it shows otherwise.
+- An answer with `started: false` comes from a device of which a start method failed. It may be
+  shown but never acted on, except that closing the lid may lock the screen.
+- "No battery" is certain only when `incomplete` and `skipped` are both 0.
 - `_PTS`, events, and switching the computer to ACPI mode are not here.
 
 ## Tests
@@ -27,13 +30,16 @@ memory and controller. No table of it is in this repository. All 60 load. The sa
 twice: with this library, and with every write carried out in a model. The table is for one of the
 four sets of values.
 
-| | Answer | Answer if all writes were allowed |
-|---|---|---|
-| Battery | 34 of 60 | 55 of 60 |
-| Charger | 41 of 60 | 58 of 60 |
-| Lid | 46 of 60 | 59 of 60 |
+| | Answer | Of these with all start methods | Answer if all writes were allowed |
+|---|---|---|---|
+| Battery | 33 of 60 | 5 of 7 | 54 of 60 |
+| Charger | 44 of 60 | 8 of 42 | 58 of 60 |
+| Lid | 46 of 60 | 10 of 44 | 59 of 60 |
 
-An answer can also be "none". Most of the missing answers need a write to port `0xb2`, which calls
-the firmware in system management mode, or to a bank register of the controller. Of the answers of
-this library at most one per set differed from the model; without the private copy, up to six. This says
-nothing about the real values on those computers.
+An answer can also be "none"; the third column leaves those out. Most of the missing answers need a
+write to port `0xb2`, which calls the firmware in system management mode, or to a bank register of
+the controller. Of the answers of this library at most two per set differed from the model, all with
+`started: false`; without the private copy, in an earlier version, up to six. Forgetting the
+progress codes added up to three chargers and changed no answer. The values never changed by
+themselves, so this does not show what happens then. It says nothing about the real values on those
+computers.
