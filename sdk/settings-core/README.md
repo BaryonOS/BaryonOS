@@ -135,9 +135,9 @@ until the newer version is back.
   and an unknown language counts as no choice.
 - The lists behind stored positions only grow at the end: `LANGUAGES`, `LOCK_MINUTES`,
   `BLANK_MINUTES`, the places in `zones` and `LAYOUTS` of `ui-core`. A test holds the order
-  of each. A longer list also needs a new schema, except `LAYOUTS`, whose numbers this crate
-  does not check: in a known schema, an older version takes a new position for damage and
-  writes over the record.
+  of each. A longer list also needs a new schema: in a known one, an older version takes a new
+  position for damage and writes over the record. Only `LAYOUTS` may grow without it, because
+  this crate keeps an unknown layout as it is.
 - That schema, and any other with a new value for one of these choices, stores the new value
   in another byte and puts the nearest value that schema 13 knows in the old place. For the
   time to the lock, the nearest is never a longer one.

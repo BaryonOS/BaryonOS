@@ -68,16 +68,28 @@ pub enum Operation {
     Flush,
     /// VIRTIO_BLK_T_GET_ID: the serial number that the device reports.
     Identity,
+    /// Whether these sectors hold only zero. The answer is one byte, 1 for yes and 0 for no; the
+    /// sectors stay in the kernel. Virtio has no such request.
+    Zero {
+        sector: u64,
+        count: u64,
+    },
 }
+/// Most sectors of one [`Operation::Zero`].
+pub const MAX_ZERO_SECTORS: u64 = 256;
+/// 4 KiB: the length of [`Operation::Zero`] is a multiple of this.
+pub const ZERO_UNIT: u64 = 8;
 /// Bytes of the answer to `Operation::Identity`, zero behind the serial number.
 pub const IDENTITY_BYTES: usize = 20;
 impl Operation {
     pub const fn is_mutating(self) -> bool {
-        !matches!(self, Self::Read { .. } | Self::Identity)
+        !matches!(self, Self::Read { .. } | Self::Identity | Self::Zero { .. })
     }
     pub const fn sector(self) -> u64 {
         match self {
-            Self::Read { sector, .. } | Self::Write { sector, .. } => sector,
+            Self::Read { sector, .. } | Self::Write { sector, .. } | Self::Zero { sector, .. } => {
+                sector
+            }
             Self::Flush | Self::Identity => 0,
         }
     }
@@ -85,7 +97,7 @@ impl Operation {
     pub const fn sectors(self) -> u64 {
         match self {
             Self::Read { length, .. } => length.div_ceil(512),
-            Self::Write { count, .. } => count,
+            Self::Write { count, .. } | Self::Zero { count, .. } => count,
             Self::Flush | Self::Identity => 0,
         }
     }
@@ -93,6 +105,7 @@ impl Operation {
     pub const fn transfer(self) -> u64 {
         match self {
             Self::Identity => IDENTITY_BYTES as u64,
+            Self::Zero { .. } => 0,
             _ if self.sectors() <= MAX_SECTORS => self.sectors() * 512,
             _ => 0,
         }
@@ -476,6 +489,7 @@ pub fn descriptor_plan_for(
 ) -> Result<DescriptorChain, Error> {
     let mut entries = descriptor_plan(pool, ram_end)?;
     if operation != Operation::Flush {
+        // Also refuses [`Operation::Zero`], which transfers nothing to the caller.
         // Never more than the one bounce page.
         entries[1].length = operation.transfer() as u32;
         if entries[1].length == 0 {
@@ -483,7 +497,7 @@ pub fn descriptor_plan_for(
         }
     }
     match operation {
-        Operation::Read { .. } | Operation::Identity => {}
+        Operation::Read { .. } | Operation::Identity | Operation::Zero { .. } => {}
         Operation::Write { .. } => entries[1].flags = NEXT,
         Operation::Flush => {
             entries[1] = entries[2];
@@ -514,7 +528,7 @@ pub fn validate_descriptors_for(
 pub fn header_for(operation: Operation) -> [u8; 16] {
     let mut b = [0; 16];
     let kind: u32 = match operation {
-        Operation::Read { .. } => 0,
+        Operation::Read { .. } | Operation::Zero { .. } => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 4,
         Operation::Identity => 8,
@@ -846,7 +860,8 @@ impl Policy {
     ) -> Result<Request, Error> {
         self.prepare_bounded::<false>(binding, operation, capacity, now, timeout)
     }
-    /// NVMe's attached second bounce page permits exactly one 8192-byte READ.
+    /// NVMe's attached second bounce page permits exactly one 8192-byte READ, and its other
+    /// pages one [`Operation::Zero`].
     pub fn prepare_nvme_read(
         &mut self,
         binding: Binding,
@@ -889,6 +904,15 @@ impl Policy {
             }
             Operation::Flush => (0, 0, 0),
             Operation::Identity => (0, 0, IDENTITY_BYTES as u64),
+            Operation::Zero { sector, count } => {
+                if !NVME_READ
+                    || !(ZERO_UNIT..=MAX_ZERO_SECTORS).contains(&count)
+                    || !count.is_multiple_of(ZERO_UNIT)
+                {
+                    return Err(Error::Range);
+                }
+                (sector, 0, 1)
+            }
         };
         if binding.pid == 0
             || binding.object_key >> 32 == 0

@@ -1,4 +1,5 @@
-//! The boundary to the hardware: registers, six base pages and an optional read page.
+//! The boundary to the hardware: registers, six base pages, an optional read page and
+//! optional pages for a range that only gets compared with zero.
 //!
 //! The protocol code is safe and generic over [`Access`]. `Mapped` is the only
 //! implementation with raw pointers; tests put a model of a controller here.
@@ -39,6 +40,20 @@ impl Page {
     ];
 }
 
+/// Most data pages of one [`crate::Operation::Zero`].
+pub const RANGE_PAGES: usize = 32;
+
+/// The pages for [`crate::Operation::Zero`], as the controller sees them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Range {
+    /// The first of [`RANGE_PAGES`] pages that lie next to each other. The controller only
+    /// writes them.
+    pub data: u64,
+    /// The PRP list: the addresses of all of them but the first. The controller only reads it,
+    /// and the driver never reads it back.
+    pub list: u64,
+}
+
 /// Registers and DMA pages of one controller. Every value read is untrusted.
 pub trait Access {
     /// Length of the mapped registers. The driver asks for no offset outside it.
@@ -50,6 +65,17 @@ pub trait Access {
     /// Whether ReadTail is present at the physical page following Data, distinct
     /// from every required page. This mapping must remain fixed like the others.
     fn has_read_page(&self) -> bool {
+        false
+    }
+    /// The pages for a range, when there are any. They stay fixed like the others.
+    fn range(&self) -> Option<Range> {
+        None
+    }
+    /// Writes 0xff to all pages of the range, so that a controller that transfers too little
+    /// does not leave zeros. Does nothing without a range.
+    fn fill_range(&mut self) {}
+    /// The first `pages` pages of the range hold only zero.
+    fn range_is_zero(&self, _pages: usize) -> bool {
         false
     }
     /// Physical address of a page, as the controller sees it.

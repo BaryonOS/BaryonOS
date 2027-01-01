@@ -195,7 +195,7 @@ and carries nothing else.
 | Operation | Fields | Accepted from |
 |---|---|---|
 | GRANT (25) | object, revision, app in `aux`, 1 in `count` to save as well | `Full` on domain 0, which is Files |
-| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES`. On domain 0 `count` can name one document, as its object plus one, with the granted revision in `revision`; 0 in both means every grant | `Full` on domain 0 or 1 (Files, init), or that app itself |
+| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES`. `count` can name one document, as its object plus one, with the granted revision in `revision`; 0 in both means every grant, and from init also that the process has ended | `Full` on domain 0 or 1 (Files, init), or that app itself |
 
 A request that names a document and a revision leaves every other grant alone and
 is answered with `Ok`. Files and Sheets always name both: Files can have opened
@@ -203,6 +203,11 @@ another document, or a newer revision of the same one, before Sheets has read th
 notice about the first. A document that is opened twice at the same revision is
 not told apart; Sheets then asks the person to open it again. Saving never changes
 the granted revision.
+
+Init names a document to end one right of a process that goes on
+([ADR-APP-QUESTIONS-20261224](../decisions/ADR-APP-QUESTIONS-20261224.md)): an
+answer that nobody waits for, or a right that the person takes back. It also
+discards the save that the app had under way on that right.
 
 Every other sender gets `Access`. Any other app number is malformed
 (`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named

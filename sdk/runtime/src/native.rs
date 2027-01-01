@@ -342,6 +342,13 @@ pub fn block_latch(device: BlockDevice) -> Result<u64, Error> {
     call(0x44, [device.handle().raw(), 0, 0, 0, 0, 0])
 }
 
+/// Ask whether `length` bytes from `sector` on hold only zero (installer start and NVMe target
+/// only, needs READ). The kernel tells in the start page how much it takes at once. `block_wait`
+/// with one byte gives the answer: 1 for yes, 0 for no.
+pub fn block_zero(device: BlockDevice, sector: u64, length: u64) -> Result<u64, Error> {
+    call(0x46, [device.handle().raw(), sector, 0, length, 0, 0])
+}
+
 /// Ask the disk behind this handle who it is (installer start only, needs READ).
 /// `out` is only checked here; `block_described` with the ticket fills it.
 pub fn block_describe(device: BlockDevice, out: &mut [u8; DRIVE_SIZE]) -> Result<u64, Error> {

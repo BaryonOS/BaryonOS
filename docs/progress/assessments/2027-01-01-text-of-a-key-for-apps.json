@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "f72d19d92194b45d56cd37fd9ea94b053ed8d63f",
+  "branch": "claude/project-thread-yxe4o1",
+  "task": "Give an app the text of a key on the chosen keyboard layout, and let shortcuts follow the letter (#2438)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The desktop names a letter key by its letter on the chosen layout, so shortcuts follow the letter, and an app can ask for the text of a key with its accent. Host tests and native trials on a French layout in an emulated computer pass. Files and Sheets do not ask for the text yet. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

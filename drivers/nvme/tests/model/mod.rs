@@ -1,7 +1,7 @@
 //! A model of an NVMe controller with a volatile write cache and faults on request.
 //! It checks every command that it gets: addresses, reserved fields and queues.
 #![allow(dead_code)] // Each test file uses a part of the model.
-use nvme_driver::{Access, Page, DMA_PAGES, PAGE_BYTES};
+use nvme_driver::{Access, Page, Range, DMA_PAGES, PAGE_BYTES, RANGE_PAGES};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -31,6 +31,8 @@ pub enum Fault {
     Status(u16),
     /// Reports success of a read without transferring data.
     NoData,
+    /// Reports success of a long read without its last page.
+    ShortData,
     /// Reports a fatal error in CSTS.
     Fatal,
     /// Resets itself.
@@ -84,6 +86,8 @@ pub struct Controller {
     submission: [Option<Ring>; 2],
     completion: [Option<Ring>; 2],
     pages: [[u8; PAGE_BYTES]; DMA_PAGES],
+    /// The pages of a long range. Empty: the host gives none.
+    pub range: Vec<u8>,
     /// Register writes of the host.
     pub writes: usize,
     doubled: bool,
@@ -98,6 +102,10 @@ fn put(bytes: &mut [u8], at: usize, value: &[u8]) {
 }
 
 const PHYSICAL: u64 = 0x12_3456_0000;
+const RANGE: Range = Range {
+    data: 0x13_0000_0000,
+    list: 0x14_0000_0000,
+};
 
 impl Controller {
     /// `sectors` of `1 << shift` bytes, with a volatile cache that is on.
@@ -149,6 +157,7 @@ impl Controller {
             submission: [None; 2],
             completion: [None; 2],
             pages: [[0xa5; PAGE_BYTES]; DMA_PAGES],
+            range: Vec::new(),
             writes: 0,
             doubled: false,
             stored: false,
@@ -159,6 +168,7 @@ impl Controller {
     pub fn replace(&mut self, other: Self) {
         *self = Self {
             pages: self.pages,
+            range: std::mem::take(&mut self.range),
             mastering: self.mastering,
             ..other
         };
@@ -325,7 +335,9 @@ impl Controller {
         let (opcode, id) = (entry[0], (word(0) >> 16) as u16);
         assert_ne!(id, u16::MAX);
         assert_eq!(entry[1], 0, "fused operation or SGL");
-        for reserved in [8, 12, 16, 20, 32, 36, 52, 56, 60] {
+        let second = u64::from(word(32)) | u64::from(word(36)) << 32;
+        assert!(second == 0 || data == RANGE.data, "second data pointer");
+        for reserved in [8, 12, 16, 20, 52, 56, 60] {
             assert_eq!(word(reserved), 0, "reserved field at {reserved}");
         }
         self.opcodes.push((queue as u16, opcode));
@@ -351,6 +363,10 @@ impl Controller {
             Some(Fault::Lost | Fault::Fatal | Fault::SelfReset | Fault::Removed) => 0,
             Some(Fault::Status(status)) => status,
             Some(Fault::NoData) => 0,
+            _ if data == RANGE.data => {
+                assert_eq!((opcode, word(4)), (2, self.namespaces[0]));
+                self.long_read(second, words, fault == Some(Fault::ShortData))
+            }
             _ => self.transfer(opcode, word(4), data, words),
         };
         match fault {
@@ -460,6 +476,32 @@ impl Controller {
             _ => panic!("unexpected admin command {opcode:x}"),
         }
     }
+    /// `second` is what the length asks for: nothing, the second page or the list.
+    fn long_read(&mut self, second: u64, words: [u32; 3], short: bool) -> u16 {
+        let first = u64::from(words[0]) | u64::from(words[1]) << 32;
+        let size = self.block();
+        let bytes = (words[2] as usize + 1) * size;
+        assert!(bytes <= self.range.len() && bytes.is_multiple_of(PAGE_BYTES));
+        let limit = match self.controller[77] {
+            0 => usize::MAX,
+            power => PAGE_BYTES << power,
+        };
+        assert!(bytes <= limit, "more than the controller takes");
+        let expected = match bytes / PAGE_BYTES {
+            1 => 0,
+            2 => RANGE.data + PAGE_BYTES as u64,
+            _ => RANGE.list,
+        };
+        assert_eq!(second, expected);
+        let total = u64::from_le_bytes(self.namespace[..8].try_into().unwrap());
+        assert!(first + (bytes / size) as u64 <= total);
+        let end = if short { bytes - PAGE_BYTES } else { bytes };
+        for (i, at) in (0..end).step_by(size).enumerate() {
+            let sector = self.sector(first + i as u64);
+            put(&mut self.range, at, &sector);
+        }
+        0
+    }
     fn transfer(&mut self, opcode: u8, nsid: u32, data: u64, words: [u32; 3]) -> u16 {
         assert_eq!(nsid, self.namespaces[0]);
         if opcode == 0 {
@@ -527,6 +569,19 @@ impl Access for Host {
     fn write32(&mut self, offset: u64, value: u32) {
         assert!(offset.is_multiple_of(4) && offset + 4 <= self.register_bytes());
         self.0.borrow_mut().write(offset, value);
+    }
+    fn range(&self) -> Option<Range> {
+        (!self.0.borrow().range.is_empty()).then_some(RANGE)
+    }
+    fn fill_range(&mut self) {
+        let mut state = self.0.borrow_mut();
+        assert!([0, RANGE_PAGES * PAGE_BYTES].contains(&state.range.len()));
+        state.range.fill(0xff);
+        state.stored = true;
+    }
+    fn range_is_zero(&self, pages: usize) -> bool {
+        let state = self.0.borrow();
+        state.range[..pages * PAGE_BYTES].iter().all(|b| *b == 0)
     }
     fn physical(&self, page: Page) -> u64 {
         // The pages do not follow each other: an overrun is a wrong address.

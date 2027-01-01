@@ -10,7 +10,8 @@ use core::{
 /// IRQ/IPI stub, `cs` = offset of the CPU frame's CS from RSP: `swapgs` iff
 /// that frame came from CPL3 (GS-2), then `lfence` on the join so a
 /// mispredicted branch cannot reach a GS-relative load (GS-5). Nothing that
-/// uses GS, calls or enters Rust may precede it (GS-4).
+/// uses GS, calls or enters Rust may precede it (GS-4). A gate keeps the AC flag
+/// of the program, and with AC set SMAP is off: the flags start clean here.
 #[cfg(feature = "native-smp")]
 macro_rules! gs_entry {
     ($cs:literal) => {
@@ -21,7 +22,9 @@ macro_rules! gs_entry {
             "jz 7f\n",
             "swapgs\n",
             "7:\n",
-            "lfence\n"
+            "lfence\n",
+            "push 2\n",
+            "popfq\n"
         )
     };
 }
@@ -440,6 +443,43 @@ pub fn leave_syscall_on() {
     serial::write(b"M3:SYSCALL_LEFT_ON\n");
 }
 
+/// Marks all memory in the firmware's page tables as reachable for programs, as a firmware may leave it.
+#[cfg(any(
+    feature = "test-m3-user-read",
+    feature = "test-m3-user-write",
+    feature = "test-m3-user-exec"
+))]
+pub fn open_firmware_tables() {
+    fn open(table: u64, level: u32) {
+        for index in 0..512 {
+            let entry = (table + index * 8) as *mut u64;
+            // SAFETY: the firmware maps its own tables at their physical address; IF=0 and one processor.
+            unsafe {
+                let value = entry.read_volatile();
+                if value & 1 == 0 {
+                    continue;
+                }
+                entry.write_volatile(value | 1 << 2);
+                if level > 1 && value & 1 << 7 == 0 {
+                    open(value & 0x000f_ffff_ffff_f000, level - 1);
+                }
+            }
+        }
+    }
+    // SAFETY: CPL0 with IF=0. Write protection is off only while the firmware's own tables change, and the
+    // same root is loaded again so that no older translation stays.
+    unsafe {
+        let (root, control, levels): (u64, u64, u64);
+        asm!("mov {}, cr3", "mov {}, cr0", "mov {}, cr4", out(reg) root, out(reg) control, out(reg) levels, options(nomem, nostack));
+        assert_eq!(levels & 1 << 12, 0);
+        asm!("mov cr0, {}", in(reg) control & !(1 << 16), options(nostack));
+        open(root & 0x000f_ffff_ffff_f000, 4);
+        asm!("mov cr0, {}", in(reg) control, options(nostack));
+        asm!("mov cr3, {}", in(reg) root, options(nostack));
+    }
+    serial::write(b"M3:FIRMWARE_TABLES_OPEN\n");
+}
+
 pub fn protection() {
     // SAFETY: CPUID has no memory effects; own scalar-only kernel target. All CR
     // and MSR operations execute at CPL0 with IF clear. NX checked before NXE.
@@ -484,6 +524,7 @@ pub fn protection() {
             // Eager context switching: no lazy TS trap, no XSAVE/AVX state.
             cr4 |= (1 << 9) | (1 << 10);
         }
+        asm!("push 2", "popfq");
         asm!("mov cr4, {}",in(reg) cr4,options(nostack));
         asm!("mov cr0, {}",in(reg) cr0,options(nostack));
     }
@@ -500,6 +541,30 @@ pub fn activate(root: u64) {
         asm!("mov {}, cr3",out(reg) actual,options(nomem,nostack));
     }
     assert_eq!(actual, root);
+}
+/// SMEP, SMAP and UMIP, where the processor has them. Only on the kernel's own tables: a firmware may mark
+/// its memory as reachable for programs, and then the next instruction would fault. The kernel reaches a
+/// program's page only through its own scratch alias, so nothing here ever needs AC set.
+pub fn page_protection() {
+    // SAFETY: CPUID has no memory effects. CPL0 with IF=0; the active tables mark all that the kernel uses
+    // as its own, and `protection` cleared AC. Only bits that the processor reports are set.
+    unsafe {
+        let (features, more) = if core::arch::x86_64::__cpuid(0).eax >= 7 {
+            let leaf = core::arch::x86_64::__cpuid_count(7, 0);
+            (leaf.ebx, leaf.ecx)
+        } else {
+            (0, 0)
+        };
+        let mut wanted: u64;
+        asm!("mov {}, cr4", out(reg) wanted, options(nomem, nostack));
+        for (reported, bit) in [(features >> 7, 20), (features >> 20, 21), (more >> 2, 11)] {
+            wanted = wanted & !(1 << bit) | u64::from(reported & 1) << bit;
+        }
+        asm!("mov cr4, {}", in(reg) wanted, options(nostack));
+        let actual: u64;
+        asm!("mov {}, cr4", out(reg) actual, options(nomem, nostack));
+        assert_eq!(actual, wanted);
+    }
 }
 #[cfg(feature = "milestone-m3")]
 pub fn service_stack() -> u64 {
@@ -596,6 +661,20 @@ extern "C" fn m2_exception(frame: *const u64) -> ! {
         serial::write_terminal(b"M2:FAULT:KERNEL_UD:PASS\n");
     }
     if vector == 14 && supervisor {
+        let expected = if cfg!(feature = "test-m3-user-read") {
+            1
+        } else if cfg!(feature = "test-m3-user-write") {
+            3
+        } else if cfg!(feature = "test-m3-user-exec") {
+            17
+        } else {
+            0
+        };
+        // The page is present, so the program owns it and only the protection refuses.
+        if expected != 0 && (1 << 30..1 << 31).contains(&cr2) && error == expected {
+            serial::write_terminal(b"M3:FAULT:USER_PAGE:PASS\n");
+            serial::exit(0x10);
+        }
         if cfg!(feature = "test-m2-ro") && cr2 == super::text_start() && error & 0x1f == 3 {
             serial::write_terminal(b"M2:FAULT:RO:PASS\n");
             serial::exit(0x10);
@@ -691,7 +770,9 @@ m2_exception_common:
 8:
  lfence
 m2_exception_paranoid:
- cld
+ // The program's AC flag would switch SMAP off. IF is already 0 and DF becomes 0.
+ push 2
+ popfq
  push rax
  push rcx
  push rdx

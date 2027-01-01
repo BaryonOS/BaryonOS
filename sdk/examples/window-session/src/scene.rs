@@ -34,6 +34,7 @@ use crate::settings;
 use crate::shell::Shell;
 use crate::shell::{desktop_shortcut, Chrome};
 use crate::sticky::{Row, Stay, StickyKeys};
+use crate::typing::Struck;
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
@@ -267,6 +268,8 @@ pub struct PreviewedKeys {
     pub event: Option<Event>,
     /// The event is a release that the desktop still gets; the offer has to wait.
     pub owed: bool,
+    /// For `Shell::strike`.
+    pub struck: Option<Struck>,
     pub sticky: StickyKeys,
 }
 
@@ -380,6 +383,9 @@ pub struct Scene {
     keyboard_move: Option<KeyboardMove>,
     notifications_open: bool,
     notices: notices::Notices,
+    /// Where the line above Files was drawn, to clear it when it goes.
+    #[cfg(any(test, feature = "document-apps"))]
+    question_line: Option<Rect>,
     switcher: Option<Switcher>,
     switcher_keys: [bool; PhysicalKey::Menu as usize + 1],
     switcher_mouse_capture: bool,
@@ -597,6 +603,8 @@ impl Scene {
             board: None,
             notifications_open: false,
             notices: notices::Notices::new(),
+            #[cfg(any(test, feature = "document-apps"))]
+            question_line: None,
             switcher: None,
             switcher_keys: [false; PhysicalKey::Menu as usize + 1],
             switcher_mouse_capture: false,
@@ -1679,7 +1687,11 @@ impl Scene {
                             if self.notification_close_has_focus() {
                                 self.close_notifications(damage);
                             } else {
-                                self.dismiss_notification();
+                                self.use_notification();
+                                for index in 0..self.active_count {
+                                    damage.mark(self.paint_bounds(index));
+                                }
+                                damage.mark(self.dock());
                             }
                         }
                         _ => {}
@@ -1995,6 +2007,13 @@ impl Scene {
         let frames = core::array::from_fn(|i| self.paint_bounds(i));
         damage.mark(self.pointer_bounds());
         let recipient = self.mouse(x, y, down, held)?;
+        #[cfg(any(test, feature = "document-apps"))]
+        if down && recipient == Some(self.focused) && self.shell.app_window.shown().is_none() {
+            // The acknowledged press set last_activity. Only routing knows who got it.
+            if let Some(now) = self.last_activity {
+                self.press_near_question(false, now);
+            }
+        }
         damage.mark(self.pointer_bounds());
         damage.track_title_controls(self);
         // Both task buttons can change appearance when hover moves or vanishes.
@@ -2087,12 +2106,14 @@ impl Scene {
         } else {
             540
         };
-        Rect::new(
-            300 * self.scale as i32,
-            0,
-            self.width.saturating_sub(ends * self.scale),
-            44 * self.scale,
-        )
+        let left = 300 * self.scale;
+        let width = self.width.saturating_sub(ends * self.scale);
+        // Keep the status text and its mouse target to the left of the Files chooser.
+        #[cfg(any(test, feature = "document-apps"))]
+        let width = self.question_line.map_or(width, |line| {
+            width.min((line.x as u32).saturating_sub(left))
+        });
+        Rect::new(left as i32, 0, width, 44 * self.scale)
     }
 
     /// Say in the header that the focused app holds up a session action.
@@ -2635,6 +2656,12 @@ impl Scene {
                 (input.dx, input.dy) = (0, 0);
             }
         }
+        if self.shell.blocks_apps()
+            || matches!(event, Event::Cancel(_))
+            || matches!(event, Event::Mouse { input, .. } if input.changed.bits() != 0)
+        {
+            self.shell.typing.drop_accent();
+        }
         self.person_acts(event, now);
         let activity = match event {
             Event::Key(key) if key.action == KeyAction::Press => {
@@ -2708,6 +2735,27 @@ impl Scene {
                 self.revoked_keys |= 1u128 << key.key as u8;
                 return Ok(AckDecision::Ignored);
             }
+            #[cfg(any(test, feature = "document-apps"))]
+            if key.action != KeyAction::Release
+                && (!held && !locks || self.shell.app_window.shown().is_some())
+                && !self.press_near_question(key.action == KeyAction::Repeat, now)
+            {
+                self.revoked_keys |= 1u128 << key.key as u8;
+                return Ok(AckDecision::Ignored);
+            }
+        }
+        #[cfg(any(test, feature = "document-apps"))]
+        if let Event::Mouse { input, x, y } = event {
+            let press = input.buttons.bits() & input.changed.bits() != 0;
+            // A left press can change focus. Check the quiet interval now and credit
+            // the actual recipient after mouse routing. Other buttons do not select.
+            let inside = !(input.changed.left() && input.buttons.left())
+                && self.windows[self.focused].body.contains(x as i32, y as i32);
+            let front = self.document_app_gets_input().filter(|_| inside);
+            if press && !self.shell.app_window.press(front, false, now) {
+                self.discard_button_tail = true;
+                return Ok(AckDecision::Ignored);
+            }
         }
         Ok(AckDecision::Forward(event))
     }
@@ -2717,6 +2765,17 @@ impl Scene {
         self.late_keys.painted(now);
         let visible = !self.blanked && self.no_input.shown().is_none();
         self.shell.warning_painted(now, visible);
+        #[cfg(any(test, feature = "document-apps"))]
+        {
+            use crate::{app_window::Stage, shell::Page};
+            let list = self
+                .shell
+                .app_window
+                .shown()
+                .is_some_and(|q| q.stage == Stage::List);
+            let seen = visible && (list || self.shell.page() == Page::AppQuestion);
+            self.shell.app_window.painted(now, seen);
+        }
         if let Some(questions) = self.shell.questions() {
             questions.painted(now, visible);
         }
@@ -2834,8 +2893,9 @@ impl Scene {
     ) -> Result<(), Invalid> {
         // `revoke_new_cover` must not cancel once more for this cover.
         self.cover = self.cover_now();
-        // Nor does a key that stays down go along to another page.
+        // Nor does a key that stays down or an accent go along to another page.
         self.let_go(damage);
+        self.shell.typing.drop_accent();
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }
@@ -3019,6 +3079,81 @@ impl Scene {
         Ok(())
     }
 
+    /// A key or a button goes down. `false`: it came so soon after a question that it could
+    /// be meant for that, so it goes nowhere.
+    #[cfg(any(test, feature = "document-apps"))]
+    fn press_near_question(&mut self, repeat: bool, now: u64) -> bool {
+        let front = self.document_app_gets_input();
+        self.shell.app_window.press(front, repeat, now)
+    }
+    /// The same app, unless a menu, the messages or the switcher takes the input.
+    #[cfg(any(test, feature = "document-apps"))]
+    fn document_app_gets_input(&self) -> Option<u8> {
+        let free = !self.overlay_is_open() && !self.switcher_is_open();
+        self.document_app_in_front().filter(|_| free)
+    }
+    /// The app with documents whose window has the keyboard.
+    #[cfg(any(test, feature = "document-apps"))]
+    fn document_app_in_front(&self) -> Option<u8> {
+        let front = crate::app_window::WINDOWS.iter();
+        let at = front.clone().position(|window| *window == self.focused)?;
+        let ready = self.focused_visible() && !self.shell.closed[self.focused];
+        (ready && !self.shell.blocks_apps()).then_some(at as u8)
+    }
+    /// Hand over a message of init about what an app may have, or only go on with the
+    /// question that is open. `false`: the message is about something else.
+    #[cfg(any(test, feature = "document-apps"))]
+    pub fn app_question(
+        &mut self,
+        message: Option<&[u8]>,
+        now: u64,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<bool, Invalid> {
+        use crate::{app_window::News, shell::Page};
+        let Some(bytes) = message else {
+            self.note_questions(damage);
+            // A lock or another page covers it: then nobody chose, and nothing is given.
+            if self.shell.app_question_is_covered() {
+                self.shell.app_window.withdraw(now);
+                damage.mark(Rect::new(0, 0, self.width, self.height));
+            }
+            let screen = (self.width, self.height, self.scale);
+            if let Some(line) = self.shell.app_question_moves(screen) {
+                damage.mark(line);
+            }
+            let line = self.shell.app_question_line(screen).map(|line| line.bounds);
+            if line != self.question_line {
+                for line in [line, self.question_line].into_iter().flatten() {
+                    damage.mark(line);
+                }
+                // A label can disappear or fit again outside the line itself.
+                damage.mark(self.clipboard_notice_bounds());
+                self.question_line = line;
+                damage.mark(self.clipboard_notice_bounds());
+            }
+            return Ok(true);
+        };
+        let front = self.document_app_in_front();
+        let possible = matches!(self.shell.page(), Page::Desktop | Page::AppQuestion)
+            && !self.overlay_is_open()
+            && !self.switcher_is_open();
+        let page = match self.shell.app_window.receive(bytes, front, possible, now) {
+            News::Foreign => return Ok(false),
+            News::None => return Ok(true),
+            News::Show => Page::AppQuestion,
+            News::Gone => Page::Desktop,
+        };
+        if matches!(self.shell.page(), Page::Desktop | Page::AppQuestion) {
+            self.shell.open(page);
+        }
+        self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Ok(true)
+    }
+
     /// The user asked for a stop; `stop_due` answers. A repeat does not wait longer.
     pub fn ask_stop(&mut self, operation: u8, now: u64) {
         let page = self.shell.page();
@@ -3132,6 +3267,10 @@ impl Scene {
             self.cancel_pointer();
             self.focused = index;
             self.switches = switches;
+            #[cfg(any(test, feature = "document-apps"))]
+            if index != 0 {
+                self.shell.leave_question_list();
+            }
         }
         Ok(())
     }
@@ -3350,7 +3489,7 @@ impl Scene {
                         .notification_dismiss_button()
                         .contains(x as i32, y as i32)
                 {
-                    self.dismiss_notification();
+                    self.use_notification();
                 } else {
                     self.press_notification(x as i32, y as i32);
                 }
@@ -4016,6 +4155,9 @@ impl Scene {
                 self.frost_backdrop(backing),
             );
         }
+        #[cfg(any(test, feature = "document-apps"))]
+        self.shell
+            .draw_app_question_line(&mut c, (self.width, self.height, self.scale));
         self.system_foreground(&mut c);
         self.render_switcher(&mut c, backing)?;
         self.render_sticky(&mut c);
@@ -4081,9 +4223,16 @@ impl Scene {
         // What is typed while the lock drains the queue is dropped, so it starts nothing.
         let on = self.shell.settings().input.sticky_keys && !self.drain_after_lock;
         let release = sticky.release(offered.as_ref(), on);
+        let owed = release.is_some();
+        let mut event = release.or_else(|| offered.and_then(|event| sticky.map(event, on)));
+        let struck = match &mut event {
+            Some(Event::Key(key)) => Some(self.shell.name_key(key)),
+            _ => None,
+        };
         PreviewedKeys {
-            owed: release.is_some(),
-            event: release.or_else(|| offered.and_then(|event| sticky.map(event, on))),
+            owed,
+            event,
+            struck,
             sticky,
         }
     }

@@ -551,7 +551,7 @@ fn indices(op: Op, number: u8, areas: &[u8]) -> Vec<(u32, u32)> {
     };
     let mut exchange = Exchange::new(op);
     exchange.checked(phase);
-    exchange.made(PAK_NAME, number);
+    exchange.made(PAK_NAME, Some(number));
     fill(&mut exchange, areas, number);
     exchange.start().unwrap();
     let word = |bytes: &[u8], at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
@@ -897,7 +897,7 @@ fn an_account_from_another_tpm_is_signed_only_for_keys_made_in_this_start() {
             exchange.checked(pcr7);
         }
         if let Some((pak, number)) = made {
-            exchange.made(pak, number);
+            exchange.made(pak, Some(number));
         }
         run(exchange, &input(generation), pcr13, counter, refused)
     };

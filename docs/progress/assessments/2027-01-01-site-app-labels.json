@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "e4a61ba8838e77502a70324240f368668ba74b23",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-web369",
+  "task": "Match language switching guidance to the spreadsheet app name in each of the five website languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The Functions and Profiles pages use the names from the desktop labels. The generated site check, 74 host tests and 9 browser checks passed. This wording change adds no runtime functionality or release evidence."
+}

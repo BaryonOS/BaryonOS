@@ -489,6 +489,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             id: 0,
             token: if text { PUT } else { STORE },
             offset: 0,
+            #[cfg(feature = "many-documents")]
+            head: 0,
         });
         Ok(())
     }

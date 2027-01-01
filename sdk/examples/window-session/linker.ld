@@ -18,7 +18,8 @@ SECTIONS {
   ASSERT(. <= 0x40880000, "window compositor mutable data exceeds7.5MiB")
   . = 0x41000000;
   .text : ALIGN(4096) { *(.text .text.*) } :code
-  ASSERT(SIZEOF(.text) <= 0xa0000, "window compositor code exceeds 640 KiB")
+  /* 640 -> 688 KiB on 1 Jan 2027, with what the built-in Dutch texts took from .rodata. */
+  ASSERT(SIZEOF(.text) <= 0xac000, "window compositor code exceeds 688 KiB")
   /* Match kernel-core::user::parse: 2048 pages minus 32 reserved pages.
      Count every rounded PT_LOAD, including the combined data/BSS segment. */
   ASSERT(ALIGN(SIZEOF(.text.entry), 4096) + ALIGN(SIZEOF(.app.startup), 4096)

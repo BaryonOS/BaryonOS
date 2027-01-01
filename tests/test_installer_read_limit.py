@@ -70,6 +70,7 @@ mod m5 {
 ''' + pair + r'''
  }
  struct Runtime{lanes:[Lane;1]}
+ pub fn zero_limit()->u64{77}
  fn runtime()->Runtime{
   let mode=MODE.load(Ordering::SeqCst);
   let virtio=mode>=3&&mode<=5;
@@ -86,7 +87,7 @@ impl TargetRead for Disk {
 mod producer {
  use super::*;
 ''' + "\n".join(constant(kernel, n) for n in
-                 ("READ_LIMIT", "IMAGES", "MEDIUM", "TARGET", "SIZE", "LINK")) + r'''
+                 ("READ_LIMIT", "ZERO_LIMIT", "IMAGES", "MEDIUM", "TARGET", "SIZE", "LINK")) + r'''
  struct Identity;
  impl Identity{fn size(&self)->Option<u64>{Some(1234)}}
  pub fn bootstrap(s:&State){
@@ -111,6 +112,7 @@ fn actual_fragments(){
   assert_eq!(support::word(READ_LIMIT),expected);
   assert_eq!(Disk.read_limit() as u64,expected);
   assert_eq!(word(&s,VOLUME,112),0); // No WRITE metadata introduced.
+  assert_eq!(word(&s,VOLUME,480),77);
   assert_eq!(word(&s,COMP,READ_LIMIT),0);
   // Restart/cold bootstrap must overwrite even a stale larger hint.
   put(&s,VOLUME,READ_LIMIT,8192);

@@ -60,6 +60,14 @@ focus at send time. An event or cancellation takes precedence, including on
 a delayed send. The sample requires no acknowledgment and grants no input
 or clipboard authority. Legacy bindings keep their original response format.
 
+On a fresh window binding, `with_window_text()` selects INP1 operation 54: as operation 52,
+and a key carries the text that it types on the chosen keyboard layout in bytes 64 to 69,
+UTF-8 filled up with zeros. Bytes 70 and 71 stay zero. Only a press or a repeat has text, and
+never a control character; anything else ends the session. `Offer::text` gives it. The desktop
+holds a waiting accent, so an app gets `é` with the second key. In every operation the window
+compositor names a letter key by its letter, so Ctrl+Z is the key that types a z; a layout
+without Latin letters keeps the US English places.
+
 RequestIDs start at 1, are never reused and fail before wrapping. Only a known
 kernel EAGAIN before enqueue may repeat the same unpublished call. After
 enqueue, only receive/yield follows, never another send. Polling is finite

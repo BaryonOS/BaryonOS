@@ -276,6 +276,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn can_idle(&self) -> bool {
         let document = self.controller.document();
         self.step_succeeded
+            && !self.controller.answer_pending()
             && self.input_empty
             && self.asked.is_none()
             && !self.input_failed

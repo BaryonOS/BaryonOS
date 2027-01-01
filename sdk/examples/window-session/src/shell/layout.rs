@@ -239,6 +239,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
+        #[cfg(any(test, feature = "document-apps"))]
+        if let Some(view) = self.app_question((width, height, scale)) {
+            return view.panel();
+        }
         if let Some(installer) = &self.installer {
             return install::render::view(installer, width, height, scale)
                 .map_or(Rect::new(0, 0, width, height), |view| view.panel().0);
@@ -902,6 +906,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             // It has its own controls, see `install`.
             Page::Installer => {}
+            // See `app_window::render`.
+            Page::AppQuestion => {}
             Page::Launcher => {
                 let column = self.menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);

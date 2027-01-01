@@ -10,6 +10,8 @@ members = ["."]
 
 [features]
 native = []
+# For an image, which always has the language file. Host tests keep the built-in Dutch.
+dutch-from-file = ["nieuw-os-graphics/dutch-from-file"]
 fault-injection = []
 session-preview = []
 auth-principal = ["native", "dep:auth-core", "dep:keyring-core"]

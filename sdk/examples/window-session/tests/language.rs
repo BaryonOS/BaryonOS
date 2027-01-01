@@ -92,6 +92,14 @@ fn network_line(shell: &mut Shell) -> String {
 
 #[test]
 fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
+    #[cfg(feature = "dutch-from-file")]
+    {
+        use nieuw_os_graphics::text::labels::set_language;
+        assert!(!set_language(Some("fi")));
+        assert_eq!(UI.language_tag(), "en");
+        text_size_in_every_language();
+        set_language(None);
+    }
     let (own, other) = (UI.language_tag(), next_language());
     assert_ne!(own, other);
     let plain = Record::new(RecordTheme::Light, 125, false).unwrap();
@@ -204,18 +212,21 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert_eq!(scene.shell.notice(), UI.settings_reset());
     assert_eq!(UI.language_tag(), other);
 
-    // A language this image does not have shows the language of the image, also
-    // in the line about a connection that was lost before the change.
+    // Finnish needs the file. The lost connection line must follow the actual language.
     let lost = NetworkStatus::default();
     assert!(scene.shell.set_network_status(lost));
     let old = lost.label();
-    let missing = plain.with_language(Language::from_code("fi").unwrap());
+    let finnish = plain.with_language(Language::from_code("fi").unwrap());
     click(&mut scene.shell, UI.reduce_on());
-    answer(&mut scene.shell, COMMITTED, Some(encode(missing)));
+    answer(&mut scene.shell, COMMITTED, Some(encode(finnish)));
+    #[cfg(not(feature = "dutch-from-file"))]
     assert_eq!(UI.language_tag(), own);
+    #[cfg(feature = "dutch-from-file")]
+    assert_eq!(UI.language_tag(), "fi");
     let network = network_line(&mut scene.shell);
     assert!(network.contains(lost.label()) && !network.contains(old));
 
+    #[cfg(not(feature = "dutch-from-file"))]
     text_size_in_every_language();
 }
 
@@ -225,7 +236,11 @@ fn text_size_in_every_language() {
 
     let area = Rect::new(0, 0, 800, 456);
     let mut pixels = vec![0; (area.width * area.height) as usize];
+    let mut next = "en";
     probe::in_every_language(|tag| {
+        assert_eq!(tag, next);
+        next = next_language();
+        assert_eq!(UI.language_tag(), tag);
         for category in [3, 8] {
             for percent in nieuw_os_input_core::wire::TEXT_STEPS {
                 let mut state = Settings::new();
@@ -261,4 +276,5 @@ fn text_size_in_every_language() {
             }
         }
     });
+    assert_eq!(next, "en");
 }

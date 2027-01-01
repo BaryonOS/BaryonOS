@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4ccae94018aecbde9f5ae8ea82f3e4122555be9b",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "Let the installer ask the kernel whether a range of an NVMe disk is zero",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The installer reads an empty NVMe disk in questions of 128 KiB instead of reads of 8 KiB, with 6.8 times fewer cycles for each MiB in QEMU without KVM. Installation, refusals and power cuts passed on two places of the emulated disk. No physical disk was used and no criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

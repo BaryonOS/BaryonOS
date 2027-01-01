@@ -3,7 +3,8 @@
 use super::{Damage, Scene};
 use crate::input::Queue;
 use nieuw_os_graphics::Rect;
-use ui_core::{KeyboardModifiers, PhysicalKey};
+use nieuw_os_input_core::{Error, Event};
+use ui_core::{KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 impl Scene {
     pub(super) fn app_board(&self) -> Option<Rect> {
@@ -50,6 +51,21 @@ impl Scene {
             && self.shell.front() == Some(self.focused)
         {
             queues[self.focused].push_tap(key, modifiers);
+        }
+    }
+    /// A key of the keyboard for the app in front, with the text that the layout gives it.
+    pub fn type_key(&mut self, key: KeyboardEvent, queues: &mut [Queue]) -> Result<(), Error> {
+        let queue = &mut queues[self.focused];
+        if !queue.takes_text() {
+            // It holds its own accents, so it needs the Backspace that takes one away.
+            return queue.push(Event::Key(key));
+        }
+        match self
+            .shell
+            .text_for_app(key, (self.focused, queue.generation()))
+        {
+            Some(text) => queue.push_key(key, text),
+            None => Ok(()),
         }
     }
     /// A held key waits for the app, or it would go on after the finger is gone.

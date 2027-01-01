@@ -107,7 +107,10 @@ def parse_manifest(data: bytes, role: int = TARGET_RELEASE) -> dict | None:
 
 
 def nonzero_sectors(data: bytes) -> int:
-    return sum(1 for at in range(0, len(data), SECTOR) if any(data[at:at + SECTOR]))
+    empty = bytes(SECTOR)
+    end = len(data) - len(data) % SECTOR
+    full = sum(data[at:at + SECTOR] != empty for at in range(0, end, SECTOR))
+    return full + any(data[end:])
 
 
 def analyse(store: bytes) -> dict:
@@ -170,7 +173,7 @@ def slot_identical(before: bytes, after: bytes, name: str) -> bool:
 def image_region_is(store: bytes, name: str, image: bytes) -> bool:
     """The region holds exactly `image` followed by zero padding."""
     data = region(store, REGIONS[name][1], MAX_IMAGE_LEN)
-    return data[:len(image)] == image and not any(data[len(image):])
+    return data.startswith(image) and data.count(0, len(image)) == len(data) - len(image)
 
 
 def manifest_region_is(store: bytes, name: str, manifest: bytes) -> bool:

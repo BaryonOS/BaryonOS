@@ -79,14 +79,14 @@ impl Command {
 }
 
 /// A session stop carries its send tick. Standalone supervisors still send [5].
-/// An app may also accept a document notice of its own fixed size.
+/// An app may also accept messages of these fixed sizes, such as a document notice.
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub fn receive(
     from: crate::ReceiveEndpoint,
     init: u64,
     tag: u64,
     window_session: bool,
-    notice_size: Option<usize>,
+    sizes: &[usize],
 ) -> Result<Option<Command>, Fault> {
     use crate::native;
     let message = match native::receive(from) {
@@ -111,7 +111,7 @@ pub fn receive(
             true
         }
         [_] => false,
-        bytes if Some(bytes.len()) == notice_size => false,
+        bytes if sizes.contains(&bytes.len()) => false,
         _ => return Err(Fault::Invalid),
     };
     Ok(Some(Command {

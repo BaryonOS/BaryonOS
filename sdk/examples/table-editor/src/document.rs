@@ -65,6 +65,8 @@ pub enum Action {
     NextTarget,
     UseTarget,
     Save,
+    /// The system asks the person for a document.
+    Open,
     /// Changes nothing.
     Keep,
     Discard,
@@ -179,6 +181,7 @@ pub struct Document<'a, T> {
     focus: Action,
     /// Close when the running save is stored.
     closing: bool,
+    wish: bool,
     look: Look,
     text_percent: u16,
     changes: u64,
@@ -224,6 +227,7 @@ impl<'a, T: Transport> Document<'a, T> {
             ask: None,
             focus: Action::Keep,
             closing: false,
+            wish: false,
             retry_read: 0,
             look: Look::DARK,
             text_percent: 100,
@@ -556,6 +560,7 @@ impl<'a, T: Transport> Document<'a, T> {
                     );
                 // Saving a conflict asks what to do with it.
                 match (self.can_save() || self.is_conflicted(), menu) {
+                    _ if self.phase == Phase::Empty && self.can_ask() => &[Open],
                     (true, true) => &[Save, Menu],
                     (true, false) => &[Save],
                     (false, true) => &[Menu],
@@ -563,6 +568,17 @@ impl<'a, T: Transport> Document<'a, T> {
                 }
             }
         }
+    }
+
+    /// Whether the system can ask the person which document this window may have. Without
+    /// the volume service nobody could give one.
+    fn can_ask(&self) -> bool {
+        self.ask.is_none() && self.phase != Phase::Sample && self.session.is_some()
+    }
+
+    /// The person wants a document here. Once for each time.
+    pub fn take_wish(&mut self) -> bool {
+        core::mem::take(&mut self.wish)
     }
 
     /// A choice that is not available stays visible, but cannot be chosen.
@@ -1027,6 +1043,14 @@ impl<'a, T: Transport> Document<'a, T> {
             if press {
                 self.menu();
             }
+        } else if self.can_ask()
+            && match event.key {
+                O => m.control() && !(m.shift() || m.alt() || m.super_key()),
+                Enter | KeypadEnter => self.phase == Phase::Empty,
+                _ => false,
+            }
+        {
+            self.wish |= press;
         } else if self.is_open()
             && event.key == S
             && m.control()
@@ -1350,6 +1374,7 @@ impl<'a, T: Transport> Document<'a, T> {
             Action::DeleteColumn => self.press(PhysicalKey::Delete, true, false),
             Action::Undo => self.press(PhysicalKey::Z, false, true),
             Action::Redo => self.press(PhysicalKey::Y, false, true),
+            Action::Open => self.wish = true,
             Action::Discard => self.empty(None),
             Action::Save => {
                 self.closing = ask.is_some();

@@ -242,7 +242,8 @@ impl Swtpm {
         self.orderly = Orderly::new();
         self.made = (None, None);
     }
-    /// What the kernel keeps about an operation that succeeded, for [`Op::Adopt`].
+    /// What the kernel keeps about an operation that succeeded, for [`Op::Adopt`]
+    /// and [`Op::Replace`].
     fn keep(&mut self, op: Op, request: &[u8], reply: &[u8]) {
         match op {
             Op::CreatePak => self.made = (Some(policy::name(&reply[..PAK_PUBLIC])), None),
@@ -258,8 +259,8 @@ impl Swtpm {
         if self.recovery {
             exchange.only_new();
         }
-        if exchange.op() == Op::Adopt {
-            if let (Some(pak), Some(number)) = core::mem::take(&mut self.made) {
+        if matches!(exchange.op(), Op::Adopt | Op::Replace) {
+            if let (Some(pak), number) = core::mem::take(&mut self.made) {
                 exchange.made(pak, number);
             }
         }
@@ -456,8 +457,11 @@ impl Tpm for Swtpm {
             };
             link.tpm.traffic.clear();
             let result = Keyed(&mut link).run(op, request, reply);
+            let pak = link.exchange.new_pak();
             if result.is_ok() {
                 self.keep(op, request, reply);
+                // The kernel has only the answer that it passed on.
+                assert!(op != Op::CreatePak || pak == self.made.0);
             }
             // What must stay between the service and the TPM. An authValue is the first part.
             let whole = !matches!(

@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "ee88e96aec004320d14bef84ef59da067acaba72",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-2470-notices",
+  "task": "Bind the byteorder 1.5.1 notice to the seven updated dependency locks",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The profile A notice check rejected the linked byteorder 1.5.1 before the inventory update and now reports zero missing entries. The published licence files match 1.5.0 byte for byte. The existing MIT election and historical records remain in place. The package digest check and 57 notice and image SBOM host tests passed. These checks do not establish native acceptance, reproducible images or permission to distribute."
+}

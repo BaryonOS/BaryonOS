@@ -19,8 +19,6 @@ use nieuw_os_sdk_runtime::{
     process::{ChildProcess, LaunchImage, ProcessStatus},
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
-#[cfg(feature = "document-apps")]
-use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{
     app_exit::{
         self, Stop, APP_CLOSE_REQUEST, APP_ENDED, DISK_BUSY, SHOW_APP, STOP_ANSWERED, STOP_CHECK,
@@ -37,6 +35,11 @@ use nieuw_os_window_session::{
     },
     starts::{self, Starts},
     window_size::{self, APP_RESIZE},
+};
+#[cfg(feature = "document-apps")]
+use nieuw_os_window_session::{
+    app_questions::{From as Asked, News, Questions},
+    documents::{Documents, EXCHANGE_TICKS},
 };
 use system_journal::ServiceIdentity;
 #[derive(Clone, Copy)]
@@ -276,6 +279,11 @@ fn run() -> ! {
     let mut sign_in = sign_in::SignIn::start();
     #[cfg(feature = "document-apps")]
     let mut storage = Storage::read(support::word);
+    // What an app may have, asked of the person (ADR-APP-QUESTIONS-20261224).
+    #[cfg(feature = "document-apps")]
+    let mut questions = Questions::default();
+    #[cfg(all(feature = "document-apps", feature = "sign-in"))]
+    let mut account = sign_in.account();
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
@@ -365,6 +373,26 @@ fn run() -> ! {
             }
         }
         was_signed_in = signed_in;
+        // Before any message is read: an answer from before this moment gives nothing.
+        #[cfg(feature = "document-apps")]
+        let asking = {
+            #[cfg(feature = "sign-in")]
+            if account != sign_in.account() {
+                account = sign_in.account();
+                questions.person_changed(tick());
+            }
+            let asking = running
+                && signed_in
+                && !recovering
+                && !stopping
+                && gone & 1 == 0
+                && storage.there.is_some()
+                && Storage::read(support::word) == storage;
+            if !asking {
+                questions.stop(tick());
+            }
+            asking
+        };
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -448,6 +476,35 @@ fn run() -> ! {
                     }
                     continue;
                 }
+            }
+            #[cfg(feature = "document-apps")]
+            if let (true, Some(documents)) = (
+                m.tag() == CONTROL && m.payload().len() == volume_core::question::Message::SIZE,
+                &mut documents,
+            ) {
+                let from = match index {
+                    Some(0) => Some(Asked::Files),
+                    Some(i) if i == boot.app_count => Some(Asked::Display),
+                    Some(i) if i < boot.app_count => documents.app(i).map(Asked::App),
+                    _ => None,
+                };
+                let lives = |i: usize| {
+                    i >= boot.app_count || gone & (1 << i) == 0 && ended(&boot, i).is_none()
+                };
+                let from = from.filter(|_| index.is_some_and(lives));
+                let may = asking && !stopping && lives(0) && documents.can_ask();
+                let news = from.map(|from| questions.receive(from, m.payload(), may, tick()));
+                match news {
+                    Some(News::Taken) => {}
+                    Some(News::Open(right)) => {
+                        if !documents.opened(&right.encode(), gone) {
+                            documents.end_right(right);
+                        }
+                    }
+                    Some(News::End(right)) => documents.end_right(right),
+                    Some(News::Foreign) | None => rejected += 1,
+                }
+                continue;
             }
             // Files, the first in the list, opened a document in another app.
             #[cfg(feature = "document-apps")]
@@ -608,6 +665,11 @@ fn run() -> ! {
         for i in 0..boot.app_count {
             if gone & 1 << i == 0 && ended(&boot, i).is_some() {
                 gone |= 1 << i;
+                // Before anything of a new process of this app is read.
+                #[cfg(feature = "document-apps")]
+                if let Some(app) = documents.as_ref().and_then(|d| d.app(i)) {
+                    questions.app_ended(app, tick());
+                }
             }
         }
         // Ending a right can take as long as an app gets to stop. An exit seen in
@@ -649,6 +711,14 @@ fn run() -> ! {
                         show = Some(place as u8);
                     }
                     sent
+                });
+                questions.poll(seen);
+                questions.pass_on(|to, bytes| match to {
+                    Asked::Files => gone & 1 != 0 || send_once(boot.apps[0], bytes),
+                    Asked::Display => send_once(boot.comp, bytes),
+                    Asked::App(app) => (0..boot.app_count)
+                        .find(|i| documents.app(*i) == Some(app))
+                        .is_none_or(|i| gone & (1 << i) != 0 || send_once(boot.apps[i], bytes)),
                 });
             }
         }
@@ -727,6 +797,8 @@ fn run() -> ! {
                     refusal.clear();
                     show = None;
                     sizes.clear();
+                    #[cfg(feature = "document-apps")]
+                    questions.display_replaced(tick());
                     // The answer is void, but a started process still waits for its go.
                     starts.send(|bytes| {
                         starts::go(bytes, |slot| send_once(boot.apps[slot], &[2]));
@@ -994,6 +1066,8 @@ fn run() -> ! {
         }
         .quiescent_with_apps(boot.app_count)
             && starts.due().is_none();
+        #[cfg(feature = "document-apps")]
+        let quiescent = quiescent && !questions.is_busy();
         #[cfg(feature = "sign-in")]
         let (busy, from) = (
             sign_in.is_busy(),

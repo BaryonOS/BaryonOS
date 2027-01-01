@@ -121,6 +121,10 @@ impl<H: Hardware> Card<H> {
             self.describe_buffer(slot);
         }
     }
+    /// Whether the card has written the entry that is looked at next.
+    pub(crate) fn arrived(&self) -> bool {
+        self.hardware.load(self.receive as usize * 16 + 12) & DONE != 0
+    }
     fn give_back(&mut self) {
         let slot = self.receive;
         self.describe_buffer(slot);

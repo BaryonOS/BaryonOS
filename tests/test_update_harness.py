@@ -202,6 +202,16 @@ class Layout(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "tail"):
             disk.parse_manifest(bytes(manifest))
 
+    def test_nonzero_sectors_count_each_sector_once_including_short_tails(self):
+        size = disk.SECTOR
+        data = bytearray(3 * size + 2)
+        self.assertEqual(disk.nonzero_sectors(b""), 0)
+        self.assertEqual(disk.nonzero_sectors(data), 0)
+        for offset in (0, size - 1, size, len(data) - 1):
+            data[offset] = 128
+        self.assertEqual(disk.nonzero_sectors(bytes(data)), 3)
+        self.assertEqual(disk.nonzero_sectors(data[:-2]), 2)
+
     def test_analyse_and_region_helpers_on_a_synthetic_store(self):
         store = bytearray(disk.STORE_SIZE)
         store[:8] = disk.STORE_MAGIC
@@ -224,6 +234,10 @@ class Layout(unittest.TestCase):
         self.assertIsNone(facts["regions"]["B"]["manifest"])
         self.assertTrue(disk.image_region_is(bytes(store), "A", image))
         self.assertTrue(disk.manifest_region_is(bytes(store), "A", bytes(manifest)))
+        for offset in (len(image), disk.MAX_IMAGE_LEN - 1):
+            store[at + offset] = 1
+            self.assertFalse(disk.image_region_is(store, "A", image))
+            store[at + offset] = 0
         tampered = bytearray(store)
         disk.flip(tampered, disk.image_offset("A", 100))
         self.assertFalse(disk.analyse(bytes(tampered))["regions"]["A"]["image_matches_manifest"])
@@ -324,9 +338,12 @@ class Verdict(unittest.TestCase):
     def test_mutations_only_touch_the_named_bytes(self):
         store = bytearray(disk.STORE_SIZE)
         ru.mutate(store, [("flip_manifest", "B", disk.MLDSA_SIGNATURE_OFFSET + 100), ("flip_image", "inbox", 1000)])
-        changed = [index for index, byte in enumerate(store) if byte]
-        self.assertEqual(changed, [disk.manifest_offset("B", disk.MLDSA_SIGNATURE_OFFSET + 100),
-                                   disk.image_offset("inbox", 1000)])
+        manifest = disk.manifest_offset("B", disk.MLDSA_SIGNATURE_OFFSET + 100)
+        image = disk.image_offset("inbox", 1000)
+        self.assertLess(manifest, image)
+        self.assertEqual((store[manifest], store[image]), (1, 1))
+        self.assertEqual(len(store), disk.STORE_SIZE)
+        self.assertEqual(store.count(0), disk.STORE_SIZE - 2)
         with self.assertRaises(ValueError):
             ru.mutate(store, [("zero", 1)])
 
