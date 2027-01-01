@@ -1,0 +1,238 @@
+//! How an application hands the tree of its window to the compositor (slice S3 of
+//! `docs/implementation/U04-ACCESSIBILITY-BROKER.md`, section 6). Pure data: nothing sends
+//! these messages yet.
+//!
+//! One message is one piece of a tree, and every piece gets one answer, so an application
+//! has at most one message in the queue that it shares. The answers say nothing about a
+//! reader: an application must not learn that somebody uses assistive technology.
+//!
+//! ```text
+//!   off  size  field (little-endian)
+//!    0    4    "SEM1"
+//!    4    2    version, 1
+//!    6    2    1 for a piece, 0x8001 for its answer
+//!    8    8    0
+//!   16    8    epoch of the surface, so that a tree belongs to one size of the window
+//!   24    8    generation of the tree, newer for each tree of a process, never 0
+//!   32    8    0
+//!   40    4    offset of the piece
+//!   44    4    bytes of the whole tree; in an answer a `Status`
+//!   48         at most CHUNK bytes of the tree; nothing in an answer
+//! ```
+use super::{check, ensure, Assembler, Error, CHUNK};
+
+pub const TAG: u64 = u64::from_le_bytes(*b"SEM1TREE");
+pub const HEADER: usize = 48;
+pub const MESSAGE: usize = HEADER + CHUNK;
+/// The largest tree of an application. The fullest window of Spreadsheets in its tests
+/// takes 37,969 bytes.
+pub const ROOM: usize = 64 * 1024;
+/// Time after any piece before another tree may begin, in ticks of 10 ms.
+pub const PAUSE: u64 = 5;
+const PIECE: u16 = 1;
+const ANSWER: u16 = 1 | 1 << 15;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Status {
+    Taken = 0,
+    /// The window is not the active one, or has another size now. The application sends
+    /// its tree again when it gets the focus or has drawn that size.
+    Away = 1,
+    /// Within `PAUSE` of the piece before: this first piece may come again after that.
+    Soon = 2,
+    /// This tree is over and nothing of it is left. A newer one may come after `PAUSE`.
+    Refused = 3,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Header {
+    epoch: u64,
+    generation: u64,
+    offset: u32,
+    /// The bytes of the whole tree, or a status.
+    last: u32,
+}
+impl Header {
+    fn encode(self, operation: u16) -> [u8; HEADER] {
+        let mut out = [0; HEADER];
+        out[..4].copy_from_slice(b"SEM1");
+        out[4..6].copy_from_slice(&1u16.to_le_bytes());
+        out[6..8].copy_from_slice(&operation.to_le_bytes());
+        out[16..24].copy_from_slice(&self.epoch.to_le_bytes());
+        out[24..32].copy_from_slice(&self.generation.to_le_bytes());
+        out[40..44].copy_from_slice(&self.offset.to_le_bytes());
+        out[44..].copy_from_slice(&self.last.to_le_bytes());
+        out
+    }
+    /// The header and what follows it. Every byte of a header has one valid value.
+    fn decode(operation: u16, message: &[u8]) -> Option<(Self, &[u8])> {
+        let (bytes, body) = message.split_first_chunk::<HEADER>()?;
+        let word = |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|i| bytes[at + i]));
+        let long = |at: usize| u64::from(word(at)) | u64::from(word(at + 4)) << 32;
+        let header = Self {
+            epoch: long(16),
+            generation: long(24),
+            offset: word(40),
+            last: word(44),
+        };
+        (header.encode(operation) == *bytes).then_some((header, body))
+    }
+}
+
+/// The side of the application: one tree on its way.
+pub struct Sending<'b> {
+    tree: &'b [u8],
+    epoch: u64,
+    generation: u64,
+    offset: usize,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// The next piece waits in [`Sending::message`]; after `Soon` the same one.
+    Next,
+    Soon,
+    Whole,
+    /// Over, without this tree.
+    Away,
+    Refused,
+}
+impl<'b> Sending<'b> {
+    /// `tree` comes from [`super::encode`].
+    pub fn new(tree: &'b [u8], epoch: u64, generation: u64) -> Result<Self, Error> {
+        ensure((1..=ROOM).contains(&tree.len()), Error::Size)?;
+        ensure(generation != 0, Error::Generation)?;
+        Ok(Self {
+            tree,
+            epoch,
+            generation,
+            offset: 0,
+        })
+    }
+    fn end(&self) -> usize {
+        self.tree.len().min(self.offset + CHUNK)
+    }
+    /// The piece whose answer is awaited, and its length.
+    pub fn message(&self) -> ([u8; MESSAGE], usize) {
+        let piece = &self.tree[self.offset..self.end()];
+        let header = Header {
+            epoch: self.epoch,
+            generation: self.generation,
+            offset: self.offset as u32,
+            last: self.tree.len() as u32,
+        };
+        let mut out = [0; MESSAGE];
+        out[..HEADER].copy_from_slice(&header.encode(PIECE));
+        let length = HEADER + piece.len();
+        out[HEADER..length].copy_from_slice(piece);
+        (out, length)
+    }
+    /// `None` for anything but the answer to this piece.
+    pub fn answer(&mut self, message: &[u8]) -> Option<Progress> {
+        let (answer, rest) = Header::decode(ANSWER, message)?;
+        let asked = (self.epoch, self.generation, self.offset as u32);
+        if !rest.is_empty() || (answer.epoch, answer.generation, answer.offset) != asked {
+            return None;
+        }
+        Some(match answer.last {
+            0 if self.end() == self.tree.len() => Progress::Whole,
+            0 => {
+                self.offset = self.end();
+                Progress::Next
+            }
+            1 => Progress::Away,
+            2 => Progress::Soon,
+            3 => Progress::Refused,
+            _ => return None,
+        })
+    }
+}
+
+/// The window whose tree the compositor takes: its process as the kernel names it, and
+/// the epoch and size of its surface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Active {
+    pub process: u64,
+    pub epoch: u64,
+    pub size: (u32, u32),
+}
+
+/// The side of the compositor: one tree, of the active window. There is no second buffer, so
+/// a new tree erases the one before, and a tree that breaks a rule leaves none.
+pub struct Desk<'b> {
+    active: Option<Active>,
+    pieces: Assembler<'b>,
+    whole: bool,
+    /// No tree may begin before this tick.
+    rest: u64,
+}
+impl<'b> Desk<'b> {
+    pub fn new(room: &'b mut [u8; ROOM]) -> Self {
+        Self {
+            active: None,
+            pieces: Assembler::new(room),
+            whole: false,
+            rest: 0,
+        }
+    }
+    /// The active window, or `None` at a lock and while a page shows that no reader may
+    /// see. Anything else than before erases the tree, also one that is on its way.
+    pub fn show(&mut self, active: Option<Active>) {
+        if self.active == active {
+            return;
+        }
+        self.active = active;
+        self.erase();
+        // The next process counts its trees from the start.
+        self.pieces.retired = 0;
+        self.rest = 0;
+    }
+    fn erase(&mut self) {
+        self.pieces.discard();
+        self.whole = false;
+    }
+    /// The tree, valid for the size of the active window; empty while there is none.
+    pub fn tree(&self) -> &[u8] {
+        let length = if self.whole { self.pieces.length } else { 0 };
+        &self.pieces.buffer[..length]
+    }
+    /// The answer to `message` from `sender`, the process that the kernel names, at tick
+    /// `now`. What is not a piece gets none.
+    pub fn accept(&mut self, sender: u64, now: u64, message: &[u8]) -> Option<[u8; HEADER]> {
+        let (header, piece) = Header::decode(PIECE, message)?;
+        let status = match self.active {
+            Some(active) if (active.process, active.epoch) == (sender, header.epoch) => {
+                if header.offset == 0 && now < self.rest {
+                    Status::Soon
+                } else {
+                    self.rest = now.saturating_add(PAUSE);
+                    if self.take(active.size, header, piece).is_ok() {
+                        Status::Taken
+                    } else {
+                        self.erase();
+                        Status::Refused
+                    }
+                }
+            }
+            _ => Status::Away,
+        };
+        let answer = Header {
+            last: status as u32,
+            ..header
+        };
+        Some(answer.encode(ANSWER))
+    }
+    fn take(&mut self, size: (u32, u32), header: Header, piece: &[u8]) -> Result<(), Error> {
+        if header.offset == 0 {
+            self.erase();
+            self.pieces.begin(header.generation, header.last)?;
+        }
+        ensure(header.last as usize == self.pieces.length, Error::Size)?;
+        (self.pieces).chunk(header.generation, header.offset, piece)?;
+        if self.pieces.received == self.pieces.length {
+            check(self.pieces.commit(header.generation)?, size)?;
+            self.whole = true;
+        }
+        Ok(())
+    }
+}
