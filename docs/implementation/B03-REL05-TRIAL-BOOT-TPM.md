@@ -177,6 +177,7 @@ SHA-256, `TPMA_NV_POLICYWRITE`, `TPMA_NV_AUTHREAD` with empty `authValue`,
 | `0x0100B303` | `GEN` | counter, 8 B | `PolicyPCR(13 = 0³²)` + `CC_NV_Increment` | loader |
 | `0x0100B305` | `LREC` (M1-HAUTH loader record, U26) | ordinary, 64 B | `PolicyPCR(13 = 0³²)` + `CC_NV_Write` | loader |
 | `0x0100B310`–`0x0100B317` | cold-freshness anchor domains (one `TPM_NT_EXTEND` index, 32 B, per domain; `0x0100B318`–`0x0100B31F` unused) | see [COLD-FRESHNESS-ANCHOR.md](COLD-FRESHNESS-ANCHOR.md) | exception to the attributes above: `AUTHWRITE`, not phase-bound; protection comes from the hash chain | kernel on behalf of the domain holder (N04 only) |
+| `0x0100B307` | proof of a recovery, product only, not built (ADR-TPM-RECOVERY-PROOF-20270101) | ordinary | `PolicyPCR(7 = now, 13 = recovery start)` + `CC_NV_Write` | kernel (recovery start) |
 
 `P_OPEN = SHA-256(0³² ‖ SHA-256("BARYON-TRIAL-OPEN-V1"))` in the SHA-256 bank,
 assuming the loader extends through `HashLogExtendEvent`, which hashes the
@@ -512,6 +513,11 @@ and the indices are exactly what an unfinished registration can have left. In
 every other case an installation medium writes nothing and says why. Missing
 state alone never counts as a new computer once `REGISTERED` exists.
 
+**Amendment (owner decision, 1 January 2027).** In the product the recovery key is the
+authorisation that the table asks for when every freshness record is lost. No signature of the
+project is needed. ADR-TPM-RECOVERY-PROOF-20270101 has the form and the limits. The other
+conditions stay. Nothing of it is built.
+
 ## 8. Authorization boundaries and BootInfo
 
 | Party | May | May not |
@@ -780,6 +786,11 @@ start from that disk registers the EK name that it proves in the salted session
 of this section. After that the rule of 26 November 2026 applies fully again.
 A product loader reads no `ENROLL` file any more; only TEST builds with
 `enroll-file-test` do. The EK certificate is not read, so another TPM on the bus during the registration is not noticed.
+
+**Amendment (owner decision, 1 January 2027).** For the product ADR-TPM-RECOVERY-PROOF-20270101
+replaces the signed recovery record, the accepted-serial store and the record staging of this
+section. The kernel of a recovery start leaves a proof in index `0x0100B307` after the recovery key
+opened an account, and the loader registers the TPM from it. Nothing of it is built.
 
 ## 11. Test matrix (planned native QEMU + swtpm cases)
 
