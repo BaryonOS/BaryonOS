@@ -754,7 +754,7 @@ def time_zone(start, image: bytes) -> None:
             files.keys(*keys, "ret", "ret")
             files.until(f"stored: {city}", lambda: zone(files) == number)
         # The row after the clock undoes the last change, and pressed again brings it back.
-        for keys, city, number in ((("tab", "tab", "ret"), "Berlin", 4), (("ret",), "Athens", 5)):
+        for keys, city, number in ((("tab", "tab", "tab", "ret"), "Berlin", 4), (("ret",), "Athens", 5)):
             files.keys(*keys)
             files.until(f"undone: {city}", lambda: zone(files) == number)
         files.keys("esc")  # Settings covers the clock

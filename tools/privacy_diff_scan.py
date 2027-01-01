@@ -75,6 +75,16 @@ RULES = {
         r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAGE-SECRET-KEY-1[0-9A-Z]{20,}|"
         r"PuTTY-User-Key-File-\d|(?m:^(?<!\n\n)\s*PrivateKey\s*=\s*[A-Za-z0-9+/]{42,43}=)")],
 }
+# Records name the computer a measurement ran on. Code and the tables of supported hardware need these
+# names, so this rule reads the records only. The artifact scan does not use it.
+RECORD_PATHS = ("docs/verification/", "docs/history/", "docs/progress/", "docs/handoffs/")
+RECORD_RULES = {
+    "computer-model": [re.compile(  # consumer processors and graphics cards
+        r"(?i)\b(?:Ryzen(?:\(TM\)|™)?(?:[ -]?(?:Threadripper|AI|PRO|Max\+?|HX|[3579]))*[ -]?\d{3,4}[A-Z0-9]*|"
+        r"Core(?:\(TM\)|™)? ?(?:i[3579][ -]|Ultra [3579] )\d{3,5}[A-Z0-9]*|i[3579]-\d{4,5}[A-Z0-9]*|"
+        r"(?:GeForce|Radeon)(?:\(TM\)|™)?(?: RTX| GTX| RX| Pro)? ?(?:[A-Z]?\d{4}|\d{3}M?)(?: ?XTX?| Ti| Super)*|"
+        r"GTX ?\d{3,4})\b")],
+}
 # Rules on a whole added file rather than a line; their findings are reported at line 0.
 FILE_RULES = ("key-file", "generated-binary")
 KEY_FILE = re.compile(r"(?i)\.(?:der|pem|key|p8|pk8|p12|pfx)$|(?:^|/)\.env(?:\.[^/]*)?$")
@@ -143,7 +153,7 @@ def load_allowlist(root: Path, rev: str | None = None) -> list[dict]:
     for entry in entries:
         if set(entry) - {"rule", "paths", "cidr", "reason"} or not entry.get("reason") or not entry.get("paths"):
             raise ValueError(f"{ALLOWLIST}: every entry needs rule, paths and reason, and nothing else")
-        if entry["rule"] not in RULES and entry["rule"] not in FILE_RULES:
+        if entry["rule"] not in {*RULES, *RECORD_RULES, *FILE_RULES}:
             raise ValueError(f"{ALLOWLIST}: unknown rule {entry['rule']}")
         paths = entry["paths"]
         if not isinstance(paths, list) or not all(isinstance(glob, str) and glob for glob in paths):
@@ -319,7 +329,7 @@ def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]
 def scan_line(path: str, text: str, entries: list[dict], denylist: list[str],
               python_names: set[tuple[int, int]] | tuple = ()) -> list[str]:
     found = []
-    for rule, patterns in RULES.items():
+    for rule, patterns in (RULES | RECORD_RULES if path.startswith(RECORD_PATHS) else RULES).items():
         for match in (m for pattern in patterns for m in pattern.finditer(text)):
             value = match.group(1) if match.groups() else match.group(0)
             if rule == "serial-field" and match.span(1) in python_names:

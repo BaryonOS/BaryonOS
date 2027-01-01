@@ -1,5 +1,5 @@
 //! TEST only: the compositor takes the tree of the active window (U04 slice S3,
-//! `docs/implementation/U04-ACCESSIBILITY-BROKER.md`, section 6). No reader gets it yet.
+//! `docs/implementation/U04-ACCESSIBILITY-BROKER.md`, section 6), and the reader may ask for it.
 //!
 //! [`ui_core::semantics::wire::Desk`] keeps the rules; this names the active window and
 //! counts for `tools/run_table_editor.py --trees`, which reads the counts from the memory
@@ -9,6 +9,8 @@ use core::{
     ptr::{addr_of_mut, write_volatile},
 };
 use nieuw_os_window_session::scene::Scene;
+#[cfg(feature = "sign-in")]
+use nieuw_os_window_session::view::Window;
 use ui_core::semantics::wire::{Active, Desk, Status, HEADER, ROOM, TAG};
 
 #[repr(C, align(64))]
@@ -23,7 +25,7 @@ static SPACE: Single = Single(UnsafeCell::new(Space {
     counts: [0; COUNTS],
     room: [0; ROOM],
 }));
-const COUNTS: usize = 12;
+const COUNTS: usize = 14;
 /// Where each count is; the runner has the same list. The first two find the place.
 const MARK: usize = 0;
 const WHOLE: usize = 2;
@@ -34,6 +36,10 @@ const EXTRA: usize = 5;
 const ANSWERS: usize = 6;
 const BEGUN: usize = 10;
 const TOOK: usize = 11;
+/// Messages that came out of the queue, of which each answer above is one.
+const RECEIVED: usize = 12;
+/// Pictures with another active window than the tree belongs to. It stays 0.
+const LATE: usize = 13;
 
 pub struct Trees {
     desk: Desk<'static>,
@@ -75,29 +81,63 @@ impl Trees {
     /// window that is no longer active: its app must hear that, to send again later.
     #[must_use]
     pub fn follow(&mut self, scene: &Scene, process: impl Fn(usize) -> u64) -> Option<usize> {
-        self.desk
-            .show(scene.active_geometry().map(|geometry| Active {
-                process: process(scene.focused),
-                epoch: geometry.epoch,
-                size: (
-                    u32::from(geometry.assigned.width),
-                    u32::from(geometry.assigned.height),
-                ),
-            }));
-        self.put(LENGTH, self.desk.tree().len() as u64);
+        self.desk.show(Self::active(scene, process));
+        self.tell_length();
         let front = scene.active_geometry().map(|_| scene.focused);
         let before = core::mem::replace(&mut self.front, front);
         before.filter(|_| before != front)
     }
+    fn active(scene: &Scene, process: impl Fn(usize) -> u64) -> Option<Active> {
+        scene.active_geometry().map(|geometry| Active {
+            process: process(scene.focused),
+            epoch: geometry.epoch,
+            size: (
+                u32::from(geometry.assigned.width),
+                u32::from(geometry.assigned.height),
+            ),
+        })
+    }
+    /// Right before a picture, for the runner: [`Self::follow`] came first.
+    pub fn picture(&self, scene: &Scene, process: impl Fn(usize) -> u64) {
+        if !self.desk.shows(Self::active(scene, process)) {
+            self.add(LATE);
+        }
+    }
+    /// At a lock: nothing of it may be left when the kernel goes on.
+    #[cfg(feature = "sign-in")]
+    pub fn clear(&mut self) {
+        self.desk.show(None);
+        self.tell_length();
+    }
+    /// Without a tree its digest goes too: of a short text that would tell the text.
+    fn tell_length(&self) {
+        let length = self.desk.tree().len() as u64;
+        self.put(LENGTH, length);
+        if length == 0 {
+            self.put(DIGEST, 0);
+        }
+    }
+    /// What the reader may get now.
+    #[cfg(feature = "sign-in")]
+    pub fn window(&self) -> Option<Window<'_>> {
+        self.front.map(|index| Window {
+            number: index as u64 + 1,
+            generation: self.desk.count(),
+            tree: self.desk.tree(),
+        })
+    }
     /// A message of any kind came out of the queue, or the queue was empty.
     pub fn received(&mut self, empty: bool) {
         self.desk.received(empty);
+        if !empty {
+            self.add(RECEIVED);
+        }
     }
     /// The app did not wait for the answer to its last message.
     pub fn extra(&mut self, sender: u64, now: u64) {
         self.desk.extra(sender, now);
         self.add(EXTRA);
-        self.put(LENGTH, self.desk.tree().len() as u64);
+        self.tell_length();
     }
     pub fn accept(&mut self, sender: u64, now: u64, piece: &[u8]) -> Option<[u8; HEADER]> {
         let answer = self.desk.accept(sender, now, piece)?;
@@ -119,7 +159,7 @@ impl Trees {
             self.put(TOOK, now.saturating_sub(self.get(BEGUN)));
             self.add(WHOLE);
         }
-        self.put(LENGTH, tree.len() as u64);
+        self.tell_length();
         Some(answer)
     }
 }

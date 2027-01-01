@@ -990,6 +990,12 @@ fn moves_again() -> bool {
         })
 }
 
+/// USB was taken from the firmware, stands still and reaches no memory, and the kernel watches that.
+#[cfg(feature = "trial-computer")]
+pub(super) fn kept_off() -> bool {
+    WATCHED.load(Ordering::Acquire) && !moves_again()
+}
+
 fn owner() -> Option<&'static Owner> {
     // SAFETY: Only `claim` writes it, before M3, and then nobody holds a reference.
     unsafe { (*ptr::addr_of!(OWNER)).as_ref() }

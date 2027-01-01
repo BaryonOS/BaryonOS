@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "d25260b048c9a5d1b7b87f377fc338549cc4a6a1",
+  "branch": "claude/project-thread-yxe4o1",
+  "task": "Read the choices of a newer settings record in an older version (#2438)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. After a return to an older version, the theme, text size, contrast, lock time, language, place, keyboard layout and hidden document names of the newer record still count, and the record stays unchanged. Host tests and a native trial in an emulated computer pass; the trial writes the newer record itself, because no newer release exists. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

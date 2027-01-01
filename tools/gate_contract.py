@@ -5,7 +5,7 @@ M1_MARKERS = BOOT_MARKERS + ("M1:PASS",)
 FAIL_MARKERS = ("M1:FAIL", "M2:FAIL", "M3:FAIL", "M4:FAIL")
 M2_AUDIT_MARKERS = ("KS-01:PASS", "KS-02:PASS", "KS-03:PASS")
 M3_CASES = ("peer-read", "peer-write", "kernel-write", "stack-exec", "heap-exec",
-            "guard-low", "guard-high", "cli", "x87", "xmm", "avx", "ud", "exit",
+            "guard-low", "guard-high", "cli", "x87", "xmm", "avx", "ud", "syscall", "exit",
             "b-exit", "invalid-rsp")
 M3_NONFAULT_CASES = ("exit", "b-exit", "invalid-rsp")
 M3_EVENT_MARKERS = {
@@ -66,6 +66,8 @@ def guest_expectation(phase, group):
                 requirement = ("KS-05" if case in ("peer-read", "peer-write", "kernel-write")
                                else "KS-06")
                 requirement_marker = (f"{requirement}:PASS",)
+            if case == "syscall":
+                observed = ("M3:SYSCALL_LEFT_ON",) + observed
             required = BOOT_MARKERS + observed + (
                 "M3:SURVIVOR_PROGRESS:PASS", "M3:CLEANUP:PASS") + requirement_marker + (
                 "KS-08:PASS", "M3:SYSCALL_DF_ENTRY:PASS", "M3:PASS", "M1:PASS")

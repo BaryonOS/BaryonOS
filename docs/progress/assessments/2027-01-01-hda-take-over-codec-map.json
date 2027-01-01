@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "5dbd3a81d3c9ce513fe8551ccdce7a6bcb682595",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-qz6o24",
+  "task": "HD Audio library: take-over of a used controller, typed commands and codec map",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The HD Audio library takes over a controller in any state that firmware left, skips a codec that does not answer, sends only typed commands, and maps a codec to find an analogue output. Host tests with a controller model, written-out codecs and 20,000 random codecs, and one run on the emulated controller. No playback, kernel part, product sound or physical evidence; H03 stays open."
+}

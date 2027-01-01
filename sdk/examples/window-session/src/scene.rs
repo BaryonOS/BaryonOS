@@ -2289,7 +2289,7 @@ impl Scene {
     /// The kernel locked the session. `false`: the person sees that already.
     #[cfg(all(feature = "sign-in", not(test)))]
     pub fn session_locked(&mut self) -> bool {
-        let covered = self.shell.entry_page();
+        let covered = self.shell.entry_page() || self.shell.asks_keys();
         if !covered {
             self.shell.lock();
         }
@@ -4373,8 +4373,13 @@ impl Scene {
                 UI.find_window()
             } else {
                 let query = self.palette_query();
-                crate::shell::visible_input(query, query.len(), body, field.width - (12 + sign) * s)
-                    .0
+                crate::shell::visible_input(
+                    query,
+                    query.len(),
+                    |text| body.measure(text),
+                    field.width - (12 + sign) * s,
+                )
+                .0
             },
             body,
             if self.palette_query().is_empty() {
@@ -4698,12 +4703,12 @@ mod tests {
             let (mut scene, mut views) = (opened(true), Views::new());
             let mut room = [0; ROOM];
             let mut reading = Reading::new(&mut room);
-            let first = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let first = scene.answer_reader(&mut views, 40, &reading.request(), open, None);
             let (piece, length) = first.unwrap();
             assert_eq!(reading.take(&piece[..length]), Ok(None));
             scene.shell.lock();
             if asks {
-                let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+                let next = scene.answer_reader(&mut views, 40, &reading.request(), open, None);
                 assert_eq!(next, None);
             } else {
                 scene.cover_view(&mut views);
@@ -4711,7 +4716,7 @@ mod tests {
             assert!(views.is_empty());
             // Nothing comes back when the desktop does.
             let scene = opened(true);
-            let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let next = scene.answer_reader(&mut views, 40, &reading.request(), open, None);
             assert_eq!(next, None);
         }
     }

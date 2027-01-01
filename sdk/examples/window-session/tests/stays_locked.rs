@@ -32,8 +32,9 @@ use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEv
 const D: (u32, u32, u32) = (1280, 720, 1);
 const PROJECTS: u64 = 77;
 const SETTINGS: u64 = 78;
-/// No step below types a Z, so none of them can enter this.
-const PASSWORD: &[u8] = b"zz";
+/// No step below types a T, so none of them can enter this. Every keyboard layout that the
+/// walk can choose has it on the same key.
+const PASSWORD: &[u8] = b"tt";
 
 const fn with(ctrl: bool, alt: bool, shift: bool, meta: bool) -> KeyboardModifiers {
     KeyboardModifiers {
@@ -89,7 +90,8 @@ const KEYS: [(PhysicalKey, KeyboardModifiers); 28] = [
 ];
 
 fn covered(page: Page) -> bool {
-    matches!(page, Page::Lock | Page::Users | Page::Auth)
+    // The page for another keyboard layout opens from the sign-in and returns to it.
+    matches!(page, Page::Lock | Page::Users | Page::Auth | Page::Keyboard)
 }
 
 /// The same numbers on every run.
@@ -207,7 +209,7 @@ impl Door {
         }
         assert_eq!(self.shell.page(), Page::Auth);
         for _ in PASSWORD {
-            self.press(PhysicalKey::Z, PLAIN);
+            self.press(PhysicalKey::T, PLAIN);
         }
         self.press(PhysicalKey::Enter, PLAIN);
         self.shell.auth_request().unwrap()
@@ -263,7 +265,7 @@ impl Door {
         self.service.set(state);
     }
     /// Everything that can happen to the shell without the password.
-    const STEPS: usize = KEYS.len() + 27;
+    const STEPS: usize = KEYS.len() + 28;
     fn step(&mut self, step: usize) {
         let mut command = Command::None;
         match step.checked_sub(KEYS.len()) {
@@ -311,10 +313,13 @@ impl Door {
             }),
             // Init says that the session is open: with a sign-in service no permission.
             Some(25) => _ = self.shell.release(),
+            // Another keyboard layout, or a row of that page.
+            Some(26) => command = self.click(5),
             _ => _ = self.shell.quantum_update(&[quantum::AVAILABLE]),
         }
         let page = self.shell.page();
         assert!(covered(page) && self.shell.blocks_apps(), "{page:?}");
+        assert!(!self.shell.shows_desktop(), "{page:?}");
         assert!(
             matches!(
                 command,

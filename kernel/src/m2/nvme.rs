@@ -5,8 +5,8 @@
 //! With an IOMMU the controller reaches six pages: two that it only reads, two that it only
 //! writes and two for sectors. It has them only between a confirmed stop and the next stop,
 //! and never again after it tried to reach anything else. An IOMMU that cannot do this is a
-//! refusal. A machine without one still starts, because only virtual machines are
-//! accepted: there a controller with bus mastering reaches all memory. A bridge or controller
+//! refusal. Only a virtual machine without one still starts: there a controller with bus
+//! mastering reaches all memory. A bridge or controller
 //! that keeps its access after a close is reported on the serial port.
 //!
 //! All seven pages belong to this disk until the computer restarts, also after it was
@@ -164,14 +164,36 @@ pub fn stop(code: &'static [u8]) -> ! {
         b"NVME_START_TIME" => b"The disk did not answer in time.",
         b"NVME_START_OTHER" => b"This is not the disk that the start found.",
         b"NVME_START_KIND" => b"This kind of disk is not supported yet.",
+        b"OTHER_PLACE" | b"OTHER_DISK" | b"OTHER_PORT" | b"OTHER_USB" | b"OLDER_USB"
+        | b"OTHER_TPM" | b"OTHER_SIZE" => b"This trial belongs to another computer.",
+        b"NVME_NUMBER" | b"NVME_RESERVED" | b"NVME_UNIT" => {
+            b"This computer cannot keep the disk apart from other devices."
+        }
+        b"PICTURE" => b"Protecting the disk would stop the picture.",
+        b"USB_NOT_KEPT_OFF" => b"USB could not be switched off safely.",
         _ => b"The disk could not be started.",
     };
+    // The loader of a trial already wrote to the TPM and the firmware before this kernel refused.
+    #[cfg(feature = "trial-computer")]
+    let back: [&[u8]; 2] = if super::from_medium() {
+        [
+            b"To remove what this trial left in the computer, start from this drive again.",
+            b"Press F8, and then F9 to end the trial.",
+        ]
+    } else {
+        [b"", b""]
+    };
+    #[cfg(not(feature = "trial-computer"))]
+    let back: [&[u8]; 2] = [b"", b""];
     crate::stop_screen::show(&[
         b"Baryon OS did not start.",
         why,
         b"Switch the computer off and on again.",
         b"If this comes back, write down this code:",
         code,
+        b"",
+        back[0],
+        back[1],
     ]);
     serial::fail(code)
 }
@@ -179,9 +201,10 @@ pub fn stop(code: &'static [u8]) -> ! {
 /// HOLD: a disk is opened in a virtual machine only. Without the sign of one, nothing is mapped,
 /// switched on or sent. The sign can be forged, so this is a hold and no protection. It may go
 /// only in a change of its own that the project owner approves: the conditions are in ADR-NVME-ANY-PLACE-20261231.
+/// The trial installation on one computer has `computer::admit` instead.
 #[cfg(feature = "native-window-session-net")]
 pub fn held() -> bool {
-    let held = !super::arch::hypervisor_bit();
+    let held = !cfg!(feature = "trial-computer") && !super::arch::hypervisor_bit();
     if held {
         serial::write(b"NVME:HELD:NOT_A_VIRTUAL_MACHINE\n");
     }
@@ -331,6 +354,10 @@ fn memory_for(
     }
     if iommu::absent(discovery) {
         serial::write(b"IOMMU:DISK:ABSENT\n");
+        #[cfg(feature = "native-window-session-net")]
+        if cfg!(feature = "trial-computer") || !super::arch::hypervisor_bit() {
+            return Err(Refused::Isolation);
+        }
         return Ok((pages, None));
     }
     if route.keeps_requester(pci) != Ok(true)
@@ -486,6 +513,10 @@ impl Host for Port {
         self.deny() && closed
     }
     fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool {
+        #[cfg(feature = "trial-computer")]
+        if !super::computer::sectors(disk.capacity) {
+            return false;
+        }
         match self.drive {
             Some(drive) => {
                 drive.kind == (Kind::Nvme { namespace })

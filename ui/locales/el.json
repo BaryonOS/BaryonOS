@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Συνδέστε ένα πληκτρολόγιο ή ποντίκι απευθείας σε αυτόν τον υπολογιστή. Τότε αυτή η οθόνη κλείνει μόνη της.",
-   "source": "cfe93dac",
+   "text": "Συνδέστε πληκτρολόγιο ή ποντίκι απευθείας στον υπολογιστή. Χωρίς απόκριση, δοκιμάστε άλλη θύρα USB. Η οθόνη κλείνει μόλις δουλέψει κάποιο.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -3091,6 +3091,11 @@
   "saved": {
    "text": "Αυτές οι επιλογές διατηρούνται μετά την επανεκκίνηση.",
    "source": "8db08d78",
+   "status": "ai-verified"
+  },
+  "settings_newer": {
+   "text": "Οι αλλαγές δεν διατηρούνται μέχρι να επιστρέψει η νεότερη έκδοση.",
+   "source": "36a4dc75",
    "status": "ai-verified"
   },
   "none_saved": {
@@ -4413,6 +4418,71 @@
    "source": "dfbce41e",
    "status": "ai-verified"
   },
+  "calculator_key_clear": {
+   "text": "Εκκαθάριση",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Άνοιγμα παρένθεσης",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Κλείσιμο παρένθεσης",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Υποδιαστολή",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Συν",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Μείον",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Επί",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Διά",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Ίσον",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Πρόσθεση στη μνήμη",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Αφαίρεση από τη μνήμη",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Εκκαθάριση μνήμης",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Αποτέλεσμα",
+   "source": "6e7d50e8",
+   "status": "ai-verified"
+  },
   "photos_denied": {
    "text": "Η πρόσβαση σε αυτή την εικόνα απορρίφθηκε.",
    "source": "f2899193",
@@ -5161,6 +5231,81 @@
   "more_languages": {
    "text": "Περισσότερες",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Ποιο πληκτρολόγιο είναι αυτό;",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Συγκρίνετε αυτά τα πέντε πλήκτρα με τα δικά σας: δεξιά από το Tab, δεξιά από το T, κάτω αριστερά, Shift με 2, δεξιά από το L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Προτεινόμενη",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Αυτά είναι τα πλήκτρα μου",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Δοκιμάστε τα πλήκτρα σας",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Τίποτα από αυτό δεν διατηρείται.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Διάταξη πληκτρολογίου",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Αλλαγή",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Η διάταξη ισχύει για αυτή την εκκίνηση και διατηρείται αφού συνδεθείτε.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Η διάταξη ισχύει μόνο εδώ. Τίποτα από όσα είχατε ρυθμίσει δεν αλλάζει.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Μία διάταξη ισχύει για κάθε πληκτρολόγιο σε αυτή τη συσκευή.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Αυτή η διάταξη δεν έχει λατινικά γράμματα. Οι κωδικοί πρόσβασης πληκτρολογούνται με Αγγλικά (ΗΠΑ).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Ο κωδικός πρόσβασής σας μένει ίδιος, αλλά τώρα βρίσκεται σε άλλα πλήκτρα.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Η διάταξη πληκτρολογίου άλλαξε. Πληκτρολογήστε ξανά.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Δεν γράφτηκε: ο χαρακτήρας δεν επιτρέπεται εδώ.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

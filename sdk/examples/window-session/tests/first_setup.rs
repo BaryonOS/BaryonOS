@@ -36,10 +36,21 @@ fn controls(shell: &Shell, (w, h): (u32, u32)) -> Vec<(String, Rect)> {
 }
 fn click(shell: &mut Shell, (w, h): (u32, u32), label: &str) {
     let all = controls(shell, (w, h));
-    let (_, b) = all.iter().find(|c| c.0 == label).expect(label);
+    let (_, b) = all
+        .iter()
+        .find(|c| c.0 == label)
+        .unwrap_or_else(|| panic!("{label}: {all:?} {:?}", shell.page()));
     let p = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
     shell.mouse(p, true, true, w, h, 1);
     shell.mouse(p, false, false, w, h, 1);
+}
+/// Bulgarian has the letters for its own names of the two layouts.
+fn layout_name(number: usize, tag: &str) -> &'static str {
+    match (tag, number) {
+        ("bg", 30) => "Български (БДС)",
+        ("bg", 31) => "Български (фонетична)",
+        _ => ui_core::LAYOUTS[number].name,
+    }
 }
 /// Everything on the page is whole, readable and in a place of its own.
 fn check(shell: &Shell, (w, h): (u32, u32), at: &str) {
@@ -50,7 +61,10 @@ fn check(shell: &Shell, (w, h): (u32, u32), at: &str) {
     });
     let panel = shell.panel(w, h, 1);
     let own = |d: &&probe::Drawn| panel.intersects(d.ink);
-    let drawn = drawn.iter().filter(own).cloned().collect::<Vec<_>>();
+    // The panel hides what the desktop drew before it.
+    let first = drawn.iter().position(|d| d.text == shell.heading());
+    let drawn = drawn[first.expect(at)..].iter();
+    let drawn = drawn.filter(own).cloned().collect::<Vec<_>>();
     assert_eq!(probe::faults(&drawn), Vec::<String>::new(), "{at}");
     assert_eq!(probe::overlaps(&drawn), Vec::<String>::new(), "{at}");
     // Only the panel is drawn again after a change of page.
@@ -69,6 +83,7 @@ fn check(shell: &Shell, (w, h): (u32, u32), at: &str) {
     for text in [
         UI.more_languages(),
         UI.setup_next(),
+        UI.keyboard_yes(),
         UI.place_later(),
         UI.place_none(),
         UI.editor_back(),
@@ -211,6 +226,42 @@ fn the_first_choices_fit_in_every_language_at_every_size() {
                 assert_eq!(shell.page(), Page::Check);
                 check(&shell, size, &at("check"));
 
+                click(&mut shell, size, UI.setup_next());
+                assert_eq!(shell.page(), Page::Keyboard);
+                assert!(shell.notice_line().starts_with(UI.keyboard_proposed()));
+                // Without room for the explanation one press shows it, and one hides it.
+                let asks = |shell: &Shell| {
+                    let all = controls(shell, size);
+                    all.iter().any(|c| c.0 == UI.keyboard_compare())
+                };
+                if asks(&shell) {
+                    click(&mut shell, size, UI.keyboard_compare());
+                    check(&shell, size, &at("keyboard-explained"));
+                    // It keeps the focus, so Enter brings the list back.
+                    press(&mut shell, Enter);
+                    assert!(controls(&shell, size)
+                        .iter()
+                        .any(|c| c.0 == UI.more_languages()));
+                }
+                let mut offered = BTreeSet::new();
+                for turn in 0..ui_core::LAYOUTS.len() {
+                    check(&shell, size, &at(&format!("keyboard{turn}")));
+                    let all = controls(&shell, size);
+                    let names = (0..ui_core::LAYOUTS.len()).map(|n| layout_name(n, tag));
+                    offered.extend(names.filter(|name| all.iter().any(|c| c.0 == *name)));
+                    if offered.len() == ui_core::LAYOUTS.len() {
+                        break;
+                    }
+                    click(&mut shell, size, UI.more_languages());
+                }
+                assert_eq!(offered.len(), ui_core::LAYOUTS.len(), "{}", at("keyboards"));
+                click(&mut shell, size, UI.setup_next());
+                assert_eq!(shell.page(), Page::TryKeys);
+                check(&shell, size, &at("try-keys"));
+                press(&mut shell, PhysicalKey::Q);
+                check(&shell, size, &at("try-keys-typed"));
+
+                shell.open(Page::Check);
                 press(&mut shell, Enter);
                 assert_eq!(shell.page(), Page::Time);
                 // Thirteen hours further is tomorrow, or eleven hours back.
@@ -268,6 +319,51 @@ fn the_first_choices_fit_in_every_language_at_every_size() {
                 rows(&shell, size, &at("settings-letters"));
                 let row = &controls(&shell, size)[shell.focus()].0;
                 assert!(tag != "en" || row.ends_with("Chișinău"), "{row}");
+                // The keyboard layout has its row and its pages there too.
+                for (turn, (name, line)) in (1..).step_by(2).zip([
+                    ("Français (AZERTY)", UI.keyboard_same_password()),
+                    ("Ελληνικά", UI.keyboard_no_latin()),
+                    (layout_name(31, tag), UI.keyboard_no_latin()),
+                ]) {
+                    let named = |shell: &Shell| {
+                        let all = controls(shell, size);
+                        all[shell.focus()].0.starts_with(UI.keyboard_row())
+                    };
+                    for _ in 0..3 {
+                        if !named(&shell) {
+                            press(&mut shell, PhysicalKey::Down);
+                        }
+                    }
+                    assert!(named(&shell), "{}", at("settings-row"));
+                    press(&mut shell, Enter);
+                    assert_eq!(shell.page(), Page::Keyboard);
+                    assert_eq!(shell.notice_line(), UI.keyboard_all());
+                    // A click right after it counts for the row.
+                    shell.advance_time(turn * 1000);
+                    check(&shell, size, &at("settings-keyboard"));
+                    for _ in 0..ui_core::LAYOUTS.len() {
+                        if !controls(&shell, size).iter().any(|c| c.0 == name) {
+                            click(&mut shell, size, UI.more_languages());
+                        }
+                    }
+                    click(&mut shell, size, name);
+                    click(&mut shell, size, UI.setup_next());
+                    assert_eq!((shell.page(), shell.notice_line()), (Page::TryKeys, line));
+                    check(&shell, size, &at(&format!("settings-try-{name}")));
+                    // The second half of a double click does not say that the keys are right.
+                    let yes = UI.keyboard_yes();
+                    click(&mut shell, size, yes);
+                    assert_eq!(shell.page(), Page::TryKeys);
+                    shell.advance_time((turn + 1) * 1000);
+                    click(&mut shell, size, yes);
+                    assert_eq!(shell.page(), Page::Settings);
+                    rows(&shell, size, &at(&format!("settings-{name}")));
+                    let row = &controls(&shell, size)[shell.focus()].0;
+                    assert!(
+                        row.starts_with(UI.keyboard_row()) && row.ends_with(name),
+                        "{row}"
+                    );
+                }
             }
         }
     });

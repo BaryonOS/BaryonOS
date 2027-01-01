@@ -644,9 +644,18 @@ impl<'b> Assembler<'b> {
         }
     }
     /// Cancel any unfinished snapshot without allowing its generation to be replayed.
-    fn discard(&mut self) {
-        self.buffer.fill(0);
+    /// Nothing of it is left. Without one this does nothing, so a flood costs one erasure.
+    pub fn discard(&mut self) {
         self.retired = self.retired.max(self.active);
+        self.restart();
+    }
+    /// As [`Self::discard`], but the unfinished generation may come again: for a reader that
+    /// asks for it again, from a side that it trusts. A complete one stays refused.
+    pub fn restart(&mut self) {
+        if self.length == 0 {
+            return;
+        }
+        self.buffer.fill(0);
         self.active = 0;
         self.length = 0;
         self.received = 0;

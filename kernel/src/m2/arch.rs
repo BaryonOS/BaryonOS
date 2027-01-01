@@ -218,7 +218,8 @@ fn load_tables() {
         asm!("ltr ax",in("ax") 0x28u16,options(nostack));
         asm!("lidt [{}]",in(reg) &idtr,options(readonly,nostack));
         // Clear FS/GS/KERNEL_GS base; user code cannot set FSGSBASE in this profile.
-        for msr in [0xc0000100u32, 0xc0000101, 0xc0000102] {
+        // SYSENTER_CS 0: `sysenter` is a fault of the program, whatever the firmware left.
+        for msr in [0xc0000100u32, 0xc0000101, 0xc0000102, 0x174] {
             asm!("wrmsr",in("ecx") msr,in("eax") 0u32,in("edx") 0u32,options(nostack));
         }
     }
@@ -322,7 +323,7 @@ pub fn install_ap(tables: *mut CpuTables, rsp0: u64, double_top: u64, nmi_top: u
         asm!("push 8","lea rax, [rip + 2f]","push rax","retfq","2:","mov ax, 16","mov ds, ax","mov es, ax","mov ss, ax","xor eax,eax","mov fs, ax","mov gs, ax",out("rax") _);
         asm!("ltr ax",in("ax") 0x28u16,options(nostack));
         asm!("lidt [{}]",in(reg) &idtr,options(readonly,nostack));
-        for msr in [0xc0000100u32, 0xc0000101, 0xc0000102] {
+        for msr in [0xc0000100u32, 0xc0000101, 0xc0000102, 0x174] {
             asm!("wrmsr",in("ecx") msr,in("eax") 0u32,in("edx") 0u32,options(nostack));
         }
     }
@@ -424,6 +425,21 @@ pub fn stray_interrupt() {
     serial::write(b"M3:STRAY:WAITING\n");
 }
 
+/// Switches the instruction `syscall` on, as the program before the kernel could leave it.
+#[cfg(feature = "test-m3-syscall")]
+pub fn leave_syscall_on() {
+    // SAFETY: CPL0 with IF=0. Bit 0 of EFER changes only `syscall` and `sysret`, and no program runs yet.
+    unsafe {
+        let (low, high): (u32, u32);
+        asm!("rdmsr", in("ecx") 0xc0000080u32, out("eax") low, out("edx") high, options(nomem, nostack));
+        asm!("wrmsr", in("ecx") 0xc0000080u32, in("eax") low | 1, in("edx") high, options(nomem, nostack));
+        let now: u32;
+        asm!("rdmsr", in("ecx") 0xc0000080u32, out("eax") now, out("edx") _, options(nomem, nostack));
+        assert_eq!(now & 1, 1);
+    }
+    serial::write(b"M3:SYSCALL_LEFT_ON\n");
+}
+
 pub fn protection() {
     // SAFETY: CPUID has no memory effects; own scalar-only kernel target. All CR
     // and MSR operations execute at CPL0 with IF clear. NX checked before NXE.
@@ -435,17 +451,18 @@ pub fn protection() {
         let (mut lo, hi): (u32, u32);
         asm!("rdmsr",in("ecx") 0xc0000080u32,out("eax") lo,out("edx") hi,options(nostack));
         lo |= 1 << 11;
+        // The only entry is the interrupt gate: without SCE `syscall` is a fault of the program.
+        lo &= !1;
         #[cfg(feature = "fpu-context")]
         {
             lo &= !(1 << 14);
         } // AMD EFER.FFXSR must not skip XMM at CPL0.
         asm!("wrmsr",in("ecx") 0xc0000080u32,in("eax") lo,in("edx") hi,options(nostack));
+        let actual: u32;
+        asm!("rdmsr",in("ecx") 0xc0000080u32,out("eax") actual,out("edx") _,options(nostack));
+        assert_eq!(actual & 1, 0);
         #[cfg(feature = "fpu-context")]
-        {
-            let actual: u32;
-            asm!("rdmsr",in("ecx") 0xc0000080u32,out("eax") actual,out("edx") _,options(nostack));
-            assert_eq!(actual & (1 << 14), 0);
-        }
+        assert_eq!(actual & (1 << 14), 0);
         let mut cr0: u64;
         let mut cr4: u64;
         asm!("mov {}, cr0",out(reg) cr0,options(nomem,nostack));

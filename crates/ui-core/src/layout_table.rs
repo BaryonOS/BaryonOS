@@ -1686,7 +1686,7 @@ pub static LAYOUTS: [Layout; 32] = [
         ],
     },
     Layout {
-        name: "Български (БДС)",
+        name: "Български (BDS)",
         latin: false,
         quotes: false,
         keys: [
@@ -1742,7 +1742,7 @@ pub static LAYOUTS: [Layout; 32] = [
         ],
     },
     Layout {
-        name: "Български (фонетична)",
+        name: "Български (QWERTY)",
         latin: false,
         quotes: false,
         keys: [

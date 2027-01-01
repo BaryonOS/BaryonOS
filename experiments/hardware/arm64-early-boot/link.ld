@@ -16,6 +16,8 @@ SECTIONS
   __stack_start = .;
   . += 0x10000;
   __stack_end = .;
+  . += 9 * 4096;    /* map::TABLES pages */
+  __tables_end = .;
   __image_size = ABSOLUTE(.);
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.got .got.*) }
 }

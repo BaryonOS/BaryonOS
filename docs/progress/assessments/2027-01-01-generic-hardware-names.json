@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "a043f9f281b2489176efec0db0fab383d2a0782e",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/project-thread-7eyi5o",
+  "task": "Use generic hardware names in documents and unbound records",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Names of computers and local folders become generic; no measured value, verdict or recorded hash changes. No criterion is met by it."
+}

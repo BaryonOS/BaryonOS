@@ -43,7 +43,7 @@
     ],
     "license": "GCC GPL with runtime exception and glibc LGPL notices retained in private extracted packages; no packages distributed or added to own-OS images.",
     "relocation": "Private cc wrapper uses private -B/-L paths. Only private libc linker script points libc_nonshared.a at its extracted location. Already installed host libc matches exact package version.",
-    "path_prefix": "/home/simon/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/host-linker:/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin"
+    "path_prefix": "<home>/.copilot/session-state/e77e5ed8c8e74c0a87af78988a695a9e/files/host-linker:<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin"
   },
   "host_checks": [
     {

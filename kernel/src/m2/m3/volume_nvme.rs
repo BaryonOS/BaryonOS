@@ -79,6 +79,7 @@ pub(in crate::m2) fn stop_nvme(_restart: bool) {
 fn start_code(error: Error, recorded: bool) -> &'static [u8] {
     match error {
         Error::Timeout => b"NVME_START_TIME",
+        Error::Invalid if cfg!(feature = "trial-computer") && !recorded => b"OTHER_SIZE",
         Error::Invalid if recorded => b"NVME_START_OTHER",
         Error::Invalid | Error::Unsupported => b"NVME_START_KIND",
         _ => b"NVME_START",
@@ -125,7 +126,9 @@ pub(in crate::m2) fn open_nvme(
             Ok(true) => break,
             Ok(false) => core::hint::spin_loop(),
             Err(Error::Invalid)
-                if drive.is_none() && disk.rejected_sector_bytes() == Some(4096) =>
+                if !cfg!(feature = "trial-computer")
+                    && drive.is_none()
+                    && disk.rejected_sector_bytes() == Some(4096) =>
             {
                 // The guard has revoked the route. Leave the target offline and
                 // report the refusal through the ordinary installer.

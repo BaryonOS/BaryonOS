@@ -19,10 +19,10 @@
     "native/interaction: write-only semantic password, stale generation, rejected invalid/oversized values without mutation, maximum length, clearing, unavailable authentication and guest rejection at both scales."
   ],
   "environment": {
-    "toolchain_bin": "/home/simon/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
+    "toolchain_bin": "<home>/.rustup/toolchains/1.90.0-x86_64-unknown-linux-gnu/bin",
     "rustc": "rustc 1.90.0 (1159e78c4 2025-09-14)",
     "CARGO_TARGET_DIR": "$PWD/target/pr127-review",
-    "log_directory": "/home/simon/.copilot/session-state/1dac4c3701424da981afb7df1c2d64a8/files/pr127",
+    "log_directory": "<home>/.copilot/session-state/1dac4c3701424da981afb7df1c2d64a8/files/pr127",
     "timing": "Cargo command logs include measured /usr/bin/time -p real/user/sys seconds.",
     "packages_installed": false
   },
