@@ -22,6 +22,8 @@ def main() -> int:
                         help="test profile only: start with the built-in table")
     parser.add_argument("--send-trees", action="store_true",
                         help="test only: gives the tree of its window to the compositor")
+    parser.add_argument("--test-asking", action="store_true",
+                        help="test only: asks for a document and forges every answer")
     parser.add_argument("--try-session", action="store_true", help="the desktop to try: nothing is kept")
     arguments = parser.parse_args()
     action = arguments.action
@@ -42,6 +44,8 @@ def main() -> int:
     features = "native,sample" if arguments.sample else "native"
     if arguments.send_trees:
         features += ",send-trees"
+    if arguments.test_asking:
+        features += ",test-asking"
     if arguments.try_session:
         features += ",try-session"
     with native_workspace(EXAMPLE, environment, features) as root:

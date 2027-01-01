@@ -82,6 +82,29 @@ _start:
 "#
 );
 
+/// Every message of the question that is not for an app to send, with the numbers of the
+/// first questions, for the first two documents.
+#[cfg(feature = "test-asking")]
+fn forged(turn: u32) -> Message {
+    use volume_core::question::{GIVEN, THIS};
+    use Kind::*;
+    let (kind, value, document) = [
+        (Choice, THIS, true),
+        (Given, GIVEN, true),
+        (Checked, 1, false),
+        (Proposed, 0, true),
+        (Give, THIS, true),
+        (Stop, 0, false),
+        (Remind, 0, false),
+    ][turn as usize % 7];
+    let turn = turn / 7;
+    Message {
+        value,
+        object: u64::from(document) * u64::from(turn % 2),
+        revision: document.into(),
+        ..Message::new(kind, if kind == Remind { 0 } else { 1 + turn / 2 % 40 })
+    }
+}
 fn with_look(input: Input) -> Input {
     if cfg!(feature = "send-trees") {
         input.with_window_look_focus()
@@ -230,6 +253,8 @@ pub extern "C" fn table_main() -> ! {
     let mut confirmed = None;
     // The person wants a document, and init has not heard it yet.
     let mut wish = false;
+    #[cfg(feature = "test-asking")]
+    let mut turn = 0u32;
     let mut gap = None;
     let mut gap_visible = false;
     let mut target_visible = false;
@@ -280,6 +305,16 @@ pub extern "C" fn table_main() -> ! {
             };
             let message = Outgoing::new(TAG, &ask.encode()).unwrap_or_else(|_| fail(90));
             wish = native::send(config.registry, &message).is_err();
+        }
+        #[cfg(feature = "test-asking")]
+        if window_session {
+            turn = turn.wrapping_add(1);
+            let send = |m: Message| {
+                let message = Outgoing::new(TAG, &m.encode()).unwrap_or_else(|_| fail(90));
+                let _ = native::send(config.registry, &message);
+            };
+            send(Message::new(Kind::Ask, 0));
+            send(forged(turn));
         }
         // Only authenticated init control may retire or replace an owner.
         if let Some(message) = control(&config) {
