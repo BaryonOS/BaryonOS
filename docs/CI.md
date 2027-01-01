@@ -114,8 +114,8 @@ non-required: it is registered in the merge-hold catalogue (`.github/ci-impact.t
 flat image and runs the boot, power-off and fault cases; the two-serial device-tree case needs
 QEMU 9.1.0 or newer and is skipped on the runner's QEMU 8.2 without failing the job.
 
-The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme`, `drivers/ahci` and
-`drivers/hda` against the controllers of QEMU, and those of `pci_core::bridge` against its PCI
+The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme`, `drivers/e1000e`,
+`drivers/ahci` and `drivers/hda` against the controllers of QEMU, and those of `pci_core::bridge` against its PCI
 bridges, when a change can affect one of them. It builds no kernel. A failure stops the merge. The job `native-xhci` also
 builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe disk
 (`tools/run_nvme.py`). A pass of either is no evidence for a physical disk.
