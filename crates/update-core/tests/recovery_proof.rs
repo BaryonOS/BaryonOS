@@ -1100,3 +1100,36 @@ fn the_longest_registration_takes_every_step() {
     c.indices.other = true;
     assert_eq!(c.run().unwrap().len() - 1, STEPS);
 }
+
+/// The next start would abandon the trial of 7 and refuse everything up to it.
+#[test]
+fn beside_an_open_trial_of_a_lost_release_a_lower_one_does_not_start() {
+    let mut c = Computer::running();
+    c.registered = Variable::Absent;
+    let trial = TrialRecord {
+        state: TrialState::Pending,
+        slot: 1,
+        attempts: 1,
+        health_list: HEALTH_LIST_1,
+        generation: 9,
+        version: 7,
+        digest: [7; 24],
+        ..TrialRecord::provisioned()
+    };
+    c.indices.trial = Index::Written(trial.encode());
+    c.slots = [release(6), None];
+    assert_eq!(c.reason(), Reason::Release(5));
+    for (slot, starts) in [(release(7), Some(7)), (release(8), Some(8))] {
+        c.slots[1] = slot;
+        assert_eq!(c.end().starts(), starts);
+    }
+    c.slots[1] = Some(SlotView {
+        version: 7,
+        digest: [0xee; 32],
+    });
+    assert_eq!(c.reason(), Reason::Release(5));
+    // Without the base TRIAL is written again, and the trial is no longer open.
+    c.policy = Index::Absent;
+    c.slots = [release(6), None];
+    assert_eq!(c.end().starts(), Some(6));
+}

@@ -8,6 +8,7 @@ use crate::registration::{first_floor, Index, Indices, Pending, Registered, Vari
 use crate::sha256;
 use crate::trial::{
     confirmed, install_target, FloorRecord, SlotView, TrialRecord, TrialState, MAX_ATTEMPTS,
+    TRIAL_DIGEST_LEN,
 };
 use crate::trial_tpm::{
     NvSpec, ATTR_UPDATE_ORDINARY, NV_PUBLIC_MAX, P_RECOVERY, TPMA_NV_WRITTEN, TPM_ALG_SHA256,
@@ -365,8 +366,16 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
         floor
     } else {
         // Only as a trial: the highest one, and never without a recovery image of its version.
-        (releases().map(|s| s.version))
-            .filter(|version| *version > floor.max(refused))
+        // An open trial that stays refuses everything up to its version, except itself.
+        let open = (left.trial).filter(|t| base && t.state == TrialState::Pending);
+        let passes = |s: &&SlotView| {
+            s.version > floor.max(refused)
+                && open.is_none_or(|t| {
+                    s.version > t.version
+                        || (s.version == t.version && s.digest[..TRIAL_DIGEST_LEN] == t.digest)
+                })
+        };
+        (releases().filter(passes).map(|s| s.version))
             .max()
             .ok_or(Reason::Release(floor))?
     };
