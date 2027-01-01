@@ -2,7 +2,7 @@
   "date": "2027-01-01",
   "source_commit": "5dbd3a81d3c9ce513fe8551ccdce7a6bcb682595",
   "assessment_basis": "reviewed_main_commit",
-  "branch": "local/calc",
+  "branch": "claude/project-thread-7eyi5o",
   "task": "Names, roles and states of the Calculator window for assistive technology",
   "previous_score": 49,
   "summary": "49/100 unchanged. Calculator builds a semantic tree of its window, checked in host tests in 24 languages against the drawn texts and the places that answer a click. Most keys have only their sign as a name. Nothing sends the tree yet, so no screen reader can use it and no criterion is met."

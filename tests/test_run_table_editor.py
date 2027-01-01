@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import struct
 import sys
 import tempfile
 from contextlib import redirect_stdout
@@ -200,6 +201,133 @@ class SmokeContract(unittest.TestCase):
         # The fixture renders app-local pixels; x/y are screen offsets used by crop.
         self.assertEqual(table.CALCULATOR_BODY[2:], (320, 484))
         self.assertIn("const BODY: (u32, u32) = (320, 484);", fixture_code(FIXTURE.read_text()))
+
+
+class FakeMachine:
+    """What `--measure` asks of QEMU, answered at once by an app that gives a tree after each key."""
+    def __init__(self, process, deadline):
+        self.trace = []
+        self.app = {name: 1 for name in table.APP_WORDS}
+        self.pointer, self.buttons, self.trees, self.draft = [0, 0], 0, 0, ""
+
+    def screen(self, raw, role):
+        if role == "CALCULATOR":
+            return [self.app]
+        return [dict(CALCULATOR=self.app["GEN"], FOCUSED=1, POINTER_X=self.pointer[0], POINTER_Y=self.pointer[1],
+                     BUTTONS=self.buttons)]
+
+    def number(self, raw, name):
+        return self.app[name.rsplit(":", 1)[1]]
+
+    def memory(self):
+        image = bytearray(4 * 4096)
+        for name, at in table.APP_WORDS.items():
+            struct.pack_into("<Q", image, 2 * 4096 + at, self.app[name])
+        length = table.FULL_BYTES if self.draft.startswith(table.FULL) else 100
+        image[64:80] = table.TREE_MARK
+        struct.pack_into("<10Q", image, 80, self.trees, length, 0, 0, 0, 0, 0, 0, 0, 7)
+        return bytes(image)
+
+    def command(self, name, arguments=None):
+        if name == "query-cpus-fast":
+            return [{"thread-id": os.getpid()}]
+        if name == "pmemsave":
+            end = arguments["val"] + arguments["size"]
+            (self.directory / arguments["filename"]).write_bytes(self.memory()[arguments["val"]:end])
+        elif name == "screendump":
+            (self.directory / arguments["filename"]).write_bytes(b"picture")
+        elif name == "send-key":
+            keys = [key["data"] for key in arguments["keys"]]
+            self.draft = "" if keys == ["esc"] else self.draft + keys[-1] if len(keys[-1]) == 1 else self.draft
+            self.trees += 1
+            self.app["GEN"] += 1
+            for count in ("KEYS", "INPUT_ACKS"):
+                self.app[count] += 2 * len(keys)
+        else:
+            for event in arguments["events"]:
+                data = event["data"]
+                if event["type"] == "rel":
+                    self.pointer["xy".index(data["axis"])] += data["value"]
+                else:
+                    self.buttons = {"left": 1, "right": 2}[data["button"]] * data["down"]
+                    self.draft = ""
+
+    def close(self):
+        pass
+
+
+class Measure(unittest.TestCase):
+    def test_the_word_and_the_size_are_those_of_the_app(self):
+        folder = Path(table.ROOT) / "sdk/examples/table-editor/src"
+        size = re.search(r"pub const BYTES: usize = ([0-9_]+);", (folder / "full_tree.rs").read_text())
+        self.assertEqual(int(size[1]), table.FULL_BYTES)
+        self.assertIn(f'text.starts_with("{table.FULL}") => Some(Self::Full)', (folder / "trees.rs").read_text())
+        app = (folder / "app.rs").read_text()
+        for name, value in (("KEYS", "keys"), ("INPUT_ACKS", "acks"), ("GEN", "presented")):
+            self.assertIn(f"({table.APP_WORDS[name]}, {value}),", app)
+
+    def test_the_page_of_the_app_must_be_the_only_one(self):
+        machine = FakeMachine(None, None)
+        image = machine.memory()
+        self.assertEqual(table.app_page(image, machine.app), 2 * 4096)
+        for wrong in (image + image, bytes(len(image))):
+            with self.assertRaisesRegex(ValueError, "at [02] places"):
+                table.app_page(wrong, machine.app)
+
+    def test_spread_gives_measured_values_only(self):
+        self.assertEqual(table.spread(range(1, 41)), dict(n=40, p50=20, p95=38, max=40))
+        self.assertEqual(table.spread([3.14159]), dict(n=1, p50=3.14, p95=3.14, max=3.14))
+
+    def test_a_run_reports_the_same_times_with_and_without_trees(self):
+        """Only the order of the steps and the form of the report: nothing here is a time of a guest."""
+        parent = Path(table.ROOT) / "build"
+        parent.mkdir(exist_ok=True)
+        for trees in (True, False):
+            with self.subTest(trees=trees), tempfile.TemporaryDirectory(dir=parent) as temporary:
+                directory = Path(temporary)
+                rom = directory / "rom"
+                rom.write_bytes(b"rom")
+                process = Mock(pid=os.getpid(), returncode=33)
+                process.poll.return_value = None
+                machine = FakeMachine(None, None)
+
+                def start(command, *, cwd, **_):
+                    machine.directory = cwd
+                    (cwd / "serial.txt").write_bytes(table.END)
+                    return process
+
+                class Any(dict):
+                    __eq__ = lambda self, other: True
+                manifest = {"format_app": {"name": "table-editor-app", "sha256": "a", "elf": {}}}
+                stopped = dict.fromkeys(["serial"], lambda _: table.END)
+                with patch.multiple(
+                        table, BUILD=directory, source_hash=lambda: "a" * 64, environment=lambda: {"PATH": ""},
+                        validate_build=lambda *_: manifest, firmware=lambda: (rom, rom), check_esp=Mock(),
+                        check_image=Mock(), readonly_bytes=lambda _: 1, InputTimedQmp=lambda *_: machine,
+                        snapshots=machine.screen, last_number=machine.number, **stopped,
+                        crop=lambda *_: b"same", outcome=lambda _: Any(), fnv1a=lambda _: 0,
+                        generate_oracle=lambda *_: dict(
+                            command=[], exit=0, sha256={}, trees=dict.fromkeys(table.TREE_STATES, b"t" * 100),
+                            frames=Mock(__getitem__=lambda *_: b"same"))), \
+                        patch.object(table.subprocess, "check_output", return_value="0" * 40), \
+                        patch.object(table.subprocess, "Popen", side_effect=start), \
+                        patch.object(table.shutil, "which", return_value=str(rom)), \
+                        patch.object(table.shutil, "copytree"), \
+                        patch.object(table.volume_disk, "create_image"), \
+                        patch.object(table.time, "sleep"), redirect_stdout(io.StringIO()) as printed:
+                    result = table.run(timeout=60, bios_rom=rom, vga_rom=rom, trees=trees, measure=True)
+                self.assertIsNone(result.get("error"))
+                self.assertTrue(result["passed"])
+                measured = json.loads(printed.getvalue())["measured"]
+                self.assertEqual(measured, result["measured"])
+                self.assertEqual(measured["trees"], trees)
+                names = {name for name in measured if name.startswith("key_to")}
+                both = {"key_to_answer_ms", "key_to_picture_ms"}
+                more = {"key_to_tree_at_least_ms", "key_to_tree_at_most_ms"} if trees else set()
+                self.assertEqual(names, both | more)
+                for name in names:
+                    self.assertEqual(measured[name]["n"], table.MEASURED_KEYS)
+                self.assertEqual(measured.get("first_to_last_piece_ticks", {}).get("p50"), 7 if trees else None)
 
 
 class FormatAppOptIn(unittest.TestCase):
