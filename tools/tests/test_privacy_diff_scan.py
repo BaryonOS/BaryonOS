@@ -48,6 +48,24 @@ class Rules(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertEqual(rules(text), [rule])
 
+    def test_a_computer_model_is_found_in_records_only(self):
+        models = ["Ry" + "zen 5 1234X", "Ry" + "zen AI 9 HX 123", "Co" + "re i7-1234U", "Co" + "re(TM) Ultra 7 123H",
+                  "Rad" + "eon RX 1234 XT", "Rad" + "eon RX1234XT", "Ge" + "Force RTX 1234", "GT" + "X 1234",
+                  "Ry" + "zen(TM) 5 1234X", "Ry" + "zen-5-1234", "Co" + "re™ i7 1234U", "i" + "7-12345K", "Rad" + "eon 123M"]
+        for text in models:
+            with self.subTest(text=text):
+                for folder in ("verification/x", "history", "progress/assessments", "handoffs/a"):
+                    self.assertEqual(rules(f"measured on {text}, one run", f"docs/{folder}/a.md"), ["computer-model"])
+                for path in ("crates/cpu/src/lib.rs", "docs/drivers/HARDWARE-TARGETS.md", "docs/driver-knowledge/GPU.md"):
+                    self.assertEqual(rules(text, path), [])
+        for text in ("AMD EPYC 7763 64-Core Processor", "Ry" + "zen", "a Rad" + "eon driver", "GTX", "RTX 2026", "NET:RX 1026", "RX1619",
+                     "one local x86-64 computer", "-cpu EPYC-Rome"):
+            with self.subTest(text=text):
+                self.assertEqual(rules(text, "docs/verification/x/README.md"), [])
+        allowed = [{"rule": "computer-model", "paths": ["docs/verification/x/README.md"]}]
+        self.assertEqual(rules(models[0], "docs/verification/x/README.md", allowed), [])
+        self.assertEqual(rules(models[0], "docs/verification/y/README.md", allowed), ["computer-model"])
+
     def test_padded_artifact_keys_keep_the_complete_match(self):
         pattern, = scan.RULES["key-material"]
         assignment = "Private" + "Key = " + "A" * 43 + "="
