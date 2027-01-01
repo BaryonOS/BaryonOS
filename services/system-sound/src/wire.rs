@@ -1,6 +1,7 @@
 //! Requests to the sound process. One way, one message each, little-endian, and of
 //! one exact length per kind. The sender follows from the endpoint and is not in
-//! the message. Anything unexpected is refused as a whole.
+//! the message. Anything unexpected is refused as a whole. The first byte holds
+//! `VERSION` in its high four bits and the kind in its low four.
 //!
 //! | Kind | Bytes after the first |
 //! | --- | --- |
@@ -9,6 +10,12 @@
 //! | 3 POLICY | profile, four percentages (master, system, notifications, interaction), flags (1 mono, 2 Focus, 4 locked), then per event: bits 0 and 1 the choice (0 none, 1 off, 2 on), bit 2 allowed in Focus |
 use crate::{Output, Profile, SoundId, ALL};
 
+/// Raise this when a message changes, or the order or meaning of an event number.
+/// A receiver knows one version and refuses every other.
+pub const VERSION: u8 = 1;
+const KIND_CUE: u8 = VERSION << 4 | 1;
+const KIND_STOP: u8 = VERSION << 4 | 2;
+const KIND_POLICY: u8 = VERSION << 4 | 3;
 const CUE: usize = 11;
 const STOP: usize = 2;
 pub const MESSAGE_MAX: usize = 7 + ALL.len();
@@ -40,18 +47,18 @@ impl Message {
                 background,
                 committed_ms,
             } => {
-                out[..3].copy_from_slice(&[1, *id as u8, u8::from(*background)]);
+                out[..3].copy_from_slice(&[KIND_CUE, *id as u8, u8::from(*background)]);
                 out[3..CUE].copy_from_slice(&committed_ms.to_le_bytes());
                 CUE
             }
             Self::Stop(id) => {
-                out[..STOP].copy_from_slice(&[2, *id as u8]);
+                out[..STOP].copy_from_slice(&[KIND_STOP, *id as u8]);
                 STOP
             }
             Self::Policy(policy) => {
                 let percent = |value: u8| if value > 100 { 0 } else { value };
                 out[..7].copy_from_slice(&[
-                    3,
+                    KIND_POLICY,
                     policy.profile as u8,
                     percent(policy.master),
                     percent(policy.system),
@@ -74,13 +81,13 @@ impl Message {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let event = |number: u8| ALL.get(usize::from(number)).copied();
         match *bytes {
-            [1, id, background @ 0..=1, ref committed_ms @ ..] => Some(Self::Cue {
+            [KIND_CUE, id, background @ 0..=1, ref committed_ms @ ..] => Some(Self::Cue {
                 id: event(id)?,
                 background: background == 1,
                 committed_ms: u64::from_le_bytes(committed_ms.try_into().ok()?),
             }),
-            [2, id] => Some(Self::Stop(event(id)?)),
-            [3, profile, master @ 0..=100, system @ 0..=100, notifications @ 0..=100, interaction @ 0..=100, flags @ 0..=7, ref events @ ..] =>
+            [KIND_STOP, id] => Some(Self::Stop(event(id)?)),
+            [KIND_POLICY, profile, master @ 0..=100, system @ 0..=100, notifications @ 0..=100, interaction @ 0..=100, flags @ 0..=7, ref events @ ..] =>
             {
                 let events: &[u8; ALL.len()] = events.try_into().ok()?;
                 if events.iter().any(|&e| e > 7 || e & 3 == 3) {

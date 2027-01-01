@@ -464,8 +464,13 @@ fn messages_survive_the_trip_and_anything_unexpected_is_refused() {
         changed[at] = value;
         assert_eq!(Message::decode(&changed[..length]), None, "byte {at}");
     }
-    assert_eq!(Message::decode(&[2, ALL.len() as u8]), None);
-    assert_eq!(Message::decode(&[4, 0]), None);
+    assert_eq!(Message::decode(&[0x12, ALL.len() as u8]), None);
+    assert_eq!(Message::decode(&[0x14, 0]), None);
+    // Another version of the same message is refused, also when it fits.
+    assert!(Message::decode(&[0x12, 0]).is_some());
+    for version in (0..16).filter(|&version| version != 1) {
+        assert_eq!(Message::decode(&[version << 4 | 2, 0]), None, "{version}");
+    }
 }
 
 #[cfg(not(feature = "every-sound"))]
