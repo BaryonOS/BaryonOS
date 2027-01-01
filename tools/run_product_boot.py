@@ -48,7 +48,7 @@ import run_tpm
 import run_update as ru
 import tpm_seed
 import update_disk as disk
-from volatile_disk import VolatileDisk
+from volatile_disk import VolatileDisk, write_sparse
 
 OUT = BUILD / "run" / "product-boot"
 TIMEOUT = 300
@@ -650,7 +650,7 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
         install_disk.write(state_dir / "medium.img", bytes(store), esp_image.build_image(OUT / f"esp-{case['loader']}"),
                            install_disk.SIZE, medium=True)
         store = (state_dir / "medium.img").read_bytes()
-    (state_dir / "store.img").write_bytes(store)
+    write_sparse(state_dir / "store.img", store)
     vars_path = state_dir / "OVMF_VARS.fd"
     if case["floor"] is None:
         shutil.copy2(template, vars_path)
@@ -705,6 +705,8 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
 
 def with_copies(store: bytes, lines) -> bytes:
     """The store after the second copies that these loader lines report, and nothing else."""
+    if COPIED_A not in lines and COPIED_B not in lines:
+        return store  # A copy of a whole store costs a third of a second.
     after = bytearray(store)
     for line, target, source in ((COPIED_A, "A", "B"), (COPIED_B, "B", "A")):
         if line in lines:
@@ -713,7 +715,7 @@ def with_copies(store: bytes, lines) -> bytes:
             length = disk.parse_manifest(data[:disk.MANIFEST_LEN])["image_length"]
             for at, part in ((to_manifest, data), (to_image, disk.region(store, image, -(-length // disk.SECTOR) * disk.SECTOR))):
                 after[at * disk.SECTOR:at * disk.SECTOR + len(part)] = part
-    return bytes(after)
+    return after
 
 
 PARTS = {"0": "recovery-0", "1": "recovery-1", "A": "A", "B": "B", "inbox": "recovery-inbox"}
@@ -732,7 +734,7 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
     start = bytearray((state_dir / "store.img").read_bytes())
     for region, image in (("B", "m3"), ("recovery-0", "r2"), ("recovery-inbox", "r3")):
         place(start, region, image)
-    (state_dir / "store.img").write_bytes(start)
+    write_sparse(state_dir / "store.img", start)
     (state_dir / "OVMF_VARS.fd").write_bytes(seeded)
     digest = hashlib.sha256((OUT / "m3.bin").read_bytes()[:84]).digest()
     report = dict(schema_version=1, chain=name, source_sha256=frozen, boots=[], passed=False)
@@ -760,7 +762,7 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 store = bytearray((state_dir / "store.img").read_bytes())
                 for data in (store, *([drive.medium] if drive else [])):
                     data[at:at + disk.SECTOR] = disk.recovery_request(generation)
-                (state_dir / "store.img").write_bytes(store)
+                write_sparse(state_dir / "store.img", store)
             elif isinstance(step, str) and step.startswith(("lose-", "put:")):
                 region, image = step.split(":")[1:] if ":" in step else (PARTS[step[5:]], None)
                 store = bytearray((state_dir / "store.img").read_bytes())
@@ -770,20 +772,20 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                     else:
                         at = disk.REGIONS[region][0] * disk.SECTOR
                         data[at:at + disk.MANIFEST_SECTORS * disk.SECTOR] = bytes(disk.MANIFEST_SECTORS * disk.SECTOR)
-                (state_dir / "store.img").write_bytes(store)
+                write_sparse(state_dir / "store.img", store)
             elif isinstance(step, str) and step.startswith("flip:"):
                 region, byte = step.split(":")[1:]
                 store = bytearray((state_dir / "store.img").read_bytes())
                 for data in (store, start):
                     ru.mutate(data, [("flip_manifest", region, int(byte))])
-                (state_dir / "store.img").write_bytes(store)
+                write_sparse(state_dir / "store.img", store)
             elif step in ("damage-0", "damage-1", "damage-A", "damage-B", "damage-inbox", "damage-header"):
                 region = PARTS.get(step[7:])
                 store = bytearray((state_dir / "store.img").read_bytes())
                 # The comparison below is about what the loader changes.
                 for data in (store, start, *([drive.medium] if drive else [])):
                     ru.mutate(data, [("flip_image", region, 1000) if region else ("flip_header",)])
-                (state_dir / "store.img").write_bytes(store)
+                write_sparse(state_dir / "store.img", store)
             elif step == "refuse-copy":
                 drive.refuse_after = disk.REGIONS["recovery-1"][0] * disk.SECTOR
             elif step == "refuse-image":
@@ -834,7 +836,7 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                     raise ValueError(f"floors went from {floors} to {now}")
                 floors = now
                 # Only a slot that is reported as copied, or cut on the way, may change.
-                start = bytearray(with_copies(start, lines))
+                start = with_copies(start, lines)
                 for slot in partial:
                     first, image = (sector * disk.SECTOR for sector in disk.REGIONS[slot])
                     start[first:image + disk.MAX_IMAGE_LEN] = store[first:image + disk.MAX_IMAGE_LEN]

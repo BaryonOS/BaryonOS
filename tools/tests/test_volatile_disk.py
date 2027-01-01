@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from volatile_disk import ANSWER, CLOSE, EIO, EINVAL, FLUSH, OPTION, READ, REPLY, REQUEST, WRITE, VolatileDisk
+from volatile_disk import ANSWER, CLOSE, EIO, EINVAL, FLUSH, OPTION, READ, REPLY, REQUEST, WRITE, ZEROS, VolatileDisk, write_sparse
 
 
 class Client:
@@ -37,6 +37,19 @@ class Client:
         self.wire.write(struct.pack(">IHHQQI", REQUEST, 0, CLOSE, 7, 0, 0))
         self.wire.close()
         self.link.close()
+
+
+class SparseFile(unittest.TestCase):
+    def test_every_byte_is_there_and_zeros_take_no_room(self):
+        data = bytearray(5 * len(ZEROS) + 700)
+        data[len(ZEROS) - 1] = data[3 * len(ZEROS)] = data[-1] = 1
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "disk"
+            path.write_bytes(b"an older and longer file" * len(ZEROS))
+            for content in (data, bytes(5 * len(ZEROS))):
+                write_sparse(path, content)
+                self.assertEqual(path.read_bytes(), content)
+                self.assertLess(path.stat().st_blocks * 512, 4 * len(ZEROS))
 
 
 class Disk(unittest.TestCase):
