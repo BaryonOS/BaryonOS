@@ -105,8 +105,10 @@ jobs:
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked -p boot-protocol -p kernel-core
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml -- --include-ignored
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml --features security-key --test controller security_key
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml --features usb-storage -- --include-ignored stick
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 clippy --locked --manifest-path drivers/xhci/Cargo.toml --all-targets -- -D warnings
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 clippy --locked --manifest-path drivers/xhci/Cargo.toml --features security-key --all-targets -- -D warnings
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 clippy --locked --manifest-path drivers/xhci/Cargo.toml --features security-key,usb-storage --all-targets -- -D warnings
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked --manifest-path drivers/usb/Cargo.toml
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 clippy --locked --manifest-path drivers/usb/Cargo.toml --all-targets -- -D warnings
           python3 -B tools/tokenguard.py run -- cargo +1.101.0 fmt --manifest-path drivers/usb/Cargo.toml -- --check
