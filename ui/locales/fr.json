@@ -5163,6 +5163,81 @@
    "source": "d47d7cb0",
    "status": "ai-verified"
   },
+  "keyboard_title": {
+   "text": "Quel est ce clavier ?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Comparez ces cinq touches avec les vôtres : à droite de Tab, à droite de T, en bas à gauche, Shift avec 2, à droite de L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Proposée",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Ce sont mes touches",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Essayez vos touches",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Rien n'en est conservé.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Disposition du clavier",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Modifier",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "La disposition vaut pour ce démarrage et sera conservée une fois que vous serez connecté.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "La disposition ne vaut qu'ici. Rien de ce que vous aviez réglé ne change.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Une seule disposition vaut pour tous les claviers de cet appareil.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Cette disposition n'a pas de lettres latines. Les mots de passe se tapent avec anglais (États-Unis).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Votre mot de passe reste le même, mais il se trouve maintenant sur d'autres touches.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "La disposition du clavier a changé. Recommencez la saisie.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Non saisi : ce signe ne peut pas être utilisé ici.",
+   "source": "3b22f340",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Français",
    "source": "ba118bf7",

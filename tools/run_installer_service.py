@@ -860,6 +860,11 @@ def sign_in(machine: layouts.Machine, number: int) -> None:
         for _ in range(4):
             machine.keys("shift", "tab")
         enter()
+        # An English keyboard: its letter, Enter to choose it and Enter to go on; then past the field to try it.
+        machine.keys("e")
+        enter()
+        enter()
+        enter()
         type_text("test person")
         enter()
         type_text(auth.SECRET)
