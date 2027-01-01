@@ -855,9 +855,21 @@ impl Scene {
             needed -= area(now).min(area(from.1));
             let to = |percent: u16| {
                 let size = |length: u32| length * u32::from(percent) / u32::from(from.0);
+                // Calculator and Sheets both fit 320 × 183 logical pixels. At double
+                // text size, share the backing store instead of doubling unused height.
+                let default = self.default_body(index);
+                let compact = percent == 200
+                    && self.active_count > 3
+                    && matches!(index, 1 | 3)
+                    && from.0 == 100
+                    && (from.1.width, from.1.height) == (default.width, default.height);
                 self.fit_body(Rect {
                     width: size(from.1.width),
-                    height: size(from.1.height),
+                    height: if compact {
+                        366 * self.scale
+                    } else {
+                        size(from.1.height)
+                    },
                     ..from.1
                 })
             };
