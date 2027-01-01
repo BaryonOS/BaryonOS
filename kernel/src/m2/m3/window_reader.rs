@@ -10,10 +10,11 @@ use capability_core::ASSIST_READ;
 const ELF: &[u8] = include_bytes!(env!("NOS_WINDOW_ASSIST_ELF"));
 const _: () = assert!(ASSIST_SLOT == SLOTS && ASSIST_SLOT < MAX);
 
-/// Compositor words (`boot.rs`): its right to ask the kernel who holds `ASSIST_READ`, and
-/// its send handle to the reader. No word names the reader (C5).
+/// Compositor words (`boot.rs`): its right to ask the kernel who holds `ASSIST_READ`, its
+/// send handle to the reader, and where the reader asks. No word names the reader (C5).
 const COMP_OBSERVE: u64 = 704;
 const COMP_READER: u64 = 712;
+const COMP_ASKED: u64 = 968;
 /// Reader words (`assist.rs`): its send handle to the compositor, and its receive handle.
 const ASK: u64 = 48;
 const ANSWERS: u64 = 56;
@@ -25,11 +26,21 @@ const ANSWERS: u64 = 56;
 static mut STARTED: Option<(preferences::Principal, u64)> = None;
 /// The send handle of that compositor to the reader, or 0.
 static mut ANSWER: u64 = 0;
+/// The right of the present compositor to let a reader send to it.
+static mut GRANT: u64 = 0;
 
-/// Every group construction: the new compositor is the only one that may ask.
+/// Every group construction: the new compositor is the only one that may ask the kernel. It
+/// gets an endpoint on which only a reader sends, so that a reader that asks without end
+/// does not fill the queue of the services.
 pub(super) fn observer(s: &State, comp: u64) {
-    let observe = m4::engine().create_session_observe(comp).unwrap();
+    let e = m4::engine();
+    let observe = e.create_session_observe(comp).unwrap();
+    // Counted in `GROUP_ENDPOINTS` and `GROUP_NODES`.
+    let (asked, grant) = sign_in::ingress(e, comp).unwrap();
+    // SAFETY: as in `follow`.
+    unsafe { ptr::addr_of_mut!(GRANT).write(grant) };
     put(s, COMP, COMP_OBSERVE, observe);
+    put(s, COMP, COMP_ASKED, asked);
 }
 
 /// After everything that can open, lock or end a session, before a new display group, and at
@@ -130,7 +141,10 @@ fn connect(s: &State, pid: u64) -> Result<u64, Error> {
     // SAFETY: as in `follow`. First, so that `gone` closes it also after an error below.
     unsafe { ptr::addr_of_mut!(ANSWER).write(answer) };
     e.close(pid, grant)?;
-    put(s, ASSIST_SLOT, ASK, sign_in::to_screen(s, pid)?);
+    // SAFETY: as in `follow`.
+    let grant = unsafe { ptr::addr_of!(GRANT).read() };
+    let ask = e.bootstrap_delegate(s.processes[COMP].pid, grant, pid, SEND)?;
+    put(s, ASSIST_SLOT, ASK, ask);
     put(s, ASSIST_SLOT, ANSWERS, answers);
     put(s, COMP, COMP_READER, answer);
     Ok(read)
@@ -176,6 +190,13 @@ fn verify(s: &mut State, pid: u64, read: u64, key: u64) {
     );
     let (init, issue) = preferences::issued();
     let e = m4::engine();
+    let asks = e.endpoint_object(pid, word(s, ASSIST_SLOT, ASK));
+    require(
+        asks.is_ok()
+            && asks == e.endpoint_object(comp, word(s, COMP, COMP_ASKED))
+            && asks != Ok(sign_in::services()),
+        b"READER_ENDPOINT",
+    );
     require(
         e.process_usage(pid).map(|usage| usage.handles) == Ok(3)
             && e.derive(pid, read, ASSIST_READ) == Err(Error::Invalid)

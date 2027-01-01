@@ -205,10 +205,10 @@ At every request it asks `0xD5 assist_of` about the sender that the kernel names
 answers only a sender with `ASSIST_READ` in an active session, and later pieces only in
 the same session with the same unlock and switch epochs. Every other request gets no
 answer. A shell that shows the lock, a list of users, a request for authentication, the setup or
-the recovery key has no snapshot. The broker sends to the endpoint that the services of the
-compositor also use. Before it handles outside input, or gets speech, braille or
-`ASSIST_ACT`, it gets an endpoint of its own, served after the services, with at most one new
-snapshot in each turn. Trees of applications, deltas, announcements and actions are not built.
+the recovery key has no snapshot. The compositor has one endpoint on which only the
+broker sends. It reads one message there in each turn, after those of the services, so at most
+one new snapshot; a broker that asks without end delays nobody else. Trees of
+applications, deltas, announcements and actions are not built.
 
 **Between an application and the compositor** the messages exist as a library
 (`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them; nothing sends

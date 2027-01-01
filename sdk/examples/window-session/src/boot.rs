@@ -51,6 +51,8 @@ const ASSIST_AT: usize = SETTINGS_AT + 32;
 /// writes it while the compositor runs. The process itself is never named here: who asks
 /// for the view is the sender that the kernel names (`view`).
 pub const READER_AT: usize = ASSIST_AT + 8;
+/// With `sign-in`: the receive handle of the endpoint on which only that process sends.
+const ASKED_AT: usize = 968;
 /// Link with the project service. Boot-page word 728 is the receive handle of this
 /// compositor's one endpoint for service messages. With a settings service, word 680
 /// is another handle of the same endpoint; a repeated handle is refused. Zero: no service in this image, so no questions.
@@ -129,6 +131,9 @@ pub struct Bootstrap {
     pub assist: Option<AssistLink>,
     /// This compositor's `SESSION_OBSERVE` handle (raw; only `0xD5` uses it), or 0.
     pub observe: u64,
+    /// Where the process that reads the screen asks for the view.
+    #[cfg(feature = "sign-in")]
+    pub asked: ReceiveEndpoint,
     pub projects: Option<ProjectsLink>,
     pub installer: Option<InstallerLink>,
     /// None when the firmware names no language that the system has.
@@ -184,6 +189,7 @@ impl Bootstrap {
                 words[i] != 0
                     && ![LANGUAGE_FILE_AT / 8, FIRMWARE_LANGUAGE_AT / 8].contains(&i)
                     && !SIGN_IN.contains(&i)
+                    && !(cfg!(feature = "sign-in") && i == ASKED_AT / 8)
             })
             || (w(PROJECTS_AT) == 0 || w(INSTALLS_AT) != 0) && words[PEER..].iter().any(|v| *v != 0)
         {
@@ -247,6 +253,8 @@ impl Bootstrap {
         };
         #[cfg(not(feature = "assist-link"))]
         let assist = None;
+        #[cfg(feature = "sign-in")]
+        let asked = ReceiveEndpoint::from_handle(handle(w(ASKED_AT))?);
         let observe = w(ASSIST_AT);
         if observe != 0 {
             handle(observe)?;
@@ -292,6 +300,8 @@ impl Bootstrap {
             settings,
             assist,
             observe,
+            #[cfg(feature = "sign-in")]
+            asked,
             projects,
             installer,
             firmware_language: firmware_language(w(FIRMWARE_LANGUAGE_AT)),
@@ -328,8 +338,8 @@ impl Bootstrap {
         {
             return Err(Invalid);
         }
-        let mut handles = [0; 12 + 2 * MAX_APPS];
-        handles[..12].copy_from_slice(&[
+        let mut handles = [0; 13 + 2 * MAX_APPS];
+        handles[..13].copy_from_slice(&[
             w(48),
             w(56),
             w(64),
@@ -344,12 +354,13 @@ impl Bootstrap {
                 .or(b.installer.map(|link| link.send))
                 .map_or(0, |to| to.handle().raw()),
             w(PROJECTS_AT),
+            w(ASKED_AT),
         ]);
         for index in 0..app_count {
-            handles[12 + 2 * index] = w(168 + index * 64);
-            handles[13 + 2 * index] = w(176 + index * 64);
+            handles[13 + 2 * index] = w(168 + index * 64);
+            handles[14 + 2 * index] = w(176 + index * 64);
         }
-        let handles = &handles[..12 + 2 * app_count];
+        let handles = &handles[..13 + 2 * app_count];
         if handles
             .iter()
             .enumerate()
@@ -426,6 +437,15 @@ mod tests {
                 index + 30,
                 index + 1,
             ]);
+        }
+        #[cfg(feature = "sign-in")]
+        {
+            words[ASKED_AT / 8] = h(41);
+            for (asked, valid) in [(h(41), true), (0, false), (h(7), false)] {
+                let mut words = words;
+                words[ASKED_AT / 8] = asked;
+                assert_eq!(Bootstrap::decode(&words).is_ok(), valid, "{asked}");
+            }
         }
         let with = |observe, reader| {
             let mut words = words;
