@@ -6,7 +6,7 @@ name, installs that image and gives every case a copy of the installed computer.
 physical disk or TPM, and the image is refused by the release gate.
 
 `--computer` builds the kernel that may start on one physical computer (`kernel/src/m2/computer.rs`), for the
-devices of a virtual computer in the shape of a laptop: the disk behind a port, one USB controller and an IOMMU.
+devices of a virtual computer with the disk behind a port, one USB controller and an IOMMU.
 `--no-sign` also takes away the sign of a virtual machine, so that every start goes the way of a physical one.
 
 A case passes on what the disk, the TPM and the variables of Baryon OS are afterwards, not only on the
@@ -916,7 +916,7 @@ def main() -> int:
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--case", action="append", choices=CASES, help="Only this case. The image is always built.")
-    parser.add_argument("--computer", action="store_true", help="The kernel for one computer, in the shape of a laptop.")
+    parser.add_argument("--computer", action="store_true", help="The kernel for one computer, with the disk behind a port.")
     parser.add_argument("--no-sign", action="store_true", help="With --computer: no sign of a virtual machine.")
     args = parser.parse_args()
     if args.no_sign and not args.computer:
