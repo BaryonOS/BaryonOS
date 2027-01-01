@@ -697,10 +697,10 @@ pub fn run(
         if !first {
             usb(frames, paging);
         }
-        #[cfg(feature = "native-hda-beside")]
-        let sound = super::hda_probe::open(discovery, memory, frames, paging);
         match opened {
             Ok(disk) => {
+                #[cfg(feature = "native-hda-beside")]
+                let sound = super::hda_probe::open(discovery, memory, frames, paging);
                 // SAFETY: `open` mapped the registers here and nothing uses them before the
                 // first `poll`. CC is at 0x14, aligned, and reading it changes nothing.
                 let cc = unsafe { ((NVME_MMIO + 0x14) as *const u32).read_volatile() };

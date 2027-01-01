@@ -184,10 +184,21 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
 def run_case(case: str, timeout: int) -> dict:
     if case not in CASES or not 0 < timeout <= 240:
         raise ValueError("unknown case or invalid timeout")
-    machine = fixture_machine()
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("NOS_BUILD_DIR must be inside the checkout for QEMU runs")
     qemu_path(BUILD.resolve().relative_to(ROOT.resolve()).as_posix())
+    try:
+        return _run_case(case, timeout)
+    except Exception as error:
+        report = dict(schema_version=1, case=case, kernel_feature=BUILDS.get(case, FEATURE),
+                      passed=False, error=report_error(error, root=ROOT, build=BUILD))
+        save_json(BUILD / f"hda-{case}-report.json", report)
+        print(f"HDA {case}: failed before a complete report: {report['error']}")
+        return report
+
+
+def _run_case(case: str, timeout: int) -> dict:
+    machine = fixture_machine()
     frozen, feature = source_hash(), BUILDS.get(case, FEATURE)
     manifest_path = BUILD / "manifest.json"
     manifest_hash = sha256(manifest_path)

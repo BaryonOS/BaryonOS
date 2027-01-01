@@ -48,7 +48,7 @@ const CUT_EARLY: u32 = 1 << 9;
 const SERVICE_GONE: u32 = 1 << 10;
 /// No page is free when the card gets its entry in the IOMMU.
 #[cfg(feature = "native-hda-beside")]
-const NO_MEMORY: u32 = 1 << 10;
+const NO_MEMORY: u32 = 1 << 11;
 static CASE: AtomicU32 = AtomicU32::new(0);
 static GUARD: AtomicU64 = AtomicU64::new(0);
 
@@ -269,7 +269,9 @@ impl<F: FnMut(bool)> Trial<F> {
         let silent = self.sound.card().counts().silent;
         // The codec of QEMU keeps up to 20 ms that the card already gave, and a stop loses them.
         for _ in 0..5 {
-            self.tick();
+            if self.tick().is_none() {
+                stop(b"SOUND_LOST");
+            }
         }
         let counts = self.sound.card().counts();
         serial::hex(b"HDA:PLAYED:", counts.played.into());
@@ -291,7 +293,11 @@ fn marks() -> u32 {
         };
         // SAFETY: CPL0 on the one CPU, IF=0, and the value is dropped here.
         let id = unsafe { Mechanism1::new() }.read_u32(place, 0);
-        marks | u32::from(id == Ok(EDU)) << bit
+        let flag = 1 << bit;
+        // Keep the existing beside fixture's device 30, without aliasing SERVICE_GONE.
+        #[cfg(feature = "native-hda-beside")]
+        let flag = if bit == 10 { NO_MEMORY } else { flag };
+        marks | if id == Ok(EDU) { flag } else { 0 }
     })
 }
 
