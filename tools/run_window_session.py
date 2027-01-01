@@ -277,10 +277,11 @@ def check_lost_input(control, process, directory, case, deadline):
         wait(lambda: gone in b"".join(line + b"\n" for line in serial().split(b"\n")[:-1]
                                       if line.startswith((b"USB:READY", b"INPUT:"))),
              "The page stayed after a keyboard was connected")
-        time.sleep(3)
-        control.command("screendump", {"filename": "closed.ppm"})
-        if one_colour(directory / "closed.ppm") > 0.8:
-            raise ValueError("The page is still on the screen after a keyboard was connected")
+
+        def closed():
+            control.command("screendump", {"filename": "closed.ppm"})
+            return one_colour(directory / "closed.ppm") <= 0.8
+        wait(closed, "The page is still on the screen after a keyboard was connected")
     process.terminate()
     process.wait(timeout=10)
 
