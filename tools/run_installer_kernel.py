@@ -29,7 +29,7 @@ import install_order
 from release_image_gate import TRIAL_MARK
 import run_product_boot as rpb
 import run_tpm
-from run_signed_desktop import TABLE_USED, table_machine
+from run_signed_desktop import TABLE_USED, reserve_for_device, table_machine
 import run_window_session_net as net
 import tpm_seed
 
@@ -89,7 +89,7 @@ REASONS = {**dict.fromkeys((*CHANGES, *SIGNED_CASES, "missing-proof", "release-a
            "old-release": 7,
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
            "endorsement-password": 10,
-           **dict.fromkeys(LIMITS, 12), "hidden-p384": 11, "weak-key": 13, "no-key-memory": 14}
+           **dict.fromkeys(LIMITS, 12), "hidden-p384": 11, "weak-key": 13, "no-key-memory": 14, "device-memory": 14}
 # What someone between the computer and its TPM changes.
 CHANGED_TPM = {"hidden-p384": "hidden", "weak-key": "weak"}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
@@ -622,6 +622,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                ]
     command[command.index("-m") + 1] = SMALL.get(name, MEMORY)
+    if name == "device-memory":  # The firmware reserved everything above 256 MiB, and only its DMAR table says so.
+        command += reserve_for_device(directory, 256 << 20, 512 << 20)
     source = "format=raw,cache=writeback,file=medium.img" + (",readonly=on" if name == "read-only-medium" else "")
     if name == "medium-read-error":
         # In the release, which the loader reads last.
