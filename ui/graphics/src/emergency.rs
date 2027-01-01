@@ -182,9 +182,13 @@ mod tests {
         let (width, height) = (font.measure(text) + 8, font.height() + 8);
         let mut pixels = vec![0; (width * height) as usize];
         let area = Rect::new(0, 0, width, height);
-        Canvas::new(area, &mut pixels)
-            .unwrap()
-            .text(4, 4, text, font, 0xff_ffff);
+        Canvas::new(area, &mut pixels).unwrap().text(
+            4,
+            4,
+            text,
+            font,
+            crate::theme::ORBITAAL_DARK.text,
+        );
         pixels
     }
     fn all() -> String {
