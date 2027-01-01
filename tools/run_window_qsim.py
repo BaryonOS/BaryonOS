@@ -40,7 +40,7 @@ SETUP_HINTS = {
     "launch": "Check QEMU execution permissions and launch prerequisites",
 }
 SERVICES_READY = "WINDOW:INITMASK:00000000000000000255"
-SETTINGS_SHOWN = "WINDOW:SETTINGS:SHOWN:00000000000000000000"
+SETTINGS_SHOWN = "WINDOW:SETTINGS:SHOWN:"  # Zero until the desktop shows what the service answered.
 FORBIDDEN = ("FAIL", "PANIC", "WINDOW:FAULT_SLOT:", "WINDOW:RESTART_GENERATION:")
 SERIAL_LIMIT = 4 * 1024 * 1024
 FIELDS = ("DESKTOP", "SERVICE_CASES", "REPLIES", "REQUESTS", "MAX_WORK", "CANCELLATIONS",
@@ -203,14 +203,16 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             stage = "guest"
             control = QmpPipe(process, deadline)
 
-            def wait_for(marker: str):
+            def wait_for(marker: str, report: bool = False):
                 while True:
                     # Sample exit before reading: a marker written just before exit is still seen.
                     done = process.poll() is not None or time.monotonic() >= deadline
                     text = serial(directory / "serial.txt", live=True)
                     if any(word in text for word in FORBIDDEN):
                         raise ValueError("Guest reported a failure")
-                    if marker in text.splitlines():
+                    lines = text.splitlines()
+                    if (any(line.startswith(marker) and line[len(marker):].strip("0") for line in lines)
+                            if report else marker in lines):
                         return text
                     if done:
                         raise TimeoutError(f"Missing {marker}")
@@ -237,7 +239,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             wait_for(SERVICES_READY)
             # The services are ready before the desktop is drawn, and a slow machine stops for
             # seconds between two parts of one screen.
-            wait_for(SETTINGS_SHOWN)
+            wait_for(SETTINGS_SHOWN, report=True)
             settled(screen, deadline, pause=2.5)
             for chord in ("meta_l+a", *["down"] * 5):
                 net.press_drawn(control, directory, chord)
