@@ -18,6 +18,7 @@ Until now the kernel could only play through the sound device of a virtual machi
 
 ## Limits
 
+- After a plug goes in or out, the sound of the test service stays off: nothing opens the output again. A service for a product has to do that. No trial changes a plug in the kernel.
 - A built-in device on bus 0 can use the number of another one. A hostile card could so reach the pages of the disk. A physical computer therefore needs its own approval from the project owner.
 - An AMD IOMMU has other bits for "record nothing". Until the kernel sets them, there is no sound behind one.
 - A card that writes to the addresses of interrupts is refused, and that is recorded whatever the entry says. Such a card can still close the disk and USB.
@@ -53,7 +54,7 @@ Until now the kernel could only play through the sound device of a virtual machi
 | Case | What it shows |
 | --- | --- |
 | `service-late` | The process sends one period through 0xC1 and then nothing for 200 ms: that period once, silence, and no repeat |
-| `service-gone` | The process ends while its sound plays: the stream is off in the same call, and after that the card opens again for a next service |
+| `service-gone` | The process ends while sound waits: its own first period, and then periods that the kernel sends in its place until the process ends. The register of the stream says off within 100 us, in the same call. After that the card opens again. The recording does not show the moment of the end, and no second service plays |
 
 The IOMMU and the card are those of QEMU. Its codec keeps up to 20 ms of sound, so the trial waits that long before an ordinary stop.
 

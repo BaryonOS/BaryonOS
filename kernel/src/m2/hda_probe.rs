@@ -211,6 +211,9 @@ impl<F: FnMut()> Trial<F> {
                 stop(b"SOUND_LOST");
             }
         }
+        // Before the ticks below, whose silence is not a pause.
+        #[cfg(feature = "native-hda-beside")]
+        let silent = self.sound.card().counts().silent;
         // The codec of QEMU keeps up to 20 ms that the card already gave, and a stop loses them.
         for _ in 0..5 {
             self.tick();
@@ -221,7 +224,7 @@ impl<F: FnMut()> Trial<F> {
         serial::hex(b"HDA:LATE:", counts.late.into());
         // A disk that is slow on the host can leave the card without sound for a period.
         #[cfg(feature = "native-hda-beside")]
-        serial::hex(b"HDA:SILENT:", counts.silent.into());
+        serial::hex(b"HDA:SILENT:", silent.into());
     }
 }
 

@@ -7,7 +7,11 @@ use super::{
     hda_probe, paging, FRAME_COUNT,
 };
 use crate::serial;
-use baryon_os_hda::{card::Status, codec::Kind, stream::PERIOD_BYTES};
+use baryon_os_hda::{
+    card::Status,
+    codec::Kind,
+    stream::{PERIOD_BYTES, QUEUE},
+};
 use boot_protocol::{acpi::Discovery, MemoryMap};
 use core::{hint::spin_loop, ptr::addr_of_mut};
 use kernel_core::Frames;
@@ -100,7 +104,8 @@ pub fn drain() {
     if service.sound.tick().is_none() {
         stop(b"CARD");
     }
-    while service.feeds {
+    // No more rounds than the card takes, whatever position it reports.
+    for _ in 0..if service.feeds { QUEUE } else { 0 } {
         match service.sound.card().submit(|at| at as u32 | 1 << 16) {
             Ok(true) => {}
             Ok(false) => break,
@@ -177,11 +182,20 @@ pub fn submit(page: u64, offset: u64, length: u64) -> Submit {
     Submit::Queued
 }
 
-/// The service ends: its sound stops in this call, without a wait.
+/// A card may take 40 us to stop its stream (specification, 4.5.4).
+const STOP_US: u64 = 100;
+
+/// The service ends: its sound stops in this call.
 pub fn exit_fence() {
     let Some(service) = service() else { return };
-    if service.sound.card().close().is_err() || hda::plays() {
-        stop(b"STILL_PLAYS");
+    if service.sound.card().close().is_err() {
+        stop(b"CLOSE");
+    }
+    let end = service.clock.now_us() + STOP_US;
+    while hda::plays() {
+        if service.clock.now_us() > end {
+            stop(b"STILL_PLAYS");
+        }
     }
     service.feeds = false;
     service.ended = true;

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""QEMU runner: the kernel plays sound over an emulated Intel HD Audio controller without a process.
+"""QEMU runner: the kernel plays sound over an emulated Intel HD Audio controller.
 
-One case per disposable guest, all with the kernel feature native-hda. A test device `edu` at a place of its own tells
+One case per disposable guest, with the kernel feature native-hda: the kernel plays. In the cases `service-*`
+(feature test-h03-audio-hda) a process plays through call 0xC1. A test device `edu` at a place of its own tells
 the kernel which case this is. Oracles independent of the report of the kernel:
 - the exact serial lines after the single EBS handoff, and the exit code;
 - the recording of QEMU, frame by frame: every frame of the pattern once and in order, and nothing but silence around
@@ -216,7 +217,8 @@ def run_case(case: str, timeout: int) -> dict:
                   source_fingerprint_version=3, source_sha256=frozen, manifest_sha256=manifest_hash,
                   kernel_sha256=manifest["kernel"]["sha256"], loader_sha256=manifest["loader"]["sha256"],
                   run_directory=rel, **firmware_hashes, **stats,
-                  scope="Emulated sound card, driven by the kernel alone. No process and no physical card",
+                  scope="Emulated sound card, never a physical one. " + (
+                      "A process sends the first period" if case in SERVICE else "The kernel plays, without a process"),
                   stdout=stdout, stderr=stderr, passed=False)
     try:
         check_output_bound(out, err)
