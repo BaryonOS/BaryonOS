@@ -672,7 +672,7 @@ fn measure(bench: &mut Bench, made: &mut bool) -> Ended {
             at(2, bench.tidy())?;
             *made = false;
             at(2, bench.stop())?;
-            Ok(b"MEASURE:REMOVED. NOTHING OF THIS DRIVE IS LEFT. START IT AGAIN TO MEASURE")
+            Ok(b"MEASURE:REMOVED. NOTHING IS LEFT. TAKE THIS DRIVE OUT. AGAIN ONLY TO MEASURE")
         }
     }
 }
@@ -799,7 +799,7 @@ fn second(bench: &mut Bench, made: &mut bool, before: [u8; 8], now: [u8; 8]) -> 
     fact(b"WRONG ATTEMPTS AT THE END: ", failed.into());
     step(6, b"STOPPING THE TPM");
     at(6, bench.stop())?;
-    Ok(b"MEASURE:COMPLETE. TAKE A PHOTO AND TURN OFF")
+    Ok(b"MEASURE:COMPLETE. TAKE A PHOTO, TURN OFF AND TAKE THIS DRIVE OUT")
 }
 
 /// Makes the key once more and takes that back after 200 ms.
