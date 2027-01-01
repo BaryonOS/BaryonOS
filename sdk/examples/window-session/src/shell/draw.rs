@@ -58,6 +58,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         for action in actions.into_iter().flatten() {
             let r = action.bounds;
+            // The heading can be in a different tile from the first card.
+            if action.id == desktop::DOCUMENT {
+                let y = r.y - (small.height() + 6 * scale) as i32;
+                if Rect::new(0, y, width, small.height()).intersects(c.bounds()) {
+                    c.text(r.x, y, UI.documents(), small, pal.text);
+                }
+            }
             if !r.intersects(c.bounds()) {
                 continue;
             }
@@ -74,10 +81,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 1
             };
             c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
-            if action.id == desktop::DOCUMENT {
-                let y = r.y - (small.height() + 6 * scale) as i32;
-                c.text(r.x, y, UI.documents(), small, pal.text);
-            }
             if action.id >= desktop::WINDOW {
                 let y = mid - ((bold.height() + small.height() + 4 * scale) / 2) as i32;
                 c.symbol(
