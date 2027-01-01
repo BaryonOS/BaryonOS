@@ -9,11 +9,19 @@
 //! [`Disk::open`] the file system in it. Sources: Microsoft's FAT description, ECMA-107 and
 //! UEFI 2.11, chapters 5 and 13.3.
 //!
-//! Limits: no FAT12 and no exFAT, only the four entries of an MBR itself, and no repair of a
-//! GPT from its second copy. A file whose chain goes on after its size is refused at its last
-//! bytes, because that can be a circle. Two files that share clusters are not noticed. Letters
-//! outside ASCII in a short name are not decoded. Every walk ends, but on a large disk that can
-//! take many reads, so the caller needs a limit of time.
+//! Limits:
+//! - No FAT12 and no exFAT, only the four entries of an MBR itself, and no repair of a GPT from
+//!   its second copy.
+//! - Refused, although some tools make them: FAT32 with fewer than 65525 clusters
+//!   ([`Error::SmallFat32`]) and a file system larger than its partition ([`Error::Volume`]).
+//! - A file is read up to its size. A chain that runs in a circle or goes on after the size is
+//!   not always noticed, and neither are two files that share clusters.
+//! - Letters outside ASCII in a short name are not decoded.
+//! - Every walk ends, but on a large disk that can take many reads, so the caller needs a limit
+//!   of time.
+//!
+//! Other formats are not named here. `services/volume/src/foreign.rs` recognises them, and a
+//! caller can give it the blocks from [`Partition::start`]. Nothing connects the two yet.
 
 mod directory;
 mod volume;
@@ -22,11 +30,16 @@ pub use directory::{Directory, Doubts, Entry};
 pub use volume::{File, Volume};
 
 use boot_protocol::gpt;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_BLOCK: usize = 4096;
 /// A table for 128 partitions has 16 KiB. The limit keeps a false count from reading the
 /// whole disk.
 const MAX_GPT_BYTES: u64 = 128 * 1024;
+
+/// Gives every disk its own number. A stick that comes after another is another disk, also if
+/// both have their file system at the same place.
+static DISKS: AtomicU64 = AtomicU64::new(0);
 
 /// The source of the blocks. The reader never asks for a block at or after `count()`.
 pub trait Blocks {
@@ -55,6 +68,8 @@ pub enum Error {
     NotFat,
     /// FAT12, which this reader does not open.
     Fat12,
+    /// FAT32 with so few clusters that Microsoft's description calls it FAT16 or FAT12.
+    SmallFat32,
     /// The file system was made for another block size.
     SectorSize,
     /// The first sector of the file system contradicts itself or the partition.
@@ -65,6 +80,8 @@ pub enum Error {
     DirectoryTooLong,
     /// A file was opened as a directory, or a directory as a file.
     WrongKind,
+    /// An entry, file or directory was used with another volume than its own.
+    OtherVolume,
 }
 
 /// How a disk is divided.
@@ -116,6 +133,7 @@ impl Partition {
 /// A disk, with room for the one block that was read last.
 pub struct Disk<B> {
     source: B,
+    number: u64,
     size: usize,
     count: u64,
     held: Option<u64>,
@@ -130,6 +148,7 @@ impl<B: Blocks> Disk<B> {
         }
         Ok(Self {
             source,
+            number: DISKS.fetch_add(1, Ordering::Relaxed),
             size,
             count,
             held: None,
@@ -156,17 +175,22 @@ impl<B: Blocks> Disk<B> {
     /// Finds out how the disk is divided. A stick often has no table and one file system from
     /// its first block. Both ways have the same mark at the end of the first sector, and the
     /// first sector of a file system has program code where a table would be. So it is a table
-    /// only if all four entries have a possible first byte and none starts at block 0.
+    /// only if every used entry has a possible first byte. Some tools describe the whole stick
+    /// in an entry from block 0: that is no table if a FAT file system starts there.
     pub fn table(&mut self) -> Result<Table, Error> {
         let sector = self.load(0)?;
-        let entries = || (0..4).map(|place| &sector[446 + 16 * place..]);
+        let used = || {
+            let entries = (0..4).map(|place| &sector[446 + 16 * place..]);
+            entries.filter(|entry| entry[4] != 0)
+        };
         if sector[510..512] != [0x55, 0xaa]
-            || entries().all(|entry| entry[4] == 0)
-            || entries().any(|entry| entry[0] & 0x7f != 0 || (entry[4] != 0 && le32(entry, 8) == 0))
+            || used().next().is_none()
+            || used().any(|entry| entry[0] & 0x7f != 0)
+            || (used().any(|entry| le32(entry, 8) == 0) && volume::is_fat(sector))
         {
             return Ok(Table(Kind::Whole));
         }
-        if entries().all(|entry| entry[4] != 0xee) {
+        if used().all(|entry| entry[4] != 0xee) {
             return Ok(Table(Kind::Mbr));
         }
 
@@ -204,6 +228,10 @@ impl<B: Blocks> Disk<B> {
                     return Ok(None);
                 }
                 let start = u64::from(le32(entry, 8));
+                if start == 0 {
+                    // The table itself stands there.
+                    return Err(Error::Table);
+                }
                 (start, start + u64::from(le32(entry, 12)))
             }
             Kind::Gpt {
