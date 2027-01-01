@@ -576,9 +576,10 @@ pub(super) fn link(s: &State, comp: u64, answers: u64) {
     }
 }
 
-/// Lets `pid` send to the present compositor on its endpoint for service messages.
-pub(super) fn to_screen(s: &State, pid: u64) -> Result<u64, Error> {
-    m4::engine().bootstrap_delegate(s.processes[COMP].pid, linked().comp, pid, SEND)
+/// The object of the endpoint for the messages of all services to the compositor.
+#[cfg(feature = "test-window-session-sign-in")]
+pub(super) fn services() -> usize {
+    linked().answers
 }
 
 /// The display group is replaced: no message goes to the one that ended.

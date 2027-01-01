@@ -1522,11 +1522,6 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
-            #[cfg(feature = "sign-in")]
-            if message.2 == view::TAG {
-                show_reader(&boot, opened, scene, message.0, message.3);
-                continue;
-            }
             project_service!();
             if let Some(installer) = (scene.shell.installer())
                 .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
@@ -1541,6 +1536,17 @@ fn run() -> ! {
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
                 changed |= scene.note_lost_change();
+            }
+        }
+        // After the services, and one question in each turn: a reader that asks without end
+        // does not fill their queue and costs one view in each turn.
+        #[cfg(feature = "sign-in")]
+        if let Ok(question) = native::receive(boot.asked) {
+            received_this_pass = true;
+            if question.cap_count() != 0 {
+                let _ = native::close_received_caps(&question);
+            } else if question.tag() == view::TAG {
+                show_reader(&boot, opened, scene, question.sender(), question.payload());
             }
         }
         if changed {
@@ -2269,10 +2275,16 @@ fn run() -> ! {
             support::put(BETWEEN, 1);
         }
         if input_calls {
-            let mut from = [boot.ingress, boot.input_reply, boot.ingress];
+            let mut from = [boot.ingress; 4];
+            from[1] = boot.input_reply;
             let mut count = 2;
             if let Some(services) = services {
                 from[count] = services;
+                count += 1;
+            }
+            #[cfg(feature = "sign-in")]
+            {
+                from[count] = boot.asked;
                 count += 1;
             }
             let ready = idle
