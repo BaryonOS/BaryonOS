@@ -331,7 +331,7 @@ fn memory_for(
     }
     #[cfg(feature = "native-hda-beside")]
     super::hda_probe::use_up(frames);
-    let mut domain = iommu::establish(discovery, frames, paging, lease, None, &grants.each_ref())
+    let mut domain = iommu::establish(discovery, frames, paging, lease, &[], &grants.each_ref())
         .map_err(|_| Refused::Isolation)?;
     if !super::hda_probe::records() {
         domain.record_nothing().map_err(|_| Refused::Isolation)?;
