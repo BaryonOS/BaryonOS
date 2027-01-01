@@ -61,10 +61,11 @@
 <summary>Sur cette page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
 <li><a href="#part-1">L’ordinateur pour lequel Baryon OS est conçu</a></li>
-<li><a href="#part-2">Ce qui doit encore fonctionner sur de vrais ordinateurs</a></li>
-<li><a href="#part-3">Le programme d’installation</a></li>
-<li><a href="#part-4">Ce qu’il faut pour qu’un appareil soit pris en charge</a></li>
-<li><a href="#part-5">Ce qu’il faut pour une version publiée</a></li>
+<li><a href="#part-2">Démarrages d’essai sur un ordinateur portable</a></li>
+<li><a href="#part-3">Ce qui doit encore fonctionner sur de vrais ordinateurs</a></li>
+<li><a href="#part-4">Le programme d’installation</a></li>
+<li><a href="#part-5">Ce qu’il faut pour qu’un appareil soit pris en charge</a></li>
+<li><a href="#part-6">Ce qu’il faut pour une version publiée</a></li>
 </ol>
 </details>
 </div><div class="budget-card">
@@ -77,24 +78,35 @@
 <nav class="rail" aria-label="Sur cette page">
 <ol>
 <li><a href="#part-1">L’ordinateur pour lequel Baryon OS est conçu</a></li>
-<li><a href="#part-2">Ce qui doit encore fonctionner sur de vrais ordinateurs</a></li>
-<li><a href="#part-3">Le programme d’installation</a></li>
-<li><a href="#part-4">Ce qu’il faut pour qu’un appareil soit pris en charge</a></li>
-<li><a href="#part-5">Ce qu’il faut pour une version publiée</a></li>
+<li><a href="#part-2">Démarrages d’essai sur un ordinateur portable</a></li>
+<li><a href="#part-3">Ce qui doit encore fonctionner sur de vrais ordinateurs</a></li>
+<li><a href="#part-4">Le programme d’installation</a></li>
+<li><a href="#part-5">Ce qu’il faut pour qu’un appareil soit pris en charge</a></li>
+<li><a href="#part-6">Ce qu’il faut pour une version publiée</a></li>
 </ol>
 </nav>
 <article class="text">
 
 <section id="part-1" aria-labelledby="h-1">
 <h2 id="h-1">L’ordinateur pour lequel Baryon OS est conçu</h2>
-<p>Baryon OS est conçu pour les PC dotés d’un processeur Intel ou AMD 64 bits (x86_64) et d’un micrologiciel UEFI. L’installation nécessite une puce de sécurité TPM 2.0. Pour le moment, il n’est testé que dans QEMU, un programme qui imite un ordinateur. Cela ne montre pas qu’un portable, un PC, une carte graphique ou un adaptateur Wi-Fi donné fonctionne.</p>
+<p>Baryon OS est conçu pour les PC dotés d’un processeur Intel ou AMD 64 bits (x86_64) et d’un micrologiciel UEFI. L’installation nécessite une puce de sécurité TPM 2.0. La plupart des tests se font dans QEMU, un programme qui imite un ordinateur. Quelques démarrages d’essai ont eu lieu sur un seul ordinateur portable. Ni les uns ni les autres ne permettent de savoir si un autre portable, un autre PC, une autre carte graphique ou un autre adaptateur Wi-Fi fonctionne.</p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">Ce qui doit encore fonctionner sur de vrais ordinateurs</h2>
-<p>Les exigences de publication comprennent encore une matrice du matériel pris en charge, une installation et une récupération sûres, un affichage graphique et un son utilisables, le matériel réseau, la mise en veille et la reprise, le comportement thermique et celui de la batterie, les frontières DMA/IOMMU et des charges de travail combinées répétées. Ces fonctions peuvent échouer d’une manière qu’une machine virtuelle ne modélise pas.</p>
+<h2 id="h-2">Démarrages d’essai sur un ordinateur portable</h2>
+<p>Le 31 décembre 2026 et le 1er janvier 2027, des versions de test ont démarré depuis une clé USB sur un seul ordinateur portable à processeur Intel. Rien n’a été installé.</p>
+<ul>
+  <li><strong>Bureau.</strong> Le bureau s’est affiché, et le clavier et le pavé tactile intégrés ont fonctionné. La Calculatrice, le menu et Paramètres étaient utilisables.</li>
+  <li><strong>Extinction.</strong> Lors du premier essai du bureau, l’ordinateur est resté allumé lorsque le système s’est arrêté. Avec une version corrigée, il s’est éteint de lui-même.</li>
+  <li><strong>Disque NVMe.</strong> Un programme de test distinct a démarré le disque intégré, lui a demandé de s’identifier, puis l’a arrêté. Ce programme ne contient aucune commande de lecture ou d’écriture de données. Le système déjà présent sur le disque a ensuite démarré normalement.</li>
+</ul>
+<p>L’installation, la lecture et l’écriture sur le disque intégré, les claviers et souris USB, le réseau, le son et la mise en veille n’ont pas été testés sur cet ordinateur. Ces résultats ne disent rien des autres modèles. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/drivers/HARDWARE-TARGETS.md#first-start-on-a-physical-computer">Compte rendu <span aria-hidden="true">↗</span></a></p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
-<h2 id="h-3">Le programme d’installation</h2>
+<h2 id="h-3">Ce qui doit encore fonctionner sur de vrais ordinateurs</h2>
+<p>Les exigences de publication comprennent encore une matrice du matériel pris en charge, une installation et une récupération sûres, un affichage graphique et un son utilisables, le matériel réseau, la mise en veille et la reprise, le comportement thermique et celui de la batterie, les frontières DMA/IOMMU et des charges de travail combinées répétées. Ces fonctions peuvent échouer d’une manière qu’une machine virtuelle ne modélise pas.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">Le programme d’installation</h2>
 <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> La version de développement contient un programme qui installe le système à partir de son support d’installation. Il demande une confirmation et ne reçoit un accès en écriture qu’à un seul disque. Tous les tests ont utilisé des disques virtuels dans une machine virtuelle. Une version antérieure du programme a donné ces résultats :</p>
 <ul>
   <li><strong>Installation.</strong> Le programme a installé le système sur un disque vide, et le système a ensuite démarré à partir de ce seul disque.</li>
@@ -102,15 +114,15 @@
   <li><strong>Refus.</strong> Un disque qui contenait déjà des données ou qui était trop petit a été refusé et est resté inchangé.</li>
 </ul>
 <p>Lors de tests ultérieurs, le support était une clé USB virtuelle et la cible un disque vide, y compris un disque NVMe émulé. Le système installé a démarré sans le support. Un compte a pu être créé et, après un arrêt, l’utilisateur a pu se connecter et rouvrir le document enregistré.</p>
-<p>Ces résultats ne démontrent pas que l’installation fonctionne sur un ordinateur physique. NVMe n’a été testé qu’avec des disques émulés. Pendant l’installation, c’est le micrologiciel qui lit le support USB ; le système lui-même n’a pas de pilote général pour le stockage USB. Aucun outil ne permet aux utilisateurs de créer un support d’installation.</p>
-<p>Les claviers et souris USB fonctionnent dans une machine virtuelle. Aucun contrôleur USB physique n’a encore été essayé et, sur de nombreux ordinateurs réels, l’USB reste désactivé, car le système ne peut pas encore l’isoler sur ces machines. Si aucun clavier ni aucune souris ne fonctionne, l’écran explique pourquoi et ce que vous pouvez faire.</p>
-</section>
-<section id="part-4" aria-labelledby="h-4">
-<h2 id="h-4">Ce qu’il faut pour qu’un appareil soit pris en charge</h2>
-<p>Pour une configuration de référence désignée, il faut consigner le micrologiciel et les composants exacts, tester les parcours normaux et les parcours d’échec, et publier les limites. Les preuves relatives à un appareil n’impliquent pas la prise en charge de tous les PC. L’installation sur un disque réel ou les opérations sur le micrologiciel nécessitent une autorisation explicite distincte et des procédures permettant la récupération.</p>
+<p>Ces résultats ne démontrent pas que l’installation fonctionne sur un ordinateur physique. La lecture et l’écriture sur des disques NVMe n’ont été testées qu’avec des disques émulés. Pendant l’installation, c’est le micrologiciel qui lit le support USB ; le système lui-même n’a pas de pilote général pour le stockage USB. Aucun outil ne permet aux utilisateurs de créer un support d’installation.</p>
+<p>Les claviers et souris USB fonctionnent dans une machine virtuelle. Ils n’ont pas encore été essayés sur un ordinateur physique et, sur de nombreux ordinateurs réels, l’USB reste désactivé, car le système ne peut pas encore l’isoler sur ces machines. Si aucun clavier ni aucune souris ne fonctionne, l’écran explique pourquoi et ce que vous pouvez faire.</p>
 </section>
 <section id="part-5" aria-labelledby="h-5">
-<h2 id="h-5">Ce qu’il faut pour une version publiée</h2>
+<h2 id="h-5">Ce qu’il faut pour qu’un appareil soit pris en charge</h2>
+<p>Pour une configuration de référence désignée, il faut consigner le micrologiciel et les composants exacts, tester les parcours normaux et les parcours d’échec, et publier les limites. Les preuves relatives à un appareil n’impliquent pas la prise en charge de tous les PC. L’installation sur un disque réel ou les opérations sur le micrologiciel nécessitent une autorisation explicite distincte et des procédures permettant la récupération.</p>
+</section>
+<section id="part-6" aria-labelledby="h-6">
+<h2 id="h-6">Ce qu’il faut pour une version publiée</h2>
 <p>Une version publiée est plus qu’une image amorçable. Elle exige des artefacts reproductibles, des licences et une provenance, une récupération accessible, des dispositions pour les correctifs et la maintenance, un signalement responsable, des preuves sous charge de travail prolongée et l’accomplissement des tâches du produit sur les sources intégrées finales.</p>
 </section>
 </article>

@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "f46034f9ec35b3312c16e764347af289ddb16f15",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "State on the website what the first trial starts on one physical laptop showed, in five languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website text only. It follows the trial-start record of #2540: desktop, built-in input, power-off and identification of an NVMe disk on one laptop. Installation, reading and writing there remain untested and no criterion changes."
+}
