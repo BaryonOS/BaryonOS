@@ -348,7 +348,14 @@ pub(super) fn establish<'a>(
         Hardware::Intel(unit) => unit.attach(frames, number(requester), &granted),
         Hardware::Amd(unit) => unit.attach(frames, number(requester), &granted),
     }
-    .inspect_err(|error| unit.faults.fail(*error))?;
+    .inspect_err(|error| {
+        // Without memory for its tables this device gets nothing. At most its bus got a table that
+        // refuses everything. Devices that have their entry go on; the place of this one stays
+        // taken. Every other failure is one of the unit itself.
+        if !matches!(error, Error::Frame | Error::Address) {
+            unit.faults.fail(*error);
+        }
+    })?;
     Ok(Domain {
         _lease: lease,
         requester,
