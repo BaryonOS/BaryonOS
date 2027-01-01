@@ -554,9 +554,9 @@ fn without_a_floor_no_other_account_may_be_there() {
         let mut c = Computer::running();
         c.indices.floor = floor;
         assert!(c.run().is_ok());
-        let mut account = c;
-        account.epochs[0] = Some(OWNER);
-        assert_eq!(account.reason(), Reason::Account);
+        let mut other = c;
+        other.epochs[0] = Some(OWNER);
+        assert_eq!(other.reason(), Reason::Account);
         // What belongs to no account goes, and the registration still ends complete.
         c.indices.other = true;
         assert!(!c.end().indices.other);
