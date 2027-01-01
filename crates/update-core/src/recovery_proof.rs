@@ -6,7 +6,7 @@ use crate::policy::u64_at;
 use crate::product_policy::{Rank, Record};
 use crate::registration::{first_floor, Index, Indices, Pending, Registered, Variable};
 use crate::sha256;
-use crate::trial::{confirmed, FloorRecord, SlotView, TrialRecord, TrialState};
+use crate::trial::{confirmed, FloorRecord, SlotView, TrialRecord, TrialState, MAX_ATTEMPTS};
 use crate::trial_tpm::{
     NvSpec, ATTR_UPDATE_ORDINARY, NV_PUBLIC_MAX, P_RECOVERY, TPMA_NV_WRITTEN, TPM_ALG_SHA256,
     TPM_CC_NV_WRITE, TPM_CC_POLICY_COMMAND_CODE, TPM_CC_POLICY_PCR,
@@ -155,11 +155,12 @@ pub enum Place {
 /// One write, in this order. The next look shows whether it arrived.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Of a medium that was once started here. It would stop every later start.
+    /// Of a medium that was once started here. It would stop every later start. A
+    /// `REGISTERED` goes before it, or an unfinished registration would look finished.
     RemovePending,
     /// The variables before the TPM, so that a cut loses no value.
-    UefiFloor(u64),
     PolicyVariable(Record),
+    UefiFloor(u64),
     RemoveRegistered,
     /// Every index that [`Found::indices`] calls `other`.
     RemoveOthers,
@@ -174,6 +175,10 @@ pub enum Step {
     Registered(Registered),
     RemoveProof,
 }
+
+/// The most writes that one start can need. After more of them the TPM or the firmware does not
+/// keep what it gets, and the start stops.
+pub const STEPS: usize = 22;
 
 /// Why nothing is written. A recovery image may start, and the person can begin again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,17 +210,15 @@ pub fn policy(found: &Found) -> Result<Record, Reason> {
         return Err(Reason::Proof);
     };
     let proof = Proof::decode(&bytes).ok_or(Reason::Proof)?;
-    let mut highest = proof.policy;
-    for record in [found.policy_variable, record(found.policy)]
-        .into_iter()
-        .flatten()
-    {
-        if record.rank == highest.rank && record != highest {
-            return Err(Reason::Policy);
-        }
-        if record.rank > highest.rank {
-            highest = record;
-        }
+    let left = [
+        Some(proof.policy),
+        found.policy_variable,
+        record(found.policy),
+    ];
+    let left = || left.iter().flatten();
+    let highest = *left().max_by_key(|r| r.rank).ok_or(Reason::Proof)?;
+    if left().any(|r| r.rank == highest.rank && *r != highest) {
+        return Err(Reason::Policy);
     }
     if found.policies.contains(&highest) {
         Ok(highest)
@@ -235,6 +238,20 @@ fn record(index: Index) -> Option<Record> {
 struct Left {
     floor: Option<FloorRecord>,
     trial: Option<TrialRecord>,
+    /// Its system confirmed itself.
+    confirmed: bool,
+}
+
+impl Left {
+    /// The highest refused version. A trial that used all its attempts is refused too: the
+    /// loader would write that only at the next ordinary start.
+    fn refused(&self) -> u64 {
+        self.trial.map_or(0, |t| {
+            let failed =
+                t.state == TrialState::Pending && t.attempts >= MAX_ATTEMPTS && !self.confirmed;
+            t.max_rejected.max(if failed { t.version } else { 0 })
+        })
+    }
 }
 
 fn left(found: &Found) -> Left {
@@ -244,36 +261,34 @@ fn left(found: &Found) -> Left {
         Index::Written(bytes) => Some(bytes),
         _ => None,
     };
+    let trial = written(found.indices.trial)
+        .and_then(|b| TrialRecord::decode(&b))
+        .filter(|t| past(t.generation) && (t.state != TrialState::Pending || t.attempts != 0));
+    let confirm = written(found.indices.confirm);
     Left {
         floor: written(found.indices.floor)
             .and_then(|b| FloorRecord::decode(&b))
             .filter(|f| f.floor != 0 && f.revision != u64::MAX && past(f.last_generation)),
-        trial: written(found.indices.trial)
-            .and_then(|b| TrialRecord::decode(&b))
-            .filter(|t| past(t.generation) && (t.state != TrialState::Pending || t.attempts != 0)),
+        trial,
+        confirmed: trial.is_some_and(|t| confirmed(&t, confirm, &found.slots, found.health_list)),
     }
 }
 
-/// `REGISTERED` names this TPM, and every record that it needs is there, valid and not behind.
+/// `REGISTERED` names this TPM, no medium left it unfinished, and every record that it needs is
+/// there, valid and not behind.
 fn complete(found: &Found, left: &Left) -> bool {
     let i = &found.indices;
     let (Some(floor), Some(trial)) = (left.floor, left.trial) else {
         return false;
     };
-    let confirm = match i.confirm {
-        Index::Written(bytes) => Some(bytes),
-        Index::Unwritten => None,
-        Index::Absent | Index::Foreign => return false,
-    };
     // A raise of the floor that was cut: the next ordinary start ends it.
-    let raising = || {
-        trial.version == found.uefi_floor
-            && confirmed(&trial, confirm, &found.slots, found.health_list)
-    };
+    let raising = left.confirmed && trial.version == found.uefi_floor;
     matches!(found.registered, Variable::Is(r) if r.ek_name == found.ek_name)
         && found.uefi_floor != 0
-        && (found.uefi_floor <= floor.floor || raising())
+        && (found.uefi_floor <= floor.floor || raising)
+        && !matches!(i.confirm, Index::Absent | Index::Foreign)
         && matches!(i.generation, Index::Written(_))
+        && found.pending == Variable::Absent
         && record(found.policy).is_some()
 }
 
@@ -313,29 +328,44 @@ fn registration(found: &Found, left: &Left) -> Result<Step, Reason> {
     }
     let policy = policy(found)?;
     let kept = found.uefi_floor.max(left.floor.map_or(0, |f| f.floor));
-    let floor = match left.floor {
+    let refused = left.refused();
+    let mut floor = match left.floor {
         Some(_) => kept,
         // A false low variable must not help.
         None => kept.max(proof.version),
     }
     .max(found.minimum);
-    let refused = left.trial.map_or(0, |t| t.max_rejected);
-    // A floor that is left says that its version worked.
+    // The firmware says that a version worked only when the TPM cannot.
+    let worked = left.floor.map_or(found.uefi_floor, |f| f.floor);
+    if floor > worked && floor <= refused {
+        // As the floor this version would start again.
+        floor = refused.saturating_add(1);
+    }
+    // As `trial::step` chooses: at the floor only the release that the TPM remembers.
+    let known = left
+        .floor
+        .filter(|f| f.floor == floor && f.last_generation != 0)
+        .map(|f| f.last_digest);
     let starts = |s: &SlotView| {
-        s.version > floor.max(refused) || (s.version == floor && (kept == floor || floor > refused))
+        s.version > floor.max(refused)
+            || (s.version == floor && known.is_none_or(|digest| digest == s.digest))
     };
     if !found.slots.iter().flatten().any(starts) {
         return Err(Reason::Release(floor));
     }
 
     if found.pending != Variable::Absent {
-        return Ok(Step::RemovePending);
-    }
-    if found.uefi_floor != floor {
-        return Ok(Step::UefiFloor(floor));
+        return Ok(if found.registered == Variable::Absent {
+            Step::RemovePending
+        } else {
+            Step::RemoveRegistered
+        });
     }
     if found.policy_variable != Some(policy) {
         return Ok(Step::PolicyVariable(policy));
+    }
+    if found.uefi_floor != floor {
+        return Ok(Step::UefiFloor(floor));
     }
     let i = &found.indices;
     // With a valid FLOOR every valid index stays. Without one each index goes, or gets exactly

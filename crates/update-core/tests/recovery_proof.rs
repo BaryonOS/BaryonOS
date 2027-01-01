@@ -4,11 +4,12 @@ use sha2::{Digest, Sha256};
 use update_core::product_policy::{Rank, Record};
 use update_core::recovery_proof::{
     index, name, next, policy, Found, Name, Next, Place, Proof, Reason, Seen, Step, EPOCHS, LEN,
+    STEPS,
 };
 use update_core::registration::{Index, Indices, Pending, Registered, Variable};
 use update_core::trial::{
     product_step, AnchorRead, ConfirmRecord, FloorRecord, Identity, Mode, Observation, Outcome,
-    SlotView, Tpm, TrialRecord, TrialState, HEALTH_LIST_1, RECORD_LEN, VERDICT_PASS,
+    SlotView, Tpm, TrialRecord, TrialState, HEALTH_LIST_1, MAX_ATTEMPTS, RECORD_LEN, VERDICT_PASS,
 };
 use update_core::trial_tpm::P_RECOVERY;
 
@@ -263,7 +264,7 @@ impl Computer {
                     assert!(self.refused() >= refused);
                     last = Some(step);
                     all.push(self);
-                    assert!(all.len() < 30);
+                    assert!(all.len() <= STEPS + 1);
                 }
             }
         }
@@ -577,9 +578,17 @@ fn a_refused_version_stays_refused() {
         }
         .encode(),
     );
-    // Nothing says that version 5 ever worked.
-    assert_eq!(c.reason(), Reason::Release(5));
+    // Nothing says that version 5 ever worked, so only a later one will do.
+    assert_eq!(c.reason(), Reason::Release(6));
     c.slots[1] = release(6);
+    for cut in c.run().unwrap() {
+        let mut gone = cut;
+        gone.slots[1] = None;
+        assert_ne!(gone.starts(), Some(5));
+        if cut.proof != Seen::Absent && cut.next() != Next::Do(Step::RemoveProof) {
+            assert_eq!(gone.reason(), Reason::Release(6));
+        }
+    }
     assert_eq!((c.end().refused(), c.end().starts()), (5, Some(6)));
     // Version 6 was refused too.
     let mut both = c;
@@ -592,7 +601,7 @@ fn a_refused_version_stays_refused() {
         }
         .encode(),
     );
-    assert_eq!(both.reason(), Reason::Release(5));
+    assert_eq!(both.reason(), Reason::Release(7));
     // A floor that is left says it.
     c.slots[1] = None;
     c.uefi_floor = 5;
@@ -610,6 +619,13 @@ fn two_policies_of_one_version_stop() {
     assert_eq!(c.reason(), Reason::Policy);
     c.policy_variable = Some(rule(3));
     assert_eq!(policy(&c.found()), Ok(rule(3)));
+    // Also when both of them are here.
+    c.policy_variable = Some(twin);
+    let both = Found {
+        policies: &[rule(2), twin],
+        ..c.found()
+    };
+    assert_eq!(policy(&both), Err(Reason::Policy));
 }
 
 /// A confirmed update whose last writes were cut is complete, and its next start ends it. When
@@ -641,6 +657,17 @@ fn a_cut_raise_of_the_floor_is_not_behind() {
     c.indices.confirm = Index::Written(confirm.encode());
     assert_eq!(c.next(), Next::Do(Step::RemoveProof));
     assert_eq!(c.end().starts(), Some(6));
+    // At its last attempt, and with the registration lost.
+    let mut late = c;
+    late.registered = Variable::Absent;
+    late.indices.trial = Index::Written(
+        TrialRecord {
+            attempts: MAX_ATTEMPTS,
+            ..trial
+        }
+        .encode(),
+    );
+    assert_eq!(late.end().starts(), Some(6));
     c.indices.confirm = Index::Unwritten;
     assert_eq!(c.starts(), None);
     assert_eq!((c.end().tpm_floor(), c.end().starts()), (6, Some(6)));
@@ -746,7 +773,7 @@ fn the_registration_is_complete_only_after_the_last_record() {
     let last = all.len() - 1;
     for (at, state) in all.iter().enumerate() {
         let mine = matches!(state.registered, Variable::Is(_));
-        assert_eq!(mine, at < 2 || at + 2 > last, "{at}");
+        assert_eq!(mine, at == 0 || at + 2 > last, "{at}");
         assert_eq!(state.proof == Seen::Absent, at == last);
         assert_eq!(state.tpm_floor() == 5, at + 3 > last, "{at}");
     }
@@ -796,4 +823,128 @@ fn a_valid_floor_keeps_every_valid_record_and_without_one_they_are_as_new() {
     c.generation = Some(8);
     assert_ne!(c.next(), Next::Do(Step::RemoveProof));
     assert_eq!(c.end().starts(), Some(5));
+}
+
+#[test]
+fn a_trial_that_failed_every_time_counts_as_refused() {
+    let trial = TrialRecord {
+        state: TrialState::Pending,
+        slot: 1,
+        attempts: MAX_ATTEMPTS,
+        health_list: HEALTH_LIST_1,
+        generation: 9,
+        version: 6,
+        digest: [6; 24],
+        ..TrialRecord::provisioned()
+    };
+    let mut c = Computer::running();
+    c.slots[1] = release(6);
+    c.indices.trial = Index::Written(trial.encode());
+    assert_eq!(c.starts(), Some(5));
+    // The release at the floor is gone, and the refused one does not take its place.
+    let mut alone = c;
+    alone.registered = Variable::Absent;
+    alone.slots[0] = None;
+    assert_eq!(alone.reason(), Reason::Release(5));
+    // A false variable does not make it good.
+    c.uefi_floor = 6;
+    assert_eq!(c.reason(), Reason::Release(7));
+    c.uefi_floor = 5;
+    c.indices.floor = Index::Absent;
+    assert_eq!((c.end().starts(), c.end().refused()), (Some(5), 6));
+    c.uefi_floor = 0;
+    c.proof = Seen::Written(Proof { version: 6, ..GOOD }.encode());
+    assert_eq!(c.reason(), Reason::Release(7));
+}
+
+#[test]
+fn the_highest_policy_that_is_left_counts() {
+    let mut c = Computer::running();
+    c.registered = Variable::Absent;
+    c.policy = Index::Written(rule(3).encode());
+    assert_eq!(c.end().policy, c.policy);
+    assert_eq!(c.end().policy_variable, Some(rule(3)));
+    // A false lower one in the firmware changes nothing.
+    c.policy_variable = Some(Record {
+        digest: [9; 32],
+        ..rule(2)
+    });
+    assert_eq!(c.end().policy_variable, Some(rule(3)));
+    // Only the variables are gone, and the recovery ran under a newer policy.
+    let mut c = Computer::running();
+    c.uefi_floor = 0;
+    c.policy_variable = None;
+    c.proof = Seen::Written(
+        Proof {
+            policy: rule(3),
+            ..GOOD
+        }
+        .encode(),
+    );
+    assert_eq!(c.end().policy_variable, Some(rule(3)));
+}
+
+#[test]
+fn at_the_floor_only_the_release_that_the_tpm_remembers_will_do() {
+    let mut c = Computer::running();
+    c.registered = Variable::Absent;
+    c.slots[0] = Some(SlotView {
+        version: 5,
+        digest: [0xee; 32],
+    });
+    assert_eq!(c.reason(), Reason::Release(5));
+}
+
+/// The system of version 6 confirmed itself, and a false variable says 7.
+#[test]
+fn a_confirmed_trial_does_not_explain_another_floor() {
+    let trial = TrialRecord {
+        state: TrialState::Pending,
+        slot: 1,
+        attempts: 1,
+        health_list: HEALTH_LIST_1,
+        generation: 9,
+        version: 6,
+        digest: [6; 24],
+        ..TrialRecord::provisioned()
+    };
+    let confirm = ConfirmRecord {
+        slot: 1,
+        verdict: VERDICT_PASS,
+        health_list: HEALTH_LIST_1,
+        generation: 9,
+        version: 6,
+        digest: [6; 32],
+    };
+    let mut c = Computer::running();
+    c.slots[1] = release(6);
+    c.indices.trial = Index::Written(trial.encode());
+    c.indices.confirm = Index::Written(confirm.encode());
+    c.uefi_floor = 7;
+    assert_eq!(c.reason(), Reason::Release(7));
+    // A raise counts as a new revision.
+    c.slots[0] = release(7);
+    let Index::Written(floor) = c.end().indices.floor else {
+        panic!()
+    };
+    let floor = FloorRecord::decode(&floor).unwrap();
+    assert_eq!((floor.revision, floor.floor), (4, 7));
+}
+
+/// A `REGISTERED` beside the `PENDING` of the same medium is unfinished, at every cut.
+#[test]
+fn a_registration_that_a_medium_left_unfinished_never_looks_finished() {
+    let mut c = Computer::running();
+    c.pending = Variable::Is(Pending {
+        token: [7; 32],
+        minimum: 3,
+        unfinished: true,
+    });
+    assert_eq!(c.next(), Next::Do(Step::RemoveRegistered));
+    for state in c.run().unwrap() {
+        if state.pending == Variable::Absent && state.registered != Variable::Absent {
+            assert_eq!(state.starts(), Some(5));
+            assert!(matches!(state.registered, Variable::Is(r) if r.token == [0; 32]));
+        }
+    }
 }
