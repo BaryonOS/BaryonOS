@@ -252,7 +252,7 @@ fn the_first_choices_fit_in_every_language_at_every_size() {
                 press(&mut shell, Enter);
                 assert_eq!(shell.page(), Page::Time);
                 check(&shell, size, &at("settings-time"));
-                // Chișinău has letters that the page has and Settings has not.
+                // The letters of Chișinău come from the language file, as on the page itself.
                 press(&mut shell, PhysicalKey::Escape);
                 press(&mut shell, PhysicalKey::Up);
                 press(&mut shell, Enter);
@@ -267,7 +267,7 @@ fn the_first_choices_fit_in_every_language_at_every_size() {
                 press(&mut shell, PhysicalKey::Escape);
                 rows(&shell, size, &at("settings-letters"));
                 let row = &controls(&shell, size)[shell.focus()].0;
-                assert!(tag != "en" || row.ends_with("Chisinau"), "{row}");
+                assert!(tag != "en" || row.ends_with("Chișinău"), "{row}");
             }
         }
     });

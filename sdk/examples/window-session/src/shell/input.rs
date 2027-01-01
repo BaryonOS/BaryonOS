@@ -393,6 +393,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let mut accepted = backspace || byte.is_some();
         match action {
             // No credential is collected unless the broker accepts one.
+            // Only basic Latin: the private letters that show it (`body_for`) have no other. Before
+            // a password may hold another character, `emergency.rs` in ui/graphics must have it.
             23 if self.password_available() && self.enabled(self.focus) => {
                 let result = if backspace {
                     self.flow.backspace_password()
