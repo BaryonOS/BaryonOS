@@ -2529,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Připojte klávesnici nebo myš přímo k tomuto počítači. Tato obrazovka se pak sama zavře.",
-   "source": "cfe93dac",
+   "text": "Připojte klávesnici nebo myš přímo k tomuto počítači. Pokud se nic nestane, zkuste jiný port USB. Tato obrazovka se sama zavře, jakmile klávesnice nebo myš funguje.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -3091,6 +3091,11 @@
   "saved": {
    "text": "Tyto volby zůstanou po restartu zachovány.",
    "source": "8db08d78",
+   "status": "ai-verified"
+  },
+  "settings_newer": {
+   "text": "Změny se nezachovají, dokud se nevrátí novější verze.",
+   "source": "36a4dc75",
    "status": "ai-verified"
   },
   "none_saved": {
@@ -4411,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "Paměť je plná. Nejdříve ji vymažte.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Vymazat",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Levá závorka",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Pravá závorka",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Desetinná čárka",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Minus",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Krát",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Děleno",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Rovná se",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Přičíst k paměti",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Odečíst od paměti",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Vymazat paměť",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Výsledek",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {

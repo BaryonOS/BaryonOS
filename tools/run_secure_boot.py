@@ -261,6 +261,7 @@ def run_case(case: str, images: dict, loader: Path, frozen: str) -> dict:
     variables = writable_destination(run_dir / "OVMF_VARS.fd")
     shutil.copyfile(SNAKEOIL_VARS, variables)
     variables.chmod(stat.S_IRUSR | stat.S_IWUSR)
+    # Before the boot entry of `second-file`: the refusal proof compares the enrolled variables.
     vars_before = sha256(variables)
     if case == "second-file":
         (run_dir / "esp/EFI/BOOT").rename(run_dir / "esp/EFI" / LOADERS[1][1])

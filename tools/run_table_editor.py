@@ -15,6 +15,7 @@ F10 shuts down.
 With --trees the app also gives the tree of its window (U04 slice S3) to the compositor, which
 must hold exactly the tree that the host makes, and nothing of a window that is covered or not
 active, or of an app that sends a part, a bad tree or a flood. TEST only: no reader gets it.
+With --measure it reports times instead; docs/implementation/U04-S3-MEMORY.md says how to read them.
 A pass needs real kernel markers and raw QEMU exit 33. The oracle is rendered
 on the host by the same crate's view code, so the comparison proves native
 execution, keyboard and mouse delivery and pixel transport, not an independent font or
@@ -73,7 +74,14 @@ EXPECTED = {"EVALUATIONS": 2, "FAILURES": 1, "CURRENT": 3, "CARET": 2, "ACTIVE":
             "ANSWER_LOW": 5, "ANSWER_HIGH": 3}
 # --trees: the counts of sdk/examples/window-session/src/app_tree.rs, as 64-bit words behind this mark.
 TREE_MARK = b"SEM1TREE" + bytes(0xff ^ byte for byte in b"SEM1TREE")
-TREE_COUNTS = ("whole", "length", "digest", "extra", "taken", "away", "soon", "refused", "begun", "took")
+TREE_COUNTS = ("whole", "length", "digest", "extra", "taken", "away", "soon", "refused", "begun", "took",
+               "received", "late")
+# --measure: as in sdk/examples/table-editor/src/full_tree.rs. A draft that begins with this word has that tree.
+FULL, FULL_BYTES = "full", 37_969
+MEASURED_KEYS = 40
+# Where the app keeps what the kernel prints (kernel/src/m2/m3/window_session.rs, `snapshots`).
+APP_WORDS = {"FRAMES": 408, "KEYS": 424, "INPUT_ACKS": 440, "GEN": 456, "EVALUATIONS": 464, "FAILURES": 472,
+             "CURRENT": 488, "CARET": 504, "ACTIVE": 512, "ANSWER_LOW": 520, "ANSWER_HIGH": 528, "SCALE": 632}
 TREE_STATES = ("edited", "typed", "menu", "chosen")
 MEMORY = 256 << 20
 END = b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"
@@ -88,6 +96,27 @@ def fnv1a(data: bytes) -> int:
     for byte in data:
         total = (total ^ byte) * 0x100000001b3 % 2**64
     return total
+
+
+def app_page(image: bytes, known: dict) -> int:
+    """Where the startup page of the app is in the memory of the guest: its words are those on the serial line."""
+    words = [(at, struct.pack("<Q", known[name])) for name, at in APP_WORDS.items()]
+    places = [page for page in range(0, len(image), 4096)
+              if all(image.startswith(value, page + at) for at, value in words)]
+    if len(places) != 1:
+        raise ValueError(f"The words of the app are at {len(places)} places")
+    return places[0]
+
+
+def ran_ms(process: int, thread: int) -> float:
+    """Time that the thread of the virtual processor ran, from the scheduler of the host."""
+    return int(Path(f"/proc/{process}/task/{thread}/schedstat").read_text().split()[0]) / 1e6
+
+
+def spread(values: list) -> dict:
+    ordered = sorted(values)
+    return {"n": len(ordered), **{name: round(ordered[(percent * len(ordered) + 99) // 100 - 1], 2)
+                                  for name, percent in (("p50", 50), ("p95", 95), ("max", 100))}}
 
 
 def last_number(raw: bytes, name: str) -> int:
@@ -157,7 +186,7 @@ def check_wait(process: subprocess.Popen, deadline: float, phase: str) -> None:
         raise TimeoutError(f"Table editor timed out waiting for {phase}")
 
 
-def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> dict:
+def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False, measure: bool = False) -> dict:
     private_path(BUILD)
     directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
     created = False
@@ -256,12 +285,16 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> 
             if len(places) != 1:
                 raise ValueError(f"The counts of the compositor are at {len(places)} places")
             tree_at = places[0] + len(TREE_MARK)
-        return dict(zip(TREE_COUNTS, struct.unpack("<10Q", memory(tree_at, 80))))
+        return dict(zip(TREE_COUNTS, struct.unpack(f"<{len(TREE_COUNTS)}Q", memory(tree_at, 8 * len(TREE_COUNTS)))))
 
     def wait_counts(name: str, ready) -> dict:
         while not ready(counts := tree_counts()):
             check_wait(process, deadline, f"{name}: {counts}")
             time.sleep(0.1)
+        # The place of two calls in the compositor: every message counts for what waited in the queue, and
+        # no picture of another window comes before the tree is erased.
+        if counts["late"] or counts["received"] < sum(counts[each] for each in ("extra", "taken", "away", "soon", "refused")):
+            raise RuntimeError(f"{name}: a picture with an old tree, or a message that did not count: {counts}")
         report.setdefault("trees", []).append({"state": name, **counts})
         return counts
 
@@ -291,7 +324,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> 
             check_wait(process, deadline, "the first piece only")
             time.sleep(0.2)
             last, now = now, tree_counts()
-            still = still + 1 if now == last else 0
+            # Other messages go on coming.
+            still = still + 1 if now == {**last, "received": now["received"]} else 0
         if now["length"] or now["taken"] <= before["taken"]:
             raise ValueError(f"The compositor shows a part of a tree: {now}")
         report["trees"].append({"state": "the first piece only", **now})
@@ -328,6 +362,90 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> 
         focus(1)
         send("esc")
         wait_tree("after the flood", "chosen")
+
+    def gaps():
+        """A pause of 150 to 250 ms, never in step with the clock of the guest or with a tree."""
+        for index in range(MEASURED_KEYS):
+            time.sleep(0.15 + index * 37 % 100 / 1000)
+            yield
+
+    def draft() -> None:
+        write(FULL)
+        if trees:
+            wait_counts("the full tree", lambda now: now["length"] == FULL_BYTES)
+        time.sleep(1)
+
+    def play_measure() -> dict:
+        """Host times of a window that is as full as it gets; see docs/implementation/U04-S3-MEMORY.md."""
+        thread = control.command("query-cpus-fast")[0]["thread-id"]
+        result = dict(accelerator=qemu_accel(), trees=trees, keys=MEASURED_KEYS)
+        draft()
+        raw = serial(directory / "serial.txt")
+        known = {**snapshots(raw, "CALCULATOR")[-1],
+                 **{name: last_number(raw, "WINDOW:CALCULATOR:" + name) for name in ("KEYS", "INPUT_ACKS")}}
+        page = app_page(memory(0, MEMORY), known)
+
+        def words() -> dict:
+            """The counts of the app now. They go on while this reads, so they come as one piece of memory."""
+            image = memory(page + 408, 56)
+            return {name: struct.unpack_from("<Q", image, APP_WORDS[name] - 408)[0] for name in ("INPUT_ACKS", "GEN")}
+
+        answers, pictures = [], []
+        for _ in gaps():
+            before, started = words(), time.monotonic()
+            tap("a")
+            answered = None
+            while True:
+                now, at = words(), (time.monotonic() - started) * 1000
+                if answered is None and now["INPUT_ACKS"] > before["INPUT_ACKS"]:
+                    answered = at
+                if answered is not None and now["GEN"] > before["GEN"]:
+                    break
+                check_wait(process, deadline, "the picture of a key")
+                time.sleep(0.001)
+            answers.append(answered)
+            pictures.append(at)
+        result.update(key_to_answer_ms=spread(answers), key_to_picture_ms=spread(pictures))
+        send("esc")
+
+        # Without reading the memory: only what the guest itself needs.
+        draft()
+        ran, started = ran_ms(process.pid, thread), time.monotonic()
+        time.sleep(2)
+        rest = (ran_ms(process.pid, thread) - ran) / (time.monotonic() - started)
+        ran, started = ran_ms(process.pid, thread), time.monotonic()
+        for _ in gaps():
+            tap("a")
+        time.sleep(1)
+        ran, passed = ran_ms(process.pid, thread) - ran, time.monotonic() - started
+        result.update(processor_percent=dict(rest=round(rest / 10, 2), typing=round(ran / passed / 10, 2)),
+                      processor_ms_per_key=round((ran - rest * passed) / MEASURED_KEYS, 2))
+        send("esc")
+
+        if trees:
+            draft()
+            least, most, ticks = [], [], []
+            for _ in gaps():
+                time.sleep(0.3)
+                before = tree_counts()
+                if before["length"] != FULL_BYTES:
+                    raise ValueError(f"The tree before is not whole: {before}")
+                started = missing = time.monotonic()
+                tap("a")
+                while True:
+                    asked, now, seen = time.monotonic(), tree_counts(), time.monotonic()
+                    if now["whole"] > before["whole"] and now["length"] == FULL_BYTES:
+                        break
+                    missing = asked
+                    check_wait(process, deadline, "the tree of a key")
+                    time.sleep(0.001)
+                least.append((missing - started) * 1000)
+                most.append((seen - started) * 1000)
+                ticks.append(now["took"])
+            result.update(tree_bytes=FULL_BYTES, key_to_tree_at_least_ms=spread(least),
+                          key_to_tree_at_most_ms=spread(most), first_to_last_piece_ticks=spread(ticks))
+            send("esc")
+        return result
 
     try:
         directory = private_path(directory)
@@ -424,7 +542,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> 
             report["chosen"] = wait_frame("chosen", lambda s: outcome(s) == {
                 **EXPECTED, "EVALUATIONS": 12, "CURRENT": 2, "CARET": 0, "ANSWER_LOW": 6})
             wait_tree("chosen")
-            if trees:
+            if measure:
+                report["measured"] = play_measure()
+            elif trees:
                 play_trees()
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=remaining(deadline))
@@ -466,7 +586,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> 
         if created:
             publish_json(directory / "result.json", report)
         publish_json(BUILD / "table-editor-report.json", report)
-    print(json.dumps({k: report.get(k) for k in ("passed", "raw_qemu_exit", "readonly_bytes", "error", "run_directory")}), flush=True)
+    print(json.dumps({k: report.get(k) for k in ("passed", "raw_qemu_exit", "readonly_bytes", "error", "run_directory",
+                                                 *["measured"] * measure)}), flush=True)
     return report
 
 
@@ -476,8 +597,11 @@ if __name__ == "__main__":
                         help="The only mode: draw, focus, type the script, compare, F10")
     parser.add_argument("--trees", action="store_true",
                         help="Also the tree of the window in the compositor; needs a build with BARYON_OS_APP_TREES=1")
+    parser.add_argument("--measure", action="store_true",
+                        help="Also times and processor use while typing in a full window; compare a run with --trees to one without")
     parser.add_argument("--timeout", type=int, default=900, help="Total setup and guest budget in seconds")
     parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
     parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))
     args = parser.parse_args()
-    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom, trees=args.trees)["passed"] else 1)
+    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
+                          trees=args.trees, measure=args.measure)["passed"] else 1)

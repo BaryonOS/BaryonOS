@@ -82,9 +82,17 @@ static VIEWS: Single<core::cell::RefCell<Views>> = Single(core::cell::RefCell::n
 /// waits for it, and it asks again.
 #[cfg(feature = "sign-in")]
 #[inline(never)]
-fn show_reader(boot: &Bootstrap, opened: bool, scene: &Scene, sender: u64, request: &[u8]) {
+fn show_reader(
+    boot: &Bootstrap,
+    opened: bool,
+    scene: &Scene,
+    window: Option<view::Window>,
+    sender: u64,
+    request: &[u8],
+) {
     let asked = (native::assist_of(boot.observe, sender).ok()).filter(|_| opened);
-    let answer = scene.answer_reader(&mut VIEWS.0.borrow_mut(), sender, request, asked);
+    let views = &mut VIEWS.0.borrow_mut();
+    let answer = scene.answer_reader(views, sender, request, asked, window);
     let to = Handle::from_raw(support::word(READER_AT as u64));
     if let (Some((bytes, length)), Ok(to)) = (answer, to) {
         if let Ok(message) = Outgoing::new(view::TAG, &bytes[..length]) {
@@ -1065,6 +1073,9 @@ fn run() -> ! {
                         .unwrap_or_else(|_| fail(24))
                         == AckOutcome::Superseded
                 });
+                if let Some(struck) = keys.struck.filter(|_| !superseded) {
+                    scene.shell.strike(struck);
+                }
                 scene.set_sticky(
                     if superseded {
                         Default::default()
@@ -1296,9 +1307,7 @@ fn run() -> ! {
                                 if copy_gesture(key) {
                                     clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                                 }
-                                queues[scene.focused]
-                                    .push(event)
-                                    .unwrap_or_else(|_| fail(19));
+                                scene.type_key(key, queues).unwrap_or_else(|_| fail(19));
                             } else {
                                 scene.stopped_key(key);
                             }
@@ -1576,7 +1585,21 @@ fn run() -> ! {
             if question.cap_count() != 0 {
                 let _ = native::close_received_caps(&question);
             } else if question.tag() == view::TAG {
-                show_reader(&boot, opened, scene, question.sender(), question.payload());
+                #[cfg(not(feature = "app-trees"))]
+                let window = None;
+                // What came before in this turn may have covered the window.
+                #[cfg(feature = "app-trees")]
+                follow_tree!();
+                #[cfg(feature = "app-trees")]
+                let window = trees.window();
+                show_reader(
+                    &boot,
+                    opened && ours,
+                    scene,
+                    window,
+                    question.sender(),
+                    question.payload(),
+                );
             }
         }
         if changed {
@@ -1685,6 +1708,8 @@ fn run() -> ! {
         #[cfg(feature = "app-trees")]
         follow_tree!();
         if ours {
+            #[cfg(feature = "app-trees")]
+            trees.picture(scene, |index| boot.apps[index].pid);
             repaint(
                 scene,
                 backing,
@@ -1761,6 +1786,10 @@ fn run() -> ! {
         }
         #[cfg(feature = "app-trees")]
         for (index, answer) in tree_answers[..boot.app_count].iter_mut().enumerate() {
+            // The flushes above and those further on retire an app too.
+            if scene.is_retired(index) {
+                *answer = None;
+            }
             if flush_reply(
                 index,
                 now,
@@ -1844,6 +1873,8 @@ fn run() -> ! {
                 if message.payload() == SESSION_LOCKED {
                     opened = false;
                     VIEWS.0.borrow_mut().clear();
+                    #[cfg(feature = "app-trees")]
+                    trees.clear();
                     // Not a second time after a lock of the person: that asked for this one.
                     presentation
                         .abort(&mut display, &mut damage)

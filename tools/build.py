@@ -5,6 +5,7 @@ import argparse
 import json
 import importlib.util
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -12,7 +13,7 @@ import sys
 from pathlib import Path
 from build_users import path_remaps
 from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
-from gate_contract import M3_CASES, M4_CASES
+from gate_contract import M3_CASES, M3_USER_PAGE_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
 from m6_observer import LIVE_CASES, OBSERVER_CASES
 from public_secret_scan import refuse_public_files
@@ -268,7 +269,7 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "test-smp-clock-masked", "test-smp-clock-divisor", "test-smp-clock-other-cpu",
                    "test-smp-scratch-stall", "test-smp-scratch-slow", "native-smp-m3", "test-smp-m3-fault", "test-smp-m3-fpu-skip", "test-m2-ro", "test-m2-nx",
                    "test-m2-absent", "test-m2-kernel-fault", "test-m2-double-fault",
-                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-stray-interrupt", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
+                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-stray-interrupt", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES + M3_USER_PAGE_CASES),
                    "milestone-m4", *(f"test-m4-{case}" for case, _ in M4_CASES),
                    "milestone-m5", *(f"test-m5-{case}" for case in M5_CASES),
                    "milestone-m6a", *(f"test-m6a-{case}" for case in M6A_CASES),
@@ -493,8 +494,8 @@ def trial_name(loader_feature, kernel_feature=None):
     No receipt, log or message contains the name or this path.
     """
     # A trial that was asked for with another or an empty setting must not become an ordinary loader.
-    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME")) and key != "BARYON_TRIAL_EK_NAME"
-           for key in os.environ):
+    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME"))
+           and key not in ("BARYON_TRIAL_EK_NAME", "BARYON_TRIAL_COMPUTER") for key in os.environ):
         raise ValueError("The setting of a trial installation is BARYON_TRIAL_EK_NAME")
     if (value := os.environ.get("BARYON_TRIAL_EK_NAME")) is None:
         return None
@@ -516,10 +517,30 @@ def trial_name(loader_feature, kernel_feature=None):
     return path
 
 
-def check_trial_drivers(kernel_feature):
+def trial_computer(trial):
+    """The file with the devices of that computer (kernel/src/m2/computer.rs), or None: then both stops for
+    physical computers stay. As private as the name: no receipt, log or message has a value of it or its path."""
+    if (value := os.environ.get("BARYON_TRIAL_COMPUTER")) is None:
+        return None
+    if trial is None:
+        raise ValueError("BARYON_TRIAL_COMPUTER belongs only to a trial installation")
+    path = Path(value).resolve()
+    if not value or path.is_relative_to(ROOT.resolve()):
+        raise ValueError("The devices of the trial computer must be in a file outside the repository")
+    try:
+        text = path.read_bytes()
+    except OSError:
+        raise ValueError("The devices of the trial computer cannot be read") from None
+    device = rb"[0-9a-f]{2}:[0-9a-f]{8}/"
+    if not re.fullmatch(rb"(?:--:-{8}/|" + device + rb")" + device * 2 + rb"[0-9a-f]{16}", text):
+        raise ValueError("The devices of the trial computer have another form")
+    return path
+
+
+def check_trial_drivers(features):
     """A second disk of the trial computer stays out of reach: the kernel has no SATA driver."""
     tree = subprocess.run(["cargo", "+1.101.0", "tree", "--locked", "-p", "os-kernel", "--target", "x86_64-unknown-none",
-                           "--edges", "normal", "--prefix", "none", "--features", f"{kernel_feature},trial-installation"],
+                           "--edges", "normal", "--prefix", "none", "--features", features],
                           cwd=ROOT, check=True, capture_output=True, text=True).stdout
     names = {line.split()[0] for line in tree.splitlines() if line.strip()}
     if "os-kernel" not in names or (found := {name for name in names if "ahci" in name or "sata" in name}):
@@ -542,6 +563,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if trial is None and MEASURE_FEATURE in (kernel_feature or "").split(","):
         raise ValueError(f"{MEASURE_FEATURE} works on one computer only: BARYON_TRIAL_EK_NAME must name its key")
     measured, trial = (trial, None) if kernel_feature == MEASURE_FEATURE else (None, trial)
+    computer = trial_computer(trial)
     if native_smp_handoff_required(kernel_feature):
         if loader_feature not in (None, "smp-handoff"):
             raise ValueError("native SMP needs the matching SMP handoff loader")
@@ -617,10 +639,14 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if use_document_session and (not use_sdk or kernel_feature not in
                                 ("milestone-m6c", "test-m6c-recover")):
         raise ValueError("Document session requires NOS_SDK_RUNTIME=1 and the M6c normal/recover fixture")
-    # TEST only: Sheets gives the tree of its window to the compositor (run_table_editor.py --trees).
-    app_trees = os.environ.get("BARYON_OS_APP_TREES", "0") == "1"
-    if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor":
-        raise ValueError("BARYON_OS_APP_TREES requires NOS_FORMAT_APP=table-editor")
+    # TEST only: Sheets gives the tree of its window to the compositor (run_table_editor.py --trees), and in the
+    # sign-in profile the reader of the screen reads it (run_window_sign_in.py --case reader-window).
+    trees_selection = os.environ.get("BARYON_OS_APP_TREES", "0")
+    if trees_selection not in ("0", "1"):
+        raise ValueError("BARYON_OS_APP_TREES must be exactly 0 or 1")
+    app_trees = trees_selection == "1"
+    if app_trees and os.environ.get("NOS_FORMAT_APP") != "table-editor" and kernel_feature != WINDOW_SIGN_IN_FEATURE:
+        raise ValueError(f"BARYON_OS_APP_TREES requires NOS_FORMAT_APP=table-editor or {WINDOW_SIGN_IN_FEATURE}")
     qsim_report = None
     if kernel_feature in NAS_FEATURES:
         from build_nas import build_users as build_nas_users
@@ -998,6 +1024,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         run_logged([sys.executable, "-B", str(ROOT / "tools/check_stack_depth.py"), *users], f"stack-depth-{label}")
     # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
     remaps = path_remaps(environment())
+    if computer:
+        extra_env |= {"BARYON_TRIAL_EK_NAME": str(trial), "BARYON_TRIAL_COMPUTER": str(computer)}
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
         flags = remaps
         if package == "os-kernel" and kernel_feature in (
@@ -1016,7 +1044,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
-            args += ["--features", feature + (",trial-installation" if trial else "")]
+            args += ["--features", feature + (",trial-installation" if trial else "")
+                     + (",trial-computer" if computer and package == "os-kernel" else "")]
         if package == "os-kernel" and kernel_feature == "native-update-policy-probe":
             # Omit non-loadable symbols so the TEST probe fits the unchanged signed slot.
             args[2] = "rustc"
@@ -1032,14 +1061,14 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if job_build.source_tree_sha256() != qsim_report["job"]["source_tree_sha256"]:
             raise ValueError("AI job source changed during the build; rebuild on an unchanged source")
     if trial:
-        check_trial_drivers(kernel_feature)
+        check_trial_drivers(f"{kernel_feature},trial-installation" + (",trial-computer" if computer else ""))
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
     check_injection(kernel_feature, kernel.read_bytes())
     if kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE):
         check_product_inputs(loader, kernel, users)
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
-                "trial": trial is not None,
+                "trial": trial is not None, "trial_computer": computer is not None,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
                 "kernel": {"sha256": sha256(kernel), **inspect_elf(kernel)}}

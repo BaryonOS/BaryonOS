@@ -172,8 +172,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.motion_stopped = self
                     .service
                     .as_ref()
-                    .and_then(settings::Client::stored)
-                    .is_some_and(|s| s.motion() == Motion::None);
+                    .is_some_and(settings::Client::motion_stopped);
                 self.settings.text_percent = self.text_percent();
                 self.pointer = pointer;
                 self.settings.input = input;
@@ -248,7 +247,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.unsaved {
                     self.set_settings_notice(UI.settings_not_saved());
                 } else if defaulted {
-                    self.set_settings_notice(UI.settings_defaulted());
+                    let newer = self.service.as_ref().is_some_and(|c| c.newer());
+                    self.set_settings_notice(if newer {
+                        UI.settings_newer()
+                    } else {
+                        UI.settings_defaulted()
+                    });
                 } else {
                     self.set_settings_notice(notice);
                 }

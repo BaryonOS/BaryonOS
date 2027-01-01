@@ -1762,7 +1762,7 @@
    "text": "Baryon OS found no keyboard or mouse that it can use."
   },
   "no_input_connect": {
-   "text": "Connect a keyboard or mouse directly to this computer. This screen then closes by itself."
+   "text": "Connect a keyboard or mouse directly to this computer. If nothing happens, try another USB port. This screen closes by itself once the keyboard or mouse works."
   },
   "no_input_off": {
    "text": "To turn the computer off, hold the power button until the screen goes dark."
@@ -2111,6 +2111,10 @@
   },
   "saved": {
    "text": "These choices are kept after restart."
+  },
+  "settings_newer": {
+   "text": "Changes are not kept until the newer version is back.",
+   "critical": true
   },
   "none_saved": {
    "text": "No choices are saved yet."
@@ -3184,6 +3188,58 @@
   },
   "calculator_memory_full": {
    "text": "Memory is full. Clear it first."
+  },
+  "calculator_key_clear": {
+   "text": "Clear",
+   "context": "Read aloud, never drawn: the key C, which empties the calculation being typed"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Open bracket",
+   "context": "Read aloud, never drawn: the key ("
+  },
+  "calculator_key_bracket_close": {
+   "text": "Close bracket",
+   "context": "Read aloud, never drawn: the key )"
+  },
+  "calculator_key_comma": {
+   "text": "Decimal comma",
+   "context": "Read aloud, never drawn: the key that types the decimal sign; it shows a comma in every language"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "context": "Read aloud, never drawn: the key +"
+  },
+  "calculator_key_minus": {
+   "text": "Minus",
+   "context": "Read aloud, never drawn: the key -"
+  },
+  "calculator_key_times": {
+   "text": "Times",
+   "context": "Read aloud, never drawn: the key *, multiply"
+  },
+  "calculator_key_divide": {
+   "text": "Divided by",
+   "context": "Read aloud, never drawn: the key /, divide"
+  },
+  "calculator_key_equals": {
+   "text": "Equals",
+   "context": "Read aloud, never drawn: the key ="
+  },
+  "calculator_key_memory_add": {
+   "text": "Add to memory",
+   "context": "Read aloud, never drawn: the key M+, which adds the answer to the value in memory"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Subtract from memory",
+   "context": "Read aloud, never drawn: the key M-, which subtracts the answer from the value in memory"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Clear memory",
+   "context": "Read aloud, never drawn: the key MC, which removes the values in memory"
+  },
+  "calculator_result": {
+   "text": "Result",
+   "context": "Read aloud, never drawn: the line with the outcome of the calculation"
   },
   "photos_denied": {
    "text": "Access to this image was denied.",

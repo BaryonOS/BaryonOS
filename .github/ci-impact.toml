@@ -290,8 +290,8 @@ evidence = ["sdk/examples/project-service/tests/process.rs:2", "sdk/examples/pro
 [[crate_escape]]
 crate = "services/system-sound"
 when = "always"
-inputs = ["ui/sounds/1.3.0/masters/**", "ui/sounds/1.3.0/native/events.json", "ui/sounds/1.3.0/native/pcm/**"]
-evidence = ["services/system-sound/build.rs:5", "services/system-sound/generate.py:20", "services/system-sound/generate.py:26"]
+inputs = ["ui/sounds/2.0.0/events.json", "ui/sounds/2.0.0/pcm/**"]
+evidence = ["services/system-sound/build.rs:5", "services/system-sound/generate.py:20", "services/system-sound/generate.py:29"]
 
 [[workflow]]
 path = ".github/workflows/aarch64-early-boot.yml"

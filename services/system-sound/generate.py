@@ -1,12 +1,12 @@
-"""Bind the immutable Sound 1.3.0 event table and its two resource hashes."""
+"""Bind the immutable Sound 2.0.0 event table and the hash of each resource."""
 
 import hashlib
 import json
 import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2] / "ui/sounds/1.3.0"
-TABLE_SHA256 = "49e02ca7f857417cd5ad55aab8b25f0655d3b1b67755243590a99d59be53cc16"
+ROOT = Path(__file__).resolve().parents[2] / "ui/sounds/2.0.0"
+TABLE_SHA256 = "33ff25e8b41fab5960f29b3da4fcd80c29079c9024e47082c8ada88925158c2c"
 
 
 def checked(path, expected):
@@ -17,27 +17,34 @@ def checked(path, expected):
 
 
 def generate(root):
-    events = json.loads(checked(root / "native/events.json", TABLE_SHA256))
-    if len(events) != 59 or len({event["id"] for event in events}) != 59:
-        raise ValueError("expected 59 unique sound IDs")
-    variants, entries = [], []
+    events = json.loads(checked(root / "events.json", TABLE_SHA256))
+    if len(events) != 96 or len({event["id"] for event in events}) != 96:
+        raise ValueError("expected 96 unique sound IDs")
+    variants, entries, sounds = [], [], {}
     for event in events:
         key = event["id"]
-        master, asset = f"masters/{key}.wav", f"native/pcm/{key}.s16le"
-        if event["master"] != master or event["asset"] != asset:
+        asset = f"pcm/{event['sound']}.s16le"
+        if event["asset"] != asset:
             raise ValueError(f"resource mismatch for {key}")
-        checked(root / master, event["master_sha256"])
         data = checked(root / asset, event["pcm_sha256"])
         frames, pad, periods = event["frames"], event["pad"], event["periods"]
         if not (
-            0 < frames <= 183360
+            0 < frames <= 245760
             and 0 <= pad < 480
             and frames + pad == periods * 480
             and len(data) == periods * 1920
             and not any(data[frames * 4 :])
+            and not ("loop_ms" in event and pad)
+            and ("loop_ms" in event) == ("unattended_s" in event)
         ):
             raise ValueError(f"invalid PCM geometry for {key}")
 
+        name = "PCM_" + event["sound"].upper().replace(".", "_")
+        kept = (
+            "CARGO_FEATURE_EVERY_SOUND" in os.environ or event["sound"] in PRODUCT
+        )
+        if kept:
+            sounds[name] = f'include_bytes!(concat!(env!("OUT_DIR"), "/{event["sound"]}.s16le"))'
         variants.append(key.title().replace(".", ""))
         entries.append(f'''Entry {{
             name: "{key}", category: Category::{event["volume"]},
@@ -45,15 +52,45 @@ def generate(root):
             priority: {event["priority"]}, expiry_ms: {event["expiry_ms"]},
             repeat_ms: {round(event["repeat_s"] * 1000)},
             focus: {str(event["focus"] == "allow").lower()},
+            locked: {str(event["locked"] == "allow").lower()},
             reduced: {str(event["reduced"]).lower()},
-            pcm: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/sounds/1.3.0/{asset}")),
+            repeats: {str("loop_ms" in event).lower()},
+            unattended_ms: {event.get("unattended_s", 0) * 1000},
+            packed: &{name if kept else "[]"},
         }}''')
-    return f"""#[repr(u8)]
+    files = "\n".join(
+        f"static {name}: [u8; {packed}.len()] = *{packed};"
+        for name, packed in sounds.items()
+    )
+    product = ["PCM_" + sound.upper().replace(".", "_") for sound in PRODUCT]
+    if not set(product) <= set(sounds):
+        raise ValueError("unknown sound in the product list")
+    return f"""{files}
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SoundId {{ {", ".join(variants)} }}
-pub const ALL: [SoundId; 59] = [{", ".join("SoundId::" + name for name in variants)}];
+pub const ALL: [SoundId; 96] = [{", ".join("SoundId::" + name for name in variants)}];
 static ENTRIES: [Entry; ALL.len()] = [{", ".join(entries)}];
+const _: () = assert!({" + ".join(name + ".len()" for name in product)} <= 2_000_000);
 """
+
+
+# Without the feature `every-sound` only these are built in: what the product can
+# report today. An event whose sound is left out does not start.
+PRODUCT = (
+    "startup",
+    "shutdown",
+    "lock",
+    "unlock",
+    "message",
+    "question",
+    "done",
+    "refused",
+    "file.failed",
+    "connected",
+    "disconnected",
+    "security",
+)
 
 
 if __name__ == "__main__":

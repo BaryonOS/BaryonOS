@@ -80,6 +80,7 @@
     "HWINV:PCI:COUNT=<n>",
     "HWINV:UNIT:<n>:<CAP|ECAP>=<16 digits>",
     "HWINV:DMAR:<offset, 3 digits>:<1 to 12 bytes>",
+    "HWINV:IVRS:<offset, 3 digits>:<1 to 12 bytes>",
     "HWINV:CFG:<bb>:<dd>.<f>:<header type>:<status and command>",
     "HWINV:PORT:<bb>:<dd>.<f>:<highest, second and first bus>[:<kind and slot>:<filled>]",
     "HWINV:ACS:<bb>:<dd>.<f>:<ABSENT|UNCLEAR|<offered>:<on>>",

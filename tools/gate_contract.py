@@ -5,8 +5,12 @@ M1_MARKERS = BOOT_MARKERS + ("M1:PASS",)
 FAIL_MARKERS = ("M1:FAIL", "M2:FAIL", "M3:FAIL", "M4:FAIL")
 M2_AUDIT_MARKERS = ("KS-01:PASS", "KS-02:PASS", "KS-03:PASS")
 M3_CASES = ("peer-read", "peer-write", "kernel-write", "stack-exec", "heap-exec",
-            "guard-low", "guard-high", "cli", "x87", "xmm", "avx", "ud", "exit",
+            "guard-low", "guard-high", "cli", "x87", "xmm", "avx", "ud", "syscall", "exit",
             "b-exit", "invalid-rsp")
+# The kernel itself uses a page of a program; the processor refuses it.
+# A processor of today has these three; `qemu64` reports none of them.
+PAGE_PROTECTIONS = ",+smep,+smap,+umip"
+M3_USER_PAGE_CASES = ("user-read", "user-write", "user-exec")
 M3_NONFAULT_CASES = ("exit", "b-exit", "invalid-rsp")
 M3_EVENT_MARKERS = {
     "exit": "M3:EXIT:PASS",
@@ -57,6 +61,10 @@ def guest_expectation(phase, group):
     elif phase == "m3":
         if group == "private-address-spaces-preemption-fairness-cleanup":
             required = MILESTONE_MARKERS["m3"]
+        elif group.removeprefix("test-m3-") in M3_USER_PAGE_CASES:
+            # The firmware's tables are open to programs until the kernel has its own.
+            required = (BOOT_MARKERS + M2_AUDIT_MARKERS[:2] + ("M3:FIRMWARE_TABLES_OPEN",)
+                        + M2_AUDIT_MARKERS[2:] + ("M3:FAULT:USER_PAGE:PASS",))
         elif group.startswith("test-m3-") and group.removeprefix("test-m3-") in M3_CASES:
             case = group.removeprefix("test-m3-")
             observed = (M3_EVENT_MARKERS.get(
@@ -66,6 +74,8 @@ def guest_expectation(phase, group):
                 requirement = ("KS-05" if case in ("peer-read", "peer-write", "kernel-write")
                                else "KS-06")
                 requirement_marker = (f"{requirement}:PASS",)
+            if case == "syscall":
+                observed = ("M3:SYSCALL_LEFT_ON",) + observed
             required = BOOT_MARKERS + observed + (
                 "M3:SURVIVOR_PROGRESS:PASS", "M3:CLEANUP:PASS") + requirement_marker + (
                 "KS-08:PASS", "M3:SYSCALL_DF_ENTRY:PASS", "M3:PASS", "M1:PASS")

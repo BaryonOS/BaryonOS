@@ -267,11 +267,11 @@ mod service {
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
     use nieuw_os_settings_core::Timers;
-    use nieuw_os_settings_core::{Language, Motion, PointerSize, SettingsMedia, Zone};
+    use nieuw_os_settings_core::{Language, MediaError, Motion, PointerSize, SettingsMedia, Zone};
 
     const PEER: u64 = 42;
 
-    fn call(service: &mut Svc<VolumeMedia<Local>>, op: u16, id: u64, value: u64) -> (u64, u64) {
+    fn call<M: SettingsMedia>(service: &mut Svc<M>, op: u16, id: u64, value: u64) -> (u64, u64) {
         let request = Request {
             op,
             id,
@@ -318,7 +318,7 @@ mod service {
             let mut reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
             assert!(parse_reply(&reply, request).is_some());
             assert_eq!(change_lost(&reply), damage);
-            for (at, value) in [(40, 2), (41, 57), (43, 2), (44, 1)] {
+            for (at, value) in [(40, 2), (41, 57), (43, 3), (44, 1)] {
                 let old = core::mem::replace(&mut reply[at], value);
                 assert!(parse_reply(&reply, request).is_none());
                 reply[at] = old;
@@ -669,22 +669,30 @@ mod service {
         }
     }
 
-    /// A record of schema 14, generation 9, with keyboard layout 5 and a byte that no schema
-    /// uses yet. The digest is from Python's hashlib.
+    /// A record of schema 14, generation 9, with a byte that no schema uses yet: clock four
+    /// quarters ahead, keyboard layout 5, dark, Athens, text of 200 per cent, high contrast, a
+    /// large pointer, lock after a minute, sticky keys and Dutch. The digest is from Python's
+    /// hashlib.
     fn later_record() -> [u8; SLOT_LEN] {
         let mut record = [0; SLOT_LEN];
         record[..8].copy_from_slice(b"BOSSET01");
-        (record[8], record[14], record[16], record[50]) = (14, 5, 9, 1);
+        (record[8], record[13], record[14], record[16], record[50]) = (14, 4, 5, 9, 1);
+        record[24..32].copy_from_slice(&LATER);
         record[64..].copy_from_slice(&[
-            197, 182, 75, 204, 223, 34, 164, 241, 41, 128, 220, 66, 59, 168, 73, 99, 42, 189, 253,
-            132, 14, 212, 17, 104, 119, 43, 156, 134, 134, 15, 104, 231,
+            134, 195, 141, 61, 79, 212, 225, 157, 93, 169, 65, 145, 251, 25, 140, 152, 123, 53, 11,
+            158, 118, 32, 13, 104, 31, 45, 95, 110, 49, 201, 228, 131,
         ]);
         record
     }
+    const LATER: [u8; 8] = [2, 10, 200, 0, 1, 1, 96, 146];
 
     #[test]
-    fn after_a_step_back_the_keyboard_layout_still_counts_and_nothing_is_written_over() {
-        for (wrong_bit, layout) in [(false, 5), (true, 0)] {
+    fn after_a_step_back_the_choices_still_count_and_nothing_is_written_over() {
+        let known = (u64::from_le_bytes(LATER), 4, 5);
+        assert!(decode(known.0).is_some());
+        for (wrong_bit, (base, quarters, layout)) in
+            [(false, known), (true, (encode(defaults()), 0, 0))]
+        {
             let mut record = later_record();
             record[30] ^= u8::from(wrong_bit);
             let mut m = media(0);
@@ -694,7 +702,6 @@ mod service {
                 })
                 .unwrap();
             let mut service = Svc::new(m, PEER);
-            let base = encode(defaults());
             for (op, value, status) in [
                 (OP_GET, 0, DEFAULTED),
                 (OP_SET, encode(second(0)), FAILED),
@@ -711,13 +718,68 @@ mod service {
                 let reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
                 assert_eq!(parse_reply(&reply, request), Some((status, base)));
                 assert_eq!(keyboard(&reply), layout);
-                assert_eq!(damaged(&reply), status == DEFAULTED);
+                assert_eq!(correction(&reply).quarters(), quarters);
+                assert_eq!(damaged(&reply), status == DEFAULTED && wrong_bit);
+                assert_eq!(later(&reply), status == DEFAULTED && !wrong_bit);
             }
             // The later system finds its record as it left it.
             let mut kept = [0; SLOT_LEN];
             service.into_media().read(0, &mut kept).unwrap();
             assert_eq!(kept, record);
         }
+    }
+
+    /// Two slots, of which one can fail to read.
+    struct Slots([[u8; SLOT_LEN]; 2], Option<usize>);
+    impl SettingsMedia for Slots {
+        fn read(&mut self, slot: usize, output: &mut [u8; SLOT_LEN]) -> Result<(), MediaError> {
+            *output = self.0[slot];
+            if self.1 == Some(slot) {
+                Err(MediaError::Io)
+            } else {
+                Ok(())
+            }
+        }
+        fn write(&mut self, _: usize, _: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
+            unreachable!("nothing is written over a later record")
+        }
+        fn flush(&mut self) -> Result<(), MediaError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_later_record_beside_a_failed_read_does_not_become_defaults() {
+        let slots = [later_record(), [0; SLOT_LEN]];
+        for slot in 0..2 {
+            // At the start it is an uncertain medium, which the client asks again.
+            let mut service = Svc::new(Slots(slots, Some(slot)), PEER);
+            assert_eq!(call(&mut service, OP_GET, 1, 0), (UNAVAILABLE, 0));
+            // Later on, the choices that were read stay.
+            let mut service = Svc::new(Slots(slots, None), PEER);
+            let known = (DEFAULTED, u64::from_le_bytes(LATER));
+            assert_eq!(call(&mut service, OP_GET, 1, 0), known);
+            service.media_mut().1 = Some(slot);
+            assert_eq!(call(&mut service, OP_SET, 2, encode(second(0))).0, FAILED);
+            assert_eq!(call(&mut service, OP_GET, 3, 0), known);
+        }
+    }
+
+    #[test]
+    fn two_later_records_of_one_generation_are_damage() {
+        let mut service = Svc::new(Slots([later_record(); 2], None), PEER);
+        let get = Request {
+            op: OP_GET,
+            id: 1,
+            epoch: 9,
+            value: 0,
+        };
+        let reply = service.handle(PEER, 0, TAG, &get.encode()).unwrap();
+        assert_eq!(
+            parse_reply(&reply, get),
+            Some((DEFAULTED, encode(defaults())))
+        );
+        assert!(damaged(&reply) && !later(&reply));
     }
 
     #[test]
@@ -740,7 +802,8 @@ mod service {
             let mut reply = service.handle(PEER, 0, TAG, &get.encode()).unwrap();
             assert_eq!(parse_reply(&reply, get).unwrap().0, DEFAULTED);
             assert_eq!(damaged(&reply), harm);
-            reply[43] = 2;
+            assert!(!later(&reply));
+            reply[43] = 3;
             assert_eq!(parse_reply(&reply, get), None);
             let set = request(OP_SET, 2, encode(second(0)));
             let mut reply = service.handle(PEER, 0, TAG, &set.encode()).unwrap();

@@ -2,8 +2,8 @@
 //! the screen and each time the window gets the keyboard (U04 slice S3). It never learns
 //! whether somebody reads it.
 //!
-//! A text that is being typed also plays a broken or hostile app; see [`Play`].
-use super::{bootstrap::Bootstrap, POLLS};
+//! A text that is being typed also plays a broken or hostile app, or a full window; see [`Play`].
+use super::{bootstrap::Bootstrap, full_tree, POLLS};
 use alloc::{boxed::Box, vec, vec::Vec};
 use nieuw_os_sdk_runtime::{native, Error, Outgoing};
 use nieuw_os_table_editor::document_view::{sem1, View};
@@ -27,6 +27,8 @@ enum Play {
     Bad,
     /// Many pieces without waiting for an answer, for `FLOOD_TICKS`.
     Flood,
+    /// The size of the fullest window, for each letter that follows too.
+    Full,
 }
 impl Play {
     fn of(draft: Option<&str>) -> Option<Self> {
@@ -34,6 +36,7 @@ impl Play {
             "half" => Some(Self::Half),
             "bad" => Some(Self::Bad),
             "flood" => Some(Self::Flood),
+            text if text.starts_with("full") => Some(Self::Full),
             _ => None,
         }
     }
@@ -99,11 +102,21 @@ impl Trees {
             let mut text = vec![0; sem1::TEXT_BYTES];
             let mut nodes: Vec<Node<'_>> = vec![Node::default(); MAX_NODES];
             let length = (view.sem1_nodes(&mut text, &mut nodes))
-                .and_then(|count| encode(&nodes[..count], size, bytes))
-                .unwrap_or_else(|_| super::fail(80));
-            if play == Some(Play::Bad) {
+                .and_then(|count| {
+                    let length = encode(&nodes[..count], size, bytes)?;
+                    if play != Some(Play::Full) {
+                        return Ok(length);
+                    }
+                    let count = full_tree::fill(&mut nodes, count, length);
+                    encode(&nodes[..count], size, bytes)
+                })
+                .ok();
+            // A tree that has no room goes as one that breaks the rules: then the compositor
+            // has none, instead of the one of an older picture.
+            if length.is_none() || play == Some(Play::Bad) {
                 bytes[..2].fill(0xff);
             }
+            let length = length.unwrap_or(2);
             self.sending =
                 Sending::new(&bytes[..length], config.surface_epoch, self.generation).ok();
         }

@@ -931,7 +931,7 @@ password.
   separate operation comes with the full check after a changed PCR 7.
 - **C6:** `NV_UndefineSpace` is allowed inside `DefineEpoch` only, as described there.
 - **C7:** in an ordinary start the kernel takes the enrolment right back at the first
-  successful `Unseal`, for the rest of that start. Not built yet.
+  successful `Unseal`, for the rest of that start. Built on 31 December 2026.
 - **Item 8** does not change. Item 5 of that file is an exception for one trial computer,
   approved by the project owner on 31 December 2026. Every other device keeps item 8.
 

@@ -6,6 +6,8 @@ extern crate std;
 pub mod app_exit;
 pub mod apps;
 // Its tests include the file: the host tests run without the feature.
+#[cfg(any(test, feature = "document-apps"))]
+pub mod app_questions;
 #[cfg(feature = "sign-in")]
 pub mod auth_broker;
 #[cfg(feature = "auth-principal")]
@@ -52,3 +54,4 @@ pub mod shell;
 #[cfg(any(test, feature = "sign-in"))]
 pub mod sign_in;
 pub mod sticky;
+pub mod typing;

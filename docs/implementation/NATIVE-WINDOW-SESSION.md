@@ -195,6 +195,21 @@ answers keeps its old size and picture, and its part of the store. An app that
 cannot open its surface after a change keeps its work, but it draws no more until
 the display is replaced.
 
+## Keys on the chosen layout
+
+The desktop knows the keyboard layout and the apps do not (#2438). It gives a letter key the
+name of its letter at the press, and the repeat and the release keep that name, so a shortcut
+follows the letter in the desktop and in every app. An app that asks with PEEK_TEXT (opcode 54)
+also gets the text of each press. Control, Super and left Alt never give text; AltGr does.
+
+An accent waits in the desktop for the next key. A key without text, a click, a lock, another
+window or a page over the apps drops it, and the key does its own work once. Backspace and
+Escape take only the accent away. The accent of a password field is another one and never
+reaches an app. The on-screen keyboard shows US English and types what it shows.
+
+The queue of an app erases the text of a key when the app has taken it, and at a lock. No
+program uses opcode 54 yet: Files and Sheets follow.
+
 ## Apps that wait for input
 
 An app without work does not ask for input at every clock tick (#2195). After an empty

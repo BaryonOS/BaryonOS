@@ -12,6 +12,7 @@ pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
+use ui_core::{us_character, KeyAction, KeyboardEvent};
 
 /// Validated correlation expectations and already granted channels. Neither a
 /// client ID, expected PID nor a dimension grants authority; kernel metadata
@@ -34,8 +35,44 @@ pub struct Offer {
     generation: u64,
     event: Event,
     look: Look,
+    /// `None` from a service that sends no text.
+    text: Option<KeyText>,
+}
+/// What one press of a key types: up to six bytes, whole characters, no control characters.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeyText([u8; 6]);
+impl KeyText {
+    pub fn as_str(&self) -> &str {
+        let length = self.0.iter().position(|&byte| byte == 0).unwrap_or(6);
+        core::str::from_utf8(&self.0[..length]).unwrap_or_default()
+    }
+}
+/// No text of a person in a log.
+impl core::fmt::Debug for KeyText {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("KeyText")
+    }
 }
 impl Offer {
+    /// The text of a press or a repeat on the chosen keyboard layout, for a binding with
+    /// `with_window_text`. Every other service knows no layout: US English, without accents.
+    /// Ask this before a shortcut with Alt, because AltGr counts as Alt and types signs.
+    pub fn text(&self) -> KeyText {
+        self.text.unwrap_or_else(|| {
+            let mut text = KeyText::default();
+            if let Event::Key(KeyboardEvent {
+                key,
+                action: KeyAction::Press | KeyAction::Repeat,
+                modifiers: m,
+            }) = self.event
+            {
+                if !(m.control() || m.alt() || m.super_key()) {
+                    text.0[0] = us_character(key, m.shift(), m.caps_lock).unwrap_or(0);
+                }
+            }
+            text
+        })
+    }
     pub const fn epoch(self) -> u64 {
         self.epoch
     }
@@ -349,6 +386,14 @@ impl<T: Transport> Session<T> {
     pub fn with_window_look_focus(mut self) -> Self {
         if self.next_id == 1 {
             self.peek_operation = Operation::PeekLookFocus;
+        }
+        self
+    }
+
+    /// As `with_window_look_focus`, and a key comes with its text: see `Offer::text`.
+    pub fn with_window_text(mut self) -> Self {
+        if self.next_id == 1 {
+            self.peek_operation = Operation::PeekText;
         }
         self
     }

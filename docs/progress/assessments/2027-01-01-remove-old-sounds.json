@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "4c7a04994bfbf2ce6780ecf71433fa7508a21613",
+  "branch": "claude/remove-old-sounds-1798812352",
+  "task": "Remove the superseded system sounds 1.3.0",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The sounds of 1.3.0 are removed because 2.0.0 replaces them; their rules for the parts that ask for a sound are kept in the README of 2.0.0. Nothing plays a system sound in the product image yet. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

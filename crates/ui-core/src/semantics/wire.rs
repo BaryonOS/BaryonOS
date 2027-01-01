@@ -168,6 +168,8 @@ pub struct Desk<'b> {
     active: Option<Active>,
     pieces: Assembler<'b>,
     whole: bool,
+    /// How many trees came whole, of any window: no two have the same number.
+    count: u64,
     /// No tree may begin before this tick.
     rest: u64,
     /// So many messages may still come that waited before the window became the active one.
@@ -179,9 +181,14 @@ impl<'b> Desk<'b> {
             active: None,
             pieces: Assembler::new(room),
             whole: false,
+            count: 0,
             rest: 0,
             old: 0,
         }
+    }
+    /// Whether `active` is what [`Self::show`] got last.
+    pub fn shows(&self, active: Option<Active>) -> bool {
+        self.active == active
     }
     /// The active window, or `None` at a lock and while a page shows that no reader may
     /// see. Anything else than before erases the tree, also one that is on its way.
@@ -211,16 +218,17 @@ impl<'b> Desk<'b> {
         }
     }
     fn erase(&mut self) {
-        // A flood of bad pieces then costs one erasure, not one each.
-        if self.pieces.length != 0 {
-            self.pieces.discard();
-        }
+        self.pieces.discard();
         self.whole = false;
     }
     /// The tree, valid for the size of the active window; empty while there is none.
     pub fn tree(&self) -> &[u8] {
         let length = if self.whole { self.pieces.length } else { 0 };
         &self.pieces.buffer[..length]
+    }
+    /// The number of the tree in [`Self::tree`].
+    pub fn count(&self) -> u64 {
+        self.count
     }
     /// The answer to `message` from `sender`, the process that the kernel names, at tick
     /// `now`. What is not a piece gets none.
@@ -258,6 +266,7 @@ impl<'b> Desk<'b> {
         if self.pieces.received == self.pieces.length {
             check(self.pieces.commit(header.generation)?, size)?;
             self.whole = true;
+            self.count += 1;
         }
         Ok(())
     }

@@ -2441,7 +2441,7 @@ impl State {
         print_number(b"M3:MAX_SYSCALL_CYCLES:", self.max_syscall_cycles);
         print_number(b"M3:MAX_TIMER_GAP_CYCLES:", self.max_tick_gap);
         serial::write(b"M3:CLEANUP:PASS\n");
-        if (3..=14).contains(&mode()) {
+        if matches!(mode(), 3..=14 | 23) {
             serial::write(if mode() <= 5 {
                 b"KS-05:PASS\n"
             } else {
@@ -2681,7 +2681,7 @@ impl State {
                 9 => Some((14, 6, 0x7ffff000)),
                 10 => Some((13, 0, 0)),
                 11 => Some((7, 0, 0)),
-                12 | 13 | 14 => Some((6, 0, 0)),
+                12 | 13 | 14 | 23 => Some((6, 0, 0)),
                 _ => None,
             };
             let valid = slot == 0
@@ -2851,6 +2851,16 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "native-window-session-net")]
         window_session::silence::called(current, state.processes[current].cpu_ticks);
         state.had_syscall_df_entry |= context[19] & (1 << 10) != 0;
+        #[cfg(any(
+            feature = "test-m3-user-read",
+            feature = "test-m3-user-write",
+            feature = "test-m3-user-exec"
+        ))]
+        if context[19] & (1 << 18) != 0 {
+            // The kernel works under its own map, in which no program is present.
+            arch::activate(state.processes[current].paging.as_ref().unwrap().root);
+            user_page(context[17], context[20]);
+        }
         let number = context[14];
         let args = [
             context[8],
@@ -3676,6 +3686,26 @@ fn queue_diagnostic(device: &virtio_blk_driver::Device) {
     print_number(b"BLOCK:TIMEOUT:USED_INDEX_DEVICE:", answered.into());
     print_number(b"BLOCK:TIMEOUT:DEVICE_STATUS:", device.status().into());
 }
+/// Use a page of the calling program directly. The processor must refuse all three.
+#[cfg(any(
+    feature = "test-m3-user-read",
+    feature = "test-m3-user-write",
+    feature = "test-m3-user-exec"
+))]
+fn user_page(code: u64, stack: u64) -> ! {
+    // SAFETY: Deliberate fault probe in a test build, through integer addresses of pages that are
+    // mapped for the program that made this call. Nothing continues after it.
+    unsafe {
+        if cfg!(feature = "test-m3-user-read") {
+            core::arch::asm!("mov al, [{0}]", in(reg) code, out("al") _, options(nostack));
+        } else if cfg!(feature = "test-m3-user-write") {
+            core::arch::asm!("mov byte ptr [{0}], 0", in(reg) stack - 8, options(nostack));
+        } else {
+            core::arch::asm!("call {0}", in(reg) code);
+        }
+    }
+    serial::fail(b"M3_USER_PAGE_DID_NOT_FAULT")
+}
 fn mode() -> u64 {
     if cfg!(feature = "milestone-m4") {
         18
@@ -3695,6 +3725,12 @@ fn mode() -> u64 {
         9
     } else if cfg!(feature = "test-m3-cli") {
         10
+    } else if cfg!(any(
+        feature = "test-m3-user-read",
+        feature = "test-m3-user-write",
+        feature = "test-m3-user-exec"
+    )) {
+        24
     } else if cfg!(feature = "test-m3-x87") {
         11
     } else if cfg!(feature = "test-m3-xmm") {
@@ -3703,6 +3739,8 @@ fn mode() -> u64 {
         13
     } else if cfg!(feature = "test-m3-ud") {
         14
+    } else if cfg!(feature = "test-m3-syscall") {
+        23
     } else if cfg!(feature = "test-m3-exit") {
         2
     } else if cfg!(feature = "test-m3-b-exit") {
@@ -3778,6 +3816,7 @@ fn fault_marker() -> &'static [u8] {
         12 => b"M3:FAULT:XMM:PASS\n",
         13 => b"M3:FAULT:AVX:PASS\n",
         14 => b"M3:FAULT:UD:PASS\n",
+        23 => b"M3:FAULT:SYSCALL:PASS\n",
         _ => b"M3:FAIL:UNEXPECTED_FAULT\n",
     }
 }
