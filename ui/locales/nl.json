@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Deze computer heeft te weinig geheugen voor Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.",
    "source": "d41ed3ab",
@@ -2524,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Sluit een toetsenbord of muis rechtstreeks aan op deze computer. Dit scherm sluit dan vanzelf.",
-   "source": "cfe93dac",
+   "text": "Sluit een toetsenbord of muis rechtstreeks aan op deze computer. Gebeurt er niets, probeer dan een andere USB-poort. Dit scherm sluit vanzelf zodra het toetsenbord of de muis werkt.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -2848,6 +2853,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Documentnamen op het bureaublad · Aan",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Documentnamen op het bureaublad · Uit",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Primaire muisknop · Links",
    "source": "8abf8376",
@@ -3078,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "Wijzigingen worden niet bewaard totdat de nieuwere versie terug is.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Er zijn nog geen keuzes bewaard.",
    "source": "8c7b94f6",
@@ -3138,29 +3158,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Klok gelijkzetten",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Tijdzone · Wereldtijd (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Tijdzone · Azoren",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Tijdzone · Lissabon, Londen",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Tijdzone · Berlijn, Parijs",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Tijdzone · Athene, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3908,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Niet leeg, of deels niet te lezen. Er wordt niets op geschreven.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Wat erop staat",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "De tabel van deze schijf wordt gelezen.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Dit staat in de tabel van de schijf. Baryon OS controleert niet wat er echt is, ook niet in de ruimte buiten de delen.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Deze schijf reageert niet, of is niet meer dezelfde. Ga terug en kijk opnieuw.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Er is geen tabel met delen gevonden. Er kan toch iets op deze schijf staan.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS begrijpt de tabel van deze schijf niet. Er kan toch iets op staan.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "De tabel van deze schijf is beschadigd of niet compleet. Er kan toch iets op staan.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Bestanden die een systeem starten",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Gereserveerd door een systeem",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Herstel van een systeem",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Bestanden of een systeem",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Vergrendeld, of deel van iets groters",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Lijkt op Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Onbekend deel",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Ruimte buiten de delen",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Vorige delen",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Meer delen",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Deze schijf reageert niet. Er wordt niets op geschreven.",
    "source": "0dee58a2",
@@ -3916,6 +4011,46 @@
   "ins_why_twice": {
    "text": "Deze schijf is niet van een andere te onderscheiden.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Deze schijf wordt nog een keer bekeken",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Het nummer van de schijf eindigt op",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "De schijf geeft geen nummer.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtueel",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Deze schijf geeft foute antwoorden. Er wordt niets op geschreven.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Deze schijf gebruikt een sectorgrootte die Baryon OS nog niet ondersteunt.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "De verbinding van deze schijf is niet veilig te maken. Daarom is de schijf niet geopend.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS ondersteunt dit soort schijf nog niet.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4176,11 @@
   "ins_c9_do": {
    "text": "Installeer de nieuwste firmware voor de beveiligingschip (TPM) van de maker van deze computer, met het systeem dat er nu op staat. Start daarna de computer opnieuw vanaf deze schijf.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS heeft een computer met minstens 512 MB geheugen nodig. Er is niets veranderd.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4276,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "Het geheugen is vol. Wis het eerst.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Wissen",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Haakje openen",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Haakje sluiten",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Decimaalkomma",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Min",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Keer",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Gedeeld door",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Is gelijk aan",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Bij geheugen optellen",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Van geheugen aftrekken",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Geheugen wissen",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Uitkomst",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -5026,6 +5231,81 @@
   "more_languages": {
    "text": "Meer",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Welk toetsenbord is dit?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Vergelijk deze vijf toetsen met die van jou: rechts van Tab, rechts van T, linksonder, Shift met 2, rechts van L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Voorstel",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Dit zijn mijn toetsen",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Probeer je toetsen",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Er wordt niets van bewaard.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Toetsenbordindeling",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Wijzigen",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "De indeling geldt voor deze start en blijft bewaard als je je hebt aangemeld.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "De indeling geldt alleen hier. Niets wat je had ingesteld verandert.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Eén indeling geldt voor elk toetsenbord op dit apparaat.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Deze indeling heeft geen Latijnse letters. Wachtwoorden typ je met Engels (VS).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Je wachtwoord blijft hetzelfde, maar zit nu onder andere toetsen.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "De toetsenbordindeling is veranderd. Typ het opnieuw.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Niet getypt: dit teken kan hier niet worden gebruikt.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

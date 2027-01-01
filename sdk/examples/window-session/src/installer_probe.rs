@@ -149,7 +149,7 @@ pub extern "C" fn _start() -> ! {
     }
     let reason = support::word(248);
     check(
-        matches!(reason, 0..=7 | 9..=13) && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
+        matches!(reason, 0..=7 | 9..=14) && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
         12,
     );
     refused(native::block_write(medium, 0, &sectors[..512]), 20);

@@ -8,9 +8,12 @@ mod desktop;
 mod draw;
 mod entry;
 mod input;
+mod keys;
 mod layout;
 mod settings_page;
 mod setup;
+#[cfg(test)]
+pub(crate) use desktop::with_settings;
 
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
 use crate::install::{self, Installer};
@@ -18,6 +21,7 @@ use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
 use crate::question::{Kind as Ask, News, Question, Questions};
+use crate::recent_documents::RecentDocuments;
 use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthPurpose, AuthRequest, BrokerReply,
     Error as FlowError, Phase, SessionFlow, SessionIdentity, UnavailableBroker, MAX_PASSWORD_BYTES,
@@ -192,6 +196,16 @@ pub enum Page {
     Place,
     Check,
     Time,
+    // After the time, before the name.
+    Keyboard,
+    TryKeys,
+}
+/// Why the field holds less than the person typed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gap {
+    None,
+    NotTyped,
+    Cleared,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -205,6 +219,8 @@ const fn onboarding(page: Page) -> bool {
             | Page::Place
             | Page::Check
             | Page::Time
+            | Page::Keyboard
+            | Page::TryKeys
     ) || recovery(page)
 }
 const fn setup_field_page(page: Page) -> bool {
@@ -313,6 +329,8 @@ pub enum Unread {
     Damaged,
     /// A newer version wrote the data or its drive.
     Newer,
+    /// The computer has too little memory to sign anybody in.
+    LittleMemory,
 }
 /// What the enrolment service answers, for [`Shell::enrolment_reply`].
 pub enum EnrolReply<'a> {
@@ -442,6 +460,11 @@ const FORGOT: u8 = 46;
 const START_RECOVERY: u8 = 47;
 /// Below the other rows of the form.
 const FORGOT_ROW: usize = 5;
+/// Another keyboard layout, from the sign-in page.
+const ASK_KEYS: u8 = 56;
+/// Index of the same button beside a recovery key that opens the way to a new password,
+/// after the one for the on-screen keyboard.
+const KEY_KEYS: usize = GROUPS + 2;
 const GROUP: u8 = 48;
 const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
 const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
@@ -550,18 +573,18 @@ fn write_date(out: &mut impl core::fmt::Write, order: &str, weekday: &str, day: 
 pub const NOTICE: usize = 192;
 
 /// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
-struct TextBuf<const N: usize> {
+pub(crate) struct TextBuf<const N: usize> {
     bytes: [u8; N],
     len: usize,
 }
 impl<const N: usize> TextBuf<N> {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             bytes: [0; N],
             len: 0,
         }
     }
-    fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
     }
     fn as_bytes(&self) -> &[u8] {
@@ -570,11 +593,11 @@ impl<const N: usize> TextBuf<N> {
     fn room(&self) -> usize {
         N - self.len
     }
-    fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.bytes.zeroize();
         self.len = 0;
     }
-    fn set(&mut self, text: &str) {
+    pub(crate) fn set(&mut self, text: &str) {
         self.clear();
         let _ = self.write_str(text);
     }
@@ -641,6 +664,8 @@ pub enum Command {
     Windows,
     /// Start an app that ended. Init decides whether it may.
     Open(usize),
+    /// The name on this line of the desktop, from 1.
+    OpenDocument(usize),
     Hide(usize),
     RunQuantum,
     Shutdown,
@@ -709,6 +734,10 @@ enum Choice {
         settings::Timers,
         settings::Region,
     ),
+    /// What the clock of the computer is off by.
+    Correct(settings::Correction),
+    /// The number of a keyboard layout.
+    Keys(u8),
     Restore {
         desired: Record,
         previous: Option<Record>,
@@ -766,8 +795,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     stop_said: u64,
     /// The last time that the on-screen keyboard was there.
     board_at: Option<u64>,
-    /// When a result in Search opened Session.
-    session_at: Option<u64>,
+    /// When a press opened a page that must not get the second half of a double click.
+    pressed_at: Option<u64>,
     /// An app kept the computer on while the page covered its question.
     pub(crate) asks: bool,
     /// The person asked to see the password of this attempt.
@@ -792,8 +821,14 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     pub hidden: [bool; MAX_APPS],
     desktop_restore: Option<[bool; MAX_APPS]>,
     pub(crate) desktop_focus: Option<u8>,
+    /// The names that the desktop shows, from Files.
+    pub documents: RecentDocuments,
     /// Apps that exited cleanly and have no window (#1041).
     pub closed: [bool; MAX_APPS],
+    /// Started with the session and not opened by a person yet.
+    unopened: [bool; MAX_APPS],
+    /// The desktop was in view since the start.
+    started: bool,
     pub(crate) run: [Run; MAX_APPS],
     app_count: usize,
     settings: Settings,
@@ -858,6 +893,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     recovery_copy: [TextBuf<4>; GROUPS],
     /// The group that the person has to correct, until the next change.
     wrong_copy: Option<usize>,
+    gap: Gap,
     reset: Reset,
     /// When `reset` stops waiting for the service or for the person.
     reset_until: u64,
@@ -918,7 +954,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             countdown: false,
             stop_said: 0,
             board_at: None,
-            session_at: None,
+            pressed_at: None,
             asks: false,
             revealed: false,
             #[cfg(test)]
@@ -935,8 +971,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             activators: 0,
             desktop_restore: None,
             desktop_focus: None,
+            documents: RecentDocuments::new(),
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
+            unopened: [false; MAX_APPS],
+            started: false,
             run: [Run::Running; MAX_APPS],
             app_count: 2,
             settings: Settings::new(),
@@ -977,6 +1016,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             recovery_key: TextBuf::new(),
             recovery_copy: [const { TextBuf::new() }; GROUPS],
             wrong_copy: None,
+            gap: Gap::None,
             reset: Reset::Off,
             reset_until: 0,
             reset_wait: None,
@@ -1010,6 +1050,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.pressed = None;
         }
         self.app_count = count;
+        // This start has no sign-in: the desktop is there at once.
+        if TRY && self.page == Page::Desktop {
+            self.leave_behind();
+        }
         true
     }
     pub const fn active_count(&self) -> usize {
@@ -1029,7 +1073,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && self.flow.phase() == Phase::Desktop
             && !self.signs_in()
             && self.page != Page::Installer
-            && !onboarding(self.page)
+            && !self.first_use(self.page)
             && matches!(self.flow.identity(), Some(SessionIdentity::Authenticated(id)) if id.get() == user)
     }
 
@@ -1261,7 +1305,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .nth(index)
                 .map_or(80, |target| 80 + u32::from(target.action() - 64));
         }
-        40 + index as u32
+        // The numbers from 50 on belong to the notice and what follows it.
+        (if index < 10 { 40 } else { 980 }) + index as u32
     }
     pub fn broker(&self) -> &B {
         &self.broker
@@ -1291,10 +1336,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn shows_desktop(&self) -> bool {
         !self.held
             && !self.high_contrast()
-            && matches!(
-                self.page,
-                Page::Launcher | Page::Search | Page::Settings | Page::Session
-            )
+            && (self.asked_by_settings()
+                || matches!(
+                    self.page,
+                    Page::Launcher | Page::Search | Page::Settings | Page::Session
+                ))
     }
     /// Index into [`Shell::controls`] of the focused control.
     pub const fn focus(&self) -> usize {
@@ -1381,6 +1427,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else {
             text
         }
+    }
+    /// The notice or, without one, the layout beside a new password or a recovery key.
+    pub fn notice_line(&self) -> &str {
+        if self.notes_layout() {
+            if matches!(self.page, Page::Keyboard | Page::TryKeys) {
+                return self.setup.proposal();
+            }
+            self.layout_line()
+        } else {
+            self.notice()
+        }
+    }
+    /// Whether that line is about the choice on the page, so that it comes first when read.
+    pub(crate) fn tells_choice(&self) -> bool {
+        matches!(self.page, Page::Keyboard | Page::TryKeys)
+            && self.notes_layout()
+            && !self.notice_line().is_empty()
+    }
+    fn notes_layout(&self) -> bool {
+        matches!(
+            self.page,
+            Page::Password | Page::RecoveryCopy | Page::Keyboard | Page::TryKeys
+        ) && self.notice.len == 0
+            && self.keyboard.is_none()
     }
     /// Read-only information lines of the current page, as drawn.
     pub fn lines(&self) -> [&str; 4] {
@@ -1505,7 +1575,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Some(23)
             }
             (Page::ProfileName, 0) => Some(24),
-            (Page::Place | Page::Time, 0) => Some(setup::FIELD),
+            (Page::Place | Page::Time | Page::TryKeys, 0) => Some(setup::FIELD),
             (Page::Password, 0) => Some(25),
             (Page::Password, 1) => Some(26),
             (Page::RecoveryCopy, 0..GROUPS) => Some(GROUP + index as u8),
@@ -1519,7 +1589,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::RecoveryCopy if index == GROUPS && self.reset != Reset::Off => {
                 return self.reset == Reset::Key && self.reset_wait.is_none()
             }
-            Page::RecoveryCopy if index <= GROUPS + 1 && self.reset != Reset::Off => {
+            Page::RecoveryCopy if index <= KEY_KEYS && self.reset != Reset::Off => {
                 return self.reset == Reset::Key
             }
             // Both fields and the button; Restart stays, because a start loses nothing.
@@ -1530,13 +1600,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .control_focus(SettingTarget::EditPins, self.settings_view())
                     != Some(index);
             }
-            Page::Settings if !self.settings.steps_zone() => {
-                return self
-                    .settings
-                    .control_focus(SettingTarget::TimeZone, self.settings_view())
-                    != Some(index);
-            }
-            Page::Check if index == 0 => return self.can_correct(),
+            Page::Check if index == 0 && self.clock_valid => return self.can_correct(),
             Page::RecoveryKey if index == 0 => return self.recovery == Recovery::Shown,
             Page::RecoveryCopy if index <= GROUPS + 1 => return self.recovery == Recovery::Shown,
             _ => {}
@@ -1546,7 +1610,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let submit = self.submit_index();
         // While a password is checked, its answer comes first.
-        if self.offers_recovery() && index == FORGOT_ROW {
+        if self.sign_in_form() && index == self.keys_row() && self.setup.stage != setup::Stage::Off
+        {
+            // The choice of first use is still being saved.
+            return false;
+        }
+        if self.sign_in_form() && (FORGOT_ROW..=self.keys_row()).contains(&index) {
             return !matches!(
                 self.flow.phase(),
                 Phase::Authenticating | Phase::SessionStarting
@@ -1646,6 +1715,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Place => UI.place_ask(),
             Page::Check => UI.setup_check(),
             Page::Time => UI.time_ask(),
+            Page::Keyboard => UI.keyboard_title(),
+            Page::TryKeys => UI.keyboard_try(),
             Page::ProfileName => UI.profile_name(),
             Page::Password => UI.password(),
             Page::Storage => UI.setup_storage(),
@@ -1656,12 +1727,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => UI.product(),
         }
     }
-    /// Panel subtitle of the current page.
     /// Large letters leave no room below the buttons of these pages, so the notice takes the
     /// place of the line above them.
     pub(crate) fn says_above(&self) -> bool {
         let page = match self.page {
             Page::Users | Page::Session => true,
+            // With the keyboard on the screen the page gives up that line, see `compact_setup`.
+            Page::ProfileName | Page::Password | Page::Summary => self.keyboard.is_none(),
             // Two pages say above what happened to the computer or the password.
             Page::Auth => {
                 !self.sign_in_form() && !self.broker.recovery_copy() && self.reset != Reset::Done
@@ -1670,6 +1742,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         page && !self.notice().is_empty()
     }
+    /// Panel subtitle of the current page.
     pub fn detail(&self) -> &str {
         match self.page {
             _ if self.says_above() => self.notice(),
@@ -1696,6 +1769,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Check if !self.clock_valid => UI.clock_unset(),
             Page::Check => "",
             Page::Time => UI.time_look(),
+            Page::Keyboard => UI.keyboard_compare(),
+            Page::TryKeys => keys::name(self.key_layout(false)),
             Page::ProfileName => UI.name_prompt(),
             Page::Password if self.broker.older_chip() => UI.older_chip(),
             Page::Password => UI.choose_password(),
@@ -1814,6 +1889,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let changed = (self.clock, self.clock_utc) != (text, named)
             || self.date != date
             || self.clock_valid != unix.is_some();
+        if self.page == Page::Check && self.clock_valid != unix.is_some() {
+            // The row of the time comes or goes above the row with the focus.
+            self.focus = if self.clock_valid {
+                self.focus.saturating_sub(1)
+            } else {
+                self.focus + 1
+            };
+        }
         self.clock = text;
         self.clock_utc = named;
         self.clock_valid = unix.is_some();
@@ -1831,13 +1914,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Installer
         } else if self.broker.recovery_copy() {
             Page::Auth
+        } else if page == Page::Keyboard && self.asks_keys() {
+            page
         } else {
             self.reset.page().unwrap_or(page)
         };
+        let page = self.leave_keys(page);
         let resets = self.reset != Reset::Off;
         // A covered screen shows first use only while the machine has no account.
-        let refused = onboarding(page)
+        let refused = self.first_use(page)
             && !resets
+            && !self.asks_keys()
             && !self.setup_preview
             && (!self.enrolment.available()
                 || self.local_account().is_some()
@@ -1848,7 +1935,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             // These pages cover the whole session.
             Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer => page,
-            page if onboarding(page) => page,
+            page if self.first_use(page) => page,
             _ if self.held => Page::Lock,
             page => page,
         };
@@ -1865,7 +1952,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.confirm.clear();
             self.summary.clear();
         }
-        if !onboarding(page) {
+        if !self.first_use(page) {
             self.name.clear();
         }
         if !recovery(page) {
@@ -1893,8 +1980,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 matches!(
                     page,
                     Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer
-                ) || onboarding(page),
+                ) || self.first_use(page),
             );
+        }
+        // The pages of the place and the time belong to Settings.
+        if page != Page::Settings && (self.first_use(page) || !onboarding(page)) {
             self.settings.undo = None;
             self.settings.changed = None;
             self.settings.reset = None;
@@ -1926,6 +2016,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         // First: it can bring back the language of the notice.
         self.enter_setup();
+        self.gap = Gap::None;
         if refused {
             self.notice.set(UI.setup_unavailable());
         } else if self.flow.phase() == Phase::Unavailable
@@ -1951,8 +2042,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// A secret field and a name take only ASCII, so a layout without Latin letters
     /// leaves them to English (US) too.
     fn key_layout(&self, latin: bool) -> &'static ui_core::Layout {
-        let number = self.service.as_ref().and_then(settings::Client::keyboard);
-        let layout = ui_core::Layout::numbered(number.unwrap_or(0));
+        let stored = self.service.as_ref().and_then(settings::Client::keyboard);
+        let number = self.setup.keys.chosen.or(stored).unwrap_or(0);
+        let layout = ui_core::Layout::numbered(number);
         if latin && !layout.latin {
             ui_core::Layout::numbered(0)
         } else {
@@ -1961,7 +2053,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// After each settings reply, and each change of the language or the page.
     fn name_layout(&mut self) {
-        if self.page != Page::Auth {
+        if self.page == Page::Settings {
+            return self.name_rows();
+        }
+        if !matches!(self.page, Page::Auth | Page::Password | Page::RecoveryCopy) {
             return;
         }
         self.summary.clear();
@@ -1969,8 +2064,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !core::ptr::eq(layout, ui_core::Layout::numbered(0)) {
             // Every language has the word, a colon and the name.
             let word = UI.keyboard_layout().split_inclusive(':').next();
-            let _ = write!(self.summary, "{} {}", word.unwrap_or(""), layout.name);
+            let _ = write!(
+                self.summary,
+                "{} {}",
+                word.unwrap_or(""),
+                keys::name(layout)
+            );
         }
+    }
+    /// The rows of Settings that name a choice.
+    fn name_rows(&mut self) {
+        self.settings.name_zone();
+        self.settings.name_keys(keys::name(self.key_layout(false)));
     }
     /// Beside a password: the layout that its keys really have.
     fn layout_line(&self) -> &str {
@@ -2077,7 +2182,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         )
     }
 
-    fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
+    fn results(&self) -> [Option<(&str, Icon, u8)>; 5] {
         let ui = &*UI;
         let mut out = [None; 5];
         if let Some((old, new)) = self.reviewing_blank {
@@ -2218,7 +2323,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .zip(settings::search_targets(self.query()))
             {
                 *row = Some((
-                    self.settings.value_label(target, view),
+                    self.settings.label(target, view),
                     target.icon(),
                     target.action(),
                 ));
@@ -2245,6 +2350,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.forgot = Forgot::Explained;
                 self.notice.clear();
                 self.countdown = false;
+            }
+            ASK_KEYS if self.sign_in_form() && self.enabled(self.keys_row()) => self.ask_keys(),
+            ASK_KEYS if self.page == Page::RecoveryCopy && self.reset == Reset::Key => {
+                self.ask_keys()
             }
             START_RECOVERY => self.ask_recovery(),
             1 if self.page == Page::Auth && self.forgot != Forgot::No => self.leave_forgot(),
@@ -2276,7 +2385,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // Search opens the function; the person locks, or not, on that page.
             4 if self.page == Page::Search => {
                 self.open(Page::Session);
-                self.session_at = Some(self.now_ms);
+                self.pressed_at = Some(self.now_ms);
             }
             4 => self.lock(),
             5 => {
@@ -2317,6 +2426,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             setup::CHOICE..=setup::FIELD if setup::choice_page(self.page) => {
                 self.choose_setup(action)
             }
+            action if self.is_keys(action) => self.choose_keys(action),
             17 => self.back(),
             18 => self.open(Page::Users),
             19 => self.create(),
@@ -2378,7 +2488,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=122 => return self.activate_setting(action),
+            64..=125 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -2404,6 +2514,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Explicit selection starts a new workspace arrangement.
         self.desktop_restore = None;
         self.hidden[index] = false;
+        self.unopened[index] = false;
+    }
+    /// Whether app `index` has a window that a person opened or can see. An app that only
+    /// started with the session is reached from the menu, Search and Orbit.
+    pub(crate) fn is_window(&self, index: usize) -> bool {
+        !self.closed[index] && !self.unopened[index]
+    }
+    /// How many apps run without such a window.
+    pub(crate) fn unopened(&self) -> usize {
+        (0..self.app_count)
+            .filter(|&i| self.unopened[i] && !self.closed[i])
+            .count()
     }
     pub(crate) fn has_desktop_windows(&self) -> bool {
         (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
@@ -2516,15 +2638,15 @@ fn input_area(bounds: Rect, sign: u32, scale: u32) -> (i32, u32) {
 pub(crate) fn visible_input(
     mut label: &str,
     mut cursor: usize,
-    font: Font,
+    width: impl Fn(&str) -> u32,
     available: u32,
 ) -> (&str, usize) {
-    while cursor > 0 && font.measure(&label[..cursor]) > available {
+    while cursor > 0 && width(&label[..cursor]) > available {
         let first = label.chars().next().unwrap().len_utf8();
         cursor -= first;
         label = &label[first..];
     }
-    while label.len() > cursor && font.measure(label) > available {
+    while label.len() > cursor && width(label) > available {
         label = &label[..label.char_indices().next_back().unwrap().0];
     }
     (label, cursor)

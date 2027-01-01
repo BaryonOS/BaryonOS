@@ -271,6 +271,37 @@ impl TpmTable {
     }
 }
 
+/// Memory that the firmware reserved for devices, as start and end: the structures of DMAR 8.4
+/// and the memory definitions of IVRS. The memory map should list it as reserved too; this is
+/// for firmware that forgot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceMemory {
+    ranges: [(u64, u64); 8],
+    count: usize,
+}
+
+impl DeviceMemory {
+    pub(crate) const NONE: Self = Self {
+        ranges: [(0, 0); 8],
+        count: 0,
+    };
+
+    /// When all places are taken the last one grows, so it can name too much and never too little.
+    pub(crate) fn add(&mut self, start: u64, end: u64) {
+        if let Some(place) = self.ranges.get_mut(self.count) {
+            *place = (start, end);
+            self.count += 1;
+        } else {
+            let last = &mut self.ranges[self.count - 1];
+            *last = (last.0.min(start), last.1.max(end));
+        }
+    }
+
+    pub fn ranges(&self) -> impl Iterator<Item = (u64, u64)> + Clone + '_ {
+        self.ranges[..self.count].iter().copied()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Discovery {
     pub availability: Availability,
@@ -280,6 +311,7 @@ pub struct Discovery {
     pub dmar_count: u8,
     pub dmar_host_address_width: u8,
     pub dmar_structures: Structures,
+    pub(crate) memory_for_devices: DeviceMemory,
     /// The root names the table of AMD IOMMUs, also when that table is damaged.
     pub has_ivrs: bool,
     pub ivrs: Option<Ivrs>,
@@ -308,6 +340,7 @@ impl Discovery {
             dmar_count: 0,
             dmar_host_address_width: 0,
             dmar_structures: Structures::NONE,
+            memory_for_devices: DeviceMemory::NONE,
             has_ivrs: false,
             ivrs: None,
             ivrs_placed: false,
@@ -317,6 +350,21 @@ impl Discovery {
             wdat: 0,
             tpm: TpmTable::Absent,
         }
+    }
+
+    /// The memory that the firmware reserved for devices, in the structures known here. `None`: a table that could name some is
+    /// not readable, so any memory can be theirs.
+    pub fn device_memory(&self) -> Option<impl Iterator<Item = (u64, u64)> + Clone + '_> {
+        let unread = matches!(
+            self.availability,
+            Availability::MissingHandoff
+                | Availability::RejectedHandoff
+                | Availability::InvalidTables
+        );
+        if unread || self.has_ivrs && self.ivrs.is_none() {
+            return None;
+        }
+        Some(self.memory_for_devices.ranges())
     }
 
     /// Whether this page belongs to an IOMMU or to PCI configuration space, or may do
@@ -466,6 +514,7 @@ impl Discovery {
         self.dmar_count = 0;
         self.dmar_host_address_width = 0;
         self.dmar_structures = Structures::NONE;
+        self.memory_for_devices = DeviceMemory::NONE;
         self.has_ivrs = false;
         self.ivrs = None;
         self.ivrs_placed = false;
@@ -509,6 +558,36 @@ impl Default for Scratch {
 /// must validate each span against the firmware memory map before mapping it.
 pub trait PhysicalRead {
     fn read(&mut self, address: u64, output: &mut [u8]) -> Result<(), Error>;
+}
+
+/// Whether the kernel reads tables here: each page lies in memory that `map` lists for them (9 =
+/// ACPI reclaim, 10 = ACPI NVS). The loader asks the same where it must know the kernel's answer.
+pub fn readable(map: &MemoryMap<'_>, address: u64, length: usize) -> bool {
+    let pages = || {
+        let end = address.checked_add(u64::try_from(length).ok()?)?;
+        let end = end.checked_next_multiple_of(PAGE_SIZE)?;
+        (address != 0 && end <= 1 << 52).then_some((address & !(PAGE_SIZE - 1), end))
+    };
+    pages().is_some_and(|(start, end)| covers(map, start, end, &[9, 10]))
+}
+
+/// True when every byte of `start..end` lies in descriptors of `types`.
+pub fn covers(map: &MemoryMap<'_>, start: u64, end: u64, types: &[u32]) -> bool {
+    let mut cursor = start;
+    while cursor < end {
+        let next = (0..map.len()).find_map(|index| {
+            let d = map.descriptor(index)?;
+            // `MemoryMap::new` checked that no end overflows.
+            let after = d.physical_start + d.number_of_pages * PAGE_SIZE;
+            (types.contains(&d.memory_type) && d.physical_start <= cursor && cursor < after)
+                .then_some(after)
+        });
+        let Some(next) = next else {
+            return false;
+        };
+        cursor = next;
+    }
+    true
 }
 
 /// Discover bounded MCFG and DMAR descriptors, the MADT processor
@@ -635,7 +714,7 @@ fn discover_tables(
                 .filter(|length| first && *length <= MAX_TABLE_SIZE)
                 .and_then(|length| {
                     reader.read(address, &mut table[..length]).ok()?;
-                    Ivrs::parse(&table[..length]).ok()
+                    Ivrs::read(&table[..length], &mut result.memory_for_devices).ok()
                 });
         } else if signature == b"FACP" {
             // A second FADT is ambiguous: no S5 source, other inventory stays.
@@ -1075,6 +1154,46 @@ mod tests {
             tables.push((0x3000, dmar));
         }
         (handoff, Fixture { tables })
+    }
+
+    #[test]
+    fn memory_for_devices_is_known_only_from_readable_tables() {
+        let ranges = |found: &Discovery| found.device_memory().map(|all| all.collect::<Vec<_>>());
+        let (handoff, mut fixture) = valid_fixture(true);
+        let found = discover(&handoff, &mut fixture);
+        assert_eq!(ranges(&found), Some(vec![(0x2000, 0x3000)]));
+        let (other, mut without) = valid_fixture(false);
+        assert_eq!(ranges(&discover(&other, &mut without)), Some(vec![]));
+        // One changed byte of the table, or no tables at all.
+        fixture.tables[2].1[40] ^= 1;
+        assert_eq!(ranges(&discover(&handoff, &mut fixture)), None);
+        let none = Discovery::empty(Availability::MissingHandoff);
+        assert_eq!(ranges(&none), None);
+        // The same for a table of AMD with one definition.
+        let mut body = [0u8; 44];
+        body[1] = 48;
+        body[12] = 0x20;
+        body[14] = 32;
+        body[28..36].copy_from_slice(&0x5000u64.to_le_bytes());
+        body[36..44].copy_from_slice(&0x2000u64.to_le_bytes());
+        fixture.tables[2].1 = table(b"IVRS", &body);
+        let found = discover(&handoff, &mut fixture);
+        assert_eq!(ranges(&found), Some(vec![(0x5000, 0x7000)]));
+        fixture.tables[2].1[60] ^= 1;
+        assert_eq!(ranges(&discover(&handoff, &mut fixture)), None);
+    }
+
+    #[test]
+    fn more_memory_for_devices_than_places_is_still_all_named() {
+        let mut memory = DeviceMemory::NONE;
+        for index in 0..8 {
+            memory.add(index * 0x10_0000, index * 0x10_0000 + 0x1000);
+        }
+        memory.add(0x50_0000, 0x50_2000);
+        memory.add(0x90_0000, 0x90_1000);
+        let found: Vec<_> = memory.ranges().collect();
+        assert_eq!(found.len(), 8);
+        assert_eq!(found[6..], [(0x60_0000, 0x60_1000), (0x50_0000, 0x90_1000)]);
     }
 
     #[test]

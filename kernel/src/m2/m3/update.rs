@@ -1,5 +1,5 @@
 //! B03 native update profile (ADR-044). The kernel part is the same generic
-//! scoped block broker as the volume profile, here over the `BOSSLOT1` store
+//! scoped block broker as the volume profile, here over the `BOSSLOT2` store
 //! without its recovery slots, plus one labelled crash fixture. It knows sectors, rights and
 //! tickets; never manifests, signatures, versions or slots. Verification and
 //! the two-phase install run in the ring-3 update service; the loader verifies
@@ -17,7 +17,7 @@ const RESET_TIMEOUT: u64 = 10;
 /// Granted scope: the slot store up to the recovery slots, which only the
 /// loader writes (update-core `SERVICE_SECTORS`; the host harness pins this
 /// constant against the format crate).
-const SECTORS: u64 = 131_112;
+const SECTORS: u64 = 524_424;
 /// Whole-run budget in 100 Hz timer ticks; the host also bounds wall time.
 const RUN_TICKS: u64 = 60_000;
 /// Crash fixture: a real host kill after this many completed writes outside
@@ -657,11 +657,16 @@ fn finish(s: &mut State) -> ! {
     #[cfg(feature = "native-update-policy-probe")]
     {
         // Test observations, never an authority supplied to the updater. This
-        // profile uses an empty inbox and must not write or flush the slot disk.
+        // profile uses an empty inbox. It writes one sector, the last of the policy
+        // inbox, is refused behind that, and must not flush the slot disk.
         let count = word(s, 0, 408);
         let mask = word(s, 0, 416);
         print_number(b"UPDATE:POLICY_PROBE:COUNT:", count);
         print_number(b"UPDATE:POLICY_PROBE:MASK:", mask);
+        print_number(
+            b"UPDATE:POLICY_PROBE:BEHIND_GRANT:",
+            word(s, 0, 424).wrapping_neg(),
+        );
         // Mirrors update_core::policy_envelope::probe::{CASE_COUNT, EXPECTED_MASK};
         // the kernel does not depend on update-core.
         const POLICY_PROBE_CASES: u64 = 34;
@@ -669,7 +674,8 @@ fn finish(s: &mut State) -> ! {
         if count != POLICY_PROBE_CASES
             || mask != POLICY_PROBE_MASK
             || result != 4
-            || writes != 0
+            || writes != 1
+            || word(s, 0, 424) != -5_i64 as u64
             || r.publications[2] != 0
         {
             fail(b"POLICY_PROBE");
@@ -686,7 +692,8 @@ fn finish(s: &mut State) -> ! {
             }
         }
         2..=4 => {
-            if writes != 0 || r.publications[2] != 0 {
+            let probed = u64::from(cfg!(feature = "native-update-policy-probe"));
+            if writes != probed || r.publications[2] != 0 {
                 fail(b"WROTE_WITHOUT_INSTALL");
             }
         }

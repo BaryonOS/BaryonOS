@@ -35,10 +35,9 @@ pub mod trial_tpm;
 pub const SECTOR: usize = 512;
 pub const MANIFEST_MAGIC: [u8; 8] = *b"BOSMAN01";
 pub const MANIFEST_LEN: usize = 3500;
-/// What a manifest takes on the disk: whole blocks of 4096 bytes.
-pub const MANIFEST_SECTORS: u32 = 8;
-/// The sectors of those that hold bytes of the manifest.
-pub const MANIFEST_CONTENT_SECTORS: u32 = MANIFEST_LEN.div_ceil(SECTOR) as u32;
+/// What a manifest takes on the disk: whole blocks of 4096 bytes, with room for one with
+/// longer signatures.
+pub const MANIFEST_SECTORS: u32 = 16;
 /// Canonical signed region: everything before the signatures.
 pub const SIGNED_LEN: usize = 84;
 pub const ED25519_SIGNATURE: usize = 64;
@@ -59,15 +58,18 @@ pub const TARGET_INSTALLER: u32 = 3;
 pub const TARGET_MEDIUM: u32 = 4;
 /// Manifest format; the store header has its own version.
 pub const FORMAT_VERSION: u32 = 1;
-/// Largest image a slot holds: 16 MiB = 32768 sectors (the desktop image is
-/// about 5.5 MiB).
-pub const IMAGE_CAPACITY_SECTORS: u32 = 32768;
+/// Largest image a slot holds: 64 MiB = 131072 sectors. It can never grow on a disk that is
+/// kept (ADR-KEPT-DISK-FORMAT-20261231).
+pub const IMAGE_CAPACITY_SECTORS: u32 = 131072;
 /// The longest image that the loader starts. Its place in the store may be longer.
-pub const MAX_IMAGE_LEN: u32 = 16 << 20;
+/// This is the file buffer of the loader. A loader that is on a disk keeps its own limit.
+pub const MAX_IMAGE_LEN: u32 = 32 << 20;
 const _: () = assert!(MAX_IMAGE_LEN <= IMAGE_CAPACITY_SECTORS * SECTOR as u32);
 
-pub const STORE_MAGIC: [u8; 8] = *b"BOSSLOT1";
-pub const STORE_VERSION: u32 = 4;
+pub const STORE_MAGIC: [u8; 8] = *b"BOSSLOT2";
+/// The store of an older system. Nothing in it is converted.
+pub const OLD_STORE_MAGIC: [u8; 8] = *b"BOSSLOT1";
+pub const STORE_VERSION: u32 = 5;
 /// Fixed slot table (sectors). The header repeats it; decoders check equality.
 /// Only the first sector of a header has content.
 pub const HEADER_SECTORS: u32 = 8;
@@ -80,14 +82,22 @@ pub const INBOX_MANIFEST: u32 = SLOT_B_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const INBOX_IMAGE: u32 = INBOX_MANIFEST + MANIFEST_SECTORS;
 pub const RECOVERY_INBOX_MANIFEST: u32 = INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const RECOVERY_INBOX_IMAGE: u32 = RECOVERY_INBOX_MANIFEST + MANIFEST_SECTORS;
+/// One policy envelope and then zeros. Nothing reads or writes these places yet (#1344).
+pub const POLICY_SECTORS: u32 = 64;
+pub const POLICY_INBOX: u32 = RECOVERY_INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
 /// One request for a start of the recovery image, see `recovery_request`. Only the
 /// first sector has content. It has a block of its own, so a torn write harms no slot.
-pub const RECOVERY_REQUEST: u32 = RECOVERY_INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const RECOVERY_REQUEST: u32 = POLICY_INBOX + POLICY_SECTORS;
 pub const REQUEST_SECTORS: u32 = 8;
+/// The confirmation of a trial without the TPM. Nothing reads or writes it yet (#2418).
+pub const TRIAL_CONFIRMATION: u32 = RECOVERY_REQUEST + REQUEST_SECTORS;
+pub const CONFIRMATION_SECTORS: u32 = 8;
+pub const POLICY_0: u32 = TRIAL_CONFIRMATION + CONFIRMATION_SECTORS;
+pub const POLICY_1: u32 = POLICY_0 + POLICY_SECTORS;
 /// The update service's block grant ends here: it writes neither the request nor the
 /// recovery slots behind it (ADR-B03-PRODUCT-TPM-20261217 item 2; issue #1832).
 pub const SERVICE_SECTORS: u32 = RECOVERY_REQUEST;
-pub const RECOVERY_0_MANIFEST: u32 = RECOVERY_REQUEST + REQUEST_SECTORS;
+pub const RECOVERY_0_MANIFEST: u32 = POLICY_1 + POLICY_SECTORS;
 pub const RECOVERY_0_IMAGE: u32 = RECOVERY_0_MANIFEST + MANIFEST_SECTORS;
 pub const RECOVERY_1_MANIFEST: u32 = RECOVERY_0_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const RECOVERY_1_IMAGE: u32 = RECOVERY_1_MANIFEST + MANIFEST_SECTORS;
@@ -103,15 +113,31 @@ const _: () = assert!(
         && MANIFEST_SECTORS.is_multiple_of(8)
         && IMAGE_CAPACITY_SECTORS.is_multiple_of(8)
         && REQUEST_SECTORS.is_multiple_of(8)
+        && POLICY_SECTORS.is_multiple_of(8)
+        && CONFIRMATION_SECTORS.is_multiple_of(8)
         && HEADER_SECTOR.is_multiple_of(8)
         && STORE_SECTORS.is_multiple_of(8)
 );
-const _: () = assert!(MANIFEST_CONTENT_SECTORS <= MANIFEST_SECTORS);
+const _: () = assert!(MANIFEST_LEN <= MANIFEST_SECTORS as usize * SECTOR);
 
-/// The bytes of a manifest in its sector `index`, below `MANIFEST_CONTENT_SECTORS`.
+/// The bytes of a manifest in its sector `index`: none in the last sectors.
 pub fn manifest_part(index: u32) -> core::ops::Range<usize> {
     let start = index as usize * SECTOR;
-    start..(start + SECTOR).min(MANIFEST_LEN)
+    start.min(MANIFEST_LEN)..(start + SECTOR).min(MANIFEST_LEN)
+}
+
+/// The manifest in all sectors of its place. Every byte behind it is zero, so that a later
+/// format can give those bytes a meaning.
+pub fn manifest_in(place: &[u8]) -> Result<&[u8; MANIFEST_LEN], Reject> {
+    match place.split_first_chunk() {
+        Some((manifest, rest))
+            if place.len() == MANIFEST_SECTORS as usize * SECTOR
+                && rest.iter().all(|byte| *byte == 0) =>
+        {
+            Ok(manifest)
+        }
+        _ => Err(Reject::Format),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -725,11 +751,20 @@ mod tests {
 
     #[test]
     fn the_parts_of_a_manifest_end_at_its_last_byte() {
-        assert_eq!((MANIFEST_CONTENT_SECTORS, MANIFEST_SECTORS), (7, 8));
-        let parts = (0..MANIFEST_CONTENT_SECTORS).map(manifest_part);
+        let parts = (0..16).map(manifest_part);
         let bytes: [u8; MANIFEST_LEN] = core::array::from_fn(|i| i as u8);
         assert_eq!(manifest_part(6), 3072..3500);
+        assert!(manifest_part(7).is_empty() && manifest_part(15).is_empty());
         assert!(parts.flat_map(|part| &bytes[part]).eq(&bytes));
+        let mut place = [0; 8192];
+        place[..MANIFEST_LEN].copy_from_slice(&bytes);
+        assert_eq!(manifest_in(&place), Ok(&bytes));
+        assert_eq!(manifest_in(&place[..4096]), Err(Reject::Format));
+        for at in MANIFEST_LEN..8192 {
+            place[at] = 1;
+            assert_eq!(manifest_in(&place), Err(Reject::Format), "{at}");
+            place[at] = 0;
+        }
     }
 
     #[test]
@@ -738,7 +773,7 @@ mod tests {
             active: 1,
             generation: 7,
         };
-        assert_eq!([manifest_sector(0), manifest_sector(1)], [8, 32_784]);
+        assert_eq!([manifest_sector(0), manifest_sector(1)], [8, 131_096]);
         let bytes = header.encode();
         assert_eq!(Header::decode(&bytes), Ok(header));
         let mut bad_active = bytes;
@@ -750,22 +785,26 @@ mod tests {
         let mut tail = bytes;
         tail[511] = 1;
         assert_eq!(Header::decode(&tail), Err(Reject::Format));
-        assert_eq!(SLOT_A_IMAGE, 16);
-        assert_eq!(SLOT_B_MANIFEST, 32_784);
-        assert_eq!(INBOX_IMAGE, 65_568);
+        assert_eq!(SLOT_A_IMAGE, 24);
+        assert_eq!(SLOT_B_MANIFEST, 131_096);
+        assert_eq!(INBOX_IMAGE, 262_200);
         // The update service's grant ends exactly where the request starts.
-        assert_eq!((RECOVERY_REQUEST, SERVICE_SECTORS), (131_112, 131_112));
+        assert_eq!((RECOVERY_REQUEST, SERVICE_SECTORS), (524_424, 524_424));
         assert_eq!(
-            recovery_manifest_sector(0),
-            SERVICE_SECTORS + REQUEST_SECTORS
+            [POLICY_INBOX, TRIAL_CONFIRMATION, POLICY_0, POLICY_1],
+            [524_360, 524_432, 524_440, 524_504]
         );
-        assert_eq!(recovery_manifest_sector(1), 163_896);
+        assert_eq!(recovery_manifest_sector(0), 524_568);
+        assert_eq!(recovery_manifest_sector(1), 655_656);
         assert_eq!(
             recovery_image_sector(1) + IMAGE_CAPACITY_SECTORS,
             HEADER_COPY_SECTOR
         );
-        assert_eq!(STORE_SECTORS, 196_680);
-        // A header of the first layout is refused, not reinterpreted.
+        assert_eq!(STORE_SECTORS, 786_752);
+        // The header of an older store is refused, not reinterpreted.
+        let mut old = bytes;
+        old[..8].copy_from_slice(&OLD_STORE_MAGIC);
+        assert_eq!(Header::decode(&old), Err(Reject::Format));
         let mut version_1 = bytes;
         version_1[8] = 1;
         assert_eq!(Header::decode(&version_1), Err(Reject::Format));

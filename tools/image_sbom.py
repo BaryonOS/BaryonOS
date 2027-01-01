@@ -84,7 +84,8 @@ def digest(record: object, what: str) -> str:
 # Manifest keys that carry no embedded ELF. Any other top-level key is a probe or test report whose ELFs
 # this tool does not map, so such an image is refused rather than described without them.
 METADATA_KEYS = {"schema_version", "profile", "kernel_feature", "loader_feature", "source_fingerprint_version",
-                 "source_sha256", "loader", "kernel", "sdk_runtime", "document_session", "image_version", "trial"}
+                 "source_sha256", "loader", "kernel", "sdk_runtime", "document_session", "image_version", "trial",
+                 "trial_computer"}
 # materiaal keys that are not ELF records; every other key must be a SERVICE_PACKAGES entry. An allowlist,
 # because some reports carry their hash under another name (qsim_job: binary_sha256).
 MATERIAAL_REPORT_KEYS = {"passed", "native_runtime_performed", "probe_controller", "hid_synthetic_probe"}

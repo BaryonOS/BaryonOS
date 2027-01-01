@@ -749,13 +749,12 @@ def time_zone(start, image: bytes) -> None:
         universal = UTC_HOUR
         files.until("universal hour", lambda: hours(files) == universal)
         files.keys(*run_settings.ZONE_KEYS)
-        files.until("Azores", lambda: zone(files) == 2)
-        for number, city in enumerate(("Lisbon", "Berlin", "Athens"), 3):
-            # A key while the last choice is still being stored would ask for the same zone again.
-            files.keys("ret")
+        for keys, city, number in (("berlin", "Berlin", 4), (("ret", *"athens"), "Athens", 5)):
+            # Enter goes to the first place that was found, and then chooses it.
+            files.keys(*keys, "ret", "ret")
             files.until(f"stored: {city}", lambda: zone(files) == number)
-        # The row after the zone undoes the last change, and pressed again brings it back.
-        for keys, city, number in ((("tab", "ret"), "Berlin", 4), (("ret",), "Athens", 5)):
+        # The row after the clock undoes the last change, and pressed again brings it back.
+        for keys, city, number in ((("tab", "tab", "tab", "ret"), "Berlin", 4), (("ret",), "Athens", 5)):
             files.keys(*keys)
             files.until(f"undone: {city}", lambda: zone(files) == number)
         files.keys("esc")  # Settings covers the clock
@@ -766,8 +765,9 @@ def time_zone(start, image: bytes) -> None:
     with start("next start in the zone", changed, *clock) as files:
         files.ready(1)
         confirmed_hour(files, "the hour of Athens again", 5, lambda hour: hour == athens)
-        files.keys(*run_settings.ZONE_KEYS, "esc")  # goes round to universal time
-        confirmed_hour(files, "universal time", 1, lambda hour: hour == universal)
+        # "No place yet" comes after the field and the button of the on-screen keyboard.
+        files.keys(*run_settings.ZONE_KEYS, "tab", "tab", "ret", "esc")
+        confirmed_hour(files, "universal time", 0, lambda hour: hour == universal)
         files.stop()
 
 

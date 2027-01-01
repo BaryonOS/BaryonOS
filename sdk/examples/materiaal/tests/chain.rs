@@ -143,6 +143,11 @@ impl Disk for Ram {
         }
     }
 }
+#[derive(Debug, PartialEq)]
+enum Answer {
+    Names(u64, Vec<String>),
+    Line(u64, usize, surface::Opened),
+}
 struct Host {
     engine: Box<Engine>,
     pairs: [Pair; 3],
@@ -182,6 +187,8 @@ struct Host {
     input_fault_sequence: u64,
     input_ack_statuses: Vec<(u64, u64)>,
     window_input: Option<WindowInput>,
+    /// What the desktop got.
+    answers: Vec<Answer>,
 }
 impl Host {
     fn new() -> Rc<RefCell<Self>> {
@@ -262,6 +269,7 @@ impl Host {
             input_fault_sequence: 0,
             input_ack_statuses: vec![],
             window_input: None,
+            answers: vec![],
         }));
         {
             let mut h = host.borrow_mut();
@@ -489,8 +497,14 @@ impl Host {
                 };
                 match action {
                     surface::Action::Staged => None,
-                    surface::Action::Documents(..) | surface::Action::DocumentOpened(..) => {
-                        unreachable!("no receiver here takes document names")
+                    surface::Action::Documents(list, names, reply) => {
+                        let names = names.names().map(String::from).collect();
+                        self.answers.push(Answer::Names(list, names));
+                        Some(reply.bytes().to_vec())
+                    }
+                    surface::Action::DocumentOpened(list, line, opened, reply) => {
+                        self.answers.push(Answer::Line(list, line, opened));
+                        Some(reply.bytes().to_vec())
                     }
                     surface::Action::Info(reply) | surface::Action::Cursor(_, reply) => {
                         Some(reply.bytes().to_vec())
@@ -4114,4 +4128,107 @@ fn observation_keeps_the_original_six_field_literal() {
         object: u64::MAX,
         scale: 1,
     };
+}
+
+#[test]
+fn the_desktop_gets_names_and_opens_one_also_during_a_paint_but_not_during_a_save() {
+    let h = Host::new_window();
+    h.borrow_mut().surface.enable_documents();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let ask = |list, line| {
+        let mut host = h.borrow_mut();
+        let queue = &mut host.window_input.as_mut().unwrap().queue;
+        queue.push(input::Event::Documents { list, line }).unwrap();
+    };
+    a.controller_mut().create().unwrap();
+    a.controller_mut().insert("tekst").unwrap();
+    a.controller_mut().save().unwrap();
+    // In the middle of a picture and of a save: the names wait for the save alone.
+    ask(7, 0);
+    a.step().unwrap();
+    assert!(a.controller().document().is_saving() && !a.can_idle());
+    assert!(h.borrow().answers.is_empty());
+    while a.controller().document().is_saving() {
+        a.step().unwrap();
+    }
+    a.step().unwrap();
+    let name = String::from_utf8(a.controller().view().title.to_vec()).unwrap();
+    assert_eq!(h.borrow().answers, [Answer::Names(7, vec![name])]);
+    ask(7, 1);
+    ask(7, 2);
+    a.step().unwrap();
+    a.step().unwrap();
+    // The last question counts.
+    assert_eq!(
+        h.borrow().answers[1..],
+        [Answer::Line(7, 2, surface::Opened::Gone)]
+    );
+    ask(7, 1);
+    a.step().unwrap();
+    assert_eq!(
+        h.borrow().answers[2..],
+        [Answer::Line(7, 1, surface::Opened::Opened)]
+    );
+    a.controller_mut().insert("meer").unwrap();
+    ask(7, 1);
+    a.step().unwrap();
+    assert_eq!(
+        h.borrow().answers[3..],
+        [Answer::Line(7, 1, surface::Opened::Refused)]
+    );
+    finish_paint(&mut a);
+}
+
+#[test]
+fn a_press_before_a_new_display_opens_nothing_after_it_and_a_resize_keeps_it() {
+    for (step, answers) in [(1, 0), (surface::RESIZE_EPOCH, 1)] {
+        let h = Host::new_window();
+        h.borrow_mut().surface.enable_documents();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut a = app(
+            &h,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        a.controller_mut().create().unwrap();
+        a.controller_mut().insert("tekst").unwrap();
+        a.controller_mut().save().unwrap();
+        let press = input::Event::Documents { list: 7, line: 1 };
+        let ask = h
+            .borrow_mut()
+            .window_input
+            .as_mut()
+            .unwrap()
+            .queue
+            .push(press);
+        ask.unwrap();
+        a.step().unwrap();
+        assert!(a.controller().document().is_saving());
+        a.detach_presentation().unwrap();
+        h.borrow_mut().window_input = None;
+        let r = replace_services(
+            &h,
+            [COMP, SOURCE, POLICY],
+            7,
+            INPUT_EPOCH + step,
+            geometry(),
+        );
+        h.borrow_mut().surface.enable_documents();
+        let (input, surface, g) = replacement_channels(&h, r, r.input_epoch);
+        a.rebind_presentation(input, surface, g).unwrap();
+        finish_rebound(&mut a);
+        assert!(!a.controller().document().is_saving());
+        assert_eq!(h.borrow().answers.len(), answers);
+    }
 }

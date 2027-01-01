@@ -62,9 +62,7 @@ fn call(op: u64, number: u64, packet: Option<&mut [u8; PACKET]>) -> Result<u64, 
     }
 }
 
-struct Usb {
-    nonces: u64,
-}
+struct Usb;
 impl Port for Usb {
     fn open(&mut self, after: u64) -> Option<u64> {
         match call(0, after, None) {
@@ -89,10 +87,6 @@ impl Port for Usb {
             Err(-14) => Err(Gone),
             Err(_) => fail(22),
         }
-    }
-    fn nonce(&mut self) -> Option<[u8; 8]> {
-        self.nonces += 1;
-        Some((now() << 32 | word(72) << 16 | self.nonces).to_le_bytes())
     }
 }
 
@@ -121,7 +115,6 @@ fn rest() {
 fn serve() -> ! {
     let to = peer();
     let mut service = Service::new(word(48));
-    let mut usb = Usb { nonces: 0 };
     let mut last = 0;
     loop {
         while let Some(frame) = receive() {
@@ -131,7 +124,7 @@ fn serve() -> ! {
         }
         if now() != last {
             last = now();
-            if let Err(end) = service.step(last, &mut usb) {
+            if let Err(end) = service.step(last, &mut Usb) {
                 put(480, end.after);
                 native::exit(0)
             }
@@ -205,7 +198,12 @@ fn client() -> ! {
     };
     let (mut last, mut key, mut step) = (0, 0, 0);
     loop {
-        client.process = word(40);
+        if client.process != word(40) {
+            client.process = word(40);
+            // TEST: this image has no random source. A number that differs is enough for it.
+            let seed = now() << 32 | client.process;
+            let _ = client.ask(wire::SEED, &[&seed.to_le_bytes()]);
+        }
         rest();
         let Some(view) = client.view() else {
             // The endpoint of the ended service is of no use any more.

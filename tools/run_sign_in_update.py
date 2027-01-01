@@ -10,6 +10,8 @@ variables and the TPM of that start:
   password is refused and the right one opens.
 - `fallback`: the power goes three times, once at the first page and twice while the release waits for somebody, the
   last time after 150 seconds in which the kernel neither confirms nor restarts. The loader then starts release 1, where the password still opens, and does not try the update again.
+- `among-others`: the update on one disk with our partitions in another order, between partitions of other systems.
+  No byte outside the update store and the volume changes.
 - `no-keyboard`: release 3 has no PS/2 keyboard, while its USB controller runs without one. A key does nothing, so
   nobody signs in. After three starts release 1 is back, and its keyboard signs in.
 - `usb-keyboard`: a computer with only a USB keyboard keeps the update after a sign-in.
@@ -36,7 +38,8 @@ variables and the TPM of that start:
 - `locked-out`: a TPM that takes two wrong passwords and then none for two hours. The third one, the right password,
   is refused with the reason, and the page names 120 minutes (`locked-out.ppm`, for a person to look at).
 - `idle-lock`: nobody touches the open desktop. It locks by itself five minutes after the last key, not five minutes
-  after the sign-in, and only the password opens it again.
+  after the sign-in, and only the password opens it again. The desktop
+  shows the name of a document before that, and has it nowhere in its memory after the lock.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -62,6 +65,7 @@ import itertools
 import os
 import re
 import shutil
+import struct
 import sys
 import threading
 import time
@@ -72,6 +76,7 @@ from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import report_error
 import hw_inventory_image as esp_image
 import install_disk
+import run_disk_layouts as layouts
 from run import intel_iommu_args
 import run_product_boot as rpb
 import run_signed_desktop as rsd
@@ -83,6 +88,7 @@ import tpm_seed
 ATTEMPT, CONFIRMED = b"UPDATE:TRIAL:ATTEMPT:", b"UPDATE:TRIAL:CONFIRMED"
 WAITS = "WAITS_FOR_SIGN_IN"
 WAITING = b"UPDATE:TRIAL:" + WAITS.encode()
+WIPED = b"WINDOW:SIGN_IN:BLOCK_WIPED_AT_END"
 OTHER_START = b"TPMCRB:SIGN_IN:OTHER_START"
 RECOVERY_START = b"TPMCRB:SIGN_IN:RECOVERY_START"
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
@@ -259,6 +265,9 @@ class Restarts(rsi.Look):
         self.note(f"asks to {self.power}")
         self.press("ret")
         yield lambda: self.ends in self.serial
+        # What a derivation left in memory (#2401) must be gone by then.
+        if WIPED not in self.serial.split(self.ends)[0]:
+            raise RuntimeError("the computer ended before the memory for passwords was wiped")
 
 
 class ShutsDown(Restarts):
@@ -330,7 +339,7 @@ class Environment(rsi.Look):
             raise RuntimeError(f"page {self.page} after a wrong recovery key")
         right_environment(self.serial)
         self.gone(other_key())
-        for _ in range(11):  # seven groups, the button, the screen keyboard and Restart come first
+        for _ in range(12):  # seven groups, the button, both for the keyboard and Restart come first
             self.press("tab")
         self.note("asks to shut down")
         self.press("ret")
@@ -341,11 +350,15 @@ class Renews(rsi.Look):
     """The recovery key opens the way to a new password. Restart ends the start."""
     ends, card, account = b"POWER:RESET:WRITE", True, First
 
+    def keyboard(self):
+        yield from ()
+
     def steps(self):
         yield self.at(rsi.LOCK)
         self.press("ret")
         yield self.at(rsi.RECOVERY_COPY)
         yield lambda: self.waited(5)
+        yield from self.keyboard()
         self.type(self.account.paper)
         self.press("ret")
         yield lambda: self.page == rsi.PASSWORD or self.waited(60)
@@ -368,6 +381,24 @@ class Renews(rsi.Look):
         self.note("asks to restart")
         self.press("ret")
         yield lambda: self.ends in self.serial
+
+
+class RenewsOnAzerty(Renews):
+    """The person sits at a French keyboard and chooses it beside the recovery key. The start after it has the
+    layout of the settings again, because a recovery start saves nothing."""
+    places = rsi.AZERTY
+
+    def keyboard(self):
+        for _ in range(10):  # seven groups, the button and the screen keyboard come first
+            self.press("tab")
+        self.press("ret")
+        yield self.at(rsi.KEYS)
+        yield from self.look("the keyboard page beside the recovery key", 2)
+        self.press("f")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(rsi.RECOVERY_COPY)
+        yield from self.look("the recovery key on another layout", 2)
 
 
 class AfterReset(rsi.Look):
@@ -399,6 +430,10 @@ class AfterReset(rsi.Look):
 
 class OwnFirst(First):
     """The account on the one disk, with its own recovery key."""
+
+
+class OtherFirst(First):
+    """The account between other partitions. The class holds the recovery key, and the cases run side by side."""
 
 
 class OwnRenews(Renews):
@@ -574,21 +609,76 @@ class LockedOut(rsi.Second):
         self.gone(rsi.SECRET, rsi.WRONG)
 
 
+def desktop_memory(memory: bytes) -> bytes:
+    """Every page that the program of the desktop can write, in the order of its addresses. Its code starts at
+    0x41000000 and it has more than 1 MiB of data at 0x40100000; no other program has both."""
+    def entries(table: int) -> tuple:
+        return struct.unpack_from("<512Q", memory, table) if table + 4096 <= len(memory) else (0,) * 512
+
+    def user(entry: int) -> int | None:
+        """The page or table that a user program reaches here."""
+        return entry & 0xffffffffff000 if entry & 5 == 5 else None
+
+    found = {}
+    for root in range(0, len(memory) - 4095, 4096):
+        directories = user(struct.unpack_from("<Q", memory, root)[0])
+        tables = user(entries(directories)[1]) if directories is not None else None
+        pages = entries(tables) if tables is not None else (0,) * 512
+        if user(pages[8]) is None or (data := user(pages[0])) is None or any(x & 7 != 7 for x in entries(data)[256:]):
+            continue
+        found[tables] = root
+    if len(found) != 1:
+        raise RuntimeError(f"{len(found)} programs look like the desktop")
+
+    def writable(table: int, level: int):
+        for entry in entries(table)[:256 if level == 4 else 512]:
+            if (page := user(entry)) is None or not entry & 2:
+                continue
+            if level == 1:
+                yield memory[page:page + 4096]
+            elif entry & 0x80:
+                yield memory[page:page + (4096 << 9 * (level - 1))]
+            else:
+                yield from writable(page, level - 1)
+    return b"".join(writable(*found.values(), 4))
+
+
 class LeftAlone(rsi.Second):
-    """The settings hold the default: five minutes without a key or the mouse."""
+    """The settings hold the default: five minutes without a key or the mouse. The desktop shows the name of a
+    saved document. Files keeps its document through a lock, but the desktop keeps no name."""
+    NAME = "violetharbour"
+
     def steps(self):
         yield from self.form()
         yield from self.enter()
+        # A new document, its text, its name and the save of both.
+        for keys in (["ret"], "words", ["f2"], ["ctrl", "a"], self.NAME, ["ret"], ["ctrl", "s"]):
+            yield lambda: self.waited(3)
+            self.type(keys) if isinstance(keys, str) else self.press(*keys)
+        yield lambda: b"SAVE:ACK:" in self.serial
+        yield lambda: self.waited(3)
+        self.press("meta_l", "d")
         yield from self.again()
+
+    def named(self) -> bool:
+        return self.NAME.encode() in desktop_memory(rsi.guest_memory(self.pid))
 
     def lock(self):
         yield lambda: self.waited(30)
+        # Without this the search after the lock proves nothing.
+        if not self.named():
+            raise RuntimeError("the desktop has no name of the document")
+        self.note("the desktop has the name")
         last = time.monotonic()
         self.press("shift")
         yield lambda: self.page == rsi.LOCK or time.monotonic() - last > 330
         after = time.monotonic() - last
         if self.page != rsi.LOCK or after < IDLE_LOCK:
             raise RuntimeError(f"page {self.page}, {after:.0f} seconds after the last key")
+        yield lambda: self.waited(2)
+        if self.named():
+            raise RuntimeError("the desktop still has the name of the document after the lock")
+        self.note("no name after the lock")
 
 
 class NoAccount(rsi.Look):
@@ -739,6 +829,7 @@ class Computer:
     def keep(self, directory) -> None:
         self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
         self.volume = (directory / "volume.img").read_bytes()
+        (directory / "store.img").unlink()  # 385 MiB for each start; `state` has the same bytes.
 
     def boot(self, person, lines, trial=(), signed=True, runs=True, usb: list[str] | None = None) -> dict:
         """`runs`: the desktop goes on; otherwise the kernel resets the machine.
@@ -792,7 +883,7 @@ class OneDisk(Computer):
         rpb.place(store, "recovery-0", "d5")
         self.state = bytes(store), self.state[1]
         self.disk = rpb.OUT / f"{name}-disk.img"
-        install_disk.write(self.disk, self.state[0], esp_image.build_image(rpb.OUT / "esp-desktop"), install_disk.SIZE)
+        install_disk.write(self.disk, self.state[0], esp_image.installation_image(rpb.OUT / "esp-desktop"), install_disk.SIZE)
         self.parts = install_disk.check(self.disk, self.state[0])
         self.volume = self.part("data")
 
@@ -829,6 +920,18 @@ class OneDisk(Computer):
         self.disk = directory / "disk.img"
         self.state = self.part("store"), (directory / "OVMF_VARS.fd").read_bytes()
         self.volume = self.part("data")
+
+
+class AmongOthers(OneDisk):
+    """That disk with our partitions in another order, between partitions of other systems."""
+
+    def __init__(self, name, report, kept, options):
+        super().__init__(name, report, kept, options)
+        self.parts = layouts.spread(self.disk)
+
+    def others(self) -> str:
+        """The digest of all bytes but those of the update store and the volume."""
+        return layouts.outside(self.disk, *sorted((self.parts["store"], self.parts["data"])))
 
 
 def system(serial: bytes, signed: bool) -> tuple[list[str], bytes]:
@@ -1006,13 +1109,13 @@ def recovery(computer: Computer) -> None:
     rpb.place(store, "recovery-0", "d5")
     computer.state = bytes(store), computer.state[1]
     volume = computer.volume
-    for person in (Environment, Renews):
+    for person in (Environment, RenewsOnAzerty):
         settled = requested(computer)
         result = computer.boot(person, ENVIRONMENT, runs=False)
         expect("the end of the start", result["power"], [person.ends.decode()])
         expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
         # Only a new password writes.
-        expect("a changed volume", computer.volume != volume, person is Renews)
+        expect("a changed volume", computer.volume != volume, person is RenewsOnAzerty)
     computer.boot(AfterReset, RELEASE)
     store = bytearray(computer.state[0])
     rpb.place(store, "A", "d6")
@@ -1041,6 +1144,13 @@ def forgotten(computer: OneDisk) -> None:
     computer.boot(AfterReset, RELEASE)
     computer.update()
     computer.boot(InTrial, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS, "CONFIRMED"))
+
+
+def among_others(computer: AmongOthers) -> None:
+    before = computer.others()
+    computer.boot(OtherFirst, FIRST)
+    update(computer)
+    expect("the bytes outside our partitions", computer.others(), before)
 
 
 def changes(old: bytes, new: bytes, most: int = 8) -> list[int]:
@@ -1099,7 +1209,7 @@ def without_accounts(volume: bytes) -> bytes:
 
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "second-copy": second_copy,
-         "both-damaged": both_damaged, "asked": asked, "recovery": recovery, "forgotten": forgotten,
+         "both-damaged": both_damaged, "asked": asked, "recovery": recovery, "forgotten": forgotten, "among-others": among_others,
          "locked-out": locked_out, "idle-lock": idle_lock,
          "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
@@ -1155,7 +1265,7 @@ def main() -> int:
         def run(name, case, kept) -> Computer | None:
             report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False)
             try:
-                computer = (OneDisk if name == "forgotten" else Computer)(name, report, kept, options)
+                computer = {"forgotten": OneDisk, "among-others": AmongOthers}.get(name, Computer)(name, report, kept, options)
                 case(computer)
                 report["passed"] = source_hash() == frozen
             except Exception as error:
@@ -1170,7 +1280,7 @@ def main() -> int:
         old = first.state, first.volume, first.tpm
         # Two at a time on a hosted runner, which has four CPUs; one start uses one and its TPM another.
         with ThreadPoolExecutor(max(2, min(6, (os.cpu_count() or 4) // 4))) as pool:
-            results = list(pool.map(lambda name: run(name, CASES[name], new if name in ("no-account", "forgotten") else old),
+            results = list(pool.map(lambda name: bool(run(name, CASES[name], new if name in ("no-account", "forgotten", "among-others") else old)),
                                     dict.fromkeys(args.case or CASES)))
     finally:
         build()  # restore the normal artifacts, as tools/test.py does

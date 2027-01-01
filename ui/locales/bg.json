@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Този компютър има твърде малко памет за Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Няма сигурни случайни числа. Опитайте отново или рестартирайте.",
    "source": "d41ed3ab",
@@ -2524,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Свържете клавиатура или мишка директно към този компютър. След това този екран се затваря сам.",
-   "source": "cfe93dac",
+   "text": "Свържете клавиатура или мишка директно към компютъра. Ако няма реакция, опитайте друг USB порт. Екранът се затваря сам, щом тя заработи.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Поверителност и сигурност",
+   "text": "Поверителност, защита",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -2846,6 +2851,16 @@
   "keep_pointer": {
    "text": "Винаги видим показалец · Изкл.",
    "source": "95bea7df",
+   "status": "ai-verified"
+  },
+  "desktop_documents_on": {
+   "text": "Имена на документи на работния плот · Вкл.",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Имена на документи на работния плот · Изкл.",
+   "source": "d754c685",
    "status": "ai-verified"
   },
   "primary_left": {
@@ -3078,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "Промените не се запазват, докато не се върне по-новата версия.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Все още няма запазени избори.",
    "source": "8c7b94f6",
@@ -3138,29 +3158,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Сверяване на часовника",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Часова зона · Универсално време (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Часова зона · Азорски острови",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Часова зона · Лисабон, Лондон",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Часова зона · Берлин, Париж",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Часова зона · Атина, Хелзинки",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3908,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Не е празен или е частично нечетим. На него не се записва.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Какво има на него",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Чете се таблицата на този диск.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Това посочва таблицата на диска. Baryon OS не проверява какво наистина има там, също и в мястото извън дяловете.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Този диск не отговаря или вече не е същият. Върнете се и направете нов преглед.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Не е намерена таблица на дяловете. Въпреки това на този диск може да има нещо.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS не разбира таблицата на този диск. Въпреки това на него може да има нещо.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Таблицата на този диск е повредена или непълна. Въпреки това на него може да има нещо.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Файлове за стартиране на система",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Запазено от система",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Възстановяване на система",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Файлове или система",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Заключен или част от нещо по-голямо",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Прилича на Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Неизвестен дял",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Място извън дяловете",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Предишни дялове",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Още дялове",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Този диск не отговаря. На него не се записва нищо.",
    "source": "0dee58a2",
@@ -3916,6 +4011,46 @@
   "ins_why_twice": {
    "text": "Този диск не може да се различи от друг.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Този диск се преглежда още веднъж",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Номерът на диска завършва на",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Дискът не дава номер.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Виртуален",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Този диск дава грешни отговори. На него не се записва нищо.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Този диск използва размер на сектора, който Baryon OS още не поддържа.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Връзката на този диск не може да бъде защитена, затова той не беше отворен.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS още не поддържа този вид диск.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4176,11 @@
   "ins_c9_do": {
    "text": "Инсталирайте най-новия фърмуер за чипа за сигурност (TPM) от производителя на този компютър, чрез системата, която е на него сега. След това стартирайте отново от този диск.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS изисква компютър с поне 512 MB памет. Нищо не беше променено.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4276,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "Паметта е пълна. Първо я изчистете.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Изчисти",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Отваряща скоба",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Затваряща скоба",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Десетична запетая",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Плюс",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Минус",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "По",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Делено на",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Равно",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Прибави към стойността в паметта",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Извади от стойността в паметта",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Изчисти паметта",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Резултат",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -5026,6 +5231,81 @@
   "more_languages": {
    "text": "Още",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Каква е тази клавиатура?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Сравнете тези пет клавиша с вашите: вдясно от Tab, вдясно от T, долу вляво, Shift с 2, вдясно от L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Предложена",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Това са моите клавиши",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Изпробвайте клавишите си",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Нищо от това не се запазва.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Клавиатурна подредба",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Промяна",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Подредбата важи за това стартиране и се запазва, след като влезете.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Подредбата важи само тук. Нищо от настроеното от вас не се променя.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Една подредба важи за всички клавиатури на това устройство.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Тази подредба няма латински букви. Паролите се въвеждат с подредбата английски (САЩ).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Паролата ви остава същата, но вече е на други клавиши.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Клавиатурната подредба е сменена. Въведете отново.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Не е въведено: този знак не може да се използва тук.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

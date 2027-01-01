@@ -1365,18 +1365,22 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
-    def test_two_parts_run_every_product_boot_step(self):
+    def test_three_parts_run_every_product_boot_step(self):
         """A step whose part does not exist, or a part without its step, would not run."""
         job = self.workflows[".github/workflows/signed-updates.yml"]["jobs"]["b03-product-boot"]
         self.assertEqual({part["part"]: part["check"] for part in job["strategy"]["matrix"]["include"]},
-                         {"modes": "b03-product-boot", "start": "b03-product-boot-start"})
+                         {"modes": "b03-product-boot", "modes-2": "b03-product-boot-2", "start": "b03-product-boot-start"})
         self.assertEqual(job["name"], "${{ matrix.check }}")
         runs = [(step["run"], step["if"]) for step in job["steps"] if "| tee" in step.get("run", "")]
-        for (run, condition), (tool, part) in zip(runs, (
-                ("run_product_boot", "modes"), ("run_first_start", "start"), ("run_window_session", "start")), strict=True):
+        for (run, condition), (tool, part) in zip(runs, (("run_product_boot", "!= 'start'"), (
+                "run_first_start", "== 'start'"), ("run_window_session", "== 'start'")), strict=True):
             self.assertIn(f"tools/{tool}.py", run)
             self.assertIn("pipefail", run)
-            self.assertEqual(condition, f"${{{{ matrix.part == '{part}' }}}}")
+            self.assertEqual(condition, f"${{{{ matrix.part {part} }}}}")
+        modes = next(step for step in job["steps"] if "run_product_boot" in step.get("run", ""))
+        self.assertEqual(modes["env"], {"HALF": "${{ matrix.part == 'modes' && '1' || '2' }}"})
+        self.assertIn('run_product_boot.py --half "$HALF"', modes["run"])
+        self.assertEqual(modes["timeout-minutes"], "15")
 
     def test_two_parts_run_every_signed_desktop_case(self):
         """A new case that no part names would not run. The disk tests use what the case `release` leaves."""
@@ -2769,6 +2773,8 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
     # What no workflow runs, with the reason. Remove a line when its test gets a place.
     UNRUN_RUST_TESTS = {
         "crates/capability-core/src/lib.rs::host_microbenchmark_reference_and_optimized": "ignored cost measurement",
+        "crates/fat-reader/tests/tools.rs::reads_what_the_usual_tools_wrote": "needs mkfs.fat, mtools and sgdisk, which the jobs do not install; the other tests of the crate need no tools",
+        "crates/fat-reader/tests/tools.rs::the_writer_of_the_tests_makes_disks_that_a_tool_accepts": "needs fsck.fat, which the jobs do not install",
         "drivers/acpi-power/src/lib.rs::validates_external_qemu_tables_and_rejects_mutations": "needs firmware snapshots that are made by hand",
         "kernel": "test = false; each file with tests is compiled into a host test by its path",
         "sdk/examples/materiaal/tests/elf.rs": "needs the program that verify.py builds",
@@ -2795,7 +2801,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         self.assertEqual(self.forgotten_rust_tests(scripts, listed), sorted(self.UNRUN_RUST_TESTS),
                          "run the test in a workflow, or give the reason in UNRUN_RUST_TESTS")
         # Each kind of omission is seen.
-        for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale", "ui/graphics/tests/text_size.rs"),
+        for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale,compact-atlas", "ui/graphics/tests/text_size.rs"),
                                   ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
                                   ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs::owned_reader_reads_and_quiesces")):
             with self.subTest(removed=removed):
@@ -4578,6 +4584,13 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         found = [step for step in self.jobs[job]["steps"] if needle in step.get("run", "")]
         self.assertEqual(len(found), 1, needle)
         return found[0]
+
+    def test_the_pages_before_a_session_are_built_for_every_pull_request(self):
+        """#1717: only this build sees app code in the program that asks for secrets; the nightly round comes too late."""
+        step = self.step("native-window-session", "test-window-session-console")
+        self.assertIn("matrix.mode == 'session-route'", step["if"])
+        self.assertIn('NOS_BUILD_DIR="$NOS_BUILD_DIR/console" python3', step["run"])
+        self.assertNotIn("continue-on-error", step)
 
     def test_every_report_assertion_and_locator_rule_stays_in_its_step(self):
         self.assertEqual(window_step_problems(self.jobs), [])

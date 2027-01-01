@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "b064ed85be106e6aee30c3f6a7c88352e298ff98",
+  "branch": "claude/project-thread-1stg5l",
+  "task": "Run the product boot cases in two jobs, so the larger update store of #2500 fits in the time limit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The same cases in one more job. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

@@ -325,26 +325,39 @@ pub struct Node<'a> {
     pub position: Option<(u32, u32)>,
 }
 
-/// The single validator behind [`encode`] and [`decode`].
+/// The single validator behind [`encode`], [`decode`] and [`check`].
 pub fn validate(nodes: &[Node], surface: (u32, u32)) -> Result<(), Error> {
-    ensure((1..=MAX_NODES).contains(&nodes.len()), Error::NodeCount)?;
+    rules(nodes.len(), nodes.iter().copied(), surface)
+}
+
+fn rules<'a>(
+    count: usize,
+    nodes: impl Iterator<Item = Node<'a>> + Clone,
+    surface: (u32, u32),
+) -> Result<(), Error> {
+    ensure((1..=MAX_NODES).contains(&count), Error::NodeCount)?;
+    let mut ids = [0; MAX_NODES];
+    for (id, node) in ids.iter_mut().zip(nodes.clone()) {
+        *id = node.id;
+    }
+    let ids = &ids[..count];
     let mut text = 0;
     let mut focused = false;
-    for (index, node) in nodes.iter().enumerate() {
-        let earlier = &nodes[..index];
+    for (index, node) in nodes.enumerate() {
+        let earlier = &ids[..index];
         ensure(node.id != 0, Error::Id)?;
-        ensure(earlier.iter().all(|n| n.id != node.id), Error::DuplicateId)?;
+        ensure(!earlier.contains(&node.id), Error::DuplicateId)?;
         if index == 0 {
             ensure(node.parent == 0, Error::Root)?;
         } else {
             ensure(node.parent != 0, Error::Root)?;
             // Parent precedes child, which also makes the tree acyclic.
-            ensure(earlier.iter().any(|n| n.id == node.parent), Error::Parent)?;
+            ensure(earlier.contains(&node.parent), Error::Parent)?;
         }
         let relations = [node.labelled_by, node.described_by, node.controls];
         for target in relations.into_iter().flatten() {
             ensure(target != node.id, Error::Relation)?;
-            ensure(nodes.iter().any(|n| n.id == target), Error::Relation)?;
+            ensure(ids.contains(&target), Error::Relation)?;
         }
         let description = node.description.map_or(0, str::len);
         let value = node.value.map_or(0, str::len);
@@ -480,6 +493,7 @@ pub fn encode(nodes: &[Node], surface: (u32, u32), out: &mut [u8]) -> Result<usi
     Ok(w.pos)
 }
 
+#[derive(Clone)]
 struct Reader<'a> {
     bytes: &'a [u8],
     pos: usize,
@@ -594,6 +608,22 @@ pub fn decode<'a>(
     Ok(count)
 }
 
+/// What [`decode`] says of `bytes` with room for [`MAX_NODES`] nodes, without that room.
+pub fn check(bytes: &[u8], surface: (u32, u32)) -> Result<usize, Error> {
+    let mut r = Reader { bytes, pos: 0 };
+    let count = usize::from(r.u16()?);
+    ensure(count <= MAX_NODES, Error::Capacity)?;
+    let mut again = r.clone();
+    for _ in 0..count {
+        read_node(&mut r)?;
+    }
+    ensure(r.pos == bytes.len(), Error::Trailing)?;
+    // Every node was readable just now.
+    let nodes = (0..count).map_while(move |_| read_node(&mut again).ok());
+    rules(count, nodes, surface)?;
+    Ok(count)
+}
+
 /// Reassembles one snapshot body from ordered chunks into a caller buffer,
 /// following the SUR1 chunk rules. A refused call changes no state.
 pub struct Assembler<'b> {
@@ -614,9 +644,18 @@ impl<'b> Assembler<'b> {
         }
     }
     /// Cancel any unfinished snapshot without allowing its generation to be replayed.
-    fn discard(&mut self) {
-        self.buffer.fill(0);
+    /// Nothing of it is left. Without one this does nothing, so a flood costs one erasure.
+    pub fn discard(&mut self) {
         self.retired = self.retired.max(self.active);
+        self.restart();
+    }
+    /// As [`Self::discard`], but the unfinished generation may come again: for a reader that
+    /// asks for it again, from a side that it trusts. A complete one stays refused.
+    pub fn restart(&mut self) {
+        if self.length == 0 {
+            return;
+        }
+        self.buffer.fill(0);
         self.active = 0;
         self.length = 0;
         self.received = 0;
@@ -659,3 +698,4 @@ impl<'b> Assembler<'b> {
 }
 
 pub mod store;
+pub mod wire;

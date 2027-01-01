@@ -290,6 +290,10 @@ pub(super) struct Tpm {
     pub(super) submit: Submit,
 }
 
+/// The places of the measurement of a TPM. What it left there goes with its own drive.
+#[cfg(feature = "product-boot-test")]
+const MEASURED: core::ops::RangeInclusive<u32> = 0x0100_B3F0..=0x0100_B3F8;
+
 #[cfg(any(
     feature = "tpm-hauth-verify-test",
     feature = "product-boot-test",
@@ -510,6 +514,9 @@ fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
     }
 }
 
+/// A counter protects each account. `measure-index` would make it an index that can go back.
+#[cfg(feature = "product-boot-test")]
+const _: () = assert!(nieuw_os_tpm_crb::o2::EPOCH_FIRST == 0x0100_B320);
 #[cfg(feature = "trial-installation")]
 use nieuw_os_tpm_crb::o2::EPOCH_FIRST;
 #[cfg(feature = "trial-installation")]
@@ -526,6 +533,18 @@ impl Tpm {
             exchange(self.protocol, self.submit, command, response)
         };
         tpm_session::enrol(&mut submit)
+    }
+
+    /// Does the TPM keep the key that [`Self::remove_key`] would remove? This makes no key.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn keeps_key(
+        &self,
+        name: &tpm_session::EkName,
+    ) -> Result<bool, tpm_session::Error<Fail>> {
+        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
+            exchange(self.protocol, self.submit, command, response)
+        };
+        tpm_session::kept(&mut submit, name)
     }
 
     /// The key that this trial stored, which a TPM without P-384 has.
@@ -591,8 +610,8 @@ impl Tpm {
         use nieuw_os_tpm_crb::codec::NvIndex;
         use update_core::trial_tpm::{NV_CONFIRM, NV_FLOOR, NV_GEN, NV_TRIAL};
         let mut other = false;
-        // Every index of this system but the four: HAUTH, LREC, anchors, accounts.
-        for handle in NV_GEN.handle + 1..=0x0100_B327 {
+        // Every index of this system but the four: HAUTH, LREC, anchors, accounts, and the measurement of a TPM.
+        for handle in (NV_GEN.handle + 1..=0x0100_B327).chain(MEASURED) {
             let index = NvIndex::new(handle).map_err(codec_fail)?;
             other |= self.has(index)?;
         }
@@ -684,15 +703,15 @@ impl Tpm {
         self.protocol
     }
 
-    /// Another system may have set an owner password; the trial removes only with the empty one.
-    #[cfg(feature = "trial-installation")]
+    /// Another system may have set an owner password; everything here uses the empty one.
+    #[cfg(feature = "product-boot-test")]
     pub(super) fn owner_password(&self) -> Result<bool, Fail> {
         const OWNER_AUTH_SET: u32 = 1;
         Ok(self.property(TPM_PT_PERMANENT)? & OWNER_AUTH_SET != 0)
     }
 
     /// The firmware can switch the owner hierarchy off until the next start.
-    #[cfg(feature = "trial-installation")]
+    #[cfg(feature = "product-boot-test")]
     pub(super) fn owner_off(&self) -> Result<bool, Fail> {
         const TPM_PT_STARTUP_CLEAR: u32 = 0x201;
         const SH_ENABLE: u32 = 1 << 1;
@@ -720,7 +739,7 @@ impl Tpm {
             *slot = self.account(handle)?;
         }
         let mut other = false;
-        for handle in NV_GEN.handle + 1..EPOCH_FIRST {
+        for handle in (NV_GEN.handle + 1..EPOCH_FIRST).chain(MEASURED) {
             other |= self.has(NvIndex::new(handle).map_err(codec_fail)?)?;
         }
         Ok((update, accounts, other))

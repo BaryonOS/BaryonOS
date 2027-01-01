@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "3f6421ae9801370bd29cec73ddb2692753d9f6ee",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-aekkc8",
+  "task": "The sign-in side of the exchange with a security key, with a simulated key",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A library encrypts the PIN for a security key and refuses an answer with a wrong name, touch, PIN check, point, signature or copyable credential. Host tests with a simulated key only. No program uses it and it opens no account."
+}

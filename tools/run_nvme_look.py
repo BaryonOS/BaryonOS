@@ -134,6 +134,8 @@ def check(case: str, output: str, shown: tuple | None) -> tuple[dict, list[str]]
     """The checks of one run, and what the kernel wrote to PCI configuration space."""
     _, _, sector, last = CASES[case]
     done = last == COMPLETE
+    # QEMU may write its trace in the middle of a line of the kernel. It belongs behind that line.
+    output = re.sub(r"^(?!pci_)(.+?)((?:pci_.*\n)+)(.*\n)", r"\1\3\2", output, flags=re.M)
     before, _, ours = output.partition("STEP 1: ")
     lines = [line for line in ours.replace("\r", "").splitlines() if not line.startswith("pci_")]
     writes = PCI_WRITE.findall(ours)

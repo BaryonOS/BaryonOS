@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Tento počítač má pre Baryon OS príliš málo pamäte.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Počítač nedáva bezpečné náhodné čísla. Skúste to znova alebo reštartujte.",
    "source": "d41ed3ab",
@@ -2524,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Pripojte klávesnicu alebo myš priamo k tomuto počítaču. Táto obrazovka sa potom sama zavrie.",
-   "source": "cfe93dac",
+   "text": "Pripojte klávesnicu alebo myš priamo k tomuto počítaču. Ak sa nič nestane, skúste iný port USB. Táto obrazovka sa sama zavrie, hneď ako klávesnica alebo myš funguje.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -2848,6 +2853,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Názvy dokumentov na pracovnej ploche · Zapnuté",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Názvy dokumentov na pracovnej ploche · Vypnuté",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Hlavné tlačidlo myši · Ľavé",
    "source": "8abf8376",
@@ -3078,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "Zmeny sa nezachovajú, kým sa nevráti novšia verzia.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Zatiaľ nie sú uložené žiadne voľby.",
    "source": "8c7b94f6",
@@ -3138,29 +3158,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Nastaviť hodiny",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Časové pásmo · Svetový čas (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Časové pásmo · Azory",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Časové pásmo · Lisabon, Londýn",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Časové pásmo · Berlín, Paríž",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Časové pásmo · Atény, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3908,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Nie je prázdny alebo je sčasti nečitateľný. Nič sa naň nezapisuje.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Čo na ňom je",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Číta sa tabuľka tohto disku.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Toto uvádza tabuľka disku. Baryon OS neoveruje, čo tam naozaj je, a to ani na mieste mimo oddielov.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Tento disk neodpovedá alebo už nie je ten istý. Vráťte sa a pozrite znova.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Nenašla sa žiadna tabuľka oddielov. Na tomto disku aj tak môže niečo byť.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS nerozumie tabuľke tohto disku. Aj tak na ňom môže niečo byť.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Tabuľka tohto disku je poškodená alebo neúplná. Aj tak na ňom môže niečo byť.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Súbory, ktoré spúšťajú systém",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Vyhradené systémom",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Obnovenie systému",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Súbory alebo systém",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Zamknuté alebo súčasť niečoho väčšieho",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Vyzerá ako Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Neznámy oddiel",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Miesto mimo oddielov",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Predchádzajúce oddiely",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Viac oddielov",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Tento disk neodpovedá. Nič sa naň nezapisuje.",
    "source": "0dee58a2",
@@ -3916,6 +4011,46 @@
   "ins_why_twice": {
    "text": "Tento disk sa nedá odlíšiť od iného.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Tento disk sa ešte raz kontroluje",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Číslo disku sa končí na",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Disk neuvádza číslo.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtuálny",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Tento disk dáva chybné odpovede. Nič sa naň nezapisuje.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Tento disk používa veľkosť sektora, ktorú Baryon OS zatiaľ nepodporuje.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Pripojenie tohto disku sa nedá zabezpečiť, preto nebol otvorený.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS tento druh disku zatiaľ nepodporuje.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4176,11 @@
   "ins_c9_do": {
    "text": "Nainštalujte najnovší firmvér bezpečnostného čipu (TPM) od výrobcu tohto počítača, a to v systéme, ktorý na ňom teraz je. Potom počítač znova spustite z tohto disku.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS potrebuje počítač s aspoň 512 MB pamäte. Nič sa nezmenilo.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4276,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "Pamäť je plná. Najprv ju vymažte.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Vymazať",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Ľavá zátvorka",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Pravá zátvorka",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Desatinná čiarka",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Mínus",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Krát",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Delené",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Rovná sa",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Pripočítať k pamäti",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Odpočítať od pamäti",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Vymazať pamäť",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Výsledok",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -5026,6 +5231,81 @@
   "more_languages": {
    "text": "Viac",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Aká je to klávesnica?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Porovnajte týchto päť klávesov so svojimi: vpravo od Tab, vpravo od T, vľavo dole, Shift s 2, vpravo od L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Navrhované",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "To sú moje klávesy",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Vyskúšajte svoje klávesy",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Nič z toho sa neuchová.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Rozloženie klávesnice",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Zmeniť",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Rozloženie platí pre toto spustenie a uchová sa, keď sa prihlásite.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Rozloženie platí iba tu. Nič z vášho nastavenia sa nezmení.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Jedno rozloženie platí pre všetky klávesnice na tomto zariadení.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Toto rozloženie nemá latinské písmená. Heslá sa píšu s rozložením angličtina (USA).",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Vaše heslo zostáva rovnaké, ale teraz je na iných klávesoch.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Rozloženie klávesnice sa zmenilo. Zadajte znova.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Nezadané: tento znak sa tu nedá použiť.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

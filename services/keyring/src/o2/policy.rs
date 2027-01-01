@@ -12,7 +12,18 @@ const POLICY_AUTHORIZE: [u8; 4] = 0x16Au32.to_be_bytes();
 const POLICY_AUTH_VALUE: [u8; 4] = 0x16Bu32.to_be_bytes();
 const POLICY_COMMAND_CODE: [u8; 4] = 0x16Cu32.to_be_bytes();
 const POLICY_PCR: [u8; 4] = 0x17Fu32.to_be_bytes();
-const NV_INCREMENT: [u8; 4] = 0x134u32.to_be_bytes();
+/// `NV_Increment`; the measurement of a TPM has an ordinary index, and `NV_Write`.
+const NV_INCREMENT: [u8; 4] = if cfg!(feature = "measure-index") {
+    0x137u32
+} else {
+    0x134
+}
+.to_be_bytes();
+const NV_TYPE: u8 = if cfg!(feature = "measure-index") {
+    0
+} else {
+    0x10
+};
 /// `TPML_PCR_SELECTION`: one SHA-256 bank, PCR 7 and PCR 13.
 const PCRS: [u8; 10] = [0, 0, 0, 1, 0x00, 0x0B, 3, 0x80, 0x20, 0];
 /// Offset 0 and `TPM_EO_UNSIGNED_LE`.
@@ -34,6 +45,13 @@ pub fn sealed(pak: &[u8; NAME_BYTES], generation: u32) -> Digest {
     sha256(&[&approval, &POLICY_AUTH_VALUE])
 }
 
+/// `authPolicy` of the share of the security keys: any state that the PAK approved for this
+/// share, and nothing else.
+pub fn share(pak: &[u8; NAME_BYTES], id: &super::keys::ShareId) -> Digest {
+    let key = sha256(&[&EMPTY, &POLICY_AUTHORIZE, pak]);
+    sha256(&[&key, &super::keys::policy_ref(id)])
+}
+
 /// Write policy of the epoch index: the EAO's authValue, `NV_Increment` only.
 pub fn epoch_write(eao: &[u8; NAME_BYTES]) -> Digest {
     let secret = sha256(&[&sha256(&[&EMPTY, &POLICY_SECRET, eao])]);
@@ -46,7 +64,7 @@ pub fn epoch_write(eao: &[u8; NAME_BYTES]) -> Digest {
 pub fn epoch_name(index: u32, write: &Digest) -> [u8; NAME_BYTES] {
     let mut area = [0; 46];
     area[..4].copy_from_slice(&index.to_be_bytes());
-    area[4..12].copy_from_slice(&[0, 0x0B, 0x22, 0x04, 0, 0x18, 0, 32]);
+    area[4..12].copy_from_slice(&[0, 0x0B, 0x22, 0x04, 0, 0x08 | NV_TYPE, 0, 32]);
     area[12..44].copy_from_slice(write);
     area[45] = 8;
     name(&area)

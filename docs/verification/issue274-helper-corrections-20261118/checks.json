@@ -15,7 +15,7 @@
       "raw_log_sha256": "6316c17e4bd71c0a9dca382c38be39c6cfd793ab1840199c39d0b293a55202d5",
       "exit_code": 0,
       "expected_exit": 0,
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -64,7 +64,7 @@
         "sha256": "5c393c09e9242856a9cb111941e24687709702226ce3db4983ac9a14c7038233",
         "origin": "Exact Python -c argument retained in the corresponding negative-control raw traceback; identical argument used for the matching positive control."
       },
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -83,9 +83,9 @@
         "import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))"
       ],
       "environment_overrides": {
-        "NODE_PATH": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules"
+        "NODE_PATH": "<home>/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules"
       },
-      "command": "NODE_PATH=/home/simon/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules python3 -B tools/tokenguard.py run -- python3 -B -c 'import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))'",
+      "command": "NODE_PATH=<home>/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules python3 -B tools/tokenguard.py run -- python3 -B -c 'import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))'",
       "source_binding_note": "Historical execution at the documented repair stage; current delivery hashes do not relabel an earlier test as a final-source execution.",
       "public_log": "logs/run-fn0ozj1_.log.gz",
       "public_log_sha256": "f778e382bd68ca91acacf49d746cbf52b280df52e6d2409c22ec0133d2b8cca8"
@@ -98,7 +98,7 @@
       "raw_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "exit_code": 0,
       "expected_exit": 0,
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "node",
         "--check",
@@ -128,7 +128,7 @@
       "raw_log_sha256": "e58b632b295a167ffc3c06d5df6156fd9500df4a8d41398c844c3036846a227e",
       "exit_code": 0,
       "expected_exit": 0,
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -166,7 +166,7 @@
       "raw_log_sha256": "741b9b1d90bfe382825f8e6f8cfd19a5c2037a29b664d0ccd5513da2bf8a3b37",
       "exit_code": 1,
       "expected_exit": 1,
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -215,7 +215,7 @@
         "sha256": "e33410ef05532ff75e58238406520b6fa61d933576b8d60f5296895cf7f34c12",
         "origin": "Exact Python -c argument retained in the corresponding negative-control raw traceback; identical argument used for the matching positive control."
       },
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -234,9 +234,9 @@
         "import importlib.util,json; from pathlib import Path; root=Path.cwd(); spec=importlib.util.spec_from_file_location(\"language\",root/\"docs/verification/issue274-language-coverage-20261118/check.py\"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root/\"build/sec356-helper-fix/original-source\",root/\"build/sec356-helper-fix\")))"
       ],
       "environment_overrides": {
-        "NODE_PATH": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules"
+        "NODE_PATH": "<home>/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules"
       },
-      "command": "NODE_PATH=/home/simon/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules python3 -B tools/tokenguard.py run -- python3 -B -c 'import importlib.util,json; from pathlib import Path; root=Path.cwd(); spec=importlib.util.spec_from_file_location(\"language\",root/\"docs/verification/issue274-language-coverage-20261118/check.py\"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root/\"build/sec356-helper-fix/original-source\",root/\"build/sec356-helper-fix\")))'",
+      "command": "NODE_PATH=<home>/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules python3 -B tools/tokenguard.py run -- python3 -B -c 'import importlib.util,json; from pathlib import Path; root=Path.cwd(); spec=importlib.util.spec_from_file_location(\"language\",root/\"docs/verification/issue274-language-coverage-20261118/check.py\"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root/\"build/sec356-helper-fix/original-source\",root/\"build/sec356-helper-fix\")))'",
       "source_binding_note": "Historical execution at the documented repair stage; current delivery hashes do not relabel an earlier test as a final-source execution.",
       "public_log": "logs/run-3mt85k30.log.gz",
       "public_log_sha256": "9cf25b66520f9553f6e53f738d3c26d7c8414d9061ce853cf15845cb10f65da1"
@@ -249,7 +249,7 @@
       "raw_log_sha256": "b06f9340cf001e91785b8790b8ec869fe4844a21e5cb4e4b32ac0c1a40fa70d5",
       "exit_code": 0,
       "expected_exit": 0,
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "npm",
         "install",
@@ -291,7 +291,7 @@
       "raw_log_sha256": "38a5719e7612b5afe3a11994b39791792ce4f7f4befc662fd500301f416d54f7",
       "exit_code": 1,
       "expected_exit": 1,
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -340,7 +340,7 @@
         "sha256": "5c393c09e9242856a9cb111941e24687709702226ce3db4983ac9a14c7038233",
         "origin": "Exact Python -c argument retained in the corresponding negative-control raw traceback; identical argument used for the matching positive control."
       },
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -359,9 +359,9 @@
         "import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))"
       ],
       "environment_overrides": {
-        "NODE_PATH": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules"
+        "NODE_PATH": "<home>/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules"
       },
-      "command": "NODE_PATH=/home/simon/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules python3 -B tools/tokenguard.py run -- python3 -B -c 'import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))'",
+      "command": "NODE_PATH=<home>/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules python3 -B tools/tokenguard.py run -- python3 -B -c 'import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))'",
       "source_binding_note": "Historical execution at the documented repair stage; current delivery hashes do not relabel an earlier test as a final-source execution.",
       "public_log": "logs/run-3agwgsu_.log.gz",
       "public_log_sha256": "c629f8a8f6795b6454b82bd05d64c605f45450f2ba0ede08aab4276717bd74cf"
@@ -379,7 +379,7 @@
         "sha256": "5c393c09e9242856a9cb111941e24687709702226ce3db4983ac9a14c7038233",
         "origin": "Exact Python -c argument retained in the corresponding negative-control raw traceback; identical argument used for the matching positive control."
       },
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -398,9 +398,9 @@
         "import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))"
       ],
       "environment_overrides": {
-        "NODE_PATH": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules"
+        "NODE_PATH": "<home>/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules"
       },
-      "command": "NODE_PATH=/home/simon/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules python3 -B tools/tokenguard.py run -- python3 -B -c 'import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))'",
+      "command": "NODE_PATH=<home>/projects/BaryonOS-worktrees/phase0-combined-local/build/sec356-helper-fix/node/node_modules python3 -B tools/tokenguard.py run -- python3 -B -c 'import importlib.util,json; from pathlib import Path; root=Path.cwd(); p=root/\"docs/verification/issue274-language-coverage-20261118/check.py\"; spec=importlib.util.spec_from_file_location(\"language\",p); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(json.dumps(m.path_controls(root,root/\"build/sec356-helper-fix\")))'",
       "source_binding_note": "Historical execution at the documented repair stage; current delivery hashes do not relabel an earlier test as a final-source execution.",
       "public_log": "logs/run-1p1ej69h.log.gz",
       "public_log_sha256": "f778e382bd68ca91acacf49d746cbf52b280df52e6d2409c22ec0133d2b8cca8"
@@ -413,7 +413,7 @@
       "raw_log_sha256": "d1d73374720015724acdf89252aeb054ee1508db40d4556929782ad4fe789b43",
       "exit_code": 0,
       "expected_exit": 0,
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",
@@ -457,7 +457,7 @@
       "raw_log_sha256": "e58b632b295a167ffc3c06d5df6156fd9500df4a8d41398c844c3036846a227e",
       "exit_code": 0,
       "expected_exit": 0,
-      "cwd": "/home/simon/projects/BaryonOS-worktrees/phase0-combined-local",
+      "cwd": "<home>/projects/BaryonOS-worktrees/phase0-combined-local",
       "argv": [
         "python3",
         "-B",

@@ -27,7 +27,7 @@ static HANDED_OVER: AtomicBool = AtomicBool::new(false);
 pub unsafe fn open(console: *mut Protocol) {
     if aligned(console) {
         CONSOLE.store(console, Relaxed);
-        write(b"\r\nBaryon OS hardware inventory\r\nNothing is written to a disk.\r\n\
+        write(b"\r\nBaryon OS is starting\r\nNothing is written to a disk.\r\n\
             If this text stays longer than two minutes, the start failed.\r\n");
     }
 }
@@ -37,7 +37,7 @@ pub fn close() {
 }
 
 pub fn stopped(code: &[u8]) {
-    write(b"\r\nStopped before the inventory began: ");
+    write(b"\r\nStopped before the program began: ");
     write(code);
     write(b"\r\nTake a photo, then turn the computer off.\r\n");
 }

@@ -723,6 +723,11 @@ fn leaving_a_running_request_locks_the_service_and_ignores_its_reply() {
                     shell.activate(1);
                 }
             }
+            // This desktop has no page to go back to: ENTRY asks for the password.
+            if cfg!(feature = "console") && activating && action == 1 {
+                assert_eq!((shell.page(), shell.broker.locks), (Page::Unlocking, 0));
+                continue;
+            }
             assert!(shell.broker.locks > 0, "{activating} {action}");
             let page = shell.page();
             assert!(matches!(page, Page::Lock | Page::Users));
@@ -806,8 +811,10 @@ fn first_sign_in_leaves_files_visible_and_respects_later_window_choices() {
     assert!(shell.finish_unlock());
     assert!(!shell.minimized(0));
     assert!(shell.minimized(1) && !shell.closed[1]);
+    assert_eq!(shell.unopened(), 1);
 
     shell.reveal(1);
+    assert_eq!(shell.unopened(), 0);
     shell.lock();
     type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
     let request = submit_with_button(&mut shell);
@@ -821,6 +828,84 @@ fn first_sign_in_leaves_files_visible_and_respects_later_window_choices() {
     assert!(shell.broker_reply(BrokerReply::opened(request)));
     assert!(shell.finish_unlock());
     assert!(!shell.minimized(1));
+}
+
+#[test]
+fn windows_counts_only_what_a_person_opened_or_can_see() {
+    let (mut shell, request) = opening();
+    assert!(shell.configure_apps(5));
+    shell.run[..5].fill(Run::Running);
+    assert!(shell.broker_reply(BrokerReply::opened(request)));
+    assert!(shell.finish_unlock());
+    let count = |shell: &Shell<_, _>| {
+        Orbit::with_apps(1920, 1080, 1, 100, &shell.closed[..5])
+            .with_unopened(shell.unopened())
+            .window_count()
+    };
+    assert_eq!(count(&shell), "1");
+    assert!((1..5).all(|i| shell.minimized(i) && !shell.closed[i]));
+    assert_eq!(shell.window_status(3), UI.closed());
+    shell.reveal(3);
+    assert_eq!(count(&shell), "2");
+    assert_eq!(shell.window_status(3), UI.switch_open());
+    // A minimized window stays open, and an app that ended was never one.
+    shell.hidden[3] = true;
+    assert_eq!(count(&shell), "2");
+    shell.closed[4] = true;
+    assert_eq!(count(&shell), "2");
+    // Showing the desktop closes nothing.
+    assert!(shell.toggle_desktop());
+    assert_eq!(count(&shell), "2");
+    assert!((0..5).all(|i| shell.is_window(i) == [0, 3].contains(&i)));
+}
+
+/// The desktop from a USB drive has no account and shows Calculator beside Files.
+#[test]
+fn a_session_without_an_account_counts_the_same_only_where_people_try_it() {
+    fn enter(shell: &mut Shell) {
+        shell.open(Page::Users);
+        shell.activate(2);
+        shell.activate(5);
+        assert!(shell.finish_unlock());
+    }
+    let mut shell = Shell::new(false);
+    assert!(shell.configure_apps(5));
+    let windows = |shell: &Shell<_, _>| (0..5).filter(|&i| shell.is_window(i)).count();
+    // The USB drive starts on the desktop, without a sign-in page before it.
+    assert_eq!(shell.page(), Page::Desktop);
+    assert_eq!(windows(&shell), if TRY { 2 } else { 5 });
+    shell.reveal(3);
+    shell.lock();
+    enter(&mut shell);
+    assert!(shell.is_window(3) && !shell.minimized(3), "a lock keeps it");
+    assert_eq!(windows(&shell), if TRY { 3 } else { 5 });
+}
+
+#[test]
+fn the_overview_and_alt_tab_show_the_windows_that_are_counted() {
+    let mut scene = crate::scene::Scene::with_apps(1920, 1080, 1, &[1, 2, 3, 4, 5]).unwrap();
+    scene.shell.open(Page::Desktop);
+    let shown = |scene: &crate::scene::Scene| {
+        (0..5)
+            .filter(|&i| scene.switcher_card(i).width != 0)
+            .collect::<std::vec::Vec<_>>()
+    };
+    let first: &[usize] = if TRY { &[0, 1] } else { &[0, 1, 2, 3, 4] };
+    assert_eq!(shown(&scene), first);
+    for index in 1..5 {
+        scene.shell.hidden[index] = true;
+        scene.shell.unopened[index] = true;
+    }
+    assert_eq!(shown(&scene), [0]);
+    assert!(scene.switcher_preview(2).is_err());
+    // The button in Orbit still reaches the app, and then it is a window.
+    assert_ne!(scene.task_button(2).width, 0);
+    scene.shell.reveal(2);
+    assert_eq!(shown(&scene), [0, 2]);
+    scene.cycle().unwrap();
+    assert_eq!(scene.focused, 2);
+    scene.cycle().unwrap();
+    assert_eq!(scene.focused, 0);
 }
 
 #[test]
@@ -2394,6 +2479,7 @@ fn the_service_names_the_accounts_and_first_use_follows_only_none() {
         (Unread::Drive, UI.drive_silent()),
         (Unread::Damaged, UI.sign_in_damaged()),
         (Unread::Newer, UI.sign_in_newer()),
+        (Unread::LittleMemory, UI.little_memory()),
     ] {
         let mut shell = list_shell();
         assert!(shell.accounts_unknown(why));
@@ -2443,6 +2529,34 @@ fn enlarged_controls_leave_room_for_power_and_recovery_errors() {
                     c.bounds,
                     power.bounds
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_notice_of_settings_is_whole_and_clear_of_every_row() {
+    let backing = std::vec![0; crate::scene::MAX_PIXELS];
+    for (w, h, scale) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+        for percent in [100, 125, 150, 200] {
+            let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+            scene.shell.settings.text_percent = percent;
+            scene.shell.open(Page::Settings);
+            for category in 0..7 {
+                scene.shell.settings.select(category);
+                scene.shell.notice.set(UI.settings_restored());
+                let mut frame = std::vec![0; (w * h) as usize];
+                let texts = nieuw_os_graphics::probe::record(|| {
+                    let all = Rect::new(0, 0, w, h);
+                    scene.render(all, &mut frame, &backing).unwrap();
+                });
+                let what = std::format!("{w}x{h}@{scale} {percent}% {category}");
+                let notice = texts.iter().find(|t| t.text == UI.settings_restored());
+                let notice = notice.expect(&what);
+                assert_eq!(notice.lost, 0, "{what}");
+                for c in scene.shell.controls(w, h, scale).iter().flatten() {
+                    assert!(!c.bounds.intersects(notice.ink), "{what}: {}", c.label);
+                }
             }
         }
     }
@@ -2516,6 +2630,75 @@ fn the_recovery_pages_are_whole_and_readable_at_every_size() {
                     std::fs::write(name, out).unwrap();
                 }
             }
+        }
+    }
+}
+
+/// The letters of the language file are on pages that every app has, so an app can measure
+/// which ones the desktop reads. With another secret those are the same.
+#[test]
+fn no_look_at_a_shared_letter_depends_on_a_secret_on_the_screen() {
+    use nieuw_os_graphics::probe;
+    let backing = std::vec![0; crate::scene::MAX_PIXELS];
+    let key = "Z9Y8-WVUT-SRQP-NMKJ-HGFE-DCBA-7654-3210";
+    for (w, h, scale) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+        for (percent, page) in [100, 125, 150, 200]
+            .into_iter()
+            .flat_map(|n| [Page::Auth, Page::RecoveryKey, Page::RecoveryCopy].map(|p| (n, p)))
+        {
+            let draw = |password: &[u8], key: &str| {
+                let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+                scene.shell.settings.text_percent = percent;
+                scene.shell.setup_preview = true;
+                scene.shell.recovery = Recovery::Shown;
+                scene.shell.recovery_key.set(key);
+                if page == Page::Auth {
+                    scene.shell.flow = entry().flow;
+                    scene.shell.form_in_test = true;
+                }
+                scene.shell.open(page);
+                for &byte in password {
+                    if page == Page::Auth {
+                        scene.shell.flow.push_password_byte(byte).unwrap();
+                    }
+                }
+                scene.shell.revealed = page == Page::Auth;
+                if page == Page::RecoveryCopy {
+                    for (group, part) in scene.shell.recovery_copy.iter_mut().zip(key.split('-')) {
+                        group.set(part);
+                    }
+                }
+                let mut frame = std::vec![0; (w * h) as usize];
+                let mut texts = Vec::new();
+                let reads = probe::letter_reads(|| {
+                    texts = probe::record(|| {
+                        let all = Rect::new(0, 0, w, h);
+                        scene.render(all, &mut frame, &backing).unwrap();
+                    });
+                });
+                // Each text with a part of the secret, a password that is cut to its field too.
+                let secret = |text: &str| {
+                    text.len() > 3
+                        && (password.ends_with(text.as_bytes())
+                            || key.contains(text.trim_end_matches('-')))
+                };
+                let shown: Vec<_> = texts.iter().filter(|t| secret(&t.text)).collect();
+                assert!(!shown.is_empty(), "{page:?} {w} {percent}: not drawn");
+                assert!(
+                    shown.iter().all(|t| t.font.is_private()),
+                    "{page:?} {w} {percent}: a secret in shared letters"
+                );
+                reads
+            };
+            let one = draw(b"wWmM#@%& 0123", TEST_KEY);
+            assert!(
+                !one.is_empty(),
+                "the other texts come from the language file"
+            );
+            assert!(
+                one == draw(b"iIl1.,;: jtfr", key),
+                "{page:?} {w} {percent}: the reads depend on the secret"
+            );
         }
     }
 }
@@ -2894,6 +3077,24 @@ fn the_first_choices_wait_for_the_list_after_leaving_during_the_save() {
                 !list.is_empty(),
             );
         }
+    }
+}
+
+/// The list says that the account exists, and the settings could never be read.
+#[test]
+fn choices_that_cannot_be_saved_after_an_uncertain_account_are_named() {
+    for notice in [UI.setup_unknown(), UI.checking()] {
+        let mut shell = list_shell();
+        shell.accounts_reply(Some(&[]));
+        shell.connect_settings(1, 1, 100, 0);
+        shell.settings_send_failed();
+        shell.setup.stage = setup::Stage::Unknown;
+        shell.settings.region.zone = settings::Zone::Central;
+        shell.open(Page::Users);
+        shell.notice.set(notice);
+        shell.accounts_reply(Some(&[listed(9, "Anna")]));
+        assert_ne!(shell.settings.region.zone, settings::Zone::Central);
+        assert_eq!(shell.notice(), UI.settings_not_saved());
     }
 }
 
@@ -3768,13 +3969,31 @@ fn type_first_use<B: AuthBroker, E: ProfileEnrolment>(shell: &mut Shell<B, E>, k
 
 /// Answers the settings request that is under way.
 fn settings_answer(shell: &mut Shell<PendingBroker>, status: u64, keyboard: u8) {
-    let mut reply = shell.take_settings_request().unwrap();
-    reply[6..8].copy_from_slice(&(proto::OP_GET | proto::REPLY).to_le_bytes());
+    settings_answer_with(shell, status, keyboard, proto::defaults());
+}
+fn settings_answer_with(
+    shell: &mut Shell<PendingBroker>,
+    status: u64,
+    keyboard: u8,
+    stored: nieuw_os_settings_core::Settings,
+) {
+    let request = shell.take_settings_request().unwrap();
+    settings_reply_to(shell, request, status, keyboard, stored);
+}
+fn settings_reply_to(
+    shell: &mut Shell<PendingBroker>,
+    mut reply: [u8; proto::SIZE],
+    status: u64,
+    keyboard: u8,
+    stored: nieuw_os_settings_core::Settings,
+) {
+    let op = u16::from_le_bytes([reply[6], reply[7]]) | proto::REPLY;
+    reply[6..8].copy_from_slice(&op.to_le_bytes());
     reply[24..32].copy_from_slice(&status.to_le_bytes());
     let value = if status == proto::UNAVAILABLE {
         0
     } else {
-        nieuw_os_settings_volume_example::encode(proto::defaults())
+        nieuw_os_settings_volume_example::encode(stored)
     };
     reply[32..40].copy_from_slice(&value.to_le_bytes());
     reply[42] = keyboard;
@@ -3966,6 +4185,105 @@ fn an_accent_that_makes_a_new_password_too_long_is_not_cut_off() {
 }
 
 #[test]
+fn a_sign_that_was_not_typed_is_told_until_it_is_taken_back() {
+    use PhysicalKey::*;
+    let mut shell = entry_on(FRENCH);
+    for key in [T, Digit2, T] {
+        type_key(&mut shell, key, PLAIN);
+    }
+    assert_eq!(shell.flow.password_to_show(), "tt");
+    assert_eq!(shell.notice(), UI.keyboard_not_ascii());
+    type_key(&mut shell, Backspace, PLAIN);
+    assert_eq!(shell.notice(), "");
+    // The waiting accent of this key is outside ASCII too, so Enter and a click send nothing.
+    let start = || {
+        let mut shell = entry_on(GERMAN);
+        type_key(&mut shell, T, PLAIN);
+        type_key(&mut shell, Equal, PLAIN);
+        assert!(shell.accent.is_some());
+        shell
+    };
+    let mut shell = start();
+    type_key(&mut shell, Enter, PLAIN);
+    assert_eq!(shell.broker.attempts, 0);
+    assert_eq!(shell.notice(), UI.keyboard_not_ascii());
+    type_key(&mut shell, Enter, PLAIN);
+    assert_eq!(shell.broker.attempts, 1);
+    let mut shell = start();
+    let button = shell.controls(1280, 720, 1)[1].unwrap().bounds;
+    let at = (button.x as u32 + 4, button.y as u32 + 4);
+    shell.mouse(at, true, true, 1280, 720, 1);
+    shell.mouse(at, false, false, 1280, 720, 1);
+    assert_eq!(shell.broker.attempts, 0);
+    assert_eq!(shell.notice(), UI.keyboard_not_ascii());
+}
+
+#[test]
+fn a_gap_during_a_wait_is_told_after_it() {
+    let mut shell = locked_out(10_000);
+    shell.setup.keys.chosen = Some(FRENCH);
+    shell.advance_time(1);
+    for key in [PhysicalKey::T, PhysicalKey::Digit2, PhysicalKey::T] {
+        type_key(&mut shell, key, PLAIN);
+    }
+    assert_eq!(shell.flow.password_to_show(), "tt");
+    assert!(shell.notice().starts_with(UI.retry_prefix()));
+    shell.advance_time(10_000);
+    assert_eq!(shell.notice(), UI.keyboard_not_ascii());
+    // An answer about the settings does not take its place.
+    shell.set_settings_notice("");
+    assert_eq!(shell.notice(), UI.keyboard_not_ascii());
+    type_key(&mut shell, PhysicalKey::Enter, PLAIN);
+    assert_ne!(shell.notice(), UI.keyboard_not_ascii());
+}
+
+#[test]
+fn a_choice_that_is_lost_without_an_answer_clears_what_was_typed_with_it() {
+    for silent in [true, false] {
+        let mut shell = entry();
+        shell.connect_settings(31, 1, 100, 0);
+        shell.setup.keys.chosen = Some(FRENCH);
+        shell.setup.stage = setup::Stage::Saving;
+        // The last try.
+        shell.setup.failed = setup::TRIES - 1;
+        shell.name_layout();
+        assert_eq!(shell.lines()[2], "Keyboard: Français (AZERTY)");
+        type_key(&mut shell, PhysicalKey::Q, PLAIN);
+        assert_eq!(shell.flow.password_to_show(), "a");
+        if silent {
+            shell.settings_tick(100);
+        } else {
+            shell.settings_send_failed();
+        }
+        assert_eq!(shell.flow.password_to_show(), "", "{silent}");
+        assert_eq!(shell.lines()[2], UI.keyboard_layout());
+        assert_eq!(shell.notice(), UI.keyboard_cleared());
+    }
+}
+
+#[test]
+fn a_new_password_and_a_recovery_key_name_their_layout() {
+    for (keyboard, name) in [
+        (FRENCH, "Keyboard: Français (AZERTY)"),
+        (GREEK, "Keyboard: English (US)"),
+    ] {
+        let mut shell = entry_on(keyboard);
+        for page in [Page::Password, Page::RecoveryCopy] {
+            shell.recovery = Recovery::Shown;
+            shell.open(page);
+            assert_eq!((shell.page(), shell.notice_line()), (page, name));
+        }
+        shell.open(Page::Password);
+        // The board on the screen shows its own letters.
+        shell.keyboard = Some(Layout::Abc);
+        assert_eq!(shell.notice_line(), "");
+        shell.keyboard = None;
+        shell.notice.set(UI.password_mismatch());
+        assert_eq!(shell.notice_line(), UI.password_mismatch());
+    }
+}
+
+#[test]
 fn a_chosen_password_is_asked_again_on_another_layout() {
     let mut shell = entry();
     shell.connect_settings(31, 1, 100, 0);
@@ -3979,6 +4297,7 @@ fn a_chosen_password_is_asked_again_on_another_layout() {
         (shell.page(), shell.held_secret_bytes()),
         (Page::Password, 0)
     );
+    assert_eq!(shell.notice(), UI.keyboard_cleared());
 }
 
 #[test]
@@ -3989,7 +4308,17 @@ fn another_layout_clears_what_was_typed() {
         type_key(&mut shell, PhysicalKey::A, PLAIN);
         settings_answer(&mut shell, proto::COMMITTED, keyboard);
         assert_eq!(shell.flow.password_to_show(), left, "{keyboard}");
+        let told = if left.is_empty() {
+            UI.keyboard_cleared()
+        } else {
+            ""
+        };
+        assert_eq!(shell.notice(), told);
+        type_key(&mut shell, PhysicalKey::B, PLAIN);
+        assert_eq!(shell.notice(), told);
     }
+    // Nothing was typed, so nothing is told.
+    assert_eq!(entry_on(FRENCH).notice(), "");
 }
 
 #[test]
@@ -4059,6 +4388,10 @@ fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
                 (Page::Session, Forgot::No),
                 (Page::Auth, Forgot::No),
                 (Page::Auth, Forgot::Explained),
+                (Page::Search, Forgot::No),
+                (Page::ProfileName, Forgot::No),
+                (Page::Password, Forgot::No),
+                (Page::Summary, Forgot::No),
             ] {
                 for theme in [Theme::Dark, Theme::Light, Theme::Contrast] {
                     for text in [UI.settings_defaulted(), UI.settings_not_saved()]
@@ -4098,15 +4431,419 @@ fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
                         }
                         // The space under the last letters may reach into the edge of a button.
                         let words = Rect::new(at.x, at.y, at.width, at.height - 4 * s);
+                        let first = shell.controls(w, h, s)[0].unwrap().bounds.y;
                         for c in shell.controls(w, h, s).iter().flatten() {
                             let end = c.bounds.y + c.bounds.height as i32;
+                            // Search has no line that it can give away: its results do.
+                            let free = page == Page::Search && c.bounds.y > first;
                             assert!(
-                                !c.bounds.intersects(words) && end <= h as i32,
+                                (free || !c.bounds.intersects(words)) && end <= h as i32,
                                 "{place}: {}",
                                 c.label
                             );
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// Presses the button for another layout and chooses `keyboard`.
+fn ask_for(shell: &mut Shell<PendingBroker>, keyboard: u8) {
+    let row = shell.keys_row();
+    let controls = shell.controls(1280, 720, 1);
+    assert_eq!(controls[row].unwrap().label, UI.keyboard_row());
+    shell.focus = row;
+    type_key(shell, PhysicalKey::Enter, PLAIN);
+    assert_eq!(shell.page(), Page::Keyboard);
+    assert_eq!(shell.notice_line(), UI.keyboard_start_only());
+    shell.activate(keys::KEYS + keyboard);
+}
+
+#[test]
+fn another_layout_on_the_sign_in_page_is_saved_only_after_the_sign_in() {
+    let mut shell = entry_on(0);
+    type_key(&mut shell, PhysicalKey::Q, PLAIN);
+    ask_for(&mut shell, FRENCH);
+    assert_eq!(shell.flow.password_len(), 0);
+    // Going on keeps the choice for this start, and tells that the password is gone.
+    shell.activate(16);
+    assert_eq!(shell.page(), Page::Auth);
+    assert_eq!(shell.lines()[2], "Keyboard: Français (AZERTY)");
+    assert_eq!(shell.notice(), UI.keyboard_cleared());
+    type_key(&mut shell, PhysicalKey::Q, PLAIN);
+    assert_eq!(shell.flow.password_to_show(), "a");
+    shell.settings_tick(1);
+    shell.open(Page::Lock);
+    shell.open(Page::Auth);
+    assert_eq!(shell.key_layout(true).name, "Français (AZERTY)");
+    assert!(shell.take_settings_request().is_none());
+    // Somebody signed in.
+    shell.save_keys();
+    let request = shell.take_settings_request().unwrap();
+    assert_eq!(request[6..8], proto::OP_KEYBOARD.to_le_bytes());
+    // Without an answer nothing is stored, but the start goes on with the same keys.
+    shell.setup.stage = setup::Stage::Saving;
+    shell.lose_setup();
+    assert!(shell.unsaved);
+    assert_eq!(shell.key_layout(true).name, "Français (AZERTY)");
+}
+
+#[test]
+fn only_going_on_keeps_a_layout_and_nothing_shows_the_session_behind_it() {
+    let start = || {
+        let mut shell = entry_on(GERMAN);
+        shell.setup_preview = false;
+        ask_for(&mut shell, FRENCH);
+        assert!(shell.stops_here() && shell.signs_in() && !shell.shows_desktop());
+        shell
+    };
+    let leave: [fn(&mut Shell<PendingBroker>); 6] = [
+        |shell| type_key(shell, PhysicalKey::Escape, PLAIN),
+        |shell| {
+            shell.activate(17);
+        },
+        |shell| shell.lock(),
+        |shell| shell.open(Page::Desktop),
+        |shell| shell.open(Page::Session),
+        |shell| shell.open(Page::Settings),
+    ];
+    for (at, leave) in leave.into_iter().enumerate() {
+        let mut shell = start();
+        leave(&mut shell);
+        let page = if at == 2 { Page::Lock } else { Page::Auth };
+        assert_eq!(shell.page(), page, "{at}");
+        assert_eq!(shell.key_layout(true).name, "Deutsch (QWERTZ)");
+        assert!(!shell.asks_keys() && shell.setup.keys.start.is_none());
+        // The page is of the sign-in only.
+        shell.open(Page::Keyboard);
+        assert_eq!(shell.page(), Page::Users);
+    }
+    // A stop that is refused is told on the page, and an answer about the settings leaves it.
+    let mut shell = start();
+    shell.app_stop_refused();
+    let told = String::from(shell.notice());
+    shell.set_settings_notice("");
+    assert_eq!((shell.page(), shell.notice()), (Page::Keyboard, &*told));
+    assert_eq!(told, UI.app_stop_locked());
+}
+
+#[test]
+fn a_layout_chosen_before_the_settings_are_read_saves_nothing_else() {
+    let german = settings::Language::from_code("de").unwrap();
+    let stored = proto::defaults().with_language(german);
+    let mut shell = entry();
+    shell.connect_settings(31, 1, 100, 0);
+    ask_for(&mut shell, FRENCH);
+    shell.activate(16);
+    // Somebody signs in before the first answer.
+    shell.save_keys();
+    settings_answer_with(&mut shell, proto::COMMITTED, 0, stored);
+    assert_eq!(shell.settings.region.language, german);
+    let request = shell.take_settings_request().unwrap();
+    assert_eq!(request[6..8], proto::OP_KEYBOARD.to_le_bytes());
+    // The mark on an open page follows the answer, until the person chooses.
+    for (chosen, name) in [(false, "Deutsch (QWERTZ)"), (true, "Français (AZERTY)")] {
+        let mut shell = entry();
+        shell.connect_settings(31, 1, 100, 0);
+        shell.ask_keys();
+        if chosen {
+            shell.activate(keys::KEYS + FRENCH);
+        }
+        settings_answer(&mut shell, proto::COMMITTED, GERMAN);
+        shell.activate(16);
+        assert_eq!(shell.key_layout(true).name, name);
+    }
+}
+
+#[test]
+fn a_recovery_key_can_be_typed_on_another_layout() {
+    let mut shell = recovery_start();
+    shell.accounts_reply(Some(&[listed(9, "Anna")]));
+    let choose = |shell: &mut FirstUse, layout: Option<u8>| {
+        assert!(shell.enabled(KEY_KEYS));
+        shell.focus = KEY_KEYS;
+        type_first_use(shell, PhysicalKey::Enter);
+        assert_eq!((shell.page(), shell.reset), (Page::Keyboard, Reset::Key));
+        assert_eq!(shell.notice_line(), UI.keyboard_here_only());
+        assert!(no_secret(shell) && shell.stops_here());
+        if let Some(layout) = layout {
+            shell.activate(keys::KEYS + layout);
+            shell.activate(16);
+        }
+    };
+    // Back, Escape and a lock keep the layout that was in use.
+    let ways: [fn(&mut FirstUse); 3] = [
+        |shell| {
+            shell.activate(17);
+        },
+        |shell| type_first_use(shell, PhysicalKey::Escape),
+        |shell| shell.lock(),
+    ];
+    for leave in ways {
+        choose(&mut shell, None);
+        shell.activate(keys::KEYS + FRENCH);
+        leave(&mut shell);
+        assert_eq!(
+            (shell.page(), shell.reset),
+            (Page::RecoveryCopy, Reset::Key)
+        );
+        assert_eq!(shell.key_layout(true).name, "English (US)");
+    }
+    // What was typed goes, and the page says so.
+    type_first_use(&mut shell, PhysicalKey::A);
+    choose(&mut shell, Some(FRENCH));
+    assert_eq!(shell.page(), Page::RecoveryCopy);
+    assert_eq!(shell.notice(), UI.keyboard_cleared());
+    type_first_use(&mut shell, PhysicalKey::Q);
+    assert_eq!(shell.recovery_copy[0].as_str(), "A");
+    assert_eq!(shell.notice_line(), "Keyboard: Français (AZERTY)");
+    // The new password too, and nothing is saved.
+    (shell.reset, shell.reset_until) = (Reset::Checking, ENROL_MS);
+    assert!(!shell.enabled(KEY_KEYS));
+    shell.activate(ASK_KEYS);
+    assert_eq!(shell.page(), Page::RecoveryCopy);
+    assert!(shell.enrolment_reply(EnrolReply::KeyRight));
+    type_first_use(&mut shell, PhysicalKey::Q);
+    assert_eq!((shell.page(), shell.secret.as_str()), (Page::Password, "a"));
+    assert_eq!(shell.setup.stage, setup::Stage::Off);
+    assert!(shell.take_settings_request().is_none());
+}
+
+/// Somebody signed in with the German layout stored, and opened Settings.
+fn settings_on_german() -> Shell<PendingBroker> {
+    let (mut shell, request) = opening();
+    assert!(shell.broker_reply(BrokerReply::opened(request)));
+    assert!(shell.finish_unlock());
+    shell.connect_settings(31, 1, 100, 0);
+    settings_answer(&mut shell, proto::COMMITTED, GERMAN);
+    shell.open(Page::Settings);
+    shell
+}
+fn choose_in_settings(shell: &mut Shell<PendingBroker>, keyboard: u8) {
+    shell.activate(SettingTarget::Keyboard.action());
+    assert!(shell.page() == Page::Keyboard && shell.asked_by_settings());
+    if !shell.chosen_keys(keys::KEYS + keyboard) {
+        shell.activate(keys::KEYS + keyboard);
+    }
+    shell.activate(16);
+    shell.activate(16);
+    assert_eq!(shell.page(), Page::Settings);
+}
+
+#[test]
+fn a_stored_choice_of_settings_replaces_that_of_the_sign_in_page() {
+    // The save of the sign-in page failed: its choice counts, but is not stored.
+    let mut shell = settings_on_german();
+    shell.setup.keys.start = Some(FRENCH);
+    shell.setup.keys.chosen = Some(FRENCH);
+    // Back to the stored one, also when another setting is changed meanwhile.
+    choose_in_settings(&mut shell, GERMAN);
+    let request = shell.take_settings_request().expect("asked again");
+    assert_eq!(shell.key_layout(true).name, "Français (AZERTY)");
+    shell.activate_setting(SettingTarget::Theme.action());
+    settings_reply_to(
+        &mut shell,
+        request,
+        proto::COMMITTED,
+        GERMAN,
+        proto::defaults(),
+    );
+    assert_eq!(shell.key_layout(true).name, "Deutsch (QWERTZ)");
+    assert!(shell.setup.keys.start.is_none());
+}
+
+#[test]
+fn a_late_answer_leaves_a_newer_choice_of_the_sign_in_page() {
+    let mut shell = settings_on_german();
+    choose_in_settings(&mut shell, 0);
+    let request = shell.take_settings_request().unwrap();
+    shell.lock();
+    shell.open(Page::Auth);
+    ask_for(&mut shell, FRENCH);
+    shell.activate(16);
+    settings_reply_to(&mut shell, request, proto::COMMITTED, 0, proto::defaults());
+    assert_eq!(shell.key_layout(true).name, "Français (AZERTY)");
+    assert_eq!(shell.setup.keys.start, Some(FRENCH));
+}
+
+#[test]
+fn a_page_that_opened_during_a_save_marks_what_was_stored() {
+    let mut shell = settings_on_german();
+    choose_in_settings(&mut shell, FRENCH);
+    let request = shell.take_settings_request().unwrap();
+    shell.activate(SettingTarget::Keyboard.action());
+    assert!(shell.chosen_keys(keys::KEYS + GERMAN));
+    settings_reply_to(
+        &mut shell,
+        request,
+        proto::COMMITTED,
+        FRENCH,
+        proto::defaults(),
+    );
+    assert!(shell.chosen_keys(keys::KEYS + FRENCH));
+}
+
+#[test]
+fn the_sign_in_page_waits_for_a_save_before_another_layout() {
+    let mut shell = entry_on(GERMAN);
+    shell.setup.stage = setup::Stage::Saving;
+    shell.ask_keys();
+    assert_eq!((shell.page(), shell.notice()), (Page::Auth, UI.fs_saving()));
+}
+
+#[test]
+fn a_screen_reader_hears_the_proposal_before_the_layouts() {
+    use crate::scene::{sem1, Scene};
+    use ui_core::semantics::{Node, Role, States};
+
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    scene.shell.setup_preview = true;
+    scene.shell.open(Page::Keyboard);
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let count = scene.sem1_nodes(&mut nodes).unwrap();
+    let nodes = &nodes[..count];
+    let place = |test: &dyn Fn(&Node<'_>) -> bool| nodes.iter().position(test).unwrap();
+    let said = place(&|n| n.role == Role::Status && n.label.starts_with(UI.keyboard_proposed()));
+    let first = place(&|n| n.states.contains(States::FOCUSED));
+    assert!(said < first && nodes[first].states.contains(States::SELECTED));
+    // Reaching the first layout with the keyboard says it too.
+    assert_eq!(nodes[first].described_by, Some(nodes[said].id));
+}
+
+#[test]
+fn going_on_without_another_choice_stores_nothing() {
+    // The settings were not read yet when the page opened.
+    let mut shell = entry();
+    shell.connect_settings(31, 1, 100, 0);
+    let row = shell.keys_row();
+    shell.focus = row;
+    type_key(&mut shell, PhysicalKey::Enter, PLAIN);
+    assert_eq!(shell.page(), Page::Keyboard);
+    shell.activate(16);
+    assert_eq!((shell.page(), shell.setup.keys.start), (Page::Auth, None));
+    settings_answer(&mut shell, proto::COMMITTED, FRENCH);
+    assert_eq!(shell.key_layout(true).name, "Français (AZERTY)");
+
+    // A choice of Settings is still on its way.
+    let mut shell = settings_on_german();
+    choose_in_settings(&mut shell, FRENCH);
+    let request = shell.take_settings_request().unwrap();
+    shell.lock();
+    shell.open(Page::Auth);
+    shell.ask_keys();
+    shell.activate(16);
+    settings_reply_to(
+        &mut shell,
+        request,
+        proto::COMMITTED,
+        FRENCH,
+        proto::defaults(),
+    );
+    assert_eq!(shell.key_layout(true).name, "Français (AZERTY)");
+    assert_eq!(
+        (shell.setup.keys.start, shell.setup.keys.chosen),
+        (None, None)
+    );
+}
+
+#[test]
+fn a_double_click_on_back_does_not_stop_the_computer() {
+    for (w, h) in [(800, 500), (800, 600), (1280, 720)] {
+        let mut shell = entry_on(GERMAN);
+        shell.ask_keys();
+        shell.now_ms += 1000;
+        let all = shell.controls(w, h, 1);
+        let back = all.iter().flatten().find(|c| c.label == UI.editor_back());
+        let b = back.unwrap().bounds;
+        // Each place of the button, because another page lies under it after the first click.
+        for x in (b.x as u32 + 4..b.x as u32 + b.width).step_by(16) {
+            for press in [true, false, true, false] {
+                let effect = shell.mouse((x, b.y as u32 + b.height / 2), press, press, w, h, 1);
+                assert!(matches!(effect.command, Command::None), "{w}x{h} {x}");
+            }
+            assert_eq!(shell.page(), Page::Auth);
+            shell.ask_keys();
+            shell.now_ms += 1000;
+        }
+    }
+}
+
+#[test]
+fn a_layout_of_a_newer_version_shows_as_the_first_one_and_is_kept() {
+    let mut shell = entry_on(200);
+    shell.ask_keys();
+    assert!(shell.chosen_keys(keys::KEYS));
+    assert_eq!(shell.keys_cells()[0], ("English (US)", keys::KEYS));
+    shell.activate(16);
+    assert_eq!((shell.page(), shell.setup.keys.start), (Page::Auth, None));
+    let (mut shell, request) = opening();
+    assert!(shell.broker_reply(BrokerReply::opened(request)));
+    assert!(shell.finish_unlock());
+    shell.connect_settings(31, 1, 100, 0);
+    settings_answer(&mut shell, proto::COMMITTED, 200);
+    shell.open(Page::Settings);
+    shell.activate(SettingTarget::Keyboard.action());
+    assert!(shell.chosen_keys(keys::KEYS));
+}
+
+#[test]
+fn the_field_to_try_keys_draws_a_password_from_private_letters() {
+    use nieuw_os_graphics::probe;
+    let backing = std::vec![0; crate::scene::MAX_PIXELS];
+    for (w, h, scale) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+        for percent in [100, 125, 200] {
+            let draw = |typed: &str| {
+                let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+                scene.shell.settings.text_percent = percent;
+                scene.shell.setup_preview = true;
+                scene.shell.open(Page::TryKeys);
+                scene.shell.try_text(typed);
+                let mut frame = std::vec![0; (w * h) as usize];
+                let reads = probe::letter_reads(|| {
+                    let all = Rect::new(0, 0, w, h);
+                    scene.render(all, &mut frame, &backing).unwrap();
+                });
+                (reads, frame)
+            };
+            // A password that is longer than the field too.
+            let (one, first) = draw("wWmM#@%& 0123");
+            let (other, second) = draw("iIl1.,;: jtfr");
+            assert!(!one.is_empty() && one == other, "{w} {percent}");
+            assert!(first != second, "{w} {percent}: nothing was drawn");
+            // A sign that no password holds still shows.
+            assert!(draw("é").1 != draw("è").1, "{w} {percent}");
+        }
+    }
+}
+
+/// The board leaves no line above the fields, so the refusal stays below them.
+#[test]
+fn a_refusal_is_drawn_also_with_the_keyboard_on_the_screen() {
+    use nieuw_os_graphics::probe;
+    for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (2560, 1440, 2)] {
+        for percent in [100, 150, 200] {
+            for page in [Page::ProfileName, Page::Password] {
+                let mut shell = Shell::new(true);
+                shell.settings.text_percent = percent;
+                shell.open(page);
+                shell.keyboard = Some(Layout::Abc);
+                shell.notice.set(UI.password_mismatch());
+                let mut pixels = std::vec![0; (w * h) as usize];
+                let drawn = probe::record(|| {
+                    let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                    shell.render(&mut canvas, w, h, s, 0);
+                });
+                let at = shell.notice_bounds(shell.panel(w, h, s), s);
+                let font = shell.font(Size::Small, Weight::Regular, s);
+                for line in settings::wrap(UI.password_mismatch(), font, at.width) {
+                    assert!(
+                        drawn
+                            .iter()
+                            .any(|t| t.text == line && t.lost == 0 && t.contrast >= 450),
+                        "{page:?} {w}x{h}@{s} {percent}: {line}"
+                    );
                 }
             }
         }

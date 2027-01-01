@@ -41,6 +41,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.wanted = None;
         self.declined = false;
         self.unsaved = false;
+        // Not read yet: the page says what the desktop does until then.
+        self.settings.region.hide_documents = true;
         let layout = self.key_layout(true);
         let mut client = settings::Client::new(pid, epoch, timeout);
         self.service_now = now;
@@ -49,11 +51,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.layout_changed_from(layout);
     }
     /// What was typed on another layout goes, and the page names the present one.
-    fn layout_changed_from(&mut self, before: &'static ui_core::Layout) {
+    pub(super) fn layout_changed_from(&mut self, before: &'static ui_core::Layout) {
         if !core::ptr::eq(before, self.key_layout(true)) {
             self.clear_secrets();
         }
         self.name_layout();
+        if self.page == Page::Keyboard {
+            // The stored layout and the language can become known while the page is open.
+            if (self.asks_keys() || self.asked_by_settings())
+                && self.setup.keys.chosen == self.setup.keys.start
+            {
+                self.propose_keys();
+            }
+            self.answer_setup();
+        }
     }
     /// The `settings::REPORT` word; 0 without a service.
     pub fn settings_report(&self) -> u64 {
@@ -86,9 +97,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
-        self.layout_changed_from(layout);
         self.lost_set &= outcome.is_none();
         let changed = self.settings_outcome(outcome);
+        self.settle_keys();
+        // After the outcome, which may clear the notice.
+        self.layout_changed_from(layout);
         if changed && (closing || undoing) {
             let last = self.settings.targets(self.settings_view()).count() - 1;
             // Without its row Undo leaves the focus on the row above, never on Close.
@@ -159,8 +172,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.motion_stopped = self
                     .service
                     .as_ref()
-                    .and_then(settings::Client::stored)
-                    .is_some_and(|s| s.motion() == Motion::None);
+                    .is_some_and(settings::Client::motion_stopped);
                 self.settings.text_percent = self.text_percent();
                 self.pointer = pointer;
                 self.settings.input = input;
@@ -212,6 +224,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.wanted = None;
                         ""
                     }
+                    Some(Choice::Correct(asked)) if asked == correction => {
+                        self.wanted = None;
+                        self.settings.undo = None;
+                        self.settings.changed = None;
+                        ""
+                    }
+                    Some(Choice::Keys(asked))
+                        if self.service.as_ref().and_then(settings::Client::keyboard)
+                            == Some(asked) =>
+                    {
+                        self.wanted = None;
+                        self.settings.undo = None;
+                        self.settings.changed = None;
+                        ""
+                    }
                     _ => "",
                 };
                 self.unsaved = self.declined || self.wanted.is_some();
@@ -220,7 +247,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.unsaved {
                     self.set_settings_notice(UI.settings_not_saved());
                 } else if defaulted {
-                    self.set_settings_notice(UI.settings_defaulted());
+                    let newer = self.service.as_ref().is_some_and(|c| c.newer());
+                    self.set_settings_notice(if newer {
+                        UI.settings_newer()
+                    } else {
+                        UI.settings_defaulted()
+                    });
                 } else {
                     self.set_settings_notice(notice);
                 }
@@ -265,8 +297,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // the notice is the only answer to a stop. It also says why there is no list of
         // accounts: the settings are on the same drive and fail for the same reason.
         if !self.countdown
+            && self.gap == Gap::None
             && self.notice.as_str() != UI.storage_unconfirmed()
-            && !(self.entry_page() && self.stop_notice())
+            && !(self.stops_here() && self.stop_notice())
             && !(self.page == Page::Users && self.listing == Listing::Unread)
             // Nobody asked for the save that follows a new profile.
             && !(text.is_empty() && self.notice.as_str() == UI.profile_created())
@@ -342,11 +375,49 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The choice is kept until a stored record confirms it.
         self.wanted = choice;
     }
+    /// The correction of the clock or the keyboard layout. These describe the computer, so
+    /// Undo does not bring them back, and no longer offers the change before them.
+    pub(super) fn change_alone(&mut self, choice: Choice) {
+        if self.service.is_none() {
+            self.settings.undo = None;
+            self.settings.changed = None;
+        }
+        let now = self.service_now;
+        let frame = match (&choice, self.service.as_mut()) {
+            (Choice::Correct(correction), Some(client)) => client.correct(now, *correction),
+            (Choice::Keys(keys), Some(client)) => client.choose_keyboard(now, *keys),
+            (Choice::Correct(correction), None) => {
+                self.settings.correction = *correction;
+                self.set_clock(self.unix);
+                self.set_settings_notice("");
+                return;
+            }
+            (Choice::Keys(keys), None) => {
+                self.setup.keys.start = Some(*keys);
+                self.setup.keys.chosen = Some(*keys);
+                self.name_layout();
+                self.set_settings_notice("");
+                return;
+            }
+            _ => None,
+        };
+        if frame.is_none() {
+            return self.decline_change();
+        }
+        self.service_out = frame;
+        self.declined = false;
+        if let Choice::Keys(keys) = choice {
+            self.setup.keys.saving = Some(keys);
+        }
+        self.wanted = Some(choice);
+    }
     /// Every text is read again for the next frame.
     pub(super) fn show_region(&mut self, region: settings::Region) {
         self.settings.region = region;
         self.set_clock(self.unix);
-        if !labels::set_language(region.language.code()) {
+        let same = !labels::set_language(region.language.code());
+        self.settings.name_zone();
+        if same {
             return;
         }
         // These lines were put together from words of the previous language.
@@ -694,8 +765,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 },
                 "",
             ),
-            SettingTarget::TimeZone if !self.settings.steps_zone() => {}
-            SettingTarget::TimeZone => self.change_setting(
+            SettingTarget::TimeZone => self.ask_from_settings(Page::Place),
+            SettingTarget::SetClock => self.ask_from_settings(Page::Time),
+            SettingTarget::Documents => self.change_setting(
                 None,
                 self.settings.theme(),
                 self.motion(),
@@ -703,11 +775,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.input,
                 self.settings.timers,
                 settings::Region {
-                    zone: self.settings.region.zone.next(),
+                    hide_documents: !self.settings.region.hide_documents,
                     ..self.settings.region
                 },
                 "",
             ),
+            SettingTarget::Keyboard => self.ask_from_settings(Page::Keyboard),
             SettingTarget::KeepPointer => {
                 let (theme, motion, pointer) = (self.settings.theme(), self.motion(), self.pointer);
                 self.change_setting(

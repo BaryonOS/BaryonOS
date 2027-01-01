@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Dieser Computer hat zu wenig Arbeitsspeicher für Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Keine sicheren Zufallszahlen verfügbar. Versuch es erneut oder starte neu.",
    "source": "d41ed3ab",
@@ -2524,8 +2529,8 @@
    "status": "ai-verified"
   },
   "no_input_connect": {
-   "text": "Schließ eine Tastatur oder Maus direkt an diesen Computer an. Dann schließt sich dieser Bildschirm von selbst.",
-   "source": "cfe93dac",
+   "text": "Schließ eine Tastatur oder Maus direkt an diesen Computer an. Wenn nichts passiert, probiere einen anderen USB-Anschluss. Dieser Bildschirm schließt sich von selbst, sobald die Tastatur oder Maus funktioniert.",
+   "source": "9027cef4",
    "status": "ai-verified"
   },
   "no_input_off": {
@@ -2719,7 +2724,7 @@
    "status": "ai-verified"
   },
   "privacy": {
-   "text": "Datenschutz und Sicherheit",
+   "text": "Datenschutz & Sicherheit",
    "source": "c4443d04",
    "status": "ai-verified"
   },
@@ -2846,6 +2851,16 @@
   "keep_pointer": {
    "text": "Zeiger immer zeigen · Aus",
    "source": "95bea7df",
+   "status": "ai-verified"
+  },
+  "desktop_documents_on": {
+   "text": "Dokumentnamen auf dem Desktop · Ein",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Dokumentnamen auf dem Desktop · Aus",
+   "source": "d754c685",
    "status": "ai-verified"
   },
   "primary_left": {
@@ -3078,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "Änderungen werden nicht gespeichert, bis die neuere Version zurück ist.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Noch ist keine Auswahl gespeichert.",
    "source": "8c7b94f6",
@@ -3138,29 +3158,14 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "set_clock": {
+   "text": "Uhr stellen",
+   "source": "f9bd77f3",
+   "status": "ai-verified"
+  },
   "zone_utc": {
    "text": "Zeitzone · Weltzeit (UTC)",
    "source": "122d69d9",
-   "status": "ai-verified"
-  },
-  "zone_azores": {
-   "text": "Zeitzone · Azoren",
-   "source": "b98229b4",
-   "status": "ai-verified"
-  },
-  "zone_western": {
-   "text": "Zeitzone · Lissabon, London",
-   "source": "2568147f",
-   "status": "ai-verified"
-  },
-  "zone_central": {
-   "text": "Zeitzone · Berlin, Paris",
-   "source": "fb12fdf3",
-   "status": "ai-verified"
-  },
-  "zone_eastern": {
-   "text": "Zeitzone · Athen, Helsinki",
-   "source": "91a08fdb",
    "status": "ai-verified"
   },
   "input": {
@@ -3903,6 +3908,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Nicht leer oder teils unlesbar. Es wird nichts darauf geschrieben.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Was darauf ist",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Die Tabelle dieses Datenträgers wird gelesen.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Das steht in der Tabelle des Datenträgers. Baryon OS prüft nicht, was wirklich dort ist, auch nicht außerhalb der Bereiche.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Dieser Datenträger antwortet nicht oder ist nicht mehr derselbe. Geh zurück und sieh erneut nach.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Es wurde keine Tabelle mit Bereichen gefunden. Auf diesem Datenträger kann trotzdem etwas sein.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS versteht die Tabelle dieses Datenträgers nicht. Es kann trotzdem etwas darauf sein.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Die Tabelle dieses Datenträgers ist beschädigt oder unvollständig. Es kann trotzdem etwas darauf sein.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Dateien, die ein System starten",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Von einem System reserviert",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Wiederherstellung eines Systems",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Dateien oder ein System",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Gesperrt oder Teil von etwas Größerem",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Sieht aus wie Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Unbekannter Bereich",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Platz außerhalb der Bereiche",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Vorherige Bereiche",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Weitere Bereiche",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Dieser Datenträger antwortet nicht. Es wird nichts darauf geschrieben.",
    "source": "0dee58a2",
@@ -3916,6 +4011,46 @@
   "ins_why_twice": {
    "text": "Dieser Datenträger lässt sich nicht von einem anderen unterscheiden.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Dieser Datenträger wird noch einmal geprüft",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Die Nummer des Datenträgers endet auf",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Der Datenträger nennt keine Nummer.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtuell",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Dieser Datenträger gibt falsche Antworten. Es wird nichts darauf geschrieben.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Dieser Datenträger nutzt eine Sektorgröße, die Baryon OS noch nicht unterstützt.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Die Verbindung dieses Datenträgers lässt sich nicht absichern, daher wurde er nicht geöffnet.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS unterstützt diese Art von Datenträger noch nicht.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
@@ -4041,6 +4176,11 @@
   "ins_c9_do": {
    "text": "Installiere die neueste Firmware für den Sicherheitschip (TPM) vom Hersteller dieses Computers, und zwar mit dem System, das jetzt darauf ist. Starte dann den Computer erneut von diesem Datenträger.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS braucht einen Computer mit mindestens 512 MB Arbeitsspeicher. Es wurde nichts geändert.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
@@ -4276,6 +4416,71 @@
   "calculator_memory_full": {
    "text": "Der Speicher ist voll. Leere ihn zuerst.",
    "source": "dfbce41e",
+   "status": "ai-verified"
+  },
+  "calculator_key_clear": {
+   "text": "Löschen",
+   "source": "83b12c22",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_open": {
+   "text": "Klammer auf",
+   "source": "54b0d6ef",
+   "status": "ai-verified"
+  },
+  "calculator_key_bracket_close": {
+   "text": "Klammer zu",
+   "source": "321860ae",
+   "status": "ai-verified"
+  },
+  "calculator_key_comma": {
+   "text": "Dezimalkomma",
+   "source": "2946bfd9",
+   "status": "ai-verified"
+  },
+  "calculator_key_plus": {
+   "text": "Plus",
+   "source": "8a784378",
+   "status": "ai-verified"
+  },
+  "calculator_key_minus": {
+   "text": "Minus",
+   "source": "9befa3c6",
+   "status": "ai-verified"
+  },
+  "calculator_key_times": {
+   "text": "Mal",
+   "source": "0c0fd31c",
+   "status": "ai-verified"
+  },
+  "calculator_key_divide": {
+   "text": "Geteilt durch",
+   "source": "47384295",
+   "status": "ai-verified"
+  },
+  "calculator_key_equals": {
+   "text": "Gleich",
+   "source": "f939ae3d",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_add": {
+   "text": "Zum Speicher addieren",
+   "source": "a68cace6",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_subtract": {
+   "text": "Vom Speicher subtrahieren",
+   "source": "347ced8c",
+   "status": "ai-verified"
+  },
+  "calculator_key_memory_clear": {
+   "text": "Speicher löschen",
+   "source": "64f0ea3b",
+   "status": "ai-verified"
+  },
+  "calculator_result": {
+   "text": "Ergebnis",
+   "source": "6e7d50e8",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -5026,6 +5231,81 @@
   "more_languages": {
    "text": "Mehr",
    "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
+  "keyboard_title": {
+   "text": "Welche Tastatur ist das?",
+   "source": "57a396de",
+   "status": "ai-verified"
+  },
+  "keyboard_compare": {
+   "text": "Vergleiche diese fünf Tasten mit deinen: rechts von Tab, rechts von T, links unten, Shift mit 2, rechts von L.",
+   "source": "ba9827a7",
+   "status": "ai-verified"
+  },
+  "keyboard_proposed": {
+   "text": "Vorschlag",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "keyboard_yes": {
+   "text": "Das sind meine Tasten",
+   "source": "e8596e16",
+   "status": "ai-verified"
+  },
+  "keyboard_try": {
+   "text": "Probiere deine Tasten aus",
+   "source": "55ba5283",
+   "status": "ai-verified"
+  },
+  "keyboard_try_kept": {
+   "text": "Nichts davon wird behalten.",
+   "source": "19032494",
+   "status": "ai-verified"
+  },
+  "keyboard_row": {
+   "text": "Tastaturlayout",
+   "source": "a6b6936e",
+   "status": "ai-verified"
+  },
+  "keyboard_change": {
+   "text": "Ändern",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "keyboard_start_only": {
+   "text": "Das Layout gilt für diesen Start und wird behalten, wenn du dich angemeldet hast.",
+   "source": "677f9ab5",
+   "status": "ai-verified"
+  },
+  "keyboard_here_only": {
+   "text": "Das Layout gilt nur hier. Nichts, was du eingestellt hattest, ändert sich.",
+   "source": "787d8fbc",
+   "status": "ai-verified"
+  },
+  "keyboard_all": {
+   "text": "Ein Layout gilt für alle Tastaturen an diesem Gerät.",
+   "source": "ea9b81e9",
+   "status": "ai-verified"
+  },
+  "keyboard_no_latin": {
+   "text": "Dieses Layout hat keine lateinischen Buchstaben. Passwörter werden mit Englisch (USA) getippt.",
+   "source": "da5c0f95",
+   "status": "ai-verified"
+  },
+  "keyboard_same_password": {
+   "text": "Dein Passwort bleibt gleich, liegt jetzt aber auf anderen Tasten.",
+   "source": "6bb17c76",
+   "status": "ai-verified"
+  },
+  "keyboard_cleared": {
+   "text": "Das Tastaturlayout wurde geändert. Gib alles neu ein.",
+   "source": "03f3ba02",
+   "status": "ai-verified"
+  },
+  "keyboard_not_ascii": {
+   "text": "Nicht eingegeben: Dieses Zeichen geht hier nicht.",
+   "source": "3b22f340",
    "status": "ai-verified"
   },
   "language_name": {

@@ -1,15 +1,18 @@
 //! First use: the language, the place of the clock and its time. The choices are shown at
 //! once, stay in memory until the account is stored, and are saved after it.
+use super::keys::Keyboards;
 use super::*;
 use crate::places::{self, Hit, Names};
+use core::cell::Cell;
 use settings::{Correction, Language, Region, Zone};
 
 /// Answers below the field. A language suggests at most three places.
 const ANSWERS: usize = 4;
 /// Bytes for the texts of all answers; an answer without room is not shown.
 const LABELS: usize = 256;
-/// How often the settings service may leave a change without an answer.
-const TRIES: u8 = 3;
+/// How often the settings service may leave a change without an answer. There are three
+/// changes, and each may lose its answer once.
+pub(super) const TRIES: u8 = 4;
 /// Languages in the row of the last page: those of the country and the present one.
 const TONGUES: usize = 5;
 /// The actions of these pages: what is chosen, and three controls of their own.
@@ -18,6 +21,8 @@ const CHOICE_END: u8 = 188;
 const LANGUAGE: u8 = CHOICE + 2;
 const MORE: u8 = 189;
 const LATER: u8 = 190;
+/// On the keyboard page.
+pub(super) const EXPLAIN: u8 = LATER;
 pub(super) const FIELD: u8 = 191;
 /// The name of each of `settings::LANGUAGES` in that language.
 #[rustfmt::skip]
@@ -27,6 +32,26 @@ const NAMES: [&str; 24] = [
     "Malti", "Nederlands", "Polski", "Português", "Română", "Slovenčina", "Slovenščina", "Svenska",
 ];
 
+/// "1/n 2/n …" for each number of pages that a list can have.
+#[rustfmt::skip]
+const LEAVES: [&str; 16] = [
+    "1/1",
+    "1/2 2/2",
+    "1/3 2/3 3/3",
+    "1/4 2/4 3/4 4/4",
+    "1/5 2/5 3/5 4/5 5/5",
+    "1/6 2/6 3/6 4/6 5/6 6/6",
+    "1/7 2/7 3/7 4/7 5/7 6/7 7/7",
+    "1/8 2/8 3/8 4/8 5/8 6/8 7/8 8/8",
+    "1/9 2/9 3/9 4/9 5/9 6/9 7/9 8/9 9/9",
+    "1/10 2/10 3/10 4/10 5/10 6/10 7/10 8/10 9/10 10/10",
+    "1/11 2/11 3/11 4/11 5/11 6/11 7/11 8/11 9/11 10/11 11/11",
+    "1/12 2/12 3/12 4/12 5/12 6/12 7/12 8/12 9/12 10/12 11/12 12/12",
+    "1/13 2/13 3/13 4/13 5/13 6/13 7/13 8/13 9/13 10/13 11/13 12/13 13/13",
+    "1/14 2/14 3/14 4/14 5/14 6/14 7/14 8/14 9/14 10/14 11/14 12/14 13/14 14/14",
+    "1/15 2/15 3/15 4/15 5/15 6/15 7/15 8/15 9/15 10/15 11/15 12/15 13/15 14/15 15/15",
+    "1/16 2/16 3/16 4/16 5/16 6/16 7/16 8/16 9/16 10/16 11/16 12/16 13/16 14/16 15/16 16/16",
+];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Stage {
     Off,
@@ -36,6 +61,8 @@ pub(super) enum Stage {
     Unknown,
     /// The account is stored and these choices follow it.
     Saving,
+    /// Settings asks for the place or the time: one choice, stored at once.
+    Settings,
 }
 #[derive(Clone, Copy)]
 enum Answer {
@@ -45,15 +72,22 @@ enum Answer {
 pub(super) struct Setup {
     pub(super) stage: Stage,
     /// What was shown before the first page.
-    before: (Region, Correction),
+    pub(super) before: (Region, Correction),
     /// The language of the firmware, for a person who has not chosen one.
     firmware: Language,
     /// The proposed language comes first, and stays there when another one is chosen.
     lead: Language,
+    /// The person went on with the language that was shown.
+    agreed: bool,
     /// How often the person asked for more languages.
-    turned: usize,
+    pub(super) turned: usize,
+    /// Which page of the list is shown and how many there are, from the last layout.
+    leaf: Cell<(u8, u8)>,
+    /// The explanation of the keyboard page is asked where it has no room of its own.
+    pub(super) explains: bool,
     /// How often saving failed.
-    failed: u8,
+    pub(super) failed: u8,
+    pub(super) keys: Keyboards,
     typed: TextBuf<40>,
     answers: [Option<Answer>; ANSWERS],
     /// The texts of the answers; on the check the time and the place.
@@ -61,25 +95,39 @@ pub(super) struct Setup {
     labels: TextBuf<LABELS>,
 }
 impl Setup {
+    pub(super) fn proposal(&self) -> &str {
+        self.labels.as_str()
+    }
     pub(super) const fn new() -> Self {
         Self {
             stage: Stage::Off,
             before: (Region::DEFAULT, Correction::NONE),
             firmware: Language::NONE,
             lead: Language::NONE,
+            agreed: false,
             turned: 0,
+            leaf: Cell::new((0, 0)),
+            explains: false,
             failed: 0,
+            keys: Keyboards::NONE,
             typed: TextBuf::new(),
             answers: [None; ANSWERS],
             labels: TextBuf::new(),
         }
     }
 }
+/// The pages that a row in Settings opens too.
+const fn in_settings(page: Page) -> bool {
+    matches!(
+        page,
+        Page::Place | Page::Time | Page::Keyboard | Page::TryKeys
+    )
+}
 /// The pages of this file.
 pub(super) const fn choice_page(page: Page) -> bool {
     matches!(
         page,
-        Page::Language | Page::Place | Page::Check | Page::Time
+        Page::Language | Page::Place | Page::Check | Page::Time | Page::Keyboard | Page::TryKeys
     )
 }
 fn name(language: Language) -> &'static str {
@@ -134,11 +182,60 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let known = firmware.filter(|firmware| offered().any(|language| language == *firmware));
         self.setup.firmware = known.unwrap_or_default();
     }
+    /// Whether Settings opened this page.
+    pub(crate) fn asked_by_settings(&self) -> bool {
+        self.setup.stage == Stage::Settings && in_settings(self.page)
+    }
+    /// Whether `page` belongs to first use now.
+    pub(super) fn first_use(&self, page: Page) -> bool {
+        onboarding(page) && !(self.setup.stage == Stage::Settings && in_settings(page))
+    }
+    /// The place, the time or the keyboard layout from its row in Settings.
+    pub(super) fn ask_from_settings(&mut self, page: Page) {
+        if self.setup.stage != Stage::Off {
+            // The choices of first use are stored first.
+            self.set_settings_notice(UI.fs_saving());
+            return;
+        }
+        // The time can only be compared in a place.
+        let page = if page == Page::Time && self.settings.region.zone == Zone::None {
+            Page::Place
+        } else {
+            page
+        };
+        if page == Page::Time && !self.clock_valid {
+            self.set_settings_notice(UI.clock_unset());
+        } else {
+            self.setup.stage = Stage::Settings;
+            self.open(page);
+            self.pressed_at = Some(self.now_ms);
+        }
+    }
+    /// Back to the row that opened this page.
+    pub(super) fn return_to_settings(&mut self) {
+        let target = match self.page {
+            Page::Time => settings::Target::SetClock,
+            Page::Keyboard | Page::TryKeys => settings::Target::Keyboard,
+            _ => settings::Target::TimeZone,
+        };
+        self.open(Page::Settings);
+        self.settings.select(settings::TIME_LANGUAGE);
+        self.focus = (self.settings)
+            .control_focus(target, self.settings_view())
+            .unwrap_or_else(|| settings::category_focus(settings::TIME_LANGUAGE));
+        self.pressed_at = Some(self.now_ms);
+    }
     /// Part of every change of page.
     pub(super) fn enter_setup(&mut self) {
-        let choosing = onboarding(self.page) && self.reset == Reset::Off;
+        if self.setup.stage == Stage::Settings && !self.asked_by_settings() {
+            self.setup.stage = Stage::Off;
+            // Only a stored choice stays.
+            self.setup.keys.chosen = self.setup.keys.start;
+        }
+        let choosing = self.first_use(self.page) && self.reset == Reset::Off && !self.asks_keys();
         if choosing && self.setup.stage == Stage::Off {
             self.setup.stage = Stage::Choosing;
+            self.setup.agreed = false;
             self.show_stored(self.settings.region, self.settings.correction);
         } else if !choosing && self.setup.stage == Stage::Choosing {
             self.end_setup();
@@ -148,11 +245,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.setup.stage = Stage::Choosing;
         }
         self.setup.typed.clear();
-        if self.page == Page::Check && !self.can_correct() {
+        self.setup.explains = false;
+        if self.page == Page::Check && self.clock_valid && !self.can_correct() {
             self.focus = 1;
         }
         if self.page == Page::Language {
             self.setup.lead = shown_language();
+            self.setup.turned = 0;
+        }
+        if self.page == Page::Keyboard {
+            self.propose_keys();
             self.setup.turned = 0;
         }
         self.answer_setup();
@@ -177,17 +279,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn end_setup(&mut self) {
         self.setup.stage = Stage::Off;
         self.setup.failed = 0;
+        let layout = self.key_layout(true);
+        // A choice of the sign-in page counts for the whole start, saved or not.
+        self.setup.keys.chosen = self.setup.keys.start;
         let (region, correction) = self.setup.before;
         self.settings.correction = correction;
         self.show_region(region);
+        self.layout_changed_from(layout);
     }
     /// What the settings service confirmed. The choices of a person who has not finished
     /// stay on the screen.
     pub(super) fn stored_region(&mut self, region: Region, correction: Correction) {
-        if self.setup.stage == Stage::Off {
+        // A choice of the sign-in page has only a layout of its own.
+        let keys_only = self.setup.keys.start.is_some();
+        if keys_only || matches!(self.setup.stage, Stage::Off | Stage::Settings) {
             self.settings.correction = correction;
             self.show_region(region);
+            if self.setup.stage == Stage::Settings {
+                // The answers in the present language, with the letters of this page.
+                self.answer_setup();
+            }
         } else if self.setup.stage == Stage::Choosing
+            && !self.setup.agreed
             && matches!(self.page, Page::Welcome | Page::Language)
             && self.settings.region == self.proposed(self.setup.before.0)
             && self.settings.correction == self.setup.before.1
@@ -195,7 +308,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // A proposal is not a choice, so what was stored before comes first.
             self.show_stored(region, correction);
             self.enter_setup();
-        } else {
+        }
+        if !matches!(self.setup.stage, Stage::Off | Stage::Settings) {
+            // No page of the first start asks about the names, so the stored choice counts.
+            self.settings.region.hide_documents = region.hide_documents;
             self.setup.before = (region, correction);
         }
     }
@@ -205,6 +321,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return;
         }
         let region = self.settings.region;
+        let first_use = self.setup.keys.start.is_none();
         let Some(client) = self.service.as_mut() else {
             self.setup.stage = Stage::Off;
             return;
@@ -215,7 +332,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !client.has_record() {
             // Nothing can be saved, and a later answer must not save it unseen.
             self.lose_setup();
-        } else if client.region() != region {
+        } else if first_use && client.region() != region {
             self.change_setting(
                 None,
                 self.settings.theme(),
@@ -226,11 +343,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 region,
                 "",
             );
-        } else if client.correction() != self.settings.correction {
+        } else if first_use && client.correction() != self.settings.correction {
             self.service_out = client.correct(self.service_now, self.settings.correction);
+        } else if let Some(keys) = self
+            .setup
+            .keys
+            .chosen
+            .filter(|&k| client.keyboard() != Some(k))
+        {
+            self.service_out = client.choose_keyboard(self.service_now, keys);
         } else {
             self.setup.stage = Stage::Off;
             self.setup.failed = 0;
+            self.setup.keys.chosen = None;
+            self.setup.keys.start = None;
         }
     }
     /// The save of the account had no answer. The choices wait for the list of accounts.
@@ -271,10 +397,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// The texts of the page, after a key, a choice or another minute.
     pub(super) fn answer_setup(&mut self) {
-        labels::draw_every_name(matches!(
-            self.page,
-            Page::Language | Page::Place | Page::Check
-        ));
         match self.page {
             Page::Place => self.find_places(),
             Page::Time => self.find_times(),
@@ -294,8 +416,56 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     name_place(labels, &Names::open(), Hit { zone, town: None });
                 }
             }
+            // The page before it can have had other letters.
+            Page::Settings => self.name_rows(),
+            Page::Keyboard | Page::TryKeys => self.tell_keys(),
             _ => {}
         }
+    }
+    /// The line of a keyboard page: what is proposed, and for which country or language, or
+    /// what a choice does.
+    fn tell_keys(&mut self) {
+        let from_settings = self.asked_by_settings();
+        if self.page == Page::TryKeys {
+            let line = if !self.key_layout(false).latin {
+                UI.keyboard_no_latin()
+            } else if from_settings && self.setup.keys.chosen != Some(self.used_keys()) {
+                UI.keyboard_same_password()
+            } else {
+                ""
+            };
+            return self.setup.labels.set(line);
+        }
+        if from_settings {
+            return self.setup.labels.set(UI.keyboard_all());
+        }
+        if self.asks_keys() {
+            let kept = self.reset == Reset::Off;
+            return self.setup.labels.set(if kept {
+                UI.keyboard_start_only()
+            } else {
+                UI.keyboard_here_only()
+            });
+        }
+        let (number, country) = self.proposed_keys();
+        let labels = &mut self.setup.labels;
+        labels.clear();
+        let layout = keys::name(ui_core::Layout::numbered(number));
+        let _ = write!(labels, "{}: {layout}", UI.keyboard_proposed());
+        let zone = self.settings.region.zone;
+        let names = Names::open();
+        let place = names.country(zone).or_else(|| names.place(zone));
+        let _ = match place.filter(|_| country) {
+            Some(place) => write!(labels, " ({place})"),
+            None => write!(labels, " ({})", name(shown_language())),
+        };
+    }
+    /// "2/6" on the button that turns the list.
+    pub(crate) fn leaf(&self, action: u8) -> Option<&'static str> {
+        let (at, of) = self.setup.leaf.get();
+        let row = LEAVES.get(usize::from(of).checked_sub(1)?)?;
+        (action == MORE && matches!(self.page, Page::Language | Page::Keyboard))
+            .then(|| row.split(' ').nth(usize::from(at)))?
     }
     fn find_places(&mut self) {
         let setup = &mut self.setup;
@@ -388,6 +558,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn type_setup(&mut self, backspace: bool, byte: Option<u8>) {
         self.setup.typed.edit(backspace, byte);
     }
+    /// The field to try the keys holds the last signs, and nothing of it is kept.
+    pub(super) fn try_text(&mut self, text: &str) {
+        if self.setup.typed.room() < text.len() {
+            self.setup.typed.clear();
+        }
+        let _ = self.setup.typed.write_str(text);
+    }
     /// Enter in the field goes to the first answer and does not choose it.
     pub(super) fn focus_answers(&mut self) {
         if self.setup.answers[0].is_some() {
@@ -401,12 +578,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn choose_setup(&mut self, action: u8) {
         let mut region = self.settings.region;
         match (self.page, action) {
-            (Page::Language, MORE) => {
+            (Page::Keyboard, EXPLAIN) => {
+                self.setup.explains ^= true;
+                // The same button while the text is shown, then the first layout.
+                self.focus = 0;
+            }
+            (Page::Language | Page::Keyboard, MORE) => {
                 self.setup.turned += 1;
                 self.focus = 0;
             }
             (Page::Place, LATER) => {
                 region.zone = Zone::None;
+                if self.asked_by_settings() {
+                    return self.store_choice(region, self.settings.correction);
+                }
                 // The time in no place is UTC, and cannot be put right.
                 self.settings.correction = Correction::NONE;
                 self.show_region(region);
@@ -414,11 +599,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             (Page::Place | Page::Time, CHOICE..=CHOICE_END) => {
                 let at = usize::from(action - CHOICE);
+                let mut correction = self.settings.correction;
                 match self.setup.answers.get(at).copied().flatten() {
                     Some(Answer::Place(zone)) => region.zone = zone,
-                    Some(Answer::Time(correction)) => self.settings.correction = correction,
+                    Some(Answer::Time(right)) => correction = right,
                     None => return,
                 }
+                if self.asked_by_settings() {
+                    return self.store_choice(region, correction);
+                }
+                self.settings.correction = correction;
                 self.show_region(region);
                 self.open(Page::Check);
             }
@@ -444,9 +634,32 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => {}
         }
     }
+    /// The choice of a page that Settings opened: back there, and stored.
+    fn store_choice(&mut self, region: Region, correction: Correction) {
+        let place = self.page == Page::Place;
+        self.return_to_settings();
+        // What is on the screen may be about to change, or not be stored.
+        let sure = !self.unsaved && !self.service.as_ref().is_some_and(settings::Client::busy);
+        if place && !(sure && region == self.settings.region) {
+            self.change_setting(
+                None,
+                self.settings.theme(),
+                self.motion(),
+                self.pointer,
+                self.settings.input,
+                self.settings.timers,
+                region,
+                "",
+            );
+        }
+        if !place && !(sure && correction == self.settings.correction) {
+            self.change_alone(Choice::Correct(correction));
+        }
+    }
     /// The present language counts as chosen once the person goes on.
     pub(super) fn after_language(&mut self) {
         self.settings.region.language = shown_language();
+        self.setup.agreed = true;
         self.open(if self.settings.region.zone == Zone::None {
             Page::Place
         } else {
@@ -488,10 +701,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             })
         };
         let board = self.keyboard.is_some();
+        let keys = self.keys_cells();
         // Two rows of buttons when there is room, otherwise one.
         let one = notice - high as i32 - gap;
         let two = one - high as i32 - gap;
-        let below = if self.page == Page::Time || first + 5 * step > two {
+        let below = if self.page == Page::Time || self.asks_keys() || first + 5 * step > two {
             one
         } else {
             two
@@ -504,26 +718,49 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             n += 1;
         };
         match self.page {
-            Page::Language => {
-                let cell = self.language_width(offered(), scale) + 8 * scale;
+            Page::TryKeys => {
+                add(control(
+                    row(first),
+                    UI.keyboard_try_kept(),
+                    Icon::Key,
+                    FIELD,
+                ));
+            }
+            Page::Language | Page::Keyboard => {
+                let listed = self.page == Page::Keyboard;
+                let cell = if listed {
+                    let body = self.font(Size::Body, Weight::Regular, scale);
+                    let widest = keys.iter().map(|(name, _)| body.measure(name)).max();
+                    widest.unwrap_or(0) + self.caps_width(scale) + (24 + self.wide(16)) * scale
+                } else {
+                    let body = self.font(Size::Body, Weight::Regular, scale);
+                    let more = body.measure(UI.more_languages()) + body.measure("16/16");
+                    self.language_width(offered(), scale).max(more + 24 * scale)
+                } + 8 * scale;
                 let room = row(0).width + 8 * scale;
                 let columns = (room / cell).max(1);
                 let rows = ((end - first) / step).max(1) as u32;
-                let count = offered().count();
+                let count = if listed {
+                    keys.len()
+                } else {
+                    offered().count()
+                };
                 let fit = ((columns * rows) as usize).min(settings::MAX_CONTROLS - 3);
                 let turns = count > fit;
                 let each = if turns { (fit - 1).max(1) } else { fit };
-                let skip = if turns {
-                    self.setup.turned % count.div_ceil(each) * each
-                } else {
-                    0
-                };
+                let leaves = if turns { count.div_ceil(each) } else { 1 };
+                let leaf = self.setup.turned % leaves;
+                self.setup.leaf.set((leaf as u8, leaves as u8));
+                let skip = leaf * each;
                 let lead = Some(self.setup.lead);
                 let list = offered().filter(|l| Some(*l) == lead);
                 let list = list.chain(offered().filter(|l| Some(*l) != lead));
-                let cells = list.skip(skip).take(each);
-                let cells = cells.map(|l| (name(l), LANGUAGE + l.number()));
-                let more = turns.then_some((UI.more_languages(), MORE));
+                let list = list.map(|l| (name(l), LANGUAGE + l.number()));
+                let list = list.filter(|_| !listed);
+                let list = list.chain(keys.into_iter().filter(|_| listed));
+                let hidden = listed && self.setup.explains;
+                let cells = list.skip(skip).take(if hidden { 0 } else { each });
+                let more = (turns && !hidden).then_some((UI.more_languages(), MORE));
                 for (at, (label, action)) in cells.chain(more).enumerate() {
                     let at = at as u32;
                     let wide = room / columns;
@@ -568,8 +805,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let mut labels = self.setup.labels.as_str().lines();
                 let mut label = || labels.next().unwrap_or("");
                 let (time, place) = (label(), label());
-                add(control(row(first), time, Icon::Check, CHOICE));
-                add(control(row(first + step), place, Icon::Check, CHOICE + 1));
+                // Without a clock its row says nothing, and the text above needs the room.
+                let mut first = first;
+                if self.clock_valid {
+                    add(control(row(first), time, Icon::Check, CHOICE));
+                    first += step;
+                }
+                add(control(row(first), place, Icon::Check, CHOICE + 1));
                 let tongues = self.tongues();
                 let list = tongues.iter().flatten().copied();
                 let count = list.clone().count() as u32;
@@ -579,7 +821,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let list = list.filter(|l| fits || *l == shown_language());
                 let wide = if fits { room / count } else { room };
                 for (at, language) in list.enumerate() {
-                    let mut bounds = row(first + 2 * step);
+                    let mut bounds = row(first + step);
                     bounds.x += (at as u32 * wide) as i32;
                     bounds.width = wide - 8 * scale;
                     let action = LANGUAGE + language.number();
@@ -590,7 +832,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if board {
             return out;
         }
+        if self.page == Page::Keyboard && (top == 80 || self.setup.explains) {
+            let mark = Rect::new(
+                p.x + (p.width - 28 * scale - high) as i32,
+                p.y + 8 * s,
+                high,
+                high,
+            );
+            add(control(mark, UI.keyboard_compare(), Icon::Key, EXPLAIN));
+        }
         let from = n;
+        let from_settings = self.asked_by_settings();
         let mut add = |entry| {
             out[n] = entry;
             n += 1;
@@ -598,14 +850,33 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match self.page {
             Page::Place => add(control(
                 row(below),
-                UI.place_later(),
+                if from_settings {
+                    UI.place_none()
+                } else {
+                    UI.place_later()
+                },
                 Icon::ChevronRight,
                 LATER,
             )),
             Page::Time => {}
+            Page::TryKeys => add(control(row(below), UI.keyboard_yes(), Icon::Check, 16)),
             _ => add(control(row(below), UI.setup_next(), Icon::ChevronRight, 16)),
         }
         add(control(row(one), UI.editor_back(), Icon::ChevronLeft, 17));
+        if from_settings {
+            if below != two && self.page == Page::TryKeys {
+                // The words of the first can need more than half.
+                self.fit_row(&mut out[from..], p, scale);
+            } else if below != two && self.page != Page::Time {
+                halve(&mut out, n - 2, scale);
+            }
+            return out;
+        }
+        if self.asks_keys() {
+            // Back is the way to the password, and there is nothing else to cancel.
+            halve(&mut out, from, scale);
+            return out;
+        }
         add(control(row(one), UI.editor_cancel(), Icon::Close, 18));
         if self.page == Page::Time || below == two {
             halve(&mut out, n - 2, scale);
@@ -617,6 +888,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// The sign before a row: a place, a time, or none for a language.
     pub(super) fn setup_symbol(&self, action: u8) -> Option<Symbol> {
         match (self.page, action) {
+            (_, ASK_KEYS) => Some(Symbol::Keyboard),
             (Page::Place, CHOICE..=CHOICE_END) => Some(Symbol::Location),
             (Page::Time, CHOICE..=FIELD) => Some(Symbol::Clock),
             (Page::Check, CHOICE) => Some(Symbol::Clock),
@@ -627,6 +899,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn is_language(&self, action: u8) -> bool {
         matches!(self.page, Page::Language | Page::Check)
             && (LANGUAGE + 1..=CHOICE_END).contains(&action)
-            || self.page == Page::Language && action == MORE
+            || matches!(self.page, Page::Language | Page::Keyboard) && action == MORE
     }
 }

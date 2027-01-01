@@ -81,9 +81,9 @@ class Desktop(files.Desktop):
         """Search finds the app that ended and starts it, as the start with this number."""
         for keys in (("f3",), name, ("ret",)):
             self.keys(*keys)
-            time.sleep(1)
+            self.settle()
         self.until(f"a new {name}", lambda: self.serial().count(b"WINDOW:APP_START_PID:") == starts)
-        time.sleep(2)  # it comes to the front
+        self.settle()  # it comes to the front
 
     def cells(self) -> bytes:
         # Use one capture for the cells, title buttons and Files heading.
@@ -168,7 +168,7 @@ def write(d: Desktop) -> None:
     d.keys("ret")
     d.says("unsaved")
     d.keys("a", "comma", "b", "ret", "1", "comma", "2", "f2")
-    time.sleep(1)
+    d.settle()  # the field for the name
     d.keys("ctrl+a", *"cijfers", "dot", *"csv", "ret", "ctrl+s")
     d.says("saved")
     d.saved(FIRST)
@@ -238,7 +238,7 @@ def works(start, *, reopen: bool = False) -> None:
             d.keys("down", "9", "ret", "ctrl+s")
             d.saved(FOURTH, THIRD, SECOND, newest=4)
             d.keys("alt+f4")
-            time.sleep(1)
+            d.settle()
             d.keys("alt+f4")
             d.open("files", 2)
             d.until("the file in the new list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
@@ -254,7 +254,7 @@ def works(start, *, reopen: bool = False) -> None:
         d.keys("ret")
         d.says("unsaved")
         d.keys("c", "comma", "d", "ret", "3", "comma", "4", "f2")
-        time.sleep(1)
+        d.settle()
         d.keys("ctrl+a", *"meer", "dot", *"csv", "ret", "ctrl+s")
         d.says("saved")
         d.saved(THIRD, SECOND, FIRST, second=OTHER)

@@ -107,6 +107,27 @@ audited. The secret scalar, shared secret, salt and session key are wiped on
 drop; hash state and compiler copies on the stack are not. **Removal plan:**
 replace this one crate; no ABI or disk format depends on the library.
 
+### Password derivation: argon2 (31 December 2026)
+
+`services/auth` is the only user, so only the sign-in service links it.
+
+| Crate (exact pin) | Provenance/licence | Selection |
+|---|---|---|
+| `argon2 =0.6.0` | RustCrypto/password-hashes; MIT OR Apache-2.0 | `default-features = false`, `zeroize` |
+
+It brings `blake2` 0.11.0 and `base64ct` 1.8.3, both MIT or Apache-2.0. None of the three has a build script
+or is a procedural macro. `alloc`, `rand_core` and `password-hash` are off: the caller gives the 64 MiB of memory,
+and nothing stores a password hash. On 31 December 2026 the OSV database had no entry for any of the three.
+
+The library looks at run time for AVX2, which the services do not save between processes. The kernel
+turns `CR4.OSXSAVE` off on every processor and checks that before each start of the sign-in service. Without that bit
+the library uses its portable code. The tests compare
+its result with RFC 9106, 5.3, and with the reference implementation at the parameters in use. The library leaves
+its work in the memory; the service wipes that. Its `zeroize` does not reach the state of `blake2`, so the service
+also wipes its stack after each derivation. Limit: this
+library was never independently audited. **Removal plan:** replace this one crate by another implementation of
+RFC 9106; the stored records stay readable.
+
 ### Simulated security key: p256, aes and cbc (31 December 2026)
 
 `tools/security-key-simulator` is the only user: a test tool for the host with its own
@@ -124,6 +145,30 @@ None is a procedural macro. On 31 December 2026 the OSV database had no entry fo
 crates, `ecdsa`, `rfc6979`, `elliptic-curve`, `primeorder`, `block-padding` or `crypto-bigint`.
 The use of these crates in the sign-in service needs its own review. **Removal plan:** delete
 the tool.
+
+### Security key at sign-in: p256, aes and cbc (31 December 2026)
+
+`crates/security-key-session` is the only user, with its own `Cargo.lock`. No image links it yet. The
+standard for security keys (CTAP 2.3, 6.5) gives no choice: the PIN and the secret pass under a key agreed on P-256,
+with AES-256-CBC and HMAC-SHA-256, and the key signs with ECDSA on P-256.
+
+| Crate (exact pin) | Provenance/licence | Selection |
+|---|---|---|
+| `p256 =0.14.0` | RustCrypto/elliptic-curves; Apache-2.0 OR MIT | `default-features = false`, `ecdsa` |
+| `aes =0.9.4`, `cbc =0.2.1` | RustCrypto; MIT OR Apache-2.0 | `default-features = false`, `zeroize`; `cbc` with `block-padding` |
+| `hkdf =0.13.0`, `hmac =0.13.0` | the reviewed copies in `services/keyring/vendor/`; MIT OR Apache-2.0 | `zeroize` |
+| `sha2 =0.11.3`, `zeroize =1.9.2` | already in use | no new version |
+
+The lockfile has no package or version that the root lockfile and that of the simulated key do not have. `ecdsa` also
+brings `hmac` 0.13.0 from the registry, for making signatures, which this crate never does; no secret reaches that copy.
+The image SBOM needs one source for each crate, so the change that links this crate into an image first gives that
+workspace a `[patch.crates-io]` to the vendored copy, and teaches the CI selector to read it: now the selector runs
+everything when it finds one. The same change adds the licence notices of these crates to
+`docs/legal/j20-crate-notices.json`. On 31 December 2026 the OSV database had no entry for any package in the
+lockfile. The library builds for `x86_64-unknown-none` with the `soft` backends of `sha2` and `aes`.
+Both forms of the PIN protocol were compared once with `python-fido2`, with random values: the same bytes.
+Limits: the curve arithmetic was never independently audited. Keys, tokens and secrets are wiped on drop; copies of the
+compiler on the stack are not. **Removal plan:** delete the crate; no disk format depends on it.
 
 ### Network services: smoltcp, rustls and spin (30 October 2026)
 

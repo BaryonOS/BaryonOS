@@ -12,6 +12,13 @@ zeroize = { version = "=1.9.2", default-features = false }
 # itself, so `force-soft`: the version and the feature of update-core.
 sha2 = { version = "=0.10.9", default-features = false, features = ["force-soft"] }
 
+[features]
+# Only for `native-tpm-measure`: the exchanges of an account over an ordinary index at a place of
+# its own, so that the measurement of a TPM leaves no counter behind.
+measure-index = []
+# The operations on the share of the security keys. Without it no number of a caller names one.
+security-key = []
+
 [workspace]
 [profile.release]
 panic = "abort"

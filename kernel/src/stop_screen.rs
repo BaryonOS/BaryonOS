@@ -66,7 +66,8 @@ fn last() -> bool {
 }
 
 /// The computer waits for its disk, up to a minute. Someone who turns it off earlier disturbs
-/// what the disk is saving, so this page says to wait.
+/// what the disk is saving, so this page says to wait. It asks for two minutes, so that nobody
+/// cuts the power just before the end.
 #[cfg(all(feature = "acpi-s5-core", feature = "native-window-session-net"))]
 pub fn stopping_disk(restart: bool) {
     if last() {
@@ -76,7 +77,7 @@ pub fn stopping_disk(restart: bool) {
             } else {
                 b"Baryon OS is turning the computer off."
             },
-            b"The disk is saving its data. Wait one minute.",
+            b"The disk is saving its data. Wait two minutes.",
             b"If this screen is still here then, write down this code:",
             b"P0 STOPPING THE DISK",
             b"After that, hold the power button until the computer is off.",

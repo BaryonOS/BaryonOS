@@ -14,9 +14,29 @@ use super::{app_name, work_names, Scene};
 use crate::keyboard::{Key, Keyboard};
 use crate::shell::{Field, Page};
 use crate::sticky::{Stay, NAMES};
+#[cfg(any(test, feature = "sign-in"))]
+use crate::view::{self, Views};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::Rect;
+use nieuw_os_surface_protocol::MAX_DOCUMENTS;
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
+
+/// A page of the open session. The lock, the sign-in, the setup and the recovery key are for a
+/// reader for before the sign-in, which is not there yet. A new page is refused until it is
+/// named here.
+#[cfg(any(test, feature = "sign-in"))]
+pub(super) const fn session_page(page: Page) -> bool {
+    matches!(
+        page,
+        Page::Desktop
+            | Page::Search
+            | Page::Settings
+            | Page::Session
+            | Page::Capability
+            | Page::Launcher
+            | Page::Question
+    )
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -45,7 +65,7 @@ pub const EXTRA_DOCK_ITEM: u32 = 26;
 pub const PANEL: u32 = 30;
 /// The rest of a description of the panel that is too long for one node.
 pub const PANEL_MORE: u32 = 31;
-/// Panel control `i` is `CONTROL + i`.
+/// Panel control `i` is `CONTROL + i`, and from the eleventh on `980 + i`.
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
 pub const QUANTUM_STATUS: u32 = 51;
@@ -63,6 +83,8 @@ pub const DESKTOP_SEARCH: u32 = 870;
 pub const DESKTOP_FILES: u32 = 871;
 /// Add the boot-image slot, independent of the visible card position.
 pub const DESKTOP_WINDOW: u32 = 872;
+/// The name of a document on line `i`, from 0.
+pub const DESKTOP_DOCUMENT: u32 = 880;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// The card about an update beside the sign-in form; its two texts follow.
@@ -100,9 +122,9 @@ pub const OPEN_AGAIN: u32 = 900;
 /// Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
 /// The desktop can show root, clock and status, four sticky indicators,
-/// six windows, five Open again buttons, the keyboard tray and 53 app keys.
+/// six documents, six windows, five Open again buttons, the keyboard tray and 53 app keys.
 /// Search and private panels replace the desktop and have fewer keys.
-pub const MAX_SHELL_NODES: usize = 3 + 4 + 6 + 5 + 1 + 53;
+pub const MAX_SHELL_NODES: usize = 3 + 4 + MAX_DOCUMENTS + 6 + 5 + 1 + 53;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -555,6 +577,7 @@ impl Scene {
             }
             for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP]
                 .into_iter()
+                .chain((DESKTOP_DOCUMENT..).take(MAX_DOCUMENTS))
                 .chain(DESKTOP_WINDOW..)
                 .zip(shell.desktop_actions(self.width, self.height, s))
             {
@@ -777,6 +800,42 @@ impl Scene {
                     })?;
                 }
             }
+            let notice = |out: &mut Out<'_, 'a>| -> Result<(), Error> {
+                if !shell.notice_line().is_empty() {
+                    let bounds = rect(shell.notice_bounds(panel, s))?;
+                    // Live text is announced on change, so the seconds stay outside it.
+                    let counting = shell.counting_down();
+                    if counting {
+                        out.push(Node {
+                            id: COUNTDOWN,
+                            parent: PANEL,
+                            role: Role::Timer,
+                            label: shell.notice_line(),
+                            bounds,
+                            ..Node::default()
+                        })?;
+                    }
+                    out.push(Node {
+                        id: NOTICE,
+                        parent: PANEL,
+                        role: Role::Status,
+                        label: if counting {
+                            UI.sign_in_paused()
+                        } else {
+                            shell.notice_line()
+                        },
+                        bounds,
+                        live: Live::Polite,
+                        described_by: counting.then_some(COUNTDOWN),
+                        ..Node::default()
+                    })?;
+                }
+                Ok(())
+            };
+            if shell.tells_choice() {
+                // What the choice below is about comes before it.
+                notice(&mut out)?;
+            }
             for (index, control) in shell
                 .controls(self.width, self.height, s)
                 .into_iter()
@@ -809,7 +868,10 @@ impl Scene {
                 {
                     states = states | States::PRESSED;
                 }
-                if shell.selected_result(index) {
+                if shell.selected_result(index)
+                    || shell.chosen_keys(control.action)
+                    || shell.chosen_language(control.action)
+                {
                     states = states | States::SELECTED;
                 }
                 if shell.reveals(index) == Some(true) {
@@ -843,6 +905,9 @@ impl Scene {
                         Some(Field::Text(value)) => Some(value),
                         _ => None,
                     },
+                    description: shell.described(&control),
+                    described_by: (shell.tells_choice() && index == shell.focus())
+                        .then_some(NOTICE),
                     bounds: rect(control.bounds)?,
                     ..Node::default()
                 })?;
@@ -861,37 +926,48 @@ impl Scene {
             if let Some(board) = shell.keyboard(self.width, self.height, s) {
                 out.keyboard(board)?;
             }
-            if !shell.notice().is_empty() {
-                let bounds = rect(shell.notice_bounds(panel, s))?;
-                // Live text is announced on change, so the seconds stay outside it.
-                let counting = shell.counting_down();
-                if counting {
-                    out.push(Node {
-                        id: COUNTDOWN,
-                        parent: PANEL,
-                        role: Role::Timer,
-                        label: shell.notice(),
-                        bounds,
-                        ..Node::default()
-                    })?;
-                }
-                out.push(Node {
-                    id: NOTICE,
-                    parent: PANEL,
-                    role: Role::Status,
-                    label: if counting {
-                        UI.sign_in_paused()
-                    } else {
-                        shell.notice()
-                    },
-                    bounds,
-                    live: Live::Polite,
-                    described_by: counting.then_some(COUNTDOWN),
-                    ..Node::default()
-                })?;
+            if !shell.tells_choice() {
+                notice(&mut out)?;
             }
         }
         out.finish((self.width, self.height))
+    }
+
+    /// The view for assistive technology in an open session. Nothing while another page
+    /// covers the desktop, and nothing while the screen shows what `sem1_nodes` cannot
+    /// describe.
+    #[cfg(any(test, feature = "sign-in"))]
+    pub fn session_view(&self, out: &mut [u8]) -> Option<usize> {
+        if !session_page(self.shell.page()) {
+            return None;
+        }
+        self.sem1_encode(out).ok()
+    }
+    /// The screen shows its lock page before the kernel has locked the session. From then on
+    /// nothing is left of a view from before, also not for its later pieces.
+    #[cfg(any(test, feature = "sign-in"))]
+    pub fn cover_view(&self, views: &mut Views) {
+        if !session_page(self.shell.page()) {
+            views.clear();
+        }
+    }
+    /// The view of this desktop, or `window` when the reader asks for that.
+    #[cfg(any(test, feature = "sign-in"))]
+    pub fn answer_reader(
+        &self,
+        views: &mut Views,
+        sender: u64,
+        request: &[u8],
+        asked: Option<[u64; 5]>,
+        window: Option<view::Window>,
+    ) -> Option<([u8; view::MESSAGE], usize)> {
+        self.cover_view(views);
+        let asked = asked.filter(|_| session_page(self.shell.page()));
+        // Only a TEST build has a tree of a window; the product refuses the question.
+        if cfg!(any(test, feature = "app-trees")) && view::asks_window(request) {
+            return view::answer_window(sender, request, asked, window);
+        }
+        views.answer(sender, request, asked, |out| self.session_view(out))
     }
 
     /// Encodes the shell's SEM1 snapshot body into `out`; returns its length.

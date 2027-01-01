@@ -292,7 +292,7 @@ class InstalledDisk(unittest.TestCase):
         disk, medium = runner.rpb.disk, runner.medium
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
-                unittest.mock.patch.object(medium.esp_image, "build_image", return_value=b"x" * 512), \
+                unittest.mock.patch.object(medium.esp_image, "installation_image", return_value=b"x" * 512), \
                 unittest.mock.patch.object(medium.esp_image, "PART_START", 0), \
                 unittest.mock.patch.object(medium, "STORE_START", 3), \
                 unittest.mock.patch.object(medium.esp_image, "PART_END", 0):
@@ -571,18 +571,18 @@ class InstalledDisk(unittest.TestCase):
                     starts(source=changed)
                 one.start.assert_not_called()
 
-    def test_token_fault_damages_only_two_known_recovery_bytes_and_restores_them(self):
+    def test_token_fault_quarantines_one_byte_of_each_recovery_copy_and_restores_them(self):
         layout = dict(token=True, store=(1, 45), data=(50, 2))
-        token, recovery, other, inbox = (13 * 512, 31 * 512, 41 * 512, 51 * 512)
+        token, inbox, recovery, other = (13 * 512, 21 * 512, 31 * 512, 41 * 512)
         content = bytearray(60 * 512)
         content[token:token + 512] = bytes(range(256)) * 2
+        content[inbox:inbox + 512] = b"BOSMAN01".ljust(512, b"i")
         expected = bytearray(content)
         expected[recovery:recovery + 512] = b"BOSMAN01".ljust(512, b"s")
-        content[inbox:inbox + 512] = expected[inbox:inbox + 512] = b"BOSMAN01".ljust(512, b"i")
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 12), \
+                unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_INBOX_MANIFEST", 20), \
                 unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_0_MANIFEST", 30), \
-                unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_INBOX_MANIFEST", 50), \
                 unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_1_MANIFEST", 40):
             path = Path(folder) / "target.img"
             one = unittest.mock.Mock(target=path)
@@ -602,7 +602,7 @@ class InstalledDisk(unittest.TestCase):
             quarantined[recovery] ^= 1
             quarantined[inbox] ^= 1
             self.assertEqual(path.read_bytes(), quarantined)
-            self.assertEqual(backups, [(place, expected[place:place + 512]) for place in (recovery, inbox)])
+            self.assertEqual(backups, [(at, expected[at:at + 512]) for at in (recovery, inbox)])
             with path.open("r+b") as file:
                 for offset, backup in backups:
                     file.seek(offset)

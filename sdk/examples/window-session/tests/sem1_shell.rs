@@ -477,8 +477,9 @@ fn desktop_search_omits_restore_when_the_only_visible_window_exits() {
     assert!(!nodes(&scene)
         .iter()
         .any(|n| n.label == UI.restore_windows()));
+    // Only the setting about names on the desktop is left.
     scene.shell.key(press(Enter), 1280, 720, 1);
-    assert_eq!(scene.shell.page(), Page::Search);
+    assert_eq!(scene.shell.page(), Page::Settings);
     assert!(!scene.visible(0) && !scene.visible(1));
     scene.shell.key(press(Escape), 1280, 720, 1);
     assert_eq!(scene.shell.page(), Page::Desktop);

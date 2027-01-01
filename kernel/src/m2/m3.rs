@@ -1615,7 +1615,7 @@ impl State {
             let pa = batch.take(self.frames, Owner::User(p.pid, Kind::Stack), left);
             self.add_user(&mut p, va, pa, Kind::Stack, true, false, true);
         }
-        #[cfg(feature = "native-window-session-net")]
+        #[cfg(feature = "native-window-session")]
         window_session::language::link(self.frames, slot, &mut p);
         #[cfg(feature = "native-auth-tpm")]
         derivation::link(slot, &mut p);
@@ -1804,13 +1804,13 @@ impl State {
         // L01: PDPT entry 2 is empty or exactly the verified artifact link.
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::audit_window(p.pid, tables);
-        #[cfg(feature = "native-window-session-net")]
+        #[cfg(feature = "native-window-session")]
         window_session::language::audit_process(i, tables);
         #[cfg(feature = "native-auth-tpm")]
         derivation::audit_process(i, tables);
     }
     fn audit(&self) {
-        #[cfg(feature = "native-window-session-net")]
+        #[cfg(feature = "native-window-session")]
         window_session::language::audit(self.frames);
         for i in 0..self.amount {
             if self.processes[i].status != Status::Dead {
@@ -2442,7 +2442,7 @@ impl State {
         print_number(b"M3:MAX_SYSCALL_CYCLES:", self.max_syscall_cycles);
         print_number(b"M3:MAX_TIMER_GAP_CYCLES:", self.max_tick_gap);
         serial::write(b"M3:CLEANUP:PASS\n");
-        if (3..=14).contains(&mode()) {
+        if matches!(mode(), 3..=14 | 23) {
             serial::write(if mode() <= 5 {
                 b"KS-05:PASS\n"
             } else {
@@ -2682,7 +2682,7 @@ impl State {
                 9 => Some((14, 6, 0x7ffff000)),
                 10 => Some((13, 0, 0)),
                 11 => Some((7, 0, 0)),
-                12 | 13 | 14 => Some((6, 0, 0)),
+                12 | 13 | 14 | 23 => Some((6, 0, 0)),
                 _ => None,
             };
             let valid = slot == 0
@@ -3063,7 +3063,8 @@ fn event(source: *const u64) -> *const u64 {
             || matches!(number, 0xd0..=0xd4)
             || cfg!(any(
                 feature = "test-session-assist",
-                feature = "test-window-session-assist"
+                feature = "test-window-session-assist",
+                feature = "native-sign-in"
             )) && number == 0xd5;
         #[cfg(any(
             feature = "test-session-principal",
@@ -3075,7 +3076,8 @@ fn event(source: *const u64) -> *const u64 {
         if matches!(number, 0xd0..=0xd4)
             || cfg!(any(
                 feature = "test-session-assist",
-                feature = "test-window-session-assist"
+                feature = "test-window-session-assist",
+                feature = "native-sign-in"
             )) && number == 0xd5
         {
             let (rax, rdx) = session::syscall(state, current, number, args);
@@ -3702,6 +3704,8 @@ fn mode() -> u64 {
         13
     } else if cfg!(feature = "test-m3-ud") {
         14
+    } else if cfg!(feature = "test-m3-syscall") {
+        23
     } else if cfg!(feature = "test-m3-exit") {
         2
     } else if cfg!(feature = "test-m3-b-exit") {
@@ -3777,6 +3781,7 @@ fn fault_marker() -> &'static [u8] {
         12 => b"M3:FAULT:XMM:PASS\n",
         13 => b"M3:FAULT:AVX:PASS\n",
         14 => b"M3:FAULT:UD:PASS\n",
+        23 => b"M3:FAULT:SYSCALL:PASS\n",
         _ => b"M3:FAIL:UNEXPECTED_FAULT\n",
     }
 }

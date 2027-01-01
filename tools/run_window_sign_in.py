@@ -3,7 +3,7 @@
 
 TEST profile `test-window-session-sign-in`, started by `signed-desktop-test` on a disposable swtpm and an empty
 volume. Boot 1 makes the first account, copies the recovery key from the screen's memory as a person copies it from
-the screen, and reaches the desktop. Boot 2 refuses a wrong password, opens with the right one, locks and unlocks.
+the screen, and reaches the desktop, where it changes the place and the time of the clock. Boot 2 refuses a wrong password, opens with the right one, locks and unlocks.
 
 The recovery key is read from the memory of the QEMU process, never through a file. It is in no report, log or
 exception. After use the runner looks for it, and for the password, in the memory of the guest. This profile opens no
@@ -11,12 +11,14 @@ keys, and nothing here shows encrypted files. TEST keys and disposable images on
 from __future__ import annotations
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import re
 import shutil
 import socket
 import sys
+import struct
 import threading
 import time
 from pathlib import Path
@@ -24,7 +26,6 @@ from pathlib import Path
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import report_error
 import run_product_boot as rpb
-import run_settings
 import run_signed_desktop as rsd
 import run_tpm
 import run_window_session_net as net
@@ -34,8 +35,10 @@ import volume_disk
 FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
 LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
+SETTINGS = 6
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
-RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK = range(18, 22)
+RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK, TIME = range(18, 23)
+KEYS, TRY_KEYS = 23, 24
 SHELL = re.compile(rb"^WINDOW:SIGN_IN:PAGE:0*(\d+)\r?$", re.M)
 APP_START = re.compile(rb"^WINDOW:APP_START_PID:\d+\r?$", re.M)
 LOCKED_NOW = b"WINDOW:SIGN_IN:LOCKED"
@@ -45,24 +48,24 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
 DENIED, THROTTLED, LOCKED, UNAVAILABLE = 1, 2, 3, 4  # statuses there, without their sign
-TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
+TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER, LITTLE_MEMORY = 1, 2, 3, 4, 5, 7, 8, 9, 11  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE, READER_END = range(1, 14)  # orders to the kernel; with 256 * operation: while AUTH handles that request
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE, READER_END, READER_BARE, FIND_TEXT = range(1, 16)  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
 LATE, AFTER = "late words", "words of later"
-FRENCH = 5  # The position in `LAYOUTS` of crates/ui-core/src/layout_table.rs.
 # The keys of a character where they are not the key of that name on a US keyboard.
 US = {" ": ("spc",)}
 AZERTY = {" ": ("spc",), "a": ("q",), "q": ("a",), "z": ("w",), "w": ("z",), "m": ("semicolon",),
           "#": ("alt_r", "3"), **{digit: ("shift", digit) for digit in "0123456789"}}
 
 
-def guest_memory(pid: int, order: int | None = None) -> bytes:
+def guest_memory(pid: int, order: int | None = None, text: bytes = b"", mark: bytes = ORDER,
+                 after: int = 0) -> bytes:
     """The RAM of the guest. It stays in this process: a file could outlive the test. `order` goes to `ORDER` in
-    kernel/src/m2/m3/window_sign_in.rs."""
+    kernel/src/m2/m3/window_sign_in.rs, with `text` behind it, or `after` bytes behind another `mark`."""
     for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
         start, end = (int(part, 16) for part in line.split()[0].split("-"))
         # The kernel of the host can join a neighbour to it.
@@ -73,8 +76,11 @@ def guest_memory(pid: int, order: int | None = None) -> bytes:
                 while len(data) < end - start and (part := memory.read(end - start - len(data))):
                     data += part
                 if order is not None:
-                    for match in re.finditer(ORDER, data):
-                        memory.seek(start + match.end())
+                    for match in re.finditer(re.escape(mark), data):
+                        if text:
+                            memory.seek(start + match.end() + after + 8)
+                            memory.write(text)
+                        memory.seek(start + match.end() + after)
                         memory.write(order.to_bytes(8, "little"))
                 return data
     raise RuntimeError("the memory of the guest was not found")
@@ -82,7 +88,8 @@ def guest_memory(pid: int, order: int | None = None) -> bytes:
 
 class Person(net.RelinkFault):
     """Types what a person types. `steps` yields the condition it waits for; see `evidence` for what is kept."""
-    steps, tpm, places, secret, volume = None, True, US, SECRET, "empty"
+    reads = True  # The next reader of the screen gets a view.
+    steps, tpm, places, secret, volume, layout = None, True, US, SECRET, "empty", "e"
 
     def __init__(self, run_dir, deadline):
         super().__init__(run_dir, deadline)
@@ -150,6 +157,16 @@ class Person(net.RelinkFault):
             yield lambda: self.page == DESKTOP or self.page == AUTH and self.waited(15)
         self.note("desktop")
         yield from self.reader(1)
+        yield from self.view(self.reads)
+
+    def view(self, expected):
+        """The present reader of the screen got a whole view of it, or none in ten seconds."""
+        def seen():
+            return b"WINDOW:READER:VIEW" in self.serial.rpartition(b"WINDOW:READER:STARTED")[2]
+        yield lambda: seen() or self.waited(10)
+        if seen() != expected:
+            raise RuntimeError(f"the reader of the screen {'did not get' if expected else 'got'} a view")
+        self.note(f"the reader of the screen has a view: {expected}")
 
     def reader(self, count):
         """The process that reads the screen runs only in an open session (window_reader.rs)."""
@@ -191,6 +208,14 @@ class First(Person):
         yield self.at(CHECK)
         for _ in range(3):
             self.press("shift", "tab")
+        self.press("ret")
+        yield self.at(KEYS)
+        # The first layout with this letter, Enter to choose it and Enter to go on.
+        self.press(self.layout)
+        self.press("ret")
+        self.press("ret")
+        yield self.at(TRY_KEYS)
+        self.type("test")
         self.press("ret")
         yield self.at(NAME)
         self.type("test person")
@@ -240,7 +265,7 @@ class First(Person):
         """The settings service holds the place that first use chose; defaults would have another flag."""
         shown = int([b"0", *re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)][-1])
         raw = shown.to_bytes(8, "little")
-        zone = (raw[1] & 0x7f) >> 1 | raw[4] >> 1 << 6
+        zone = (raw[1] & 0x7f) >> 1 | (raw[4] & 0x7f) >> 1 << 6
         if raw[7] != 1 or zone != self.zone:
             raise RuntimeError(f"zone {zone} with flags {raw[7]} instead of the chosen place")
         self.note("the chosen place is stored")
@@ -325,11 +350,10 @@ class Second(First):
 
 
 class OnAzerty:
-    """The settings of the disk say that the keyboard is French. Every text is typed by the places of that
-    keyboard, so on another layout the recovery key would be refused and the second start would not open."""
-    places, secret = AZERTY, "public test words #1"
-    volume = run_settings.system_image((run_settings.SLOT_OBJECTS_SYSTEM[0], run_settings.encode_record(
-        1, run_settings.settings_value(2, False, 100), None, keyboard=FRENCH)))
+    """The person chooses the French keyboard in first use. From there every text is typed by the places of that
+    keyboard, so on another layout the recovery key would be refused and the second start, which reads the choice
+    from the disk, would not open."""
+    places, secret, layout = AZERTY, "public test words #1", "f"
 
 
 class FirstOnAzerty(OnAzerty, First):
@@ -338,6 +362,62 @@ class FirstOnAzerty(OnAzerty, First):
 
 class SecondOnAzerty(OnAzerty, Second):
     pass
+
+
+class OtherKeys(First):
+    """The account was made on an English keyboard and the person sits at a French one: the layout is chosen on
+    the page of the password, before the first try."""
+    places = AZERTY
+
+    def steps(self):
+        yield from self.form()
+        # Before Restart and Shut down.
+        for _ in range(3):
+            self.press("shift", "tab")
+        self.press("ret")
+        yield self.at(KEYS)
+        self.note("the keyboard page before the sign-in")
+        self.press("f")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(AUTH)
+        yield from self.enter()
+        # Until the choice is saved; the next start uses it.
+        yield lambda: self.waited(5)
+
+
+class KeptKeys(Second):
+    """The next start already has the layout that was chosen on the page of the password."""
+    places = AZERTY
+
+
+class KeysInSettings(Second):
+    """Another keyboard comes on the computer, and the person chooses its layout in Settings and tries it there."""
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        yield lambda: self.waited(5)  # keys while the desktop opens are dropped
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("azerty")
+        yield lambda: self.waited(2)
+        self.press("ret")
+        yield self.at(SETTINGS)
+        self.press("ret")
+        yield self.at(KEYS)
+        self.press("f")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(TRY_KEYS)
+        self.places = AZERTY
+        self.type("azerty")
+        self.press("ret")
+        yield self.at(SETTINGS)
+        self.note("chosen in Settings")
+        yield lambda: self.waited(5)  # until it is stored
+        yield from self.lock()
+        yield from self.form()
+        yield from self.enter()
 
 
 class AfterPreview(Second):
@@ -418,8 +498,8 @@ class Look(First):
         self.type(key.replace("-", ""))
         return key
 
-    def order(self, number, operation=0):
-        guest_memory(self.pid, 256 * operation + number)
+    def order(self, number, operation=0, deriving=False):
+        guest_memory(self.pid, 256 * operation + number + (deriving << 63))
 
     def told(self, op, status, cause=0):
         """The last reply to a request `op` of the screen had this status and cause."""
@@ -489,6 +569,35 @@ class StoreEnded(EndedSaving):
         self.gone(SECRET, key, key.replace("-", ""))
 
 
+class SlowMaking(Look):
+    """The TPM is too slow while AUTH makes the account. The screen says so, no account opens, and a second try works."""
+    random = run_tpm.SlowCommands()
+
+    def steps(self):
+        key = yield from self.confirm()
+        self.random.slow = True
+        try:
+            self.press("ret")
+            yield from self.look("the TPM was too slow for the account", 60)
+            if not self.random.spoiled or self.page == DESKTOP:
+                raise RuntimeError("the account was made by a TPM that is too slow")
+            self.told(CONFIRM, UNAVAILABLE, TPM_SILENT)
+            self.gone(SECRET, key, key.replace("-", ""))
+        finally:
+            self.random.slow = False
+        if self.page != USERS:
+            raise RuntimeError(f"page {self.page} after an account that was not made")
+        self.press("ret")
+        yield self.at(WELCOME)
+        yield from self.fill()
+        yield from self.ask()
+        while (again := self.key()) is None:
+            yield lambda: self.waited(1)
+        if again == key:
+            raise RuntimeError("the second try shows the recovery key of the first")
+        yield from self.finish(again)
+
+
 class After(Look):
     """The account was saved whole or not at all; both ways end at a desktop."""
     saved = False
@@ -509,14 +618,16 @@ class After(Look):
 
 
 class EndedOpen(Look):
+    deriving = False
+
     def steps(self):
         yield from self.form()
-        self.order(END, VERIFY)
-        self.type(SECRET)
+        self.order(END, VERIFY, self.deriving)
+        self.type(WRONG if self.deriving else SECRET)
         self.press("ret")
         yield self.ended()
         yield from self.look("AUTH ended while it checked the password")
-        self.gone(SECRET)
+        self.gone(SECRET, WRONG)
         if self.page != AUTH:
             yield from self.form()
         yield from self.enter()
@@ -534,6 +645,11 @@ class EndedOpen(Look):
         self.gone(SECRET)
 
 
+class EndedDeriving(EndedOpen):
+    """The first end comes in the middle of the derivation, with the memory full of what came from the password."""
+    deriving = True
+
+
 class ReaderEnded(Look, Second):
     """The reader of the screen faults: the desktop goes on without it, and the next sign-in starts another."""
     def steps(self):
@@ -545,6 +661,129 @@ class ReaderEnded(Look, Second):
         if self.page != DESKTOP:
             raise RuntimeError("the desktop went away with the reader of the screen")
         yield from self.again()
+
+
+class ReaderBare(Look, Second):
+    """A reader of the screen without the right to read asks and gets nothing; the next one gets a view."""
+    def steps(self):
+        yield from self.form()
+        self.order(READER_BARE)
+        yield lambda: b"WINDOW:SIGN_IN:READER_WITHOUT_RIGHT" in self.serial
+        self.reads = False
+        yield from self.enter()
+        self.reads = True
+        yield from self.again()
+
+
+SCREEN, READER = (name + bytes(0xff ^ byte for byte in name) for name in (b"SEM1TREE", b"SEM1READ"))
+
+
+def words(memory, mark, count):
+    """The words that a process of an app-trees build keeps behind its mark, or nothing while it does not run."""
+    places = [match.end() for match in re.finditer(re.escape(mark), memory)]
+    if len(places) > 1:
+        raise RuntimeError(f"{mark[:8].decode()} is at {len(places)} places")
+    return struct.unpack_from(f"<{count}Q", memory, places[0]) if places else None
+
+
+class ReaderWindow(Look, Second):
+    """With --trees: the reader of the screen reads the window of Sheets. A lock halfway leaves no text of it at
+    the screen or the reader, another process in the window gives another tree, and a reader that asks without end stops
+    nobody."""
+    TEXT, HOLD, FLOOD, SHEETS, COMPOSITOR = "quartzviolinmoss", 1, 2, 4, 4
+    AT = ("whole", "window", "generation", "length", "digest", "ended", "half", "asked", "order")  # assist.rs
+
+    def reads_now(self):
+        memory = guest_memory(self.pid)
+        # app_tree.rs: length and digest are the second and third.
+        return dict(zip(self.AT, words(memory, READER, 9) or [0] * 9)), (words(memory, SCREEN, 3) or [0] * 3)[1:]
+
+    def tell(self, order):
+        guest_memory(self.pid, order, mark=READER, after=8 * self.AT.index("order"))
+
+    def same(self, step, after=0, seconds=60):
+        """The reader has the tree that the screen has, of Sheets, and newer than `after`."""
+        def seen():
+            self.got, screen = self.reads_now()
+            return (self.got["length"] and (self.got["length"], self.got["digest"]) == tuple(screen)
+                    and self.got["window"] == self.SHEETS and self.got["generation"] > after)
+        yield lambda: seen() or self.waited(seconds)
+        if not seen():
+            raise RuntimeError(f"{step}: the reader has {self.got}, the screen {self.reads_now()[1]}")
+        self.note(f"{step}: {self.got}")
+
+    def find(self, step):
+        """How often the text is in the writable pages of each process, by slot."""
+        before = self.serial.count(b"WINDOW:TEXT:END")
+        guest_memory(self.pid, FIND_TEXT, self.TEXT.encode())
+        yield lambda: self.serial.count(b"WINDOW:TEXT:END") > before
+        part = self.serial.rsplit(b"WINDOW:TEXT:END", 2)[-2]
+        self.found = {int(slot): int(count) for slot, count in
+                      re.findall(rb"WINDOW:TEXT:SLOT:(\d+)\r?\nWINDOW:TEXT:COUNT:(\d+)", part)}
+        everywhere = guest_memory(self.pid).count(self.TEXT.encode())
+        self.note(f"{step}: the text by process {self.found}, in all memory {everywhere}")
+        # The one that is left is in the order itself. This also finds the kernel, and a text over two pages that lie next to each other.
+        if everywhere != sum(self.found.values()) + 1:
+            raise RuntimeError(f"{step}: the text is outside the processes, {everywhere} times in all")
+        self.found = {slot for slot, count in self.found.items() if count}
+
+    def open(self):
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("sheets")
+        yield lambda: self.waited(2)
+        self.press("ret")
+
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        yield from self.open()
+        yield from self.same("Sheets")
+        self.type(self.TEXT)
+        self.press("ret")
+        # The letters come one by one, each with a tree: wait for the one with all of them.
+        yield lambda: self.TEXT.encode() in guest_memory(self.pid).rpartition(SCREEN)[2][:1 << 16] or self.waited(60)
+        yield from self.same("with a text", self.got["generation"])
+        yield from self.find("with a text")
+        if self.COMPOSITOR not in self.found or len(self.found) != 2:
+            raise RuntimeError("the search does not find the text in the screen and Sheets alone")
+        sheets = self.found - {self.COMPOSITOR}
+        self.tell(self.HOLD)
+        # It stops in a tree that it did not have yet.
+        self.press("down")
+        yield lambda: self.reads_now()[0]["half"] or self.waited(30)
+        if not self.reads_now()[0]["half"]:
+            raise RuntimeError("the reader did not stop halfway")
+        yield from self.lock()
+        yield from self.reader(0)
+        yield from self.find("locked halfway")
+        kept = self.found - sheets, self.reads_now()[1], guest_memory(self.pid).count(READER)
+        if kept != (set(), (0, 0), 0):
+            raise RuntimeError(f"the screen or the reader kept something of the window: {kept}")
+        yield from self.form()
+        yield from self.enter()
+        yield from self.same("unlocked", self.got["generation"])
+        started = self.serial.count(b"WINDOW:APP_START_PID:")
+        self.press("alt", "f4")
+        yield lambda: self.reads_now()[0]["length"] == 0 or self.waited(30)
+        yield from self.open()
+        yield from self.same("another process in the window", self.got["generation"])
+        if self.serial.count(b"WINDOW:APP_START_PID:") == started:
+            raise RuntimeError("Sheets is still the same process")
+        self.tell(self.FLOOD)
+        yield lambda: self.waited(3)
+        before = self.reads_now()
+        self.type("a")
+        yield lambda: self.reads_now()[1] not in (before[1], (0, 0)) or self.waited(15)
+        now = self.reads_now()
+        asked = now[0]["asked"] - before[0]["asked"]
+        self.note(f"{asked} questions without waiting in {time.monotonic() - self.since:.1f} s")
+        if asked < 200:
+            raise RuntimeError("the reader did not ask without end")
+        if now[1] in (before[1], (0, 0)):
+            raise RuntimeError("the window did not change while the reader asked without end")
+        self.tell(0)
+        yield from self.same("after the flood", self.got["generation"])
 
 
 class ScreenEnded(Look):
@@ -585,18 +824,25 @@ class ScreenEnded(Look):
 
 
 class Raised(Look):
+    deriving = False
+
     def steps(self):
         yield from self.form()
-        self.order(LOCK_NOW, VERIFY)
-        self.type(SECRET)
+        self.order(LOCK_NOW, VERIFY, self.deriving)
+        self.type(WRONG if self.deriving else SECRET)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:EPOCH_RAISED" in self.serial
         yield from self.look("a lock while AUTH checked the password", 10)
+        self.gone(SECRET, WRONG)
         if self.page == DESKTOP:
             raise RuntimeError("a sign-in from before a lock opened the desktop")
         if self.page != AUTH:
             yield from self.form()
         yield from self.enter()
+
+
+class RaisedDeriving(Raised):
+    deriving = True
 
 
 class TypesOn(Look):
@@ -845,8 +1091,10 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
-    # The memory in which AUTH works with a password lies above 256 MiB.
-    command[command.index("-m") + 1] = "512M"
+    if memory := getattr(person, "memory", None):
+        command[command.index("-m") + 1] = memory
+    if reserved := getattr(person, "reserved", None):
+        command += rsd.reserve_for_device(directory, *reserved)
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
     if clock := getattr(person, "clock", None):
@@ -931,8 +1179,53 @@ class RepeatedTpm(NoProcessorSource):
     random = run_tpm.BadRandom("repeated")
 
 
-class NewerVolume(Look):
-    """A newer version wrote the volume. That is no damage: nothing is offered and nothing is written."""
+class Unread(Look):
+    """The list says why nobody can sign in. Nothing is offered and nothing is written."""
+    def lists(self):
+        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
+        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
+
+    def steps(self):
+        yield self.at(LOCK, USERS)
+        if self.page == LOCK:
+            self.press("ret")
+        yield self.at(USERS)
+        yield from self.look(self.why)
+        self.told(LIST, UNAVAILABLE, self.cause)
+        lists = self.lists()
+        self.press("ret")  # Read again, the only choice beside Back.
+        yield lambda: self.lists() > lists
+        yield from self.look(f"{self.why} read again")
+        self.told(LIST, UNAVAILABLE, self.cause)
+        if self.page != USERS:
+            raise RuntimeError(f"page {self.page} for {self.why}")
+
+
+class LittleMemory(Unread):
+    """With 256 MiB everything else works, but a password cannot become a key."""
+    memory, cause, why = "256M", LITTLE_MEMORY, "too little memory"
+
+
+class MovedBlock(First):
+    """The firmware reserved the first place of the block and the end of the general pool for a device, and its
+    memory map does not say so."""
+    memory, reserved = "512M", (240 << 20, 320 << 20)
+
+    def steps(self):
+        yield from super().steps()
+        if b"M2:POOL:DEVICE_MEMORY_TAKEN_OUT" not in self.serial:
+            raise RuntimeError("memory of a device stayed in the general pool")
+
+
+class DeviceMemory(Unread):
+    """The same for all memory above 256 MiB: nothing is left in which a password can become a key."""
+    memory, reserved, cause, why = "512M", (256 << 20, 512 << 20), LITTLE_MEMORY, "memory reserved for a device"
+
+
+class NewerVolume(Unread):
+    """A newer version wrote the volume. That is no damage."""
+    cause, why = NEWER, "a volume of a newer version"
+
     @staticmethod
     def prepare(volume):
         sectors, sealed = bytearray(volume), 0
@@ -948,31 +1241,133 @@ class NewerVolume(Look):
             raise RuntimeError("no table copy has a sealed header")
         return bytes(sectors)
 
-    def lists(self):
-        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
-        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
+
+class Clock(First):
+    """After first use the person moves to Athens and puts a clock right that is 75 minutes slow. The shell writes the
+    row with the place, and the date of the corrected clock, only from what the settings service has stored.
+    The date proves a correction of an hour or more, not its size."""
+    clock, shown = "2026-06-30T20:00:00", ("Time zone \u00b7 Athens".encode(), b"2026-07-01")
 
     def steps(self):
-        yield self.at(LOCK, USERS)
-        if self.page == LOCK:
+        yield from super().steps()
+        memory = guest_memory(self.pid)
+        if any(text in memory for text in self.shown):
+            raise RuntimeError("the new place or date was there before the change")
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("zone")
+        yield lambda: self.waited(2)
+        self.press("ret")
+        yield self.at(SETTINGS)
+        for page, answer in ((PLACE, "athens"), (TIME, "0015")):
+            if page == TIME:
+                self.press("down")
             self.press("ret")
-        yield self.at(USERS)
-        yield from self.look("a volume of a newer version")
-        self.told(LIST, UNAVAILABLE, NEWER)
-        lists = self.lists()
-        self.press("ret")  # Read again, the only choice beside Back.
-        yield lambda: self.lists() > lists
-        yield from self.look("a volume of a newer version read again")
-        self.told(LIST, UNAVAILABLE, NEWER)
-        if self.page != USERS:
-            raise RuntimeError(f"page {self.page} for a volume of a newer version")
+            yield self.at(page)
+            self.type(answer)
+            self.press("ret")
+            self.press("ret")
+            yield self.at(SETTINGS)
+            yield lambda: self.waited(5)  # until it is stored
+        self.shows_change()
+        self.note("place and clock changed in Settings")
+
+    def shows_change(self):
+        memory = guest_memory(self.pid)
+        for text in self.shown:
+            if text not in memory:
+                raise RuntimeError(f"the desktop does not show {text.decode()}")
+
+
+class ClockAgain(Second):
+    """The place and the correction survive a restart."""
+    clock, shown, zone = Clock.clock, Clock.shown, 5  # Europe/Athens
+
+    def steps(self):
+        yield from super().steps()
+        Clock.shows_change(self)
+        self.note("place and clock kept")
+
+
+class NewerSettings(OnAzerty, Look):
+    """Back from a newer version, which stored text of 200 per cent, high contrast and a lock after a minute. The
+    choices count from the first page on, the password is typed on the keys of the person, and a change is refused."""
+    chosen = {2: b"\xc8\x00", 4: b"\x01", 6: b"\x60"}  # `Settings::to_word` in sdk/settings-core/src/lib.rs
+
+    @staticmethod
+    def records(volume):
+        """The settings records with the byte of the volume where each starts."""
+        found = [match.start() for match in re.finditer(rb"BOSSET01", volume)]
+        return {at: volume[at:at + 96] for at in found}
+
+    @classmethod
+    def prepare(cls, volume):
+        data, base = bytearray(volume), volume_disk.FIRST * volume_disk.SECTOR
+        at, record = max(cls.records(volume).items(), key=lambda item: item[1][16:24][::-1])
+        body = bytearray(record[:64])
+        body[8], body[50] = 14, 1
+        for place, value in cls.chosen.items():
+            old = body[24 + place] & (0xfe if place == 4 else 0x1f if place == 6 else 0)
+            body[24 + place:24 + place + len(value)] = bytes([value[0] | old]) + value[1:]
+        record = bytes(body) + hashlib.sha256(body).digest()
+        data[at:at + 96] = record
+        chunk = (at - base) // volume_disk.SECTOR
+        chunk = (chunk - volume_disk.DATA_START) // volume_disk.CHUNK_SECTORS
+        for copy in range(2):
+            sectors, _ = volume_disk.extension(volume[base:], copy, *volume_disk.slot_states(volume[base:], copy))
+            table = volume_disk.decode_table(copy, sectors, allow_v5=True)
+            for version in (kept for entry in table["entries"] for kept in volume_disk.retained(entry)):
+                if version["chunks"] == [chunk]:
+                    version["content_sum"] = volume_disk.fnv(record)
+                    version["sums"] = [version["content_sum"]]
+            for index, sector in enumerate(volume_disk.encode_table(
+                    *(table[part] for part in ("generation", "request_id", "entries", "collections", "clocks")),
+                    int.from_bytes(sectors[0][8:10], "little"))):
+                start = base + volume_disk.address(copy, index) * volume_disk.SECTOR
+                data[start:start + volume_disk.SECTOR] = sector
+        return bytes(data)
+
+    def counts(self, flags):
+        """The screen uses the choices of the newer record; `flags` as in window-session/src/settings.rs."""
+        shown = int(re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)[-1]).to_bytes(8, "little")
+        if shown[7] != flags or shown[2:4] != b"\xc8\x00" or not shown[4] & 1 or shown[6] >> 5 != 3:
+            raise RuntimeError(f"the choices of the newer version do not count: {shown.hex()}")
+
+    def steps(self):
+        yield from self.form()
+        self.counts(3)  # shown, and not of a record of this version
+        yield from self.look("the password with the choices of a newer version", 2)
+        yield from self.enter()
+        yield lambda: self.waited(5)  # keys while the desktop opens are dropped
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("zone")
+        yield lambda: self.waited(2)
+        self.press("ret")
+        yield self.at(SETTINGS)
+        yield from self.look("settings of a newer version", 3)
+        self.press("ret")
+        yield self.at(PLACE)
+        self.type("athens")
+        self.press("ret")
+        self.press("ret")
+        yield from self.look("a change refused", 5)
+        self.counts(7)  # and the change is not saved
+        yield self.at(LOCK)
+        idle = time.monotonic() - self.since
+        if idle > 120:
+            raise RuntimeError(f"locked after {idle:.0f} seconds instead of the chosen minute")
+        self.note(f"locked by itself {idle:.0f} seconds after the last look")
+        yield from self.form()
+        yield from self.enter()
 
 
 # The boots of each case; the first one gets its `volume`.
 CASES = {
-    "goal": (First, Second),
     "azerty": (FirstOnAzerty, SecondOnAzerty),
     "older-chip": (FirstOlder, Again),
+    "goal": (Clock, ClockAgain),
+    "other-keys": (First, OtherKeys, KeptKeys),
     "extend": (MoreTime, Second),
     "physical": (Physical,),
     "computer": (ComputerFirst, ComputerSecond),
@@ -987,17 +1382,27 @@ CASES = {
     "ended-open": (First, EndedOpen),
     "screen-ended": (First, ScreenEnded),
     "reader-ended": (First, ReaderEnded),
+    "reader-bare": (First, ReaderBare),
+    "reader-window": (First, ReaderWindow),
     "lock-during": (First, Raised),
+    "ended-deriving": (First, EndedDeriving),
+    "lock-deriving": (First, RaisedDeriving),
+    "little-memory": (LittleMemory,),
+    "less-memory": (First, LittleMemory),
+    "device-memory": (MovedBlock, DeviceMemory),
     "types-on": (First, TypesOn),
     "cut-making": (CutMaking, After),
     "cut-shown": (CutShown, First),
     "cut-defined": (CutDefined, First),
     "cut-saving": (CutSaving, After),
     "cut-saved": (CutSaved, AfterSaved),
+    "tpm-slow": (SlowMaking, Second),
     "tpm-silent": (First, Silent, Again),
     "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),
+    "keys-in-settings": (First, KeysInSettings, KeptKeys),
     "newer": (First, NewerVolume),
+    "newer-settings": (FirstOnAzerty, NewerSettings),
     "lockout": (First, LockedOut, StillLockedOut),
 }
 
@@ -1019,11 +1424,15 @@ def play(case, report, state, env, *machine) -> None:
         with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control, getattr(person, "random", None)) as control:
             state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result,
                                  control if person.tpm else None)
-        if prepare and volume != before:
+        kept = getattr(person, "records", bytes)
+        if prepare and kept(volume) != kept(before):
             raise ValueError("the start changed the volume")
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
-    if case in ("goal", "azerty") and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
+    wrong = {"goal": [0, 1], "azerty": [0, 1], "other-keys": [0, 0, 1]}
+    if case in wrong and [result["tpm_failed_attempts"] for result in report["boots"]] != wrong[case]:
         raise ValueError("the TPM did not count exactly the one wrong password")
+    if case.endswith("-deriving") and any(result["tpm_failed_attempts"] for result in report["boots"]):
+        raise ValueError("a password whose derivation was stopped cost an attempt at the TPM")
     if case == "delay" and report["boots"][1]["tpm_failed_attempts"] < 6:
         raise ValueError("the TPM did not count the wrong passwords of the earlier start")
 
@@ -1035,8 +1444,12 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, help="seconds per boot (default 900 for extend, 300 otherwise)")
     parser.add_argument("--prepare", action="store_true", help="Only build and sign the images")
     parser.add_argument("--prepared", action="store_true", help="Use the images of an earlier --prepare")
+    parser.add_argument("--trees", action="store_true",
+                        help="Sheets gives the tree of its window to the reader of the screen; only for reader-window")
     parser.add_argument("--case", nargs="+", choices=CASES, default=["goal"])
     args = parser.parse_args()
+    if args.trees != (args.case == ["reader-window"]):
+        parser.error("--trees and --case reader-window go together")
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
@@ -1044,7 +1457,9 @@ def main() -> int:
         raise RuntimeError("qemu-system-x86_64 not found")
     if not args.prepared:
         rpb.prepare(env)
+        os.environ["BARYON_OS_APP_TREES"] = str(int(args.trees))
         build(SIGNED_DESKTOP_LOADER, FEATURE, "signed-sign-in")
+        del os.environ["BARYON_OS_APP_TREES"]
         shutil.copytree(BUILD / "esp", rpb.OUT / "esp-desktop")
         shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "d1.elf")
         rpb.sign(env, "d1", 1)
@@ -1052,12 +1467,12 @@ def main() -> int:
         store = bytearray((rpb.OUT / "store.img").read_bytes())
         rpb.place(store, "A", "d1")
         (rpb.OUT / "store.img").write_bytes(store)
-        save_json(rpb.OUT / "sign-in-source.json", dict(source_sha256=frozen))
+        save_json(rpb.OUT / "sign-in-source.json", dict(source_sha256=frozen, trees=args.trees))
     if args.prepare:
         return 0
     state = (rpb.OUT / "store.img").read_bytes(), rpb.seed(env, qemu, firmware()[1])
-    if json.loads((rpb.OUT / "sign-in-source.json").read_text())["source_sha256"] != frozen:
-        raise ValueError("the images are of another source")
+    if json.loads((rpb.OUT / "sign-in-source.json").read_text()) != dict(source_sha256=frozen, trees=args.trees):
+        raise ValueError("the images are of another source or build")
     passed = True
     for case in args.case:
         report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)

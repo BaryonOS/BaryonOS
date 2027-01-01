@@ -9,6 +9,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod fdt;
+pub mod map;
+pub mod screen;
 
 /// Size of the PL011 register window that must be free of RAM and of our own memory.
 const UART_WINDOW: u64 = 0x1000;

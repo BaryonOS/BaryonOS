@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "41a0fe2df63d794ef075cfb397267eee2445e282",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Library for an account in a computer with another TPM (#1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. With the disk and the recovery key the sign-in library can give an account new keys in another TPM, and the epoch secret is tied to its counter. Tried on simulated TPMs only. No loader and no kernel offers it, so no criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

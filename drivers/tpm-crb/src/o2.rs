@@ -25,7 +25,14 @@ use zeroize::{Zeroize, Zeroizing};
 /// The epoch counters, one for each account (condition C5): owner range,
 /// directly after the indices of B03 REL-05 (0x0100_B300 to 0x0100_B31F). A
 /// request names one by its number, 0 to [`EPOCHS`] - 1, in its last byte.
+#[cfg(not(feature = "measure-index"))]
 pub const EPOCH_FIRST: u32 = 0x0100_B320;
+#[cfg(feature = "measure-index")]
+pub const EPOCH_FIRST: u32 = MEASURE_FIRST;
+/// The two indices of the TPM measurement: its stand-in for a counter, and its note. No product
+/// makes them, and the installer refuses a TPM that still has one.
+pub const MEASURE_FIRST: u32 = 0x0100_B3F0;
+pub const MEASURE_NOTE: u32 = MEASURE_FIRST + EPOCHS as u32;
 pub const EPOCHS: u8 = 8;
 pub const REFERENCE: usize = 15;
 /// A wrapped area on the wire: public area, u16 LE length, private area.
@@ -39,11 +46,31 @@ const MARK_STATE: usize = 2 * 8 + DIGEST;
 const RENEW_STATE: usize = DIGEST + 4;
 const RENEW_MACS: usize = RENEW_STATE + MARK_STATE;
 const RENEW_PAK: usize = RENEW_MACS + 2 * DIGEST;
+/// The stored signatures of a renewal are not there: nothing signed for this TPM yet.
+const ADOPT_PAK: usize = RENEW_MACS;
 const CHECK_PAK: usize = 4 + PHASES.len() * DIGEST;
 const CHECK_ITEM: usize = CHECK_PAK + wrapped(PAK_PUBLIC);
 const UNSEAL_PAK: usize = 4 * DIGEST + 8 + REFERENCE;
 const UNSEAL_ITEM: usize = UNSEAL_PAK + wrapped(PAK_PUBLIC);
-pub const REQUEST_MAX: usize = UNSEAL_ITEM + wrapped(SEALED_PUBLIC) + 1;
+/// [`Op::Share`] is [`Op::Unseal`] with a longer reference.
+const SHARE_PAK: usize = UNSEAL_PAK - REFERENCE + SHARE_ID;
+const SHARE_ITEM: usize = SHARE_PAK + wrapped(PAK_PUBLIC);
+/// Where the [`Change`] of an [`Op::Change`] is, after the fields of [`Op::Renew`]. Then come the id
+/// of the share and the stored signature of its approval.
+pub const CHANGE_AT: usize = RENEW_PAK;
+const CHANGE_ID: usize = CHANGE_AT + 1;
+const CHANGE_MAC: usize = CHANGE_ID + SHARE_ID;
+const CHANGE_PAK: usize = CHANGE_MAC + DIGEST;
+/// Only in an [`Op::Reapprove`], which has the fields of [`Op::Change`] before it: the PCR 7 that
+/// the stored signatures name.
+const REAPPROVE_PCR7: usize = CHANGE_PAK;
+const REAPPROVE_PAK: usize = REAPPROVE_PCR7 + DIGEST;
+/// Only in an [`Op::Replace`], which has the fields of [`Op::Change`] before it: the new PAK.
+const REPLACE_PAK: usize = CHANGE_PAK + wrapped(PAK_PUBLIC);
+pub const REQUEST_MAX: usize = Op::Replace.request_len();
+const _: () = assert!(REQUEST_MAX >= Op::Share.request_len());
+/// Names one share of the security keys: fresh random bytes, made with it.
+pub const SHARE_ID: usize = 16;
 const NAME: usize = 34;
 pub const REPLY_MAX: usize = wrapped(SEALED_PUBLIC) + NAME;
 
@@ -104,6 +131,11 @@ fn approval(running: &Running, pcr13: &[u8; DIGEST], bound: u64, generation: u32
     let policy = approved(running, pcr13, bound);
     sha256(&[&policy, b"baryon-o2-u", &generation.to_le_bytes()])
 }
+/// `aHash` of the approval of a share for `pcr13`.
+fn share_approval(running: &Running, pcr13: &[u8; DIGEST], bound: u64, id: &[u8]) -> [u8; DIGEST] {
+    sha256(&[&approved(running, pcr13, bound), SHARE_REFERENCE, id])
+}
+const SHARE_REFERENCE: &[u8; 11] = b"baryon-o2-k";
 /// What the PAK signs for the mark of an account at `counter`.
 fn mark(state: &[u8], counter: u64) -> [u8; DIGEST] {
     sha256(&[b"baryon-o2-mark-v1", state, &counter.to_le_bytes()])
@@ -118,7 +150,11 @@ fn sha256(parts: &[&[u8]]) -> [u8; DIGEST] {
 }
 
 const PCRS: u32 = 1 << 7 | 1 << 13;
-const CC_NV_INCREMENT: u32 = 0x134;
+const CC_NV_INCREMENT: u32 = if cfg!(feature = "measure-index") {
+    0x137 // NV_Write: only a counter can be incremented.
+} else {
+    0x134
+};
 /// A policy session without a key or a binding: its nonce protects nothing.
 const NONCE: [u8; 16] = [0; 16];
 /// How often a command is sent again. The kernel waits before each: see `auth_tpm::AGAIN_TICKS`.
@@ -172,14 +208,94 @@ pub enum Op {
     /// chooses neither the next generation nor the next counter.
     Renew,
     /// Blob generation u32, signature for each of [`PHASES`], wrapped PAK, wrapped sealed
-    /// object, epoch number → nothing. Before a renewed set is stored: the TPM loads its
+    /// object, epoch number → nothing. Before a renewed or changed set is stored: the TPM loads its
     /// sealed object and verifies its approvals, for the next value of the epoch counter.
-    /// It opens nothing, because no approval names a recovery start. Only in such a start.
+    /// It opens nothing. Only in a recovery start or an ordinary one.
     Check,
     /// Nothing → the seconds after which a TPM that is locked out takes one attempt again,
     /// u32. Nobody signs the answer, so it is for a text and never for a decision. Zero:
     /// the TPM counts no failures.
     Interval,
+    /// authPolicy, `T` → wrapped share of the security keys, name of the SRK. This and the
+    /// next two only as a keyed exchange: nothing of them passes the TPM interface in clear.
+    SealShare,
+    /// [`Self::Unseal`] of a share: 32 zeros for the authValue that it does not have, and its
+    /// id in place of the policyRef → `T`. No person proved anything by that.
+    Share,
+    /// The fields of [`Self::Renew`] up to the stored signature of the mark, [`Change`] u8,
+    /// id of the share, stored signature of its approval for `PHASES[0]`, wrapped PAK, epoch
+    /// number → what [`Self::Renew`] gives, and the signature of the share for each of
+    /// [`PHASES`], or zeros without a share. All for the next value of the epoch counter.
+    ///
+    /// Only in an ordinary start, in which [`Self::Renew`] never works. As there the TPM first
+    /// proves the PAK and verifies what is stored, also of a share that stays. The caller
+    /// chooses neither the next generation nor the next counter, and both objects are always
+    /// approved together, so none stays behind. That the id of a new share is new is the word
+    /// of the caller.
+    Change,
+    /// As [`Self::Renew`], but the stored signatures name another PCR 7 than that of now: the
+    /// fields of [`Self::Change`] up to the wrapped PAK, that PCR 7, wrapped PAK, epoch number
+    /// → what [`Self::Change`] gives, for PCR 7 as it is now.
+    ///
+    /// A false PCR 7 in the request has no signature that verifies. The new one is signed only
+    /// when it is the one of [`Exchange::checked`], because the TPM cannot tell which start
+    /// has it. Without a new password the sealed object and its generation stay. A share stays
+    /// or is absent, never new: a recovery makes no keys. One that stays only in a keyed exchange.
+    ///
+    /// [`Self::from_raw`] does not know it: no kernel offers this before its loader makes that
+    /// check.
+    Reapprove = 17,
+    /// For a new `U` (ADR-O2-RECOVERY-20261210 item 6). The fields of [`Self::Change`] up to
+    /// the wrapped PAK, the new wrapped PAK, epoch number, authValue of the new PAK → what
+    /// [`Self::Change`] gives, signed by the new PAK. The password object is always a new one,
+    /// and so is a share; the stored signature of a share is not read.
+    ///
+    /// The old PAK proves itself and the TPM verifies what it signed, as in [`Self::Change`].
+    /// Then it leaves the TPM, and only after that the new one is loaded. Whoever offers this
+    /// takes only a new PAK that [`Self::CreatePak`] returned in this same start.
+    Replace = 18,
+    /// PAK authValue, blob generation u32, account u64, trust-state sequence u64, digest of the
+    /// trust state, wrapped PAK, epoch number → signature for each of [`PHASES`] and for the
+    /// mark, for this generation and the next value of the epoch counter.
+    ///
+    /// For an account that exists and gets new keys in another TPM, in a recovery start. No
+    /// stored signature says anything here, so it signs only with a PAK and for an epoch index
+    /// that the kernel saw made in this same start ([`Exchange::made`]), and only for a PCR 7
+    /// of [`Exchange::checked`]. No older set can be approved with it.
+    /// [`Self::from_raw`] does not know it either.
+    Adopt = 19,
+}
+/// What [`Op::Change`] changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// The password object gets the next generation.
+    pub password: bool,
+    pub share: Share,
+}
+/// The share after an [`Op::Change`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Share {
+    /// There is none any more, or there was none.
+    None = 0,
+    /// The id names a new one. An earlier one ends.
+    New = 1,
+    /// The id names the present one.
+    Kept = 2,
+}
+impl Change {
+    pub const fn raw(self) -> u8 {
+        (self.share as u8) << 1 | self.password as u8
+    }
+    fn from_raw(value: u8) -> Option<Self> {
+        let share = [Share::None, Share::New, Share::Kept]
+            .into_iter()
+            .find(|share| *share as u8 == value >> 1)?;
+        Some(Self {
+            password: value & 1 == 1,
+            share,
+        })
+    }
 }
 impl Op {
     pub fn from_raw(value: u64) -> Option<Self> {
@@ -197,6 +313,14 @@ impl Op {
             Self::Renew,
             Self::Check,
             Self::Interval,
+            #[cfg(feature = "security-key")]
+            Self::SealShare,
+            #[cfg(feature = "security-key")]
+            Self::Share,
+            #[cfg(feature = "security-key")]
+            Self::Change,
+            #[cfg(feature = "security-key")]
+            Self::Replace,
         ]
         .into_iter()
         .find(|op| *op as u64 == value)
@@ -212,8 +336,14 @@ impl Op {
             Self::Approve => APPROVE_PAK + wrapped(PAK_PUBLIC) + 1,
             Self::Mark => MARK_PAK + wrapped(PAK_PUBLIC) + 1,
             Self::Renew => RENEW_PAK + wrapped(PAK_PUBLIC) + 1,
+            Self::Reapprove => REAPPROVE_PAK + wrapped(PAK_PUBLIC) + 1,
+            Self::Adopt => ADOPT_PAK + wrapped(PAK_PUBLIC) + 1,
             Self::Check => CHECK_ITEM + wrapped(SEALED_PUBLIC) + 1,
-            Self::Unseal => REQUEST_MAX,
+            Self::Unseal => UNSEAL_ITEM + wrapped(SEALED_PUBLIC) + 1,
+            Self::SealShare => 2 * DIGEST,
+            Self::Share => SHARE_ITEM + wrapped(SEALED_PUBLIC) + 1,
+            Self::Change => CHANGE_PAK + wrapped(PAK_PUBLIC) + 1,
+            Self::Replace => REPLACE_PAK + wrapped(PAK_PUBLIC) + 1 + DIGEST,
         }
     }
     pub const fn reply_len(self) -> usize {
@@ -223,12 +353,13 @@ impl Op {
             Self::Interval => 4,
             Self::Mark => DIGEST,
             Self::Approve => PHASES.len() * DIGEST,
-            Self::Renew => RENEWED * DIGEST,
+            Self::Renew | Self::Adopt => RENEWED * DIGEST,
             Self::CreatePak => wrapped(PAK_PUBLIC),
             Self::CreateEao => wrapped(EAO_PUBLIC),
             Self::EpochRead => 8 + NAME,
-            Self::Seal => wrapped(SEALED_PUBLIC) + NAME,
-            Self::Unseal => DIGEST,
+            Self::Seal | Self::SealShare => wrapped(SEALED_PUBLIC) + NAME,
+            Self::Unseal | Self::Share => DIGEST,
+            Self::Reapprove | Self::Change | Self::Replace => (RENEWED + PHASES.len()) * DIGEST,
         }
     }
     /// The part of the password request that a keyed request has: without the
@@ -238,10 +369,22 @@ impl Op {
             Self::Pcrs | Self::CreatePak | Self::CreateEao | Self::Interval => 0..0,
             Self::DefineEpoch | Self::EpochRead | Self::Check => 0..self.request_len(),
             Self::Seal => DIGEST..2 * DIGEST,
-            Self::EpochAdvance | Self::Approve | Self::Unseal | Self::Mark | Self::Renew => {
-                DIGEST..self.request_len()
-            }
+            Self::SealShare => 0..DIGEST,
+            Self::EpochAdvance
+            | Self::Approve
+            | Self::Unseal
+            | Self::Mark
+            | Self::Renew
+            | Self::Reapprove
+            | Self::Adopt
+            | Self::Share
+            | Self::Change => DIGEST..self.request_len(),
+            Self::Replace => DIGEST..self.request_len() - DIGEST,
         }
+    }
+    /// Where a request that names an epoch index has its number.
+    pub const fn number_at(self) -> usize {
+        self.keyed_request().end - 1
     }
     /// The program in a session salted to the endorsement key.
     const fn keyed_program(self) -> &'static [Do] {
@@ -320,6 +463,20 @@ impl Op {
                 Do::Sign(2),
                 Do::Sign(3),
             ],
+            Self::Adopt => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::PcrPair,
+                Do::EpochName,
+                Do::EpochValue,
+                Do::Srk,
+                Do::LoadPak,
+                Do::Sign(0),
+                Do::Sign(1),
+                Do::Sign(2),
+                Do::Sign(3),
+            ],
             Self::Check => &[
                 Do::Ek,
                 Do::Start,
@@ -348,18 +505,87 @@ impl Op {
                 Do::AuthValue,
                 Do::Unseal,
             ],
+            Self::SealShare => &[Do::Ek, Do::Start, Do::FlushEk, Do::Srk, Do::SealShare],
+            // `Unseal` without `AuthValue`.
+            Self::Share => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::Srk,
+                Do::LoadPak,
+                Do::LoadSealed,
+                Do::State,
+                Do::Bound,
+                Do::Verify,
+                Do::Authorize,
+                Do::Unseal,
+            ],
+            // `Renew` with the steps for the share, which `skips` leaves out without one.
+            Self::Change | Self::Reapprove => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::PcrPair,
+                Do::EpochName,
+                Do::EpochValue,
+                Do::Srk,
+                Do::LoadPak,
+                Do::Sign(PROVES),
+                Do::Check(0),
+                Do::Check(1),
+                Do::CheckShare,
+                Do::Sign(0),
+                Do::Sign(1),
+                Do::Sign(2),
+                Do::Sign(3),
+                Do::SignShare(0),
+                Do::SignShare(1),
+                Do::SignShare(2),
+            ],
+            // One PAK at a time: a TPM needs room for three objects only.
+            Self::Replace => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::PcrPair,
+                Do::EpochName,
+                Do::EpochValue,
+                Do::Srk,
+                Do::LoadPak,
+                Do::Sign(PROVES),
+                Do::Check(0),
+                Do::Check(1),
+                Do::FlushPak,
+                Do::LoadNewPak,
+                Do::Sign(0),
+                Do::Sign(1),
+                Do::Sign(2),
+                Do::Sign(3),
+                Do::SignShare(0),
+                Do::SignShare(1),
+                Do::SignShare(2),
+            ],
         }
     }
     /// Session attributes of a step that the principal authorizes (Part 2, 8.4).
     const fn attributes(self, step: Do) -> Option<u8> {
         match step {
             // Without the session anyone on the bus could answer that a signature is right.
-            Do::PcrPair | Do::EpochValue | Do::Present | Do::Check(_) => Some(AUDIT_SESSION),
-            Do::Srk if matches!(self, Self::CreatePak | Self::CreateEao | Self::Seal) => {
+            Do::PcrPair | Do::EpochValue | Do::Present | Do::Check(_) | Do::CheckShare => {
+                Some(AUDIT_SESSION)
+            }
+            Do::Srk
+                if matches!(
+                    self,
+                    Self::CreatePak | Self::CreateEao | Self::Seal | Self::SealShare
+                ) =>
+            {
                 Some(CONTINUE)
             }
-            Do::CreatePak | Do::CreateEao | Do::Seal => Some(CONTINUE | DECRYPT),
-            Do::Undefine | Do::Define | Do::Secret | Do::Sign(_) => Some(CONTINUE),
+            Do::CreatePak | Do::CreateEao | Do::Seal | Do::SealShare => Some(CONTINUE | DECRYPT),
+            Do::Undefine | Do::Define | Do::Secret | Do::Sign(_) | Do::SignShare(_) => {
+                Some(CONTINUE)
+            }
             Do::Unseal => Some(CONTINUE | ENCRYPT),
             _ => None,
         }
@@ -368,6 +594,8 @@ impl Op {
         match self {
             Self::Pcrs => &[Do::Pcr(7), Do::Pcr(13)],
             Self::Interval => &[Do::Interval],
+            // `start` refuses them.
+            Self::SealShare | Self::Share | Self::Change | Self::Replace => &[],
             Self::CreatePak => &[Do::Srk, Do::CreatePak],
             Self::CreateEao => &[Do::Srk, Do::CreateEao],
             Self::DefineEpoch => &[Do::Undefine, Do::Define],
@@ -393,7 +621,7 @@ impl Op {
                 Do::Sign(2),
             ],
             Self::Mark => &[Do::EpochValue, Do::Srk, Do::LoadPak, Do::Sign(0)],
-            Self::Renew => &[
+            Self::Renew | Self::Reapprove => &[
                 Do::Pcr(7),
                 Do::Pcr(13),
                 Do::EpochName,
@@ -403,6 +631,18 @@ impl Op {
                 Do::Sign(PROVES),
                 Do::Check(0),
                 Do::Check(1),
+                Do::Sign(0),
+                Do::Sign(1),
+                Do::Sign(2),
+                Do::Sign(3),
+            ],
+            Self::Adopt => &[
+                Do::Pcr(7),
+                Do::Pcr(13),
+                Do::EpochName,
+                Do::EpochValue,
+                Do::Srk,
+                Do::LoadPak,
                 Do::Sign(0),
                 Do::Sign(1),
                 Do::Sign(2),
@@ -443,9 +683,12 @@ enum Do {
     CreatePak,
     CreateEao,
     Seal,
+    SealShare,
     Undefine,
     Define,
     LoadPak,
+    /// Of an [`Op::Replace`], after [`Self::FlushPak`].
+    LoadNewPak,
     LoadEao,
     LoadSealed,
     Session,
@@ -458,6 +701,9 @@ enum Do {
     Sign(usize),
     /// The stored signature with this number, of the digest after those of the reply.
     Check(usize),
+    /// The same two for the share of an [`Op::Change`].
+    SignShare(usize),
+    CheckShare,
     State,
     Bound,
     Verify,
@@ -469,6 +715,7 @@ enum Do {
     Ek,
     Start,
     FlushEk,
+    FlushPak,
     PcrPair,
     Present,
     AuthValue,
@@ -484,6 +731,7 @@ impl Do {
             self,
             Self::Srk
                 | Self::LoadPak
+                | Self::LoadNewPak
                 | Self::LoadEao
                 | Self::LoadSealed
                 | Self::Session
@@ -503,6 +751,7 @@ impl Do {
             Self::CreatePak => SENSITIVE,
             Self::CreateEao => SENSITIVE + codec::EAO_DATA.len(),
             Self::Seal => SENSITIVE + DIGEST,
+            Self::SealShare => SENSITIVE,
             _ => 0,
         }
     }
@@ -596,9 +845,22 @@ pub struct Exchange {
     input: Zeroizing<[u8; REQUEST_MAX]>,
     reply: Zeroizing<[u8; REPLY_MAX]>,
     running: Running,
+    /// See [`Self::checked`].
+    checked: Option<[u8; DIGEST]>,
+    /// See [`Self::made`].
+    made: Option<([u8; NAME], u8)>,
+    /// See [`Self::only_new`].
+    only_new: bool,
     /// What the PAK signs or has signed.
     digests: [[u8; DIGEST]; PROVES + 1],
+    /// The same for a share: of its stored approval, then for each of [`PHASES`].
+    share: [[u8; DIGEST]; 1 + PHASES.len()],
     at: usize,
+    /// Of every operation with a [`Change`]: 0 with a share that stays, 1 without `CheckShare`, 4 without any step
+    /// for a share.
+    skips: usize,
+    /// policyRef of the share of an [`Op::Share`].
+    reference: [u8; SHARE_REFERENCE.len() + SHARE_ID],
     objects: [Option<ObjectHandle>; 3],
     session: Option<PolicySession>,
     salted: Option<HmacSession>,
@@ -641,7 +903,13 @@ impl Exchange {
                 name: [0; NAME],
                 counter: 0,
             },
+            checked: None,
+            made: None,
+            only_new: false,
             digests: [[0; DIGEST]; PROVES + 1],
+            share: [[0; DIGEST]; 1 + PHASES.len()],
+            skips: 0,
+            reference: [0; SHARE_REFERENCE.len() + SHARE_ID],
             at: 0,
             objects: [None; 3],
             session: None,
@@ -682,6 +950,24 @@ impl Exchange {
             number: number(),
             ..Self::new(op)
         }
+    }
+    /// The PCR 7 of this start, after the check of the loader that ADR-O2-RECOVERY describes
+    /// (amendment of 1 January 2027). Without it, or when the TPM has another one, [`Op::Reapprove`] and [`Op::Adopt`] sign nothing.
+    /// It comes from the loader and never from the caller of the operation.
+    pub fn checked(&mut self, pcr7: [u8; DIGEST]) {
+        self.checked = Some(pcr7);
+    }
+    /// The Name of the PAK that [`Op::CreatePak`] returned and the number that
+    /// [`Op::DefineEpoch`] took, both in this start and for the same holder. Without them, or
+    /// for others, [`Op::Adopt`] signs nothing. They come from the kernel and never from the
+    /// caller of the operation.
+    pub fn made(&mut self, pak: [u8; NAME], number: u8) {
+        self.made = Some((pak, number));
+    }
+    /// [`Op::DefineEpoch`] removes no index that is there: the exchange then ends, or the TPM
+    /// refuses. For a recovery start, in which the index can be of an account on another disk.
+    pub fn only_new(&mut self) {
+        self.only_new = true;
     }
     pub const fn op(&self) -> Op {
         self.op
@@ -809,6 +1095,15 @@ impl Exchange {
     /// impossible private length or with another public area than its template,
     /// before any TPM traffic.
     pub fn start(&mut self) -> Result<(), Error> {
+        if !self.keyed
+            && matches!(
+                self.op,
+                Op::SealShare | Op::Share | Op::Change | Op::Replace
+            )
+        {
+            self.abort();
+            return Err(Error::Input);
+        }
         if matches!(
             self.op,
             Op::DefineEpoch
@@ -818,22 +1113,71 @@ impl Exchange {
                 | Op::Unseal
                 | Op::Mark
                 | Op::Renew
+                | Op::Reapprove
+                | Op::Adopt
                 | Op::Check
+                | Op::Share
+                | Op::Change
+                | Op::Replace
         ) {
             self.epoch()?;
+        }
+        if self.only_new && !self.keyed && self.op == Op::DefineEpoch {
+            // Past `Undefine`: the TPM refuses to define one that is there.
+            self.at = 1;
         }
         match self.op {
             Op::EpochAdvance => codec::check_eao_public(self.area::<EAO_PUBLIC>(DIGEST)?.0),
             Op::Approve => codec::check_pak_public(self.area::<PAK_PUBLIC>(APPROVE_PAK)?.0),
             Op::Mark => codec::check_pak_public(self.area::<PAK_PUBLIC>(MARK_PAK)?.0),
             Op::Renew => codec::check_pak_public(self.area::<PAK_PUBLIC>(RENEW_PAK)?.0),
+            Op::Adopt => codec::check_pak_public(self.area::<PAK_PUBLIC>(ADOPT_PAK)?.0),
             Op::Check => {
                 codec::check_pak_public(self.area::<PAK_PUBLIC>(CHECK_PAK)?.0)?;
-                codec::check_sealed_public(self.area::<SEALED_PUBLIC>(CHECK_ITEM)?.0)
+                codec::check_sealed_public(
+                    self.area::<SEALED_PUBLIC>(CHECK_ITEM)?.0,
+                    codec::SEALED_ATTRIBUTES,
+                )
             }
             Op::Unseal => {
                 codec::check_pak_public(self.area::<PAK_PUBLIC>(UNSEAL_PAK)?.0)?;
-                codec::check_sealed_public(self.area::<SEALED_PUBLIC>(UNSEAL_ITEM)?.0)
+                codec::check_sealed_public(
+                    self.area::<SEALED_PUBLIC>(UNSEAL_ITEM)?.0,
+                    codec::SEALED_ATTRIBUTES,
+                )
+            }
+            Op::Share => {
+                let (fixed, id) = self.reference.split_at_mut(SHARE_REFERENCE.len());
+                fixed.copy_from_slice(SHARE_REFERENCE);
+                id.copy_from_slice(&self.input[4 * DIGEST + 8..SHARE_PAK]);
+                codec::check_pak_public(self.area::<PAK_PUBLIC>(SHARE_PAK)?.0)?;
+                codec::check_sealed_public(
+                    self.area::<SEALED_PUBLIC>(SHARE_ITEM)?.0,
+                    codec::SHARE_ATTRIBUTES,
+                )
+            }
+            Op::Reapprove => {
+                match self.change()?.share {
+                    Share::None => self.skips = 1 + PHASES.len(),
+                    Share::Kept if self.keyed => {}
+                    _ => return Err(Error::Input),
+                }
+                codec::check_pak_public(self.area::<PAK_PUBLIC>(REAPPROVE_PAK)?.0)
+            }
+            Op::Change | Op::Replace => {
+                let change = self.change()?;
+                if self.op == Op::Replace {
+                    if !change.password || change.share == Share::Kept {
+                        return Err(Error::Input);
+                    }
+                    codec::check_pak_public(self.area::<PAK_PUBLIC>(REPLACE_PAK)?.0)?;
+                }
+                self.skips = match change.share {
+                    Share::None => 1 + PHASES.len(),
+                    Share::New => 1,
+                    Share::Kept => 0,
+                };
+                codec::check_pak_public(self.area::<PAK_PUBLIC>(CHANGE_PAK)?.0)
             }
             _ => Ok(()),
         }
@@ -991,6 +1335,7 @@ impl Exchange {
                     step if step.cleans() => self.forget(step),
                     _ => self.at += 1,
                 }
+                self.skip();
                 self.given = None;
             }
         }
@@ -1049,6 +1394,23 @@ impl Exchange {
         Some(Do::FlushObject(object))
     }
 
+    /// Past the steps of [`Op::Change`] for a share that is new, or that there is not.
+    fn skip(&mut self) {
+        while !self.aborted
+            && match self.pending() {
+                Some(Do::CheckShare) => self.skips > 0,
+                Some(Do::SignShare(_)) => self.skips > 1,
+                _ => false,
+            }
+        {
+            self.at += 1;
+        }
+    }
+
+    fn change(&self) -> Result<Change, Error> {
+        Change::from_raw(self.input[CHANGE_AT]).ok_or(Error::Input)
+    }
+
     fn forget(&mut self, step: Do) {
         match step {
             Do::FlushObject(object) => self.objects[object] = None,
@@ -1071,10 +1433,19 @@ impl Exchange {
 
     /// The epoch index that the last byte of the request names.
     fn epoch(&self) -> Result<NvIndex, Error> {
-        match self.input[self.op.request_len() - 1] {
+        match self.input[self.op.number_at()] {
             number @ 0..EPOCHS => NvIndex::new(EPOCH_FIRST + u32::from(number)),
             _ => Err(Error::Input),
         }
+    }
+
+    /// Whether this PAK and this number are those of [`Self::made`]. The Name comes from the
+    /// request: nobody signs the one that the TPM gives for a loaded object.
+    fn adopts(&self) -> bool {
+        let mut pak = [0; NAME];
+        pak[1] = 0x0B;
+        pak[2..].copy_from_slice(&sha256(&[self.array::<PAK_PUBLIC>(ADOPT_PAK)]));
+        self.made == Some((pak, self.input[self.op.request_len() - 1]))
     }
 
     fn object(&self, object: usize) -> Result<ObjectHandle, Error> {
@@ -1103,6 +1474,11 @@ impl Exchange {
                 auth_policy: self.array(DIGEST),
                 data: self.array::<DIGEST>(2 * DIGEST),
             },
+            Do::SealShare => Request::CreateShare {
+                parent: parent()?,
+                auth_policy: first,
+                data: self.array(DIGEST),
+            },
             Do::Undefine => Request::NvUndefineSpace {
                 index: self.epoch()?,
                 owner_auth: empty,
@@ -1111,12 +1487,17 @@ impl Exchange {
                 index: self.epoch()?,
                 auth_policy: first,
             },
-            Do::LoadPak => {
+            Do::LoadPak | Do::LoadNewPak => {
                 let at = match self.op {
+                    Op::Replace if matches!(step, Do::LoadNewPak) => REPLACE_PAK,
                     Op::Approve => APPROVE_PAK,
                     Op::Mark => MARK_PAK,
                     Op::Renew => RENEW_PAK,
+                    Op::Reapprove => REAPPROVE_PAK,
+                    Op::Adopt => ADOPT_PAK,
                     Op::Check => CHECK_PAK,
+                    Op::Share => SHARE_PAK,
+                    Op::Change | Op::Replace => CHANGE_PAK,
                     _ => UNSEAL_PAK,
                 };
                 let (public, private) = self.area(at)?;
@@ -1137,6 +1518,7 @@ impl Exchange {
             Do::LoadSealed => {
                 let (public, private) = self.area(match self.op {
                     Op::Check => CHECK_ITEM,
+                    Op::Share => SHARE_ITEM,
                     _ => UNSEAL_ITEM,
                 })?;
                 Request::LoadSealed {
@@ -1157,6 +1539,14 @@ impl Exchange {
                 session: session()?,
                 code: CC_NV_INCREMENT,
             },
+            #[cfg(feature = "measure-index")]
+            Do::Increment => Request::NvWrite {
+                index: self.epoch()?,
+                auth: Auth::Policy(session()?),
+                data: &[0, 0, 0, 0, 0, 0, 0, 1],
+                offset: 0,
+            },
+            #[cfg(not(feature = "measure-index"))]
             Do::Increment => Request::NvIncrement {
                 index: self.epoch()?,
                 auth: Auth::Policy(session()?),
@@ -1181,6 +1571,16 @@ impl Exchange {
                     _ => RENEW_MACS + at * DIGEST,
                 }),
             },
+            Do::SignShare(at) => Request::Sign {
+                key: self.object(KEY)?,
+                auth: Password::new(first)?,
+                digest: &self.share[1 + at],
+            },
+            Do::CheckShare => Request::VerifySignature {
+                key: self.object(KEY)?,
+                digest: &self.share[0],
+                signature: self.array(CHANGE_MAC),
+            },
             Do::State => Request::PolicyPcrSet {
                 session: session()?,
                 pcrs: PCRS,
@@ -1199,7 +1599,10 @@ impl Exchange {
             Do::Authorize => Request::PolicyAuthorize {
                 session: session()?,
                 approved_policy: self.array(DIGEST),
-                policy_ref: self.array::<REFERENCE>(4 * DIGEST + 8),
+                policy_ref: match self.op {
+                    Op::Share => &self.reference[..],
+                    _ => self.array::<REFERENCE>(4 * DIGEST + 8),
+                },
                 key_sign: self.key.as_ref().ok_or(Error::Input)?,
                 ticket: self.ticket.as_ref().ok_or(Error::Input)?,
             },
@@ -1222,10 +1625,13 @@ impl Exchange {
                 },
                 secret: &self.salt[..self.salt_len()],
                 nonce_caller: self.given().first_chunk().ok_or(Error::Length)?,
-                policy: matches!(self.op, Op::Unseal),
+                policy: matches!(self.op, Op::Unseal | Op::Share),
             },
             Do::FlushEk => Request::FlushObject {
                 handle: self.object(EK)?,
+            },
+            Do::FlushPak => Request::FlushObject {
+                handle: self.object(KEY)?,
             },
             Do::PcrPair => Request::PcrReadPair { pcrs: [7, 13] },
             Do::Interval => Request::Properties {
@@ -1274,7 +1680,7 @@ impl Exchange {
                 }
             }
             (Do::LoadEao, Response::Object { handle, .. }) => self.objects[KEY] = Some(handle),
-            (Do::LoadPak, Response::Object { handle, name }) => {
+            (Do::LoadPak | Do::LoadNewPak, Response::Object { handle, name }) => {
                 self.objects[KEY] = Some(handle);
                 self.key = Some(Name::new(name)?);
             }
@@ -1300,6 +1706,7 @@ impl Exchange {
                 self.reply[..4].copy_from_slice(&interval(&response)?.to_le_bytes());
             }
             (Do::FlushEk, Response::Empty) => self.objects[EK] = None,
+            (Do::FlushPak, Response::Empty) => self.objects[KEY] = None,
             (Do::Verify, Response::Verified(ticket)) => self.ticket = Some(ticket),
             (
                 Do::Undefine
@@ -1334,7 +1741,11 @@ impl Exchange {
                 self.reply[..8].copy_from_slice(&running.counter.to_le_bytes());
                 self.reply[8..8 + NAME].copy_from_slice(&running.name);
             }
-            (Op::Approve, Do::Pcr(13) | Do::PcrPair) if running.pcr13 != PHASES[0] => self.abort(),
+            (Op::Approve | Op::Change | Op::Replace, Do::Pcr(13) | Do::PcrPair)
+                if running.pcr13 != PHASES[0] =>
+            {
+                self.abort();
+            }
             (Op::Approve, Do::EpochValue) => {
                 let generation = u32::from_le_bytes(*self.array(DIGEST));
                 for (digest, pcr13) in self.digests.iter_mut().zip(&PHASES) {
@@ -1344,7 +1755,13 @@ impl Exchange {
             (Op::Mark, Do::EpochValue) => {
                 self.digests[0] = mark(&self.input[DIGEST..MARK_PAK], running.counter);
             }
-            (Op::Renew | Op::Check, Do::Pcr(13) | Do::PcrPair) if running.pcr13 != RECOVERY => {
+            (Op::Renew | Op::Check | Op::Reapprove | Op::Adopt, Do::Pcr(13) | Do::PcrPair)
+                if running.pcr13 != RECOVERY
+                    && (self.op != Op::Check || running.pcr13 != PHASES[0])
+                    || self.op == Op::Adopt && !self.adopts()
+                    || matches!(self.op, Op::Reapprove | Op::Adopt)
+                        && self.checked != Some(running.pcr7) =>
+            {
                 self.abort();
             }
             (Op::Check, Do::EpochValue) => {
@@ -1356,13 +1773,41 @@ impl Exchange {
                     *digest = approval(running, pcr13, next, generation);
                 }
             }
-            (Op::Renew, Do::EpochValue) => {
+            (Op::Adopt, Do::EpochValue) => {
+                let generation = u32::from_le_bytes(*self.array(DIGEST));
+                let state = &self.input[RENEW_STATE..RENEW_MACS];
+                let Some(next) = running.counter.checked_add(1) else {
+                    return self.abort();
+                };
+                for (digest, pcr13) in self.digests.iter_mut().zip(&PHASES) {
+                    *digest = approval(running, pcr13, next, generation);
+                }
+                self.digests[PHASES.len()] = mark(state, next);
+            }
+            (Op::Renew | Op::Reapprove | Op::Change | Op::Replace, Do::EpochValue) => {
                 let old = u32::from_le_bytes(*self.array(DIGEST));
                 let state = &self.input[RENEW_STATE..RENEW_MACS];
                 let now = running.counter;
-                let (Some(new), Some(next)) = (old.checked_add(1), now.checked_add(1)) else {
+                let stored = Running {
+                    pcr7: match self.op {
+                        Op::Reapprove => *self.array(REAPPROVE_PCR7),
+                        _ => running.pcr7,
+                    },
+                    ..*running
+                };
+                // `start` took the byte already.
+                let same = self.op != Op::Renew && !self.change().is_ok_and(|c| c.password);
+                let new = old.checked_add(u32::from(!same));
+                let (Some(new), Some(next)) = (new, now.checked_add(1)) else {
                     return self.abort();
                 };
+                if self.op != Op::Renew {
+                    let id = &self.input[CHANGE_ID..CHANGE_MAC];
+                    self.share[0] = share_approval(&stored, &PHASES[0], now, id);
+                    for (digest, pcr13) in self.share[1..].iter_mut().zip(&PHASES) {
+                        *digest = share_approval(running, pcr13, next, id);
+                    }
+                }
                 let renewed = |phase| approval(running, phase, next, new);
                 let [first, second, third] = &PHASES;
                 self.digests = [
@@ -1370,7 +1815,7 @@ impl Exchange {
                     renewed(second),
                     renewed(third),
                     mark(state, next),
-                    approval(running, first, now, old),
+                    approval(&stored, first, now, old),
                     mark(state, now),
                     sha256(&[PROOF]),
                 ];
@@ -1388,7 +1833,10 @@ impl Exchange {
         }
         let mut buffer = [0; codec::MAX_COMMAND];
         let command = self.encode(step, &mut buffer)?;
-        if matches!(step, Do::CreatePak | Do::CreateEao | Do::Seal | Do::Unseal) {
+        if matches!(
+            step,
+            Do::CreatePak | Do::CreateEao | Do::Seal | Do::SealShare | Do::Unseal
+        ) {
             command.check(bytes)?;
         } else {
             match (step, command.decode(bytes)?) {
@@ -1404,6 +1852,7 @@ impl Exchange {
                 }
                 (Do::Srk, Response::Object { handle, .. }) => self.objects[SRK] = Some(handle),
                 (Do::Present, Response::NvIndexPresent(false)) => self.at += 2,
+                (Do::Present, _) if self.only_new => self.abort(),
                 // The principal sees what it authorizes in the command `Sign`.
                 (Do::PcrPair, Response::PcrPair([pcr7, pcr13])) => {
                     (self.running.pcr7, self.running.pcr13) = (pcr7, pcr13);

@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 pub mod zones;
 
 /// Newest supported schema. A record uses the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = SCHEMA_V12;
+pub const SCHEMA_VERSION: u32 = SCHEMA_V13;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
@@ -33,12 +33,16 @@ const SCHEMA_V10: u32 = 10;
 /// Schema 11 adds the correction of the clock, in byte 13 of the record.
 const SCHEMA_V11: u32 = 11;
 /// Schema 12 adds the keyboard layout, in byte 14 of the record. Every later schema keeps it
-/// there: `later_keyboard` reads it from a record that this version cannot read.
+/// there: `later` reads it from a record that this version cannot read.
 const SCHEMA_V12: u32 = 12;
+/// Schema 13 adds the names of documents on the desktop, in the high bit of the contrast byte.
+const SCHEMA_V13: u32 = 13;
 /// The last place that schema 10 may hold. A longer table needs a new schema with a limit of its
 /// own: an older system must see an unknown schema, not a damaged record that it writes over.
 const LAST_PLACE_V10: u16 = 419;
 const _: () = assert!(zones::COUNT == LAST_PLACE_V10 as usize);
+// The same for these lists: a longer one needs a new schema.
+const _: () = assert!(LANGUAGES.len() == 24 && LOCK_MINUTES.len() == 4 && BLANK_MINUTES.len() == 5);
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -139,18 +143,6 @@ impl Zone {
             return None;
         }
         Some(Self(number))
-    }
-
-    /// The next of the five zones on the row in Settings; `None` cannot be chosen.
-    /// The row shows UTC for `None`, so the step after it is the same.
-    pub fn next(self) -> Self {
-        if self == Self::None {
-            Self::Azores
-        } else if self.0 < Self::Eastern.0 {
-            Self(self.0 + 1)
-        } else {
-            Self::Utc
-        }
     }
 
     /// Seconds to add to `unix` for the time on the clock.
@@ -261,6 +253,7 @@ pub struct Settings {
     timers: Timers,
     language: Language,
     zone: Zone,
+    hide_documents: bool,
 }
 
 impl Settings {
@@ -291,6 +284,7 @@ impl Settings {
             timers: Timers::DEFAULT,
             language: Language::NONE,
             zone: Zone::None,
+            hide_documents: false,
         })
     }
 
@@ -333,6 +327,18 @@ impl Settings {
 
     pub const fn sticky_keys(self) -> bool {
         self.sticky_keys
+    }
+
+    /// The desktop shows no names of documents.
+    pub const fn with_hide_documents(self, hide_documents: bool) -> Self {
+        Self {
+            hide_documents,
+            ..self
+        }
+    }
+
+    pub const fn hide_documents(self) -> bool {
+        self.hide_documents
     }
 
     pub const fn with_timers(self, timers: Timers) -> Self {
@@ -669,7 +675,8 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
     bytes[4] = match settings.contrast {
         Contrast::Standard => 0,
         Contrast::High => 1,
-    } | ((settings.zone.0 >> 6) as u8) << 1;
+    } | ((settings.zone.0 >> 6) as u8) << 1
+        | u8::from(settings.hide_documents) << 7;
     bytes[5] = match settings.pointer_size {
         PointerSize::Standard => 0,
         PointerSize::Large => 1,
@@ -691,13 +698,17 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     };
     // Older schemas reserved the later bytes, so they must be zero there and
     // mean the defaults.
-    let zone = Zone(u16::from(bytes[1] >> 1 & 0x3f) | u16::from(bytes[4] >> 1) << 6);
+    let zone = Zone(u16::from(bytes[1] >> 1 & 0x3f) | u16::from(bytes[4] >> 1 & 0x3f) << 6);
     let last = if version < SCHEMA_V10 {
         Zone::Eastern.0
     } else {
         LAST_PLACE_V10
     };
     if zone.0 > last {
+        return None;
+    }
+    let hide_documents = bytes[4] >> 7 != 0;
+    if hide_documents && version < SCHEMA_V13 {
         return None;
     }
     let contrast = match (version, bytes[4] & 1) {
@@ -748,6 +759,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
                 .with_timers(timers)
                 .with_language(language)
                 .with_zone(zone)
+                .with_hide_documents(hide_documents)
         })
 }
 
@@ -757,7 +769,9 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     // Older readers reject either slot with an unknown schema, even the inactive one.
     let needs =
         |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
-    let version = if record.keyboard != 0 {
+    let version = if needs(Settings::hide_documents) {
+        SCHEMA_V13
+    } else if record.keyboard != 0 {
         SCHEMA_V12
     } else if record.correction != Correction::NONE {
         SCHEMA_V11
@@ -792,35 +806,87 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     bytes
 }
 
-/// The keyboard layout after `recover` gave `UnsupportedVersion`. The computer went back to this
-/// version, and a password has to be typed on the keys that the person had. Only this byte of the
-/// last whole record is used, as in ordinary recovery: a damaged slot does not count. Without a
-/// whole record, or with two of the same generation, it is 0.
-pub fn later_keyboard<M: SettingsMedia>(media: &mut M) -> u8 {
-    let mut last = (0, 0);
+/// What a record of a later version still tells this one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Later {
+    pub settings: Settings,
+    pub correction: Correction,
+    pub keyboard: u8,
+}
+
+/// The choices after `recover` gave `UnsupportedVersion`: the computer went back to this version,
+/// and the person keeps the own keys, text size and lock time. Only bytes with a fixed place are
+/// used, from the last whole record; none when it is not clear which that is. Each value that
+/// this version does not know becomes that of `defaults` and leaves the others alone.
+pub fn later<M: SettingsMedia>(media: &mut M, defaults: Settings) -> Result<Option<Later>, Error> {
+    let (mut last, mut found) = (0, None);
     for slot in 0..2 {
-        let Ok(bytes) = read_slot(media, slot) else {
-            return 0;
-        };
+        let bytes = read_slot(media, slot)?;
         if !sealed(&bytes) {
             continue;
         }
-        let version = bytes[8..12]
-            .iter()
-            .rev()
-            .fold(0, |sum, byte| sum << 8 | u32::from(*byte));
-        let generation = bytes[16..24]
-            .iter()
-            .rev()
-            .fold(0, |sum, byte| sum << 8 | u64::from(*byte));
-        let keyboard = if version < SCHEMA_V12 { 0 } else { bytes[14] };
-        if generation > last.0 {
-            last = (generation, keyboard);
-        } else if generation == last.0 {
-            last.1 = 0;
+        let word = |at: usize| u64::from_le_bytes(core::array::from_fn(|n| bytes[at + n]));
+        let generation = word(16);
+        if generation > last {
+            last = generation;
+            found = Some(Later {
+                settings: known_settings(word(24).to_le_bytes(), defaults),
+                correction: Correction::from_quarters(bytes[13] as i8).unwrap_or_default(),
+                keyboard: bytes[14],
+            });
+        } else if generation == last {
+            found = None;
         }
     }
-    last.1
+    Ok(found)
+}
+
+/// `decode_settings` for a value of a later version, where every part stands on its own.
+fn known_settings(bytes: [u8; 8], defaults: Settings) -> Settings {
+    let theme = match bytes[0] {
+        0 => Theme::System,
+        1 => Theme::Light,
+        2 => Theme::Dark,
+        _ => defaults.theme,
+    };
+    let motion = match bytes[1] & 0x81 {
+        0 => Motion::Normal,
+        1 => Motion::Reduced,
+        0x81 => Motion::None,
+        _ => defaults.motion,
+    };
+    let number = u16::from(bytes[1] >> 1 & 0x3f) | u16::from(bytes[4] >> 1 & 0x3f) << 6;
+    let zone = Zone::from_number(number).unwrap_or(Zone::Utc);
+    let pointer_size = match bytes[5] {
+        0 => PointerSize::Standard,
+        1 => PointerSize::Large,
+        2 => PointerSize::ExtraLarge,
+        _ => defaults.pointer_size,
+    };
+    let known = |position: u8, list: &[u8], usual| {
+        Some(position)
+            .filter(|position| usize::from(*position) < list.len())
+            .unwrap_or(usual)
+    };
+    let timers = Timers {
+        blank: known(bytes[6] >> 2 & 7, &BLANK_MINUTES, defaults.timers.blank),
+        lock: known(bytes[6] >> 5, &LOCK_MINUTES, defaults.timers.lock),
+    };
+    let size = u16::from_le_bytes([bytes[2], bytes[3]]);
+    Settings::new(theme, size, false)
+        .unwrap_or(Settings { theme, ..defaults })
+        .with_motion(motion)
+        .with_contrast(match bytes[4] & 1 {
+            0 => Contrast::Standard,
+            _ => Contrast::High,
+        })
+        .with_pointer(pointer_size, bytes[6] & 1 != 0)
+        .with_right_primary(bytes[6] & 2 != 0)
+        .with_sticky_keys(bytes[7] >> 7 != 0)
+        .with_timers(timers)
+        .with_language(Language::from_number(bytes[7] & 0x7f).unwrap_or_default())
+        .with_zone(zone)
+        .with_hide_documents(bytes[4] >> 7 != 0)
 }
 
 /// Whether the magic and the checksum of a slot are right, in any schema.

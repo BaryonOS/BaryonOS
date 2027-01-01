@@ -13,7 +13,7 @@ measurements. The SDK does not use this compressor.
 
 The synthetic project contains Markdown, CBOR, PNG and a small prepared index.
 The [input digests](evidence/inputs.b3) bind the fixtures. Measurements used
-59,604,529 input bytes on an x86-64 Linux host with a Ryzen 9 9950X3D, ext4 and
+59,604,529 input bytes on one local x86-64 Linux computer, ext4 and
 Rust 1.100.0. One warm-up preceded five trials in separate processes without
 cache eviction. Values below are medians for elapsed operation time inside
 the process, in milliseconds. Peak usage is the median process VmHWM in KiB.

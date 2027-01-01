@@ -149,7 +149,12 @@ impl Names {
     }
     /// A name in the language of the screen, in English and as people there say it.
     fn all(&self, index: usize) -> [Option<&'static str>; 3] {
-        [self.shown, self.english, self.local].map(|names| text(names, index))
+        let mut all = [self.shown, self.english, self.local].map(|names| text(names, index));
+        if self.english.is_none() {
+            // Without the language file a place can still be found.
+            all[1] = zones::name(index as u16 + 1).and_then(|name| name.rsplit('/').next());
+        }
+        all
     }
 }
 
@@ -219,6 +224,10 @@ pub fn spoken(zone: Zone, language: &str) -> bool {
 fn text(names: Option<Words<'static>>, index: usize) -> Option<&'static str> {
     names?.get(index)
 }
+/// The code of the country of a place, such as NL.
+pub fn country_code(zone: Zone) -> Option<&'static str> {
+    zones::country_entry(zones::country(zone.number())?).map(|(code, _)| code)
+}
 fn number(name: &str) -> Option<Zone> {
     let mut all = 1..=zones::COUNT as u16;
     Zone::from_number(all.find(|place| zones::name(*place) == Some(name))?)
@@ -246,7 +255,7 @@ fn same(name: &str, query: &str) -> bool {
     words(name).flat_map(plain).eq(words(query).flat_map(plain))
 }
 /// Without capitals and accents.
-fn plain(word: &str) -> impl Iterator<Item = char> + '_ {
+pub fn plain(word: &str) -> impl Iterator<Item = char> + '_ {
     let double = |c| match c {
         'ß' => ['s', 's'],
         'æ' => ['a', 'e'],

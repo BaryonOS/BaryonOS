@@ -14,6 +14,7 @@ Historical inventory baseline: 34de89f2880a5a4f908d4731d4b15dd8627c1e4e
 Reviewed addition: cipher 0.5.3 from 1d465d07a29ac1b955e6dbe75bce5606f69acb42.
 Archive and licence provenance: docs/legal/j20-cipher-0.5.3.json in the source repository.
 Reviewed addition: p384 0.14.0 and the crates it brings, for the sealed TPM sessions of sign-in.
+Reviewed addition: argon2 0.6.0 and the crates it brings, for the key that sign-in derives from a password.
 
 ========================================================================
 Profile A inventory (the image SBOM identifies exact linked versions)
@@ -261,6 +262,21 @@ wnaf 0.14.1
 num-traits 0.2.19
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
   Copyright (c) 2014 The Rust Project Developers
+
+argon2 0.6.0
+  Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
+  Copyright (c) 2021-2026 The RustCrypto Project Developers
+
+base64ct 1.8.3
+  Licence used: Apache-2.0 (offered as: Apache-2.0 OR MIT)
+  Copyright (c) 2014 Steve "Sc00bz" Thomas (steve at tobtu dot com)
+  Copyright (c) 2021-2025 The RustCrypto Project Developers
+
+blake2 0.11.0
+  Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
+  Copyright (c) 2017-2026 The RustCrypto Project Developers
+  Copyright (c) 2017 Artyom Pavlov
+  Copyright (c) 2015-2016 The blake2-rfc Developers, Cesar Barros
 
 ========================================================================
 Included only when the boot loader is built with signed boot

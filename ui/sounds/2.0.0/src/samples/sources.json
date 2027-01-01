@@ -1,0 +1,110 @@
+{
+ "collection": "Versilian Community Sample Library 1.2.2",
+ "author": "Versilian Studios LLC and contributors",
+ "licence": "CC0 1.0",
+ "page": "https://versilian-studios.com/vcsl/",
+ "archive": "https://www.dropbox.com/s/t9i75ur4i0x0n1j/VCSL-1.2.2-RC.zip",
+ "read": "2027-01-01",
+ "files": [
+  {
+   "file": "Anvil_Hit2_v2_rr1_Mid.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Anvil/Anvil_Hit2_v2_rr1_Mid.wav",
+   "sha256": "5a104c9e7309b0b99f0f56d023959a0fc21000d886bcaee8f85b8dccf3b9afd1"
+  },
+  {
+   "file": "BDrumNew_hit_v3_rr1_Sum.wav",
+   "path": "VCSL-1.2.2-RC/Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr1_Sum.wav",
+   "sha256": "a2d8829e8b2b59e8afb12fa396b01758827059339c2a84ad066d17b36c82d1ff"
+  },
+  {
+   "file": "BrakeDrum1_Bowed_rr2_Mid.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Brake Drum/BrakeDrum1_Bowed_rr2_Mid.wav",
+   "sha256": "898d3f1fa9a763af0442b088d8e0c8fcb0aaf80b7f032b6b54300d16d393581c"
+  },
+  {
+   "file": "BrakeDrum1_YarnM_v3_rr1_Mid.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Brake Drum/BrakeDrum1_YarnM_v3_rr1_Mid.wav",
+   "sha256": "029ad3644d14a2eb9939c4fc461004443c88599653534c68a2b9f81559c62817"
+  },
+  {
+   "file": "BrakeDrum2_Hammer1_v2_rr1_Mid.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Brake Drum/BrakeDrum2_Hammer1_v2_rr1_Mid.wav",
+   "sha256": "cd1b6ee78ba1127b0f85d4a135139120070b7efd6a340d3f2b88db72adedf0c4"
+  },
+  {
+   "file": "Cabasa1_Hit_rr1_Mid.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Cabasa/Cabasa1_Hit_rr1_Mid.wav",
+   "sha256": "0290fec6f2e39d3757c6d69562ef50d47c4ec7da2e2947110e7738896b4f378d"
+  },
+  {
+   "file": "Cabasa1_Rub_v1_rr1_Mid.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Cabasa/Cabasa1_Rub_v1_rr1_Mid.wav",
+   "sha256": "4f2e5f286469423846eff578dbc7c79c280ba272913fbe1f599c3ff3a13b0027"
+  },
+  {
+   "file": "Cajon_hit1_f_rr1.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Cajon/Cajon_hit1_f_rr1.wav",
+   "sha256": "18241c7c9f73dc9edfe6402371fefba5584ed5f9bc6fe827d3bba945841301d6"
+  },
+  {
+   "file": "Cajon_hit2_f_rr1.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Cajon/Cajon_hit2_f_rr1.wav",
+   "sha256": "ad85e345189439370fb54676813affba0e46f5d9f502aa63e995a2ea7a831960"
+  },
+  {
+   "file": "Cajon_hit3_f_rr1.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Cajon/Cajon_hit3_f_rr1.wav",
+   "sha256": "be3abbe090a25907177796579442823e9ebb84aab4d616339fb70660eaa43800"
+  },
+  {
+   "file": "Claves1_Hit_v2_rr1_Mid.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Claves/Claves1_Hit_v2_rr1_Mid.wav",
+   "sha256": "bcabe27330761309eb4b4f6207e6e3b4be59815df86449ac05bfb9b81f19efc9"
+  },
+  {
+   "file": "Darbuka_1_hit_vl2_rr1.wav",
+   "path": "VCSL-1.2.2-RC/Membranophones/Struck Membranophones/Darbuka/Darbuka_1_hit_vl2_rr1.wav",
+   "sha256": "9775c01e17a2713c239c552b63c3b6e9068f782c70128737390f8508f14cffb0"
+  },
+  {
+   "file": "Darbuka_2_hit_vl2_rr1.wav",
+   "path": "VCSL-1.2.2-RC/Membranophones/Struck Membranophones/Darbuka/Darbuka_2_hit_vl2_rr1.wav",
+   "sha256": "86aab33549dc1225ab3d2158675b0abfa76279274e453602bb80c3b88640558b"
+  },
+  {
+   "file": "Darbuka_3_hit_vl2_rr1.wav",
+   "path": "VCSL-1.2.2-RC/Membranophones/Struck Membranophones/Darbuka/Darbuka_3_hit_vl2_rr1.wav",
+   "sha256": "ba755558fc30e112808a57543c8ae5d25bc09b1db3244d789fa898ff1eda0cb5"
+  },
+  {
+   "file": "LogDrumHi_MedM_v3_rr1_Sum.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Slit Drum/LogDrumHi_MedM_v3_rr1_Sum.wav",
+   "sha256": "e56b10659b821bbf4eeb3cc371f42ea60414adcbd66ad0ead9e7a62cdd11fe3f"
+  },
+  {
+   "file": "LogDrumLo_MedM_v2_rr1_Sum.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Slit Drum/LogDrumLo_MedM_v2_rr1_Sum.wav",
+   "sha256": "609a9ae5441a007371e0dc3120d7e6d4ad5d23073f5f4fb3f16d0dc08823dfc4"
+  },
+  {
+   "file": "LogDrumLo_MedM_v3_rr1_Sum.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Slit Drum/LogDrumLo_MedM_v3_rr1_Sum.wav",
+   "sha256": "1428c9b05398c3b08aac4c36c5c5f57c52bca3c89627d693f3ecc00759c43fea"
+  },
+  {
+   "file": "Mid_ShakerHighFaster_Up_rr1.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Up_rr1.wav",
+   "sha256": "45ae715ce4f64280c9d8fa7eacb4e7003127b93c59c08e95125b67b173cf98e0"
+  },
+  {
+   "file": "claves_mf.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Claves/Legacy/claves_mf.wav",
+   "sha256": "7906ca75132d3374a00d12c23b030807107e4576716b6a437a9a6a8c7824b291"
+  },
+  {
+   "file": "glass1_D#4_Fast_1_Decay.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Friction Idiophones/Wine Glasses/Releases/Fast/glass1_D#4_Fast_1_Decay.wav",
+   "sha256": "bab9b423a5c9177d07d899f10f281f1cd6085704859a7f25b3cc80cefb9c0083"
+  }
+ ]
+}

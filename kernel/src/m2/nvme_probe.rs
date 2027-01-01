@@ -21,7 +21,7 @@ use kernel_core::{dma_faults::Fault, Frames, Owner, PAGE};
 use nvme_driver::{Completion, Error, Operation, Page, IDENTITY_BYTES};
 use pci_core::storage::{only_nvme, NoTarget};
 
-const DISK_BYTES: u64 = 64 << 20;
+const DISK_BYTES: u64 = 192 << 20;
 /// A test device at one of these places on bus 0: memory is reserved for the USB controller, and
 /// this is how its firmware behaves.
 pub const RESERVED: [(u8, u8); 3] = [

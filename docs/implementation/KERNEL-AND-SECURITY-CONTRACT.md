@@ -10,7 +10,7 @@ This is an own Rust microkernel. seL4 serves as a public knowledge source for ca
 |---|---|
 | Machine | The M1 profile: QEMU q35, TCG, x86_64, one CPU, 256 MiB RAM, no network or host disk |
 | Kernel | Rust `no_std`, `panic=abort`, `x86_64-unknown-none`, `code-model=small`; minimal assembly |
-| Boot compatibility | Existing M1 `BootInfo` v1.1, 128 bytes; physical pointers; kernel VA=PA=`0x02000000`, reserved range 32–48 MiB |
+| Boot compatibility | Existing M1 `BootInfo` v1.1, 128 bytes; physical pointers; kernel VA=PA=`0x02000000`, reserved range 32–64 MiB less one page |
 | Page size | Own four-level paging, exclusively 4 KiB pages; no huge pages, PCID, demand paging or userspace MMIO |
 | Processes | At most 16 processes; exactly one thread per address space; no shared user memory |
 | Executables | Own small static ELF64 test programs, System V calling convention, no host libc, TLS or dynamic linker |
@@ -32,7 +32,7 @@ All ranges are half-open: the end address is not included. Each address space ha
 |---|---|
 | `0x00000000–0x00001000` | Unmapped; null page |
 | `0x00001000–0x40000000` | Supervisor-only identity area; map exclusively actually needed RAM pages and explicit boot reservations, never gaps or devices automatically |
-| `0x02000000–0x03000000` | M1 kernel reservation within this supervisor area; map image pages according to ELF segment rights |
+| `0x02000000–0x03FFF000` | Kernel reservation within this supervisor area; map image pages according to ELF segment rights |
 | `0x40000000–0x60000000` | User ELF segments; first text at `0x40000000`; only actually loaded segments present |
 | `0x60000000–0x60010000` | First fixed user heap, 64 KiB, read/write, NX |
 | `0x7ffee000–0x7ffef000` | Unmapped lower stack guard |
@@ -327,12 +327,14 @@ observer calls `0xD0` and `0xD1`; its manifest binds the sessions, no process
 there holds `SESSION_ISSUE`, and `0xD2`–`0xD4` return `-2 ENOSYS` before
 argument validation. That profile is a QEMU acceptance fixture for the
 observer path, not a product issuer model: the boot manifest, not a
-process, opens and binds the sessions. Every other profile returns
+process, opens and binds the sessions. In a product with a sign-in
+(`native-sign-in`) init has `SESSION_ISSUE` and uses `0xD2`–`0xD4`; there `0xD0`
+and `0xD1` return `-2 ENOSYS` for everybody. Every other profile returns
 `-2 ENOSYS` for all five, and every profile does so for the reserved
-numbers `0xD6`–`0xDF`. `0xD5 assist_of` (U04 S3b) exists only in the TEST
-profile `test-session-assist` and the census profile that includes it,
-`test-session-assist-census` (docs/implementation/A03-SESSION-KERNEL-FIXTURE.md),
-and answers `-2 ENOSYS` before argument validation everywhere else. These
+numbers `0xD6`–`0xDF`. `0xD5 assist_of` (U04 S3b) exists in a product with a
+sign-in, for the compositor alone, and in the TEST profiles
+`test-session-assist`, `test-session-assist-census` and `test-window-session-assist`
+(docs/implementation/A03-SESSION-KERNEL-FIXTURE.md), and answers `-2 ENOSYS` before argument validation everywhere else. These
 are syscall numbers in RAX for `int 0x80`; they are unrelated to the LAPIC
 timer IDT vector `0xd0`. The existing ABI version applies. Every unused
 argument must be 0, else `-1 EINVAL`. The engine checks the right on the

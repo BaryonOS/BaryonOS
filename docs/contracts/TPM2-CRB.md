@@ -311,14 +311,14 @@ are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ### O2 operations (`src/o2.rs`)
 
-`o2::Exchange` composes the thirteen typed operations of
+`o2::Exchange` composes the typed operations of
 [ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
 PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
-approve, unseal, mark, renew, check and read the lockout interval. The caller supplies only the data of an operation. Command
+approve, unseal, mark, renew, check, read the lockout interval, and four for security keys. The caller supplies only the data of an operation. Command
 codes, order, handles, templates and the PCR selection are fixed. The epoch
 indices are `0x0100_B320` to `0x0100_B327`, one for each account. The last byte of
-a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark`, `Renew` or `Check` request is the number of
-the index, 0 to 7; any other value is refused before the first command. An exchange ends with no object or session of its own
+a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark`, `Renew`, `Check`, `Share` or `Change` request is the number of
+the index, 0 to 7, and in a `Replace` request the last byte before the new authValue; any other value is refused before the first command. An exchange ends with no object or session of its own
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
 a protocol error or `abort` it has no reply and yields only the flush commands
 for what is loaded, which the caller still sends. A command that cannot be
@@ -347,26 +347,71 @@ operation takes a digest:
   In a keyed exchange both verifications run in the session, so that nobody on the bus can
   answer for the TPM that a signature is right.
 
-- `Check` looks at a renewed set before it is stored, also only at `P_RECOVERY`. The TPM
+- `Check` looks at a renewed or changed set before it is stored, only at `P_RECOVERY` or `P_CLOSED`. The TPM
   loads its sealed object and verifies its three approvals, over digests that the exchange
   computes for the given generation and the next value of the counter. It signs and opens
   nothing. Success is no proof of origin: a foreign set with a PAK and approvals of its own passes
-  too. It means something only right after `Renew`, which proves the PAK. It checks neither the
+  too. It means something only right after `Renew` or `Change`, which prove the PAK. It checks neither the
   mark nor what the disk holds afterwards.
+
+- `Reapprove` is `Renew` for a start whose PCR 7 is not the one of the stored approval, after
+  a firmware update. The request has the fields of `Change` and that stored PCR 7. In its byte
+  the password object keeps its generation or takes the next one, and a share stays or is absent.
+  A new share, and in a password exchange any share, is refused before the first command. The
+  reply is that of `Change`. The verification uses the stored PCR 7 and the new signatures the one of now.
+  The exchange ends before it loads the PAK unless the PCR 7 of now is the one given to
+  `Exchange::checked`, which is for the kernel and for a value that the loader checked. No
+  loader makes that check and no kernel offers the operation: `Op::from_raw` does not know it.
+
+- `Adopt` signs the mark and the approvals of an account that gets new keys in another TPM, only
+  at `P_RECOVERY`, for the given generation and the next value of the counter. Nothing stored
+  says that the caller may have this, so two things from the kernel do: the PCR 7 that the loader
+  checked (`Exchange::checked`), and the Name of the PAK that `CreatePak` returned with the
+  number that `DefineEpoch` took (`Exchange::made`), both in this same start. Without them, or
+  for another PAK or number, the exchange ends before it loads the PAK. The Name of the PAK is
+  computed from the request, not taken from the TPM. So it approves no older set. The kernel
+  that offers it keeps one such pair in memory and forgets it at its first use, also when that
+  fails, at the next `CreatePak`, at a lock and when the sign-in service ends. In a keyed
+  exchange the kernel cannot prove the answer to `CreatePak`; only the sign-in service can. So
+  the kernel keeps the pair only from an exchange that ended well, and drops it when the service
+  reports an answer that it does not trust. No kernel offers it: `Op::from_raw` does not know it.
+
+- `Exchange::only_new` is for every `DefineEpoch` of a recovery start: the exchange then removes
+  no index. In a keyed exchange it ends when the audited answer says that the index is there;
+  in a password exchange the TPM refuses the definition.
 
 - `Interval` reads `TPM_PT_LOCKOUT_INTERVAL`: the seconds after which a TPM that is locked
   out takes one attempt again. It has no session, also in a keyed exchange, and nobody signs
   the answer. So it is only for the text of a screen, never for a decision. Zero means that
   the TPM counts no failures, not that there is no wait.
 
+- `SealShare`, `Share`, `Change` and `Replace` are for security keys
+  (ADR-SECURITY-KEY-RECORDS-20270101). No profile of the kernel offers them yet: without the
+  feature `security-key` of this crate no number of a caller names one. They exist only as an
+  exchange that the principal authorizes, so the share never crosses the interface in clear.
+  - `SealShare` makes the share: as `Seal`, with an empty authValue and `noDA`. Only its policy
+    opens it, which ends with `PolicyAuthorize`.
+  - `Share` is `Unseal` of it, without `PolicyAuthValue`. It succeeds in every approved start
+    and says nothing about a person. The kernel writes the fixed part of the policyRef.
+  - `Change` is `Renew` for an ordinary start and for both objects. One byte says whether
+    the password object gets the next generation and whether the share is absent, new or kept. The
+    TPM verifies the stored approval and mark first, and that of a share that is kept. It
+    signs the mark and the approvals of both objects for the next counter, so no change leaves one of
+    them behind.
+  - `Replace` is `Change` for a new `U`: a new PAK signs the next set. The old PAK proves itself
+    and the TPM verifies what it signed, exactly as in `Change`. Then the old PAK leaves the TPM and
+    the new one is loaded. The password object and the share are always new. Whoever offers it must take
+    only a new PAK that `CreatePak` returned in the same start; the exchange cannot tell.
+
 The kernel offers `Renew` and `Check` only in the recovery environment, and there no other
 operation than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
 
-The caller cannot name a value of PCR 13, a PCR 7, an index name or a bound. An approval
-for a later PCR 7, or for a later epoch in an ordinary start, has no operation yet. The exchange does not check that
+The caller cannot name a value of PCR 13, an index name or a bound, and a PCR 7 only in
+`Reapprove`, where nothing new is signed for it. An approval
+for a later PCR 7 has no operation yet, and one for a later epoch in an ordinary start only `Change` and `Replace`. The exchange does not check that
 the generation is that of a stored blob. In an exchange authorized by the principal, the
 principal must compute the digest of each `Sign` itself and compare it before it
-authorizes it. For `Renew` it also compares the digest and the signature in both
+authorizes it. For `Renew`, `Reapprove`, `Change` and `Replace` it also compares the digest and the signature in both
 `VerifySignature` commands with the stored records, and authorizes the first `Sign` after
 them only when the HMAC of both answers is right. Nothing does this yet: the change that
 adds the system call has to.
@@ -643,6 +688,40 @@ wrong one and powers off: the TPM has counted three attempts, the last for the
 power-off. The TEST fixtures with `native-tpm-crb`
 send none: they give the TPM back after one query and use no such key.
 
+### Measurement of one TPM (`native-tpm-measure`)
+
+Step 3 of [ADR-TRIAL-INSTALLATION](../decisions/ADR-TRIAL-INSTALLATION-20261231.md), as a kernel of its
+own without a disk, USB, a process or an installer. The setting `BARYON_TRIAL_EK_NAME` names the
+endorsement key of the one computer; `tools/run_tpm_measure.py` tries it with a software TPM.
+It runs the sign-in's own `auth-core`, exchanges, encrypted sessions and limits, on an account that
+nobody has, and needs two starts:
+
+1. Short commands; the key; an account, three times; signing in with it, three times; the orderly stop.
+2. Compares PCR 7 and the count of wrong attempts with start 1; short commands; the key again; removes
+   everything and reads that back; cancels one command; the orderly stop. It opens no sealed value,
+   so a TPM that hangs on the cancel cannot count an attempt.
+
+Between the starts the TPM keeps two indices at `0x0100_B3F0` and `0x0100_B3F8`, which no product
+makes, and on a computer that is named by its RSA key also that key, at the project's own place. The
+second index is a note of 8 bytes: which part is done, the count at the end of start 1, and the first
+6 bytes of PCR 7. The installer refuses a TPM that still has one of them. After any other end the next start only removes.
+PCR 13 is extended as at every start of the product, until the power goes off.
+
+It clears nothing, changes no password or limit and tries no wrong password. It stops before the
+first write when an owner or endorsement password is set, the TPM is locked out or one wrong attempt
+away from it, its limits are not
+those of a supported computer, one of the places is in use, or the key is another one. A command that
+the TPM did not do (`YIELDED`, `TESTING`, `NV_RATE`, `RETRY`) is sent again after 50 ms, for 5 s.
+
+The screen gives the slowest time of each command (`C` and the TPM command code in decimal) and of
+each operation (`O` and the number of `Op`) in microseconds. **Not measured:** the counter of an
+account, because a counter leaves a trace in the TPM after it is removed: the index here is an ordinary
+one (feature `measure-index`), and the time of `C311` (`NV_Write`) is an estimate for it. Also not:
+the operations of a recovery start, and an attempt that is really counted. The line `A KEY FROM A PASSWORD`
+is the slowest derivation (ADR-PASSWORD-DERIVATION-20261231) with the code of the sign-in, but in the kernel
+and with its compiler settings; above 1 second the numbers of the derivation are looked at again.
+A software TPM says nothing about these times.
+
 ### O2 recovery codecs (B, #1060 c7583190128)
 
 The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK
@@ -684,7 +763,8 @@ RSA-2048 (template L-1), and returns its public area, which
 must match the template. `StoreEk` keeps the RSA key at one of two fixed places and `ReadEk` reads it there.
 `RemoveOwnEk` takes it out of the place of Baryon OS (`0x8101b320`), never out of the place of other
 systems. Only the loader of a trial image sends it, at the end of a trial, after it has read that the key has the
-Name of that trial. `StartSaltedSession` starts an unbound HMAC
+Name of that trial. That key alone, without a record of a trial, is enough for it; a person confirms it, and an owner
+password or an owner hierarchy that is off refuses it. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
 `NV_ReadPublic`, `NV_Read` of 1..=64 B at offset 0 or the question whether the TPM has the

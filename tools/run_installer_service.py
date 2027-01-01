@@ -52,7 +52,7 @@ import tpm_seed
 import run_window_session_net as net
 
 FEATURE = "native-window-session-net"
-SIZE = 256 * 1024 * 1024
+SIZE = 640 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
 # Choose is focused; Accept, the first drive, then Install. Accept and Install need a second on the screen.
 KEYS = ("ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret")
@@ -436,8 +436,9 @@ class Bench:
         if random:
             command += ["-device",
                         "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+        # The medium needs this, and so does the memory in which a password becomes a key (#2401).
+        command[command.index("-m") + 1] = medium.MEMORY
         if with_medium:
-            command[command.index("-m") + 1] = medium.MEMORY
             # Nothing keeps the guest from a write to its medium except the kernel. The start with a log
             # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
             if log:
@@ -649,7 +650,7 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
     product = rpb.OUT if product is None else product
     disk, esp = rpb.disk, medium.esp_image
     with path.open("rb") as source:
-        image = memoryview(esp.build_image(product / "esp-installer"))
+        image = memoryview(esp.installation_image(product / "esp-installer"))
         start = esp.PART_START * disk.SECTOR
         source.seek(start)
         end = (esp.PART_END + 1) * disk.SECTOR
@@ -811,8 +812,8 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = 
 
 
 def prepare_token_fault(one: Bench, layout: dict) -> list[tuple[int, bytes]]:
-    """Provision recovery, re-arm the TEST token and damage one magic byte of the recovery image,
-    and one of the inbox that the loader would restore it from."""
+    """Provision recovery, re-arm the TEST token and quarantine one magic byte of the recovery
+    and of its copy in the inbox, from which the loader would restore it."""
     token = layout["store"][0] + install_disk.INBOX_MANIFEST
     with one.target.open("rb") as file:
         original = install_disk._read(file, token)
@@ -826,15 +827,15 @@ def prepare_token_fault(one: Bench, layout: dict) -> list[tuple[int, bytes]]:
         disk, base = rpb.disk, layout["store"][0]
         if any(install_disk._read(file, base + disk.RECOVERY_1_MANIFEST, disk.MANIFEST_SECTORS)):
             raise ValueError("the token-fault fixture has another recovery manifest")
-        backups = []
+        backups = [(at * install_disk.SECTOR, install_disk._read(file, at))
+                   for at in (base + disk.RECOVERY_0_MANIFEST, base + disk.RECOVERY_INBOX_MANIFEST)]
         file.seek(token * install_disk.SECTOR)
         file.write(original)
-        for sector in (base + disk.RECOVERY_0_MANIFEST, base + disk.RECOVERY_INBOX_MANIFEST):
-            backup = install_disk._read(file, sector)
-            file.seek(sector * install_disk.SECTOR)
+        for offset, backup in backups:
+            file.seek(offset)
             file.write(bytes([backup[0] ^ 1]))
-            backups.append((sector * install_disk.SECTOR, backup))
     return backups
+
 
 def sign_in(machine: layouts.Machine, number: int) -> None:
     """Only on a new disposable VM. No captures during enrolment, key logs or TEST orders."""
@@ -869,6 +870,11 @@ def sign_in(machine: layouts.Machine, number: int) -> None:
         # Without a place the focus starts on the second row: the first, the time, cannot be corrected.
         for _ in range(4):
             machine.keys("shift", "tab")
+        enter()
+        # An English keyboard: its letter, Enter to choose it and Enter to go on; then past the field to try it.
+        machine.keys("e")
+        enter()
+        enter()
         enter()
         type_text("test person")
         enter()
@@ -914,7 +920,7 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
                *target_device(one.transport, False), *tpm_args(one.tpm / one.control, one.directory)]
     for number, text in enumerate((b"baryon", b"baryonx"), 1):
         with run_tpm.backend({}, one.tpm, base_env=one.env), layouts.started(
-                one.directory, number, (), one.qemu, one.timeout, devices=devices, base_env=one.env,
+                one.directory, number, (), one.qemu, one.timeout, devices=devices, memory=medium.MEMORY, base_env=one.env,
                 computer=one.computer) as machine:
             machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
             machine.pause(5)
@@ -1042,7 +1048,7 @@ def recovery_boot(one: Bench, layout: dict, *, damage_slot: int | None = None) -
                *target_device(one.transport, False), *tpm_args(state / one.control, directory)]
     with unchanged_registration(directory, state, one.env), \
             run_tpm.backend({}, state, base_env=one.env), layouts.started(
-            directory, 0, (), one.qemu, one.timeout, devices=devices, base_env=one.env,
+            directory, 0, (), one.qemu, one.timeout, devices=devices, memory=medium.MEMORY, base_env=one.env,
             computer=one.computer) as machine:
         machine.until(lambda: b"BOOT:RECOVERY:REQUIRED" in machine.lines()
                       or (signed.SIGNED in machine.lines() and layouts.cold.product_ready(machine.kernel(), viewer=True)))
@@ -1219,7 +1225,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         if kind == "write" and (raw.count(b"INSTALL_TOKEN:FAIL:WRITE"), raw.count(b"SESSION:RESTART\r\n")
                                + raw.count(b"SESSION:RESTART\n"), raw.count(STOPPED)) != (5, 4, 1):
             raise ValueError("unexpected token write restart limit")
-        result["recovery_quarantine"] = dict(outside_sha256=outside, places=[
+        result["recovery_quarantine"] = dict(outside_sha256=outside, sectors=[
             dict(byte_offset=offset, original_sector=backup.hex(), sector_sha256=hashlib.sha256(backup).hexdigest())
             for offset, backup in backups])
         with one.target.open("r+b") as file:

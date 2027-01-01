@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "67a168f0e5334c1f2ad0ee7c152604c5cb824c6c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-aekkc8",
+  "task": "The stored form of security keys beside the password of an account",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A record with two encrypted layers holds up to four security keys, and the side of the sign-in records can name it. Host tests only. No service reads or writes it, and no account has keys."
+}

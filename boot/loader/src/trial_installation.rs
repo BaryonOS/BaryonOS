@@ -10,12 +10,12 @@ use super::{
 use update_core::{
     enroll::EK_NAME_LEN,
     registration::{Pending, Registered, Variable},
-    trial_end::{allowed, Found, Keep, ENDING},
+    trial_end::{allowed, Found, Keep, Slot, ENDING},
 };
 
 /// The name of the endorsement key of the one computer. `tools/build.py` gives the file, which
 /// lies outside the repository. Nothing prints this value.
-const BOUND: [u8; EK_NAME_LEN] = *include_bytes!(env!("BARYON_TRIAL_EK_NAME"));
+pub(super) const BOUND: [u8; EK_NAME_LEN] = *include_bytes!(env!("BARYON_TRIAL_EK_NAME"));
 
 /// Printed at every start, so it is in every image. `tools/release_image_gate.py` refuses it.
 pub(super) fn mark() {
@@ -60,6 +60,9 @@ pub(super) fn finished(fw: &Firmware, registered: &Variable<Registered>) {
     }
 }
 
+const OTHER_RECORDS: &[u8] =
+    b"This computer has records that are not of this trial.\r\nNothing was changed.\r\n";
+
 /// On the medium, before the first write and before the graphics. A computer with another TPM
 /// stops here. One with this trial on it can end it, and then this start ends too.
 pub(super) fn medium(fw: &Firmware) {
@@ -67,19 +70,45 @@ pub(super) fn medium(fw: &Firmware) {
     let Ok(Some(tpm)) = tpm_probe::Tpm::present(fw) else {
         return;
     };
-    // Directly the name of the image: a TPM with another key keeps nothing of this.
-    if let Err(reason) = tpm_probe::prove(fw, tpm.protocol(), &BOUND, true) {
-        unproven(reason);
-    }
-    let proven = Some(BOUND);
     let registered = read(fw, REGISTERED_NAME, Registered::decode);
     let pending = read(fw, PENDING_NAME, Pending::decode);
-    if registered == Variable::Absent && pending == Variable::Absent {
+    // The proof makes the key where it is absent, and nothing could take that key away here.
+    if pending == Variable::Bad {
+        return; // The installer refuses it.
+    }
+    if registered == Variable::Bad {
+        stop(b"KEPT", OTHER_RECORDS)
+    }
+    // Before the proof. A key that is there already is one that an earlier start left.
+    let key = || tpm.keeps_key(&BOUND).unwrap_or_else(|reason| unproven(reason));
+    let none = registered == Variable::Absent && pending == Variable::Absent;
+    let left = none && key();
+    let first = none && !left;
+    let owner = || tpm.owner_password().unwrap_or_else(|reason| silent(reason));
+    let hidden = || tpm.owner_off().unwrap_or_else(|reason| silent(reason));
+    // The installer refuses these itself, before it makes a key.
+    if first {
+        let (locked, limits) = tpm.limits().unwrap_or_else(|reason| silent(reason));
+        let (update, accounts, other) = tpm.trial_slots().unwrap_or_else(|reason| silent(reason));
+        let records = other || update.iter().chain(&accounts).any(|slot| *slot != Slot::Absent);
+        if locked || !limits.hold() || owner() || hidden() || records {
+            return;
+        }
+    }
+    // Directly the name of the image: a TPM with another key keeps nothing of this. A key that was
+    // left can go without a proof: only the key with this name goes, and one that cannot be proved
+    // must not stay for that.
+    if !left {
+        if let Err(reason) = tpm_probe::prove(fw, tpm.protocol(), &BOUND, true) {
+            unproven(reason);
+        }
+    }
+    if first {
         return;
     }
+    let proven = Some(BOUND);
     let look = || {
         let (update, accounts, other) = tpm.trial_slots()?;
-        let (owner, hidden) = (tpm.owner_password()?, tpm.owner_off()?);
         Ok::<_, tpm_probe::Fail>(Found {
             pending,
             registered,
@@ -88,11 +117,13 @@ pub(super) fn medium(fw: &Firmware) {
             accounts,
             other,
             floor: floor(fw),
-            owner,
-            hidden,
+            owner: owner(),
+            key: key(),
+            hidden: hidden(),
         })
     };
     let found = look().unwrap_or_else(|reason| silent(reason));
+    let unfinished = pending != Variable::Absent || registered == Variable::Absent;
     if let Err(reason) = allowed(&BOUND, &found) {
         serial::write(b"BOOT:TRIAL_END:REFUSED:");
         serial::write(match reason {
@@ -103,41 +134,54 @@ pub(super) fn medium(fw: &Firmware) {
             Keep::OwnerPassword => b"OWNER_PASSWORD\n",
             Keep::Hidden => b"OWNER_OFF\n",
         });
-        // The installer goes on with its own installation, or refuses it itself.
-        if pending != Variable::Absent {
+        // The installer goes on with its own installation, or refuses it itself. Only this page
+        // names an owner password.
+        if unfinished && reason != Keep::OwnerPassword {
             return;
         }
         stop(
             b"KEPT",
             match reason {
+                Keep::OwnerPassword if left => {
+                    b"Another system set an owner password on the security chip, so the key of\r\nBaryon OS in it cannot be removed. Nothing was changed.\r\n"
+                }
                 Keep::OwnerPassword => {
                     b"Another system set an owner password on the security chip, so this\r\ntrial cannot be ended. Nothing was changed.\r\n"
                 }
                 Keep::Hidden => {
                     b"The firmware switched a part of the security chip off, so this trial\r\ncannot be ended now. Nothing was changed.\r\n"
                 }
-                _ => b"This computer has records that are not of this trial.\r\nNothing was changed.\r\n",
+                _ => OTHER_RECORDS,
             },
         )
     }
     // F9. Esc changes nothing: it stops, or goes on to the installer when one did not finish.
-    let unfinished = pending != Variable::Absent;
     let choice = choose(
         fw,
         &[
-            if unfinished {
-                b"A trial of Baryon OS was not completed on this computer.\r\n\r\n" as &[u8]
+            if left {
+                b"An earlier start left a key of Baryon OS in the security chip.\r\n\r\n" as &[u8]
+            } else if unfinished {
+                b"A trial of Baryon OS was not completed on this computer.\r\n\r\n"
             } else {
                 b"This computer has a trial of Baryon OS.\r\n\r\n"
             },
-            b"F9   End the trial on this computer (some keyboards need Fn+F9)\r\n",
+            if left {
+                b"F9   Remove that key (some keyboards need Fn+F9)\r\n"
+            } else {
+                b"F9   End the trial on this computer (some keyboards need Fn+F9)\r\n"
+            },
             if unfinished {
                 b"Esc  Go on to the installation\r\n\r\n"
             } else {
                 b"Esc  Change nothing and stop\r\n\r\n"
             },
-            b"Ending it cannot be undone. The sign-in of the trial can then never\r\n",
-            b"be opened again. This does not erase the disk.\r\n",
+            if left {
+                b"Nothing of another system is removed. This does not erase the disk.\r\n"
+            } else {
+                b"Ending it cannot be undone. The sign-in of the trial can then never\r\n\
+                  be opened again. This does not erase the disk.\r\n"
+            },
         ],
         0x13,
         1_000_000,
@@ -149,9 +193,23 @@ pub(super) fn medium(fw: &Firmware) {
         _ => stop(b"CANCELLED", b"Nothing was changed.\r\n"),
     }
     if end(fw, &tpm, &found) {
-        stop(b"ENDED", b"The trial has ended. The disk was not erased.\r\nRemove this drive now.\r\n");
+        stop(
+            b"ENDED",
+            if left {
+                b"The key was removed. The disk was not erased.\r\nRemove this drive now.\r\n"
+            } else {
+                b"The trial has ended. The disk was not erased.\r\nRemove this drive now.\r\n"
+            },
+        );
     }
-    stop(b"UNFINISHED", b"The trial could not be ended completely. Start this drive again.\r\n")
+    stop(
+        b"UNFINISHED",
+        if left {
+            b"The key could not be removed. Start this drive again.\r\n" as &[u8]
+        } else {
+            b"The trial could not be ended completely. Start this drive again.\r\n"
+        },
+    )
 }
 
 /// The pending record, the accounts, the update indices, the stored key, the version floor, and the
@@ -159,10 +217,11 @@ pub(super) fn medium(fw: &Firmware) {
 /// again. The pending record goes first, because the disk would go on with its registration. Where the
 /// disk never started, the key goes before that record.
 fn end(fw: &Firmware, tpm: &tpm_probe::Tpm, found: &Found) -> bool {
-    // A trial whose disk never started has only the pending record and the stored key. The key goes
-    // first: with the record still there, the medium offers the end again.
+    // A trial whose disk never started has only the pending record and the stored key, and what a
+    // power cut left of the installer's look at the TPM. The key goes before the record: with one of
+    // them still there, the medium offers the end again.
     if found.registered == Variable::Absent {
-        if tpm.remove_key(&BOUND).is_err() {
+        if tpm.clear_probes().is_err() || tpm.remove_key(&BOUND).is_err() {
             return false;
         }
         cut();
@@ -215,6 +274,7 @@ fn unproven(reason: tpm_session::Error<tpm_probe::Fail>) -> ! {
     silent(tpm_probe::session_fail(reason))
 }
 
+/// The TPM can hold a key by then, so this promises only the disk.
 fn silent((step, number): tpm_probe::Fail) -> ! {
     let mut code = *b"0000000000000000";
     for (at, digit) in code.iter_mut().enumerate() {
@@ -225,7 +285,15 @@ fn silent((step, number): tpm_probe::Fail) -> ! {
     serial::write(b":");
     serial::write(&code);
     serial::write(b"\n");
-    halt(b"TPM", &[b"The security chip did not answer as expected. Nothing was changed.\r\nCode ", step, b" ", &code])
+    halt(
+        b"TPM",
+        &[
+            b"The security chip did not answer as expected. The disk was not changed.\r\nStart this drive again.\r\nCode ",
+            step,
+            b" ",
+            &code,
+        ],
+    )
 }
 
 fn stop(word: &[u8], text: &'static [u8]) -> ! {

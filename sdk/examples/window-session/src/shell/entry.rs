@@ -71,6 +71,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             };
         }
     }
+    /// Index of the button for another keyboard layout.
+    pub(super) fn keys_row(&self) -> usize {
+        FORGOT_ROW + usize::from(self.offers_recovery())
+    }
     /// Index of the button that sends the password.
     pub(super) fn submit_index(&self) -> usize {
         1 + usize::from(self.sign_in_form())
@@ -161,27 +165,51 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// What was typed on another keyboard layout is not what the keys say now.
     pub(super) fn clear_secrets(&mut self) {
         self.accent = None;
-        match self.page {
+        let gone = match self.page {
             // Chosen, but not in use yet: the person types it again.
             Page::Storage | Page::Summary if self.recovery == Recovery::None => {
                 self.open(Page::Password);
+                true
             }
-            Page::Password | Page::RecoveryCopy if !self.enabled(0) => {}
+            Page::Password | Page::RecoveryCopy if !self.enabled(0) => false,
             Page::Password => {
+                let typed = self.secret.len + self.confirm.len > 0;
                 self.secret.clear();
                 self.confirm.clear();
                 self.focus = 0;
+                typed
             }
             Page::RecoveryCopy => {
+                let typed = self.recovery_copy.iter().any(|group| group.len > 0);
                 self.recovery_copy.iter_mut().for_each(TextBuf::clear);
                 self.focus = 0;
+                typed
             }
             Page::Auth if self.sign_in_form() && self.enabled(0) => {
+                let typed = self.flow.password_len() > 0;
                 self.flow.clear_password();
                 self.focus = 0;
+                typed
             }
-            _ => {}
+            _ => false,
+        };
+        if gone {
+            self.tell_gap(Gap::Cleared);
         }
+    }
+    /// During a wait the countdown has the line, and `say_ready` tells it after that.
+    pub(super) fn tell_gap(&mut self, gap: Gap) {
+        self.gap = gap;
+        if !self.countdown {
+            self.say_ready();
+        }
+    }
+    fn say_ready(&mut self) {
+        self.notice.set(match self.gap {
+            Gap::None => UI.sign_in_ready(),
+            Gap::NotTyped => UI.keyboard_not_ascii(),
+            Gap::Cleared => UI.keyboard_cleared(),
+        });
     }
     pub fn lock(&mut self) {
         if self.reset == Reset::Storing {
@@ -238,9 +266,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.open(Page::Lock);
             return false;
         }
+        self.leave_behind();
         self.last_open = self.local_account().or(self.last_open);
         self.open(Page::Desktop);
+        if self.local_account().is_some() {
+            self.save_keys();
+        }
         true
+    }
+    /// At the first desktop, the other apps lie behind Files, where nobody sees them or
+    /// opened them.
+    pub(super) fn leave_behind(&mut self) {
+        let first = !core::mem::replace(&mut self.started, true) && !self.hidden[0];
+        if first && (self.local_account().is_some() || TRY) {
+            for index in 1..self.app_count {
+                let behind = index >= 2 && self.run[index] == Run::Running;
+                self.hidden[index] |= behind;
+                self.unopened[index] = self.hidden[index] && !self.closed[index];
+            }
+        }
     }
     /// Delivers the trusted adapter's reply to the pending sign-in. Returns
     /// whether the shell changed; a stale reply is ignored.
@@ -284,7 +328,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.page == Page::Unlocking {
                 self.open(Page::Auth);
             }
-            if onboarding(self.page) {
+            if self.first_use(self.page) {
                 // The ten minutes of first use cannot be counted with this clock.
                 self.open(Page::Users);
             }
@@ -315,7 +359,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.reset == Reset::Storing && !self.stop_notice() {
             self.say_waiting(self.now_ms.saturating_sub(self.reset_until));
         }
-        if self.reset == Reset::Key {
+        if self.reset == Reset::Key && !self.asks_keys() {
             self.count_reset();
         }
         // A person who asked for a stop reads the answer first.
@@ -329,6 +373,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub(super) fn submit(&mut self) {
         self.revealed = false;
+        self.gap = Gap::None;
         match self.flow.submit_at(&mut self.broker, self.now_ms) {
             Ok(_) => self.notice.set(UI.checking()),
             Err(error) => self.show_failure(error),
@@ -414,17 +459,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             None => {
                 self.countdown = false;
                 if self.page == Page::Auth {
-                    self.notice.set(UI.sign_in_ready());
+                    self.say_ready();
                 }
             }
         }
     }
     pub(super) fn next(&mut self) {
+        self.gap = Gap::None;
         match self.page {
             Page::Welcome => self.open(Page::Language),
             Page::Language => self.after_language(),
             Page::Place | Page::Time => self.focus_answers(),
-            Page::Check => self.open(Page::ProfileName),
+            Page::Check => self.open(Page::Keyboard),
+            Page::Keyboard => self.keep_keys(),
+            Page::TryKeys if self.asked_by_settings() => self.store_keys(),
+            Page::TryKeys => self.open(Page::ProfileName),
             Page::ProfileName if self.name.as_str().trim().is_empty() => {
                 self.notice.set(UI.enter_profile_name())
             }
@@ -462,7 +511,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     pub(super) fn back(&mut self) {
-        if self.reset != Reset::Off {
+        if self.asked_by_settings() && self.page != Page::TryKeys {
+            return self.return_to_settings();
+        }
+        if self.reset != Reset::Off && !self.asks_keys() {
             if self.reset == Reset::Password {
                 self.enrolment.abandon();
                 self.reset_again("");
@@ -474,7 +526,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Place => Page::Language,
             Page::Check => Page::Place,
             Page::Time => Page::Check,
-            Page::ProfileName => Page::Check,
+            Page::Keyboard if self.asks_keys() => Page::Auth,
+            Page::Keyboard => Page::Check,
+            Page::TryKeys => Page::Keyboard,
+            Page::ProfileName => Page::TryKeys,
             Page::Password => Page::ProfileName,
             Page::Storage => Page::Password,
             Page::Summary => Page::Storage,
@@ -630,7 +685,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.now_ms >= until {
             self.reset_wait = None;
             if self.now_ms >= counts {
-                self.notice.set(UI.sign_in_ready());
+                self.say_ready();
             }
         } else if self.now_ms >= counts {
             self.say_retry(until);
@@ -898,6 +953,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Unread::Drive => UI.drive_silent(),
                 Unread::Damaged => UI.sign_in_damaged(),
                 Unread::Newer => UI.sign_in_newer(),
+                Unread::LittleMemory => UI.little_memory(),
             });
         }
         changed
@@ -917,16 +973,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // First: the choices can bring back the language of the notice.
         let unknown = self.notice.as_str() == UI.setup_unknown();
         let checking = self.notice.as_str() == UI.checking();
-        self.settle_setup(!list.is_empty());
-        if self.page == Page::Users && checking {
+        if self.page == Page::Users && (unknown || checking) {
             self.notice.clear();
-        } else if self.page == Page::Users && unknown {
+        }
+        // This can say that the choices are not saved.
+        self.settle_setup(!list.is_empty());
+        if self.page == Page::Users && unknown && list.is_empty() {
             // The disk was read, so now it is known.
-            if list.is_empty() {
-                self.notice.set(UI.setup_failed());
-            } else {
-                self.notice.clear();
-            }
+            self.notice.set(UI.setup_failed());
         }
         for account in list {
             if let Some(policy) = account.retry {
@@ -952,7 +1006,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The computer can stop from this page, and the page stays in front meanwhile.
     pub(crate) fn stops_here(&self) -> bool {
-        self.entry_page() || self.reset != Reset::Off
+        self.entry_page() || self.asks_keys() || self.reset != Reset::Off
     }
     /// A lock after some time without input would change nothing on this page. It would
     /// come again in every turn, and the page would take no input.
@@ -966,6 +1020,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Nobody, or somebody else, may be there after this page.
     pub(crate) fn signs_in(&self) -> bool {
-        self.entry_page() || self.page == Page::Unlocking
+        self.entry_page() || self.asks_keys() || self.page == Page::Unlocking
     }
 }

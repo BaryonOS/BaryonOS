@@ -6,6 +6,8 @@ extern crate std;
 pub mod app_exit;
 pub mod apps;
 // Its tests include the file: the host tests run without the feature.
+#[cfg(any(test, feature = "document-apps"))]
+pub mod app_questions;
 #[cfg(feature = "sign-in")]
 pub mod auth_broker;
 #[cfg(feature = "auth-principal")]
@@ -40,6 +42,8 @@ pub mod scene;
 pub mod starts;
 pub mod surface;
 pub mod unlock;
+#[cfg(any(test, feature = "sign-in"))]
+pub mod view;
 pub mod window_size;
 // One interaction contract shared with the existing native preview. This is
 // not an authentication provider and confers no kernel authority.

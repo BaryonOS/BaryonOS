@@ -1,9 +1,11 @@
 //! A disposable local swtpm (TEST only) as the kernel drives a TPM. Also used by
 //! `sdk/examples/window-session/tests/auth_service.rs`, which needs only a part.
 #![allow(dead_code)]
+use auth_core::derive;
 use auth_core::keyed::{Keyed, Link};
-use auth_core::protector::{Fault, Tpm};
-use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
+use auth_core::protector::{Derive, Fault, Secret, Tpm};
+use keyring_core::o2::policy;
+use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND, PAK_PUBLIC};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Look, Op};
 use nieuw_os_tpm_crb::orderly::{Orderly, Stop, IDLE};
 use std::io::{Read, Write};
@@ -30,8 +32,15 @@ pub struct Swtpm {
     pub trial: bool,
     /// The next starts are recovery starts.
     pub recovery: bool,
+    /// How often the firmware changed its Secure Boot state: another PCR 7 in every start.
+    pub updates: u8,
+    /// The PCR 7 that the loader checked. No loader makes that check yet: TEST only.
+    pub checked: Option<[u8; 32]>,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
+    /// The Name of the PAK and the epoch number that the kernel saw made in this start.
+    pub made: (Option<[u8; 34]>, Option<u8>),
+    derived: std::collections::HashMap<(Vec<u8>, [u8; 32]), Secret>,
     /// The name of its endorsement key, once [`Swtpm::enrolled`] was called.
     ek: Option<tpm_session::EkName>,
     /// Somebody else's object is in the first place for a stored endorsement key.
@@ -114,7 +123,11 @@ impl Swtpm {
             orderly: Orderly::new(),
             trial: false,
             recovery: false,
+            updates: 0,
+            checked: None,
             now: 0,
+            made: (None, None),
+            derived: Default::default(),
             ek: None,
             occupied: false,
             sealed: false,
@@ -216,6 +229,9 @@ impl Swtpm {
     }
     /// The loader's extend: PCR 13 becomes `Branch::Open` or `Branch::Closed`.
     fn hand_over(&mut self) {
+        for _ in 0..self.updates {
+            self.change_pcr7();
+        }
         self.extend(if self.recovery {
             &DIGEST_RECOVERY
         } else if self.trial {
@@ -224,6 +240,29 @@ impl Swtpm {
             &DIGEST_CLOSED
         });
         self.orderly = Orderly::new();
+        self.made = (None, None);
+    }
+    /// What the kernel keeps about an operation that succeeded, for [`Op::Adopt`].
+    fn keep(&mut self, op: Op, request: &[u8], reply: &[u8]) {
+        match op {
+            Op::CreatePak => self.made = (Some(policy::name(&reply[..PAK_PUBLIC])), None),
+            Op::DefineEpoch => self.made.1 = request.last().copied(),
+            _ => {}
+        }
+    }
+    /// What the kernel tells an exchange before it starts.
+    fn tell(&mut self, exchange: &mut Exchange) {
+        if let Some(pcr7) = self.checked {
+            exchange.checked(pcr7);
+        }
+        if self.recovery {
+            exchange.only_new();
+        }
+        if exchange.op() == Op::Adopt {
+            if let (Some(pak), Some(number)) = core::mem::take(&mut self.made) {
+                exchange.made(pak, number);
+            }
+        }
     }
     /// The kernel's extend at the end of a trial: `Branch::Open` becomes `Confirmed`.
     pub fn seal_phase(&mut self) {
@@ -393,25 +432,54 @@ impl Swtpm {
         println!("CHECK the end of a trial removes only the key at our own place");
     }
 }
+impl Derive for Swtpm {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        // The same password hundreds of times: only the TPM matters here, so each once.
+        let known = (secret.to_vec(), *salt);
+        if let Some(key) = self.derived.get(&known) {
+            return Ok(key.clone());
+        }
+        let mut memory = vec![Default::default(); derive::BLOCKS];
+        let key = derive::key(secret, salt, &mut memory).ok_or(Fault::LittleMemory)?;
+        self.derived.insert(known, key.clone());
+        Ok(key)
+    }
+}
 impl Tpm for Swtpm {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         if let Some(ek) = self.ek {
+            let mut exchange = Exchange::keyed(op, &ek);
+            self.tell(&mut exchange);
             let mut link = Wire {
                 tpm: self,
-                exchange: Exchange::keyed(op, &ek),
+                exchange,
             };
             link.tpm.traffic.clear();
             let result = Keyed(&mut link).run(op, request, reply);
+            if result.is_ok() {
+                self.keep(op, request, reply);
+            }
             // What must stay between the service and the TPM. An authValue is the first part.
             let whole = !matches!(
                 op,
-                Op::Pcrs | Op::EpochRead | Op::DefineEpoch | Op::Check | Op::Interval
+                Op::Pcrs
+                    | Op::EpochRead
+                    | Op::DefineEpoch
+                    | Op::Check
+                    | Op::Interval
+                    | Op::SealShare
+                    | Op::Share
             );
             let mut secrets = Vec::from_iter(whole.then(|| &request[..32]));
             if op == Op::Seal {
                 secrets.push(&request[64..]);
-            } else if op == Op::Unseal && result.is_ok() {
+            } else if op == Op::SealShare {
+                secrets.push(&request[32..]);
+            } else if matches!(op, Op::Unseal | Op::Share) && result.is_ok() {
                 secrets.push(reply);
+            }
+            if op == Op::Replace {
+                secrets.push(&request[request.len() - 32..]);
             }
             for secret in secrets {
                 let mut windows = self.traffic.windows(secret.len());
@@ -420,11 +488,13 @@ impl Tpm for Swtpm {
             return result;
         }
         let mut exchange = Exchange::new(op);
+        self.tell(&mut exchange);
         exchange.request_mut().copy_from_slice(request);
         exchange.start().expect("well-formed request");
         self.drive(&mut exchange)?;
         self.end(&exchange)?;
         reply.copy_from_slice(exchange.outcome().expect("just checked"));
+        self.keep(op, request, reply);
         Ok(())
     }
 }

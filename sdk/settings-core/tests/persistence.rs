@@ -1,5 +1,5 @@
 use nieuw_os_settings_core::{
-    later_keyboard, zones, Contrast, Correction, Error, Language, MediaError, Motion, PointerSize,
+    later, zones, Contrast, Correction, Error, Language, Later, MediaError, Motion, PointerSize,
     Settings, SettingsMedia, SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES,
     LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
@@ -534,30 +534,126 @@ fn a_keyboard_layout_in_an_older_schema_is_refused() {
 fn the_keyboard_layout_of_a_later_system_is_read_only_from_a_whole_record() {
     // (schema, generation, layout) of both slots, and what an older system answers.
     for (slots, layout) in [
-        ([(13, 9, 5), (12, 8, 3)], 5),
-        ([(12, 8, 3), (13, 9, 5)], 5),
-        ([(13, 8, 5), (12, 9, 3)], 3),
-        ([(13, 8, 5), (11, 9, 0)], 0),
-        ([(13, 9, 5), (13, 9, 3)], 0),
-        ([(13, 9, 255), (13, 8, 3)], 255),
-        ([(13, 0, 5), (13, 0, 3)], 0),
+        ([(14, 9, 5), (12, 8, 3)], 5),
+        ([(12, 8, 3), (14, 9, 5)], 5),
+        ([(14, 8, 5), (12, 9, 3)], 3),
+        ([(14, 8, 5), (11, 9, 0)], 0),
+        ([(14, 9, 5), (14, 9, 3)], 0),
+        ([(14, 9, 255), (14, 8, 3)], 255),
+        ([(14, 0, 5), (14, 0, 3)], 0),
     ] {
         let (mut media, mut store) = updated();
         for (slot, (schema, generation, layout)) in media.slots.iter_mut().zip(slots) {
             slot[8] = schema;
             slot[14] = layout;
             slot[16] = generation;
-            slot[50] = u8::from(schema == 13); // A later schema may use the other bytes.
+            slot[50] = u8::from(schema == 14); // A later schema may use the other bytes.
             rechecksum(slot);
         }
         assert_eq!(store.recover(&mut media), Err(Error::UnsupportedVersion));
-        assert_eq!(later_keyboard(&mut media), layout, "{slots:?}");
+        let keyboard = later(&mut media, original())
+            .unwrap()
+            .map_or(0, |later| later.keyboard);
+        assert_eq!(keyboard, layout, "{slots:?}");
         // One wrong bit: that slot counts no more.
         for slot in &mut media.slots {
             slot[14] ^= 1;
         }
-        assert_eq!(later_keyboard(&mut media), 0);
+        assert_eq!(later(&mut media, original()), Ok(None));
     }
+}
+
+/// The record that `updated` left last, as a later schema would write it.
+fn from_later(change: impl Fn(&mut [u8; SLOT_LEN])) -> Option<Later> {
+    let (mut media, mut store) = updated();
+    media.slots[1][8] = 14;
+    media.slots[1][50] = 1;
+    change(&mut media.slots[1]);
+    rechecksum(&mut media.slots[1]);
+    assert_eq!(store.recover(&mut media), Err(Error::UnsupportedVersion));
+    let before = media.slots;
+    let later = later(&mut media, original()).unwrap();
+    assert_eq!(media.slots, before);
+    later
+}
+
+#[test]
+fn a_later_record_tells_every_choice_and_an_unknown_one_leaves_the_others_alone() {
+    let usual = original();
+    let chosen = Settings::new(Theme::Dark, 200, true)
+        .unwrap()
+        .with_motion(Motion::None)
+        .with_contrast(Contrast::High)
+        .with_pointer(PointerSize::ExtraLarge, true)
+        .with_right_primary(true)
+        .with_sticky_keys(true)
+        .with_timers(Timers::from_bits(3 << 3 | 1).unwrap())
+        .with_language(Language::from_code("nl").unwrap())
+        .with_zone(Zone::from_number(419).unwrap())
+        .with_hide_documents(true);
+    let word = chosen.to_word().to_le_bytes();
+    let read = |at: usize, byte: u8| {
+        let later = from_later(|slot| {
+            slot[24..32].copy_from_slice(&word);
+            (slot[13], slot[14]) = (252, 8);
+            slot[at] = byte;
+        });
+        later.unwrap()
+    };
+    let all = Later {
+        settings: chosen,
+        correction: Correction::from_quarters(-4).unwrap(),
+        keyboard: 8,
+    };
+    assert_eq!(read(50, 7), all);
+    let with = |settings| Later { settings, ..all };
+    let size = |percent| {
+        let settings = Settings::new(Theme::Dark, percent, true).unwrap();
+        settings
+            .with_motion(chosen.motion())
+            .with_contrast(chosen.contrast())
+            .with_pointer(chosen.pointer_size(), chosen.keep_pointer_visible())
+            .with_right_primary(true)
+            .with_sticky_keys(true)
+            .with_timers(chosen.timers())
+            .with_language(chosen.language())
+            .with_zone(chosen.zone())
+            .with_hide_documents(true)
+    };
+    assert_eq!(read(27, 9), with(size(usual.text_scale_percent())));
+    assert_eq!(read(26, 74), with(size(usual.text_scale_percent())));
+    assert_eq!(read(26, 76), with(size(76)));
+    // The sign of the motion without its other bit; the zone stays.
+    assert_eq!(
+        read(25, word[1] & !1),
+        with(chosen.with_motion(usual.motion()))
+    );
+    assert_eq!(read(28, word[4] | 0x7e), with(chosen.with_zone(Zone::Utc)));
+    let pointer = chosen.with_pointer(usual.pointer_size(), true);
+    assert_eq!(read(29, 3), with(pointer));
+    // An unknown time for the lock or the dark screen, each without the other.
+    let lock = chosen.with_timers(Timers::from_bits(1).unwrap());
+    assert_eq!(read(30, word[6] | 0xe0), with(lock));
+    let blank = chosen.with_timers(Timers::from_bits(3 << 3).unwrap());
+    assert_eq!(read(30, word[6] | 0x1c), with(blank));
+    assert_eq!(read(31, 0xff), with(chosen.with_language(Language::NONE)));
+    let correction = Correction::NONE;
+    assert_eq!(read(13, 100), Later { correction, ..all });
+    assert_eq!(read(14, 255).keyboard, 255);
+    assert_eq!(read(24, 9).settings.theme(), usual.theme());
+}
+
+/// Settings store positions in these lists, and an older version reads them from a record of
+/// a later one. A new item goes at the end; what stands here never changes.
+#[test]
+fn the_lists_behind_stored_positions_only_grow_at_the_end() {
+    assert_eq!(LOCK_MINUTES[..4], [5, 15, 60, 1]);
+    assert_eq!(BLANK_MINUTES[..5], [0, 1, 5, 15, 60]);
+    assert_eq!(
+        LANGUAGES[..24].join(" "),
+        "bg cs da de el en es et fi fr ga hr hu it lt lv mt nl pl pt ro sk sl sv"
+    );
+    // The places have this test in `zones.rs`, the keyboard layouts in `ui-core`.
 }
 
 #[test]
@@ -1149,11 +1245,41 @@ fn summer_time_starts_and_ends_on_the_last_sundays() {
 #[test]
 fn without_a_choice_the_clock_shows_universal_time() {
     assert_eq!(Zone::None.offset(1_782_862_200), 0);
-    // The choice goes round, and never back to nobody's choice.
-    let mut zone = Zone::Utc;
-    for _ in 0..5 {
-        zone = zone.next();
-        assert_ne!(zone, Zone::None);
+}
+
+#[test]
+fn hidden_document_names_use_schema_13_until_they_leave_both_values() {
+    let plain = original().with_zone(Zone::from_number(zones::COUNT as u16).unwrap());
+    let hidden = plain.with_hide_documents(true);
+    assert!(hidden.hide_documents() && !plain.hide_documents());
+    assert_eq!(hidden.to_word(), plain.to_word() | 1 << 39);
+    assert_eq!(Settings::from_word(hidden.to_word()), Some(hidden));
+    let (mut media, mut store) = initialized();
+    for (value, schema) in [(hidden, 13u32), (plain, 13), (plain, 10)] {
+        store.set(&mut media, value).unwrap();
+        let newest = media.slots.iter().max_by_key(|slot| slot[16]).unwrap();
+        assert_eq!(newest[8..12], schema.to_le_bytes());
+        let mut reloaded = SettingsStore::new();
+        reloaded.recover(&mut media).unwrap();
+        assert_eq!(reloaded.get(), Ok(value));
     }
-    assert_eq!(zone, Zone::Utc);
+}
+
+#[test]
+fn hidden_document_names_and_the_keyboard_layout_leave_each_other_alone() {
+    let (mut media, mut store) = initialized();
+    for keyboard in [1, 5, u8::MAX] {
+        store.set_keyboard(&mut media, keyboard).unwrap();
+        for (hide, schema) in [(true, 13u32), (false, 13), (false, 12), (true, 13)] {
+            let value = original().with_hide_documents(hide);
+            store.set(&mut media, value).unwrap();
+            let newest = media.slots.iter().max_by_key(|slot| slot[16]).unwrap();
+            assert_eq!(newest[8..12], schema.to_le_bytes());
+            assert_eq!(newest[14], keyboard);
+            let mut reloaded = SettingsStore::new();
+            reloaded.recover(&mut media).unwrap();
+            assert_eq!(reloaded.get(), Ok(value));
+            assert_eq!(reloaded.keyboard(), Ok(keyboard));
+        }
+    }
 }

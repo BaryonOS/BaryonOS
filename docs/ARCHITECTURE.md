@@ -93,7 +93,7 @@ One source tree can support multiple architectures; one unchanged kernel file do
 | Microcontrollers without an MMU | Different security profile or outside scope | Do not promise identical process isolation; potentially a separate MPU/RTOS approach |
 | Quantum hardware | Investigate from design stages Q0–Q4: local execution and an independent OS on a hybrid quantum computer | Exact execution model and local hardware required; see QUANTUM-RESEARCH.md |
 
-Android documents that many devices ship locked and that unlocking follows device policy and erases data [A8]. HAL documentation explicitly requires vendors to implement device-specific functionality [A9]. **Support for the OnePlus 13 has not been established.** A model-specific port, driver inventory and tested boot/recovery route are missing. Do not flash the device at this stage.
+Android documents that many devices ship locked and that unlocking follows device policy and erases data [A8]. HAL documentation explicitly requires vendors to implement device-specific functionality [A9]. **Support for any specific phone has not been established.** A model-specific port, driver inventory and tested boot/recovery route are missing. Do not flash the device at this stage.
 
 Compatibility with existing apps is a separate product project. Native apps require an SDK, API/ABI and distribution path. Web apps require a port of a large browser engine. Windows, Android and Linux apps require compatibility layers or guest VMs, licence checks and additional isolation; support does not follow from choosing Rust or a microkernel. An optional Linux guest differs from using a Linux kernel as the foundation and is added only after an explicit scope decision.
 

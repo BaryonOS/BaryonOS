@@ -61,10 +61,11 @@
 <summary>On this page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
 <li><a href="#part-1">The computer that Baryon OS is built for</a></li>
-<li><a href="#part-2">What still has to work on real computers</a></li>
-<li><a href="#part-3">The installation program</a></li>
-<li><a href="#part-4">What a supported device needs</a></li>
-<li><a href="#part-5">What a release needs</a></li>
+<li><a href="#part-2">Trial starts on one laptop</a></li>
+<li><a href="#part-3">What still has to work on real computers</a></li>
+<li><a href="#part-4">The installation program</a></li>
+<li><a href="#part-5">What a supported device needs</a></li>
+<li><a href="#part-6">What a release needs</a></li>
 </ol>
 </details>
 </div><div class="budget-card">
@@ -77,24 +78,35 @@
 <nav class="rail" aria-label="On this page">
 <ol>
 <li><a href="#part-1">The computer that Baryon OS is built for</a></li>
-<li><a href="#part-2">What still has to work on real computers</a></li>
-<li><a href="#part-3">The installation program</a></li>
-<li><a href="#part-4">What a supported device needs</a></li>
-<li><a href="#part-5">What a release needs</a></li>
+<li><a href="#part-2">Trial starts on one laptop</a></li>
+<li><a href="#part-3">What still has to work on real computers</a></li>
+<li><a href="#part-4">The installation program</a></li>
+<li><a href="#part-5">What a supported device needs</a></li>
+<li><a href="#part-6">What a release needs</a></li>
 </ol>
 </nav>
 <article class="text">
 
 <section id="part-1" aria-labelledby="h-1">
 <h2 id="h-1">The computer that Baryon OS is built for</h2>
-<p>Baryon OS is built for PCs with a 64-bit Intel or AMD processor (x86_64) and UEFI firmware. Installing it needs a TPM 2.0 security chip. At present it is tested only in QEMU, a program that imitates a computer. That does not show that a particular laptop, desktop, graphics card or Wi-Fi adapter works.</p>
+<p>Baryon OS is built for PCs with a 64-bit Intel or AMD processor (x86_64) and UEFI firmware. Installing it needs a TPM 2.0 security chip. Most tests run in QEMU, a program that imitates a computer. A few trial starts ran on one laptop. Neither shows that another laptop, desktop, graphics card or Wi-Fi adapter works.</p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">What still has to work on real computers</h2>
-<p>The release requirements still include a supported hardware matrix, safe installation and recovery, graphics and audio usability, network hardware, sleep/wake, thermal and battery behaviour, DMA/IOMMU boundaries and repeated combined workloads. Those functions can fail in ways a virtual machine does not model.</p>
+<h2 id="h-2">Trial starts on one laptop</h2>
+<p>On 31 December 2026 and 1 January 2027, test versions started from a USB stick on one laptop with an Intel processor. Nothing was installed.</p>
+<ul>
+  <li><strong>Desktop.</strong> The desktop appeared, and the built-in keyboard and touchpad worked. Calculator, the menu and Settings could be used.</li>
+  <li><strong>Switching off.</strong> In the first desktop trial, the laptop stayed on when the system shut down. With a repaired version, it switched itself off.</li>
+  <li><strong>NVMe disk.</strong> A separate test program started the built-in disk, asked it to identify itself and stopped it. The program contains no command to read or write data. The system that was already on the disk started normally afterwards.</li>
+</ul>
+<p>Installation, reading and writing on the built-in disk, USB keyboards and mice, networking, sound and sleep have not been tested on this laptop. The results say nothing about other models. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/drivers/HARDWARE-TARGETS.md#first-start-on-a-physical-computer">Test record <span aria-hidden="true">↗</span></a></p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
-<h2 id="h-3">The installation program</h2>
+<h2 id="h-3">What still has to work on real computers</h2>
+<p>The release requirements still include a supported hardware matrix, safe installation and recovery, graphics and audio usability, network hardware, sleep/wake, thermal and battery behaviour, DMA/IOMMU boundaries and repeated combined workloads. Those functions can fail in ways a virtual machine does not model.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">The installation program</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> The development build contains a program that installs the system from its installation medium. It asks for confirmation and receives write access to one disk only. All tests used virtual disks in a virtual machine. An earlier version of the program gave these results:</p>
 <ul>
   <li><strong>Installation.</strong> The program installed the system on an empty disk, and the system then started from that disk alone.</li>
@@ -102,15 +114,15 @@
   <li><strong>Refusal.</strong> A disk that already held data or was too small was refused and left unchanged.</li>
 </ul>
 <p>In later tests, the medium was a virtual USB drive and the target an empty disk, including an emulated NVMe drive. The installed system started without the medium. An account could be created, and after a shutdown the user could sign in and open the saved document again.</p>
-<p>These results do not show that installation works on a physical computer. NVMe has been tested only with emulated drives. The firmware reads the USB medium during installation; the system itself has no general driver for USB storage. There is no tool that makes an installation medium for users.</p>
-<p>USB keyboards and mice work in a virtual machine. No physical USB controller has been tried, and on many real computers USB stays off, because the system cannot shield it there yet. If no keyboard or mouse works, the screen explains why and what you can do.</p>
-</section>
-<section id="part-4" aria-labelledby="h-4">
-<h2 id="h-4">What a supported device needs</h2>
-<p>A named reference configuration needs its exact firmware and components recorded, its normal and failure paths tested, and its limitations published. Evidence for one device does not imply support for every PC. Real-disk installation or firmware operations require separate explicit authorisation and recoverable procedures.</p>
+<p>These results do not show that installation works on a physical computer. Reading and writing on NVMe drives has been tested only with emulated drives. The firmware reads the USB medium during installation; the system itself has no general driver for USB storage. There is no tool that makes an installation medium for users.</p>
+<p>USB keyboards and mice work in a virtual machine. They have not been tried on a physical computer, and on many real computers USB stays off, because the system cannot shield it there yet. If no keyboard or mouse works, the screen explains why and what you can do.</p>
 </section>
 <section id="part-5" aria-labelledby="h-5">
-<h2 id="h-5">What a release needs</h2>
+<h2 id="h-5">What a supported device needs</h2>
+<p>A named reference configuration needs its exact firmware and components recorded, its normal and failure paths tested, and its limitations published. Evidence for one device does not imply support for every PC. Real-disk installation or firmware operations require separate explicit authorisation and recoverable procedures.</p>
+</section>
+<section id="part-6" aria-labelledby="h-6">
+<h2 id="h-6">What a release needs</h2>
 <p>A release is more than a bootable image. It requires reproducible artefacts, licences and provenance, accessible recovery, patch and maintenance arrangements, responsible reporting, sustained workload evidence and completed product tasks on the final integrated source.</p>
 </section>
 </article>

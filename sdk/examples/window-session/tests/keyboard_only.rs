@@ -59,12 +59,14 @@ enum Start {
     Language,
     Place,
     Check,
+    Keyboard,
+    TryKeys,
     ProfileName,
     Password,
     Storage,
     Summary,
 }
-const STARTS: [Start; 16] = [
+const STARTS: [Start; 18] = [
     Start::Lock,
     Start::Users,
     Start::AuthGuest,
@@ -77,16 +79,20 @@ const STARTS: [Start; 16] = [
     Start::Language,
     Start::Place,
     Start::Check,
+    Start::Keyboard,
+    Start::TryKeys,
     Start::ProfileName,
     Start::Password,
     Start::Storage,
     Start::Summary,
 ];
-const ONBOARDING: [Start; 8] = [
+const ONBOARDING: [Start; 10] = [
     Start::Welcome,
     Start::Language,
     Start::Place,
     Start::Check,
+    Start::Keyboard,
+    Start::TryKeys,
     Start::ProfileName,
     Start::Password,
     Start::Storage,
@@ -150,12 +156,18 @@ fn checked(d: Display) -> Shell {
     );
     s
 }
-fn named(d: Display) -> Shell {
+fn listed(d: Display) -> Shell {
     let mut s = checked(d);
     // The last three controls are Next, Back and Cancel.
     let next = controls(&s, d).len() - 3;
     tabs(&mut s, d, next, false);
     keys(&mut s, d, &[PhysicalKey::Enter]);
+    s
+}
+/// The proposed keyboard layout, and past the field to try it.
+fn named(d: Display) -> Shell {
+    let mut s = listed(d);
+    keys(&mut s, d, &[PhysicalKey::Enter, PhysicalKey::Enter]);
     s
 }
 
@@ -176,6 +188,8 @@ fn reach(start: Start, d: Display) -> Shell {
         Start::Language => (Shell::new(true), &[Enter, Tab, Tab, Enter, Enter]),
         Start::Place => (first_use(d), &[]),
         Start::Check => (checked(d), &[]),
+        Start::Keyboard => (listed(d), &[]),
+        Start::TryKeys => (listed(d), &[Enter]),
         Start::ProfileName => (named(d), &[]),
         Start::Password => (named(d), &[A, Enter]),
         Start::Storage => (
@@ -207,12 +221,18 @@ fn reach(start: Start, d: Display) -> Shell {
         Start::Language => Page::Language,
         Start::Place => Page::Place,
         Start::Check => Page::Check,
+        Start::Keyboard => Page::Keyboard,
+        Start::TryKeys => Page::TryKeys,
         Start::ProfileName => Page::ProfileName,
         Start::Password => Page::Password,
         Start::Storage => Page::Storage,
         Start::Summary => Page::Summary,
     };
     assert_eq!(s.page(), expected, "{start:?} route at {d:?}");
+    if start == Start::TryKeys {
+        // A click right after the press that opened it does not count.
+        s.advance_time(1000);
+    }
     s
 }
 
@@ -339,6 +359,7 @@ fn is_text_field(start: Start, k: usize) -> bool {
                 | Start::Settings
                 | Start::AuthLocal
                 | Start::Place
+                | Start::TryKeys
                 | Start::ProfileName
                 | Start::Password,
             0
