@@ -3,7 +3,7 @@
 // A program with only the emergency set has other built-in letters; see src/emergency.rs.
 #![cfg(not(feature = "compact-atlas"))]
 use nieuw_os_graphics::text::labels::{
-    languages, next_language, open_languages, set_language, ENGLISH, UI,
+    dutch, languages, next_language, open_languages, set_language, ENGLISH, LANGUAGES, UI,
 };
 use nieuw_os_graphics::{Font, Size, Weight};
 use std::process::Command;
@@ -41,10 +41,12 @@ fn every_language_of_the_file_can_be_chosen_and_a_damaged_one_falls_back() {
     let font = Font::new(Size::Body, Weight::Regular, false);
     assert!(!set_language(Some("el")));
     assert!(open_languages(file[1..].to_vec().leak()).is_err());
-    assert_eq!(languages().count(), 2);
+    assert_eq!(languages().count(), LANGUAGES.len());
     open_languages(file.leak()).unwrap();
     let all: Vec<_> = languages().collect();
     assert_eq!((all.len(), &all[..2]), (24, &["en", "nl"][..]));
+    // Search reads Dutch in every language, also when the file has it.
+    assert_eq!((dutch().language_tag(), UI.language_tag()), ("nl", own));
 
     // Twice, because the second time the language is already checked.
     for tag in all.iter().chain(&all) {
