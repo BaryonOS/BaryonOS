@@ -2761,18 +2761,26 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
             for path, text in texts.items():
                 gate = re.search(r"(?m)^#!\[cfg\((.*)\)\]$", text)
                 condition = gate[1] if gate else ""
-                excluded = re.fullmatch(r'not\(feature = "([^"]+)"\)', condition)
+                names_in_gate = set(re.findall(r'feature = "([^"]+)"', condition))
                 needed = set(required.get(path, []))
-                if not excluded:
-                    needed.update(re.findall(r'feature = "([^"]+)"', condition))
+
+                def matches(active):
+                    if not needed <= active:
+                        return False
+                    if re.fullmatch(r'not\(feature = "[^"]+"\)', condition):
+                        return names_in_gate.isdisjoint(active)
+                    # Only flat feature alternatives. Keep the conservative check for mixed gates.
+                    if re.fullmatch(r'any\(\s*feature = "[^"]+"(?:,\s*feature = "[^"]+")*,?\s*\)', condition):
+                        return not names_in_gate.isdisjoint(active)
+                    return names_in_gate <= active
 
                 def selected(line):
                     # An explicit --test can enable the right features for a sibling only.
                     targets = re.findall(r"--test[ =](\S+)", line)
                     return not targets or path.stem in targets
 
-                if (needed or excluded) and not any(
-                    needed <= enabled(features) and (not excluded or excluded[1] not in enabled(features))
+                if (needed or names_in_gate) and not any(
+                    matches(enabled(features))
                     for owner, line, features in runs if owner == crate and (path.parent != crate / "tests" or selected(line))
                 ):
                     forgotten.append(path.relative_to(ROOT).as_posix())
@@ -2795,6 +2803,21 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         "sdk/settings-core/tests/zones.rs::the_table_equals_an_independent_reader": "needs a release of the time zone database; see tools/gen_time_zones.py",
         "ui/graphics/tests/blur.rs::bench": "ignored benchmark",
     }
+
+    def test_rust_gate_alternatives_still_require_the_manifest_features(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(globals(), ROOT=Path(tmp)):
+            (ROOT / "tests").mkdir()
+            (ROOT / "Cargo.toml").write_text(
+                '[package]\nname = "sample"\n[[test]]\nname = "layout"\nrequired-features = ["base"]\n',
+                encoding="utf-8",
+            )
+            target = ROOT / "tests/layout.rs"
+            for op in ("any", "all"):
+                target.write_text(f'#![cfg({op}(feature = "a", feature = "b"))]\n', encoding="utf-8")
+                for features in ({"base"}, {"a", "b"}, {"base", "a"}, {"base", "b"}, {"base", "a", "b"}):
+                    run = "base" in features and (len(features) >= 2 if op == "any" else len(features) == 3)
+                    self.assertEqual(self.forgotten_rust_tests([], [(Path("."), features)]),
+                                     [] if run else ["tests/layout.rs"], (op, features))
 
     def test_every_rust_test_runs(self):
         """A crate, a test file behind a feature or an ignored test that no workflow runs goes stale unseen."""
