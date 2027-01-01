@@ -207,8 +207,8 @@ the same session with the same unlock and switch epochs. Every other request get
 answer. A shell that shows the lock, a list of users, a request for authentication, the setup or
 the recovery key has no snapshot. The compositor has one endpoint on which only the
 broker sends. It reads one message there in each turn, after those of the services, so at most
-one new snapshot; a broker that asks without end delays nobody else. Trees of
-applications, deltas, announcements and actions are not built.
+one new snapshot. A broker that asks without end cannot fill the queue of the services. It
+costs one snapshot in each turn and keeps the compositor awake. Trees of applications, deltas, announcements and actions are not built.
 
 **Between an application and the compositor** the messages exist as a library
 (`crates/ui-core/src/semantics/wire.rs`), with the compositor's rules for them; nothing sends

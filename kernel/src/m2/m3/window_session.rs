@@ -247,7 +247,8 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // channels (two endpoints) and at most eight nodes; the settings link adds two
 // channels (window_settings.rs), and the project link four handles on
 // endpoints that exist by then (window_projects.rs). With a sign-in the compositor has one
-// endpoint for the reader of the screen (window_reader.rs).
+// endpoint for the reader of the screen (window_reader.rs): its two handles and the root
+// that they keep.
 const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
 const GROUP_NODES: usize = 48
     + 8 * EXTRA_APPS
@@ -256,7 +257,7 @@ const GROUP_NODES: usize = 48
         feature = "test-window-session-assist",
         feature = "native-sign-in"
     )) as usize
-    + 2 * cfg!(feature = "native-sign-in") as usize
+    + 3 * cfg!(feature = "native-sign-in") as usize
     + 8 * CONSOLE as usize
     + 4 * cfg!(feature = "test-window-session-projects") as usize;
 const GROUP_ENDPOINTS: usize = 12

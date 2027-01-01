@@ -1539,7 +1539,7 @@ fn run() -> ! {
             }
         }
         // After the services, and one question in each turn: a reader that asks without end
-        // delays nobody else.
+        // does not fill their queue and costs one view in each turn.
         #[cfg(feature = "sign-in")]
         if let Ok(question) = native::receive(boot.asked) {
             received_this_pass = true;
