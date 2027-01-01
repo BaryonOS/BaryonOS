@@ -28,7 +28,7 @@ pages and not the one with 0x102c.
    looks at one descriptor, so the caller decides how much work a flood can cost.
 4. If `can_send`, copy a frame into the transmit page and call `send`, then `sent` until true.
 5. After an error that closes the card (`link` then fails too): step 1 again. No call waits by
-   itself, except `reset`, for 1 microsecond.
+   itself, except `reset`, for 10 microseconds.
 
 Pages: one with both rings, eight for receiving, one for sending. The card needs to write the first
 nine and to read the first and the last.

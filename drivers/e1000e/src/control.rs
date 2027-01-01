@@ -21,7 +21,8 @@ pub trait Hardware {
     fn clear(&mut self, bytes: Range<usize>);
     /// Orders all earlier memory and register accesses before all later ones.
     fn barrier(&self);
-    /// Waits at least 1 microsecond without any access to the card.
+    /// Waits at least 10 microseconds without any access to the card. It needs 1 after the reset
+    /// bit arrives, and the write is still under way when the processor goes on.
     fn pause(&self);
 }
 
@@ -180,6 +181,7 @@ impl<H: Hardware> Card<H> {
             return Err(self.quarantine(Error::Offline));
         }
         self.hardware.write(IMC, u32::MAX);
+        self.silence();
         self.hardware.write(CTRL, CTRL_RUN | MASTER_DISABLE);
         self.state = State::Quieting {
             until: now_ms.saturating_add(QUIET_MS),
@@ -362,11 +364,15 @@ impl<H: Hardware> Card<H> {
             _ => Err(Error::Invalid),
         }
     }
-    /// The transmitter goes off at once; what the card still holds stays there until the reset.
+    /// The transmitter goes off after the frame on the cable, if any; other frames stay in the card
+    /// until the reset.
     pub(crate) fn stop(&mut self, error: Error) -> Error {
-        self.hardware.write(TCTL, TCTL_RUN & !TCTL_ON);
+        self.silence();
         self.state = State::Stopped(error);
         error
+    }
+    fn silence(&mut self) {
+        self.hardware.write(TCTL, TCTL_RUN & !TCTL_ON);
     }
     fn quarantine(&mut self, error: Error) -> Error {
         self.state = State::Quarantined(error);

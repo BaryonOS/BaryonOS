@@ -18,6 +18,8 @@ struct Chip {
     cleared: Vec<Range<usize>>,
     /// A reset was asked and the pause after it did not come yet.
     pause: bool,
+    /// The cable changes between two reads: what STATUS is after its next read.
+    next_status: Option<u32>,
     /// Loads (L), stores (S), barriers (B) and tails (T), each run of one kind as one letter.
     order: String,
     gone: bool,
@@ -44,6 +46,7 @@ impl Default for Bus {
             ring: [u32::MAX; 1024],
             cleared: vec![],
             pause: false,
+            next_status: None,
             order: String::new(),
             gone: false,
             never_quiet: false,
@@ -65,6 +68,11 @@ impl Hardware for Bus {
             return u32::MAX;
         }
         let value = *chip.words.get(&at).unwrap_or(&0);
+        if at == 8 {
+            if let Some(status) = chip.next_status.take() {
+                chip.words.extend([(8, status), (0xc0, 1 << 2)]);
+            }
+        }
         if at == 0xc0 {
             // A read clears the causes.
             chip.words.insert(at, 0);
@@ -179,6 +187,7 @@ fn a_start_sets_the_address_and_rings_and_enables_reception_last() {
         bus.writes(),
         [
             (0xd8, u32::MAX),
+            (0x400, 0x3_f0f8),
             (0, 0x10_004d),
             (0, 0x410_004d),
             (0xd8, u32::MAX)
@@ -269,7 +278,7 @@ fn a_card_that_keeps_another_address_or_ring_stays_closed() {
             .borrow()
             .writes
             .iter()
-            .any(|w| w.0 == 0x0100 || w.0 == 0x0400));
+            .any(|w| [0x100, 0x400].contains(&w.0) && w.1 & 2 != 0));
         assert_eq!(card.begin_reset(9), Err(Error::Io));
         assert_eq!(card.link(), Err(Error::Io));
     }
@@ -550,6 +559,22 @@ fn a_lost_link_closes_the_card_however_short_it_was() {
     }
     assert_eq!(bus.writes(), []);
     card.send(60, 0, 5).unwrap();
+
+    // A change between the two reads: a new link is no loss, a loss is seen at once.
+    let mut card = running(&bus);
+    card.begin_reset(0).unwrap();
+    card.quiet(0).unwrap();
+    card.reset(0).unwrap();
+    card.reset_acknowledged(0).unwrap();
+    card.start(ADDRESS).unwrap();
+    card.open().unwrap();
+    bus.cable(false, false);
+    bus.0.borrow_mut().next_status = Some(0x83);
+    assert!(!card.link().unwrap().up);
+    assert!(card.link().unwrap().up);
+    assert!(card.link().unwrap().up);
+    bus.0.borrow_mut().next_status = Some(0x81);
+    assert_eq!(card.link(), Err(Error::Offline));
 }
 
 /// Random words in the ring page and the registers after every step: no panic, no frame outside

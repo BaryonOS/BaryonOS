@@ -185,7 +185,7 @@ impl Hardware for Bus {
     }
     fn barrier(&self) {}
     fn pause(&self) {
-        std::thread::sleep(Duration::from_micros(1));
+        std::thread::sleep(Duration::from_micros(10));
     }
 }
 
