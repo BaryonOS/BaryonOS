@@ -357,9 +357,9 @@ pair, or a number that another client has, stops the service before it mounts.
 
 The service takes one message of each ingress per turn, so apps that keep their
 queue full delay Files by one request per turn. Init and the apps share one
-queue of 16 messages, in which the kernel keeps a place for each sender
+queue of 20 messages, in which the kernel keeps a place for each sender
 ([ADR-QUEUE-SHARE-20261223](../decisions/ADR-QUEUE-SHARE-20261223.md)). An app
-therefore cannot keep out init or the other app, but at most 15 requests of apps
+therefore cannot keep out init or the other app, but at most 19 requests of apps
 are answered before a request of init. Sharing depends on that rule: without it,
 one app can keep init out for as long as it sends. The service tries once to
 deliver a reply to an app, so an app that does not read its replies cannot hold

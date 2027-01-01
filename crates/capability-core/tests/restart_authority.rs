@@ -45,7 +45,7 @@ const KINDS: [Kind; 18] = [
     kind!("endpoint", 8, SEND, |e, p, _| e.create_endpoint(p), |e, p, h| e.check_endpoint(p, h, SEND).is_ok()),
     kind!("block", MAX_BLOCK_DEVICES, BLOCK_READ, |e, p, _| e.create_block_device(p, SCOPE), |e, p, h| e.check_block(p, h, BLOCK_READ).is_ok()),
     kind!("launch", 8, LAUNCH, |e, p, _| e.create_launch(p, 1), |e, p, h| e.check_launch(p, h).is_ok()),
-    kind!("process", 16, KILL, |e, p, child| e.create_process(p, child), |e, p, h| e.check_process(p, h, KILL).is_ok()),
+    kind!("process", MAX_PROCESS_OBJECTS, KILL, |e, p, child| e.create_process(p, child), |e, p, h| e.check_process(p, h, KILL).is_ok()),
     kind!("entropy", 4, ENTROPY, |e, p, _| e.create_entropy(p), |e, p, h| e.check_entropy(p, h).is_ok()),
     kind!("network", 4, NETWORK, |e, p, _| e.create_network(p), |e, p, h| e.check_network(p, h).is_ok()),
     kind!("display", 1, DISPLAY, |e, p, _| e.create_display(p), |e, p, h| e.check_display(p, h).is_ok()),

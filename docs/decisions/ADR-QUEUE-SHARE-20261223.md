@@ -2,7 +2,7 @@
 
 **Status:** Proposed. Host tests and QEMU only.
 
-**Decision:** An endpoint keeps its queue of 16 messages. A process that already has a message in that queue may add another one only while a free place remains for each other process that may send and has no message there. Another process without a message may use any free place. An endpoint with one sender works as before.
+**Decision:** An endpoint has a queue of 20 messages (16 until 1 January 2027). A process that already has a message in that queue may add another one only while a free place remains for each other process that may send and has no message there. Another process without a message may use any free place. An endpoint with one sender works as before.
 
 ## Problem
 
@@ -18,9 +18,11 @@ Several processes send to one endpoint of a service, for example `init` and the 
 
 ## What follows from the rules
 
-- While the rights stay the same, a process without a message always finds a place. A test checks this in 20,000 random steps with four senders and the receiver.
+- While the rights stay the same, a process without a message always finds a place. A test checks this in 20,000 random steps, once with 4 and once with 19 senders and the receiver.
+- There are at most 20 processes. The queue has a place for each of the 19 that are not the receiver, so they can all have a message waiting at once. A constant check in `crates/capability-core/src/lib.rs` stops the build when a higher `MAX_PROCESSES` breaks that. There is no separate limit on the number of senders of a service.
+- With 20 processes, 120 endpoints and this queue the release kernel takes 812 KiB more memory than with 16, 96 and 16: 601 KiB for the two copies of the tables, 192 KiB for the page tables of the processes and the rest for their other records. No copy of the tables goes over a kernel stack.
 - A process gets -8 only while the queue holds a message. So there is always something for the receiver to read, and each read makes a place.
-- The kernel reads the tables only when the number of free places is not above the number of references to the endpoint. One search covers at most 16 processes with 256 handles and 16 messages. A send does it up to twice. IPC_WAIT does it for each SEND condition at each selection of the next process, under the kernel lock. The most expensive case that was built costs about 17 microseconds for one waiting process at each selection (host build on a fast desktop processor). One right is enough for it: IPC_WAIT accepts the same handle in all 16 conditions, and each condition searches again. It needs a queue that is almost full and a sender that waits for more places. This is a measured case, not a proven maximum. If it matters, IPC_WAIT can reuse the answer of an earlier condition with the same handle and interest.
+- The kernel reads the tables only when the number of free places is not above the number of references to the endpoint. One search covers at most 20 processes with 256 handles and 20 messages. A send does it up to twice. IPC_WAIT does it for each SEND condition at each selection of the next process, under the kernel lock. The most expensive case that was built costs about 17 microseconds for one waiting process at each selection (host build on a fast desktop processor). Measured again on 1 January 2027 with release settings, 16 conditions, about 1,000 rights and every filling of the queue, the most expensive case took about 9 microseconds, both with the old sizes and with the new ones. One right is enough for it: IPC_WAIT accepts the same handle in all 16 conditions, and each condition searches again. It needs a queue that is almost full and a sender that waits for more places. This is a measured case, not a proven maximum. If it matters, IPC_WAIT can reuse the answer of an earlier condition with the same handle and interest.
 
 ## Limits
 
@@ -32,8 +34,8 @@ Several processes send to one endpoint of a service, for example `init` and the 
 
 ## Not chosen
 
-- **A fixed number of places for each sender.** With 16 places and up to 15 senders this leaves one place each, also when only one of them sends.
-- **A queue for each sender.** It costs 15 times the memory and changes the order that services rely on.
+- **A fixed number of places for each sender.** With 20 places and up to 19 senders this leaves one place each, also when only one of them sends.
+- **A queue for each sender.** It costs 19 times the memory and changes the order that services rely on.
 - **A reserved place for `init` only.** Services depend on each other as well, and the kernel would need to know which process is special.
 
 **Rollback:** Replace the calls to `place_for` in `crates/capability-core/src/lib.rs` by the test for a full queue, and restore the two sentences in `docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md`.

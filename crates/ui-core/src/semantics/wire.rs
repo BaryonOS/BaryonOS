@@ -32,7 +32,7 @@ pub const ROOM: usize = 64 * 1024;
 /// Time after any piece before another tree may begin, in ticks of 10 ms.
 pub const PAUSE: u64 = 5;
 /// The most messages that one endpoint of the kernel holds; a test of Sheets compares them.
-pub const QUEUE: u8 = 16;
+pub const QUEUE: u8 = 20;
 const PIECE: u16 = 1;
 const ANSWER: u16 = 1 | 1 << 15;
 

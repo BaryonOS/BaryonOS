@@ -234,7 +234,7 @@ and replace the list above where they differ:
 - A piece that comes before the answer to the last message of that application gets no answer and
   ends the tree. The answer to a piece goes after the next picture, so at most one piece of each
   application counts in a turn, after input and drawing.
-- When a window becomes the active one, the 16 messages that fit in the queue may be older. Until
+- When a window becomes the active one, the 20 messages that fit in the queue may be older. Until
   they are out, or the queue was empty, a piece must come again after 50 ms.
 - An application whose tree was erased hears at least once that the keyboard was elsewhere, also
   when its window is back before it asks. It then sends again.

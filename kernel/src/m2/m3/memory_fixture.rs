@@ -497,7 +497,7 @@ pub(super) fn poll(s: &mut State) {
         .iter()
         .all(|p| p.status == Status::Dead)
     {
-        let lives = if case() == 4 { 16 } else { 3 };
+        let lives = if case() == 4 { MAX as u64 } else { 3 };
         let faults = u64::from(case() > 0 && case() < 4);
         require(
             e.clean == lives && e.exits == lives - faults && e.faults == faults,

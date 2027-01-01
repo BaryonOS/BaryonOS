@@ -12,7 +12,7 @@ This is an own Rust microkernel. seL4 serves as a public knowledge source for ca
 | Kernel | Rust `no_std`, `panic=abort`, `x86_64-unknown-none`, `code-model=small`; minimal assembly |
 | Boot compatibility | Existing M1 `BootInfo` v1.1, 128 bytes; physical pointers; kernel VA=PA=`0x02000000`, reserved range 32–64 MiB less one page |
 | Page size | Own four-level paging, exclusively 4 KiB pages; no huge pages, PCID, demand paging or userspace MMIO |
-| Processes | At most 16 processes; exactly one thread per address space; no shared user memory |
+| Processes | At most 20 processes; exactly one thread per address space; no shared user memory |
 | Executables | Own small static ELF64 test programs, System V calling convention, no host libc, TLS or dynamic linker |
 | Kernel objects M4 | Only endpoints and capability nodes; no general object, frame or process creation by apps |
 | Creation | A bounded, built-in test manifest creates processes, memory and endpoints; later a separate management service replaces this |
@@ -72,7 +72,7 @@ Use the legacy PIC/PIT path of this QEMU profile: remap IRQs to `0x20/0x28`, mas
 
 Round-robin without priorities, quantum one timer tick. States: `Ready`, `Running`, `Dying`, `Dead`. `yield` ends the turn. On the single-CPU scheduler, the kernel adds up the time that each process uses. At each tick, a process whose sum is more than half a tick counts as computing until its next turn, and one tick of time leaves its sum. A ready process that does not count as computing goes before one that does, for at most 64 turns and half of the time between two ticks; after that only if it had no turn since the last tick. Within each group the process whose last turn is the longest ago goes first (ADR-TURN-ORDER-20261223). Empty run queue: `sti; hlt` idle. Any context switch takes place at the end of an IRQ or syscall, after kernel mutations have completed. On the single-CPU scheduler, an ordinary system call (anything except `yield` and `exit`) that does not return -8 (Again) returns to its caller within the caller's current quantum without a new selection; a timer tick, `yield`, `exit`, a call that returns -8 (Again), a call that leaves the caller not `Ready`, termination and every fault select the next process (ADR-K-SCHED-CONTINUE-20261126; the SMP path keeps its own queue and continuation rule). Kernel work during M3/M4 is not preemptive; interrupts are masked during short, bounded critical sections. No waiting for I/O, lock spin, recursive fault handling or unbounded allocation in a syscall.
 
-**Fairness contract:** with at most 16 permanently runnable processes, every process reaches the CPU within 16 scheduler selections when all of them compute until the tick. Otherwise a ready process waits for at most about two ticks of time for each other process (the argument is in ADR-TURN-ORDER-20261223), provided the bounded kernel operations terminate and ticks come on time. This is not a real-time guarantee in milliseconds. Measure maximum syscall duration and delayed ticks separately; do not explain away timer loss as a “fast kernel”. No user priorities or unbounded busy-wait within the kernel.
+**Fairness contract:** with at most 20 permanently runnable processes, every process reaches the CPU within 20 scheduler selections when all of them compute until the tick. Otherwise a ready process waits for at most about two ticks of time for each other process (the argument is in ADR-TURN-ORDER-20261223), provided the bounded kernel operations terminate and ticks come on time. This is not a real-time guarantee in milliseconds. Measure maximum syscall duration and delayed ticks separately; do not explain away timer loss as a “fast kernel”. No user priorities or unbounded busy-wait within the kernel.
 
 ## 4. Syscall ABI v1 and safe copies
 
@@ -421,7 +421,7 @@ struct IpcMessageV1 {
 
 Unused cap descriptors and bytes after `len` must be zero on send; this yields a canonical, checkable representation. `sender_pid` comes from the kernel context and is never proof of substantive authority for a service. PIDs are monotonic `u64` without reuse/wrap within the same boot.
 
-Send makes a snapshot; validates endpoint SEND, all caps to be transferred, TRANSFER and rights reduction; then reserves all node and queue places. Transfer is a **copy via a new derived node**, not a move. The source handle remains valid. A failed send leaves nothing behind. At most 16 messages per endpoint, FIFO, no waiting kernel threads. A process that already has a message in the queue, and the receiver when it sends to itself, leaves a free place for each other process that may send and has none there (ADR-QUEUE-SHARE-20261223). A process that is the only sender has all 16 places.
+Send makes a snapshot; validates endpoint SEND, all caps to be transferred, TRANSFER and rights reduction; then reserves all node and queue places. Transfer is a **copy via a new derived node**, not a move. The source handle remains valid. A failed send leaves nothing behind. At most 16 messages per endpoint, FIFO, no waiting kernel threads. A process that already has a message in the queue, and the receiver when it sends to itself, leaves a free place for each other process that may send and has none there (ADR-QUEUE-SHARE-20261223). A process that is the only sender has all 20 places.
 
 Receive requires RECV and the owner PID. Reserve all required local slots before delivery. Replace message handles with handles from the receiver's own table; report the actual delegated rights. If the receiver has no slots, return EQUOTA and leave the message in place. For a revoked cap in a not yet delivered message the **whole message is cancelled** and the reservation returned; never deliver partial payload/rights. Revocation cleans up such messages within the fixed global scan limits. Bytes already delivered cannot be retrieved.
 
@@ -431,14 +431,14 @@ An endpoint belongs to exactly one owner. Closing or revoking that owner's last 
 
 | Resource | Limit M3/M4 |
 |---|---|
-| Processes / threads | 16 / one per process |
+| Processes / threads | 20 / one per process |
 | User frames per process | 2048 = 8 MiB, including image/heap/stack |
 | Atomic heap growth | At most 64 pages per syscall; larger SDK requests yield between chunks |
 | User virtual mappings | At most 2048; no automatic extension |
 | Cap slots | 256 per process, of which slot 0 is unusable |
 | Cap nodes / tree depth | 1024 global / 8 |
 | Endpoints | 64 global, at most 4 owned per process |
-| Queue | 16 messages per endpoint; fixed 320-byte message struct plus bounded kernel metadata |
+| Queue | 20 messages per endpoint; fixed 320-byte message struct plus bounded kernel metadata |
 | IPC transfer | At most 2 caps per message |
 
 Reserve tables/queue places in advance; no allocator based on a user length. A manifest that exceeds limits is refused before process start. Arithmetic quota overrun and real allocator exhaustion share the same controlled error path; never panic as normal resource handling. Close/exit returns capacity, except retired generation slots.
@@ -463,7 +463,7 @@ Make pure host tests for interval arithmetic, frame bookkeeping, cap transitions
 | KS-12, M4 | Copy B's numeric handle to A; vary slot/gen; close and reuse own slot | No access to B; stale handle EBADHANDLE; collision yields at most own existing authority |
 | KS-13, M4 | DERIVE/SEND without required right; derive with extra bit; transfer without TRANSFER or with RECV | EACCESS/EINVAL according to order; no node, handle or message created |
 | KS-14, M4 | A→B→C delegation; revoke at A before and after delivery; hold on to old handles | Not yet delivered: whole message cancelled; delivered: cap EREVOKED, already copied data remain |
-| KS-15, M4 | Fill 16 queue places; fill receiver's 255 slots; force cap node limit/depth 8; simulate maximum generation in host model | EAGAIN/EQUOTA without partial transactions; capacity returns after close; generation wrap impossible |
+| KS-15, M4 | Fill 20 queue places; fill receiver's 255 slots; force cap node limit/depth 8; simulate maximum generation in host model | EAGAIN/EQUOTA without partial transactions; capacity returns after close; generation wrap impossible |
 | KS-16, M4 | Owner closes last RECV; sender dies with queued delegated caps; receiver crashes | ECLOSED or cancellation according to lifecycle; no orphaned rights, refcount underflow or reused-object access |
 
 KS-11 tests the concrete single-thread assumption and snapshot semantics, **not real SMP race resistance**. The later introduction of concurrent threads requires a new test case in which unmap/rewrite actually happens in parallel. The same applies to future DMA.
