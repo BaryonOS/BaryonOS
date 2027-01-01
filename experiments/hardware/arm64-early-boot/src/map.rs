@@ -21,7 +21,8 @@ pub enum Kind {
     Code,
     /// Read and write, cached.
     Data,
-    /// Read and write, uncached: other hardware sees it at once.
+    /// Read and write, uncached: other hardware sees it at once. Its first and last page can hold
+    /// bytes of somebody else; they are mapped too, but never accessed.
     Picture,
 }
 
@@ -170,6 +171,13 @@ mod tests {
         assert_eq!(add(&[(0, BLOCK), (0x1000, 0x2000)]), None, "under a block");
         assert_eq!(add(&[(0x1000, 0x2000), (0, BLOCK)]), None, "over a table");
         assert_eq!(add(&[(0, 16 << 30)]), None, "too few tables");
+    }
+
+    /// With fewer pages in the linker script, clearing the tables would destroy the live stack.
+    #[test]
+    fn the_linker_script_reserves_every_table() {
+        let reserved = format!(". += {TABLES} * {PAGE};");
+        assert!(include_str!("../link.ld").contains(&reserved));
     }
 
     /// The root, then for the image and for the picture two middle and two last ones.
