@@ -73,7 +73,8 @@ EXPECTED = {"EVALUATIONS": 2, "FAILURES": 1, "CURRENT": 3, "CARET": 2, "ACTIVE":
             "ANSWER_LOW": 5, "ANSWER_HIGH": 3}
 # --trees: the counts of sdk/examples/window-session/src/app_tree.rs, as 64-bit words behind this mark.
 TREE_MARK = b"SEM1TREE" + bytes(0xff ^ byte for byte in b"SEM1TREE")
-TREE_COUNTS = ("whole", "length", "digest", "extra", "taken", "away", "soon", "refused", "begun", "took")
+TREE_COUNTS = ("whole", "length", "digest", "extra", "taken", "away", "soon", "refused", "begun", "took",
+               "received", "late")
 TREE_STATES = ("edited", "typed", "menu", "chosen")
 MEMORY = 256 << 20
 END = b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"
@@ -256,12 +257,16 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> 
             if len(places) != 1:
                 raise ValueError(f"The counts of the compositor are at {len(places)} places")
             tree_at = places[0] + len(TREE_MARK)
-        return dict(zip(TREE_COUNTS, struct.unpack("<10Q", memory(tree_at, 80))))
+        return dict(zip(TREE_COUNTS, struct.unpack(f"<{len(TREE_COUNTS)}Q", memory(tree_at, 8 * len(TREE_COUNTS)))))
 
     def wait_counts(name: str, ready) -> dict:
         while not ready(counts := tree_counts()):
             check_wait(process, deadline, f"{name}: {counts}")
             time.sleep(0.1)
+        # The place of two calls in the compositor: every message counts for what waited in the queue, and
+        # no picture of another window comes before the tree is erased.
+        if counts["late"] or counts["received"] < sum(counts[each] for each in ("extra", "taken", "away", "soon", "refused")):
+            raise RuntimeError(f"{name}: a picture with an old tree, or a message that did not count: {counts}")
         report.setdefault("trees", []).append({"state": name, **counts})
         return counts
 
@@ -291,7 +296,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, trees: bool = False) -> 
             check_wait(process, deadline, "the first piece only")
             time.sleep(0.2)
             last, now = now, tree_counts()
-            still = still + 1 if now == last else 0
+            # Other messages go on coming.
+            still = still + 1 if now == {**last, "received": now["received"]} else 0
         if now["length"] or now["taken"] <= before["taken"]:
             raise ValueError(f"The compositor shows a part of a tree: {now}")
         report["trees"].append({"state": "the first piece only", **now})

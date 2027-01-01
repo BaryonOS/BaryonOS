@@ -15,14 +15,20 @@ const HEADER: usize = 48;
 pub const MESSAGE: usize = HEADER + CHUNK;
 const ASK: u16 = 1;
 const PIECE: u16 = 2;
+/// The same for the window of an application, the one with the keyboard focus (TEST only).
+const ASK_WINDOW: u16 = 3;
+const PIECE_WINDOW: u16 = 4;
 /// `ASSIST_READ` and `SESSION_ACTIVE` of the kernel (`capability_core`).
 const ASSIST_READ: u64 = 1 << 22;
 const ACTIVE: u64 = 1;
 
-/// The piece at `offset` of a view of `bytes` bytes. All zero asks for a new view.
+/// The piece at `offset` of a view of `bytes` bytes. All zero asks for a new view, and as an
+/// answer about a window it says that there is none: the reader erases what it has.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Place {
     generation: u64,
+    /// The number of the window from 1; 0 for the desktop itself.
+    window: u64,
     offset: u32,
     bytes: u32,
 }
@@ -33,6 +39,7 @@ impl Place {
         out[4..6].copy_from_slice(&1u16.to_le_bytes());
         out[6..8].copy_from_slice(&operation.to_le_bytes());
         out[24..32].copy_from_slice(&self.generation.to_le_bytes());
+        out[32..40].copy_from_slice(&self.window.to_le_bytes());
         out[40..44].copy_from_slice(&self.offset.to_le_bytes());
         out[44..].copy_from_slice(&self.bytes.to_le_bytes());
         out
@@ -41,13 +48,83 @@ impl Place {
     fn decode(operation: u16, message: &[u8]) -> Option<(Self, &[u8])> {
         let (header, body) = message.split_first_chunk::<HEADER>()?;
         let word = |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|i| header[at + i]));
+        let long = |at: usize| u64::from(word(at)) | u64::from(word(at + 4)) << 32;
         let place = Self {
-            generation: u64::from(word(24)) | u64::from(word(28)) << 32,
+            generation: long(24),
+            window: long(32),
             offset: word(40),
             bytes: word(44),
         };
         (place.encode(operation) == *header).then_some((place, body))
     }
+}
+
+/// Who asks, its session, and the unlock and switch epochs; `None` without the right to read
+/// an open session.
+fn reader(sender: u64, asked: Option<[u64; 5]>) -> Option<[u64; 4]> {
+    asked
+        .filter(|[mask, _, state, _, _]| mask & ASSIST_READ != 0 && *state == ACTIVE)
+        .map(|[_, key, _, unlock, switch]| [sender, key, unlock, switch])
+}
+/// The message with the piece of `view` at `place`, and its length.
+fn piece(operation: u16, place: Place, view: &[u8]) -> ([u8; MESSAGE], usize) {
+    let offset = place.offset as usize;
+    let body = &view[offset..view.len().min(offset + CHUNK)];
+    let mut out = [0; MESSAGE];
+    out[..HEADER].copy_from_slice(&place.encode(operation));
+    out[HEADER..HEADER + body.len()].copy_from_slice(body);
+    (out, HEADER + body.len())
+}
+
+/// A tree that the screen has of the window of an application.
+#[derive(Clone, Copy)]
+pub struct Window<'a> {
+    /// From 1. Another process in the same place has the same number.
+    pub number: u64,
+    /// No two trees have the same one, whichever the window or the process.
+    pub generation: u64,
+    pub tree: &'a [u8],
+}
+/// Is this a request for the window of an application?
+pub fn asks_window(message: &[u8]) -> bool {
+    matches!(Place::decode(ASK_WINDOW, message), Some((_, [])))
+}
+/// The window and the generation that an answer names.
+pub fn place(answer: &[u8]) -> [u64; 2] {
+    Place::decode(PIECE_WINDOW, answer).map_or([0; 2], |(at, _)| [at.window, at.generation])
+}
+/// As [`Views::answer`], for `window`. Nothing is copied or kept for the next piece: a piece of
+/// a tree that is gone, or replaced, gets the answer that there is none.
+pub fn answer_window(
+    sender: u64,
+    message: &[u8],
+    asked: Option<[u64; 5]>,
+    window: Option<Window>,
+) -> Option<([u8; MESSAGE], usize)> {
+    reader(sender, asked)?;
+    let (mut place, rest) = Place::decode(ASK_WINDOW, message)?;
+    if !rest.is_empty() {
+        return None;
+    }
+    let none = Some(piece(PIECE_WINDOW, Place::default(), &[]));
+    let Some(window) = window.filter(|window| !window.tree.is_empty()) else {
+        return none;
+    };
+    let first = Place {
+        generation: window.generation,
+        window: window.number,
+        offset: 0,
+        bytes: window.tree.len() as u32,
+    };
+    if place == Place::default() {
+        place = first;
+    }
+    let offset = place.offset as usize;
+    if (Place { offset: 0, ..place }) != first {
+        return none;
+    }
+    (offset < window.tree.len() && offset.is_multiple_of(CHUNK))
+        .then(|| piece(PIECE_WINDOW, place, window.tree))
 }
 
 /// The side of the screen: at most one view, for one reader in one opening of a session.
@@ -90,9 +167,7 @@ impl Views {
         asked: Option<[u64; 5]>,
         draw: impl FnOnce(&mut [u8]) -> Option<usize>,
     ) -> Option<([u8; MESSAGE], usize)> {
-        let reader = asked
-            .filter(|[mask, _, state, _, _]| mask & ASSIST_READ != 0 && *state == ACTIVE)
-            .map(|[_, key, _, unlock, switch]| [sender, key, unlock, switch]);
+        let reader = reader(sender, asked);
         if self.length != 0 && self.reader[0] == sender && reader != Some(self.reader) {
             self.clear();
         }
@@ -115,6 +190,7 @@ impl Views {
             self.reader = reader;
             place = Place {
                 generation: self.generation,
+                window: 0,
                 offset: 0,
                 bytes: length as u32,
             };
@@ -122,22 +198,18 @@ impl Views {
         let offset = place.offset as usize;
         if self.length == 0
             || self.reader != reader
-            || place.generation != self.generation
+            || (place.generation, place.window) != (self.generation, 0)
             || place.bytes as usize != self.length
             || offset >= self.length
             || !offset.is_multiple_of(CHUNK)
         {
             return None;
         }
-        let end = self.length.min(offset + CHUNK);
-        let mut out = [0; MESSAGE];
-        out[..HEADER].copy_from_slice(&place.encode(PIECE));
-        let length = HEADER + end - offset;
-        out[HEADER..length].copy_from_slice(&self.view[offset..end]);
-        if end == self.length {
+        let out = piece(PIECE, place, &self.view[..self.length]);
+        if offset + CHUNK >= self.length {
             self.clear();
         }
-        Some((out, length))
+        Some(out)
     }
 }
 impl Default for Views {
@@ -150,24 +222,41 @@ impl Default for Views {
 pub struct Reading<'b> {
     pieces: Assembler<'b>,
     next: Place,
+    ask: u16,
 }
 impl<'b> Reading<'b> {
     pub fn new(room: &'b mut [u8]) -> Self {
         Self {
             pieces: Assembler::new(room),
             next: Place::default(),
+            ask: ASK,
         }
     }
-    /// After a time without an answer, and after a refused one.
+    /// Of the window of an application.
+    pub fn of_window(room: &'b mut [u8]) -> Self {
+        Self {
+            ask: ASK_WINDOW,
+            ..Self::new(room)
+        }
+    }
+    /// After a time without an answer, after a refused one, and when the view was used. Nothing
+    /// of it stays. The screen numbers each view of itself anew, so an older one is refused; the
+    /// tree of a window keeps its number until it changes, so it may come again.
     pub fn again(&mut self) {
         self.next = Place::default();
+        if self.ask == ASK_WINDOW {
+            self.pieces.restart();
+        } else {
+            self.pieces.discard();
+        }
     }
     pub fn request(&self) -> [u8; HEADER] {
-        self.next.encode(ASK)
+        self.next.encode(self.ask)
     }
-    /// The whole view after its last piece. An answer to another request is refused.
+    /// The whole view after its last piece. An answer to another request is refused, and so is
+    /// the answer that there is no window: then call [`Self::again`].
     pub fn take(&mut self, message: &[u8]) -> Result<Option<&[u8]>, Error> {
-        let (place, piece) = Place::decode(PIECE, message).ok_or(Error::Sequence)?;
+        let (place, piece) = Place::decode(self.ask + 1, message).ok_or(Error::Sequence)?;
         if self.next == Place::default() {
             self.pieces.begin(place.generation, place.bytes)?;
         } else if place != self.next {
@@ -355,5 +444,129 @@ mod tests {
             Some(CHUNK + 1)
         );
         assert!(reading.take(&ask).is_err());
+    }
+
+    fn window(number: u64, generation: u64, tree: &[u8]) -> Option<Window<'_>> {
+        Some(Window {
+            number,
+            generation,
+            tree,
+        })
+    }
+
+    #[test]
+    fn the_tree_of_a_window_arrives_whole_with_its_window_and_generation() {
+        let mut room = vec![0; ROOM];
+        let mut reading = Reading::of_window(&mut room);
+        for (generation, length) in [(3, 1), (4, CHUNK), (9, 3 * CHUNK + 1)] {
+            let tree = vec![generation as u8; length];
+            let mut asked = 0;
+            loop {
+                asked += 1;
+                let request = reading.request();
+                assert!(asks_window(&request));
+                let shown = window(2, generation, &tree);
+                let (piece, size) = answer_window(READER, &request, Some(OPEN), shown).unwrap();
+                let (place, _) = Place::decode(PIECE_WINDOW, &piece[..size]).unwrap();
+                assert_eq!((place.window, place.generation), (2, generation));
+                if let Some(view) = reading.take(&piece[..size]).unwrap() {
+                    assert_eq!(view, tree);
+                    break;
+                }
+            }
+            assert_eq!(asked, length.div_ceil(CHUNK));
+            reading.again();
+        }
+        assert!(room.iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    fn a_reading_that_was_cut_short_succeeds_in_the_same_generation() {
+        let tree = [7; 2 * CHUNK];
+        let mut room = vec![0; ROOM];
+        let mut reading = Reading::of_window(&mut room);
+        let ask = |request: &[u8]| {
+            answer_window(READER, request, Some(OPEN), window(1, 5, &tree)).unwrap()
+        };
+        let (first, size) = ask(&reading.request());
+        assert_eq!(reading.take(&first[..size]), Ok(None));
+        let (last, end) = ask(&reading.request());
+        // The answer to an older request, as after a flood.
+        assert_eq!(reading.take(&first[..size]), Err(Error::Sequence));
+        reading.again();
+        assert!(reading.take(&last[..end]).is_err());
+        reading.again();
+        assert_eq!(reading.take(&first[..size]), Ok(None));
+        assert_eq!(reading.take(&last[..end]), Ok(Some(tree.as_slice())));
+        reading.again();
+        // It has this one.
+        assert_eq!(reading.take(&first[..size]), Err(Error::Stale));
+    }
+
+    #[test]
+    fn a_window_that_changes_halfway_leaves_nothing_at_the_reader() {
+        let tree = [7; 2 * CHUNK];
+        // No window any more, no tree yet, a newer tree, another window with the same number,
+        // another length.
+        for now in [
+            None,
+            window(1, 5, &[]),
+            window(1, 6, &tree),
+            window(2, 5, &tree),
+            window(1, 5, &tree[1..]),
+        ] {
+            let mut room = vec![0; ROOM];
+            let mut reading = Reading::of_window(&mut room);
+            let ask = reading.request();
+            let (first, size) =
+                answer_window(READER, &ask, Some(OPEN), window(1, 5, &tree)).unwrap();
+            assert_eq!(reading.take(&first[..size]), Ok(None));
+            let (none, size) = answer_window(READER, &reading.request(), Some(OPEN), now).unwrap();
+            assert_eq!(none[..size], Place::default().encode(PIECE_WINDOW));
+            assert!(reading.take(&none[..size]).is_err());
+            reading.again();
+            assert_eq!(reading.request(), ask);
+            assert!(reading.take(&none[..size]).is_err());
+            assert!(room.iter().all(|byte| *byte == 0));
+        }
+    }
+
+    #[test]
+    fn nobody_hears_of_a_window_without_the_right_or_with_a_wrong_request() {
+        let tree = [7; 2 * CHUNK];
+        let shown = window(1, 5, &tree);
+        let ask = Place::default().encode(ASK_WINDOW);
+        let [mask, key, state, unlock, switch] = OPEN;
+        for asked in [
+            None,
+            Some([1 << 23, key, state, unlock, switch]),
+            Some([0, key, state, unlock, switch]),
+            Some([mask, key, 2, unlock, switch]),
+        ] {
+            for shown in [shown, None] {
+                assert!(answer_window(READER, &ask, asked, shown).is_none());
+            }
+        }
+        let place = Place {
+            generation: 5,
+            window: 1,
+            offset: 0,
+            bytes: tree.len() as u32,
+        };
+        for offset in [1, CHUNK + 1, 2 * CHUNK, 3 * CHUNK, u32::MAX as usize] {
+            let wrong = Place {
+                offset: offset as u32,
+                ..place
+            };
+            let wrong = wrong.encode(ASK_WINDOW);
+            assert!(answer_window(READER, &wrong, Some(OPEN), shown).is_none());
+        }
+        // The two kinds of request do not mix, and no request has a body.
+        let long = [ask.as_slice(), &[0]].concat();
+        for wrong in [&long, &ask[..HEADER - 1], &Place::default().encode(ASK)] {
+            assert!(!asks_window(wrong));
+            assert!(answer_window(READER, wrong, Some(OPEN), shown).is_none());
+        }
+        assert!((Views::new().answer(READER, &ask, Some(OPEN), never)).is_none());
     }
 }

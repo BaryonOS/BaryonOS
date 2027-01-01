@@ -116,9 +116,9 @@ class Desktop(files.Desktop):
         self.keys("shift+f10", "down", "ret")
         self.says(says)
 
-    def disk(self, second: tuple = ()) -> list[tuple[int, bytes, bytes]]:
+    def disk(self, *second: tuple) -> list[tuple[int, bytes, bytes]]:
         """Revision, name and bytes of each version of the first document, newest first.
-        Of the other documents there is only `second`, with its one version."""
+        Of the other documents there is only the one with the versions `second`."""
         image = private_path(self.directory / "volume.img", regular=True).read_bytes()
         volume, found = files.entries(image)
 
@@ -126,7 +126,7 @@ class Desktop(files.Desktop):
             return [(e["revision"], e["name"], bytes(v.content(volume, e)))
                     for e in (entry["current"], *entry["history"]) if e["revision"]]
         others = [versions(entry) for entry in found[1:v.PER_DOMAIN] if entry["present"]]
-        files.expect("other documents", others, [[second]] if second else [])
+        files.expect("other documents", others, [list(second)] if second else [])
         return versions(found[0])
 
     def saved(self, *texts: bytes, second: tuple = (), newest: int = 0) -> None:
@@ -136,7 +136,7 @@ class Desktop(files.Desktop):
 
         def look():
             try:
-                return self.disk(second) == wanted
+                return self.disk(*second) == wanted
             except ValueError:  # read while the guest writes
                 return False
         self.until(f"revision {newest} on the disk", look)
@@ -265,7 +265,7 @@ def works(start, *, reopen: bool = False) -> None:
         d.settle()
         d.keys("ctrl+a", *"meer", "dot", *"csv", "ret", "ctrl+s")
         d.says("saved")
-        d.saved(THIRD, SECOND, FIRST, second=OTHER)
+        d.saved(THIRD, SECOND, FIRST, second=(OTHER,))
         typed = d.settled("the second table in Files", lambda _: True)
         d.open_in_sheets("opened in sheets")
         other = d.settled("the second table alone", lambda now: now not in (typed, changed))
@@ -283,7 +283,7 @@ def works(start, *, reopen: bool = False) -> None:
         d.keys("tab", "tab", "tab", "tab", "tab", "ret")
         d.says("opened")
         d.open_in_sheets("opened in sheets")
-        d.saved(SECOND, THIRD, SECOND, second=OTHER, newest=4)
+        d.saved(SECOND, THIRD, SECOND, second=(OTHER,), newest=4)
         d.settled("the second table", lambda now: now == other)
         d.stop()
     switches_off(start, made)
@@ -312,7 +312,7 @@ def asks(start) -> None:
         d.settle()
         d.keys("ctrl+a", *"meer", "dot", *"csv", "ret", "ctrl+s")
         d.says("saved")
-        d.saved(FIRST, second=OTHER)
+        d.saved(FIRST, second=(OTHER,))
         image = d.stop()
     with start("ask", image) as d:
         d.up()
@@ -394,7 +394,7 @@ def asks(start) -> None:
         opened = d.settled("the other table given", lambda _: True)
         d.keys("down", "7", "ret", "ctrl+s")
         d.settled("the change in the other table", lambda now: now != opened)
-        d.saved(SECOND, FIRST, second=(2, b"meer.csv", b"c,d\n7,4"))
+        d.saved(SECOND, FIRST, second=((2, b"meer.csv", b"c,d\n7,4"), OTHER))
         # Three questions without a document: the fourth does not come.
         empty = part(QUESTION)
         for _ in range(3):

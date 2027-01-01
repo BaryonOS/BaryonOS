@@ -3093,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "Změny se nezachovají, dokud se nevrátí novější verze.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Zatím nejsou uloženy žádné volby.",
    "source": "8c7b94f6",

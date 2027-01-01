@@ -17,14 +17,33 @@ fn full() -> Output {
     }
 }
 
+const REPEATS: [SoundId; 6] = [
+    SoundId::CallIncoming,
+    SoundId::CallUnknown,
+    SoundId::CallOutgoing,
+    SoundId::AlarmClock,
+    SoundId::AlarmClockMore,
+    SoundId::DeviceFind,
+];
+
+/// The file an event uses, read from the release and not from the crate.
+fn sound(id: SoundId) -> String {
+    let table = include_str!("../../../ui/sounds/2.0.0/events.json");
+    let (_, event) = table
+        .split_once(&format!("\"id\": \"{}\"", id.name()))
+        .unwrap();
+    let (_, name) = event.split_once("\"sound\": \"").unwrap();
+    name.split_once('"').unwrap().0.into()
+}
+
 fn asset(id: SoundId) -> Vec<u8> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/sounds/1.3.0/native/pcm");
-    std::fs::read(dir.join(format!("{}.s16le", id.name()))).unwrap()
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/sounds/2.0.0/pcm");
+    std::fs::read(dir.join(format!("{}.s16le", sound(id)))).unwrap()
 }
 
 #[test]
 fn every_period_matches_the_release_and_fits_the_sdk_and_driver() {
-    assert_eq!(ALL.len(), 59);
+    assert_eq!(ALL.len(), 96);
     let mut out = full();
     out.enabled.fill(Some(true));
     let mut period: Period = [0; wire::PERIOD_BYTES];
@@ -47,10 +66,16 @@ fn every_period_matches_the_release_and_fits_the_sdk_and_driver() {
             count += 1;
             playing = session.next_period(Some(&out), &mut period);
         }
+        assert_eq!(playing, REPEATS.contains(&id), "{id:?}");
+        if playing {
+            assert_eq!(period.as_slice(), &original[..wire::PERIOD_BYTES]);
+            session.stop();
+            playing = session.next_period(Some(&out), &mut period);
+        }
         assert!(!playing);
         assert!(period.iter().all(|&b| b == 0));
     }
-    assert_eq!(count, 5918);
+    assert_eq!(count, 9687);
 }
 
 fn eligible(out: &Output, background: bool) -> Vec<SoundId> {
@@ -72,38 +97,64 @@ fn defaults_focus_and_reduction_only_narrow_enabled_cues() {
     let mut out = full();
     let mut defaults = vec![
         Startup,
-        Welcome,
-        Notice,
         Message,
         Reminder,
         Timer,
-        Important,
         Urgent,
         Security,
-        Recovered,
-        DeviceConnected,
-        DeviceDisconnected,
         BatteryLow,
         BatteryCritical,
+        CallIncoming,
+        CallOutgoing,
+        CallWaiting,
+        CallJoined,
+        CallRecording,
+        WatchStarted,
+        WatchStopped,
+        ListenStarted,
+        AlarmClock,
+        AlarmClockMore,
+        DeviceFind,
     ];
     assert_eq!(eligible(&out, false), defaults);
-    defaults.push(FileFailed);
+    defaults.insert(8, FileFailed);
     assert_eq!(eligible(&out, true), defaults);
     out.profile = Profile::Reduced;
     out.enabled.fill(Some(true));
-    assert_eq!(
-        eligible(&out, true),
-        [Timer, Urgent, Security, BatteryLow, BatteryCritical]
-    );
+    let mut reduced = vec![
+        Timer,
+        Urgent,
+        Security,
+        BatteryLow,
+        BatteryCritical,
+        CallIncoming,
+        CallUnknown,
+        CallOutgoing,
+        CallWaiting,
+        CallJoined,
+        CallRecording,
+        WatchStarted,
+        WatchStopped,
+        HelperJoined,
+        HelperControl,
+        ScreenShared,
+        AlarmClock,
+        AlarmClockMore,
+        DeviceFind,
+        BootBlocked,
+        SosRetrying,
+    ];
+    assert_eq!(eligible(&out, true), reduced);
     out.focus = true;
-    assert_eq!(
-        eligible(&out, true),
-        [Timer, Urgent, Security, BatteryCritical]
-    );
+    reduced.retain(|&id| id != BatteryLow);
+    assert_eq!(eligible(&out, true), reduced);
     out.profile = Profile::Full;
     out.focus_exceptions[Timer as usize] = false;
     out.enabled[Urgent as usize] = Some(false);
-    assert_eq!(eligible(&out, true), [Security, BatteryCritical]);
+    let mut full_focus = eligible(&out, true);
+    assert!(!full_focus.contains(&Timer) && !full_focus.contains(&Urgent));
+    full_focus.retain(|id| !reduced.contains(id));
+    assert!(full_focus.is_empty());
     out.profile = Profile::Silent;
     assert!(eligible(&out, true).is_empty());
 }
@@ -147,7 +198,9 @@ fn stop_route_loss_and_zero_gain_drop_the_remainder_and_erase_staging() {
 fn stale_future_busy_and_rate_limited_cues_never_queue() {
     use SoundId::*;
     let mut out = full();
-    out.enabled[Select as usize] = Some(true);
+    for id in [Select, ToggleOn, Notice, Important] {
+        out.enabled[id as usize] = Some(true);
+    }
     let mut session = Session::default();
     let mut p = [0; wire::PERIOD_BYTES];
     for (id, age) in [(Select, 300), (Notice, 750), (Security, 1500)] {
@@ -155,7 +208,7 @@ fn stale_future_busy_and_rate_limited_cues_never_queue() {
     }
     assert!(!session.start(Select, false, 1501, 1500, Some(&out), &mut p));
     assert!(session.start(Select, false, 1500, 1500, Some(&out), &mut p));
-    assert!(!session.start(Notice, false, 1500, 1500, Some(&out), &mut p));
+    assert!(!session.start(ToggleOn, false, 1500, 1500, Some(&out), &mut p));
     session.stop();
     assert!(!session.start(Select, false, 1749, 1749, Some(&out), &mut p));
     assert!(session.start(Select, false, 1750, 1750, Some(&out), &mut p));
@@ -200,4 +253,58 @@ fn reduced_mono_uses_only_the_chosen_category_and_never_boosts() {
         playing = session.next_period(Some(&out), &mut period);
     }
     assert!(!playing);
+}
+
+#[test]
+fn danger_replaces_a_ringing_call_with_a_short_fade_and_nothing_lower_does() {
+    use SoundId::*;
+    let mut out = full();
+    let mut session = Session::default();
+    let mut p = [0; wire::PERIOD_BYTES];
+    assert!(session.start(CallIncoming, false, 0, 0, Some(&out), &mut p));
+    for id in [Message, Timer, CallWaiting] {
+        assert!(!session.start(id, false, 10, 10, Some(&out), &mut p));
+    }
+    // A cue that is switched off or stale leaves the call alone.
+    out.enabled[Urgent as usize] = Some(false);
+    assert!(!session.start(Urgent, false, 10, 10, Some(&out), &mut p));
+    assert!(!session.start(Security, false, 0, 1500, Some(&out), &mut p));
+    let call = asset(CallIncoming);
+    assert!(session.next_period(Some(&out), &mut p));
+    assert_eq!(p, call[wire::PERIOD_BYTES..2 * wire::PERIOD_BYTES]);
+
+    for _ in 0..40 {
+        assert!(session.next_period(Some(&out), &mut p));
+    }
+    assert!(session.start(Security, false, 500, 500, Some(&out), &mut p));
+    let old = &call[42 * wire::PERIOD_BYTES..43 * wire::PERIOD_BYTES];
+    for (i, (now, was)) in p
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(old.as_chunks::<2>().0)
+        .enumerate()
+    {
+        let want = i32::from(i16::from_le_bytes(*was)) * (479 - (i / 2) as i32) / 480;
+        assert_eq!(i32::from(i16::from_le_bytes(*now)), want);
+    }
+    assert!(old.iter().any(|&b| b != 0));
+    for expected in asset(Security).chunks(wire::PERIOD_BYTES) {
+        assert!(!session.start(AlarmClock, false, 600, 600, Some(&out), &mut p));
+        assert!(session.next_period(Some(&out), &mut p));
+        assert_eq!(p, expected);
+    }
+    assert!(!session.next_period(Some(&out), &mut p));
+}
+
+#[test]
+fn a_silenced_call_does_not_hold_back_a_danger_cue() {
+    use SoundId::*;
+    let mut out = full();
+    let mut session = Session::default();
+    let mut p = [0; wire::PERIOD_BYTES];
+    assert!(session.start(CallIncoming, false, 0, 0, Some(&out), &mut p));
+    out.enabled[CallIncoming as usize] = Some(false);
+    assert!(session.start(Security, false, 10, 10, Some(&out), &mut p));
+    assert_eq!(p, asset(Security)[..wire::PERIOD_BYTES]);
 }

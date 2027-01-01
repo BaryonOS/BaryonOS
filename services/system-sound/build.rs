@@ -2,8 +2,8 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=generate.py");
-    for path in ["native/events.json", "masters", "native/pcm"] {
-        println!("cargo:rerun-if-changed=../../ui/sounds/1.3.0/{path}");
+    for path in ["events.json", "pcm"] {
+        println!("cargo:rerun-if-changed=../../ui/sounds/2.0.0/{path}");
     }
     let status = Command::new("python3")
         .args(["-I", "-B", "generate.py"])

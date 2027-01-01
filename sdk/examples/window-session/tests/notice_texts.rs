@@ -38,6 +38,7 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.sign_in_start_changed(),
             UI.sign_in_damaged(),
             UI.sign_in_newer(),
+            UI.settings_newer(),
             UI.drive_silent(),
             UI.no_random(),
             UI.setup_after_restart(),

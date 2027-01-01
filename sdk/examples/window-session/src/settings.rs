@@ -2180,7 +2180,7 @@ pub(crate) fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item
 /// What the shell may show after one service exchange.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Outcome {
-    /// Service-confirmed state. `defaulted`: no saved record exists.
+    /// Service-confirmed state. `defaulted`: no saved record of this version exists.
     Applied {
         theme: Theme,
         reduced_motion: bool,
@@ -2201,7 +2201,7 @@ pub enum Kind {
 /// Compositor report word 928, printed by the kernel as WINDOW:SETTINGS:SHOWN:
 /// 0 until a service reply is shown; then the SET1 value of the record the
 /// service confirmed (bytes 0 to 6), with `SHOWN`, plus `SHOWN_DEFAULTED` when
-/// the service had no saved record. Local defaults and failed requests never
+/// the service had no saved record of this version. Local defaults and failed requests never
 /// change the value. `NOT_SAVED`: a change the user requested is not yet
 /// confirmed by a stored record equal to it (the shell's not-saved notice,
 /// unless the lockout countdown owns the notice); a timeout or another read
@@ -2245,6 +2245,8 @@ pub struct Client {
     correction: Correction,
     /// The number of the keyboard layout, once a reply with settings gave it.
     keyboard: Option<u8>,
+    /// The choices come from the record of a newer version, which takes no change.
+    newer: bool,
 }
 
 impl Client {
@@ -2263,6 +2265,7 @@ impl Client {
             damaged: false,
             correction: Correction::NONE,
             keyboard: None,
+            newer: false,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -2296,9 +2299,12 @@ impl Client {
     pub const fn persistent(&self) -> bool {
         self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
     }
-    /// What happens to the choices at a restart. Defaults come from an empty store,
+    /// What happens to the choices at a restart. Without a newer version, defaults come from an empty store,
     /// which takes the next choice, or a damaged one, which refuses it.
     pub fn kept(&self) -> &'static str {
+        if self.newer {
+            return UI.settings_newer();
+        }
         match self.shown & (SHOWN | SHOWN_DEFAULTED) {
             0 | SHOWN_DEFAULTED => UI.temporary(),
             SHOWN => UI.saved(),
@@ -2308,6 +2314,14 @@ impl Client {
     /// The first read was refused and is asked again later.
     pub(super) fn reads_again(&self) -> bool {
         self.retry_get.is_some()
+    }
+    /// Also from the record of a newer version, which is not `stored`.
+    pub(super) fn motion_stopped(&self) -> bool {
+        self.committed
+            .is_some_and(|settings| settings.motion() == record::Motion::None)
+    }
+    pub(super) const fn newer(&self) -> bool {
+        self.newer
     }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
@@ -2477,6 +2491,7 @@ impl Client {
         self.damaged = proto::damaged(payload);
         self.correction = proto::correction(payload);
         self.keyboard = Some(proto::keyboard(payload));
+        self.newer = proto::later(payload);
         let defaulted = if status == proto::DEFAULTED {
             SHOWN_DEFAULTED
         } else {

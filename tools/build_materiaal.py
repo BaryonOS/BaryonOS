@@ -282,6 +282,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and document_close: command.append("--test-document-close")
             if package=="window-session" and fault_injection: command.append("--fault-injection")
             if package == "window-session" and app_trees: command.append("--app-trees")
+            if package == "table-editor" and app_trees: command += ["--sample", "--send-trees"]
             if package == "window-session" and session_preview: command.append("--session-preview")
             if asking and package == "table-editor": command.append("--test-asking")
             if save_conflict and package == "materiaal": command.append("--test-save-conflict")

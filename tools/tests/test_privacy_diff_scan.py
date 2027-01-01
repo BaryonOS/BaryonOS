@@ -51,7 +51,8 @@ class Rules(unittest.TestCase):
     def test_a_computer_model_is_found_in_records_only(self):
         models = ["Ry" + "zen 5 1234X", "Ry" + "zen AI 9 HX 123", "Co" + "re i7-1234U", "Co" + "re(TM) Ultra 7 123H",
                   "Rad" + "eon RX 1234 XT", "Rad" + "eon RX1234XT", "Ge" + "Force RTX 1234", "GT" + "X 1234",
-                  "Ry" + "zen(TM) 5 1234X", "Ry" + "zen-5-1234", "Co" + "re™ i7 1234U", "i" + "7-12345K", "Rad" + "eon 123M"]
+                  "Ry" + "zen(TM) 5 1234X", "Ry" + "zen-5-1234", "Co" + "re™ i7 1234U", "i" + "7-12345K", "Rad" + "eon 123M",
+                  "i" + "7-1234G7", "Co" + "re i7-1234G7", "Rad" + "eon RX 123"]
         for text in models:
             with self.subTest(text=text):
                 for folder in ("verification/x", "history", "progress/assessments", "handoffs/a"):

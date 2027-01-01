@@ -54,7 +54,9 @@ FR-R01 and FR-R04. Neither a case count nor a written plan earns points.
 [scope amendment](ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions)
 puts cases 404 to 408 in Base for the first complete PC version. Remote control
 of an own PC therefore no longer belongs to the Later examples above. The other
-examples are unchanged.
+examples are unchanged. The
+[amendment of 1 January 2027](ADR-RELEASE-SCOPE-20261203.md#amendment-20270101-games)
+moves case 405 to Later.
 
 **Rollback:** Revert this assignment and its links together if the mapping
 is superseded. Preserve previous requirements, test evidence, privacy defaults

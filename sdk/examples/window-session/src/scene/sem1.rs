@@ -955,7 +955,7 @@ impl Scene {
             views.clear();
         }
     }
-    /// `Views::answer` with the view of this desktop.
+    /// The view of this desktop, or `window` when the reader asks for that.
     #[cfg(any(test, feature = "sign-in"))]
     pub fn answer_reader(
         &self,
@@ -963,9 +963,14 @@ impl Scene {
         sender: u64,
         request: &[u8],
         asked: Option<[u64; 5]>,
+        window: Option<view::Window>,
     ) -> Option<([u8; view::MESSAGE], usize)> {
         self.cover_view(views);
         let asked = asked.filter(|_| session_page(self.shell.page()));
+        // Only a TEST build has a tree of a window; the product refuses the question.
+        if cfg!(any(test, feature = "app-trees")) && view::asks_window(request) {
+            return view::answer_window(sender, request, asked, window);
+        }
         views.answer(sender, request, asked, |out| self.session_view(out))
     }
 

@@ -2112,6 +2112,10 @@
   "saved": {
    "text": "These choices are kept after restart."
   },
+  "settings_newer": {
+   "text": "Changes are not kept until the newer version is back.",
+   "critical": true
+  },
   "none_saved": {
    "text": "No choices are saved yet."
   },

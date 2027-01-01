@@ -3093,6 +3093,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "settings_newer": {
+   "text": "A módosítások nem maradnak meg, amíg az újabb verzió vissza nem tér.",
+   "source": "36a4dc75",
+   "status": "ai-verified"
+  },
   "none_saved": {
    "text": "Még nincs mentett beállítás.",
    "source": "8c7b94f6",
