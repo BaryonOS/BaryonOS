@@ -972,6 +972,40 @@ tar() { echo extracted; exit 99; }
         return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", index["run"]],
                               cwd=workspace, env=env, capture_output=True, text=True, check=False)
 
+    def test_xhci_and_audio_join_isolated_builds_before_hda(self):
+        """CI-EVIDENCE: neither worker can overwrite the other or hide its failure."""
+        steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
+        script, = (s["run"] for s in steps if "tools/run_usb_hid.py --case" in s.get("run", ""))
+        stub = """
+        cargo() { touch fetched; }
+        python3() {
+          if [[ "$*" == *test-h03-audio-* && ! -f fetched ]]; then return 43; fi
+          printf '%s %s %s %s\n' "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" "$NOS_BUILD_DIR" "${!#}" >> calls
+          if [[ "${!#}" == "$FAIL" ]]; then return 42; fi
+        }
+        """
+        for failure in ("", "test-xhci-no-dmar", "reports", "normal", "test-h03-audio-bootstrap", "pcm-absent"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
+                    env={"PATH": os.defpath, "GITHUB_WORKSPACE": tmp, "FAIL": failure,
+                         "NOS_TARGET_DIR": "native", "CARGO_TARGET_DIR": "host"},
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                self.assertEqual(result.returncode, 42 if failure else 0, result.stderr)
+                calls = (Path(tmp) / "calls").read_text().splitlines()
+                usb, audio = [], []
+                for line in calls:
+                    native, host, path, case = line.split()
+                    image = Path(path).name
+                    lane = audio if image.startswith(("snd", "audio-")) else usb
+                    lane.append((native, host, case))
+                self.assertTrue(usb and audio)
+                for i in (0, 1):
+                    self.assertTrue({row[i] for row in usb}.isdisjoint(row[i] for row in audio))
+                self.assertEqual(usb[-1][2], failure if failure in ("test-xhci-no-dmar", "reports") else "neighbour")
+                self.assertEqual(audio[-1][2], failure if failure in ("normal", "test-h03-audio-bootstrap") else "pcm-absent")
+
     def test_native_audio_fetches_sdk_before_offline_catalog_build(self):
         steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
         commands = "\n".join(step.get("run", "") for step in steps)
