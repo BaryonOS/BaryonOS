@@ -573,6 +573,33 @@ def long_reads(trace: str) -> int:
     return len(re.findall(r"^\S*pci_nvme_read .*\bnlb 256\b", trace, re.M))
 
 
+def check_empty_scan(directory: Path, size: int) -> None:
+    """Keep the first NVMe trace before a medium-free start reuses the trace path."""
+    trace = (directory / "target-reads.txt").rename(directory / "first-install.trace")
+    # The empty fixture uses one namespace and 512-byte sectors. Other reads
+    # (including the checks at both ends) cannot fill a gap in its full scan.
+    read = re.compile(r"pci_nvme_read cid ([0-9]+) nsid 1 nlb 256 count 131072 lba (0x[0-9a-fA-F]+)")
+    sector = next_cid = 0
+    with trace.open(encoding="ascii") as lines:
+        for line in lines:
+            match = read.fullmatch(line.rstrip("\n"))
+            if not match:
+                sector = 0
+                continue
+            cid, lba = int(match[1]), int(match[2], 16)
+            if lba == 0:
+                sector = 0
+            if cid >= 0xffff or lba != sector or (sector and cid != next_cid):
+                sector = 0
+                continue
+            sector += 256
+            # Device::issue skips the reserved identifier 0xffff.
+            next_cid = (cid + 1) % 0xffff
+            if sector * 512 == size:
+                return
+    raise ValueError("no contiguous 128 KiB read sequence across the empty NVMe disk")
+
+
 def whole(before: bytes, end: bytes) -> bool:
     """The question for the power button makes the panel in the middle of the screen higher at both
     ends. When the computer stops halfway a picture, only the upper end moved."""
@@ -1095,6 +1122,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     report["install"] = first.start("install", installed, log=True, bus="usb" if account else "virtio")
     if first.target.stat().st_size != size:
         raise ValueError("unexpected installed disk capacity")
+    if target != "virtio":
+        check_empty_scan(first.directory, size)
     report["disk"] = install_disk.check(first.target, store)
     if account:
         check_firmware(medium.OUT / "medium.img", first.target, report["disk"]["firmware"])
