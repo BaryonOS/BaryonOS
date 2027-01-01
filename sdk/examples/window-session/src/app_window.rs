@@ -160,6 +160,10 @@ impl AppWindow {
                 (self.allowed, self.answer) = (None, None);
                 match &mut self.shown {
                     Some(shown) if m.value == 1 => {
+                        // Another document was chosen in Files: do not name this one.
+                        if shown.stage == Stage::List {
+                            shown.state.revision = 0;
+                        }
                         shown.stage = Stage::Failed;
                         (shown.quiet, shown.ready) = (None, false);
                         (shown.focus, shown.pressed) = (0, None);

@@ -254,13 +254,14 @@ impl View<'_> {
         let (width, height, s) = self.screen;
         let wide = (WIDTH * s).min(width.saturating_sub(2 * MARGIN * s));
         let inner = wide - 2 * SIDE * s;
-        let (mut focus, mut heading) = (None, true);
+        let mut focus = None;
         let focused = self.shown.focused();
         let end = self.content(0, (TOP * s) as i32, inner, &mut |item| {
             let here = match item.kind {
                 Kind::Button(control) => focused == Some(control),
                 Kind::Card => self.shown.focus == 1,
-                _ => core::mem::take(&mut heading) && self.shown.focus == 0,
+                // The heading is at the top, where the window begins.
+                _ => false,
             };
             if here {
                 focus = Some(item.bounds.y + item.bounds.height as i32);
@@ -426,7 +427,7 @@ impl View<'_> {
             x: r.x.max(0) as u32,
             y: r.y.max(0) as u32,
             width: r.width,
-            height: r.height,
+            height: (r.y + r.height as i32).max(0) as u32 - r.y.max(0) as u32,
         };
         let (mut at, mut result) = (id, Ok(()));
         self.items(&mut |item| {

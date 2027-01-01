@@ -239,7 +239,13 @@ impl Questions {
                 }
                 self.end(true, 0, now);
             }
-            CLOSED => self.end(false, 0, now),
+            CLOSED => {
+                // It did not appear, or a lock ended it: the person can open it again.
+                if open.reminder {
+                    self.later[usize::from(open.app)] = Some(open.save);
+                }
+                self.end(false, 0, now);
+            }
             _ => {}
         }
     }
@@ -804,6 +810,20 @@ mod tests {
         t.flush();
         let show = t.take(From::Display, Kind::Show);
         t.choose(show, NOTHING);
+        t.out.clear();
+        // The window could not appear, because another page opened first.
+        t.now += PAUSE;
+        let show = t.shown();
+        t.choose(show, LATER);
+        for answer in [CLOSED, NOTHING] {
+            t.out.clear();
+            t.send(From::Display, remind);
+            t.now += PROPOSAL;
+            t.q.poll(t.now);
+            t.flush();
+            let show = t.take(From::Display, Kind::Show);
+            t.choose(show, answer);
+        }
         t.out.clear();
         // Once: the reminder is used.
         t.send(From::Display, remind);

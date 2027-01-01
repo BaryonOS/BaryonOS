@@ -2730,7 +2730,7 @@ impl Scene {
             let press = input.buttons.bits() & input.changed.bits() != 0;
             // A press beside the window in front is not one in its app.
             let inside = self.windows[self.focused].body.contains(x as i32, y as i32);
-            let front = self.document_app_in_front().filter(|_| inside);
+            let front = self.document_app_gets_input().filter(|_| inside);
             if press && !self.shell.app_window.press(front, false, now) {
                 self.discard_button_tail = true;
                 return Ok(AckDecision::Ignored);
@@ -3031,8 +3031,14 @@ impl Scene {
     /// be meant for that, so it goes nowhere.
     #[cfg(any(test, feature = "document-apps"))]
     fn press_near_question(&mut self, repeat: bool, now: u64) -> bool {
-        let front = self.document_app_in_front();
+        let front = self.document_app_gets_input();
         self.shell.app_window.press(front, repeat, now)
+    }
+    /// The same app, unless a menu, the messages or the switcher takes the input.
+    #[cfg(any(test, feature = "document-apps"))]
+    fn document_app_gets_input(&self) -> Option<u8> {
+        let free = !self.overlay_is_open() && !self.switcher_is_open();
+        self.document_app_in_front().filter(|_| free)
     }
     /// The app with documents whose window has the keyboard.
     #[cfg(any(test, feature = "document-apps"))]

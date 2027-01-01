@@ -268,7 +268,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.leave_behind();
         #[cfg(any(test, feature = "document-apps"))]
-        if self.local_account().is_none() || self.local_account() != self.last_open {
+        if self.local_account() != self.last_open {
             self.app_window.person_changed(self.service_now);
         }
         self.last_open = self.local_account().or(self.last_open);

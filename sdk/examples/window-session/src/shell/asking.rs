@@ -532,6 +532,22 @@ mod tests {
             assert_eq!(d.sent().unwrap().value, 0);
         }
     }
+    /// The same person comes back to the desktop, also without an account.
+    #[test]
+    fn a_reminder_stays_after_a_lock() {
+        let mut d = Desk::new();
+        d.asks(3);
+        d.click(Way::Later);
+        d.sent();
+        d.scene.shell.lock();
+        let flow = &mut d.scene.shell.flow;
+        flow.select_account(crate::session::Account::VmGuest)
+            .unwrap();
+        flow.begin_guest().unwrap();
+        d.scene.shell.open(Page::Unlocking);
+        assert!(d.scene.shell.finish_unlock());
+        assert!(d.scene.shell.app_window.later()[0]);
+    }
     #[test]
     fn a_reminder_waits_in_the_messages_and_asks_again() {
         let mut d = Desk::new();
@@ -609,6 +625,37 @@ mod tests {
         d.key(PhysicalKey::Escape);
         assert_eq!(d.scene.shell.page(), Page::Desktop);
         assert!(d.sent().is_none());
+    }
+    /// The document that was refused is the one chosen in Files, not the proposal.
+    #[test]
+    fn a_refusal_after_the_list_names_no_other_document() {
+        let mut d = Desk::new();
+        d.asks(3);
+        d.read();
+        d.click(Way::Other);
+        d.sent();
+        d.get(Message {
+            value: 1,
+            ..Message::new(Kind::Stop, 7)
+        });
+        d.wait(0);
+        let view = d.scene.shell.app_question(d.screen()).unwrap();
+        view.items(&mut |item| assert!(!item.text.contains("Budget"), "{}", item.text));
+        assert_eq!(view.shown.controls(), [Way::Ok]);
+    }
+    /// A key in the messages is not a key in the app below them.
+    #[test]
+    fn a_press_in_an_overlay_does_not_count_for_the_app() {
+        let mut d = Desk::new();
+        for (open, may) in [(true, 0), (false, 1)] {
+            if open {
+                d.scene.open_notifications(&mut d.damage);
+            }
+            d.key(PhysicalKey::A);
+            d.scene.close_notifications(&mut d.damage);
+            d.get(Message::new(Kind::Check, 7));
+            assert_eq!(d.sent().unwrap().value, may);
+        }
     }
     #[test]
     fn a_name_cannot_steer_the_window() {
