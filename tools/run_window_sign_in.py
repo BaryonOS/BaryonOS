@@ -714,12 +714,15 @@ class ReaderWindow(Look, Second):
     def tell(self, order):
         guest_memory(self.pid, order, mark=READER, after=8 * self.AT.index("order"))
 
+    def matches(self, tree, screen, after):
+        return (tree["length"] and (tree["length"], tree["digest"]) == tuple(screen)
+                and tree["window"] == self.SHEETS and tree["generation"] > after)
+
     def same(self, step, after=0, seconds=60):
         """The reader has the tree that the screen has, of Sheets, and newer than `after`."""
         def seen():
             self.got, screen = self.reads_now()
-            return (self.got["length"] and (self.got["length"], self.got["digest"]) == tuple(screen)
-                    and self.got["window"] == self.SHEETS and self.got["generation"] > after)
+            return self.matches(self.got, screen, after)
         yield lambda: seen() or self.waited(seconds)
         if not seen():
             raise RuntimeError(f"{step}: the reader has {self.got}, the screen {self.reads_now()[1]}")
@@ -743,8 +746,10 @@ class ReaderWindow(Look, Second):
             before, started = self.reads_now()[0], time.monotonic()
             self.press(key)
             while True:
-                now = self.reads_now()[0]
-                if now["whole"] > before["whole"] and length(now["length"]):
+                now, screen = self.reads_now()
+                if (now["whole"] > before["whole"] and now["wakes"] > before["wakes"]
+                        and not now["too_fast"] and length(now["length"])
+                        and self.matches(now, screen, before["generation"])):
                     break
                 if time.monotonic() - started > 60:
                     raise RuntimeError(f"{step}: the tree after a key did not come: {now}")

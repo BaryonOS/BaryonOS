@@ -33,6 +33,8 @@ pub const ROOM: usize = 64 * 1024;
 pub const PAUSE: u64 = 5;
 /// A tree without its next piece ends this long after the last one, as a refused one does.
 pub const STALL: u64 = 100;
+/// Ten seconds from the first accepted piece, including replacement generations.
+const DELIVERY: u64 = 1_000;
 /// The most messages that one endpoint of the kernel holds; a test of Sheets compares them.
 pub const QUEUE: u8 = 16;
 const PIECE: u16 = 1;
@@ -186,6 +188,7 @@ pub struct Desk<'b> {
     /// Zeros and no `Option`: `None` would leave the digest in memory.
     before: (usize, u64),
     /// No tree may begin before this tick.
+    deadline: u64,
     rest: u64,
     /// So many messages may still come that waited before the window became the active one.
     old: u8,
@@ -198,6 +201,7 @@ impl<'b> Desk<'b> {
             whole: false,
             count: 0,
             before: (0, 0),
+            deadline: 0,
             rest: 0,
             old: 0,
         }
@@ -238,9 +242,13 @@ impl<'b> Desk<'b> {
         self.whole = false;
         self.before = (0, 0);
     }
+    fn expired(&self, now: u64) -> bool {
+        self.pieces.active != 0
+            && (now >= self.deadline || now >= self.rest.saturating_add(STALL - PAUSE))
+    }
     /// Call this in every turn: an application that stops halfway a tree leaves none.
     pub fn expire(&mut self, now: u64) {
-        if self.pieces.active != 0 && now >= self.rest.saturating_add(STALL - PAUSE) {
+        if self.expired(now) {
             self.erase();
         }
     }
@@ -254,9 +262,14 @@ impl<'b> Desk<'b> {
         self.count
     }
     /// The number of the tree that a reader can get now, 0 for none, and `None` while the next
-    /// one is on its way: only its end is a change.
+    /// one could still equal its predecessor. After a loss, another partial tree must
+    /// not suppress the wake that tells the reader to discard its previous view.
     pub fn now(&self) -> Option<u64> {
-        (self.pieces.active == 0).then_some(if self.whole { self.count } else { 0 })
+        (self.pieces.active == 0 || self.before.0 == 0).then_some(if self.whole {
+            self.count
+        } else {
+            0
+        })
     }
     /// The answer to `message` from `sender`, the process that the kernel names, at tick
     /// `now`. What is not a piece gets none.
@@ -264,9 +277,15 @@ impl<'b> Desk<'b> {
         let (header, piece) = Header::decode(PIECE, message)?;
         let status = match self.active {
             Some(active) if (active.process, active.epoch) == (sender, header.epoch) => {
-                if self.old != 0 || header.offset == 0 && now < self.rest {
+                if self.expired(now) {
+                    self.extra(sender, now);
+                    Status::Refused
+                } else if self.old != 0 || header.offset == 0 && now < self.rest {
                     Status::Soon
                 } else {
+                    if self.pieces.active == 0 && header.offset == 0 {
+                        self.deadline = now.saturating_add(DELIVERY);
+                    }
                     self.rest = now.saturating_add(PAUSE);
                     if self.take(active.size, header, piece).is_ok() {
                         Status::Taken

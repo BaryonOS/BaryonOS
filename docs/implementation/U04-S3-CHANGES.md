@@ -18,7 +18,7 @@ Lines are of `main` at `5dbd3a81d`; **[T]** marks code of the TEST build `BARYON
 
 ## What exists
 
-- **Endpoints.** The reader asks on an endpoint where only it sends. The compositor answers on one where only it sends (`m3/window_reader.rs:136-149`). A queue holds 16 messages (`crates/capability-core/src/lib.rs:159`).
+- **Endpoints.** The reader asks on an endpoint where only it sends. The compositor answers on one where only it sends (`m3/window_reader.rs:136-149`). The focus change drains the endpoint using the kernel queue capacity (`wire::QUEUE`), plus the message being handled.
 - **Sleep.** `ipc_wait` sleeps until one of up to 16 endpoints has a message, or until a deadline at most 1,000 ticks away (`m3/wait.rs:5-6`). The kernel looks again before it chooses the next process (`m3/wait.rs:243`).
 - **The pattern.** An application says once that it sleeps and what focus it knows. The compositor sends one empty `WAKE_TAG` and forgets the sleep; with a full queue it tries again later (`ws/input.rs:467-504`, `ws/main.rs:1787-1800`). The input service does the same (`sdk/examples/input-service/src/policy.rs:355-380`).
 - **The reader today.** In the product it reads the shell once, then wakes each second for nothing. [T] asks for the window every 100 ms (`ws/assist.rs:191`).
@@ -118,7 +118,7 @@ So C meets its own part, and a full large tree probably does not fit the 100 ms.
 3. **The wake carries nothing.**
 4. **The reader makes the events.** Section 7 of the design says so, with two rules for secret fields and `live` messages.
 5. **Shell check:** only while a question is held, only after a picture, once in 5 ticks. Measure it with a moving pointer. Above 1 ms in a turn, a count of changes replaces it.
-6. **An application that stops halfway a tree.** One second without a next piece ends the tree, as a refused one does, and the reader hears that there is none. That moment is one deadline in the sleep of the compositor, so that it does not stay awake for it.
+6. **An incomplete tree.** In the TEST build a delivery ends after 100 ticks without a piece or 1,000 ticks from its first accepted piece, whichever comes first. A replacement generation during that delivery keeps the same total deadline. At either boundary the compositor rejects even the final piece before assembly. The current turn also checks expiry without incoming messages. After loss the reader can learn that no tree is available even if a new partial tree has started. A change of focus, process, epoch or size discards the old delivery.
 
 Three additions:
 
