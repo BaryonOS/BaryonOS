@@ -96,6 +96,16 @@ impl Keys {
         key: PhysicalKey,
         action: KeyAction,
     ) {
+        self.modified(ui, now, key, action, KeyboardModifiers::default());
+    }
+    fn modified(
+        &mut self,
+        ui: &mut Controller<'_, Port>,
+        now: u64,
+        key: PhysicalKey,
+        action: KeyAction,
+        modifiers: KeyboardModifiers,
+    ) {
         self.0 += 1;
         ui.question_time(now);
         let _ = ui.deliver(InputEnvelope {
@@ -105,7 +115,7 @@ impl Keys {
             event: Event::Key(KeyboardEvent {
                 key,
                 action,
-                modifiers: KeyboardModifiers::default(),
+                modifiers,
             }),
         });
     }
@@ -330,6 +340,33 @@ fn nothing_counts_before_the_list_was_on_the_screen() {
 }
 
 #[test]
+fn the_history_shortcut_does_not_give_a_chosen_table() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        choosing(ui, true);
+        let mut keys = Keys(100);
+        keys.walk_to_row(ui, 1100);
+        keys.press(ui, 2000, PhysicalKey::Enter);
+        let row = ui.view().focus;
+        let alt = KeyboardModifiers {
+            left_alt: true,
+            ..Default::default()
+        };
+        keys.modified(ui, 3000, PhysicalKey::LeftAlt, KeyAction::Press, alt);
+        keys.modified(
+            ui,
+            3000 + MONOTONIC_HZ,
+            PhysicalKey::H,
+            KeyAction::Press,
+            alt,
+        );
+        assert_eq!(ui.take_answer(), None);
+        assert!(grants(host, wire::GRANT).is_empty());
+        assert!(ui.is_choosing());
+        assert_eq!(ui.view().focus, row);
+    });
+}
+
+#[test]
 fn a_search_ends_the_choice_of_a_row() {
     scenario(EditMode::ReadWrite, |host, ui| {
         choosing(ui, true);
@@ -337,7 +374,9 @@ fn a_search_ends_the_choice_of_a_row() {
         keys.walk_to_row(ui, 1000);
         keys.press(ui, 2000, PhysicalKey::Enter);
         ui.set_search_query("csv").unwrap();
+        assert_eq!(ui.view().focus, Focus::Search);
         keys.press(ui, 3000, PhysicalKey::Enter);
+        assert_eq!(ui.view().focus, Focus::Object(0));
         assert_eq!(ui.take_answer(), None);
         assert!(grants(host, wire::GRANT).is_empty());
         keys.press(ui, 4000, PhysicalKey::Enter);

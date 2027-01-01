@@ -292,6 +292,10 @@ mod tests {
             effect
         }
         fn click(&mut self, way: Way) -> Effect {
+            let at = self.button(way);
+            self.click_at(at)
+        }
+        fn button(&self, way: Way) -> (u32, u32) {
             let screen = self.screen();
             let mut at = None;
             let view = self.scene.shell.app_question(screen).unwrap();
@@ -300,7 +304,7 @@ mod tests {
                     at = Some((item.bounds.x as u32 + 5, item.bounds.y as u32 + 5));
                 }
             });
-            self.click_at(at.unwrap())
+            at.unwrap()
         }
         fn click_at(&mut self, at: (u32, u32)) -> Effect {
             let (w, h, s) = self.screen();
@@ -397,6 +401,21 @@ mod tests {
         }
     }
     #[test]
+    fn a_cancelled_press_cannot_give_on_pointer_return() {
+        let mut d = Desk::new();
+        d.asks(3);
+        d.read();
+        let (w, h, s) = d.screen();
+        let at = d.button(Way::Give);
+        let shell = &mut d.scene.shell;
+        shell.app_window.press(None, false, d.now);
+        shell.mouse(at, true, true, w, h, s);
+        assert!(shell.app_window.shown().unwrap().is_pressed());
+        shell.cancel_pointer();
+        shell.mouse(at, false, false, w, h, s);
+        assert!(d.sent().is_none());
+    }
+    #[test]
     fn a_press_that_moves_away_chooses_nothing() {
         let mut d = Desk::new();
         d.asks(3);
@@ -490,7 +509,9 @@ mod tests {
             } else {
                 (1, 700)
             };
-            d.event(Event::Mouse {
+            d.scene.shell.hidden[0] = true;
+            d.scene.select(1).unwrap();
+            assert!(d.event(Event::Mouse {
                 input: ui_core::MouseEvent {
                     buttons: ui_core::MouseButtons::checked(1).unwrap(),
                     changed: ui_core::MouseButtons::checked(1).unwrap(),
@@ -501,7 +522,12 @@ mod tests {
                 },
                 x,
                 y,
-            });
+            }));
+            let recipient = d
+                .scene
+                .mouse_with_damage(x, y, true, true, &mut d.damage)
+                .unwrap();
+            assert_eq!(recipient == Some(3), inside);
             d.get(Message::new(Kind::Check, 7));
             assert_eq!(d.sent().unwrap().value, may);
         }
@@ -512,6 +538,33 @@ mod tests {
         d.scene.shell.open(Page::Desktop);
         d.get(Message::new(Kind::Check, 9));
         assert_eq!(d.sent().unwrap().value, 0);
+    }
+    #[test]
+    fn a_guest_lock_forgets_both_unused_and_checked_presses() {
+        for checked in [false, true] {
+            let mut d = Desk::new();
+            d.key(PhysicalKey::A);
+            if checked {
+                d.get(Message::new(Kind::Check, 7));
+                assert_eq!(d.sent().unwrap().value, 1);
+            }
+            d.scene.shell.lock();
+            d.turn(None);
+            let flow = &mut d.scene.shell.flow;
+            flow.select_account(crate::session::Account::VmGuest)
+                .unwrap();
+            flow.begin_guest().unwrap();
+            d.scene.shell.open(Page::Unlocking);
+            assert!(d.scene.shell.finish_unlock());
+            d.scene.focused = 3;
+            if checked {
+                d.show(3, "Budget.csv");
+                assert_eq!(d.sent().unwrap().value, CLOSED);
+            } else {
+                d.get(Message::new(Kind::Check, 8));
+                assert_eq!(d.sent().unwrap().value, 0);
+            }
+        }
     }
     #[test]
     fn a_lock_takes_the_question_away() {

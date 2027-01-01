@@ -220,6 +220,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.reset = Reset::Key;
             self.recovery_copy.iter_mut().for_each(TextBuf::clear);
         }
+        #[cfg(any(test, feature = "document-apps"))]
+        self.app_window.withdraw(self.service_now);
         self.broker.lock();
         let _ = self.flow.lock();
         self.open(Page::Lock);

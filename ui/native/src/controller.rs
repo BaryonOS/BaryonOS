@@ -731,15 +731,14 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Whether init got the notice. Without it no app would use the right.
     pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
+        if !sent {
+            self.document
+                .end_in_app(notice.app.into(), notice.object, notice.revision)
+                .map_err(|e| self.storage_failed(e))?;
+        }
+        // A renewal never changes the screen. Sheets reports a failed renewal.
         if notice.again {
-            // Nothing changes on the screen here; without the notice Sheets says it.
-            return if sent {
-                Ok(())
-            } else {
-                self.document
-                    .end_in_app(notice.app.into(), notice.object, notice.revision)
-                    .map_err(|e| self.storage_failed(e))
-            };
+            return Ok(());
         }
         if sent {
             self.gave(notice.object, self.editable);
@@ -748,9 +747,6 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.request_back()?;
             self.status = Status::OpenedInSheets;
         } else {
-            self.document
-                .end_in_app(notice.app.into(), notice.object, notice.revision)
-                .map_err(|e| self.storage_failed(e))?;
             self.status = Status::SheetsClosed;
         }
         self.invalidate()
@@ -3242,6 +3238,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     .get(index)
                     .ok_or(Error::InvalidInput)?;
                 if self.choosing.is_some() {
+                    if !matches!(focus, Focus::Object(_) | Focus::FileOpen(_)) {
+                        return Ok(());
+                    }
+                    self.focus = focus;
                     return self.choose_row(&entry, matches!(focus, Focus::FileOpen(_)));
                 }
                 let reading = matches!(focus, Focus::FileRead(_));

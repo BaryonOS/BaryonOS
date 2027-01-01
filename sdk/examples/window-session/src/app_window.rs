@@ -115,8 +115,8 @@ impl Shown {
 #[derive(Default)]
 pub struct AppWindow {
     shown: Option<Shown>,
-    /// A question of this app may appear: after its check, or (`true`) from its reminder.
-    allowed: Option<(u8, bool)>,
+    /// The original press for the first Show. A reminder has no press deadline.
+    allowed: Option<(u8, Option<u64>)>,
     /// The app in front at the last press, until that press has served for a question.
     press: Option<(u8, u64)>,
     later: [bool; DOCUMENT_APPS],
@@ -147,7 +147,7 @@ impl AppWindow {
                     .is_some_and(|(app, at)| app == m.app && now.saturating_sub(at) <= PRESS);
                 let may = possible && front == Some(m.app) && pressed && self.shown.is_none();
                 if may {
-                    (self.allowed, self.press) = (Some((m.app, false)), None);
+                    self.allowed = self.press.take().map(|(app, at)| (app, Some(at)));
                 }
                 self.answer = Some(Message {
                     value: may.into(),
@@ -182,8 +182,11 @@ impl AppWindow {
     fn show(&mut self, m: Message, front: Option<u8>, possible: bool, now: u64) -> News {
         // A next state does not depend on the window in front: that can be the list of Files.
         let may = possible
-            && self.allowed.is_some_and(|(app, reminder)| {
-                app == m.app && (reminder || self.shown.is_some() || front == Some(app))
+            && self.allowed.is_some_and(|(app, pressed)| {
+                app == m.app
+                    && (self.shown.is_some()
+                        || pressed
+                            .is_none_or(|at| front == Some(app) && now.saturating_sub(at) <= PRESS))
             });
         if !may {
             self.answer = Some(choice(&m, CLOSED));
@@ -295,10 +298,10 @@ impl AppWindow {
     /// The person opened the reminder of this app. It stays until the question is there,
     /// because init can be unable to ask now.
     pub fn remind(&mut self, app: u8) {
-        let asks = matches!(self.allowed, Some((_, false)));
+        let asks = matches!(self.allowed, Some((_, Some(_))));
         let free = self.shown.is_none() && !asks && self.answer.is_none();
         if free && self.later.get(usize::from(app)) == Some(&true) {
-            self.allowed = Some((app, true));
+            self.allowed = Some((app, None));
             self.answer = Some(Message {
                 app,
                 ..Message::new(Kind::Remind, 0)
@@ -330,6 +333,7 @@ impl AppWindow {
     pub fn app_ended(&mut self, app: u8) {
         self.forget(app);
         self.press.take_if(|(at, _)| *at == app);
+        self.allowed.take_if(|(at, _)| *at == app);
     }
     /// Send what waits. `send` says whether it went out; if not, the next call tries again.
     pub fn pass_on(&mut self, send: impl FnOnce(&[u8]) -> bool) {
@@ -437,6 +441,23 @@ mod tests {
         assert!(!w.may_ask(0, Some(0), 100));
         assert!(w.shown().is_some());
     }
+    #[test]
+    fn the_first_show_checks_the_original_press_again() {
+        for late in [0, 1] {
+            let mut w = AppWindow::default();
+            w.press(Some(0), false, 50);
+            assert!(w.may_ask(0, Some(0), 49 + PRESS));
+            w.press(Some(0), false, 50 + PRESS);
+            let result = w.get(show(2, 0, 7), Some(0), 50 + PRESS + late);
+            if late == 0 {
+                assert_eq!(result, News::Show);
+            } else {
+                assert_eq!(result, News::None);
+                assert_eq!(w.sent().unwrap().value, CLOSED);
+            }
+        }
+    }
+
     #[test]
     fn a_question_appears_only_for_the_app_that_was_checked() {
         for (m, front, possible) in [

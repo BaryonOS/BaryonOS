@@ -102,6 +102,8 @@ impl Questions {
         if !possible && !matches!(from, From::App(_)) {
             self.end(false, 0, now);
         }
+        // The receive loop runs before the periodic poll, including at the deadline.
+        self.poll(now);
         match (from, m.kind) {
             (From::App(app), Kind::Ask) if usize::from(app) < DOCUMENT_APPS => {
                 self.ask(app, m.save, possible, now);
@@ -699,6 +701,31 @@ mod tests {
             assert_eq!(t.give(give, GIVEN, DOCUMENT), News::End(notice(DOCUMENT)));
         }
     }
+    #[test]
+    fn replies_at_the_deadline_do_not_need_a_poll_first() {
+        let mut t = Trial::default();
+        let propose = t.checked();
+        t.now += PROPOSAL;
+        let late = Message {
+            object: 2,
+            revision: 9,
+            ..Message::new(Kind::Proposed, propose.number)
+        };
+        t.send(From::Files, late.named(b"Budget.csv"));
+        assert_eq!(t.take(From::Display, Kind::Show).revision, 0);
+    }
+
+    #[test]
+    fn a_right_received_at_the_deadline_ends_before_the_next_poll() {
+        let mut t = Trial::default();
+        let show = t.shown();
+        t.choose(show, THIS);
+        let give = t.take(From::Files, Kind::Give);
+        t.now += GIVE;
+        assert_eq!(t.give(give, GIVEN, DOCUMENT), News::End(notice(DOCUMENT)));
+        t.none();
+    }
+
     #[test]
     fn a_silent_files_gives_a_question_without_a_proposal() {
         let mut t = Trial::default();

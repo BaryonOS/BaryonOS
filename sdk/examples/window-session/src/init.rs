@@ -485,7 +485,7 @@ fn run() -> ! {
                     i >= boot.app_count || gone & (1 << i) == 0 && ended(&boot, i).is_none()
                 };
                 let from = from.filter(|_| index.is_some_and(lives));
-                let may = asking && !stopping && lives(0);
+                let may = asking && !stopping && lives(0) && documents.can_ask();
                 let news = from.map(|from| questions.receive(from, m.payload(), may, tick()));
                 match news {
                     Some(News::Taken) => {}

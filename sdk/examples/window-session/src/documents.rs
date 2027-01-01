@@ -64,6 +64,13 @@ impl<T: Transport> Documents<T> {
         if app >= DOCUMENT_APPS || self.apps[app] & !gone == 0 {
             return false;
         }
+        // A new grant from Files already replaced the old binding. A delayed
+        // END_GRANT cannot distinguish them even if the revision stayed the same.
+        if !notice.again {
+            for ending in &mut self.ending {
+                ending.take_if(|old| old.app == notice.app && old.object == notice.object);
+            }
+        }
         // A newer right on the same document replaced the older one.
         // shortcut: a third notice drops the first, whose right then lasts until the app
         // ends; possible only when a document is deleted before the app hears of it.
@@ -74,6 +81,10 @@ impl<T: Transport> Documents<T> {
         }
         *if first.is_none() { first } else { second } = Some(notice);
         true
+    }
+    /// A question must not grant a replacement while a named end can still run.
+    pub fn can_ask(&self) -> bool {
+        self.ending.iter().all(Option::is_none)
     }
     /// Nobody waits for this right any more: end it with the next `end_rights`. The app
     /// does not hear of it, also when its notice was waiting.
@@ -387,6 +398,28 @@ mod tests {
         assert!(d.opened(&notice(0, 2), 0));
         d.pass_on(1 << 3, |_, _| panic!("an ended app reads nothing"));
         d.pass_on(0, |_, _| panic!("the notice is gone"));
+    }
+
+    #[test]
+    fn a_replacement_does_not_inherit_the_cancelled_rights_retry() {
+        let service = Rc::new(RefCell::new(Service::default()));
+        let mut d = Documents::new(Client::new(Link(service.clone()), 7, 1), [1 << 3, 0]);
+        let right = Notice {
+            app: 0,
+            object: 2,
+            revision: 5,
+            again: false,
+        };
+        d.end_right(right);
+        service.borrow_mut().silent = true;
+        d.end_rights(0, 10);
+        assert_eq!(service.borrow().seen.len(), 1);
+        assert!(!d.can_ask());
+        service.borrow_mut().silent = false;
+        assert!(d.opened(&right.encode(), 0));
+        assert!(d.can_ask());
+        d.end_rights(0, 10 + RETRY_TICKS);
+        assert_eq!(service.borrow().seen.len(), 1);
     }
 
     #[test]

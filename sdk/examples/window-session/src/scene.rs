@@ -2006,6 +2006,13 @@ impl Scene {
         let frames = core::array::from_fn(|i| self.paint_bounds(i));
         damage.mark(self.pointer_bounds());
         let recipient = self.mouse(x, y, down, held)?;
+        #[cfg(any(test, feature = "document-apps"))]
+        if down && recipient == Some(self.focused) && self.shell.app_window.shown().is_none() {
+            // The acknowledged press set last_activity. Only routing knows who got it.
+            if let Some(now) = self.last_activity {
+                self.press_near_question(false, now);
+            }
+        }
         damage.mark(self.pointer_bounds());
         damage.track_title_controls(self);
         // Both task buttons can change appearance when hover moves or vanishes.
@@ -2737,8 +2744,10 @@ impl Scene {
         #[cfg(any(test, feature = "document-apps"))]
         if let Event::Mouse { input, x, y } = event {
             let press = input.buttons.bits() & input.changed.bits() != 0;
-            // A press beside the window in front is not one in its app.
-            let inside = self.windows[self.focused].body.contains(x as i32, y as i32);
+            // A left press can change focus. Check the quiet interval now and credit
+            // the actual recipient after mouse routing. Other buttons do not select.
+            let inside = !(input.changed.left() && input.buttons.left())
+                && self.windows[self.focused].body.contains(x as i32, y as i32);
             let front = self.document_app_gets_input().filter(|_| inside);
             if press && !self.shell.app_window.press(front, false, now) {
                 self.discard_button_tail = true;

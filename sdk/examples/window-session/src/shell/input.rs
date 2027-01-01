@@ -733,6 +733,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .is_some_and(|target| self.settings.skips(target))
     }
     pub fn cancel_pointer(&mut self) {
+        #[cfg(any(test, feature = "document-apps"))]
+        self.app_window.point(None, false);
         self.pressed = None;
         self.pressed_key = None;
         self.repeat_at = None;
