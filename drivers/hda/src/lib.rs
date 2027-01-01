@@ -1,12 +1,16 @@
 #![no_std]
 #![forbid(unsafe_code)]
 //! Caller-owned HDA controller (Intel HDA 1.0a): take-over in any state that the firmware left,
-//! typed codec commands, and in [`codec`] the way from a converter to an output.
-//! Setup mutates PCI/MMIO and DMA rings; numeric layouts are not authority.
-//! No stream setup, PCM, capture or DMA isolation is provided.
+//! typed codec commands, in [`codec`] the way from a converter to an output, and in [`stream`] one
+//! output stream. [`card::Card`] puts them together for a caller.
+//! Setup mutates PCI/MMIO and DMA memory; numeric layouts are not authority.
+//! No capture or DMA isolation is provided.
 use core::mem::ManuallyDrop;
+pub use stream::Counts;
 
+pub mod card;
 pub mod codec;
+pub mod stream;
 
 const PAGE: u64 = 4096;
 const CRST: u32 = 1;
@@ -40,34 +44,51 @@ pub enum Error {
     Index,
     Response,
     Overrun,
+    /// The output stream stopped by itself or stands still.
+    Stream,
 }
 
-/// Exact BAR span and two disjoint coherent, pinned/mapped ring pages.
+/// Exact BAR span and disjoint coherent, pinned/mapped pages: two rings, the list of the stream and
+/// its sound. The controller writes only the response ring.
 /// Validation proves shape only, never ownership, coherency or a device grant.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Layout {
     bar_bytes: u64,
     corb: u64,
     rirb: u64,
+    list: u64,
+    sound: [u64; stream::PAGES],
 }
 impl Layout {
-    pub fn new(bar_bytes: u64, corb_page: u64, rirb_page: u64) -> Result<Self, Error> {
-        let cend = corb_page.checked_add(PAGE).ok_or(Error::Layout)?;
-        let rend = rirb_page.checked_add(PAGE).ok_or(Error::Layout)?;
-        if bar_bytes < 0x80
-            || corb_page == 0
-            || rirb_page == 0
-            || !corb_page.is_multiple_of(128)
-            || !rirb_page.is_multiple_of(128)
-            || (corb_page < rend && rirb_page < cend)
-        {
+    pub fn new(
+        bar_bytes: u64,
+        corb: u64,
+        rirb: u64,
+        list: u64,
+        sound: [u64; stream::PAGES],
+    ) -> Result<Self, Error> {
+        let layout = Self {
+            bar_bytes,
+            corb,
+            rirb,
+            list,
+            sound,
+        };
+        let wrong = |(at, page): (usize, u64)| {
+            page == 0
+                || !page.is_multiple_of(PAGE)
+                || page.checked_add(PAGE).is_none()
+                || layout.pages().take(at).any(|other| other == page)
+        };
+        if bar_bytes < 0x80 || layout.pages().enumerate().any(wrong) {
             return Err(Error::Layout);
         }
-        Ok(Self {
-            bar_bytes,
-            corb: corb_page,
-            rirb: rirb_page,
-        })
+        Ok(layout)
+    }
+    fn pages(&self) -> impl Iterator<Item = u64> {
+        [self.corb, self.rirb, self.list]
+            .into_iter()
+            .chain(self.sound)
     }
 }
 /// Caller-selected operation time and poll limits, not physical timing claims.
@@ -188,8 +209,8 @@ pub enum Progress {
     Stopped,
 }
 
-/// Trusted adapter for one function that nothing else uses any more, its BAR and two
-/// coherent ring pages. `owned` validates the live exclusive configuration/DMA
+/// Trusted adapter for one function that nothing else uses any more, its BAR and the
+/// coherent pages of `Layout`. `owned` validates the live exclusive configuration/DMA
 /// ownership generation; its numeric argument alone grants nothing. Register
 /// operations are volatile, DMA is coherent and `barrier` orders publication and
 /// observations. I/O failures must not be replaced by invented values.
@@ -257,6 +278,7 @@ pub struct Controller<A: Access> {
     /// Codecs that were silent and may still answer once.
     late: u16,
     entered: bool,
+    stream: stream::Stream,
 }
 impl<A: Access> Controller<A> {
     /// Infallible and I/O-free; the already validated layout grants no access.
@@ -281,6 +303,7 @@ impl<A: Access> Controller<A> {
             pending_codec: 0,
             late: 0,
             entered: false,
+            stream: stream::Stream::OFF,
         }
     }
     pub const fn codecs(&self) -> u16 {
@@ -357,15 +380,15 @@ impl<A: Access> Controller<A> {
         {
             return Err(Error::Layout);
         }
-        if cap & 1 == 0
-            && (self.layout.corb + PAGE > 1u64 << 32 || self.layout.rirb + PAGE > 1u64 << 32)
-        {
+        if cap & 1 == 0 && self.layout.pages().any(|page| page + PAGE > 1u64 << 32) {
             return Err(Error::Unsupported);
         }
         Ok((cap, streams))
     }
     fn streams_stopped(&self, count: u16) -> bool {
-        (0..count).all(|n| self.access.read8(0x80 + u64::from(n) * 0x20) & STREAM_BUSY == 0)
+        (0..count)
+            .filter(|&n| self.stream.is_off() || n != self.output())
+            .all(|n| self.access.read8(0x80 + u64::from(n) * 0x20) & STREAM_BUSY == 0)
     }
     /// Takes the controller over in whatever state it was left. Its access to memory goes off
     /// first and comes back only after a complete reset, with the addresses of `Layout`.
@@ -582,6 +605,9 @@ impl<A: Access> Controller<A> {
     fn stop_inner(&mut self, budget: Budget) -> Result<(), Error> {
         self.operation(budget)?;
         // Take DMA away before trusting anything that the controller reports.
+        if !self.stream.is_off() {
+            self.w8(self.stream_register(0), 0)?;
+        }
         self.w8(0x4c, 0)?;
         self.w8(0x5c, 0)?;
         self.pci(self.access.pci_command() & !BME)?;
@@ -593,6 +619,21 @@ impl<A: Access> Controller<A> {
         self.streams = streams;
         self.phase = Phase::Stop;
         Ok(())
+    }
+    /// For a computer that stops now, such as after a fault of the kernel: the stream goes round its
+    /// ring by itself and would repeat the last sound for ever. Checks nothing and waits for nothing;
+    /// afterwards the controller stays closed.
+    pub fn cut(&mut self) {
+        if self.entered {
+            if self.gcap != 0 {
+                let control = self.stream_register(0);
+                self.access.write8(control, 0);
+            }
+            let command = self.access.pci_command();
+            self.access.pci_write_command(command & !BME);
+        }
+        self.error = self.error.or(Some(Error::State));
+        self.phase = Phase::Failed;
     }
     pub fn poll(&mut self) -> Result<Progress, Error> {
         if self.phase == Phase::Failed {
@@ -806,7 +847,13 @@ impl<A: Access> Controller<A> {
                 {
                     return Err(Error::Readback);
                 }
-                if corb | rirb == 0 {
+                let stream = if self.stream.is_off() {
+                    0
+                } else {
+                    self.access.read8(self.stream_register(0)) & RUN
+                };
+                if corb | rirb | stream == 0 {
+                    self.wipe()?;
                     self.phase = Phase::Stopped;
                     return Ok(Progress::Stopped);
                 }

@@ -1,10 +1,10 @@
-# Intel HD Audio: take-over, commands and the way to an output
+# Intel HD Audio: take-over, outputs and playback
 
 This component takes over an HD Audio controller, sends typed commands through its
-CORB/RIRB rings, and maps a codec to find the way from a converter to an output.
-It is a library for future sound on ordinary PCs. Nothing uses it yet: it plays
-nothing, has no capture path, is not in the product kernel and says nothing about
-physical compatibility.
+CORB/RIRB rings, maps a codec to find the way from a converter to an output, and plays
+sound over it. It is a library for future sound on ordinary PCs. Nothing uses it yet: it
+has no capture path, is not in the product kernel and says nothing about physical
+compatibility.
 
 The protocol reference is the [Intel High Definition Audio Specification,
 revision 1.0a, 17 June 2010](https://intel.com/content/dam/www/public/us/en/documents/product-specifications/high-definition-audio-specification.pdf),
@@ -17,7 +17,7 @@ Controller initialization is **not hardware read-only**: PCI command, reset,
 register, ring and codec updates require separate caller authority.
 
 The trusted `Access` adapter must represent exclusive ownership of the exact
-PCI function and mapped registers, two disjoint coherent pinned ring pages,
+PCI function and mapped registers, the seven disjoint coherent pinned pages of `Layout`,
 and a stable ownership generation. Numeric addresses and `Layout` validation
 do not grant any of these rights. `owned()` is a trusted caller check, not an
 independent authorization mechanism. The caller also supplies a monotonic
@@ -55,7 +55,7 @@ the input of a pin. A codec that leaves a command unanswered is taken from the l
 With a response ring of only two entries that is not safe, so there silence is a fault.
 Direct node IDs, codec addresses, supported
 ring sizes, register extents, address width, pointers and solicited response
-identity are checked. Unsolicited responses and audio streams remain disabled.
+identity are checked. Unsolicited responses and every stream but our own remain disabled.
 Local RIRB response-interrupt status is enabled for polling and acknowledgment;
 global interrupt control and wake enables remain zero, and PCI interrupt
 delivery stays disabled. These masks are checked before command publication
@@ -86,8 +86,28 @@ so the caller sets a limit. `route` then gives the best analogue output of a kin
 | Other parts | Pins off, with their input and microphone voltage; output converters without a stream. Outputs and converters are read back, input pins are not. `Map` never gives an input converter a stream |
 | Mute | The converter gets no stream, which is read back, and the pin goes off |
 
-Not supported: HDMI, DisplayPort and S/PDIF, codecs with more than 127 nodes, and codecs
+Not supported by the map: HDMI, DisplayPort and S/PDIF, codecs with more than 127 nodes, and codecs
 that need settings of their maker.
+
+## Playback
+
+`card::Card` is the whole card for one caller: `tick` starts it, explores the codecs and then
+watches it; `open`, `submit`, `close` and `stop` do the rest. One `tick` asks at most one
+question and never waits. `stream` holds the output stream below it.
+
+| Subject | Rule |
+|---|---|
+| Sound | 48 kHz, 16 bit, stereo, in periods of 480 frames. At most four wait; a fifth is refused, not dropped |
+| Ring | Eight periods, so that the controller never reaches the end. Each is silenced after it played, and new sound never goes where the controller already fetches |
+| Late caller | Silence, then whole periods again. After 60 ms without a look everything that waited is dropped, because the position could have passed the ring; it can then repeat at most what was queued |
+| Fault | No position for 100 ms, a stream that stops by itself, a faulty list or a position outside the ring ends the use of the card |
+| Choice | A plug that the codec sees comes first: headphones, then line out. Without one the speaker, then any other output |
+| Headphones | Only named as such when their plug is seen. If they are plugged in but do not work, there is no output instead of the speaker |
+| Plug in or out | Looked at twice a second while sound plays. Any change ends the sound; it never moves by itself to another output |
+| `close`, `stop` | The stream goes off and reads as off, then its sound is wiped. `stop` also takes bus mastering away |
+| `cut` | For a kernel that stops: stream and bus mastering off in two writes, without a check |
+
+There is no volume here: the caller changes samples, because amplifiers of codecs differ.
 
 ## Verification commands
 
@@ -103,7 +123,7 @@ cargo +1.101.0 build --locked --manifest-path drivers/hda/Cargo.toml --release -
 ```
 
 The explicitly ignored qtest uses a synthetic ICH9 HDA function and codec, CPUs
-stopped before firmware executes, private RAM and a null audio backend. It has
+stopped or halted before firmware executes, private RAM and no sound device of the host. It has
 no disk, network, host audio or passthrough. Run it serially only after shared
 test-window and SSD admission:
 
@@ -117,6 +137,10 @@ wrapping, external memory canaries and stop readbacks. The emulated codec has on
 converter and one output pin, which cannot be turned off; so other routes are shown
 only on written-out and random codecs in `tests/codec.rs`.
 
-It does not demonstrate a native guest, real firmware, production DMA isolation,
-playback or physical hardware operation. Compilation for AArch64 is portability
+A second test plays two parts of two seconds and compares the recording of QEMU with them:
+every frame is equal, in order and complete. `tests/card.rs` shows plugs, faults, late callers
+and several outputs on a controller and a codec of our own making.
+
+It does not demonstrate a native guest, real firmware, production DMA isolation
+or physical hardware operation. Compilation for AArch64 is portability
 evidence only. Existing product and physical holds remain unchanged.
