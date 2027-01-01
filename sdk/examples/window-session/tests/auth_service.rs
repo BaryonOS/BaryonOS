@@ -472,6 +472,7 @@ impl Tpm for Model {
                 );
                 reply[wrapped(SEALED_PUBLIC) + 1] = 0x0B;
             }
+            Op::Reapprove => unreachable!("no kernel offers this"),
             Op::Renew => {
                 if request[148 + PAK_PUBLIC + 2..][..32] != *auth {
                     return Err(BAD_AUTH);

@@ -434,10 +434,52 @@ pub fn renew(
     u: &Secret,
     secret: &[u8],
 ) -> Result<Set, Error> {
+    again(tpm, drbg, slots, u, Some(secret), Op::Renew)
+}
+
+/// As [`renew`], for a start with another PCR 7 than that of the last sign-in: the firmware or
+/// its lists of keys changed. Without `secret` the password stays, and with it the sealed
+/// object and its generation. The TPM still proves the stored approval and mark, for the PCR 7
+/// that they name. Whether the one of now may be approved is not for this service: the kernel
+/// signs only for a PCR 7 that the loader checked, see [`Op::Reapprove`].
+///
+/// Until the first sign-in with the result, `slots` opens as before in a start with the old PCR
+/// 7, and only `slots` can be used for another try. `other` is the other side as it is stored,
+/// if there is one: when it holds a later password that nobody signed in with yet, `slots` has
+/// the one that it replaced, so `secret` is needed.
+pub fn reapprove(
+    tpm: &mut (impl Tpm + Derive),
+    drbg: &mut Drbg,
+    slots: &Slots,
+    other: &Slots,
+    u: &Secret,
+    secret: Option<&[u8]>,
+) -> Result<Set, Error> {
+    if let ([Some(state), ..], [Some(other), ..], None) = (slots, other, secret) {
+        let state = State::decode(state)?;
+        // An unreadable side holds no password that counts.
+        let later = State::decode(other)
+            .is_ok_and(|o| o.account == state.account && o.generation > state.generation);
+        if later {
+            return Err(O2Error::EmptySecret.into());
+        }
+    }
+    again(tpm, drbg, slots, u, secret, Op::Reapprove)
+}
+
+/// [`Op::Renew`] or [`Op::Reapprove`], and the set for the other side.
+fn again(
+    tpm: &mut (impl Tpm + Derive),
+    drbg: &mut Drbg,
+    slots: &Slots,
+    u: &Secret,
+    secret: Option<&[u8]>,
+    op: Op,
+) -> Result<Set, Error> {
     let [Some(state), Some(seal), Some(approvals), Some(rcv)] = *slots else {
         return Err(O2Error::NoSet.into());
     };
-    if secret.is_empty() {
+    if secret.is_some_and(<[u8]>::is_empty) {
         return Err(O2Error::EmptySecret.into());
     }
     let (state, seal) = (State::decode(state)?, Seal::decode(seal)?);
@@ -469,13 +511,22 @@ pub fn renew(
         .entries()
         .iter()
         .filter(|a| a.branch == Branch::Closed && a.generation == state.generation)
-        .find(|a| a.pcr7 == pcr7 && a.bound == counter && state.mark.c_m == counter)
+        .filter(|a| a.pcr7 == pcr7 || op == Op::Reapprove)
+        .find(|a| a.bound == counter && state.mark.c_m == counter)
         .ok_or(Error::NotApproved)?;
     let next = |value: u64| value.checked_add(1).ok_or(O2Error::Format);
     let (bound, set_seq) = (next(counter)?, next(state.set_seq)?);
-    let generation = state.generation.checked_add(1).ok_or(O2Error::Format)?;
-    let salt = random(drbg);
-    let key = tpm.derive(secret, &salt)?;
+    let changes = u8::from(secret.is_some());
+    let generation = state.generation.checked_add(changes.into());
+    let generation = generation.ok_or(O2Error::Format)?;
+    let secret = match secret {
+        Some(secret) => {
+            let salt = random(drbg);
+            let key = tpm.derive(secret, &salt)?;
+            Some((salt, key))
+        }
+        None => None,
+    };
 
     let mut request = Request::new();
     request
@@ -485,10 +536,14 @@ pub fn renew(
         .put(&state.mark.tss_seq.to_le_bytes())
         .put(&state.mark.tss_digest)
         .put(&stored.mac)
-        .put(&state.mark.mac)
+        .put(&state.mark.mac);
+    if op == Op::Reapprove {
+        request.put(&stored.pcr7).put(&[changes]);
+    }
+    request
         .wrapped(state.pak_public.as_slice(), state.pak_private.as_slice())
         .put(&[number]);
-    let signed = run(tpm, Op::Renew, &request).map_err(|fault| match fault {
+    let signed = run(tpm, op, &request).map_err(|fault| match fault {
         Fault::Refused(rc) if NOT_SIGNED.contains(&rc) => Error::NotApproved,
         // The PAK belongs to another TPM or was altered.
         Fault::Refused(rc) if refusal(rc) == Refusal::Integrity => Error::TpmChanged,
@@ -504,23 +559,28 @@ pub fn renew(
     }))?;
     let mark = array(&signed[32 * Branch::ALL.len()..]);
 
-    let (blob_public, blob_private, srk_name) = seal_secret(
-        tpm,
-        &state.pak_name,
-        generation,
-        &salt,
-        u,
-        &key,
-        state.account,
-    )?;
-    let seal = Seal::new(Seal {
-        generation,
-        salt: *salt,
-        srk_name,
-        blob_public,
-        blob_private,
-        ..seal
-    })?;
+    let seal = match secret {
+        Some((salt, key)) => {
+            let (blob_public, blob_private, srk_name) = seal_secret(
+                tpm,
+                &state.pak_name,
+                generation,
+                &salt,
+                u,
+                &key,
+                state.account,
+            )?;
+            Seal::new(Seal {
+                generation,
+                salt: *salt,
+                srk_name,
+                blob_public,
+                blob_private,
+                ..seal
+            })?
+        }
+        None => seal,
+    };
     let mut set = Set {
         records: [[0; RECORD_MAX]; 4],
         lengths: [0; 4],
