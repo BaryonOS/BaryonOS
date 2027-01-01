@@ -35,6 +35,7 @@ use nieuw_os_sdk_runtime::{
 use nieuw_os_surface_protocol::{
     client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
 };
+use volume_core::question::{Kind, Message};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
@@ -72,6 +73,9 @@ static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
 // Control can arrive during an IPC wait or a display pause, before Files rebinds.
 static HELD_OBJECT: AtomicU8 = AtomicU8::new(0);
 static HELD_EPOCH: AtomicU64 = AtomicU64::new(0);
+/// The last request of init about a question of the system: its first 24 bytes, 0 for none.
+/// Files gets no name in it.
+static QUESTION: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 /// Issue tick of the pending stop, including when a read took it first.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
 /// Another window size that a read found: it waits here, so a stop behind it is still seen.
@@ -257,6 +261,21 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
                     Some(asked)
                 }
                 &[asked] if asked != 0 => Some(asked),
+                bytes if bytes.len() == Message::SIZE => {
+                    let asked = Message::decode(bytes)
+                        .filter(|m| matches!(m.kind, Kind::Propose | Kind::Give | Kind::Stop));
+                    if asked.is_none() {
+                        fail(94);
+                    }
+                    // A later request makes the one before it useless.
+                    for (word, bytes) in QUESTION.iter().zip(bytes.chunks_exact(8)) {
+                        word.store(
+                            u64::from_le_bytes(bytes.try_into().unwrap_or([0; 8])),
+                            Relaxed,
+                        );
+                    }
+                    None
+                }
                 bytes => {
                     let (object, epoch) =
                         volume_core::notice::confirmation(bytes).unwrap_or_else(|| fail(94));
@@ -615,6 +634,16 @@ fn rebind(app: &mut FilesApp, config: &mut Bootstrap, abi: u64, resized: bool) -
     true
 }
 
+/// What init asked last, once.
+fn question() -> Option<Message> {
+    let first = QUESTION[0].swap(0, Relaxed);
+    let mut bytes = [0; Message::SIZE];
+    bytes[..8].copy_from_slice(&first.to_le_bytes());
+    bytes[8..16].copy_from_slice(&QUESTION[1].load(Relaxed).to_le_bytes());
+    bytes[16..24].copy_from_slice(&QUESTION[2].load(Relaxed).to_le_bytes());
+    Message::decode(&bytes)
+}
+
 fn unsaved(app: &FilesApp) -> bool {
     let document = app.controller().document();
     document.is_dirty() || document.is_saving()
@@ -717,6 +746,10 @@ pub extern "C" fn materiaal_main() -> ! {
             }
         }
         if !paused {
+            if let Some(asked) = question() {
+                app.controller_mut().question(asked);
+            }
+            app.controller_mut().question_time(current_ticks());
             let _ = if window_session {
                 app.step_interactive()
             } else {
@@ -728,6 +761,10 @@ pub extern "C" fn materiaal_main() -> ! {
             let sent = try_send(config.registry_send, &notice.encode()).is_ok();
             // The controller shows its own error.
             let _ = app.controller_mut().handed_over(notice, sent);
+        }
+        if let Some(answer) = app.controller_mut().take_answer() {
+            let sent = try_send(config.registry_send, &answer.encode()).is_ok();
+            app.controller_mut().answered(answer, sent);
         }
         let observation = app.observation();
         let evidence = app.evidence();
@@ -850,7 +887,9 @@ pub extern "C" fn materiaal_main() -> ! {
                 || unsettled
                 || INIT_ASKED.load(Relaxed) != 0
                 || RESIZE_ASKED.load(Relaxed)
-                || HELD_EPOCH.load(Relaxed) != 0;
+                || HELD_EPOCH.load(Relaxed) != 0
+                || QUESTION[0].load(Relaxed) != 0;
+            app.controller_mut().question_shown(now);
             let input = if more { None } else { app.wake_me() };
             let poll =
                 idle::Poll::new(now, config.control_receive, input).unwrap_or_else(|| fail(96));
