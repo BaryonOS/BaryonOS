@@ -120,6 +120,8 @@ pub struct AppWindow {
     /// The app in front at the last press, until that press has served for a question.
     press: Option<(u8, u64)>,
     later: [bool; DOCUMENT_APPS],
+    /// The reminder is visible immediately, but init cannot reopen it until the choice goes out.
+    unsent_later: Option<u8>,
     /// When a question went away by itself: the next press could be meant for it.
     gone: Option<u64>,
     /// Not sent yet.
@@ -157,6 +159,9 @@ impl AppWindow {
             }
             Kind::Show => self.show(m, front, possible, now),
             Kind::Stop => {
+                if let Some(app) = self.unsent_later.take() {
+                    self.forget(app);
+                }
                 (self.allowed, self.answer) = (None, None);
                 match &mut self.shown {
                     Some(shown) if m.value == 1 => {
@@ -258,7 +263,10 @@ impl AppWindow {
             }
             (NOTHING | LATER, Stage::Open | Stage::Giving | Stage::List) => {
                 self.answer = Some(choice(&shown.state, value));
-                self.later[app] |= value == LATER;
+                if value == LATER {
+                    self.later[app] = true;
+                    self.unsent_later = Some(shown.state.app);
+                }
                 self.close(now);
                 // The person closed it: the next press is not about it.
                 self.gone = None;
@@ -337,7 +345,9 @@ impl AppWindow {
     }
     /// Send what waits. `send` says whether it went out; if not, the next call tries again.
     pub fn pass_on(&mut self, send: impl FnOnce(&[u8]) -> bool) {
-        self.answer.take_if(|m| send(&m.encode()));
+        if self.answer.take_if(|m| send(&m.encode())).is_some() {
+            self.unsent_later = None;
+        }
     }
 }
 /// What init checks goes back as it came.
@@ -640,6 +650,42 @@ mod tests {
         w.person_changed(400);
         assert!(!w.later()[1]);
     }
+    #[test]
+    fn stop_retracts_only_the_unsent_reminder() {
+        for sent in [false, true] {
+            let mut w = open();
+            w.later[1] = true;
+            assert!(w.choose(LATER, 100));
+            w.pass_on(|_| false);
+            if sent {
+                assert_eq!(w.sent().unwrap().value, LATER);
+            }
+            w.get(stop(0), None, 110);
+            assert!(w.sent().is_none());
+            assert!(w.later()[1]);
+            assert_eq!(w.later()[0], sent);
+            w.remind(0);
+            assert_eq!(w.sent().is_some(), sent);
+        }
+    }
+
+    #[test]
+    fn a_question_without_room_has_no_interactive_items() {
+        let w = open();
+        for screen in [(39, 500, 1), (100, 500, 1), (250, 1000, 2)] {
+            let view = render::View {
+                shown: w.shown().unwrap(),
+                now: SECOND,
+                text: 200,
+                still: true,
+                screen,
+            };
+            assert_eq!(view.panel().width, 0);
+            assert_eq!(view.hit(10, 10), None);
+            view.items(&mut |_| panic!("unexpected item"));
+        }
+    }
+
     #[test]
     fn a_reminder_opens_the_question_once() {
         let mut w = open();

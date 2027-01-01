@@ -252,7 +252,11 @@ impl View<'_> {
     /// keyboard.
     pub fn panel(&self) -> Rect {
         let (width, height, s) = self.screen;
-        let wide = (WIDTH * s).min(width.saturating_sub(2 * MARGIN * s));
+        // The card has the largest inset. Leave room for its text before laying out any items.
+        if !matches!(s, 1 | 2) || width / s <= 2 * (MARGIN + SIDE) + SIGN + 3 * GAP {
+            return Rect::new(0, 0, 0, 0);
+        }
+        let wide = (WIDTH * s).min(width - 2 * MARGIN * s);
         let inner = wide - 2 * SIDE * s;
         let mut focus = None;
         let focused = self.shown.focused();
@@ -278,6 +282,9 @@ impl View<'_> {
     }
     pub fn items(&self, out: &mut dyn FnMut(Item<'_>)) {
         let (p, s) = (self.panel(), self.screen.2);
+        if p.width == 0 {
+            return;
+        }
         let (x, y) = (p.x + (SIDE * s) as i32, p.y + (TOP * s) as i32);
         self.content(x, y, p.width - 2 * SIDE * s, out);
     }
@@ -297,6 +304,9 @@ impl View<'_> {
         let px = |value: u32| (value * s) as i32;
         let pal = colors(theme);
         let p = self.panel();
+        if p.width == 0 {
+            return;
+        }
         c.rounded_rect(p, 24 * s, pal.panel);
         c.stroke_rounded_rect(p, 24 * s, s, pal.edge);
         let app = WINDOWS.get(usize::from(self.shown.state.app));
