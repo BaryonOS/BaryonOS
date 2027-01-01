@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import struct
 import subprocess
 import tempfile
 import time
@@ -24,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from common import BUILD, ROOT, environment, qemu_machine, save_json, sha256, source_hash
 from evidence_paths import (build_reference, capture_source, qemu_report_command,
                             report as scrub_report, report_error, scrub_tree)
+from hw_inventory_image import LOADER_BYTES, LOADERS, filled
 import run_update
 
 # Capture tools write only to a NEW direct child of this directory.
@@ -58,8 +60,10 @@ CASES = {
     "tampered": ("snakeoil", True, "install", "refused"),
     # Second link under SB: corrupted slot-B kernel image must still be rejected.
     "kernel-digest": ("snakeoil", False, "bad-digest", "boot"),
+    # The second loader file of an installation by itself: without EFI/BOOT, and a boot entry names it.
+    "second-file": ("snakeoil", False, "install", "boot"),
 }
-ORDER = ("unsigned", "signed", "wrong-key", "tampered", "kernel-digest")
+ORDER = ("unsigned", "signed", "wrong-key", "tampered", "kernel-digest", "second-file")
 
 
 def writable_destination(path: Path) -> Path:
@@ -149,9 +153,36 @@ def sign(env, source: Path, out: Path, key: Path, cert: Path) -> None:
                    env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=True)
 
 
+def sign_filled(env, source: Path, out: Path, key: Path, cert: Path) -> None:
+    """The signature covers the zeros behind the loader, and the signed file has its exact length."""
+    loader, room = source.read_bytes(), 0
+    whole = out.with_name("filled.efi")
+    try:
+        for _ in range(4):
+            whole.write_bytes(filled(loader, room))
+            sign(env, whole, out, key, cert)
+            if out.stat().st_size == LOADER_BYTES:
+                return
+            room = out.stat().st_size - (LOADER_BYTES - room)
+    finally:
+        whole.unlink(missing_ok=True)
+    raise ValueError("the signed loader does not get its exact length")
+
+
 def sbverify(env, image: Path, cert: Path) -> bool:
     return subprocess.run(["sbverify", "--cert", str(cert), str(image)], env=env,
                           stdin=subprocess.DEVNULL, capture_output=True, timeout=60).returncode == 0
+
+
+def second_file_entry(variables: bytes) -> bytes:
+    """The variable store with a boot entry for the second loader file, for the next start only."""
+    from run_installer_kernel import posed, record  # That module imports this one.
+    path = ("\\" + "\\".join(LOADERS[1]) + "\0").encode("utf-16-le")
+    device = struct.pack("<BBH", 4, 4, 4 + len(path)) + path + struct.pack("<BBH", 0x7F, 0xFF, 4)
+    option = struct.pack("<IH", 1, len(device)) + "Baryon\0".encode("utf-16-le") + device
+    guid = uuid.UUID("8be4df61-93ca-11d2-aa0d-00e098032b8c").bytes_le
+    return posed(variables, b"".join(record((name + "\0").encode("utf-16-le"), data, 7, guid) for name, data in (
+        ("Boot0100", option), ("BootNext", struct.pack("<H", 0x100)))))
 
 
 def make_loader(case: str, loader: Path, work: Path, env) -> dict:
@@ -175,7 +206,7 @@ def make_loader(case: str, loader: Path, work: Path, env) -> dict:
                                 "-subj", "/CN=BaryonOS ephemeral non-enrolled TEST key/",
                                 "-keyout", str(key), "-out", str(cert)],
                                env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True, umask=0o077)
-            sign(env, loader, out, key, cert)
+            sign_filled(env, loader, out, key, cert)
         if tampered:
             out.write_bytes(tamper(out.read_bytes()))
     finally:
@@ -231,6 +262,9 @@ def run_case(case: str, images: dict, loader: Path, frozen: str) -> dict:
     shutil.copyfile(SNAKEOIL_VARS, variables)
     variables.chmod(stat.S_IRUSR | stat.S_IWUSR)
     vars_before = sha256(variables)
+    if case == "second-file":
+        (run_dir / "esp/EFI/BOOT").rename(run_dir / "esp/EFI" / LOADERS[1][1])
+        variables.write_bytes(second_file_entry(variables.read_bytes()))
     store = run_dir / "store.img"
     run_update.pack_store(stage, images, env, store)
     if run_update.STAGES[stage]["mutate"]:

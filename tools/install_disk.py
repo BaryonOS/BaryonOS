@@ -36,8 +36,8 @@ TOKEN_MAGIC = b"BARYON-INSTALL-1"  # `install_plan::TOKEN_MAGIC`
 LICENCE = Path(__file__).resolve().parents[1] / "crates/install-plan/licence/public-preview.txt"
 
 
-# A test disk. Holds the update store, which needs 96 MiB. The files are sparse.
-SIZE = 256 * 1024 * 1024
+# A test disk. Holds the update store, which needs 385 MiB. The files are sparse.
+SIZE = 640 * 1024 * 1024
 # A discard erases data on a real disk but is no write to QEMU; a refused attempt is one too.
 COUNTERS = [f"{outcome}{kind}_operations" for kind in ("wr", "unmap") for outcome in ("", "failed_", "invalid_")]
 
@@ -115,6 +115,8 @@ def check_medium(path: Path, size: int) -> None:
             raise ValueError("unexpected installation medium partition")
         identifiers.add(part_id)
         start += count
+    with path.open("rb") as file:
+        esp.check_loaders(_read(file, esp.PART_START, FIRMWARE))
 
 
 def check(path: Path, store: bytes) -> dict:
@@ -144,6 +146,7 @@ def check(path: Path, store: bytes) -> dict:
         volume = _read(file, firmware[0])
         if volume[82:90] != b"FAT32   " or volume[510:] != b"\x55\xaa":
             raise ValueError("no FAT32 firmware volume")
+        esp.check_loaders(_read(file, *firmware))
         # The installer writes its token where the medium has the release.
         found = bytearray(_read(file, held[0], STORE_SECTORS))
         at = INBOX_MANIFEST * SECTOR
