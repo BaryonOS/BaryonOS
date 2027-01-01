@@ -2848,6 +2848,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Nume de documente pe desktop · Activat",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Nume de documente pe desktop · Dezactivat",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Buton principal al mouse-ului · Stânga",
    "source": "8abf8376",

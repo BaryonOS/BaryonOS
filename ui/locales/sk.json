@@ -2848,6 +2848,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Názvy dokumentov na pracovnej ploche · Zapnuté",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Názvy dokumentov na pracovnej ploche · Vypnuté",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Hlavné tlačidlo myši · Ľavé",
    "source": "8abf8376",

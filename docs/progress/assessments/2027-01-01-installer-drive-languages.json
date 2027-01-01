@@ -1,9 +1,9 @@
 {
   "date": "2027-01-01",
-  "source_commit": "c075085742594d9eef6b9511d0d4331a13b188b0",
+  "source_commit": "e1e7f5447bae7cefd3b86e2b62a11eeea2e5453f",
   "branch": "claude/project-thread-d6eqxx",
-  "task": "Translate the 26 installer texts about what is on a drive and the choice between drives",
+  "task": "Translate the 26 installer texts about what is on a drive and the choice between drives, and the two about document names on the desktop",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The 26 texts exist in all 24 languages. A second language model assessed them, with back-translations; no person has reviewed them. The installer pages were drawn in every language on the host. No criterion is accepted.",
+  "summary": "49/100 unchanged. The 28 texts exist in all 24 languages. A second language model assessed them, with back-translations; no person has reviewed them. The installer pages and the Privacy page were drawn in every language on the host. No criterion is accepted.",
   "assessment_basis": "tested_commit"
 }

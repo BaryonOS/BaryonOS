@@ -2848,6 +2848,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Ονόματα εγγράφων στην επιφάνεια εργασίας · Ενεργό",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Ονόματα εγγράφων στην επιφάνεια εργασίας · Ανενεργό",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Κύριο κουμπί ποντικιού · Αριστερό",
    "source": "8abf8376",

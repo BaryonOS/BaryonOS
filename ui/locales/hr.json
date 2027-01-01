@@ -2848,6 +2848,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Nazivi dokumenata na radnoj površini · Uključeno",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Nazivi dokumenata na radnoj površini · Isključeno",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Primarna tipka miša · Lijeva",
    "source": "8abf8376",
