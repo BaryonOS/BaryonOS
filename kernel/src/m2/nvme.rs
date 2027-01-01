@@ -366,7 +366,6 @@ fn memory_for(
     {
         return Err(Refused::Isolation);
     }
-    let bridge = route.root_bridge();
     let refused = |error| {
         serial::hex(b"IOMMU:DISK:REFUSED:", error as u64);
         Refused::Isolation
@@ -378,7 +377,9 @@ fn memory_for(
     if super::xhci::stops_picture(
         discovery,
         address,
-        bridge.map(|bridge| [bridge.device, bridge.function]),
+        route
+            .root_bridge()
+            .map(|bridge| [bridge.device, bridge.function]),
         super::xhci::released(),
     )
     .map_err(refused)?
@@ -391,7 +392,7 @@ fn memory_for(
         frames,
         paging,
         lease,
-        bridge.map(|bridge| [bridge.device, bridge.function]),
+        route.bridges(),
         &grants.each_ref(),
     )
     .map_err(refused)?;

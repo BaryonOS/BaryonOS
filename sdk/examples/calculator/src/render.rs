@@ -12,6 +12,8 @@ use nieuw_os_graphics::{
     blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Scale, Size, Weight,
 };
 
+pub mod sem1;
+
 // Field, Horizon grid, then History and Memory. Index by stable focus ID so pointer,
 // damage and keyboard traversal all use the same positions.
 pub(crate) const TAB_POSITION: [usize; MEMORY_BUTTON + 2] = [
@@ -46,6 +48,14 @@ impl Rect {
             && y >= self.y
             && u64::from(x) < u64::from(self.x) + u64::from(self.width)
             && u64::from(y) < u64::from(self.y) + u64::from(self.height)
+    }
+    fn physical(self, scale: Scale) -> Self {
+        Self {
+            x: self.x * scale,
+            y: self.y * scale,
+            width: scale.span(self.x, self.width),
+            height: scale.span(self.y, self.height),
+        }
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -615,13 +625,7 @@ pub fn render_tile(
     };
     paint.notice(layout, status, color);
     let primary_text = mask(token!(paint.light, COLOR_BUTTON_PRIMARY_TEXT));
-    for (index, original_label) in LABELS.iter().enumerate() {
-        // The model has no character for the key that deletes one.
-        let original_label = &if original_label.is_empty() {
-            UI.delete()
-        } else {
-            original_label
-        };
+    for index in 0..LABELS.len() {
         let rect = layout.button(index);
         let physical = paint.physical(rect);
         if !physical.intersects(paint.canvas.bounds()) {
@@ -675,11 +679,7 @@ pub fn render_tile(
                 );
             }
         }
-        let label = match index {
-            3 => "÷",
-            8 => "×",
-            _ => original_label,
-        };
+        let label = key_label(index);
         let font = view.scale.font(Size::Body, Weight::Semibold);
         let x =
             rect.x * view.scale + (rect.width * view.scale).saturating_sub(font.measure(label)) / 2;
@@ -703,6 +703,25 @@ pub fn render_tile(
         paint.canvas.text(x as i32, y as i32, label, font, color);
     }
     Ok(())
+}
+fn key_label(index: usize) -> &'static str {
+    match index {
+        3 => "÷",
+        8 => "×",
+        // The model has no character for the key that deletes one.
+        9 => UI.delete(),
+        _ => LABELS[index],
+    }
+}
+/// A button of the panel, below its rows.
+fn panel_label(model: &Model, id: usize) -> &'static str {
+    if id + 1 == model.history_actions() {
+        UI.close()
+    } else if model.memory_open() {
+        [UI.calculator_memory_store(), "M+", "M-", "MC"][id - model.panel_rows()]
+    } else {
+        UI.calculator_history_clear()
+    }
 }
 /// The lines of a text this wide. `false` when one word is wider.
 fn wrap(text: &str, font: Font, width: u32, mut line: impl FnMut(&str)) -> bool {
@@ -729,12 +748,8 @@ struct Paint<'a> {
 }
 impl Paint<'_> {
     fn physical(&self, rect: Rect) -> GraphicRect {
-        GraphicRect::new(
-            (rect.x * self.scale) as i32,
-            (rect.y * self.scale) as i32,
-            self.scale.span(rect.x, rect.width),
-            self.scale.span(rect.y, rect.height),
-        )
+        let r = rect.physical(self.scale);
+        GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height)
     }
     fn keycap(&mut self, r: GraphicRect, radius: u32, primary: bool, hover: bool, pressed: bool) {
         let tile = self.canvas.bounds();
@@ -910,12 +925,9 @@ impl Paint<'_> {
                 self.small(layout.x + 8, y, line, p.text);
             });
             let close = layout.history_action(model, 1);
-            for (id, (r, label)) in [(clear, UI.calculator_history_clear()), (close, UI.close())]
-                .into_iter()
-                .enumerate()
-            {
+            for (id, r) in [clear, close].into_iter().enumerate() {
                 self.history_row(r, model, id);
-                self.small(r.x + 12, r.y + 3, label, p.text);
+                self.small(r.x + 12, r.y + 3, panel_label(model, id), p.text);
             }
             return;
         }
@@ -942,14 +954,7 @@ impl Paint<'_> {
                 model.calculation(id)
             };
             let Some((formula, answer)) = row else {
-                let label = if memory && id + 1 < model.history_actions() {
-                    [UI.calculator_memory_store(), "M+", "M-", "MC"][id - count]
-                } else if !memory && count != 0 && id == count {
-                    UI.calculator_history_clear()
-                } else {
-                    UI.close()
-                };
-                self.small(x, r.y + 3, label, p.text);
+                self.small(x, r.y + 3, panel_label(model, id), p.text);
                 continue;
             };
             let value = answer.value.format();

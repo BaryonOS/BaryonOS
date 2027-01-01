@@ -40,8 +40,14 @@ records of ADR-O2-RECOVERY-20261210 do not change, and an account without keys k
     verified its stored approval. It never makes a share. When a later change was stored that nobody signed in with yet,
     the keys of before do not come back. In another TPM (`Adopt`) no key can go on, because the share is lost with the
     old one: the password and the paper key go on, and keys are added again.
+13. **The kernel lets an account change in a confirmed ordinary start, without the enrolment right.** That right ends at
+    the first sign-in, and a change comes after it. So the operations that make the new objects and the two that sign
+    a change are open to the sign-in service once the kernel read `P_CLOSED` itself, and never in a trial start. What
+    makes an account keeps the right. A full renewal signs only with the last PAK that the kernel saw made in this
+    start, for one use and by the same process without a lock between (`docs/contracts/TPM2-CRB.md`). This is in the
+    kernel feature `security-key` only.
 
-Before an account can have keys: the kernel and the sign-in service, also for the full renewal of an account, and the rule
+Before an account can have keys: the sign-in service, also for the full renewal of an account, and the rule
 of two keys before a password goes away.
 
 **Rollback:** Revert. Nothing stored uses it.

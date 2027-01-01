@@ -61,9 +61,11 @@ class Nvme(unittest.TestCase):
         tables = (gate.ROOT / "kernel/src/m2/acpi.rs").read_text(encoding="utf-8")
         self.assertRegex(tables, only + r"if [^{]+\{\n\s*result\.dmar_structures\.reserve_for")
         self.assertEqual(tables.count("reserve_for("), 1)
+        self.assertRegex(tables, only + r"if let Some\(table\) = &mut result\.ivrs \{")
+        self.assertEqual(tables.count("ask_memory_for("), 1)
 
     def test_a_disk_that_opens_beside_firmware_that_keeps_usb_fails(self):
-        for case in gate.KEPT:
+        for case in (*gate.KEPT, *gate.ASKED):
             lines = serial(case)
             lines[lines.index("NVME:REFUSED:ISOLATION")] = "NVME:FOUND:RUNNING"
             with self.assertRaises(ValueError):

@@ -265,7 +265,7 @@ writable pages of any process but the application, no digest and no reader; that
 same window gives a new number; and that a reader that asks without waiting stops neither the keys
 nor the next tree.
 
-Before the product: the measurements and the room in the compositor, the setting of section 8.2,
+Before the product: [the measurements and the room in the compositor](U04-S3-MEMORY.md), the setting of section 8.2,
 without which the reader gets no tree of an application, and [how the reader hears of a
 change](U04-S3-CHANGES.md), agreed and not built. The reader now asks ten times a second.
 

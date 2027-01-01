@@ -545,15 +545,39 @@ fn a_stop_waits_for_a_short_write_and_only_then_asks_the_user() {
     assert_eq!(due(&mut scene, 1, 350), Ok(Some(9)));
     assert_eq!(due(&mut scene, 1, 351), Ok(None));
 
-    // A write that does not end. A second request does not start the wait again.
+    // A write that does not end. A second request does not start the wait again, a text says
+    // after five seconds that the computer waits, and after a minute it stays on.
     scene.ask_stop(9, 1_000);
     scene.ask_stop(10, 1_400);
     assert_eq!(due(&mut scene, 0, 1_499), Ok(None));
     assert_eq!(scene.shell.page(), Page::Desktop);
     assert_eq!(due(&mut scene, 0, 1_500), Ok(None));
     assert_eq!(scene.shell.page(), Page::Session);
-    assert!(!scene.shell.notice().is_empty());
-    assert_eq!(due(&mut scene, 1, 1_501), Ok(None)); // Told: asks again.
+    assert_eq!(scene.shell.notice(), UI.ins_stopping());
+    assert_eq!(due(&mut scene, 0, 6_999), Ok(None));
+    assert_eq!(scene.shell.notice(), UI.ins_stopping());
+    assert_eq!(due(&mut scene, 0, 7_000), Ok(None));
+    assert_eq!(scene.shell.notice(), UI.storage_busy());
+    assert_eq!(due(&mut scene, 1, 7_001), Ok(None)); // Told: asks again.
+
+    // A write that ends after five seconds: the stop goes on by itself, as at the first
+    // request and as after an answer to Files.
+    for op in [9, 10] {
+        scene.shell.open(Page::Desktop);
+        scene.ask_stop(op, 10_000);
+        assert_eq!(due(&mut scene, 0, 10_000), Ok(None));
+        assert_eq!(due(&mut scene, 0, 10_600), Ok(None));
+        assert_eq!(due(&mut scene, 0, 12_000), Ok(None));
+        assert_eq!(due(&mut scene, 1, 12_020), Ok(Some(op)));
+        assert!(scene.shell.notice().is_empty());
+    }
+    // Closing the page with that text calls the stop off.
+    scene.ask_stop(9, 20_000);
+    assert_eq!(due(&mut scene, 0, 20_500), Ok(None));
+    assert_eq!(scene.shell.page(), Page::Session);
+    scene.shell.open(Page::Desktop);
+    assert_eq!(due(&mut scene, 1, 20_600), Ok(None));
+    assert_eq!(due(&mut scene, 1, 20_700), Ok(None));
 
     // A write that failed during the wait is said, not skipped.
     scene.ask_stop(10, 2_000);

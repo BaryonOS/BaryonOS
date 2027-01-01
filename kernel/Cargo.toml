@@ -33,7 +33,7 @@ test-snd-quarantine = ["native-virtio-snd-probe"]
 usb-input = ["native-xhci-probe"]
 # Call 0x96 for the key service. No product, installer or trial profile may reach it before the
 # conditions in issue #2406 are met; tools/tests/test_recovery_image_check.py holds that.
-security-key = ["usb-input", "ipc-wait", "nieuw-os-xhci/security-key"]
+security-key = ["usb-input", "ipc-wait", "nieuw-os-xhci/security-key", "nieuw-os-tpm-crb?/security-key"]
 # TEST only: the key service, a client in the place of sign-in, and a keyboard.
 test-security-key = ["native-sdk-app", "security-key"]
 # The first page that the controller writes lies outside its pages, or in those it only reads.

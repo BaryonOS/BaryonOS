@@ -57,7 +57,7 @@ pub const OPEN_ANSWER: u8 = 23;
 /// as a document from Files or a question before the end of the session.
 pub const SHOW_APP: u8 = 24;
 pub use nieuw_os_sdk_runtime::app_control::{
-    stop_check, stop_request, CONTROL_TICKS, STOP_ANSWERED, STOP_CHECK,
+    stop_check, stop_request, CONTROL_TICKS, DISK_BUSY, STOP_ANSWERED, STOP_CHECK, STOP_LIMIT,
 };
 
 /// Decode only the current compositor's bounded request in an ordinary session.

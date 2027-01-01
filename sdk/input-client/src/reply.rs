@@ -1,7 +1,7 @@
 //! Canonical INP1 application replies. No unsafe enum casts or hardware decode.
-use super::{Binding, Offer, ProtocolError, Reply, ServiceError};
+use super::{Binding, KeyText, Offer, ProtocolError, Reply, ServiceError};
 use nieuw_os_input_core::{
-    wire::{Look, Operation, MAX_DOCUMENTS, REPLY, SIZE, TAG, VERSION, WAKE_TAG},
+    wire::{Look, Operation, MAX_DOCUMENTS, REPLY, SIZE, TAG, TEXT, VERSION, WAKE_TAG},
     CancelReason, Event,
 };
 use nieuw_os_sdk_runtime::Received;
@@ -131,6 +131,12 @@ const KEYS: &[PhysicalKey] = &[
     PhysicalKey::SysRq,
     PhysicalKey::Menu,
 ];
+fn text(bytes: &[u8]) -> Option<KeyText> {
+    let text = KeyText(bytes[..6].try_into().ok()?);
+    let length = text.as_str().len();
+    let plain = !text.as_str().chars().any(char::is_control);
+    (plain && zeros(&bytes[length..])).then_some(text)
+}
 fn key(value: u8) -> Result<PhysicalKey, ProtocolError> {
     KEYS.iter()
         .copied()
@@ -188,14 +194,13 @@ pub(super) fn decode(
     operation: Operation,
     id: u64,
 ) -> Result<Reply, ProtocolError> {
-    if message.sender() != binding.service_pid
-        || message.tag() != TAG
-        || message.cap_count() != 0
-        || message.payload().len() != SIZE
-    {
+    if message.sender() != binding.service_pid || message.tag() != TAG || message.cap_count() != 0 {
         return Err(ProtocolError::Envelope);
     }
-    let b = message.payload();
+    // The fixed length saves an app with a fixed code budget about 690 bytes of checks.
+    let Ok(b) = <&[u8; SIZE]>::try_from(message.payload()) else {
+        return Err(ProtocolError::Envelope);
+    };
     if &b[..4] != b"INP1"
         || u16::from_le_bytes([b[4], b[5]]) != VERSION
         || u16::from_le_bytes([b[6], b[7]]) != operation as u16 | REPLY
@@ -206,7 +211,7 @@ pub(super) fn decode(
         return Err(ProtocolError::Header);
     }
     let result = u64at(b, 24);
-    if result == 1 && operation == Operation::PeekLookFocus {
+    if result == 1 && matches!(operation, Operation::PeekLookFocus | Operation::PeekText) {
         if b[40] > 1 || !zeros(&b[41..]) {
             return Err(ProtocolError::Body);
         }
@@ -237,9 +242,16 @@ pub(super) fn decode(
         return Err(ProtocolError::Body);
     }
     let mut look = Look::default();
+    let mut typed = (operation == Operation::PeekText).then(KeyText::default);
     let event = match b[40] {
         1 => {
-            if b[43] != 0 || !zeros(&b[46..48]) || !zeros(&b[64..]) {
+            if let Some(typed) = &mut typed {
+                *typed = text(&b[TEXT]).ok_or(ProtocolError::Body)?;
+            }
+            if b[43] != 0
+                || !zeros(&b[46..48])
+                || !(typed.is_some() && matches!(b[41], 1 | 2) || zeros(&b[TEXT]))
+            {
                 return Err(ProtocolError::Body);
             }
             let action = match b[41] {
@@ -321,7 +333,10 @@ pub(super) fn decode(
             if b[41] > 1 {
                 return Err(ProtocolError::Body);
             }
-            if matches!(operation, Operation::PeekLook | Operation::PeekLookFocus) {
+            if matches!(
+                operation,
+                Operation::PeekLook | Operation::PeekLookFocus | Operation::PeekText
+            ) {
                 look = Look::decode(b[Look::AT].try_into().unwrap())
                     .map_err(|_| ProtocolError::Body)?;
                 if !zeros(&b[42..48]) || (look.light && b[41] == 1) {
@@ -358,6 +373,7 @@ pub(super) fn decode(
         sequence,
         generation,
         look,
+        text: typed,
         event,
     }))
 }
@@ -516,20 +532,64 @@ mod tests {
             message.data[40] = 1;
             assert!(matches!(read(&message, op), Err(ProtocolError::Body)));
         }
-        let op = Operation::PeekLookFocus;
-        let mut message = empty(op);
-        for focus in [false, true] {
-            message.data[40] = u8::from(focus);
-            assert!(matches!(read(&message, op), Ok(Reply::Empty(Some(bit))) if bit == focus));
+        for op in [Operation::PeekLookFocus, Operation::PeekText] {
+            let mut message = empty(op);
+            for focus in [false, true] {
+                message.data[40] = u8::from(focus);
+                assert!(matches!(read(&message, op), Ok(Reply::Empty(Some(bit))) if bit == focus));
+            }
+            for offset in [6, 8, 16, 24, 32].into_iter().chain(40..SIZE) {
+                let mut bad = message;
+                bad.data[offset] += 1;
+                assert!(read(&bad, op).is_err(), "accepted invalid byte {offset}");
+            }
+            let mut appearance = dressed(0, DUTCH.encode());
+            appearance.data[6..8].copy_from_slice(&(op as u16 | REPLY).to_le_bytes());
+            assert!(
+                matches!(read(&appearance, op), Ok(Reply::Event(offer)) if offer.look == DUTCH)
+            );
         }
-        for offset in [6, 8, 16, 24, 32].into_iter().chain(40..SIZE) {
-            let mut bad = message;
-            bad.data[offset] += 1;
-            assert!(read(&bad, op).is_err(), "accepted invalid byte {offset}");
+    }
+
+    #[test]
+    fn a_key_has_only_whole_printable_text() {
+        let read = |op: Operation, action: u8, text: &[u8]| -> Result<_, ProtocolError> {
+            let mut message = response();
+            message.data[6..8].copy_from_slice(&(op as u16 | REPLY).to_le_bytes());
+            message.data[40..43].copy_from_slice(&[1, action, PhysicalKey::E as u8]);
+            message.data[TEXT.start..][..text.len()].copy_from_slice(text);
+            let received = Received::from_bytes(message.encode(), u64::from(message.len)).unwrap();
+            match decode(&received, binding(), op, 1)? {
+                Reply::Event(offer) => Ok(offer.text()),
+                _ => panic!("Expected a key"),
+            }
+        };
+        let op = Operation::PeekText;
+        for text in ["", "e", "ê", "^e", "€", "€€"] {
+            for action in [1, 2] {
+                let offer = read(op, action, text.as_bytes());
+                assert_eq!(offer.unwrap().as_str(), text);
+            }
+            assert_eq!(read(op, 3, text.as_bytes()).is_ok(), text.is_empty());
+            let old = read(Operation::PeekLookFocus, 1, text.as_bytes());
+            assert_eq!(old.is_ok(), text.is_empty());
         }
-        let mut appearance = dressed(0, DUTCH.encode());
-        appearance.data[6..8].copy_from_slice(&(op as u16 | REPLY).to_le_bytes());
-        assert!(matches!(read(&appearance, op), Ok(Reply::Event(offer)) if offer.look == DUTCH));
+        for bad in [
+            &b"\n"[..],
+            b"\x7f",
+            &[0xc3],
+            &[0xff],
+            b"a\0b",
+            b"\0a",
+            b"abcdefg",
+            &[0, 0, 0, 0, 0, 0, 0, 1],
+            &[0xc2, 0x85],
+        ] {
+            assert!(read(op, 1, bad).is_err(), "{bad:?}");
+        }
+        // A service without layouts: US English, and nothing at a release.
+        assert_eq!(read(Operation::Peek, 1, b"").unwrap().as_str(), "e");
+        assert_eq!(read(Operation::Peek, 3, b"").unwrap().as_str(), "");
     }
 
     #[test]

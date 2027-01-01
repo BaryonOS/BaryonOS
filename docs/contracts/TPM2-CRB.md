@@ -400,11 +400,27 @@ operation takes a digest:
     them behind.
   - `Replace` is `Change` for a new `U`: a new PAK signs the next set. The old PAK proves itself
     and the TPM verifies what it signed, exactly as in `Change`. Then the old PAK leaves the TPM and
-    the new one is loaded. The password object and the share are always new. Whoever offers it must take
-    only a new PAK that `CreatePak` returned in the same start; the exchange cannot tell.
+    the new one is loaded. The password object and the share are always new. Without the Name of a
+    PAK that `CreatePak` returned in the same start (`Exchange::made`), or for another PAK, the
+    exchange ends before it loads one.
 
 The kernel offers `Renew` and `Check` only in the recovery environment, and there no other
 operation than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
+
+With its feature `security-key`, which no product, installer or trial profile has, the kernel
+also lets the sign-in service change an account that exists:
+
+- `CreatePak`, `Seal`, `SealShare`, `Check`, `Change` and `Replace` need no enrolment right, also
+  after a sign-in, once the kernel itself read `P_CLOSED` from PCR 13. In a trial start, in any
+  other start and before that reading they are refused, or keep the rule of the enrolment right.
+  What the first four make has no approval, and the last two sign only after the TPM verified
+  what is stored.
+- `CreateEao`, `DefineEpoch`, `Approve` and `Mark` get nothing from this. They keep the
+  enrolment right, which ends at the first `Unseal` or `Share`.
+- The kernel keeps the Name of one PAK, from a `CreatePak` that ended well and in time. It
+  gives that Name to one `Replace`, also when that fails, and forgets it at the next `CreatePak`. After a lock
+  or for another sign-in process it counts no longer. The sign-in service builds the request from the
+  answer that it verified, so a false answer on the interface makes the Names differ.
 
 The caller cannot name a value of PCR 13, an index name or a bound, and a PCR 7 only in
 `Reapprove`, where nothing new is signed for it. An approval
@@ -459,10 +475,10 @@ the secret in encrypted form. Nothing in this session wipes that; the driver cle
 buffer before its first command after the next start. That command can still take
 effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
-(`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
+(`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`, `Approve`, `Mark`, `SealShare`) at launch, and does so only in
 the profiles with `native-sign-in` and in the TEST profile `test-window-session-auth-tpm`. The
-right ends for the rest of the start at the first `Unseal` that the TPM does not refuse, also when it
-was discarded or too late and the answer is unknown; an AUTH that starts again does not get it back. The 11 cases
+right ends for the rest of the start at the first `Unseal` or `Share` that the TPM does not refuse, also when it
+was discarded or too late and the answer is unknown; an AUTH that starts again does not get it back. The 12 cases
 of the latter run on GitHub in
 `b03-product-boot`, against a disposable swtpm.
 

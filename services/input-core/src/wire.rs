@@ -58,12 +58,18 @@ pub enum Operation {
     /// WindowSession only. Like PeekLook, with visual keyboard focus in
     /// byte 40 (0 or 1) of an empty reply. No event or input authority.
     PeekLookFocus = 52,
+    /// WindowSession only. Like PeekLookFocus, and a key has the text that it types on the
+    /// chosen keyboard layout in `TEXT`.
+    PeekText = 54,
     /// WindowSession, and the compositor itself towards the input service, always with
     /// `ANY_FOCUS`. The app is going to sleep; `arg0` is the keyboard focus it shows:
     /// 0, 1 or `ANY_FOCUS`. The answer comes only when input or another focus waits for the
     /// app. It carries no event: the app peeks as before.
     Wait = 53,
 }
+/// The place of the text in a reply with a key, filled up with zeros: UTF-8 of at most six
+/// bytes, and only zeros for a key without text. The last two bytes stay zero.
+pub const TEXT: core::ops::Range<usize> = 64..72;
 /// The app does not show the keyboard focus, so a change of it is no reason to wake.
 pub const ANY_FOCUS: u64 = 2;
 
@@ -136,12 +142,15 @@ pub struct Request {
 impl Operation {
     /// A peek that only a window compositor answers.
     pub const fn is_window(self) -> bool {
-        matches!(self, Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus)
+        matches!(
+            self,
+            Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus | Self::PeekText
+        )
     }
     pub const fn is_peek(self) -> bool {
         matches!(
             self,
-            Self::Peek | Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus
+            Self::Peek | Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus | Self::PeekText
         )
     }
 }
@@ -196,6 +205,7 @@ impl Request {
             51 if window => Operation::PeekLook,
             52 if window => Operation::PeekLookFocus,
             53 if window => Operation::Wait,
+            54 if window => Operation::PeekText,
             _ => return Err(Error::Malformed),
         };
         let request = Self {
@@ -223,7 +233,8 @@ impl Request {
             | Operation::Peek
             | Operation::PeekTheme
             | Operation::PeekLook
-            | Operation::PeekLookFocus => request.arg0 == 0 && request.arg1 == 0,
+            | Operation::PeekLookFocus
+            | Operation::PeekText => request.arg0 == 0 && request.arg1 == 0,
         };
         if !valid {
             return Err(Error::Malformed);
@@ -346,22 +357,24 @@ mod tests {
 
     #[test]
     fn focus_peek_is_window_only_epoch_bound_and_argument_free() {
-        let request = Request {
-            operation: Operation::PeekLookFocus,
-            id: 1,
-            epoch: 7,
-            arg0: 0,
-            arg1: 0,
-        };
-        let raw = request.encode();
-        assert_eq!(&raw[6..8], &[52, 0]);
-        assert_eq!(Request::decode_window(&raw, 7), Ok(request));
-        assert_eq!(Request::decode(&raw, 7), Err(Error::Malformed));
-        assert_eq!(Request::decode_window(&raw, 8), Err(Error::WrongEpoch));
-        for offset in 24..SIZE {
-            let mut bad = raw;
-            bad[offset] = 1;
-            assert_eq!(Request::decode_window(&bad, 7), Err(Error::Malformed));
+        for (operation, code) in [(Operation::PeekLookFocus, 52), (Operation::PeekText, 54)] {
+            let request = Request {
+                operation,
+                id: 1,
+                epoch: 7,
+                arg0: 0,
+                arg1: 0,
+            };
+            let raw = request.encode();
+            assert_eq!(&raw[6..8], &[code, 0]);
+            assert_eq!(Request::decode_window(&raw, 7), Ok(request));
+            assert_eq!(Request::decode(&raw, 7), Err(Error::Malformed));
+            assert_eq!(Request::decode_window(&raw, 8), Err(Error::WrongEpoch));
+            for offset in 24..SIZE {
+                let mut bad = raw;
+                bad[offset] = 1;
+                assert_eq!(Request::decode_window(&bad, 7), Err(Error::Malformed));
+            }
         }
     }
 }

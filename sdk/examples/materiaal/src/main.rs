@@ -74,6 +74,14 @@ static HELD_OBJECT: AtomicU8 = AtomicU8::new(0);
 static HELD_EPOCH: AtomicU64 = AtomicU64::new(0);
 /// Issue tick of the pending stop, including when a read took it first.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
+/// The first and the last time that Files told init that it waits for the disk.
+static DISK_FROM: AtomicU64 = AtomicU64::new(0);
+static DISK_TOLD: AtomicU64 = AtomicU64::new(0);
+/// Whether init still waits for the answer to a request of this tick.
+fn waits(sent: u64) -> bool {
+    let (from, told) = (DISK_FROM.load(Relaxed), DISK_TOLD.load(Relaxed));
+    app_stop::waits(sent, current_ticks(), from, told)
+}
 /// Another window size that a read found: it waits here, so a stop behind it is still seen.
 static RESIZE_ASKED: AtomicBool = AtomicBool::new(false);
 
@@ -89,6 +97,9 @@ struct StorageWait {
 }
 /// So often a wait looks whether the project service is still there, in ticks.
 const LOOK: u64 = 10;
+/// While Files waits for storage, init hears it this often, in ticks. One wait can be short:
+/// a slow disk also shows in many of them, one after the other.
+const TELL: u64 = app_stop::CONTROL_TICKS / 4;
 impl StorageWait {
     fn new(config: &Bootstrap, abi: u64) -> Self {
         Self {
@@ -101,11 +112,26 @@ impl StorageWait {
     }
     /// The end of this turn of a wait; `None`: the service ended, so no answer comes.
     fn turn(&self, deadline: u64) -> Result<Option<u64>, RuntimeError> {
-        match self.service {
-            None => Ok(Some(deadline)),
-            Some(service) if service != Peer::read(support::word) => Ok(None),
-            Some(_) => Ok(Some(deadline.min(native::monotonic_ticks()? + LOOK))),
+        let look = match self.service {
+            None => TELL,
+            Some(service) if service != Peer::read(support::word) => return Ok(None),
+            Some(_) => LOOK,
+        };
+        Ok(Some(deadline.min(native::monotonic_ticks()? + look)))
+    }
+    /// After each turn. With a full queue the next turn tells init.
+    fn waited(&self, answer: bool) -> Result<bool, RuntimeError> {
+        let (now, told) = (native::monotonic_ticks()?, DISK_TOLD.load(Relaxed));
+        if now.saturating_sub(told) >= TELL {
+            let message = Outgoing::new(TAG, &[app_stop::DISK_BUSY])?;
+            if native::send(self.registry, &message).is_ok() {
+                DISK_TOLD.store(now, Relaxed);
+                if !app_stop::current(told, now) {
+                    DISK_FROM.store(now, Relaxed);
+                }
+            }
         }
+        Ok(answer)
     }
 }
 impl Transport for StorageWait {
@@ -128,7 +154,8 @@ impl Transport for StorageWait {
         let Some(turn) = self.turn(deadline)? else {
             return Ok(false);
         };
-        Ok(self.wait.wait_receive(from, turn)? || turn < deadline)
+        let answer = self.wait.wait_receive(from, turn)?;
+        Ok(self.waited(answer)? || turn < deadline)
     }
     fn wait_read(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
         let Some(turn) = self.turn(deadline)? else {
@@ -141,7 +168,7 @@ impl Transport for StorageWait {
             ];
             let ready = native::ipc_wait_until(&both, turn)?;
             if ready != 2 {
-                return Ok(ready != 0 || turn < deadline);
+                return Ok(self.waited(ready != 0)? || turn < deadline);
             }
             match received(self.control, self.init_pid) {
                 Some(RESIZE_CONTROL) => RESIZE_ASKED.store(true, Relaxed),
@@ -158,7 +185,8 @@ impl Transport for StorageWait {
             INIT_ASKED_AT.load(Relaxed),
             support::word(UNSAVED) != 0,
         );
-        Ok(self.wait.wait_receive(from, end.min(turn))? || turn < end)
+        let answer = self.wait.wait_receive(from, end.min(turn))?;
+        Ok(self.waited(answer)? || turn < end)
     }
 }
 // The app takes more than half of the user stack, so it is not on it.
@@ -244,7 +272,7 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
                     let sent = if support::word(656) == 1 {
                         let at = app_stop::sent(bytes).unwrap_or_else(|| fail(94));
                         // An expired request must not shorten a storage read.
-                        if !app_stop::current(at, now) {
+                        if !waits(at) {
                             return None;
                         }
                         at
@@ -781,10 +809,14 @@ pub extern "C" fn materiaal_main() -> ! {
                 let _ = app.request_app_close();
             } else if stops(message) {
                 // StorageWait may have taken this request long before dispatch.
-                if window_session
-                    && !app_stop::current(INIT_ASKED_AT.load(Relaxed), current_ticks())
-                {
+                if window_session && !waits(INIT_ASKED_AT.load(Relaxed)) {
                     continue;
+                }
+                if message == STOP && !unsaved(app) {
+                    // Saved or discarded text goes from the disk before Files ends, whatever
+                    // time the disk needs. The next start finishes it after an error, but when
+                    // the first write failed already, that start offers the text again.
+                    let _ = app.controller_mut().forget_kept();
                 }
                 // Closing an open project asks its service, which may be silent.
                 let stopped = if message == STOP {

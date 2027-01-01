@@ -200,10 +200,13 @@ pub(super) fn establish<'a>(
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     lease: &'a DeviceLease,
-    root_bridge: Option<[u8; 2]>,
+    bridges: &[pci_core::PciAddress],
     grants: &[&DmaGrant],
 ) -> Result<Domain<'a>, Error> {
     let requester = lease.function_address();
+    let root_bridge = bridges
+        .first()
+        .map(|bridge| [bridge.device, bridge.function]);
     if requester.segment() != 0 || (requester.bus() != 0) != root_bridge.is_some() {
         return Err(Error::Inventory);
     }
@@ -218,6 +221,18 @@ pub(super) fn establish<'a>(
     }
     .ok();
     let amd = discovery.native_amd_unit(number(requester));
+    // A bridge above the device for which the firmware wants memory is not only ours.
+    let bridge_id = |at: &pci_core::PciAddress| {
+        u16::from(at.bus) << 8 | u16::from(at.device << 3 | at.function)
+    };
+    if amd.is_some()
+        && bridges
+            .iter()
+            .map(bridge_id)
+            .any(|id| discovery.amd_memory_for(id))
+    {
+        return Err(Error::Inventory);
+    }
     let (register_base, register_bytes, address_width) = match (&intel, &amd) {
         (Some(unit), None) => (
             unit.register_base,

@@ -9,10 +9,24 @@ pub const STOP_CHECK: u8 = 26;
 /// From an app that refused a stop: the person saved or discarded, so the stop can go on.
 /// After "Cancel" or a failed save it sends nothing.
 pub const STOP_ANSWERED: u8 = 27;
+/// From Files: it waits for the disk, which can need longer than `CONTROL_TICKS` (#2498).
+/// While a stop waits for Files, its time starts again.
+pub const DISK_BUSY: u8 = 28;
 
 /// Reject future timestamps as well as requests init has given up.
 pub fn current(sent: u64, now: u64) -> bool {
     now.checked_sub(sent).is_some_and(|age| age < CONTROL_TICKS)
+}
+
+/// A stop waits at most this long for the disk, whatever the disk or Files says: a minute
+/// in the display before it passes the stop on, and a minute in init.
+pub const STOP_LIMIT: u64 = 30 * CONTROL_TICKS;
+/// Whether init still waits for the answer to a request. `from` and `told`: the first and
+/// the last `DISK_BUSY` of a row without a gap of `CONTROL_TICKS`. A request that came
+/// during such a wait is older than `CONTROL_TICKS` and still counts.
+pub fn waits(sent: u64, now: u64, from: u64, told: u64) -> bool {
+    current(sent, now)
+        || sent <= told && from < sent.saturating_add(CONTROL_TICKS) && current(told, now)
 }
 
 pub fn sent(bytes: &[u8]) -> Option<u64> {
@@ -99,4 +113,25 @@ pub fn receive(
         message,
         timed_stop,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_counts_as_long_as_init_waits_for_it() {
+        // Without a wait for the disk.
+        assert!(waits(1000, 1199, 0, 0));
+        assert!(!waits(1000, 1200, 0, 0));
+        // It came during a wait that began before it, or soon after it.
+        assert!(waits(1000, 5000, 600, 4950));
+        assert!(waits(1000, 5000, 1199, 4950));
+        // Init gave up: before the first word about the disk, or after the last.
+        assert!(!waits(1000, 5000, 1200, 4950));
+        assert!(!waits(1000, 5000, 600, 4800));
+        // A wait that ended before the request says nothing about it.
+        assert!(!waits(1000, 1200, 600, 999));
+        assert!(!waits(1000, 999, 600, 999));
+    }
 }

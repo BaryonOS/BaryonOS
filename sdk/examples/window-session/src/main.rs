@@ -1073,6 +1073,9 @@ fn run() -> ! {
                         .unwrap_or_else(|_| fail(24))
                         == AckOutcome::Superseded
                 });
+                if let Some(struck) = keys.struck.filter(|_| !superseded) {
+                    scene.shell.strike(struck);
+                }
                 scene.set_sticky(
                     if superseded {
                         Default::default()
@@ -1304,9 +1307,7 @@ fn run() -> ! {
                                 if copy_gesture(key) {
                                     clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                                 }
-                                queues[scene.focused]
-                                    .push(event)
-                                    .unwrap_or_else(|_| fail(19));
+                                scene.type_key(key, queues).unwrap_or_else(|_| fail(19));
                             } else {
                                 scene.stopped_key(key);
                             }
