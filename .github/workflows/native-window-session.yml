@@ -475,6 +475,13 @@ jobs:
           assert report["raw_qemu_exit"] == 33
           assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
           PY
+      - name: Build the profile with the pages before a session (#1717)
+        # The nightly round runs it. Its build refuses app messages, documents and the clipboard in the program that
+        # asks for secrets, and a change of the shell can bring them in. Here, because this leg ends first.
+        if: ${{ !cancelled() && matrix.mode == 'session-route' && steps.locked.outcome == 'success' }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: NOS_BUILD_DIR="$NOS_BUILD_DIR/console" python3 -B -u tools/build.py --kernel-feature test-window-session-console 2>&1 | tee "$CI_EVIDENCE_DIR/console-build.txt"
       - name: Desktop launcher (FR-L04) and independent unlock gates
         id: qsim-gate
         if: ${{ !cancelled() && matrix.mode == 'qsim' && steps.locked.outcome == 'success' }}

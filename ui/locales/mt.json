@@ -2848,6 +2848,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Ismijiet tad-dokumenti fuq id-desktop · Mixgħul",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Ismijiet tad-dokumenti fuq id-desktop · Mitfi",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Buttuna ewlenija tal-maws · Xellug",
    "source": "8abf8376",
@@ -3888,6 +3898,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Mhux vojt, jew parti minnu ma tinqarax. Ma jinkiteb xejn fuqu.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "X'hemm fuqu",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Qed tinqara t-tabella ta' dan id-disk.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Dan hu li tgħid it-tabella tad-disk. Baryon OS ma jivverifikax x'hemm tassew hemmhekk, lanqas fl-ispazju barra mill-partijiet.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Dan id-disk mhux qed jirrispondi, jew m'għadux l-istess. Mur lura u erġa' ħares.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Ma nstabet l-ebda tabella tal-partijiet. Xorta jista' jkun hemm xi ħaġa fuq dan id-disk.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS ma jifhimx it-tabella ta' dan id-disk. Xorta jista' jkun hemm xi ħaġa fuqu.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "It-tabella ta' dan id-disk hija bil-ħsara jew mhux kompluta. Xorta jista' jkun hemm xi ħaġa fuqu.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Fajls li jibdew sistema",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Riżervat minn sistema",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Irkupru ta' sistema",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Fajls jew sistema",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Imsakkar, jew parti minn xi ħaġa akbar",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Jidher li hu Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Parti mhux magħrufa",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Spazju barra mill-partijiet",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Partijiet ta' qabel",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Aktar partijiet",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Dan id-disk mhux qed jirrispondi. Ma jinkiteb xejn fuqu.",
    "source": "0dee58a2",
@@ -3901,6 +4001,46 @@
   "ins_why_twice": {
    "text": "Dan id-disk ma jistax jintgħaraf minn ieħor.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Qed nerġgħu nħarsu lejn dan id-disk",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "In-numru tad-disk jispiċċa:",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Id-disk ma jagħtix numru.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtwali",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Dan id-disk jagħti risposti żbaljati. Ma jinkiteb xejn fuqu.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Dan id-disk juża daqs ta' settur li Baryon OS għadu ma jappoġġax.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Il-konnessjoni ta' dan id-disk ma tistax issir sigura, għalhekk id-disk ma nfetaħx.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS għadu ma jappoġġax dan it-tip ta' disk.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {

@@ -4579,6 +4579,13 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertEqual(len(found), 1, needle)
         return found[0]
 
+    def test_the_pages_before_a_session_are_built_for_every_pull_request(self):
+        """#1717: only this build sees app code in the program that asks for secrets; the nightly round comes too late."""
+        step = self.step("native-window-session", "test-window-session-console")
+        self.assertIn("matrix.mode == 'session-route'", step["if"])
+        self.assertIn('NOS_BUILD_DIR="$NOS_BUILD_DIR/console" python3', step["run"])
+        self.assertNotIn("continue-on-error", step)
+
     def test_every_report_assertion_and_locator_rule_stays_in_its_step(self):
         self.assertEqual(window_step_problems(self.jobs), [])
 

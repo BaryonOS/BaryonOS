@@ -53,6 +53,7 @@ class SimulatedKey:
         self.lock, self.held, self.hold = threading.RLock(), [], False
         self.ready: list[bytes] = []  # Answers that the computer did not fetch yet.
         self.unanswered = None
+        self.described = threading.Event()
         self.socket = socket.socket(socket.AF_UNIX)
         self.socket.connect(path)
         self.stream = self.socket.makefile("rb")
@@ -84,6 +85,7 @@ class SimulatedKey:
     def plug(self, kind: Kind = Kind(), hold: bool = False) -> None:
         with self.lock:
             self.kind, self.hold, self.held = kind, hold, []
+            self.described.clear()
             self.process = subprocess.Popen(self.simulator, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             threading.Thread(target=self.answers, args=(self.process,), daemon=True).start()
             self.describe()
@@ -131,6 +133,12 @@ class SimulatedKey:
             if not sent:
                 raise ValueError("The keyboard of the device is not in use")
             time.sleep(0.1)
+
+    def known(self) -> None:
+        """Waits until the computer has read what the key is: the last thing that it asks before a
+        process opens the key."""
+        if not self.described.wait(40):
+            raise ValueError("The computer did not ask what the key is")
 
     def release(self) -> None:
         """The key takes the packets that it kept waiting."""
@@ -219,6 +227,7 @@ class SimulatedKey:
                 return
             else:
                 data = self.kind.report
+                self.described.set()
         if data is None:
             data, status = b"", STALL
         data = data[:length]

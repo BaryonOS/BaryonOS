@@ -190,6 +190,8 @@ fn only_the_key_with_this_name_at_our_own_place_is_removed() {
     let remove = |before: &[(u32, &[u8])], after: &[(u32, bool)]| {
         let mut tpm = Tpm::new(before);
         let submit = &mut |command: &[u8], out: &mut _| tpm.submit(command, out);
+        let ours = before.contains(&(OWN, &own));
+        assert_eq!(tpm_session::kept(submit, &name(&own)), Ok(ours));
         assert_eq!(tpm_session::remove(submit, &name(&own)), Ok(()));
         assert_eq!(tpm.at(), after);
         assert!(!tpm.codes.contains(&0x131), "makes nothing");

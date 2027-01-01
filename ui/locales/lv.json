@@ -2848,6 +2848,16 @@
    "source": "95bea7df",
    "status": "ai-verified"
   },
+  "desktop_documents_on": {
+   "text": "Dokumentu nosaukumi darbvirsmā · Ieslēgts",
+   "source": "617c49ef",
+   "status": "ai-verified"
+  },
+  "desktop_documents": {
+   "text": "Dokumentu nosaukumi darbvirsmā · Izslēgts",
+   "source": "d754c685",
+   "status": "ai-verified"
+  },
   "primary_left": {
    "text": "Galvenā peles poga · Kreisā",
    "source": "8abf8376",
@@ -3888,6 +3898,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Nav tukšs vai daļēji nav nolasāms. Tajā nekas netiek ierakstīts.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Kas tajā ir",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "Tiek lasīta šī diska tabula.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Tā norādīts diska tabulā. Baryon OS nepārbauda, kas tur patiešām ir, arī ne vietā ārpus daļām.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Šis disks neatbild vai vairs nav tas pats. Atgriezieties un skatieties vēlreiz.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Daļu tabula nav atrasta. Šajā diskā tomēr var kaut kas būt.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS nesaprot šī diska tabulu. Tajā tomēr var kaut kas būt.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "Šī diska tabula ir bojāta vai nepilnīga. Tajā tomēr var kaut kas būt.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Faili, kas palaiž sistēmu",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Rezervējusi sistēma",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Sistēmas atkopšana",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Faili vai sistēma",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Bloķēts vai daļa no kā lielāka",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Izskatās pēc Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Nezināma daļa",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Vieta ārpus daļām",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Iepriekšējās daļas",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Vēl daļas",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Šis disks neatbild. Tajā nekas netiek ierakstīts.",
    "source": "0dee58a2",
@@ -3901,6 +4001,46 @@
   "ins_why_twice": {
    "text": "Šo disku nevar atšķirt no cita.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Šis disks tiek pārbaudīts vēlreiz",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Diska numurs beidzas ar",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "Disks nenorāda numuru.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtuāls",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Šis disks sniedz nepareizas atbildes. Tajā nekas netiek ierakstīts.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Šis disks izmanto sektora lielumu, ko Baryon OS vēl neatbalsta.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "Šī diska savienojumu nevar padarīt drošu, tāpēc disks netika atvērts.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS vēl neatbalsta šāda veida disku.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {

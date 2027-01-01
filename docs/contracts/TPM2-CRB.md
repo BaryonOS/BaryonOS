@@ -684,7 +684,7 @@ RSA-2048 (template L-1), and returns its public area, which
 must match the template. `StoreEk` keeps the RSA key at one of two fixed places and `ReadEk` reads it there.
 `RemoveOwnEk` takes it out of the place of Baryon OS (`0x8101b320`), never out of the place of other
 systems. Only the loader of a trial image sends it, at the end of a trial, after it has read that the key has the
-Name of that trial. `StartSaltedSession` starts an unbound HMAC
+Name of that trial. That key alone, without a record of a trial, is enough for it. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
 `NV_ReadPublic`, `NV_Read` of 1..=64 B at offset 0 or the question whether the TPM has the

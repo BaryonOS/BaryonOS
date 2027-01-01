@@ -2851,12 +2851,12 @@
   "desktop_documents_on": {
    "text": "Documentnamen op het bureaublad · Aan",
    "source": "617c49ef",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "desktop_documents": {
    "text": "Documentnamen op het bureaublad · Uit",
    "source": "d754c685",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "primary_left": {
    "text": "Primaire muisknop · Links",
@@ -3898,6 +3898,96 @@
    "source": "670eb1f9",
    "status": "ai-verified"
   },
+  "ins_not_empty": {
+   "text": "Niet leeg, of deels niet te lezen. Er wordt niets op geschreven.",
+   "source": "f9d86f2f",
+   "status": "ai-verified"
+  },
+  "ins_inside": {
+   "text": "Wat erop staat",
+   "source": "047811ac",
+   "status": "ai-verified"
+  },
+  "ins_inside_looking": {
+   "text": "De tabel van deze schijf wordt gelezen.",
+   "source": "9e12d169",
+   "status": "ai-verified"
+  },
+  "ins_inside_note": {
+   "text": "Dit staat in de tabel van de schijf. Baryon OS controleert niet wat er echt is, ook niet in de ruimte buiten de delen.",
+   "source": "364218ec",
+   "status": "ai-verified"
+  },
+  "ins_no_answer": {
+   "text": "Deze schijf reageert niet, of is niet meer dezelfde. Ga terug en kijk opnieuw.",
+   "source": "e6fbeb5f",
+   "status": "ai-verified"
+  },
+  "ins_no_table": {
+   "text": "Er is geen tabel met delen gevonden. Er kan toch iets op deze schijf staan.",
+   "source": "b646cccd",
+   "status": "ai-verified"
+  },
+  "ins_other_table": {
+   "text": "Baryon OS begrijpt de tabel van deze schijf niet. Er kan toch iets op staan.",
+   "source": "588b983a",
+   "status": "ai-verified"
+  },
+  "ins_bad_table": {
+   "text": "De tabel van deze schijf is beschadigd of niet compleet. Er kan toch iets op staan.",
+   "source": "ac4c1a0e",
+   "status": "ai-verified"
+  },
+  "ins_kind_start": {
+   "text": "Bestanden die een systeem starten",
+   "source": "d7596d62",
+   "status": "ai-verified"
+  },
+  "ins_kind_reserved": {
+   "text": "Gereserveerd door een systeem",
+   "source": "23153e28",
+   "status": "ai-verified"
+  },
+  "ins_kind_recovery": {
+   "text": "Herstel van een systeem",
+   "source": "9eb0279d",
+   "status": "ai-verified"
+  },
+  "ins_kind_content": {
+   "text": "Bestanden of een systeem",
+   "source": "a27b212b",
+   "status": "ai-verified"
+  },
+  "ins_kind_member": {
+   "text": "Vergrendeld, of deel van iets groters",
+   "source": "c5b6f65e",
+   "status": "ai-verified"
+  },
+  "ins_kind_baryon": {
+   "text": "Lijkt op Baryon OS",
+   "source": "9d8459e6",
+   "status": "ai-verified"
+  },
+  "ins_kind_unknown": {
+   "text": "Onbekend deel",
+   "source": "0bf26272",
+   "status": "ai-verified"
+  },
+  "ins_kind_space": {
+   "text": "Ruimte buiten de delen",
+   "source": "01b50c21",
+   "status": "ai-verified"
+  },
+  "ins_parts_earlier": {
+   "text": "Vorige delen",
+   "source": "935c3183",
+   "status": "ai-verified"
+  },
+  "ins_parts_later": {
+   "text": "Meer delen",
+   "source": "361186da",
+   "status": "ai-verified"
+  },
   "ins_why_unreadable": {
    "text": "Deze schijf reageert niet. Er wordt niets op geschreven.",
    "source": "0dee58a2",
@@ -3911,6 +4001,46 @@
   "ins_why_twice": {
    "text": "Deze schijf is niet van een andere te onderscheiden.",
    "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_opening": {
+   "text": "Deze schijf wordt nog een keer bekeken",
+   "source": "dbbb6019",
+   "status": "ai-verified"
+  },
+  "ins_number_ends": {
+   "text": "Het nummer van de schijf eindigt op",
+   "source": "497247cd",
+   "status": "ai-verified"
+  },
+  "ins_no_number": {
+   "text": "De schijf geeft geen nummer.",
+   "source": "45b80d62",
+   "status": "ai-verified"
+  },
+  "ins_virtual": {
+   "text": "Virtueel",
+   "source": "d02c86fe",
+   "status": "ai-verified"
+  },
+  "ins_why_wrong": {
+   "text": "Deze schijf geeft foute antwoorden. Er wordt niets op geschreven.",
+   "source": "b9f1d4ca",
+   "status": "ai-verified"
+  },
+  "ins_why_sectors": {
+   "text": "Deze schijf gebruikt een sectorgrootte die Baryon OS nog niet ondersteunt.",
+   "source": "4d3c3711",
+   "status": "ai-verified"
+  },
+  "ins_why_unprotected": {
+   "text": "De verbinding van deze schijf is niet veilig te maken. Daarom is de schijf niet geopend.",
+   "source": "e8c195c5",
+   "status": "ai-verified"
+  },
+  "ins_why_form": {
+   "text": "Baryon OS ondersteunt dit soort schijf nog niet.",
+   "source": "f1fbf17a",
    "status": "ai-verified"
   },
   "ins_cannot": {
