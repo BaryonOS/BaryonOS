@@ -14,8 +14,7 @@
   "expiry_ms": 750,
   "default": "on",
   "since": "1.3.0",
-  "target": -21.6,
-  "score": "@start"
+  "sound": "startup"
  },
  {
   "id": "shutdown",
@@ -32,8 +31,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -25.0,
-  "score": "0 D C2 .9 -.3;3 D B1 .8 .5;8 D F1 .7 -.5;14 L C0 .7;1 S;2 S C1 .6"
+  "sound": "shutdown"
  },
  {
   "id": "welcome",
@@ -50,8 +48,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -23,
-  "score": "0 O C1 .6 -.4;3 O F1 .7 .4;6 O B1 .8 0;9 V;10 L C1 1"
+  "sound": "unlock"
  },
  {
   "id": "signin",
@@ -68,8 +65,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27.0,
-  "score": "0 D C1 .6 -.3;2 D F1 .7 .3;3 D B1 .8;4 L C1 .6"
+  "sound": "unlock"
  },
  {
   "id": "lock",
@@ -86,8 +82,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -28.0,
-  "score": "0 W C2 .7 .2;1 W F1 .9 -.1;1 M C1 .5"
+  "sound": "lock"
  },
  {
   "id": "unlock",
@@ -104,8 +99,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27,
-  "score": "0 W F1 .7 -.2;1 W C2 .8 .2;3 L C1 .45"
+  "sound": "unlock"
  },
  {
   "id": "wake",
@@ -122,8 +116,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -29,
-  "score": "4 V;4 D C2 .8"
+  "sound": "unlock"
  },
  {
   "id": "confirm",
@@ -140,8 +133,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -30.0,
-  "score": "0 K B1 .6;1 D B1 .6"
+  "sound": "confirm"
  },
  {
   "id": "cancel",
@@ -158,8 +150,7 @@
   "expiry_ms": 300,
   "default": "off",
   "since": "1.3.0",
-  "target": -32.0,
-  "score": "0 D B1 .5;1 K F1 .7;2 K C1 .5"
+  "sound": "cancel"
  },
  {
   "id": "select",
@@ -176,8 +167,7 @@
   "expiry_ms": 300,
   "default": "off",
   "since": "1.3.0",
-  "target": -35.0,
-  "score": "0 K C2 1"
+  "sound": "select"
  },
  {
   "id": "toggle.on",
@@ -194,8 +184,7 @@
   "expiry_ms": 300,
   "default": "off",
   "since": "1.3.0",
-  "target": -33.0,
-  "score": "0 W F1 .6 -.2;.5 W C2 .7 .2;.5 P C3 .35"
+  "sound": "toggle.on"
  },
  {
   "id": "toggle.off",
@@ -212,8 +201,7 @@
   "expiry_ms": 300,
   "default": "off",
   "since": "1.3.0",
-  "target": -33.0,
-  "score": "0 W C2 .6 .2;.5 W C1 .8 -.2;1 K C1 .4"
+  "sound": "toggle.off"
  },
  {
   "id": "drop",
@@ -230,8 +218,7 @@
   "expiry_ms": 300,
   "default": "off",
   "since": "1.3.0",
-  "target": -32.0,
-  "score": "0 Z C1 .6;1 M C1 .5;1 W C1 1;3 K C1 .5"
+  "sound": "drop"
  },
  {
   "id": "complete",
@@ -248,8 +235,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27.0,
-  "score": "@done"
+  "sound": "done"
  },
  {
   "id": "unavailable",
@@ -266,8 +252,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -30.0,
-  "score": "0 W C1 .9;2 W C1 .7;2 D C0 .3"
+  "sound": "refused"
  },
  {
   "id": "notice",
@@ -284,8 +269,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -28,
-  "score": "0 D B1 .8 -.2;5 D C2 .9 .2;2 S;3 S C1 .7"
+  "sound": "message"
  },
  {
   "id": "message",
@@ -302,8 +286,7 @@
   "expiry_ms": 750,
   "default": "on",
   "since": "1.3.0",
-  "target": -29,
-  "score": "@message"
+  "sound": "message"
  },
  {
   "id": "reminder",
@@ -320,8 +303,7 @@
   "expiry_ms": 750,
   "default": "on",
   "since": "1.3.0",
-  "target": -26,
-  "score": "0 H C2 .9 -.3;6 H C2 .7 .3;9 H F2 1 0"
+  "sound": "reminder"
  },
  {
   "id": "timer",
@@ -338,8 +320,7 @@
   "expiry_ms": 1500,
   "default": "on",
   "since": "1.3.0",
-  "target": -23,
-  "score": "0 H C2 1 -.2;3 H C2 .8 .2;6 H F2 1 0;8 L C1 .5;12 H C2 1 -.2;15 H C2 .8 .2;18 H F2 1 0;20 L C1 .6;1 S;2 S;4 S;5 S;7 S;13 S;14 S;16 S;17 S;19 S"
+  "sound": "timer"
  },
  {
   "id": "important",
@@ -356,8 +337,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -25,
-  "score": "0 D F1 .75 -.3;3 D B1 .85 .3;5 D C2 1 0;8 D C2 .8 -.4;10 D F2 1 .2"
+  "sound": "message"
  },
  {
   "id": "urgent",
@@ -374,8 +354,7 @@
   "expiry_ms": 1500,
   "default": "on",
   "since": "1.3.0",
-  "target": -22,
-  "score": "0 X C1 1;3 X C1 .7;4 X F1 1;11 X C1 1;14 X C1 .7;15 X F1 1"
+  "sound": "security"
  },
  {
   "id": "permission",
@@ -392,8 +371,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -28.0,
-  "score": "0 W C2 .8 -.2;3 W C2 .6 .2;5 O F2 .9"
+  "sound": "question"
  },
  {
   "id": "denied",
@@ -410,8 +388,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27,
-  "score": "0 W F1 1;1 W F1 .9;2 X D1 .7;5 W C1 .7"
+  "sound": "refused"
  },
  {
   "id": "auth.failed",
@@ -428,8 +405,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -28.0,
-  "score": "0 W B1 .8 -.2;2 W F1 .8 .2;3 W F1 .7;4 W F1 .5"
+  "sound": "refused"
  },
  {
   "id": "security",
@@ -446,8 +422,7 @@
   "expiry_ms": 1500,
   "default": "on",
   "since": "1.3.0",
-  "target": -23,
-  "score": "0 X D1 1;5.9 V;6 X F1 1.1;8 X D1 .8"
+  "sound": "security"
  },
  {
   "id": "error",
@@ -464,8 +439,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27,
-  "score": "0 X F1 .9;1 X D1 .6;4 D C1 .8"
+  "sound": "file.failed"
  },
  {
   "id": "recovered",
@@ -482,8 +456,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -25,
-  "score": "0 X F1 .5;4 D F1 .7 -.3;6 D B1 .8 .3;7 S;8 L C1 1"
+  "sound": "done"
  },
  {
   "id": "device.connected",
@@ -500,8 +473,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -28,
-  "score": "0 M F1 .8 -.3;1.5 M C2 1 .2;4 L C1 .4"
+  "sound": "connected"
  },
  {
   "id": "device.disconnected",
@@ -518,8 +490,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -29,
-  "score": "0 M C2 .9 .2;2 M F1 .8 -.3;3 Z C1 .5"
+  "sound": "disconnected"
  },
  {
   "id": "network.connected",
@@ -536,8 +507,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -30.0,
-  "score": "0 P C2 .5 -.6;2 P C2 .7 0;4 P F2 1 .5;1 S;3 S"
+  "sound": "connected"
  },
  {
   "id": "network.disconnected",
@@ -554,8 +524,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -30,
-  "score": "0 P F2 1 .5;2 P C2 .6 0;4 P C2 .3 -.6"
+  "sound": "disconnected"
  },
  {
   "id": "charge.started",
@@ -572,8 +541,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -31.0,
-  "score": "0 M F1 .6;1 Up C2 1;5 P C2 .6"
+  "sound": "connected"
  },
  {
   "id": "charge.stopped",
@@ -590,8 +558,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -31.0,
-  "score": "0 Dn C2 1;4 M F1 .5"
+  "sound": "disconnected"
  },
  {
   "id": "battery.low",
@@ -608,8 +575,7 @@
   "expiry_ms": 750,
   "default": "on",
   "since": "1.3.0",
-  "target": -26.0,
-  "score": "0 D C2 .9;4 D B1 .8;10 D F1 .7;14 D C1 .5"
+  "sound": "battery.low"
  },
  {
   "id": "battery.critical",
@@ -626,8 +592,7 @@
   "expiry_ms": 1500,
   "default": "on",
   "since": "1.3.0",
-  "target": -22.5,
-  "score": "0 X C2 .8;2 X B1 .8;4 X F1 1;10 X C2 .8;12 X B1 .8;14 X F1 1"
+  "sound": "battery.critical"
  },
  {
   "id": "file.done",
@@ -644,8 +609,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -30.0,
-  "score": "0 Z C1 .7;1 K F2 .7;3 D C2 .8"
+  "sound": "done"
  },
  {
   "id": "file.failed",
@@ -662,8 +626,7 @@
   "expiry_ms": 750,
   "default": "background",
   "since": "1.3.0",
-  "target": -28,
-  "score": "0 D C2 .7 .2;1 D C2 .7 -.2;4 X F1 .9"
+  "sound": "file.failed"
  },
  {
   "id": "backup.done",
@@ -680,8 +643,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -29.0,
-  "score": "0 S;1 S C1 1.1;2 S C1 1.2;3 D B1 .8;4 D B1 .5;6 L F1 .8"
+  "sound": "done"
  },
  {
   "id": "update.done",
@@ -698,8 +660,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -28.0,
-  "score": "0 D F1 .7 -.3;2 D F1 .6 .3;3 D B1 .8 -.2;5 D B1 .7 .2;7 V;8 L C1 1"
+  "sound": "done"
  },
  {
   "id": "focus.on",
@@ -716,8 +677,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -31.0,
-  "score": "0 L C1 .8;3 D C1 .4;6 D C0 .25"
+  "sound": "lock"
  },
  {
   "id": "focus.off",
@@ -734,8 +694,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -31.0,
-  "score": "0 D C1 .4;2 D F1 .6;3 S;4 D C2 .8"
+  "sound": "unlock"
  },
  {
   "id": "autopilot",
@@ -752,8 +711,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -29.0,
-  "score": "0 D F1 .5 -.3;3 O B1 .8 .3;6 O F2 1 0"
+  "sound": "question"
  },
  {
   "id": "install.ready",
@@ -770,8 +728,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -28.0,
-  "score": "0 D C1 .8;3 D F1 .8;8 O C2 1"
+  "sound": "question"
  },
  {
   "id": "install.done",
@@ -788,8 +745,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27,
-  "score": "0 D C1 .7 -.3;3 D F1 .8 .5;6 D B1 .9 -.5;7 S;8 L C1 1.1;9 P C2 .4 .5;10 P F2 .3 -.5"
+  "sound": "done"
  },
  {
   "id": "install.failed",
@@ -806,8 +762,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -26.0,
-  "score": "0 D C1 .7 -.3;3 D F1 .8 .5;6 X D1 1"
+  "sound": "file.failed"
  },
  {
   "id": "app.removed",
@@ -824,8 +779,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -30.0,
-  "score": "0 D C2 .8 .3;3 D F1 .6 -.3;4 Z C1 1;5 Z C1 .6"
+  "sound": "disconnected"
  },
  {
   "id": "recovery.ready",
@@ -842,8 +796,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27.0,
-  "score": "0 X C1 .5;4 O F1 .8;7 O C2 1"
+  "sound": "question"
  },
  {
   "id": "update.failed",
@@ -860,8 +813,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -26.0,
-  "score": "0 D F1 .7 -.3;2 D F1 .6 .3;3 D B1 .8;6 X D1 1;8 D F1 .5"
+  "sound": "file.failed"
  },
  {
   "id": "backup.failed",
@@ -878,8 +830,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27.0,
-  "score": "0 S;1 S C1 1.1;2 S C1 1.2;3 X B1 .9;6 X F1 .7"
+  "sound": "file.failed"
  },
  {
   "id": "storage.low",
@@ -896,8 +847,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27.0,
-  "score": "0 M F1 .8;2 M F1 .8;3 M F1 .7;4 M F1 .6;5 W C1 .9"
+  "sound": "question"
  },
  {
   "id": "sync.conflict",
@@ -914,8 +864,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -27.0,
-  "score": "0 D F1 .8 -.8;1 D C2 .8 .8;3 D F1 .8 -.8;4 D C2 .8 .8;7 O B1 .9"
+  "sound": "question"
  },
  {
   "id": "sync.restored",
@@ -932,8 +881,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -30.0,
-  "score": "0 D F1 .7 -.8;1 D C2 .7 .8;4 D F1 .7 -.5;4.5 D C2 .7 .5;8 D F1 .7 0;8 D C2 .8 0"
+  "sound": "done"
  },
  {
   "id": "pair.done",
@@ -950,8 +898,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -29.0,
-  "score": "0 M F1 .8 -.8;3 M B1 .8 .8;5 M C2 .9;5 L C1 .7"
+  "sound": "connected"
  },
  {
   "id": "access.anchor",
@@ -968,8 +915,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -31,
-  "score": "0 P C2 .6;1 P C3 1"
+  "sound": "select"
  },
  {
   "id": "access.on",
@@ -986,8 +932,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -31,
-  "score": "0 P F2 .7 -.4;2 P B2 .8 .4;3 P C3 1"
+  "sound": "toggle.on"
  },
  {
   "id": "access.off",
@@ -1004,8 +949,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -31.0,
-  "score": "0 P C3 .9;1 P B2 .7 .4;3 P F2 .6 -.4"
+  "sound": "toggle.off"
  },
  {
   "id": "capture",
@@ -1022,8 +966,7 @@
   "expiry_ms": 300,
   "default": "off",
   "since": "1.3.0",
-  "target": -33,
-  "score": "0 Z C1 .9;1 K F2 .8"
+  "sound": "photo"
  },
  {
   "id": "permission.revoked",
@@ -1040,8 +983,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -29.0,
-  "score": "0 W F2 .8 .2;3 W C2 .7 -.1;4 W F1 .9;5 Z C1 .5"
+  "sound": "disconnected"
  },
  {
   "id": "suspend",
@@ -1058,8 +1000,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "1.3.0",
-  "target": -31.0,
-  "score": "0 L C1 .6;5 D C1 .4;11 D C0 .25"
+  "sound": "shutdown"
  },
  {
   "id": "proposal.stale",
@@ -1075,8 +1016,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -30.0,
-  "score": "0 O F2 .8 .2;3 O B1 .7 -.2;5 D F1 .6"
+  "sound": "question"
  },
  {
   "id": "call.incoming",
@@ -1092,9 +1032,7 @@
   "expiry_ms": 3000,
   "default": "on",
   "since": "2.0.0",
-  "target": -22.0,
-  "score": "0 D F1 .75 -.3;3 D B1 .85 .3;5 D C2 1;8 D F1 .75 -.3;11 D B1 .85 .3;13 D F2 1.1;1 S;2 S;4 S;6 S;7 S;9 S;10 S;12 S",
-  "loop_ms": 2560
+  "sound": "call.incoming"
  },
  {
   "id": "call.unknown",
@@ -1110,9 +1048,23 @@
   "expiry_ms": 3000,
   "default": "off",
   "since": "2.0.0",
-  "target": -23.0,
-  "score": "0 D F1 .9;3 D F1 .8;5 D F1 .9;8 D F1 .9;11 D F1 .8;13 D C1 1",
-  "loop_ms": 2560
+  "sound": "call.incoming"
+ },
+ {
+  "id": "call.outgoing",
+  "name": "Call outgoing",
+  "group": "Person",
+  "volume": "Notifications",
+  "priority": 3,
+  "repeat_s": 1,
+  "text": "The other side is being called and has not answered.",
+  "equivalent": "Show who is being called and that it is ringing.",
+  "focus": "allow",
+  "reduced": true,
+  "expiry_ms": 3000,
+  "default": "on",
+  "since": "2.0.0",
+  "sound": "call.outgoing"
  },
  {
   "id": "call.waiting",
@@ -1128,8 +1080,23 @@
   "expiry_ms": 1500,
   "default": "on",
   "since": "2.0.0",
-  "target": -31.0,
-  "score": "0 P B1 .8;3 P C2 1"
+  "sound": "call.waiting"
+ },
+ {
+  "id": "call.joined",
+  "name": "Call joined",
+  "group": "Person",
+  "volume": "Notifications",
+  "priority": 2,
+  "repeat_s": 5,
+  "text": "Somebody joined the call.",
+  "equivalent": "Show who joined and announce it.",
+  "focus": "allow",
+  "reduced": true,
+  "expiry_ms": 1500,
+  "default": "on",
+  "since": "2.0.0",
+  "sound": "call.joined"
  },
  {
   "id": "call.ended",
@@ -1145,8 +1112,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -31.0,
-  "score": "0 P C2 .7;1 D F1 .8"
+  "sound": "call.ended"
  },
  {
   "id": "call.dropped",
@@ -1162,8 +1128,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -29.0,
-  "score": "0 D C2 .9;1 D C2 .6;2 D C2 .4;3 D C2 .25;5 Z"
+  "sound": "call.ended"
  },
  {
   "id": "mic.muted",
@@ -1179,8 +1144,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -32.0,
-  "score": "0 K C1 1;1 Z C1 .7;2 K C1 .5"
+  "sound": "mic.muted"
  },
  {
   "id": "mail",
@@ -1196,8 +1160,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -30.0,
-  "score": "0 Z C1 1;3 D F1 .8;4 D C1 .4"
+  "sound": "message"
  },
  {
   "id": "child.request",
@@ -1213,8 +1176,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -28.0,
-  "score": "0 D C2 .7 -.2;2 D F2 .8 .2;6 O C3 .7"
+  "sound": "question"
  },
  {
   "id": "call.recording",
@@ -1230,8 +1192,7 @@
   "expiry_ms": 1500,
   "default": "on",
   "since": "2.0.0",
-  "target": -26.0,
-  "score": "0 P B2 1;6 P B2 1;7 W F1 .5"
+  "sound": "call.recording"
  },
  {
   "id": "watch.started",
@@ -1247,8 +1208,7 @@
   "expiry_ms": 1500,
   "default": "on",
   "since": "2.0.0",
-  "target": -25.0,
-  "score": "3.9 V;4 P B2 1;5 W F1 .9"
+  "sound": "watch.started"
  },
  {
   "id": "watch.stopped",
@@ -1264,8 +1224,7 @@
   "expiry_ms": 1500,
   "default": "on",
   "since": "2.0.0",
-  "target": -27.0,
-  "score": "0 W F1 .9;1 P B2 .9;3 Dn B1 .7;6 L C1 .5"
+  "sound": "watch.stopped"
  },
  {
   "id": "helper.joined",
@@ -1281,8 +1240,7 @@
   "expiry_ms": 1500,
   "default": "off",
   "since": "2.0.0",
-  "target": -28.0,
-  "score": "0 D F1 .8 -.5;3 P B2 .9 .4"
+  "sound": "watch.started"
  },
  {
   "id": "helper.control",
@@ -1298,8 +1256,7 @@
   "expiry_ms": 1500,
   "default": "off",
   "since": "2.0.0",
-  "target": -28.0,
-  "score": "0 D F1 .8 -.5;2 P B2 .8 .4;3 P F2 .9;5 M F1 .6"
+  "sound": "watch.started"
  },
  {
   "id": "screen.shared",
@@ -1315,8 +1272,7 @@
   "expiry_ms": 1500,
   "default": "off",
   "since": "2.0.0",
-  "target": -29.0,
-  "score": "0 M F1 .8 -.3;2 P B2 .7;4 P B2 .5 .7"
+  "sound": "watch.started"
  },
  {
   "id": "photo",
@@ -1332,8 +1288,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -29.0,
-  "score": "0 K C2 .9;.5 Z C1 .9;1.5 W C1 .8"
+  "sound": "photo"
  },
  {
   "id": "listen.started",
@@ -1349,8 +1304,7 @@
   "expiry_ms": 300,
   "default": "on",
   "since": "2.0.0",
-  "target": -28.0,
-  "score": "0 Up F1 1;4 P C3 .9"
+  "sound": "listen.started"
  },
  {
   "id": "listen.stopped",
@@ -1366,8 +1320,7 @@
   "expiry_ms": 300,
   "default": "off",
   "since": "2.0.0",
-  "target": -30.0,
-  "score": "0 P C3 .7;1 Dn F1 1"
+  "sound": "listen.stopped"
  },
  {
   "id": "name.heard",
@@ -1383,8 +1336,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -26.0,
-  "score": "0 D C2 .9;2 D C2 .7;6 D F2 1;6 P C3 .5"
+  "sound": "name.heard"
  },
  {
   "id": "alarm.clock",
@@ -1400,9 +1352,23 @@
   "expiry_ms": 5000,
   "default": "on",
   "since": "2.0.0",
-  "target": -23.0,
-  "score": "0 H C2 .7 -.2;3 H F2 .8 .2;6 H C2 .7 -.2;8 D C1 .6;11 H F2 .8 .2;14 H B2 .9 0;16 D F1 .7;19 H F2 .9 .2;22 H C3 1;24 D C1 .7;2 S;4 S;10 S;12 S;18 S;20 S",
-  "loop_ms": 2560
+  "sound": "alarm.clock"
+ },
+ {
+  "id": "alarm.clock.more",
+  "name": "Alarm clock, later",
+  "group": "Time",
+  "volume": "Notifications",
+  "priority": 4,
+  "repeat_s": 1,
+  "text": "The alarm clock has been going off for a while without an answer.",
+  "equivalent": "Show it on top with a way to stop or postpone.",
+  "focus": "allow",
+  "reduced": true,
+  "expiry_ms": 5000,
+  "default": "on",
+  "since": "2.0.0",
+  "sound": "alarm.clock.more"
  },
  {
   "id": "break.due",
@@ -1418,8 +1384,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -31.0,
-  "score": "0 H F2 .8 -.3;8 H C2 .6 .3"
+  "sound": "reminder"
  },
  {
   "id": "child.time",
@@ -1435,8 +1400,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -29.0,
-  "score": "0 H C2 .9;4 H B1 .8;8 H F1 .8;12 L C1 .4"
+  "sound": "reminder"
  },
  {
   "id": "device.find",
@@ -1452,9 +1416,7 @@
   "expiry_ms": 5000,
   "default": "on",
   "since": "2.0.0",
-  "target": -19.0,
-  "score": "0 P C3 1 -.5;0 W C2 1;1 P F3 1 .5;3 P C3 1 0;3 W F2 1;8 P C3 1 -.5;8 W C2 1;9 P F3 1 .5;11 P C3 1;11 W F2 1",
-  "loop_ms": 2560
+  "sound": "device.find"
  },
  {
   "id": "device.safe",
@@ -1470,8 +1432,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -29.0,
-  "score": "0 M C2 .8;3 K C2 .6;5 L F1 .6"
+  "sound": "disconnected"
  },
  {
   "id": "share.incoming",
@@ -1487,8 +1448,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -29.0,
-  "score": "2 V;2 D B1 .8;4 M C2 .6;7 O F2 .8"
+  "sound": "question"
  },
  {
   "id": "key.touch",
@@ -1504,8 +1464,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -28.0,
-  "score": "0 M C3 .7;5 M C3 .5;6 M C3 .4"
+  "sound": "question"
  },
  {
   "id": "key.timeout",
@@ -1521,8 +1480,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -30.0,
-  "score": "0 M C3 .7;3 M F2 .6;8 M C2 .5"
+  "sound": "refused"
  },
  {
   "id": "key.blocked",
@@ -1538,8 +1496,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -27.0,
-  "score": "0 M F1 1;1 W F1 .9;2 W C1 .9;4 X D1 .9"
+  "sound": "refused"
  },
  {
   "id": "phishing",
@@ -1555,8 +1512,7 @@
   "expiry_ms": 1500,
   "default": "off",
   "since": "2.0.0",
-  "target": -27.0,
-  "score": "0 D F1 .75 -.3;3 D B1 .85 .3;5 X D2 .8"
+  "sound": "refused"
  },
  {
   "id": "boot.blocked",
@@ -1572,8 +1528,7 @@
   "expiry_ms": 1500,
   "default": "off",
   "since": "2.0.0",
-  "target": -25.0,
-  "score": "0 D C1 .9;3 D C1 .7;6 X D1 1;8 X D1 .8;14 X D1 .5"
+  "sound": "security"
  },
  {
   "id": "sos.retrying",
@@ -1589,8 +1544,7 @@
   "expiry_ms": 1500,
   "default": "off",
   "since": "2.0.0",
-  "target": -31.0,
-  "score": "0 P C2 .8 -.4;1 P C2 .5 .4;6 P C2 .8 -.4;7 P C2 .5 .4"
+  "sound": "call.outgoing"
  },
  {
   "id": "activity.resumed",
@@ -1606,8 +1560,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -31.0,
-  "score": "0 D F1 .5 -.4;1 D B1 .6 .4;3 D F1 .7"
+  "sound": "unlock"
  },
  {
   "id": "activity.finished",
@@ -1623,8 +1576,7 @@
   "expiry_ms": 750,
   "default": "off",
   "since": "2.0.0",
-  "target": -29.0,
-  "score": "0 D C2 .8;2 D B1 .7 .3;5 L F1 .8"
+  "sound": "done"
  },
  {
   "id": "key.press",
@@ -1640,7 +1592,6 @@
   "expiry_ms": 100,
   "default": "off",
   "since": "2.0.0",
-  "target": -36.0,
-  "score": "0 K F1 1"
+  "sound": "key.press"
  }
 ]

@@ -82,6 +82,11 @@
    "sha256": "e56b10659b821bbf4eeb3cc371f42ea60414adcbd66ad0ead9e7a62cdd11fe3f"
   },
   {
+   "file": "LogDrumLo_MedM_v2_rr1_Sum.wav",
+   "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Slit Drum/LogDrumLo_MedM_v2_rr1_Sum.wav",
+   "sha256": "609a9ae5441a007371e0dc3120d7e6d4ad5d23073f5f4fb3f16d0dc08823dfc4"
+  },
+  {
    "file": "LogDrumLo_MedM_v3_rr1_Sum.wav",
    "path": "VCSL-1.2.2-RC/Idiophones/Struck Idiophones/Slit Drum/LogDrumLo_MedM_v3_rr1_Sum.wav",
    "sha256": "1428c9b05398c3b08aac4c36c5c5f57c52bca3c89627d693f3ecc00759c43fea"
@@ -100,11 +105,6 @@
    "file": "glass1_D#4_Fast_1_Decay.wav",
    "path": "VCSL-1.2.2-RC/Idiophones/Friction Idiophones/Wine Glasses/Releases/Fast/glass1_D#4_Fast_1_Decay.wav",
    "sha256": "bab9b423a5c9177d07d899f10f281f1cd6085704859a7f25b3cc80cefb9c0083"
-  },
-  {
-   "file": "glass4_D5_Fast_1_Decay.wav",
-   "path": "VCSL-1.2.2-RC/Idiophones/Friction Idiophones/Wine Glasses/Releases/Fast/glass4_D5_Fast_1_Decay.wav",
-   "sha256": "2cd999d87a803f5b852deadfab0b5b8fa25cf00fc4a9ddca5658d5f305df66e4"
   }
  ]
 }
