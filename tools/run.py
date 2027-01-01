@@ -210,7 +210,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
               acpi_tables=(), reboot_on_reset=False, xhci_case=None,
               usb_hid_case=None, s3_case=None,
               virtio_rng=False, volume_variant=None, artifact_readonly_image=None,
-              live_paths=False):
+              live_paths=False, cpu="qemu64"):
     """Return the saved record unless a caller must verify the live launch paths."""
     # Defaults keep every existing profile byte-identical (-smp 1, single TCG).
     if type(virtio_rng) is not bool:
@@ -335,7 +335,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         # Use paths relative to cwd: drive-letter colons and commas are not passed
         # through QEMU's file-option parser, and the FAT tree cannot change mid-run.
         run_rel = str(run_dir) if artifact_fd is not None else run_dir.relative_to(ROOT).as_posix()
-        args = [qemu, "-machine", machine, "-accel", f"tcg,thread={tcg_threads}", "-cpu", "qemu64", "-smp", str(cpus), "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
+        args = [qemu, "-machine", machine, "-accel", f"tcg,thread={tcg_threads}", "-cpu", cpu, "-smp", str(cpus), "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
                 "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={run_rel}/OVMF_CODE.fd",
                 "-drive", f"if=pflash,unit=1,format=raw,file={run_rel}/OVMF_VARS.fd",
                 "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{run_rel}/esp",
@@ -508,7 +508,8 @@ def run_gate_case(phase, group, *, label=None):
     if expectation is None:
         raise ValueError(f"Unknown guest gate case: {phase}/{group}")
     required_markers, expected_exit, forbidden_markers = expectation
-    return run_guest(label or group, required_markers=required_markers,
+    cpu = "qemu64,+smep,+smap,+umip" if group.startswith("test-m3-user-") else "qemu64"
+    return run_guest(label or group, required_markers=required_markers, cpu=cpu,
                      expected_exit=expected_exit, forbidden_markers=forbidden_markers)
 
 

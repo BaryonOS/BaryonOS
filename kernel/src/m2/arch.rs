@@ -10,7 +10,8 @@ use core::{
 /// IRQ/IPI stub, `cs` = offset of the CPU frame's CS from RSP: `swapgs` iff
 /// that frame came from CPL3 (GS-2), then `lfence` on the join so a
 /// mispredicted branch cannot reach a GS-relative load (GS-5). Nothing that
-/// uses GS, calls or enters Rust may precede it (GS-4).
+/// uses GS, calls or enters Rust may precede it (GS-4). A gate keeps the AC flag
+/// of the program, and with AC set SMAP is off: the flags start clean here.
 #[cfg(feature = "native-smp")]
 macro_rules! gs_entry {
     ($cs:literal) => {
@@ -21,7 +22,9 @@ macro_rules! gs_entry {
             "jz 7f\n",
             "swapgs\n",
             "7:\n",
-            "lfence\n"
+            "lfence\n",
+            "push 2\n",
+            "popfq\n"
         )
     };
 }
@@ -467,6 +470,18 @@ pub fn protection() {
             // Eager context switching: no lazy TS trap, no XSAVE/AVX state.
             cr4 |= (1 << 9) | (1 << 10);
         }
+        // SMEP, SMAP and UMIP, where the processor has them. The kernel reaches a program's page
+        // only through its own scratch alias, so nothing here ever needs AC set.
+        let (features, more) = if core::arch::x86_64::__cpuid(0).eax >= 7 {
+            let leaf = core::arch::x86_64::__cpuid_count(7, 0);
+            (leaf.ebx, leaf.ecx)
+        } else {
+            (0, 0)
+        };
+        for (reported, bit) in [(features >> 7, 20), (features >> 20, 21), (more >> 2, 11)] {
+            cr4 = cr4 & !(1 << bit) | u64::from(reported & 1) << bit;
+        }
+        asm!("push 2", "popfq");
         asm!("mov cr4, {}",in(reg) cr4,options(nostack));
         asm!("mov cr0, {}",in(reg) cr0,options(nostack));
     }
@@ -579,6 +594,20 @@ extern "C" fn m2_exception(frame: *const u64) -> ! {
         serial::write_terminal(b"M2:FAULT:KERNEL_UD:PASS\n");
     }
     if vector == 14 && supervisor {
+        let expected = if cfg!(feature = "test-m3-user-read") {
+            1
+        } else if cfg!(feature = "test-m3-user-write") {
+            3
+        } else if cfg!(feature = "test-m3-user-exec") {
+            17
+        } else {
+            0
+        };
+        // The page is present, so the program owns it and only the protection refuses.
+        if expected != 0 && (1 << 30..1 << 31).contains(&cr2) && error == expected {
+            serial::write_terminal(b"M3:FAULT:USER_PAGE:PASS\n");
+            serial::exit(0x10);
+        }
         if cfg!(feature = "test-m2-ro") && cr2 == super::text_start() && error & 0x1f == 3 {
             serial::write_terminal(b"M2:FAULT:RO:PASS\n");
             serial::exit(0x10);
@@ -674,7 +703,9 @@ m2_exception_common:
 8:
  lfence
 m2_exception_paranoid:
- cld
+ // The program's AC flag would switch SMAP off. IF is already 0 and DF becomes 0.
+ push 2
+ popfq
  push rax
  push rcx
  push rdx

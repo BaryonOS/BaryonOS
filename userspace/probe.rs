@@ -156,6 +156,8 @@ _start:
     je .Lsyscall_spin
     cmp rax, 22
     je .Lagain_spin
+    cmp rax, 23
+    je .Lalignment_flag
     mov edi, 0xe2
     jmp .Lexit
 
@@ -248,6 +250,14 @@ _start:
     jmp .Lunexpected_return
 .Linvalid_instruction:
     ud2
+    jmp .Lunexpected_return
+.Lalignment_flag:
+    // With AC set in ring 0, SMAP would be off. The kernel tests this during the call.
+    pushfq
+    or dword ptr [rsp], 0x40000
+    popfq
+    xor eax, eax
+    int 0x80
     jmp .Lunexpected_return
 .Lexit_seven:
     mov edi, 7
