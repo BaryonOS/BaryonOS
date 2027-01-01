@@ -3,18 +3,21 @@
 //! Talks to a USB network adapter of the open class: NCM, many frames in one transfer, or ECM,
 //! one frame in each.
 //!
-//! No I/O: [`Adapter`] says what to send next and judges the answers. Everything from the device
-//! is untrusted. Section numbers refer to "Network Control Model Devices", revision 1.0 with
+//! No I/O. [`Adapter`] says which request to send next, judges the answers and follows the cable.
+//! [`Blocks`] packs and unpacks the frames. They share only the sizes that were agreed, so they
+//! can run in different processes. Everything from the device is untrusted. Section numbers refer to "Network Control Model Devices", revision 1.0 with
 //! errata 1, or with the letter E to "Ethernet Control Model Devices", revision 1.2.
 //!
 //! The adapter gets an address that the computer chose, and nothing here reads its own one. One
-//! that cannot take another address is asked for every frame, and [`Adapter::frame`] leaves out
+//! that cannot take another address is asked for every frame, and [`Blocks::frame`] leaves out
 //! those for others.
 //!
 //! Limits:
 //! - Only the 16-bit form of NCM, without checksums, and one frame in each block that is sent.
 //! - An adapter that is also something else, for example a card reader, is not used.
 //! - Not the endpoints of USB 3.
+//! - NCM was compared with its text only. No real adapter was tried.
+//! - After the cable came out, only an adapter that does what it is told is really empty.
 
 use crate::boot_interface::{endpoint_mask, Speed};
 use crate::DescriptorIter;
@@ -23,10 +26,12 @@ use core::ops::Range;
 pub const MIN_FRAME_BYTES: usize = 14;
 /// Longest frame, without its checksum.
 pub const MAX_FRAME_BYTES: usize = 1514;
-/// Room that [`Adapter::pack`] needs.
+/// Room that [`Blocks::pack`] needs.
 pub const SEND_BYTES: usize = 4096;
 /// Least room for what one transfer receives. NCM needs this much (6.2.7).
 pub const MIN_RECEIVE_BYTES: u16 = 2048;
+/// Most bytes that an adapter is asked to send in one transfer.
+pub const MAX_RECEIVE_BYTES: u16 = 16 * 1024;
 /// Most bytes of an answer to a [`Control`].
 pub const ANSWER_BYTES: usize = PARAMETER_BYTES;
 /// Most frames from one transfer. The ones after it are dropped.
@@ -48,6 +53,8 @@ const FILTER_ALL: u8 = FILTER_OWN | 1;
 const CAN_FILTER: u8 = 1;
 const CAN_ADDRESS: u8 = 1 << 1;
 const CAN_DATAGRAM: u8 = 1 << 3;
+const CAN_CHECKSUM: u8 = 1 << 4;
+const CAN_COUNT: u8 = 1 << 5;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Model {
@@ -68,6 +75,7 @@ pub struct Network {
     /// Interrupt endpoint, with bit 7 set.
     pub notify: u8,
     pub notify_packet: u16,
+    /// As in [`BootInterface`](crate::boot_interface::BootInterface).
     pub notify_interval: u8,
     /// Bulk endpoint to the computer, with bit 7 set.
     pub input: u8,
@@ -184,6 +192,10 @@ pub fn select(bytes: &[u8], speed: Speed) -> Option<Network> {
                         if !(8..=most).contains(&packet) || interval == 0 {
                             return None;
                         }
+                        let interval = match speed {
+                            Speed::High if interval > 16 => 7, // 8 ms
+                            _ => interval,
+                        };
                         notify.replace((address, packet, interval)).is_some()
                     }
                     (Part::Data, 2, Speed::High) if packet == 512 => {
@@ -230,7 +242,7 @@ pub fn select(bytes: &[u8], speed: Speed) -> Option<Network> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Control {
     setup: [u8; 8],
-    data: [u8; 6],
+    data: [u8; 8],
 }
 
 impl Control {
@@ -253,11 +265,11 @@ pub enum Step {
     /// Choose the setting [`Network::alternate`] of the data interface and get its endpoints
     /// ready, then call [`Adapter::finished`].
     Open,
-    /// The cable came out. Stop both bulk endpoints, let the packets in them go and choose
-    /// setting 0 of the data interface, then call [`Adapter::finished`]. That empties the
+    /// The cable came out. Stop both bulk endpoints, throw away what is in them and the
+    /// [`Blocks`], and choose setting 0 of the data interface, then call [`Adapter::finished`]. That empties the
     /// adapter, so that no frame of one network arrives in another.
     Close,
-    /// Nothing: frames can go both ways.
+    /// Nothing. Frames can go both ways when [`Adapter::blocks`] gives something.
     Run,
 }
 
@@ -296,6 +308,10 @@ pub enum Link {
 enum Task {
     Parameters,
     Size,
+    /// The 16-bit form, when the adapter also knows another.
+    Format,
+    /// No checksums.
+    Checksum,
     Datagram,
     Address,
     Open,
@@ -319,14 +335,29 @@ struct Cursor {
     frames: u8,
 }
 
-/// One adapter, from the moment that its configuration is set.
+/// The sizes and places that were agreed.
+#[derive(Clone, Copy, Debug)]
+struct Sizes {
+    model: Model,
+    address: [u8; 6],
+    packet: u16,
+    receive: u16,
+    /// Where the table and the frame go in a block that is sent.
+    table_at: usize,
+    frame_at: usize,
+    /// Greatest block that the adapter takes.
+    send_max: usize,
+}
+
+/// The control side of one adapter, from the moment that its configuration is set.
 #[derive(Debug)]
 pub struct Adapter {
     network: Network,
-    address: [u8; 6],
-    receive: u16,
+    sizes: Sizes,
     task: Task,
     link: Link,
+    /// The adapter knows more than the 16-bit form.
+    forms: bool,
     /// The adapter took our address.
     named: bool,
     /// Frames for our address come.
@@ -335,14 +366,6 @@ pub struct Adapter {
     lost: bool,
     /// The next notification is the rest of the one before it.
     rest: bool,
-    sequence: u16,
-    /// Where the table and the frame go in a block that is sent.
-    table_at: usize,
-    frame_at: usize,
-    /// Greatest block that the adapter takes.
-    send_max: usize,
-    cursor: Cursor,
-    dropped: u64,
 }
 
 impl Adapter {
@@ -352,22 +375,29 @@ impl Adapter {
         if receive < MIN_RECEIVE_BYTES || address[0] & 3 != 2 {
             return None;
         }
+        let model = network.model;
         let mut adapter = Self {
             network,
-            address,
-            receive,
+            sizes: Sizes {
+                model,
+                address,
+                packet: network.packet,
+                receive: match model {
+                    Model::Ncm => receive.min(MAX_RECEIVE_BYTES),
+                    // More than the longest frame, and a whole number of packets.
+                    Model::Ecm => MIN_RECEIVE_BYTES,
+                },
+                table_at: 0,
+                frame_at: 0,
+                send_max: SEND_BYTES,
+            },
             task: Task::Run,
             link: Link::Unknown,
+            forms: false,
             named: false,
             reachable: false,
             lost: false,
             rest: false,
-            sequence: 0,
-            table_at: 0,
-            frame_at: 0,
-            send_max: SEND_BYTES,
-            cursor: Cursor::default(),
-            dropped: 0,
         };
         adapter.begin();
         Some(adapter)
@@ -379,17 +409,25 @@ impl Adapter {
             Model::Ecm => Task::Open,
         };
         self.link = Link::Unknown;
-        self.named = false;
-        self.reachable = false;
         self.lost = false;
         self.rest = false;
-        self.sequence = 0;
-        self.cursor = Cursor::default();
     }
 
-    /// Room to offer for one transfer from the adapter.
+    /// Room to offer for each transfer from the adapter.
     pub fn receive_bytes(&self) -> u16 {
-        self.receive
+        self.sizes.receive
+    }
+
+    /// The other side, once for each [`Step::Open`]. Nothing while no frames can go. It is of no
+    /// use any more after [`Step::Close`] or a [`Gone`].
+    pub fn blocks(&self) -> Option<Blocks> {
+        (self.task == Task::Run && self.link != Link::Down).then_some(Blocks {
+            sizes: self.sizes,
+            sequence: 0,
+            cursor: Cursor::default(),
+            long: false,
+            dropped: 0,
+        })
     }
 
     pub fn link(&self) -> Link {
@@ -402,17 +440,12 @@ impl Adapter {
         self.reachable
     }
 
-    /// Frames and blocks that were left out because they were wrong, too many or for others.
-    pub fn dropped(&self) -> u64 {
-        self.dropped
-    }
-
     fn can(&self, what: u8) -> bool {
         self.network.capabilities & what != 0
     }
 
     pub fn step(&self) -> Result<Step, Gone> {
-        let control = |kind: u8, request: u8, value: u8, length: u8, data: [u8; 6]| {
+        let control = |kind: u8, request: u8, value: u8, length: u8, data: [u8; 8]| {
             let interface = self.network.control_interface;
             Step::Control(Control {
                 setup: [kind, request, value, 0, interface, 0, length, 0],
@@ -420,20 +453,32 @@ impl Adapter {
             })
         };
         Ok(match self.task {
-            Task::Parameters => control(0xa1, 0x80, 0, PARAMETER_BYTES as u8, [0; 6]),
+            Task::Parameters => control(0xa1, 0x80, 0, PARAMETER_BYTES as u8, [0; 8]),
             Task::Size => {
-                let [low, high] = self.receive.to_le_bytes();
-                control(0x21, 0x86, 0, 4, [low, high, 0, 0, 0, 0])
+                let [low, high] = self.sizes.receive.to_le_bytes();
+                let length = if self.can(CAN_COUNT) { 8 } else { 4 };
+                control(
+                    0x21,
+                    0x86,
+                    0,
+                    length,
+                    [low, high, 0, 0, MAX_FRAMES, 0, 0, 0],
+                )
             }
             Task::Datagram => {
                 let [low, high] = (MAX_FRAME_BYTES as u16).to_le_bytes();
-                control(0x21, 0x88, 0, 2, [low, high, 0, 0, 0, 0])
+                control(0x21, 0x88, 0, 2, [low, high, 0, 0, 0, 0, 0, 0])
             }
-            Task::Address => control(0x21, 0x82, 0, 6, self.address),
+            Task::Format => control(0x21, 0x84, 0, 0, [0; 8]),
+            Task::Checksum => control(0x21, 0x8a, 0, 0, [0; 8]),
+            Task::Address => {
+                let [a, b, c, d, e, f] = self.sizes.address;
+                control(0x21, 0x82, 0, 6, [a, b, c, d, e, f, 0, 0])
+            }
             Task::Open => Step::Open,
             Task::Filter => {
                 let filter = if self.named { FILTER_OWN } else { FILTER_ALL };
-                control(0x21, 0x43, filter, 0, [0; 6])
+                control(0x21, 0x43, filter, 0, [0; 8])
             }
             Task::Run => Step::Run,
             Task::Close => Step::Close,
@@ -457,7 +502,10 @@ impl Adapter {
                 }
                 self.task = Task::Size;
             }
-            (Task::Size, Outcome::Done(_)) => self.task = Task::Datagram,
+            (Task::Size, Outcome::Done(_)) => self.task = Task::Format,
+            // Both are also the state after setting 0, and a block of another kind is dropped.
+            (Task::Format, _) => self.task = Task::Checksum,
+            (Task::Checksum, _) => self.task = Task::Datagram,
             // Without this, longer frames are left out when they come.
             (Task::Datagram, _) => self.task = Task::Address,
             (Task::Address, _) => {
@@ -470,7 +518,7 @@ impl Adapter {
             }
             (Task::Filter, _) => {
                 self.reachable |= done;
-                self.task = if self.lost { Task::Close } else { Task::Run };
+                self.task = Task::Run;
             }
             (Task::Close, Outcome::Done(_)) => {
                 self.begin();
@@ -479,6 +527,12 @@ impl Adapter {
             _ => return Err(self.give_up(Gone::Broken)),
         }
         // Not every adapter knows these.
+        if self.task == Task::Format && !self.forms {
+            self.task = Task::Checksum;
+        }
+        if self.task == Task::Checksum && !self.can(CAN_CHECKSUM) {
+            self.task = Task::Datagram;
+        }
         if self.task == Task::Datagram && !self.can(CAN_DATAGRAM) {
             self.task = Task::Address;
         }
@@ -487,6 +541,9 @@ impl Adapter {
         }
         if self.task == Task::Filter && !self.can(CAN_FILTER) {
             self.task = Task::Run;
+        }
+        if self.task == Task::Run && self.lost {
+            self.task = Task::Close;
         }
         Ok(())
     }
@@ -514,15 +571,19 @@ impl Adapter {
         {
             return Err(Gone::Blocks);
         }
-        self.receive = self.receive.min(u16::try_from(long(4)).unwrap_or(u16::MAX));
-        self.send_max = long(16) as usize;
-        self.table_at = HEADER.next_multiple_of(alignment);
+        self.forms = word(2) & 2 != 0;
+        let sizes = &mut self.sizes;
+        sizes.receive = sizes
+            .receive
+            .min(u16::try_from(long(4)).unwrap_or(u16::MAX));
+        sizes.send_max = long(16) as usize;
+        sizes.table_at = HEADER.next_multiple_of(alignment);
         // The data after the Ethernet header is what must be in the right place (3.3.4).
-        let least = self.table_at + TABLE + MIN_FRAME_BYTES;
+        let least = sizes.table_at + TABLE + MIN_FRAME_BYTES;
         let wait = (divisor + remainder - least % divisor) % divisor;
-        self.frame_at = least + wait - MIN_FRAME_BYTES;
-        let end = self.frame_at + MAX_FRAME_BYTES;
-        if end > self.send_max || end >= SEND_BYTES {
+        sizes.frame_at = least + wait - MIN_FRAME_BYTES;
+        let end = sizes.frame_at + MAX_FRAME_BYTES;
+        if end > sizes.send_max || end >= SEND_BYTES {
             return Err(Gone::Blocks);
         }
         Ok(())
@@ -539,50 +600,67 @@ impl Adapter {
             return;
         };
         // The speed does not fit in a small packet, so it comes in the next one.
-        self.rest = code == 0x2a && length != 0 && rest.is_empty();
+        self.rest =
+            code == 0x2a && length != 0 && rest.is_empty() && self.network.notify_packet < 16;
         if code != 0 || interface != self.network.control_interface {
             return;
         }
         match (self.task, value) {
-            (Task::Filter | Task::Run, 0) => {
-                if self.link == Link::Up {
-                    self.lost = true;
-                    if self.task == Task::Run {
-                        self.task = Task::Close;
+            (Task::Close | Task::Gone(_), _) => {}
+            (_, 1) => self.link = Link::Up,
+            (_, 0) => {
+                if self.link != Link::Down {
+                    match self.task {
+                        Task::Run => self.task = Task::Close,
+                        // The adapter can already have frames.
+                        Task::Open | Task::Filter => self.lost = true,
+                        _ => {}
                     }
                 }
                 self.link = Link::Down;
-                self.cursor = Cursor::default();
             }
-            (Task::Filter | Task::Run, 1) => self.link = Link::Up,
             _ => {}
         }
     }
+}
 
-    fn running(&self) -> bool {
-        self.task == Task::Run && self.link != Link::Down
+/// Packs and unpacks the frames of one adapter between two cables.
+#[derive(Debug)]
+pub struct Blocks {
+    sizes: Sizes,
+    sequence: u16,
+    cursor: Cursor,
+    /// A frame that is too long goes on in the next transfer.
+    long: bool,
+    dropped: u64,
+}
+
+impl Blocks {
+    /// Frames and blocks that were left out because they were wrong, too many or for others.
+    pub fn dropped(&self) -> u64 {
+        self.dropped
     }
 
     /// Puts a frame in `output` and says how many bytes of it to send in one transfer. Nothing
-    /// when it cannot go now, or has a wrong length. No transfer needs an empty packet after it.
+    /// when it has a wrong length. The caller never sends an empty packet after it: a transfer
+    /// that would end with a full packet gets one more zero here.
     pub fn pack(&mut self, frame: &[u8], output: &mut [u8; SEND_BYTES]) -> Option<usize> {
-        if !self.running() || !(MIN_FRAME_BYTES..=MAX_FRAME_BYTES).contains(&frame.len()) {
+        if !(MIN_FRAME_BYTES..=MAX_FRAME_BYTES).contains(&frame.len()) {
             return None;
         }
-        let at = match self.network.model {
-            Model::Ncm => self.frame_at,
+        let at = match self.sizes.model {
+            Model::Ncm => self.sizes.frame_at,
             Model::Ecm => 0,
         };
         let length = frame.len().max(WIRE_BYTES);
         let mut end = at + length;
-        // A transfer ends with a packet that is not full. One more zero does that, except in a
-        // block of the greatest size, which ends by itself (table 3-1).
-        if end.is_multiple_of(usize::from(self.network.packet)) && end < self.send_max {
+        // Only a block of the greatest size ends with a full packet (table 3-1).
+        if end.is_multiple_of(usize::from(self.sizes.packet)) && end < self.sizes.send_max {
             end += 1;
         }
         output[..end].fill(0);
         output[at..][..frame.len()].copy_from_slice(frame);
-        if self.network.model == Model::Ncm {
+        if self.sizes.model == Model::Ncm {
             let mut put =
                 |at: usize, bytes: &[u8]| output[at..][..bytes.len()].copy_from_slice(bytes);
             // All of these are below `SEND_BYTES`.
@@ -590,11 +668,11 @@ impl Adapter {
             put(4, &(HEADER as u16).to_le_bytes());
             put(6, &self.sequence.to_le_bytes());
             put(8, &(end as u16).to_le_bytes());
-            put(10, &(self.table_at as u16).to_le_bytes());
-            put(self.table_at, b"NCM0");
-            put(self.table_at + 4, &(TABLE as u16).to_le_bytes());
-            put(self.table_at + 8, &(at as u16).to_le_bytes());
-            put(self.table_at + 10, &(length as u16).to_le_bytes());
+            put(10, &(self.sizes.table_at as u16).to_le_bytes());
+            put(self.sizes.table_at, b"NCM0");
+            put(self.sizes.table_at + 4, &(TABLE as u16).to_le_bytes());
+            put(self.sizes.table_at + 8, &(at as u16).to_le_bytes());
+            put(self.sizes.table_at + 10, &(length as u16).to_le_bytes());
             self.sequence = self.sequence.wrapping_add(1);
         }
         Some(end)
@@ -604,10 +682,17 @@ impl Adapter {
     /// there is nothing more, before the next transfer.
     pub fn received(&mut self, bytes: &[u8]) {
         self.cursor = Cursor::default();
-        if !self.running() || bytes.is_empty() {
+        if bytes.is_empty() {
+            // It can still be the end of a long frame.
+            self.long = false;
             return;
         }
-        let cursor = match self.network.model {
+        let cursor = match self.sizes.model {
+            // One frame, so what comes after a full transfer is not a new one.
+            Model::Ecm if self.long | (bytes.len() >= usize::from(self.sizes.receive)) => {
+                self.long = bytes.len() >= usize::from(self.sizes.receive);
+                None
+            }
             Model::Ecm => Some(Cursor {
                 end: bytes.len(),
                 ..Cursor::default()
@@ -628,7 +713,7 @@ impl Adapter {
     /// be a copy that the device cannot change any more.
     pub fn frame(&mut self, bytes: &[u8]) -> Option<Range<usize>> {
         loop {
-            let range = match self.network.model {
+            let range = match self.sizes.model {
                 Model::Ecm => 0..core::mem::take(&mut self.cursor).end,
                 Model::Ncm => match self.cursor.next(bytes) {
                     Some(range) => range,
@@ -645,7 +730,7 @@ impl Adapter {
             }
             let wanted = bytes.get(range.clone()).is_some_and(|frame| {
                 (MIN_FRAME_BYTES..=MAX_FRAME_BYTES).contains(&frame.len())
-                    && (frame[0] & 1 != 0 || frame.starts_with(&self.address))
+                    && (frame[0] & 1 != 0 || frame.starts_with(&self.sizes.address))
             });
             if wanted {
                 return Some(range);
