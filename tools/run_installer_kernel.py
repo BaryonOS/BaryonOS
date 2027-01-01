@@ -132,6 +132,8 @@ CASES = {
     "usb-cancel": (KNOWN, "", "MEDIUM", []),
     "nvme": (KNOWN, "", "MEDIUM", GIVEN),
     "usb-gone": (KNOWN, "", "MEDIUM", GIVEN),
+    # The probe asks this target whether it is zero, before it has a right to write.
+    "nvme-target": (KNOWN, "", "MEDIUM", GIVEN),
     # The target is a copy of the medium, or has one of its two partition tables.
     "copy": (KNOWN, "", "MEDIUM", REFUSED),
     "first-table": (KNOWN, "", "MEDIUM", REFUSED),
@@ -664,6 +666,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         if name == "long-step":
             drive += ",throttling.iops-write=1"
         command += ["-drive", drive, "-device",
+                    f"nvme,drive=target,serial={identity},addr=0x5" if name == "nvme-target" else
                     "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
                     + (f",serial={identity}" if identity else "") + options]
     if name == "long-step":

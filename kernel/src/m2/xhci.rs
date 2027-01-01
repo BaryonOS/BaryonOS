@@ -558,6 +558,8 @@ pub(super) mod firmware {
     static QUIET: AtomicBool = AtomicBool::new(false);
     /// The firmware takes the controller back during the next reset.
     pub static IN_RESET: AtomicBool = AtomicBool::new(false);
+    /// The reset does not end while this is set.
+    pub static HELD: AtomicBool = AtomicBool::new(false);
     static OWNER: AtomicU32 = AtomicU32::new(1 | 4 << 8 | OWNS);
     static CONTROL: AtomicU32 = AtomicU32::new(0xe011);
 
@@ -577,7 +579,7 @@ pub(super) mod firmware {
             PLACE | CONTROLS if QUIET.load(Relaxed) => u32::MAX,
             USBCMD => {
                 QUIET.store(false, Relaxed);
-                value
+                value | if HELD.load(Relaxed) { RESET } else { 0 }
             }
             PLACE => OWNER.load(Relaxed),
             CONTROLS => CONTROL.load(Relaxed),

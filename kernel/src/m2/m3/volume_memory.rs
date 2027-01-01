@@ -26,7 +26,9 @@ pub(super) fn copy_request(
     now: u64,
 ) -> Result<u64, i64> {
     let lane = &mut r.lanes[0];
-    if op == Operation::Identity || input.is_some() != matches!(op, Operation::Write { .. }) {
+    if matches!(op, Operation::Identity | Operation::Zero { .. })
+        || input.is_some() != matches!(op, Operation::Write { .. })
+    {
         return Err(-5);
     }
     let request = lane

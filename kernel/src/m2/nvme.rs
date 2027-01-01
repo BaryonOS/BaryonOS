@@ -3,20 +3,21 @@
 //!
 //! Trust model: every value from the controller, the bridges and the disk is untrusted.
 //! With an IOMMU the controller reaches six pages: two that it only reads, two that it only
-//! writes and two for sectors. It has them only between a confirmed stop and the next stop,
-//! and never again after it tried to reach anything else. An IOMMU that cannot do this is a
-//! refusal. Only a virtual machine without one still starts: there a controller with bus
-//! mastering reaches all memory. A bridge or controller
-//! that keeps its access after a close is reported on the serial port.
+//! writes and two for sectors. As the target of an installation it reaches 33 more: a list that
+//! it only reads and 32 pages that it only writes. It has them only between a confirmed stop and
+//! the next stop, and never again after it tried to reach anything else. An IOMMU that cannot do
+//! this is a refusal. Only a virtual machine without one still starts: there a controller with
+//! bus mastering reaches all memory. A bridge or controller that keeps its access after a close
+//! is reported on the serial port.
 //!
-//! All seven pages belong to this disk until the computer restarts, also after it was
+//! All these pages belong to this disk until the computer restarts, also after it was
 //! closed: a controller that did not confirm its stop may still write to them.
 //!
 //! The GUID, the model and the serial number of the disk are never logged.
 //!
 //! Discovery without a boot record requires a single controller. For an installed disk the
 //! loader checks for copies and only the recorded path is eligible (issue 1755).
-use super::paging::{self, Paging, NVME_BYTES, NVME_MEMORY, NVME_MMIO};
+use super::paging::{self, Paging, NVME_BYTES, NVME_MEMORY, NVME_MMIO, NVME_RANGE};
 use super::{iommu, ports, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::acpi::Discovery;
@@ -30,7 +31,7 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
 };
 use kernel_core::{device_execution as device, Frames, Owner, PAGE};
-use nvme_driver::{Disk, Guarded, Host, Mapped, Page, DMA_PAGES};
+use nvme_driver::{Disk, Guarded, Host, Mapped, Page, DMA_PAGES, RANGE_PAGES};
 use pci_core::bridge::PciPath;
 use pci_core::route::{Registers, Route, RouteError};
 use pci_core::{Mechanism1, PciConfigAccess};
@@ -61,7 +62,10 @@ const fn position(page: Page) -> usize {
         Page::Kept => 6,
     }
 }
-const _: () = assert!(NVME_MEMORY.end - NVME_MEMORY.start == PAGES as u64 * PAGE);
+const _: () = assert!(
+    NVME_MEMORY.end - NVME_MEMORY.start == PAGES as u64 * PAGE
+        && NVME_RANGE.end - NVME_RANGE.start == (1 + RANGE_PAGES as u64) * PAGE
+);
 
 static mut LEASE: MaybeUninit<device::DeviceLease> = MaybeUninit::uninit();
 /// The one window and the one lease are for one disk.
@@ -90,6 +94,8 @@ pub struct Port {
     register_bytes: u64,
     /// Each page of [`NVME_MEMORY`] as the controller sees it.
     pages: [u64; PAGES],
+    /// The list and the first data page of [`NVME_RANGE`], as the controller sees them.
+    range: Option<[u64; 2]>,
     /// None on a machine without an IOMMU.
     domain: Option<iommu::Domain<'static>>,
     drive: Option<Drive>,
@@ -289,18 +295,22 @@ impl Found {
         let opened = match self.route.open(&mut pci, free) {
             Ok(_) if OPENED.swap(true, Ordering::AcqRel) => Err(Refused::Route),
             Ok(registers) => map_registers(frames, paging, registers).and_then(|bytes| {
-                memory_for(&self.route, &mut pci, discovery, frames, paging)
-                    .map(|(pages, domain)| (bytes, pages, domain))
+                // Only an installation asks for a whole disk whether it is empty.
+                let long =
+                    cfg!(feature = "native-window-session-installer") && self.drive.is_none();
+                memory_for(&self.route, &mut pci, discovery, frames, paging, long)
+                    .map(|memory| (bytes, memory))
             }),
             Err(RouteError::Place) => Err(Refused::Overlap),
             Err(_) => Err(Refused::Route),
         };
         match opened {
-            Ok((register_bytes, pages, domain)) => {
+            Ok((register_bytes, (pages, range, domain))) => {
                 let port = Port {
                     route: self.route,
                     register_bytes,
                     pages,
+                    range,
                     domain,
                     drive: self.drive,
                 };
@@ -321,6 +331,13 @@ fn close(route: &Route, pci: &mut Mechanism1) -> bool {
     closed
 }
 
+/// The pages, the long range and the IOMMU of one disk.
+type Memory = (
+    [u64; PAGES],
+    Option<[u64; 2]>,
+    Option<iommu::Domain<'static>>,
+);
+
 /// Takes the pages for good, maps them and lets the IOMMU keep the controller to them. Gives
 /// their addresses as the controller sees them.
 fn memory_for(
@@ -329,15 +346,37 @@ fn memory_for(
     discovery: &Discovery,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
-) -> Result<([u64; PAGES], Option<iommu::Domain<'static>>), Refused> {
+    long: bool,
+) -> Result<Memory, Refused> {
     let address = route.function();
     let id = pci.read_u32(address, 0).map_err(|_| Refused::Route)?;
     let mut lease = lease(address, id).map_err(|_| Refused::Route)?;
-    let mut grant =
-        |direction| lease.allocate_dma(frames, 2 * PAGE as usize, direction, paging::zero_dynamic);
-    let mut grants = || Ok([grant(GRANTS[0])?, grant(GRANTS[1])?, grant(GRANTS[2])?]);
+    let mut grant = |pages: usize, direction| {
+        lease.allocate_dma(
+            frames,
+            pages * PAGE as usize,
+            direction,
+            paging::zero_dynamic,
+        )
+    };
+    let mut grants = || {
+        let own = [
+            grant(2, GRANTS[0])?,
+            grant(2, GRANTS[1])?,
+            grant(2, GRANTS[2])?,
+        ];
+        let long = if long {
+            Some([
+                grant(1, device::DmaDirection::DeviceReads)?,
+                grant(RANGE_PAGES, device::DmaDirection::DeviceWrites)?,
+            ])
+        } else {
+            None
+        };
+        Ok((own, long))
+    };
     // The grants are never given back, so the pages stay with the lease.
-    let grants = grants().map_err(|_: device::Error| Refused::Route)?;
+    let (grants, long) = grants().map_err(|_: device::Error| Refused::Route)?;
     let kept = frames
         .allocate(Owner::Kernel, paging::zero_dynamic)
         .map_err(|_| Refused::Route)?;
@@ -352,13 +391,23 @@ fn memory_for(
     for (at, page) in NVME_MEMORY.step_by(PAGE as usize).zip(pages) {
         paging.map(frames, at, page, true, false);
     }
+    let mut range = None;
+    if let Some([list, data]) = &long {
+        let list = lease.dma_range(list).map_err(|_| Refused::Route)?;
+        let data = lease.dma_range(data).map_err(|_| Refused::Route)?;
+        range = Some([list.start, data.start]);
+        let all = list.chain(data).step_by(PAGE as usize);
+        for (at, page) in NVME_RANGE.step_by(PAGE as usize).zip(all) {
+            paging.map(frames, at, page, true, false);
+        }
+    }
     if iommu::absent(discovery) {
         serial::write(b"IOMMU:DISK:ABSENT\n");
         #[cfg(feature = "native-window-session-net")]
         if cfg!(feature = "trial-computer") || !super::arch::hypervisor_bit() {
             return Err(Refused::Isolation);
         }
-        return Ok((pages, None));
+        return Ok((pages, range, None));
     }
     if route.keeps_requester(pci) != Ok(true)
         || !ports::hold(Some(route), pci)
@@ -387,13 +436,21 @@ fn memory_for(
         serial::write(b"IOMMU:DISK:PICTURE\n");
         return Err(Refused::Isolation);
     }
+    let [a, b, c] = &grants;
+    let mut all = [a; GRANTS.len() + 2];
+    all[1..3].copy_from_slice(&[b, c]);
+    let mut count = GRANTS.len();
+    if let Some([list, data]) = &long {
+        all[count..].copy_from_slice(&[list, data]);
+        count = all.len();
+    }
     let domain = iommu::establish(
         discovery,
         frames,
         paging,
         lease,
         route.bridges(),
-        &grants.each_ref(),
+        &all[..count],
     )
     .map_err(refused)?;
     for (index, pages) in pages.chunks_exact_mut(2).enumerate() {
@@ -401,10 +458,20 @@ fn memory_for(
             *address = domain.iova(index, page).map_err(|_| Refused::Isolation)?;
         }
     }
+    if let Some(range) = &mut range {
+        for (index, address) in range.iter_mut().enumerate() {
+            *address = domain
+                .iova(GRANTS.len() + index, 0)
+                .map_err(|_| Refused::Isolation)?;
+        }
+    }
     // Not a grant, so this address leads nowhere. The driver only wants it to differ.
-    pages[PAGES - 1] = pages[PAGES - 2] + PAGE;
+    pages[PAGES - 1] = match range {
+        Some([_, data]) => data + RANGE_PAGES as u64 * PAGE,
+        None => pages[PAGES - 2] + PAGE,
+    };
     serial::write(b"IOMMU:DISK:CONTAINED\n");
-    Ok((pages, Some(domain)))
+    Ok((pages, range, Some(domain)))
 }
 
 fn lease(address: pci_core::PciAddress, id: u32) -> Result<device::DeviceLease, device::Error> {
@@ -459,13 +526,14 @@ impl Host for Port {
         };
         // SAFETY: `map_registers` mapped this many bytes of BAR 0 of this controller at
         // NVME_MMIO, supervisor, uncached and never executable, and OPENED admits one disk,
-        // so nothing else has them. `memory_for` took all seven pages for this disk alone and
+        // so nothing else has them. `memory_for` took all pages for this disk alone and
         // mapped them in this order. The second address is the one at which the controller
         // reaches the same page: through the IOMMU, or the physical one without an IOMMU.
         // Both stay until the restart. `Guarded` asks for a new value only when it no longer
         // uses the one before, and gives it to `Device::start`. Data and ReadTail are one
-        // grant and lie next to each other; the separate Kept page is never their tail.
-        unsafe {
+        // grant and lie next to each other; the separate Kept page is never their tail. The
+        // data pages of the long range are one grant too, and their list is another one.
+        let disk = unsafe {
             Mapped::new(
                 NVME_MMIO as *mut u8,
                 self.register_bytes,
@@ -474,7 +542,14 @@ impl Host for Port {
             .expect("checked disk pages")
             .with_read_page(page(Page::ReadTail))
         }
-        .expect("checked disk read pages")
+        .expect("checked disk read pages");
+        let Some([list, data]) = self.range else {
+            return disk;
+        };
+        let at = NVME_RANGE.start;
+        // SAFETY: as above; `memory_for` mapped the list and behind it the data pages.
+        unsafe { disk.with_range((at as *mut u8, list), ((at + PAGE) as *mut u8, data)) }
+            .expect("checked disk range")
     }
     fn bus_mastering(&mut self, on: bool) -> bool {
         let pci = &mut config();

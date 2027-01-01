@@ -216,6 +216,37 @@ impl Trial {
         }
     }
 
+    fn reset_over(&self) {
+        while xhci::resetting() {
+            self.now();
+            spin_loop();
+        }
+    }
+
+    /// The disk was ready while USB was still being reset. When the reset ends, the kernel sees
+    /// that the firmware has the controller: the next write is refused and the disk stays closed.
+    fn taken_in_use(&mut self) {
+        if !xhci::resetting() {
+            stop(b"RESET_NOT_HELD");
+        }
+        self.last();
+        xhci::firmware::HELD.store(false, Ordering::Relaxed);
+        self.reset_over();
+        let write = Operation::Write {
+            sector: FIRST,
+            count: 1,
+        };
+        if self.request(write, Some(&[0; 512]), &mut []).is_ok()
+            || self.disk.device().is_some()
+            || !self.disk.revoked()
+        {
+            stop(b"OPEN_AFTER_RESET");
+        }
+        self.reaches(false);
+        serial::write(b"NVME:FIRMWARE:BOTH_CLOSED\n");
+        serial::write(b"NVME:CLOSED\n");
+    }
+
     fn restart(&mut self) {
         let now = self.now();
         self.disk.restart(now);
@@ -680,7 +711,9 @@ pub fn run(
                 xhci::firmware::KIND.store(kind, Ordering::Relaxed);
             }
         }
-        xhci::firmware::IN_RESET.store(nvme::marked(18), Ordering::Relaxed);
+        // The sound fixture uses the same marker for a recorded fault, not a held USB reset.
+        let held = nvme::marked(20) && !cfg!(feature = "native-hda-beside");
+        xhci::firmware::IN_RESET.store(held || nvme::marked(18), Ordering::Relaxed);
         nvme::check_ports(discovery, &place, memory, frames, paging);
         let usb = |frames: &mut _, paging: &mut _| {
             xhci::start_session(discovery, Some(place), memory, frames, paging);
@@ -694,6 +727,8 @@ pub fn run(
         if first {
             usb(frames, paging);
         }
+        // Not earlier: the takeover writes back what it read, and this bit would start a reset.
+        xhci::firmware::HELD.store(held, Ordering::Relaxed);
         nvme::neighbour_interrupts(frames, paging);
         let requester = found.requester();
         let now = clock.now();
@@ -743,9 +778,9 @@ pub fn run(
 fn with_disk(mut trial: Trial) {
     trial.reaches(false);
     // The kernel sees the new owner only after the reset, and a fast disk can be ready before that.
-    while xhci::firmware::IN_RESET.load(Ordering::Relaxed) && xhci::resetting() {
-        trial.now();
-        spin_loop();
+    let held = xhci::firmware::HELD.load(Ordering::Relaxed);
+    if xhci::firmware::IN_RESET.load(Ordering::Relaxed) && !held {
+        trial.reset_over();
     }
     if let Err(error) = trial.start() {
         serial::write(match error {
@@ -763,6 +798,9 @@ fn with_disk(mut trial: Trial) {
     }
     trial.reaches(true);
     serial::write(b"NVME:READY\n");
+    if held {
+        return trial.taken_in_use();
+    }
     for sector in (FIRST..FIRST + 16).step_by(4) {
         trial.write(sector, 4, 1);
     }

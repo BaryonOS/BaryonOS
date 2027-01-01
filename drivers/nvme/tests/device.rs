@@ -1132,3 +1132,123 @@ fn the_label_is_a_plain_short_name() {
         assert_eq!(names.label(), expected, "{model:?}");
     }
 }
+
+/// A disk of `1 << shift` bytes for each sector, and pages for a long range.
+fn ranged(shift: u8, blocks: u64, largest: u8) -> (Host, Device<Host>) {
+    let mut controller = Controller::new(shift, blocks);
+    controller.controller[77] = largest;
+    controller.range = vec![0; nvme_driver::RANGE_PAGES * nvme_driver::PAGE_BYTES];
+    started(controller)
+}
+fn zero(sector: u64, count: u64) -> Operation {
+    Operation::Zero { sector, count }
+}
+/// Whether the disk says that these sectors hold only zero.
+fn asked(device: &mut Device<Host>, sector: u64, count: u64) -> bool {
+    let mut answer = [7; 2];
+    assert_eq!(
+        run(device, zero(sector, count), &mut answer),
+        Ok(Some(Completion::Success))
+    );
+    assert!(answer[0] <= 1 && answer[1] == 7);
+    answer[0] == 1
+}
+
+#[test]
+fn a_range_is_zero_only_when_every_byte_is() {
+    for (shift, size) in [(9, 512), (12, 4096)] {
+        let sectors = size / 512;
+        let (host, mut device) = ranged(shift, 4096 / sectors, 0);
+        assert_eq!(device.zero_limit(), 256);
+        for count in [8, 16, 24, 256] {
+            assert!(asked(&mut device, 512, count));
+            for (sector, byte) in [(0, 0), (count - 1, 511), (count / 2, 77)] {
+                let mut block = vec![0; size as usize];
+                let at = 512 + sector;
+                block[(at % sectors * 512) as usize + byte] = 1;
+                host.0.borrow_mut().medium.insert(at / sectors, block);
+                assert!(!asked(&mut device, 512, count));
+                host.0.borrow_mut().medium.clear();
+            }
+            // The neighbours do not count.
+            let foreign = vec![0xee; size as usize];
+            for at in [511, 512 + count] {
+                let medium = &mut host.0.borrow_mut().medium;
+                medium.insert(at / sectors, foreign.clone());
+            }
+            assert!(asked(&mut device, 512, count));
+            host.0.borrow_mut().medium.clear();
+        }
+        assert!(asked(&mut device, 4096 - 256, 256));
+    }
+}
+
+#[test]
+fn a_disk_that_transfers_too_little_never_reports_zero() {
+    let (host, mut device) = ranged(9, 4096, 0);
+    for fault in [Fault::NoData, Fault::ShortData] {
+        for count in [8, 16, 24, 256] {
+            // The pages still hold the zeros of the request before.
+            assert!(asked(&mut device, 0, 256));
+            host.0.borrow_mut().fault = Some(fault);
+            assert!(!asked(&mut device, 0, count), "{fault:?} {count}");
+        }
+    }
+}
+
+#[test]
+fn a_range_has_the_limits_of_the_disk() {
+    for (largest, limit) in [
+        (0, 256),
+        (1, 16),
+        (4, 128),
+        (5, 256),
+        (6, 256),
+        (63, 256),
+        (64, 256),
+        (255, 256),
+    ] {
+        // The model computes 1 << MDTS only for a request.
+        let (host, mut device) = ranged(9, 4096, largest);
+        assert_eq!(device.zero_limit(), limit);
+        let sent = host.0.borrow().opcodes.len();
+        for operation in [
+            zero(0, limit + 8),
+            zero(0, 0),
+            zero(0, 7),
+            zero(0, 12),
+            zero(4096 - 8, 16),
+            zero(u64::MAX - 7, 8),
+        ] {
+            assert_eq!(device.submit(operation, None, 0), Err(Error::Range));
+        }
+        assert_eq!(
+            device.submit(zero(0, 8), Some(&[0; 4096]), 0),
+            Err(Error::Invalid)
+        );
+        assert_eq!(host.0.borrow().opcodes.len(), sent);
+        if largest < 50 {
+            assert!(asked(&mut device, 0, limit));
+        }
+    }
+    let (_, mut device) = ranged(12, 512, 0);
+    assert_eq!(device.submit(zero(4, 8), None, 0), Err(Error::Range));
+    let (_, mut device) = started(Controller::new(9, 4096));
+    assert_eq!(device.zero_limit(), 0);
+    assert_eq!(device.submit(zero(0, 8), None, 0), Err(Error::Range));
+}
+
+#[test]
+fn a_failed_range_gives_no_answer() {
+    let (host, mut device) = ranged(9, 4096, 0);
+    let mut answer = [7];
+    host.0.borrow_mut().fault = Some(Fault::Status(0x281));
+    let failed = run(&mut device, zero(0, 256), &mut answer);
+    assert_eq!((failed, answer), (Ok(Some(Completion::Io)), [7]));
+    assert!(asked(&mut device, 0, 256));
+    host.0.borrow_mut().fault = Some(Fault::Silent);
+    device.submit(zero(0, 256), None, 0).unwrap();
+    assert_eq!(device.poll_into(0, &mut answer), Ok(None));
+    let late = device.poll_into(COMMAND_LIMIT_MS, &mut answer);
+    assert_eq!((late, answer), (Err(Error::Timeout), [7]));
+}
