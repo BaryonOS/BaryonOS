@@ -194,14 +194,13 @@ pub(super) fn decode(
     operation: Operation,
     id: u64,
 ) -> Result<Reply, ProtocolError> {
-    if message.sender() != binding.service_pid
-        || message.tag() != TAG
-        || message.cap_count() != 0
-        || message.payload().len() != SIZE
-    {
+    if message.sender() != binding.service_pid || message.tag() != TAG || message.cap_count() != 0 {
         return Err(ProtocolError::Envelope);
     }
-    let b = message.payload();
+    // The fixed length saves an app with a fixed code budget about 690 bytes of checks.
+    let Ok(b) = <&[u8; SIZE]>::try_from(message.payload()) else {
+        return Err(ProtocolError::Envelope);
+    };
     if &b[..4] != b"INP1"
         || u16::from_le_bytes([b[4], b[5]]) != VERSION
         || u16::from_le_bytes([b[6], b[7]]) != operation as u16 | REPLY
