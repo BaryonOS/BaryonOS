@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Este ordenador tiene muy poca memoria para Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "El ordenador no da números aleatorios seguros. Inténtalo de nuevo o reinicia.",
    "source": "d41ed3ab",
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Instala el firmware más reciente del chip de seguridad (TPM) del fabricante de este ordenador, con el sistema que tiene ahora. Después arranca de nuevo el ordenador desde este disco.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS necesita un ordenador con al menos 512 MB de memoria. No se ha cambiado nada.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

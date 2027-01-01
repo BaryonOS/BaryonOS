@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Ta računalnik ima premalo pomnilnika za Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Računalnik ne daje varnih naključnih števil. Poskusite znova ali znova zaženite.",
    "source": "d41ed3ab",
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Namestite najnovejšo vdelano programsko opremo za varnostni čip (TPM) proizvajalca tega računalnika, in sicer s sistemom, ki je zdaj na njem. Nato računalnik znova zaženite s tega diska.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS potrebuje računalnik z vsaj 512 MB pomnilnika. Nič ni bilo spremenjeno.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

@@ -785,7 +785,7 @@ fn every_screen() -> Vec<Installer> {
     hear(&mut many, Message::TooMany(1));
     all.push(many);
     // Every reason, also with a line about a restart that did not begin.
-    for reason in (0..=12).chain([128]) {
+    for reason in (0..=14).chain([128]) {
         for refused in [false, true] {
             let mut cannot = Installer::new();
             hear(&mut cannot, Message::Cannot(reason));

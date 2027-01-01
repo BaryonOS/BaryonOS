@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Šiame kompiuteryje per mažai atminties „Baryon OS“.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Nėra saugių atsitiktinių skaičių. Bandykite dar kartą arba paleiskite iš naujo.",
    "source": "d41ed3ab",
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Įdiekite naujausią saugos lusto (TPM) programinę aparatinę įrangą iš šio kompiuterio gamintojo, naudodami dabar jame esančią sistemą. Tada vėl paleiskite kompiuterį iš šio disko.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "„Baryon OS“ reikia kompiuterio, turinčio bent 512 MB atminties. Nieko nepakeista.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

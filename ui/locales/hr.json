@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Ovo računalo ima premalo memorije za Baryon OS.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Nema sigurnih slučajnih brojeva. Pokušajte opet ili ponovno pokrenite.",
    "source": "d41ed3ab",
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Instalirajte najnoviji firmver za sigurnosni čip (TPM) od proizvođača ovog računala, pomoću sustava koji je sada na njemu. Zatim ponovno pokrenite računalo s ovog diska.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS treba računalo s najmanje 512 MB memorije. Ništa nije promijenjeno.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {

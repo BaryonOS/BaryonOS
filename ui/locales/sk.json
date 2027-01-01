@@ -1943,6 +1943,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "little_memory": {
+   "text": "Tento počítač má pre Baryon OS príliš málo pamäte.",
+   "source": "af4a3a6a",
+   "status": "ai-verified"
+  },
   "no_random": {
    "text": "Počítač nedáva bezpečné náhodné čísla. Skúste to znova alebo reštartujte.",
    "source": "d41ed3ab",
@@ -4166,6 +4171,11 @@
   "ins_c9_do": {
    "text": "Nainštalujte najnovší firmvér bezpečnostného čipu (TPM) od výrobcu tohto počítača, a to v systéme, ktorý na ňom teraz je. Potom počítač znova spustite z tohto disku.",
    "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c10_do": {
+   "text": "Baryon OS potrebuje počítač s aspoň 512 MB pamäte. Nič sa nezmenilo.",
+   "source": "598d932e",
    "status": "ai-verified"
   },
   "ins_c9_why": {
