@@ -29,7 +29,7 @@ The kernel used one IOMMU for one device, the USB controller. An IOMMU refuses e
 - A unit is used up when its start fails; the kernel never tries again before a restart.
 - A fault record that is lost or unclear, or a command without an answer, closes both devices, so one bad device can stop the other one. It cannot read or change its memory.
 - An Intel unit does not record what a device without an entry does.
-- An AMD unit does. A device that goes on after the firmware, such as a network card, can fill the record of events, and that closes the system disk. The device entry may have a bit that keeps such a device out of the record; QEMU cannot show its effect, so it is not used yet.
+- The entry of a refused device tells an AMD unit to record nothing of it either. QEMU 11.2 does not act on that, so no trial shows its effect.
 - The containment is about memory. A disk can still return wrong data.
 
 ## USB beside a disk behind ports

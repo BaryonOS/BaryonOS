@@ -14,6 +14,30 @@ pub struct Fault {
     pub write: Option<bool>,
 }
 
+impl Fault {
+    /// The fault that an event of an AMD IOMMU describes. `None` for an event that names no device
+    /// of its own or is about the tables, the commands or the hardware.
+    ///
+    /// Document 48882, revision 3.11, sections 2.5.3 and 2.5.9.
+    pub const fn of_amd([event, address]: [u64; 2]) -> Option<Self> {
+        let write = match event >> 60 {
+            // A page fault: no page there, or not this right. The direction (bit 53) counts only
+            // for a page that is there (52), and not for an interrupt (51) or a translation
+            // request (56).
+            2 if event & (1 << 51 | 1 << 52 | 1 << 56) == 1 << 52 => Some(event & 1 << 53 != 0),
+            // Also a request that the device may not make at all, such as an interrupt.
+            2 | 8 => None,
+            _ => return None,
+        };
+        Some(Self {
+            requester: event as u16,
+            address: address & !0xfff,
+            denied: true,
+            write,
+        })
+    }
+}
+
 /// The first fault of each of at most `N` devices. `E` says why it is not known whether a
 /// device has one, and counts as a fault.
 pub struct Faults<E, const N: usize> {
@@ -122,6 +146,28 @@ mod tests {
             address,
             denied: true,
             write: Some(true),
+        }
+    }
+
+    #[test]
+    fn an_amd_event_is_of_the_device_that_it_names() {
+        const PAGE_FAULT: u64 = 2 << 60 | 0x1234;
+        let of = |event| Fault::of_amd([event, 0xfee0_0123]);
+        let found = |write| {
+            Some(Fault {
+                write,
+                ..fault(0x1234, 0xfee0_0000)
+            })
+        };
+        assert_eq!(of(PAGE_FAULT | 1 << 52), found(Some(false)));
+        assert_eq!(of(PAGE_FAULT | 1 << 52 | 1 << 53), found(Some(true)));
+        for unsure in [0, 1 << 53, 1 << 51 | 1 << 52, 1 << 52 | 1 << 56] {
+            assert_eq!(of(PAGE_FAULT | unsure), found(None));
+        }
+        // An interrupt of a device that may send none: type 5.
+        assert_eq!(of(8 << 60 | 5 << 57 | 0x1234), found(None));
+        for code in (0..16).filter(|code| ![2, 8].contains(code)) {
+            assert_eq!(of(code << 60 | 0x1234), None, "{code}");
         }
     }
 
