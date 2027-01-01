@@ -1,4 +1,6 @@
-use crate::aml::{AmlError, Handle, IntegerSize, Operation, namespace::AmlName, op_region::OpRegion};
+use crate::aml::{
+    AmlError, Handle, IntegerSize, Limit, Operation, namespace::AmlName, object_size, op_region::OpRegion,
+};
 use alloc::{
     borrow::Cow,
     string::{String, ToString},
@@ -475,7 +477,7 @@ impl Object {
     }
 
     /// Replace this object's contents with that of a `new` object, applying implicit casting rules
-    /// as needed. Integer/string conversions use ACPI's width-bounded hexadecimal rules;
+    /// as needed. Integer/string and buffer/string conversions use ACPI's hexadecimal rules;
     /// the remaining casts are byte-wise. A buffer keeps its length, unless empty.
     pub fn replace_with_implicit_casting(
         &mut self,
@@ -498,6 +500,29 @@ impl Object {
                 IntegerSize::FourBytes => alloc::format!("{:08X}", *source as u32),
                 IntegerSize::EightBytes => alloc::format!("{source:016X}"),
             };
+            return Ok(());
+        }
+        if let (Object::String(value), Object::Buffer(source)) = (&mut *self, &new) {
+            let length = if source.is_empty() {
+                0
+            } else {
+                source
+                    .len()
+                    .checked_mul(3)
+                    .and_then(|length| length.checked_sub(1))
+                    .ok_or(AmlError::TooMuch(Limit::Size))?
+            };
+            object_size(length)?;
+            let mut string = String::with_capacity(length);
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            for (index, byte) in source.iter().enumerate() {
+                if index != 0 {
+                    string.push(' ');
+                }
+                string.push(HEX[(byte >> 4) as usize] as char);
+                string.push(HEX[(byte & 15) as usize] as char);
+            }
+            *value = string;
             return Ok(());
         }
         let new_bytes = match new {

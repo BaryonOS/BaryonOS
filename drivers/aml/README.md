@@ -91,3 +91,11 @@ copies in that package. Non-data and deliberate AML references remain references
 keep deferred resolution. Field and buffer-field descriptors retain the existing deferred access
 policy, without eager reads or writes. This is a bounded correction for data isolation and local
 object lifetime, not a claim of complete Package/field compliance with ACPI 6.6 section 19.6.102.
+
+`Wait` evaluates transparent local/argument timeout values while preserving its existing 65535 ms
+cap and handler-controlled sleep refusal. Implicit Buffer-to-String stores format every byte as
+hexadecimal pairs separated by spaces, including zero and non-ASCII bytes. Expanded output length
+is checked before output allocation or destination mutation. The same final-length guard applies
+to the terminator added by `ToBuffer(String)` and to buffer decimal/hex strings; exact-limit
+outputs are accepted without charging a temporary trailing separator. Existing String-to-String
+and explicit `ToString` text behavior, byte formats and all size limits remain unchanged.

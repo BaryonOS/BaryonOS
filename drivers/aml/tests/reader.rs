@@ -1324,3 +1324,273 @@ fn reviewed_named_package_data_copies_share_the_existing_budget() {
         Err(AmlError::TooMuch(Limit::Size))
     ));
 }
+
+struct WaitHost {
+    sleeps: RefCell<Vec<u64>>,
+    sleep_limit: u64,
+}
+
+impl aml_interpreter::Handler for WaitHost {
+    fn step(&self) -> Result<(), aml_interpreter::AmlError> {
+        Ok(())
+    }
+    fn read(
+        &self,
+        space: aml_interpreter::RegionSpace,
+        address: u64,
+        width: u8,
+    ) -> Result<u64, aml_interpreter::AmlError> {
+        aml_interpreter::Handler::read(&Free, space, address, width)
+    }
+    fn write(
+        &self,
+        space: aml_interpreter::RegionSpace,
+        address: u64,
+        width: u8,
+        value: u64,
+    ) -> Result<(), aml_interpreter::AmlError> {
+        aml_interpreter::Handler::write(&Free, space, address, width, value)
+    }
+    fn nanos_since_boot(&self) -> u64 {
+        0
+    }
+    fn stall(&self, _: u64) -> Result<(), aml_interpreter::AmlError> {
+        unreachable!("Wait must use sleep")
+    }
+    fn sleep(&self, milliseconds: u64) -> Result<(), aml_interpreter::AmlError> {
+        self.sleeps.borrow_mut().push(milliseconds);
+        if milliseconds > self.sleep_limit {
+            Err(aml_interpreter::AmlError::TooMuch(
+                aml_interpreter::aml::Limit::Sleep,
+            ))
+        } else {
+            Ok(())
+        }
+    }
+    fn lock_firmware(&self, _: bool) -> Result<(), aml_interpreter::AmlError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn reviewed_wait_evaluates_local_and_argument_timeouts_without_changing_bounds() {
+    use aml_interpreter::aml::{object::Object, AmlError, Interpreter, Limit};
+    let table = include_bytes!("tables/review2572.aml");
+    for (revision, timed_out) in [(1, 0xffff_ffff), (2, u64::MAX)] {
+        let interpreter = Interpreter::new(
+            WaitHost {
+                sleeps: RefCell::new(Vec::new()),
+                sleep_limit: 10,
+            },
+            revision,
+        );
+        interpreter.load_table(&table[36..]).unwrap();
+        let wait = |name: &str, value| {
+            interpreter.evaluate(name.parse().unwrap(), vec![Object::Integer(value).wrap()])
+        };
+        let local = wait("\\WLOC", 5);
+        assert!(
+            matches!(local.as_ref().map(|value| value.as_integer()), Ok(Ok(value)) if value == timed_out),
+            "{local:?}"
+        );
+        assert_eq!(*interpreter.handler.sleeps.borrow(), [5]);
+        assert_eq!(wait("\\WSIG", 2).unwrap().as_integer().unwrap(), 0);
+        assert_eq!(wait("\\WWAI", 3).unwrap().as_integer().unwrap(), timed_out);
+        assert_eq!(*interpreter.handler.sleeps.borrow(), [5, 3]);
+        for _ in 0..2 {
+            interpreter
+                .evaluate("\\WSIN".parse().unwrap(), vec![])
+                .unwrap();
+        }
+        for _ in 0..2 {
+            assert_eq!(wait("\\WWAI", 0).unwrap().as_integer().unwrap(), 0);
+        }
+        assert_eq!(wait("\\WWAI", 0).unwrap().as_integer().unwrap(), timed_out);
+        interpreter
+            .evaluate("\\WSIN".parse().unwrap(), vec![])
+            .unwrap();
+        assert!(interpreter
+            .evaluate(
+                "\\WWAI".parse().unwrap(),
+                vec![Object::String("bad".into()).wrap()]
+            )
+            .is_err());
+        assert_eq!(
+            wait("\\WWAI", 0).unwrap().as_integer().unwrap(),
+            0,
+            "invalid timeout must not consume a signal"
+        );
+        assert!(wait("\\WINV", 0).is_err());
+        assert_eq!(*interpreter.handler.sleeps.borrow(), [5, 3, 0]);
+        assert!(matches!(
+            wait("\\WLOC", u64::MAX),
+            Err(AmlError::TooMuch(Limit::Sleep))
+        ));
+        assert_eq!(*interpreter.handler.sleeps.borrow(), [5, 3, 0, 0xffff]);
+    }
+}
+
+#[test]
+fn reviewed_implicit_buffer_strings_format_all_bytes_and_preserve_limits() {
+    use aml_interpreter::aml::{object::Object, AmlError, IntegerSize, Limit, MAX_OBJECT};
+    for revision in [1, 2] {
+        let interpreter = review_interpreter(revision);
+        for (bytes, expected) in [
+            (vec![], ""),
+            (vec![0, 1, 0x7f, 0x80, 0xff], "00 01 7F 80 FF"),
+            (vec![b'a', 0, b'b'], "61 00 62"),
+            (
+                vec![1, 2, 3, 4, 5, 6, 7, 8, 9],
+                "01 02 03 04 05 06 07 08 09",
+            ),
+        ] {
+            let answer = interpreter
+                .evaluate(
+                    "\\B2ST".parse().unwrap(),
+                    vec![Object::Buffer(bytes).wrap()],
+                )
+                .unwrap();
+            assert!(
+                matches!(&*answer, Object::String(value) if value == expected),
+                "{answer:?}"
+            );
+        }
+        let count = (MAX_OBJECT + 1) / 3;
+        let accepted = interpreter
+            .evaluate(
+                "\\B2ST".parse().unwrap(),
+                vec![Object::Buffer(vec![0xff; count]).wrap()],
+            )
+            .unwrap();
+        let Object::String(ref accepted) = *accepted else {
+            panic!("not a string")
+        };
+        assert_eq!(accepted.len(), count * 3 - 1);
+        assert_eq!(accepted, &vec!["FF"; count].join(" "));
+        assert!(matches!(
+            interpreter.evaluate(
+                "\\B2ST".parse().unwrap(),
+                vec![Object::Buffer(vec![0xff; count + 1]).wrap()]
+            ),
+            Err(AmlError::TooMuch(Limit::Size))
+        ));
+        let stored = interpreter
+            .evaluate("\\BHEX".parse().unwrap(), vec![])
+            .unwrap();
+        assert!(matches!(&*stored, Object::String(value) if value == accepted));
+    }
+    // String-to-String keeps its separate existing text behavior.
+    let mut text = Object::String("old".into());
+    text.replace_with_implicit_casting(
+        Object::String("same\0tail".into()),
+        IntegerSize::EightBytes,
+    )
+    .unwrap();
+    assert!(matches!(text, Object::String(ref value) if value == "same"));
+    let interpreter = review_interpreter(2);
+    assert!(
+        matches!(&*interpreter.evaluate("\\XSTR".parse().unwrap(), vec![]).unwrap(), Object::String(value) if value == "ok")
+    );
+    assert!(
+        interpreter
+            .evaluate("\\XERR".parse().unwrap(), vec![])
+            .is_err(),
+        "explicit ToString still validates text"
+    );
+}
+
+#[test]
+fn reviewed_to_buffer_checks_the_final_terminated_string_size() {
+    use aml_interpreter::aml::{object::Object, AmlError, Limit, MAX_OBJECT};
+    let interpreter = review_interpreter(2);
+    let accepted = interpreter
+        .evaluate(
+            "\\TBUF".parse().unwrap(),
+            vec![Object::String("x".repeat(MAX_OBJECT - 1)).wrap()],
+        )
+        .unwrap();
+    let bytes = accepted.as_buffer().unwrap();
+    assert_eq!(bytes.len(), MAX_OBJECT);
+    assert!(bytes[..MAX_OBJECT - 1].iter().all(|byte| *byte == b'x'));
+    assert_eq!(bytes[MAX_OBJECT - 1], 0);
+    let over = interpreter.evaluate(
+        "\\TBUF".parse().unwrap(),
+        vec![Object::String("x".repeat(MAX_OBJECT)).wrap()],
+    );
+    assert!(
+        matches!(over, Err(AmlError::TooMuch(Limit::Size))),
+        "{over:?}"
+    );
+    assert_eq!(
+        interpreter
+            .evaluate("\\CNBF".parse().unwrap(), vec![])
+            .unwrap()
+            .as_buffer()
+            .unwrap(),
+        bytes
+    );
+}
+
+#[test]
+fn reviewed_expanded_buffer_strings_use_exact_final_length() {
+    use aml_interpreter::aml::{object::Object, AmlError, Limit, MAX_OBJECT};
+    let interpreter = review_interpreter(2);
+    let mut decimal = vec![255; 16_385];
+    decimal[0] = 0;
+    decimal[1] = 10;
+    let answer = interpreter.evaluate(
+        "\\DSTR".parse().unwrap(),
+        vec![Object::Buffer(decimal.clone()).wrap()],
+    );
+    assert!(
+        answer.is_ok(),
+        "exact MAX_OBJECT output must fit: {answer:?}"
+    );
+    let answer = answer.unwrap();
+    let Object::String(ref accepted) = *answer else {
+        panic!("not a string")
+    };
+    assert_eq!(accepted.len(), MAX_OBJECT);
+    assert_eq!(
+        accepted,
+        &decimal
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    decimal[1] = 255;
+    assert!(matches!(
+        interpreter.evaluate(
+            "\\DSTR".parse().unwrap(),
+            vec![Object::Buffer(decimal).wrap()]
+        ),
+        Err(AmlError::TooMuch(Limit::Size))
+    ));
+    let saved = interpreter
+        .evaluate("\\CNDC".parse().unwrap(), vec![])
+        .unwrap();
+    assert!(matches!(&*saved, Object::String(value) if value == accepted));
+    let count = (MAX_OBJECT + 1) / 5;
+    let answer = interpreter
+        .evaluate(
+            "\\HSTR".parse().unwrap(),
+            vec![Object::Buffer(vec![255; count]).wrap()],
+        )
+        .unwrap();
+    let Object::String(ref accepted) = *answer else {
+        panic!("not a string")
+    };
+    assert_eq!(accepted, &vec!["0xFF"; count].join(","));
+    assert!(matches!(
+        interpreter.evaluate(
+            "\\HSTR".parse().unwrap(),
+            vec![Object::Buffer(vec![255; count + 1]).wrap()]
+        ),
+        Err(AmlError::TooMuch(Limit::Size))
+    ));
+    let saved = interpreter
+        .evaluate("\\CNHX".parse().unwrap(), vec![])
+        .unwrap();
+    assert!(matches!(&*saved, Object::String(value) if value == accepted));
+}

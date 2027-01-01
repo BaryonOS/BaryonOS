@@ -149,4 +149,16 @@ DefinitionBlock ("", "DSDT", 2, "BARYON", "REV2572", 1)
         Local1 [0] = 9
         Return (REFV)
     }
+
+    Event (EVNT)
+    Method (WSIN) { Signal (EVNT) }
+    Method (WSIG, 1) { Signal (EVNT); Local0 = Arg0; Return (Wait (EVNT, Local0)) }
+    Method (WWAI, 1) { Return (Wait (EVNT, Arg0)) }
+    Method (WLOC, 1) { Local0 = Arg0; Return (Wait (EVNT, Local0)) }
+    Method (WINV, 1) { Local0 = 0; Return (Wait (Local0, Arg0)) }
+    Name (BHEX, "old")
+    Method (B2ST, 1) { Store (Arg0, BHEX); Return (BHEX) }
+    Method (TBUF, 1) { Return (ToBuffer (Arg0, CNBF)) }
+    Method (DSTR, 1) { Return (ToDecimalString (Arg0, CNDC)) }
+    Method (HSTR, 1) { Return (ToHexString (Arg0, CNHX)) }
 }

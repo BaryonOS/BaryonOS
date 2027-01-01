@@ -343,7 +343,8 @@ impl<H: Handler> Interpreter<H> {
                     Opcode::Wait => {
                         extract_args!(op => [Argument::Object(sync_object), Argument::Object(timeout)]);
                         let sync_object = sync_object.clone().unwrap_reference();
-                        let timeout = u64::min(timeout.as_integer()?, 0xffff);
+                        let timeout =
+                            u64::min(timeout.clone().unwrap_transparent_reference().as_integer()?, 0xffff);
 
                         if let Object::Event(ref counter) = *sync_object {
                             // One thread: nobody can signal while we wait.
@@ -1773,6 +1774,7 @@ impl<H: Handler> Interpreter<H> {
                 if value.is_empty() {
                     Object::Buffer(vec![])
                 } else {
+                    object_size(value.len().checked_add(1).ok_or(AmlError::TooMuch(Limit::Size))?)?;
                     let mut bytes = value.as_bytes().to_vec();
                     bytes.push(b'\0');
                     Object::Buffer(bytes)
@@ -1842,19 +1844,30 @@ impl<H: Handler> Interpreter<H> {
                 if bytes.is_empty() {
                     Object::String(String::new())
                 } else {
-                    let mut string = String::new();
-                    for byte in bytes {
+                    let length = bytes.iter().try_fold(bytes.len() - 1, |length, byte| {
+                        let digits = match op.op {
+                            Opcode::ToDecimalString => match byte {
+                                0..=9 => 1,
+                                10..=99 => 2,
+                                _ => 3,
+                            },
+                            Opcode::ToHexString => 4,
+                            _ => return Err(AmlError::Malformed),
+                        };
+                        length.checked_add(digits).ok_or(AmlError::TooMuch(Limit::Size))
+                    })?;
+                    object_size(length)?;
+                    let mut string = String::with_capacity(length);
+                    for (index, byte) in bytes.iter().enumerate() {
+                        if index != 0 {
+                            string.push(',');
+                        }
                         let as_str = match op.op {
-                            Opcode::ToDecimalString => alloc::format!("{byte},"),
-                            Opcode::ToHexString => alloc::format!("{byte:#04X},"),
+                            Opcode::ToDecimalString => alloc::format!("{byte}"),
+                            Opcode::ToHexString => alloc::format!("{byte:#04X}"),
                             _ => return Err(AmlError::Malformed),
                         };
                         string.push_str(&as_str);
-                    }
-                    object_size(string.len())?;
-                    // Remove last comma, if present
-                    if !string.is_empty() {
-                        string.pop();
                     }
                     Object::String(string)
                 }
