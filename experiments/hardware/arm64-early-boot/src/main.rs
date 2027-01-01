@@ -7,14 +7,17 @@
 //!   * sets up a stack and runs from either EL1 or EL2,
 //!   * finds the PL011 UART from the device tree (`arm,pl011`); when the tree names no usable
 //!     one it stops silently, writing to no guessed address,
-//!   * writes exactly one boot marker line when a UART was found, and
+//!   * writes exactly one boot marker line when a UART was found,
+//!   * draws one fixed picture when the tree names a framebuffer that passes every check in
+//!     `Screen::find`, and
 //!   * powers the machine off with PSCI SYSTEM_OFF so the emulator exits cleanly.
 //!
 //! The device-tree parsing, UART-address validation and the validated [`Uart`] handle live in
 //! the crate library so host `cargo test` can exercise them; this file is only the bare-metal
-//! entry. No storage, interrupts, MMU or device state beyond the UART is touched. The only
-//! memory written is this program's own stack and the memory-mapped UART registers. The image
-//! is linked at 0 but runs at its load address, so only PC-relative data may be referenced.
+//! entry. Storage, interrupts and the MMU are not touched. The only memory written is this
+//! program's own stack, the memory-mapped UART registers and the visible pixels of that
+//! framebuffer. The image is linked at 0 but runs at its load address, so only PC-relative data
+//! may be referenced.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 #![deny(unsafe_op_in_unsafe_fn)]
 
@@ -27,7 +30,7 @@ fn main() {
 
 #[cfg(target_os = "none")]
 mod firmware {
-    use arm64_early_boot::{discover, fdt};
+    use arm64_early_boot::{discover, fdt, screen::Screen};
     use core::arch::{asm, global_asm};
 
     /// The one line this program exists to print. "Baryon OS" is the product display name.
@@ -168,6 +171,20 @@ vectors:
             for &byte in MARKER {
                 uart.put(byte);
             }
+        }
+        // SAFETY: the boot stage handed over this tree for this machine, the MMU is off, and the
+        // two ranges are the linker's image bounds and the blob that was just read.
+        if let Some(screen) = unsafe { Screen::find(blob, (image, image_end), tree) } {
+            for at in screen.lines() {
+                // SAFETY: cache maintenance on the validated buffer: no stale dirty line may be
+                // written back over the pixels, which bypass the cache while the MMU is off.
+                unsafe { asm!("dc civac, {}", in(reg) at) };
+            }
+            // SAFETY: a barrier; it orders the eviction before the pixels.
+            unsafe { asm!("dsb sy") };
+            screen.sign_of_life();
+            // SAFETY: a barrier; the pixels reach memory before the power-off call.
+            unsafe { asm!("dsb sy") };
         }
         let hypervisor_call = found
             .hypervisor_call
