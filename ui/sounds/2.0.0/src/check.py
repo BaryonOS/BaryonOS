@@ -25,7 +25,11 @@ assert {e['sound'] for e in events if 'loop_ms' in e} == LOOPS
 samples = json.loads((ROOT / 'src/samples/sources.json').read_text())['files']
 assert {f['file'] for f in samples} == {p.name for p in (ROOT / 'src/samples').glob('*.wav')}
 assert all(hashlib.sha256((ROOT / 'src/samples' / f['file']).read_bytes()).hexdigest() == f['sha256'] for f in samples)
-for e in {e['sound']: e for e in events}.values():
+measured = ('sound', 'asset', 'pcm_sha256', 'frames', 'pad', 'periods', 'ms', 'target', 'loop_ms')
+by_sound = {e['sound']: e for e in events}
+for e in events:
+    assert all(e.get(k) == by_sound[e['sound']].get(k) for k in measured), (e['id'], 'differs from the other events with this sound')
+for e in by_sound.values():
     data = (ROOT / e['asset']).read_bytes()
     assert hashlib.sha256(data).hexdigest() == e['pcm_sha256'], e['sound']
     assert e['frames'] + e['pad'] == e['periods'] * PERIOD and len(data) == e['periods'] * PERIOD * 4 and not any(data[e['frames'] * 4:]), e['sound']

@@ -296,3 +296,15 @@ fn danger_replaces_a_ringing_call_with_a_short_fade_and_nothing_lower_does() {
     }
     assert!(!session.next_period(Some(&out), &mut p));
 }
+
+#[test]
+fn a_silenced_call_does_not_hold_back_a_danger_cue() {
+    use SoundId::*;
+    let mut out = full();
+    let mut session = Session::default();
+    let mut p = [0; wire::PERIOD_BYTES];
+    assert!(session.start(CallIncoming, false, 0, 0, Some(&out), &mut p));
+    out.enabled[CallIncoming as usize] = Some(false);
+    assert!(session.start(Security, false, 10, 10, Some(&out), &mut p));
+    assert_eq!(p, asset(Security)[..wire::PERIOD_BYTES]);
+}

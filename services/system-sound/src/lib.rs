@@ -147,10 +147,9 @@ impl Session {
                 .and_then(|out| out.gain(playing.id, playing.background))
                 .is_none()
             {
+                // Nothing of the old cue is heard, so it holds nothing back.
                 self.stop();
-                return false;
-            }
-            if entry.priority <= ENTRIES[playing.id as usize].priority {
+            } else if entry.priority <= ENTRIES[playing.id as usize].priority {
                 return false;
             }
         }
