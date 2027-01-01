@@ -68,14 +68,15 @@ all). Less is possible if no tree is made during an export or a calculation, but
 
 ## Measurement
 
-`tools/run_table_editor.py --measure` types in Sheets, 40 keys for each number, about five a second. In a TEST
+`tools/run_table_editor.py --measure` types in Sheets, 40 keys for each number. The next key comes 150 to 250 ms after the last one
+was answered, drawn and described, and about five times a second for the processor time. In a TEST
 build a text that begins with `full` gives each tree the size of the fullest window: 499 nodes and 37,969 bytes.
 Run it with and without trees; the difference is the cost.
 
 | Number | How |
 |---|---|
 | `key_to_tree_at_least_ms`, `_at_most_ms` | From the key until the whole tree is in the compositor, read from the memory of the guest about every millisecond. The true time is between the two. |
-| `key_to_answer_ms`, `key_to_picture_ms` | From the key until Sheets has answered it, and until the compositor has accepted every tile of the new picture. Keys often come while a tree is on its way. |
+| `key_to_answer_ms`, `key_to_picture_ms` | From the key until Sheets has answered it, and until Sheets says that the compositor has every tile of the new picture. Sheets says that after the work of that turn on the tree, so with trees the second time includes some of it. |
 | `processor_ms_per_key`, `processor_percent` | Time that the virtual processor ran, from the scheduler of the host, without the use at rest. Nothing reads the memory of the guest in that part. |
 | `first_to_last_piece_ticks` | The count of the compositor itself, to compare. |
 
@@ -103,12 +104,14 @@ Three pairs of runs with KVM on a hosted machine, 1 January 2027, run
 | First to last piece | | 50 ms (5 ticks; once 6) |
 | Processor time for a key | 107 to 108 ms | 116 to 121 ms |
 
-- **The 100 ms of section 7 does not hold for the fullest window.** The tree alone is whole after some 135 ms, before
-  the reader has asked for it and before any speech. The way of the pieces takes 50 ms of that. Most of the rest is the
-  picture, which Sheets sends first.
+- **The 100 ms of section 7 is out of reach for the fullest window.** Section 7 counts from the semantic event, which is
+  later than the key, and the numbers above count from the key. But the way of the pieces takes 50 ms by itself, and section 7
+  gives the whole compositor 5. The tree is whole some 135 ms after the key, before the reader has asked for it and before any speech. Most of the
+  rest is the picture, which Sheets sends first.
 - So "the focused node first" for the reader is not enough by itself: the way from the application has to become
   shorter too. Candidates: the tree before the picture, more pieces in a turn, or only what changed (`UPDATE`).
-- A tree costs 8 to 14 ms of processor time for each key and makes the picture some 6 ms later. Only a TEST build pays that.
+- A tree costs 8 to 14 ms of processor time for each key. Whether it also delays the picture is not
+  clear from these numbers: the 5 to 7 ms of difference include work on the tree after it. Only a TEST build pays that.
 - The way from the compositor to the reader is not measured yet.
 
 ### To run it with KVM on a hosted machine
