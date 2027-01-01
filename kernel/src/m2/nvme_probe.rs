@@ -711,7 +711,8 @@ pub fn run(
                 xhci::firmware::KIND.store(kind, Ordering::Relaxed);
             }
         }
-        let held = nvme::marked(20);
+        // The sound fixture uses the same marker for a recorded fault, not a held USB reset.
+        let held = nvme::marked(20) && !cfg!(feature = "native-hda-beside");
         xhci::firmware::IN_RESET.store(held || nvme::marked(18), Ordering::Relaxed);
         nvme::check_ports(discovery, &place, memory, frames, paging);
         let usb = |frames: &mut _, paging: &mut _| {

@@ -1,7 +1,9 @@
 """HOST_ONLY counterexamples for the oracles of tools/run_nvme.py; no native evidence."""
 from pathlib import Path
+import subprocess
 import struct
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,6 +21,31 @@ def serial(case: str) -> list[str]:
 
 
 class Nvme(unittest.TestCase):
+    def test_reset_marker_is_not_a_sound_recording_marker(self):
+        self.assertIn(20, gate.SOUND_MARKS["recorded"])
+        source = (gate.ROOT / "kernel/src/m2/nvme_probe.rs").read_text(encoding="utf-8")
+        expression = source.split("let held = ", 1)[1].split(";", 1)[0]
+        self.assertEqual(expression.count("nvme::marked(20)"), 1)
+        expression = expression.replace("nvme::marked(20)", "marked")
+        code = f"fn held(marked: bool) -> bool {{ {expression} }}\n" + """
+fn main() {
+    assert!(!held(false));
+    assert_eq!(held(true), !cfg!(feature = "native-hda-beside"));
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            (path / "marker.rs").write_text(code, encoding="utf-8")
+            for sound in (False, True):
+                with self.subTest(sound=sound):
+                    command = ["rustc", "+1.101.0", "--edition=2024", str(path / "marker.rs"),
+                               "-o", str(path / "marker")]
+                    if sound:
+                        command += ["--cfg", 'feature="native-hda-beside"']
+                    subprocess.run(command, check=True, capture_output=True, text=True)
+                    result = subprocess.run([str(path / "marker")], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_only_the_exact_lines_pass(self):
         for case in gate.CASES:
             good = serial(case)
