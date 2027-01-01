@@ -2471,6 +2471,7 @@ impl Scene {
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
         (self.shell.stops_here()
+            || self.shell.asked_by_settings()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2787,10 +2788,11 @@ impl Scene {
     /// these.
     fn keeps_typed(&self) -> bool {
         use crate::shell::Page;
-        matches!(
-            self.shell.page(),
-            Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
-        )
+        self.shell.asked_by_settings()
+            || matches!(
+                self.shell.page(),
+                Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
+            )
     }
 
     /// Whether a page covers the apps, drops what was typed, and signs a person in.

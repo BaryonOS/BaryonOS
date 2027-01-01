@@ -208,6 +208,19 @@ fn the_first_choices_are_stored_after_the_account() {
     assert_eq!(shell.notice(), UI.profile_created());
     assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
 
+    // Who went on with a language keeps it, also after Back and a late answer.
+    let mut late = Service::new(service.media_mut().clone(), DESKTOP);
+    let (mut other, _) = start(EMPTY);
+    other.connect_settings(PID, 1, 100, 0);
+    other.propose_language(Language::from_code("en"));
+    other.open(Page::Language);
+    click(&mut other, "English");
+    assert_eq!(other.page(), Page::Place);
+    click(&mut other, UI.editor_back());
+    assert_eq!(other.page(), Page::Language);
+    assert_eq!(settle(&mut other, &mut late), 1);
+    assert_eq!(UI.language_tag(), "en");
+
     // The next start shows the same, and asks for nothing.
     let disk = service.media_mut().clone();
     let (mut shell, _) = start(disk);

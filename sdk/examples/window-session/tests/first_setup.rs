@@ -8,6 +8,7 @@ use nieuw_os_graphics::{
     },
     Canvas, Rect,
 };
+use nieuw_os_settings_volume_example::{encode, proto};
 use nieuw_os_window_session::{
     scene::{Damage, Scene},
     shell::{Page, Shell},
@@ -52,6 +53,12 @@ fn check(shell: &Shell, (w, h): (u32, u32), at: &str) {
     let drawn = drawn.iter().filter(own).cloned().collect::<Vec<_>>();
     assert_eq!(probe::faults(&drawn), Vec::<String>::new(), "{at}");
     assert_eq!(probe::overlaps(&drawn), Vec::<String>::new(), "{at}");
+    // Only the panel is drawn again after a change of page.
+    let edge = panel.x + panel.width as i32;
+    let text = shell.detail();
+    let out = |d: &&probe::Drawn| text.contains(&*d.text) && d.ink.x + d.ink.width as i32 > edge;
+    let out = drawn.iter().find(out);
+    assert!(out.is_none(), "{at}: {}", out.unwrap().text);
     // A button never loses the end of its text.
     let whole = |text: &str| drawn.iter().any(|d| d.text == text);
     let all = controls(shell, (w, h));
@@ -63,6 +70,7 @@ fn check(shell: &Shell, (w, h): (u32, u32), at: &str) {
         UI.more_languages(),
         UI.setup_next(),
         UI.place_later(),
+        UI.place_none(),
         UI.editor_back(),
         UI.editor_cancel(),
     ] {
@@ -85,6 +93,23 @@ fn check(shell: &Shell, (w, h): (u32, u32), at: &str) {
             "{at}: {label}"
         );
     }
+}
+
+/// The page of Settings with the place and the clock is whole.
+fn rows(shell: &Shell, (w, h): (u32, u32), at: &str) {
+    let mut pixels = vec![0; (w * h) as usize];
+    let drawn = probe::record(|| {
+        let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+        shell.render(&mut canvas, w, h, 1, 0);
+    });
+    let panel = shell.panel(w, h, 1);
+    let own = |d: &&probe::Drawn| panel.intersects(d.ink);
+    let drawn = drawn.iter().filter(own).cloned().collect::<Vec<_>>();
+    assert_eq!(probe::faults(&drawn), Vec::<String>::new(), "{at}");
+    let row = &controls(shell, (w, h))[shell.focus()];
+    assert!(row.1.height > 0, "{at}: {}", row.0);
+    let font = Font::new(Size::Body, Weight::Regular, false);
+    assert!(row.0.chars().all(|c| font.supports(c)), "{at}: {}", row.0);
 }
 
 #[test]
@@ -167,6 +192,14 @@ fn the_first_choices_fit_in_every_language_at_every_size() {
                 click(&mut shell, size, UI.place_later());
                 assert_eq!(shell.page(), Page::Check);
                 check(&shell, size, &at("check-none"));
+                // A computer that lost its clock.
+                let focused = |shell: &Shell| controls(shell, size)[shell.focus()].0.clone();
+                let place = focused(&shell);
+                shell.set_clock(None);
+                check(&shell, size, &at("check-no-clock"));
+                assert_eq!(focused(&shell), place);
+                shell.set_clock(Some(NOW));
+                assert_eq!(focused(&shell), place);
                 let place = controls(&shell, size)[1].0.clone();
                 assert_eq!(place, UI.place_none());
                 click(&mut shell, size, &place);
@@ -190,10 +223,90 @@ fn the_first_choices_fit_in_every_language_at_every_size() {
                     press(&mut shell, key);
                 }
                 check(&shell, size, &at("time"));
+
+                // The same two pages from Settings.
+                shell.open(Page::Desktop);
+                for key in [F3, Z, O, PhysicalKey::N, PhysicalKey::E, Enter] {
+                    press(&mut shell, key);
+                }
+                assert_eq!(shell.page(), Page::Settings, "{}", at("search"));
+                press(&mut shell, Enter);
+                assert_eq!(shell.page(), Page::Place);
+                check(&shell, size, &at("settings-place"));
+                for key in "brussel".bytes() {
+                    press(&mut shell, letter(key));
+                }
+                check(&shell, size, &at("settings-found"));
+                press(&mut shell, Enter);
+                press(&mut shell, Enter);
+                assert_eq!(shell.page(), Page::Settings);
+                // The choice of a place brings back the language of the settings: English.
+                set_language(Some(tag));
+                press(&mut shell, Enter);
+                press(&mut shell, PhysicalKey::Escape);
+                rows(&shell, size, &at("settings"));
+                press(&mut shell, PhysicalKey::Down);
+                let row = &controls(&shell, size)[shell.focus()];
+                assert_eq!(row.0, UI.set_clock());
+                rows(&shell, size, &at("settings-clock"));
+                press(&mut shell, Enter);
+                assert_eq!(shell.page(), Page::Time);
+                check(&shell, size, &at("settings-time"));
+                // Chișinău has letters that the page has and Settings has not.
+                press(&mut shell, PhysicalKey::Escape);
+                press(&mut shell, PhysicalKey::Up);
+                press(&mut shell, Enter);
+                use PhysicalKey::{C, H, I, N, S};
+                for key in [C, H, I, S, I, N, Enter, Enter] {
+                    press(&mut shell, key);
+                }
+                assert_eq!(shell.page(), Page::Settings);
+                // The choice of a place brings back the language of the settings: English.
+                set_language(Some(tag));
+                press(&mut shell, Enter);
+                press(&mut shell, PhysicalKey::Escape);
+                rows(&shell, size, &at("settings-letters"));
+                let row = &controls(&shell, size)[shell.focus()].0;
+                assert!(tag != "en" || row.ends_with("Chisinau"), "{row}");
             }
         }
     });
     assert_eq!(seen.len(), 24);
+    // The answer to an earlier request comes while the page is open: its letters stay.
+    set_language(Some("en"));
+    let mut shell = Shell::new(true);
+    shell.set_clock(Some(NOW));
+    shell.connect_settings(77, 1, 100, 0);
+    shell.open(Page::Desktop);
+    use PhysicalKey::{Enter, E, F3, N, O, R, W, Z};
+    for key in [F3, Z, O, N, E, Enter, Enter, W, R, O] {
+        press(&mut shell, key);
+    }
+    assert_eq!(shell.page(), Page::Place);
+    let mut frame = shell.take_settings_request().expect("the first read");
+    let op = u16::from_le_bytes([frame[6], frame[7]]) | proto::REPLY;
+    frame[6..8].copy_from_slice(&op.to_le_bytes());
+    frame[24..32].copy_from_slice(&proto::DEFAULTED.to_le_bytes());
+    frame[32..40].copy_from_slice(&encode(proto::defaults()).to_le_bytes());
+    assert!(shell.settings_reply(77, 0, proto::TAG, &frame));
+    let all = controls(&shell, (1280, 720));
+    assert!(all.iter().any(|c| c.0.starts_with("Wrocław")));
+    check(&shell, (1280, 720), "answered");
+    // That record says that the keyboard is French: è is a key there, and Q is the key of A.
+    let mut shell = Shell::new(true);
+    shell.connect_settings(77, 1, 100, 0);
+    let mut frame = shell.take_settings_request().expect("the first read");
+    frame[6..8].copy_from_slice(&op.to_le_bytes());
+    frame[24..32].copy_from_slice(&proto::COMMITTED.to_le_bytes());
+    frame[32..40].copy_from_slice(&encode(proto::defaults()).to_le_bytes());
+    frame[42] = 5;
+    assert!(shell.settings_reply(77, 0, proto::TAG, &frame));
+    shell.open(Page::Place);
+    for key in [PhysicalKey::G, E, N, PhysicalKey::Digit7, PhysicalKey::V] {
+        press(&mut shell, key);
+    }
+    let all = controls(&shell, (1280, 720));
+    assert!(all.iter().any(|c| c.0.starts_with("Gen")), "{all:?}");
     // The clock at the top follows a choice, and follows again when it is taken back.
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     for page in [Page::Check, Page::Users] {
