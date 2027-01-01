@@ -3,9 +3,11 @@
 //! The work of the installer process (issue #1623): it lists the disks for the screen
 //! and, after the kernel gave the right to write, installs on the confirmed disk. It
 //! decides nothing about consent or rights. `install_plan` decides what may be written.
+use install_plan::parts::{Parts, Table};
 use install_plan::{
     install, plan, revalidate_target, scan, table_guid, wire, wire::Message, DiskEntry,
-    DiskIdentity, Failure, Ids, Left, Medium, Progress, Stage, Stopped, WritableTarget, SECTOR,
+    DiskIdentity, Failure, Ids, Left, Medium, Progress, ReadOnlyTarget, Stage, Stopped,
+    WritableTarget, SECTOR,
 };
 
 /// The messages between the screen, the installer and init carry this tag.
@@ -14,10 +16,20 @@ pub const TAG: u64 = 0x494e_5354_414c_0001;
 /// A long stage tells the screen this often, in ticks of 10 ms, that it still works.
 pub const REPORT_TICKS: u64 = 25;
 
-/// The disk that may become the target. A clone is another handle to the same device.
-pub trait Target: WritableTarget + Clone {
-    /// What the device says about itself now; `None` when it is gone.
-    fn name(&self) -> Option<(wire::Name, u64)>;
+/// How many disks the kernel shows. The medium is not one of them.
+pub const PLACES: u8 = 8;
+/// Every disk and the medium.
+const LIST: usize = PLACES as usize + 1;
+const _: () = assert!(LIST >= wire::ROWS && LIST <= wire::MAX_DISKS as usize);
+
+/// The disks of the computer. One at a time can be read.
+pub trait Disks {
+    /// A clone is another handle to the same device.
+    type Disk: WritableTarget + Clone;
+    /// Opens the disk at this place, which ends the use of the one before it. It gives what
+    /// the disk says about itself, without `medium` and `entry`, and the disk when it can be
+    /// read. `None` behind the last place.
+    fn open(&mut self, place: u8) -> Option<(wire::Drive, Option<Self::Disk>)>;
 }
 
 /// The rest of the system.
@@ -31,8 +43,12 @@ pub trait Host {
     fn report(&mut self, state: &Message);
 }
 
-pub struct Installer<T, M> {
-    target: Option<T>,
+pub struct Installer<D: Disks, M> {
+    disks: D,
+    /// The disk that was opened last. The right to write is only for that one.
+    target: Option<D::Disk>,
+    /// What the table of a disk says. Too large for the stack of the service.
+    parts: &'static mut Parts,
     medium: M,
     /// How the medium is shown: a disk that cannot be chosen.
     medium_drive: wire::Drive,
@@ -41,17 +57,20 @@ pub struct Installer<T, M> {
     /// Or why the loader gave no token: then no disk is looked at.
     ids: Result<Ids, u8>,
     list: u32,
-    /// The target as the last list showed it. The person agreed to this.
-    shown: Option<DiskEntry>,
+    /// The disks as the last list showed them. The person agreed to one of these.
+    shown: [Option<DiskEntry>; PLACES as usize],
+    /// The one that is open and was still the same when the screen asked for it again.
+    again: Option<DiskEntry>,
     /// Asked to stop after the last `Look`.
     stop: bool,
-    outbox: [Option<Message>; 2],
+    outbox: [Option<Message>; LIST],
     end: Option<Message>,
 }
 
-impl<T: Target, M: Medium> Installer<T, M> {
+impl<D: Disks, M: Medium> Installer<D, M> {
     pub fn new(
-        target: Option<T>,
+        disks: D,
+        parts: &'static mut Parts,
         medium: M,
         name: wire::Name,
         sectors: u64,
@@ -59,42 +78,55 @@ impl<T: Target, M: Medium> Installer<T, M> {
         ids: Result<Ids, u8>,
     ) -> Self {
         Self {
-            target,
+            disks,
+            target: None,
+            parts,
             medium,
             medium_drive: wire::Drive {
                 name,
                 capacity_sectors: sectors,
                 medium: true,
                 entry: None,
+                port: wire::Port::Unknown,
+                tail: None,
+                unusable: None,
             },
             medium_guid: guid,
             ids,
             list: 0,
-            shown: None,
+            shown: [None; PLACES as usize],
+            again: None,
             stop: false,
-            outbox: [None; 2],
+            outbox: [None; LIST],
             end: None,
         }
     }
 
     /// Answer the screen while no installation runs.
     pub fn poll(&mut self, host: &mut impl Host) {
-        let mut look = false;
+        let mut ask = None;
         while let Some(message) = host.receive() {
             match message {
-                Message::Look => look = true,
+                Message::Look | Message::Inside { .. } | Message::Again { .. } => {
+                    ask = Some(message)
+                }
                 // It can overtake the right to write, which comes from the kernel and
                 // only once in a start. So it holds until the next start.
                 Message::Stop => self.stop = true,
                 _ => {}
             }
         }
-        if look {
-            self.outbox = match (self.end, self.ids) {
-                (Some(end), _) => [Some(end), None],
-                (None, Err(reason)) => [Some(Message::Cannot(reason)), None],
-                (None, Ok(_)) => self.disks(),
-            };
+        if let Some(ask) = ask {
+            self.outbox = [None; LIST];
+            match (self.end, self.ids, ask) {
+                (Some(end), ..) => self.outbox[0] = Some(end),
+                (None, Err(reason), _) => self.outbox[0] = Some(Message::Cannot(reason)),
+                (None, Ok(_), Message::Inside { list, index, first }) => {
+                    self.inside(list, index, first);
+                }
+                (None, Ok(_), Message::Again { list, index }) => self.again(list, index),
+                (None, Ok(_), _) => self.look(),
+            }
         }
         for message in &mut self.outbox {
             if message.is_some_and(|message| !host.send(&message)) {
@@ -104,46 +136,120 @@ impl<T: Target, M: Medium> Installer<T, M> {
         }
     }
 
-    fn disks(&mut self) -> [Option<Message>; 2] {
-        self.shown = None;
+    fn look(&mut self) {
+        self.shown = [None; PLACES as usize];
         self.list = self.list.wrapping_add(1);
-        let target = self.target.as_mut().and_then(|target| {
-            let (name, capacity) = target.name()?;
-            let mut entry = scan(target, &mut self.medium);
-            // No binding can mean the disk rejects 512-byte reads. Show it as
-            // unavailable without probing either partition table.
-            let mut medium = false;
-            if let Some(found) = entry {
-                if found.capacity_sectors != capacity {
-                    return None;
-                }
-                for at in [1, capacity.checked_sub(1)?] {
-                    let mut header = [0; SECTOR];
-                    if target.read(at, &mut header) != Some(SECTOR) {
-                        entry = None;
-                        break;
-                    }
-                    medium |= table_guid(&header) == Some(self.medium_guid);
-                }
-            }
-            let entry = entry.filter(|_| !medium);
-            self.shown = entry;
-            Some(wire::Drive {
-                name,
-                capacity_sectors: capacity,
-                medium,
-                entry,
-            })
-        });
-        let place = |index| wire::Place {
-            list: self.list,
-            index,
-            total: 1 + u8::from(target.is_some()),
+        let mut drives = [None; PLACES as usize];
+        let mut count = 0;
+        while let Some(drive) = self.open(count) {
+            let Some(own) = drives.get_mut(usize::from(count)) else {
+                self.outbox[0] = Some(Message::TooMany(self.list));
+                self.shown = [None; PLACES as usize];
+                return;
+            };
+            *own = Some(drive);
+            self.shown[usize::from(count)] = drive.entry;
+            count += 1;
+        }
+        let list = (0..).zip([Some(self.medium_drive)].into_iter().chain(drives));
+        for (out, (index, drive)) in self.outbox.iter_mut().zip(list) {
+            let place = wire::Place {
+                list: self.list,
+                index,
+                total: 1 + count,
+            };
+            *out = drive.map(|drive| Message::Drive(place, drive));
+        }
+    }
+    /// Opens the disk at this place and looks at its ends.
+    fn open(&mut self, place: u8) -> Option<wire::Drive> {
+        (self.target, self.again) = (None, None);
+        let (drive, disk) = self.disks.open(place)?;
+        let mut drive = wire::Drive {
+            medium: false,
+            entry: None,
+            ..drive
         };
-        [
-            Some(Message::Drive(place(0), self.medium_drive)),
-            target.map(|drive| Message::Drive(place(1), drive)),
-        ]
+        let Some(mut disk) = disk.filter(|_| drive.unusable.is_none()) else {
+            return Some(drive);
+        };
+        // No binding can mean the disk rejects 512-byte reads. Show it as
+        // unavailable without probing either partition table.
+        if let Some(found) = scan(&mut disk, &mut self.medium) {
+            drive.entry = (found.capacity_sectors == drive.capacity_sectors).then_some(found);
+        }
+        if drive.entry.is_some() {
+            for at in [1, drive.capacity_sectors.saturating_sub(1)] {
+                let mut header = [0; SECTOR];
+                if disk.read(at, &mut header) != Some(SECTOR) {
+                    drive.entry = None;
+                    break;
+                }
+                drive.medium |= table_guid(&header) == Some(self.medium_guid);
+            }
+        }
+        drive.entry = drive.entry.filter(|_| !drive.medium);
+        self.target = Some(disk);
+        Some(drive)
+    }
+
+    /// The entry of this disk in the last list.
+    fn shown(&self, list: u32, index: u8) -> Option<(u8, DiskEntry)> {
+        let place = index.checked_sub(1).filter(|_| list == self.list)?;
+        Some((place, (*self.shown.get(usize::from(place))?)?))
+    }
+    /// Only an empty disk or a stopped installation can be chosen, and these are read
+    /// completely before the first write. So the ends are enough here.
+    fn again(&mut self, list: u32, index: u8) {
+        let same = self.shown(list, index).filter(|(place, shown)| {
+            self.open(*place).and_then(|drive| drive.entry) == Some(*shown)
+        });
+        match same {
+            Some((_, shown)) => {
+                self.again = Some(shown);
+                self.outbox[0] = Some(Message::Again { list, index });
+            }
+            None => self.look(),
+        }
+    }
+
+    /// The table is read again for each question. This is only for the screen: what may be
+    /// written stays with [`revalidate_target`].
+    fn inside(&mut self, list: u32, index: u8, first: u16) {
+        let why = match self.table(list, index) {
+            Some(Table::Read) => {
+                let total = self.parts.rows().count() as u16;
+                let rows = (0..).zip(self.parts.rows()).skip(first.into());
+                for (out, (at, row)) in self.outbox[..wire::ROWS].iter_mut().zip(rows) {
+                    *out = Some(Message::Row {
+                        list,
+                        index,
+                        at,
+                        total,
+                        row,
+                    });
+                }
+                if self.outbox[0].is_some() {
+                    return;
+                }
+                // The table changed since the first rows, or has no room at all.
+                wire::NoRows::Unreadable
+            }
+            Some(Table::None) => wire::NoRows::None,
+            Some(Table::Other) => wire::NoRows::Other,
+            Some(Table::Damaged) => wire::NoRows::Damaged,
+            None => wire::NoRows::Unreadable,
+        };
+        self.outbox[0] = Some(Message::NoRows { list, index, why });
+    }
+    /// Only the disk that the last list showed.
+    fn table(&mut self, list: u32, index: u8) -> Option<Table> {
+        let (place, shown) = self.shown(list, index)?;
+        self.again = None;
+        self.target = self.disks.open(place)?.1;
+        let target = self.target.as_mut()?;
+        let same = target.binding()? == (shown.identity, shown.capacity_sectors);
+        same.then(|| self.parts.read(target)).flatten()
     }
 
     /// The kernel gave the right to write to the disk with this identity. That happens
@@ -163,7 +269,8 @@ impl<T: Target, M: Medium> Installer<T, M> {
         };
         host.report(&end);
         self.end = Some(end);
-        self.outbox = [self.end, None];
+        self.outbox = [None; LIST];
+        self.outbox[0] = self.end;
     }
 
     fn run(&mut self, confirmed: &DiskIdentity, work: &mut Work<impl Host>) -> Result<(), Stopped> {
@@ -171,7 +278,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
             why,
             left: Left::Unchanged,
         };
-        let shown = self.shown.ok_or(unchanged(Failure::Changed))?;
+        let shown = self.again.ok_or(unchanged(Failure::Changed))?;
         let target = self.target.clone().ok_or(unchanged(Failure::Changed))?;
         let consent = plan(&[shown], confirmed)
             .and_then(|plan| plan.confirm())

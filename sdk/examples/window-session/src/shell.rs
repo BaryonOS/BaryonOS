@@ -11,6 +11,8 @@ mod input;
 mod layout;
 mod settings_page;
 mod setup;
+#[cfg(test)]
+pub(crate) use desktop::with_settings;
 
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
 use crate::install::{self, Installer};
@@ -18,6 +20,7 @@ use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
 use crate::question::{Kind as Ask, News, Question, Questions};
+use crate::recent_documents::RecentDocuments;
 use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthPurpose, AuthRequest, BrokerReply,
     Error as FlowError, Phase, SessionFlow, SessionIdentity, UnavailableBroker, MAX_PASSWORD_BYTES,
@@ -550,18 +553,18 @@ fn write_date(out: &mut impl core::fmt::Write, order: &str, weekday: &str, day: 
 pub const NOTICE: usize = 192;
 
 /// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
-struct TextBuf<const N: usize> {
+pub(crate) struct TextBuf<const N: usize> {
     bytes: [u8; N],
     len: usize,
 }
 impl<const N: usize> TextBuf<N> {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             bytes: [0; N],
             len: 0,
         }
     }
-    fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
     }
     fn as_bytes(&self) -> &[u8] {
@@ -570,11 +573,11 @@ impl<const N: usize> TextBuf<N> {
     fn room(&self) -> usize {
         N - self.len
     }
-    fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.bytes.zeroize();
         self.len = 0;
     }
-    fn set(&mut self, text: &str) {
+    pub(crate) fn set(&mut self, text: &str) {
         self.clear();
         let _ = self.write_str(text);
     }
@@ -641,6 +644,8 @@ pub enum Command {
     Windows,
     /// Start an app that ended. Init decides whether it may.
     Open(usize),
+    /// The name on this line of the desktop, from 1.
+    OpenDocument(usize),
     Hide(usize),
     RunQuantum,
     Shutdown,
@@ -794,8 +799,14 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     pub hidden: [bool; MAX_APPS],
     desktop_restore: Option<[bool; MAX_APPS]>,
     pub(crate) desktop_focus: Option<u8>,
+    /// The names that the desktop shows, from Files.
+    pub documents: RecentDocuments,
     /// Apps that exited cleanly and have no window (#1041).
     pub closed: [bool; MAX_APPS],
+    /// Started with the session and not opened by a person yet.
+    unopened: [bool; MAX_APPS],
+    /// The desktop was in view since the start.
+    started: bool,
     pub(crate) run: [Run; MAX_APPS],
     app_count: usize,
     settings: Settings,
@@ -937,8 +948,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             activators: 0,
             desktop_restore: None,
             desktop_focus: None,
+            documents: RecentDocuments::new(),
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
+            unopened: [false; MAX_APPS],
+            started: false,
             run: [Run::Running; MAX_APPS],
             app_count: 2,
             settings: Settings::new(),
@@ -1012,6 +1026,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.pressed = None;
         }
         self.app_count = count;
+        // This start has no sign-in: the desktop is there at once.
+        if TRY && self.page == Page::Desktop {
+            self.leave_behind();
+        }
         true
     }
     pub const fn active_count(&self) -> usize {
@@ -2412,6 +2430,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Explicit selection starts a new workspace arrangement.
         self.desktop_restore = None;
         self.hidden[index] = false;
+        self.unopened[index] = false;
+    }
+    /// Whether app `index` has a window that a person opened or can see. An app that only
+    /// started with the session is reached from the menu, Search and Orbit.
+    pub(crate) fn is_window(&self, index: usize) -> bool {
+        !self.closed[index] && !self.unopened[index]
+    }
+    /// How many apps run without such a window.
+    pub(crate) fn unopened(&self) -> usize {
+        (0..self.app_count)
+            .filter(|&i| self.unopened[i] && !self.closed[i])
+            .count()
     }
     pub(crate) fn has_desktop_windows(&self) -> bool {
         (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))

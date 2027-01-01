@@ -17,6 +17,7 @@ pub mod clipboard;
 pub mod consent;
 #[cfg(any(test, feature = "document-apps"))]
 pub mod documents;
+pub mod front;
 pub mod idle;
 pub mod input;
 pub mod install;
@@ -39,6 +40,8 @@ pub mod scene;
 pub mod starts;
 pub mod surface;
 pub mod unlock;
+#[cfg(any(test, feature = "sign-in"))]
+pub mod view;
 pub mod window_size;
 // One interaction contract shared with the existing native preview. This is
 // not an authentication provider and confers no kernel authority.

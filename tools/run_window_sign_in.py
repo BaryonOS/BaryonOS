@@ -49,7 +49,7 @@ DENIED, THROTTLED, LOCKED, UNAVAILABLE = 1, 2, 3, 4  # statuses there, without t
 TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE, READER_END = range(1, 14)  # orders to the kernel; with 256 * operation: while AUTH handles that request
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE, READER_END, READER_BARE = range(1, 15)  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
@@ -83,6 +83,7 @@ def guest_memory(pid: int, order: int | None = None) -> bytes:
 
 class Person(net.RelinkFault):
     """Types what a person types. `steps` yields the condition it waits for; see `evidence` for what is kept."""
+    reads = True  # The next reader of the screen gets a view.
     steps, tpm, places, secret, volume = None, True, US, SECRET, "empty"
 
     def __init__(self, run_dir, deadline):
@@ -151,6 +152,16 @@ class Person(net.RelinkFault):
             yield lambda: self.page == DESKTOP or self.page == AUTH and self.waited(15)
         self.note("desktop")
         yield from self.reader(1)
+        yield from self.view(self.reads)
+
+    def view(self, expected):
+        """The present reader of the screen got a whole view of it, or none in ten seconds."""
+        def seen():
+            return b"WINDOW:READER:VIEW" in self.serial.rpartition(b"WINDOW:READER:STARTED")[2]
+        yield lambda: seen() or self.waited(10)
+        if seen() != expected:
+            raise RuntimeError(f"the reader of the screen {'did not get' if expected else 'got'} a view")
+        self.note(f"the reader of the screen has a view: {expected}")
 
     def reader(self, count):
         """The process that reads the screen runs only in an open session (window_reader.rs)."""
@@ -241,7 +252,7 @@ class First(Person):
         """The settings service holds the place that first use chose; defaults would have another flag."""
         shown = int([b"0", *re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)][-1])
         raw = shown.to_bytes(8, "little")
-        zone = (raw[1] & 0x7f) >> 1 | raw[4] >> 1 << 6
+        zone = (raw[1] & 0x7f) >> 1 | (raw[4] & 0x7f) >> 1 << 6
         if raw[7] != 1 or zone != self.zone:
             raise RuntimeError(f"zone {zone} with flags {raw[7]} instead of the chosen place")
         self.note("the chosen place is stored")
@@ -524,6 +535,9 @@ class EndedOpen(Look):
         self.order(END)
         yield self.ended(2)
         yield from self.look("AUTH ended with an open session")
+        order = re.findall(rb"^(?:WINDOW:SIGN_IN:(AUTH_ENDED|BLOCK_WIPED)|SERVICE:(RESTART_SLOT):0*12)\r?$", self.serial, re.M)
+        if [a or b for a, b in order] != [b"AUTH_ENDED", b"BLOCK_WIPED", b"RESTART_SLOT"] * 2:
+            raise RuntimeError(f"a service started before its memory was wiped: {order}")
         yield from self.reader(0)
         self.gone(SECRET)
         yield from self.form()
@@ -542,6 +556,18 @@ class ReaderEnded(Look, Second):
         yield from self.look("the reader of the screen ended", 5)
         if self.page != DESKTOP:
             raise RuntimeError("the desktop went away with the reader of the screen")
+        yield from self.again()
+
+
+class ReaderBare(Look, Second):
+    """A reader of the screen without the right to read asks and gets nothing; the next one gets a view."""
+    def steps(self):
+        yield from self.form()
+        self.order(READER_BARE)
+        yield lambda: b"WINDOW:SIGN_IN:READER_WITHOUT_RIGHT" in self.serial
+        self.reads = False
+        yield from self.enter()
+        self.reads = True
         yield from self.again()
 
 
@@ -843,6 +869,8 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+    # The memory in which AUTH works with a password lies above 256 MiB.
+    command[command.index("-m") + 1] = "512M"
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
     if clock := getattr(person, "clock", None):
@@ -1030,6 +1058,7 @@ CASES = {
     "ended-open": (First, EndedOpen),
     "screen-ended": (First, ScreenEnded),
     "reader-ended": (First, ReaderEnded),
+    "reader-bare": (First, ReaderBare),
     "lock-during": (First, Raised),
     "types-on": (First, TypesOn),
     "cut-making": (CutMaking, After),

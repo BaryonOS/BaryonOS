@@ -134,6 +134,11 @@ fn authority() -> &'static Engine {
 
 #[cfg(not(test))]
 pub(super) fn syscall(state: &mut super::State, slot: usize, args: [u64; 6]) -> (i64, u64) {
+    // The console changed after this process last looked: it looks before it sleeps.
+    #[cfg(feature = "test-window-session-console")]
+    if super::window_session::console::missed(slot) {
+        return (0, 0);
+    }
     // The gate of this request still compares the complete state, for every result.
     #[cfg(feature = "native-ipc-wait")]
     let before = super::m4::observe_authority();
@@ -195,10 +200,43 @@ fn register(
     let pid = state.processes[slot].pid;
     let waiting = WaitSet::decode(pid, state.ticks, args[2], count, &wire)?;
     let result = waiting.evaluate(engine, pid, state.ticks)?;
+    #[cfg(feature = "test-window-session-console")]
+    let result = open(engine, pid, slot, state.ticks, &waiting, result);
     if result.is_none() {
         state.processes[slot].wait = Some(waiting);
     }
     Ok(result)
+}
+
+/// Takes the channels off that the console withholds now: they tell nothing, not even that
+/// something waits.
+#[cfg(not(test))]
+#[cfg(feature = "test-window-session-console")]
+fn open(
+    engine: &Engine,
+    pid: u64,
+    slot: usize,
+    now: u64,
+    waiting: &WaitSet,
+    mask: Option<u64>,
+) -> Option<u64> {
+    let mut mask = mask?;
+    for (index, condition) in waiting.conditions[..waiting.count].iter().enumerate() {
+        if super::window_session::console::withheld(engine, pid, slot, condition.handle) {
+            mask &= !(1 << index);
+        }
+    }
+    (mask != 0 || now >= waiting.deadline).then_some(mask)
+}
+/// The console changed: what this process waits for may be over.
+#[cfg(not(test))]
+#[cfg(feature = "test-window-session-console")]
+pub(super) fn end(state: &mut super::State, slot: usize) {
+    let process = &mut state.processes[slot];
+    if process.status == super::Status::Waiting && process.wait.take().is_some() {
+        (process.context[14], process.context[12]) = (0, 0);
+        process.status = super::Status::Ready;
+    }
 }
 
 #[cfg(not(test))]
@@ -215,6 +253,8 @@ pub(super) fn refresh(state: &mut super::State) {
             .expect("Waiting owns scalar conditions");
         let pid = state.processes[slot].pid;
         let result = waiting.evaluate(engine, pid, state.ticks);
+        #[cfg(feature = "test-window-session-console")]
+        let result = result.map(|mask| open(engine, pid, slot, state.ticks, &waiting, mask));
         let (primary, secondary) = match result {
             Ok(None) => continue,
             Ok(Some(mask)) => {

@@ -194,6 +194,22 @@ identity.
 - **Update rate:** at most one committed snapshot or delta per presented frame per
   surface; extra updates coalesce to the latest.
 
+**As built, between the compositor and the broker**
+(`sdk/examples/window-session/src/view.rs`): only a snapshot of the shell, and the broker
+asks for each piece. A request with generation, offset and length zero asks for a new
+snapshot; the first answer names all three. Each answer carries its generation, offset
+and the whole length in the header, so there is no separate `BEGIN` or `COMMIT`: the
+broker decodes after the last piece. The compositor holds one snapshot of at most 16 KiB,
+erases it after the last piece and as soon as the lock or a sign-in page shows, and sends an answer once without waiting.
+At every request it asks `0xD5 assist_of` about the sender that the kernel names. It
+answers only a sender with `ASSIST_READ` in an active session, and later pieces only in
+the same session with the same unlock and switch epochs. Every other request gets no
+answer. A shell that shows the lock, a list of users, a request for authentication, the setup or
+the recovery key has no snapshot. The broker sends to the endpoint that the services of the
+compositor also use. Before it handles outside input, or gets speech, braille or
+`ASSIST_ACT`, it gets an endpoint of its own, served after the services, with at most one new
+snapshot in each turn. Trees of applications, deltas, announcements and actions are not built.
+
 ## 7. Event channel
 
 The compositor derives events by comparing committed trees; applications do not emit
@@ -333,8 +349,10 @@ Lock has two separate requirements (B, C4):
   at each opening of a session, whether or not a screen reader is in use, and ends the
   process at the lock, at sign-out and at the end of the sign-in service. Its pages are
   erased before reuse and the next sign-in starts a new one. A broker that faults stays
-  away until then. It holds `ASSIST_READ` only and serves nothing yet: the
-  `SESSION_OBSERVE` handle of the compositor, the session view and speech are not built.
+  away until then. It also ends with its compositor, and the next compositor gets a new
+  one. It holds `ASSIST_READ`, one endpoint to ask the compositor and one for the answers.
+  The compositor is the only holder of `SESSION_OBSERVE`. The broker reads one view of
+  the shell (section 6), checks it and erases it; speech and braille are not built.
 - **Before a product S3 (OQ1 erasure):** the broker's memory that held session
   plaintext, including utterance text and PCM in the broker's domain, is zeroised; the
   broker then reports clean, otherwise S3 refuses with a visible reason. This is U's

@@ -227,6 +227,7 @@ fn the_first_choices_are_stored_after_the_account() {
     assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
     let region = shell.settings().region;
     assert_eq!(region.language, Language::from_code("nl").unwrap());
+    assert!(!region.hide_documents, "nobody turned the names off");
     assert_eq!(zones::name(region.zone.number()), Some("Europe/Brussels"));
     assert_eq!(
         shell.settings().correction,

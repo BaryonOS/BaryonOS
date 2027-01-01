@@ -900,6 +900,28 @@ pub fn lock_keyring(power: Handle) -> Result<(), Error> {
     zero_return(call(0x92, [power.raw(), 0, 0, 0, 0, 0]))
 }
 
+/// Who has the screen and the keyboard (ADR-SECRET-ENTRY-20261231), for the desktop, the
+/// process that asks for secrets and the two input processes. Others get an error.
+pub fn console() -> Result<crate::console::Console, Error> {
+    call(0x97, [0; 6]).map(crate::console::Console::from_word)
+}
+/// An input process holds nothing more from before `number`.
+pub fn console_clean(number: u64) -> Result<(), Error> {
+    zero_return(call(0x97, [1, number, 0, 0, 0, 0]))
+}
+/// The input policy saw Ctrl+Alt+Delete.
+pub fn console_attention() -> Result<(), Error> {
+    zero_return(call(0x97, [2, 0, 0, 0, 0, 0]))
+}
+/// TEST: a program of the screen group ends at one point of a change of the console.
+pub fn console_end_test(plan: u64) -> Result<(), Error> {
+    zero_return(call(0x97, [4, plan, 0, 0, 0, 0]))
+}
+/// TEST only, for the process that asks for secrets: opens the session without a sign-in.
+pub fn console_open_test() -> Result<(), Error> {
+    zero_return(call(0x97, [3, 0, 0, 0, 0, 0]))
+}
+
 // A03 session principal, `test-session-principal` profile only
 // (docs/implementation/A03-SESSION-KERNEL-FIXTURE.md), not a published ABI.
 // Handles are passed as raw values so refusal tests can present forged ones;
@@ -914,8 +936,9 @@ pub fn session_of(observe: u64, pid: u64) -> Result<[u64; 5], Error> {
 
 /// U04 S3b `0xD5`: the record `[assist_mask, key, state, unlock_epoch,
 /// switch_epoch]` of `pid`'s bound session, read with a `SESSION_OBSERVE`
-/// handle. The mask holds only `ASSIST_READ`/`ASSIST_ACT`. Only the
-/// `test-session-assist` profile has it; others answer ENOSYS (-2).
+/// handle. The mask holds only `ASSIST_READ`/`ASSIST_ACT`. A product with a
+/// sign-in has it, and the TEST profiles for assistive technology; others
+/// answer ENOSYS (-2).
 pub fn assist_of(observe: u64, pid: u64) -> Result<[u64; 5], Error> {
     session_record(0xD5, observe, pid)
 }

@@ -31,7 +31,7 @@ class Client:
         self.wire.flush()
         magic, error, cookie = struct.unpack(">IIQ", self.wire.read(16))
         assert (magic, cookie) == (ANSWER, 7)
-        return error, self.wire.read(length) if kind == READ else b""
+        return error, self.wire.read(length) if kind == READ and not error else b""
 
     def close(self):
         self.wire.write(struct.pack(">IHHQQI", REQUEST, 0, CLOSE, 7, 0, 0))
@@ -68,6 +68,21 @@ class Disk(unittest.TestCase):
                          [(0, b""), (0, b""), (0, b""), (EIO, b"")])
         self.disk.power_cut(keep=100)
         self.assertEqual(self.path.read_bytes()[1024:1536], b"b" * 100 + bytes(412))
+
+    def test_only_a_read_that_touches_the_worn_part_fails(self):
+        self.disk.unreadable = range(1024, 2048)
+        self.assertEqual(self.start((READ, 512, 512), (READ, 512, 513), (READ, 2047, 1), (READ, 2048, 4)),
+                         [(0, bytes(512)), (EIO, b""), (EIO, b""), (0, bytes(4))])
+
+    def test_a_write_can_be_refused_or_lost_and_a_flush_can_lie(self):
+        self.disk.read_only, self.disk.lost = range(0, 512), range(512, 1024)
+        steps = [(WRITE, at, 512, b"a" * 512) for at in (0, 512, 1024)]
+        self.assertEqual(self.start(*steps), [(EIO, b""), (0, b""), (0, b"")])
+        self.assertEqual(self.path.read_bytes()[:1536], bytes(1024) + b"a" * 512)
+        self.disk.lies = True
+        self.assertEqual(self.start((FLUSH,)), [(0, b"")])
+        self.disk.power_cut()
+        self.assertEqual(self.path.read_bytes(), bytes(4096))
 
     def test_a_flush_of_a_later_start_confirms_an_earlier_write(self):
         self.start((WRITE, 0, 512, b"a" * 512))

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "d736b45ef0f478827d743891bc065dd320cbab3c",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "Time limits that fit a physical NVMe disk (#1755)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel waits 10 s for a read or write of an NVMe disk and 30 s for its start after a reset, where it waited 5 s and 0.1 s. Tried in QEMU with a request that takes 7 s. No physical disk was measured, and physical disks stay refused."
+}

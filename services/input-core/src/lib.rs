@@ -141,6 +141,35 @@ impl Reply {
     pub const fn payload(&self) -> &[u8; wire::SIZE] {
         &self.payload
     }
+    /// Before its place is free again: the answer can hold a key.
+    pub fn erase(&mut self) {
+        self.payload.fill(0);
+        // Without this the compiler may leave out what nobody reads.
+        core::hint::black_box(&self.payload);
+    }
+}
+
+/// Who may get input (ADR-SECRET-ENTRY-20261231).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Console {
+    /// During a change. Keys only change what is held.
+    Nobody,
+    /// The process that asks for every secret.
+    Entry,
+    /// Whoever the compositor chooses.
+    Desktop,
+}
+
+fn moved(dx: i8, dy: i8) -> MouseEvent {
+    MouseEvent {
+        dx: i16::from(dx),
+        // The kernel counts down; the shared event contract counts up.
+        dy: -i16::from(dy),
+        buttons: MouseButtons::default(),
+        changed: MouseButtons::default(),
+        x_overflow: false,
+        y_overflow: false,
+    }
 }
 
 pub struct Service {
@@ -171,6 +200,10 @@ pub struct Service {
     source_alive: bool,
     compositor_alive: bool,
     halted: bool,
+    /// The client that asks for every secret. Without one the desktop always has the console.
+    entry: Option<u64>,
+    console: Console,
+    attention: bool,
 }
 
 impl Service {
@@ -240,7 +273,50 @@ impl Service {
             source_alive: true,
             compositor_alive: true,
             halted: false,
+            entry: None,
+            console: Console::Desktop,
+            attention: false,
         })
+    }
+    /// From now on the kernel decides who has the console, and until it does, nobody has it.
+    pub fn with_entry(mut self, id: u64) -> Result<Self, Error> {
+        self.client_id(id)?;
+        self.entry = Some(id);
+        self.console = Console::Nobody;
+        Ok(self)
+    }
+    /// The console changed to `number`. Nothing of the earlier input stays: no event, no last
+    /// key, and no count that tells how much was typed.
+    pub fn console(&mut self, number: u64, console: Console) -> Result<(), Error> {
+        let entry = self.entry.ok_or(Error::Configuration)?;
+        self.console = console;
+        for client in self.clients.iter_mut().flatten() {
+            (client.offered, client.cancel, client.sleeps) = (None, None, false);
+            // The kernel dropped every earlier message, so a new session can count from one.
+            client.last_request = 0;
+        }
+        self.last_control = 0;
+        // The place of the pointer can tell the last digit on a keyboard on the screen.
+        self.cursor = Cursor::new(self.configuration.width, self.configuration.height)
+            .ok_or(Error::Configuration)?;
+        let first = number.checked_mul(1 << 32).unwrap_or(0);
+        if self.router.forget(FocusOwner::new(entry), first).is_err()
+            || first < self.next_event && console != Console::Nobody
+        {
+            self.shutdown();
+            return Err(Error::CounterExhausted);
+        }
+        self.next_event = self.next_event.max(first);
+        self.clear_queue();
+        if console != Console::Entry && self.router.set_focus(None).is_err() {
+            self.shutdown();
+            return Err(Error::CounterExhausted);
+        }
+        Ok(())
+    }
+    /// Ctrl+Alt+Delete since the last call. No client gets that Delete.
+    pub fn take_attention(&mut self) -> bool {
+        core::mem::take(&mut self.attention)
     }
     pub const fn is_online(&self) -> bool {
         self.online && !self.halted
@@ -401,9 +477,32 @@ impl Service {
         Ok(id)
     }
     fn clear_queue(&mut self) {
-        self.queue.fill(None);
+        self.queue.iter_mut().for_each(Self::empty);
         self.head = 0;
         self.length = 0;
+    }
+    /// An empty place would still hold its event, which can be a key of a password. The two
+    /// kinds of event do not cover each other, so the place gets both first.
+    fn empty(place: &mut Option<Queued>) {
+        if let Some(entry) = place {
+            for event in [
+                Event::Key(KeyboardEvent {
+                    key: ui_core::PhysicalKey::Escape,
+                    action: ui_core::KeyAction::Release,
+                    modifiers: ui_core::KeyboardModifiers::default(),
+                }),
+                Event::Mouse {
+                    input: moved(0, 0),
+                    x: 0,
+                    y: 0,
+                },
+            ] {
+                entry.event = event;
+                // Without this the compiler may leave out what nobody reads.
+                core::hint::black_box(&*entry);
+            }
+        }
+        *place = None;
     }
     fn cancellation(&mut self, reason: CancelReason) -> Result<(), Error> {
         self.clear_queue();
@@ -544,6 +643,22 @@ impl Service {
             }
             KeyAction::Pulse => {}
         }
+        if self.entry.is_some() && input.key == PhysicalKey::Delete {
+            // What is physically held counts, also when the console changed since.
+            let held = |keys: [PhysicalKey; 2]| {
+                keys.iter()
+                    .any(|key| self.key_sources[*key as usize] & (PS2_KEY | USB_KEY) != 0)
+            };
+            if held([PhysicalKey::LeftControl, PhysicalKey::RightControl])
+                && held([PhysicalKey::LeftAlt, PhysicalKey::RightAlt])
+            {
+                self.attention |= input.action == KeyAction::Press;
+                // The router has to see a release, or the next press counts as held.
+                if input.action != KeyAction::Release {
+                    return Ok(());
+                }
+            }
+        }
         if let Some(routed) = self.router.route_key(input) {
             self.enqueue(routed.token(), Event::Key(routed.into_event()))?;
         }
@@ -569,15 +684,6 @@ impl Service {
     }
 
     fn change(&mut self, change: Change) -> Result<(), Error> {
-        let mouse = |dx: i8, dy: i8| MouseEvent {
-            dx: i16::from(dx),
-            // The kernel counts down; the shared event contract counts up.
-            dy: -i16::from(dy),
-            buttons: MouseButtons::default(),
-            changed: MouseButtons::default(),
-            x_overflow: false,
-            y_overflow: false,
-        };
         match change {
             Change::Key(usage, down) => match self.usb_keyboard.change(usage, down) {
                 Some(input) => self.route_key(USB_KEY, input),
@@ -589,12 +695,12 @@ impl Service {
                 if self.ps2_buttons & bit != 0 {
                     self.ps2_ignored |= bit;
                     self.ps2_buttons &= !bit;
-                    self.route_mouse(mouse(0, 0))?;
+                    self.route_mouse(moved(0, 0))?;
                 }
                 self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
-                self.route_mouse(mouse(0, 0))
+                self.route_mouse(moved(0, 0))
             }
-            Change::Move(dx, dy) => self.route_mouse(mouse(dx, dy)),
+            Change::Move(dx, dy) => self.route_mouse(moved(dx, dy)),
             Change::ReleaseAll => {
                 // The client cancels what it holds, so it needs no release events. The router
                 // must see them, or the next press would count as a key that is still held.
@@ -605,14 +711,20 @@ impl Service {
                     }
                 }
                 self.usb_buttons = 0;
-                self.route_mouse(mouse(0, 0))
+                self.route_mouse(moved(0, 0))
             }
         }
     }
     fn enqueue(&mut self, token: FocusToken, event: Event) -> Result<(), Error> {
         if self.length == QUEUE_CAPACITY {
             self.reset_input(CancelReason::QueueFull, false)?;
-            return Err(Error::QueueFull);
+            // A client that reads nothing must not make the source start again: that would
+            // lose a Ctrl+Alt+Delete which is under way.
+            return if self.entry.is_some() {
+                Ok(())
+            } else {
+                Err(Error::QueueFull)
+            };
         }
         let sequence = self.sequence()?;
         self.queue[(self.head + self.length) % QUEUE_CAPACITY] = Some(Queued {
@@ -631,6 +743,9 @@ impl Service {
         if request.id == u64::MAX {
             self.shutdown();
             return Err(Error::CounterExhausted);
+        }
+        if self.console != Console::Desktop {
+            return Err(Error::WrongRole);
         }
         let owner = if request.arg0 == 0 {
             None
@@ -710,6 +825,13 @@ impl Service {
         }
         Self::advance(&mut client.last_request, request.id)?;
         client.sleeps = false;
+        if match self.console {
+            Console::Nobody => true,
+            Console::Entry => self.entry != Some(id),
+            Console::Desktop => self.entry == Some(id),
+        } {
+            return Err(Error::Access);
+        }
         if request.operation == Operation::Ack {
             if client.offered != Some(request.arg0) {
                 return Err(Error::StaleAck);
@@ -726,7 +848,7 @@ impl Service {
                         && self.router.is_current(entry.token)
                 })
             {
-                self.queue[self.head] = None;
+                Self::empty(&mut self.queue[self.head]);
                 self.head = (self.head + 1) % QUEUE_CAPACITY;
                 self.length -= 1;
             } else {

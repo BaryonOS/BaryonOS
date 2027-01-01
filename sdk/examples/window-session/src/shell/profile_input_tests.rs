@@ -806,8 +806,10 @@ fn first_sign_in_leaves_files_visible_and_respects_later_window_choices() {
     assert!(shell.finish_unlock());
     assert!(!shell.minimized(0));
     assert!(shell.minimized(1) && !shell.closed[1]);
+    assert_eq!(shell.unopened(), 1);
 
     shell.reveal(1);
+    assert_eq!(shell.unopened(), 0);
     shell.lock();
     type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
     let request = submit_with_button(&mut shell);
@@ -821,6 +823,84 @@ fn first_sign_in_leaves_files_visible_and_respects_later_window_choices() {
     assert!(shell.broker_reply(BrokerReply::opened(request)));
     assert!(shell.finish_unlock());
     assert!(!shell.minimized(1));
+}
+
+#[test]
+fn windows_counts_only_what_a_person_opened_or_can_see() {
+    let (mut shell, request) = opening();
+    assert!(shell.configure_apps(5));
+    shell.run[..5].fill(Run::Running);
+    assert!(shell.broker_reply(BrokerReply::opened(request)));
+    assert!(shell.finish_unlock());
+    let count = |shell: &Shell<_, _>| {
+        Orbit::with_apps(1920, 1080, 1, 100, &shell.closed[..5])
+            .with_unopened(shell.unopened())
+            .window_count()
+    };
+    assert_eq!(count(&shell), "1");
+    assert!((1..5).all(|i| shell.minimized(i) && !shell.closed[i]));
+    assert_eq!(shell.window_status(3), UI.closed());
+    shell.reveal(3);
+    assert_eq!(count(&shell), "2");
+    assert_eq!(shell.window_status(3), UI.switch_open());
+    // A minimized window stays open, and an app that ended was never one.
+    shell.hidden[3] = true;
+    assert_eq!(count(&shell), "2");
+    shell.closed[4] = true;
+    assert_eq!(count(&shell), "2");
+    // Showing the desktop closes nothing.
+    assert!(shell.toggle_desktop());
+    assert_eq!(count(&shell), "2");
+    assert!((0..5).all(|i| shell.is_window(i) == [0, 3].contains(&i)));
+}
+
+/// The desktop from a USB drive has no account and shows Calculator beside Files.
+#[test]
+fn a_session_without_an_account_counts_the_same_only_where_people_try_it() {
+    fn enter(shell: &mut Shell) {
+        shell.open(Page::Users);
+        shell.activate(2);
+        shell.activate(5);
+        assert!(shell.finish_unlock());
+    }
+    let mut shell = Shell::new(false);
+    assert!(shell.configure_apps(5));
+    let windows = |shell: &Shell<_, _>| (0..5).filter(|&i| shell.is_window(i)).count();
+    // The USB drive starts on the desktop, without a sign-in page before it.
+    assert_eq!(shell.page(), Page::Desktop);
+    assert_eq!(windows(&shell), if TRY { 2 } else { 5 });
+    shell.reveal(3);
+    shell.lock();
+    enter(&mut shell);
+    assert!(shell.is_window(3) && !shell.minimized(3), "a lock keeps it");
+    assert_eq!(windows(&shell), if TRY { 3 } else { 5 });
+}
+
+#[test]
+fn the_overview_and_alt_tab_show_the_windows_that_are_counted() {
+    let mut scene = crate::scene::Scene::with_apps(1920, 1080, 1, &[1, 2, 3, 4, 5]).unwrap();
+    scene.shell.open(Page::Desktop);
+    let shown = |scene: &crate::scene::Scene| {
+        (0..5)
+            .filter(|&i| scene.switcher_card(i).width != 0)
+            .collect::<std::vec::Vec<_>>()
+    };
+    let first: &[usize] = if TRY { &[0, 1] } else { &[0, 1, 2, 3, 4] };
+    assert_eq!(shown(&scene), first);
+    for index in 1..5 {
+        scene.shell.hidden[index] = true;
+        scene.shell.unopened[index] = true;
+    }
+    assert_eq!(shown(&scene), [0]);
+    assert!(scene.switcher_preview(2).is_err());
+    // The button in Orbit still reaches the app, and then it is a window.
+    assert_ne!(scene.task_button(2).width, 0);
+    scene.shell.reveal(2);
+    assert_eq!(shown(&scene), [0, 2]);
+    scene.cycle().unwrap();
+    assert_eq!(scene.focused, 2);
+    scene.cycle().unwrap();
+    assert_eq!(scene.focused, 0);
 }
 
 #[test]
@@ -2443,6 +2523,34 @@ fn enlarged_controls_leave_room_for_power_and_recovery_errors() {
                     c.bounds,
                     power.bounds
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_notice_of_settings_is_whole_and_clear_of_every_row() {
+    let backing = std::vec![0; crate::scene::MAX_PIXELS];
+    for (w, h, scale) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+        for percent in [100, 125, 150, 200] {
+            let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+            scene.shell.settings.text_percent = percent;
+            scene.shell.open(Page::Settings);
+            for category in 0..7 {
+                scene.shell.settings.select(category);
+                scene.shell.notice.set(UI.settings_restored());
+                let mut frame = std::vec![0; (w * h) as usize];
+                let texts = nieuw_os_graphics::probe::record(|| {
+                    let all = Rect::new(0, 0, w, h);
+                    scene.render(all, &mut frame, &backing).unwrap();
+                });
+                let what = std::format!("{w}x{h}@{scale} {percent}% {category}");
+                let notice = texts.iter().find(|t| t.text == UI.settings_restored());
+                let notice = notice.expect(&what);
+                assert_eq!(notice.lost, 0, "{what}");
+                for c in scene.shell.controls(w, h, scale).iter().flatten() {
+                    assert!(!c.bounds.intersects(notice.ink), "{what}: {}", c.label);
+                }
             }
         }
     }

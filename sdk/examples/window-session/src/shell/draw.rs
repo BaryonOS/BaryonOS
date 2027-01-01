@@ -2,6 +2,25 @@
 use super::*;
 
 impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
+    /// Display scale times the stored pointer size (large 2x, extra large 3x).
+    pub(crate) fn pointer_scale(&self, scale: u32) -> u32 {
+        let size = match self.pointer.0 {
+            settings::PointerSize::Standard => 1,
+            settings::PointerSize::Large => 2,
+            settings::PointerSize::ExtraLarge => 3,
+        };
+        scale * cursor::SCALE_ONE * size
+    }
+    pub(crate) fn pointer_style(&self) -> cursor::Style {
+        if self.settings().theme() != settings::Theme::Contrast {
+            return crate::scene::POINTER_STYLE;
+        }
+        let palette = settings::colors(settings::Theme::Contrast);
+        cursor::Style {
+            ink: palette.text,
+            halo: palette.panel,
+        }
+    }
     pub fn render(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, focused: usize) {
         self.render_with_hover(c, width, height, scale, focused, None, None);
     }
@@ -55,6 +74,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 1
             };
             c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
+            if action.id == desktop::DOCUMENT {
+                let y = r.y - (small.height() + 6 * scale) as i32;
+                c.text(r.x, y, UI.documents(), small, pal.text);
+            }
             if action.id >= desktop::WINDOW {
                 let y = mid - ((bold.height() + small.height() + 4 * scale) / 2) as i32;
                 c.symbol(
@@ -77,13 +100,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 action.icon,
                 k.dock_accent,
             );
-            c.text(
-                r.x + 44 * s,
-                mid - 10 * s - up(Size::Body),
-                action.label,
-                bold,
-                k.dock_text,
-            );
+            let (x, y) = (r.x + 44 * s, mid - 10 * s - up(Size::Body));
+            let whole = desktop::part(action.label, bold, r.width - 60 * scale);
+            c.text(x, y, whole, bold, k.dock_text);
+            if whole.len() < action.label.len() {
+                c.text(x + bold.measure(whole) as i32, y, "…", bold, k.dock_text);
+            }
         }
         if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
             return;
@@ -111,6 +133,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             &self.closed[..self.app_count],
             self.clock_utc,
         )
+        .with_unopened(self.unopened())
         .draw(
             c,
             backdrop,

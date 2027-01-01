@@ -104,7 +104,9 @@ fn brussels() -> Zone {
 
 #[test]
 fn a_place_chosen_in_settings_moves_the_clock_and_can_go_back() {
+    // The names of documents stay off the desktop through every step.
     let plain = Record::new(Theme::Dark, 100, false).unwrap();
+    let plain = plain.with_hide_documents(true);
     let mut shell = desktop(plain);
     assert_eq!((shell.clock(), shell.date()), ("23:30", "2026-06-30"));
     shell.open(Page::Settings);
@@ -146,6 +148,21 @@ fn a_place_chosen_in_settings_moves_the_clock_and_can_go_back() {
     click(&mut shell, UI.undo_change());
     assert_eq!(answer(&mut shell, COMMITTED, None), plain);
     assert_eq!((shell.clock(), shell.date()), ("23:30", "2026-12-31"));
+}
+
+#[test]
+fn showing_the_documents_keeps_the_place() {
+    let stored = Record::new(Theme::Dark, 100, false).unwrap();
+    let stored = stored.with_zone(brussels()).with_hide_documents(true);
+    let mut shell = desktop(stored);
+    shell.open(Page::Settings);
+    click(&mut shell, UI.privacy());
+    click(&mut shell, UI.desktop_documents());
+    assert_eq!(
+        answer(&mut shell, COMMITTED, None),
+        stored.with_hide_documents(false)
+    );
+    assert_eq!(shell.clock(), "01:30");
 }
 
 #[test]

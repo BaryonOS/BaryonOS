@@ -1421,3 +1421,79 @@ fn a_held_trial_start_abandons_nothing() {
         }
     }
 }
+
+/// Item 10 of ADR-B03-RECOVERY-SLOTS-20261222 over every store, release slot, TPM and state of
+/// both recovery slots: only a settled start without a usable image restores, never into a slot
+/// that cannot be read, and the plan made again after it writes nothing.
+#[test]
+fn a_missing_recovery_image_comes_back_only_in_a_settled_start() {
+    let mut found: Vec<Result<SlotView, Reject>> = vec![Err(Reject::Read), Err(Reject::Digest)];
+    found.extend((0..=MAX_VERSION).map(|v| Ok(view(Some((v, 0))).unwrap())));
+    let (mut restored, mut unreadable) = (0, 0);
+    for store in &stores() {
+        for a in disk_options() {
+            for b in disk_options() {
+                for dev in DEVS {
+                    let obs = observe(store, &[a, b], 0, dev);
+                    for &x in &found {
+                        for &y in &found {
+                            for confirmed in [false, true] {
+                                let mut slots = [x.ok(), y.ok()];
+                                let make = |slots: &_| {
+                                    product_step(&obs, HEALTH_LIST_1, true, slots, MIN, confirmed)
+                                };
+                                let plan = make(&slots);
+                                let target = restore_target(&obs, &plan, &[x, y], MIN);
+                                let settled = dev == Dev::Verified
+                                    && store.uefi != 0
+                                    && store.uefi == store.floor_value()
+                                    && plan.writes.is_empty()
+                                    && !matches!(plan.outcome, Outcome::Handover(h) if matches!(h.mode, Mode::Trial(_)))
+                                    && !has_held(&plan);
+                                let lost = select_recovery(&slots, Some(store.uefi), MIN).is_none();
+                                assert_eq!(target.is_some(), settled && lost, "{obs:?} {plan:?}");
+                                let Some(target) = target else { continue };
+                                let Ok(slot) = target else {
+                                    assert_eq!([x, y], [Err(Reject::Read); 2]);
+                                    unreadable += 1;
+                                    continue;
+                                };
+                                assert_ne!([x, y][usize::from(slot)], Err(Reject::Read));
+                                // The inbox may also be newer than the floor.
+                                for version in store.uefi.max(MIN)..=MAX_VERSION + 1 {
+                                    slots[usize::from(slot)] = view(Some((version, 0)));
+                                    let again = make(&slots);
+                                    assert!(again.writes.is_empty(), "{again:?}");
+                                    match (plan.outcome, again.outcome) {
+                                        (Outcome::Handover(old), Outcome::Handover(new)) => {
+                                            assert_eq!(old, new)
+                                        }
+                                        (_, Outcome::Handover(new)) => assert_eq!(
+                                            (new.mode, new.slot, new.version),
+                                            (Mode::Recovery, slot, version)
+                                        ),
+                                        (_, halt) => panic!("{halt:?}"),
+                                    }
+                                    restored += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        restored > 1000 && unreadable > 100,
+        "{restored} {unreadable}"
+    );
+}
+
+fn has_held(plan: &Plan) -> bool {
+    plan.markers.iter().any(|m| {
+        matches!(
+            m,
+            Marker::RecoveryNotInstalled(_) | Marker::RecoveryUnconfirmed(_)
+        )
+    })
+}

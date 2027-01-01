@@ -108,6 +108,10 @@ mod tests {
         }
         let scale = Scale::fitting(1, 125, (400, 300), (320, 240)).unwrap();
         assert_eq!((scale.percent(), 10 * scale), (125, 13));
+        // A text of 100 percent on a page of 150 is as large as the page.
+        let body = Font::new(Size::Body, Weight::Regular, false).percent(150);
+        let large = Scale::new(1, 150).font_at(Size::Body, Weight::Regular, 100);
+        assert_eq!(large.em(), body.em());
         for at in 0..200 {
             assert_eq!(
                 scale.span(at, 9) + scale.span(at + 9, 4),

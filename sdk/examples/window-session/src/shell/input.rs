@@ -181,6 +181,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.close_reset();
                 }
                 // Apps may never deliver a complete frame; Escape must cancel.
+                // With the pages of sign-in in another process there is no page to go back to:
+                // the apps are ended by their own limits, and Ctrl+Alt+Delete locks.
+                Page::Unlocking if cfg!(feature = "console") => {}
                 Page::Unlocking => self.lock(),
                 Page::Search
                 | Page::Settings
@@ -806,7 +809,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.page == Page::Desktop
             && matches!(
                 self.pressed,
-                Some(RESTORE_WINDOWS | desktop::FIND | desktop::FILES | desktop::WINDOW..)
+                Some(RESTORE_WINDOWS | desktop::FIND | desktop::FILES | desktop::DOCUMENT..)
             )
     }
     /// A press on a key or the restore button keeps its release, even over Orbit.
