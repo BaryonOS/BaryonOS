@@ -25,6 +25,8 @@ impl AuthBroker for Password {
 
 #[test]
 fn one_answer_brings_the_language_and_the_name_of_the_layout() {
+    #[cfg(feature = "dutch-from-file")]
+    nieuw_os_graphics::probe::in_every_language(|_| {});
     set_language(Some("en"));
     let id = AccountId::new(1).unwrap();
     let list = Box::leak(Box::new([LocalProfile { id, name: "Anna" }]));

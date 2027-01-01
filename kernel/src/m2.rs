@@ -53,6 +53,8 @@ mod ports;
     feature = "acpi-s5-core"
 ))]
 pub(crate) mod power;
+#[cfg(any(feature = "native-window-session", feature = "native-hw-inventory"))]
+mod protections;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]
 mod rtc;
 #[cfg(feature = "second-clock")]
@@ -428,8 +430,15 @@ extern "C" fn run() -> ! {
     arch::stray_interrupt();
     #[cfg(feature = "test-m3-syscall")]
     arch::leave_syscall_on();
+    #[cfg(any(
+        feature = "test-m3-user-read",
+        feature = "test-m3-user-write",
+        feature = "test-m3-user-exec"
+    ))]
+    arch::open_firmware_tables();
     arch::protection();
     arch::activate(paging.root);
+    arch::page_protection();
     #[cfg(feature = "framebuffer")]
     crate::framebuffer::activated();
     #[cfg(feature = "firmware-screen")]
@@ -437,6 +446,8 @@ extern "C" fn run() -> ! {
         crate::screen::moved();
         serial::require();
     }
+    #[cfg(any(feature = "native-window-session", feature = "native-hw-inventory"))]
+    protections::report();
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
     // The pool was filled from the memory map alone: reading these tables already needs pages.
     let devices = _discovery.device_memory().into_iter().flatten();

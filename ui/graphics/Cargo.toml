@@ -12,6 +12,8 @@ locale-nl = []
 inter-atlas = []
 # Letters come from the language file; build in only the emergency set.
 compact-atlas = ["inter-atlas", "text-scale"]
+# Dutch comes from the language file too, for a program in an image that always has one.
+dutch-from-file = []
 # Host tests only: record each drawn text and whether it can be read.
 text-probe = []
 # Keep fixed-size applications within their native code budget.
