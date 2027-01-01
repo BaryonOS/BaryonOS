@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "17a7e061aafd7f935a9d471aec7eba6f75e6bea8",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/app-question-rules",
+  "task": "Messages and init rules for the question which document an app may have (#2517)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The message format and the rules of init from ADR-APP-QUESTIONS-20261224 exist with host tests. No process uses them yet, so nothing changes in the product and no criterion is affected."
+}
