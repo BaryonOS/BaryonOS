@@ -129,6 +129,7 @@ impl<H: Host> Guarded<H> {
         let device = self.device().ok_or(Error::Offline)?;
         let result = device.poll_into(now_ms, output)?;
         if result.is_some() && self.device().is_none() {
+            output.fill(0);
             return Err(Error::Io);
         }
         Ok(result)

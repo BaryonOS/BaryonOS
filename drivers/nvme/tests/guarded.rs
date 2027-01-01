@@ -407,6 +407,7 @@ fn a_range_gives_no_answer_after_the_controller_strayed_and_is_wiped_at_the_clos
     assert!(bus.0.borrow().range.iter().all(|byte| *byte == 0));
     seen.borrow_mut().stray_at_check = Some(2);
     assert_eq!(disk.completion(0, &mut answer), Err(Error::Io));
+    assert_eq!(answer, [0], "nothing of a refused answer is left");
     assert!(disk.revoked() && disk.device().is_none());
     assert!(bus.0.borrow().range.iter().all(|byte| *byte == 0xff));
 }
