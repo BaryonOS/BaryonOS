@@ -154,6 +154,14 @@ fn text(reason: &[u8]) -> [&'static [u8]; 3] {
             b"Keep this drive as it is. Do not format it. If you have\r\n\
               another drive with Baryon OS, start from that drive.",
         ],
+        b"OLD_STORE" => [
+            b"L13",
+            b"Another version of Baryon OS installed this disk, and this\r\n\
+              version cannot use it. Nothing was changed.",
+            b"To use this version, Baryon OS must be installed again.\r\n\
+              That erases the disk, so save your files first with the\r\n\
+              version that installed it.",
+        ],
         _ => [b"L0", b"The reason is not known.", AGAIN],
     }
 }

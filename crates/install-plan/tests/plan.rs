@@ -146,12 +146,12 @@ fn identity_is_compared_exactly() {
 #[test]
 fn the_layout_has_the_sizes_of_the_medium_and_room_for_the_volume() {
     assert_eq!(FIRMWARE_SECTORS, 64 * 2048);
-    assert_eq!(STORE_SECTORS, 196_680);
+    assert_eq!(STORE_SECTORS, 786_752);
     assert_eq!(MIN_DATA_SECTORS, 64 * 2048);
     // Four reserved sectors before the volume.
     const { assert!(4 + volume_core::VOLUME_SECTORS_V5 <= MIN_DATA_SECTORS) };
-    // 1 MiB with the table, 64 and 97 MiB of copies, the data, the second table.
-    assert_eq!(MIN_TARGET_SECTORS, 162 * 2048 + MIN_DATA_SECTORS + 33);
+    // 1 MiB with the table, 64 and 385 MiB of copies, the data, the second table.
+    assert_eq!(MIN_TARGET_SECTORS, 450 * 2048 + MIN_DATA_SECTORS + 33);
 }
 
 /// An installer that never finds anything of its own.
