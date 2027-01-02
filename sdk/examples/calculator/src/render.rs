@@ -780,23 +780,34 @@ impl Paint<'_> {
         for y in r.y.max(tile.y)..(r.y + r.height as i32).min(tile.y + tile.height as i32) {
             let dy = (y - r.y) as u32;
             let row = blend(end, start, (255 * dy / (r.height - 1)) as u8);
+            let near_end = dy < radius || dy + radius >= r.height;
             for x in r.x.max(tile.x)..(r.x + r.width as i32).min(tile.x + tile.width as i32) {
+                let dx = (x - r.x) as u32;
                 let color = if primary {
                     row
                 } else if pressed {
                     secondary
                 } else {
-                    let distance = 7 * (x - r.x) as u32 + 15 * dy;
-                    let alpha = (highlight >> 24) * fade.saturating_sub(distance) / fade;
-                    let face = blend(highlight, secondary, alpha as u8);
+                    let distance = 7 * dx + 15 * dy;
+                    let face = if distance < fade {
+                        let alpha = (highlight >> 24) * (fade - distance) / fade;
+                        blend(highlight, secondary, alpha as u8)
+                    } else {
+                        secondary
+                    };
                     if dy < 1 * self.scale {
                         blend(rim, face, (rim >> 24) as u8)
                     } else {
                         face
                     }
                 };
-                self.canvas
-                    .blend_pixel(x, y, color, rounded_coverage(r, radius, x, y));
+                // Only the four corner squares can have partial coverage.
+                let coverage = if near_end && (dx < radius || dx + radius >= r.width) {
+                    rounded_coverage(r, radius, x, y)
+                } else {
+                    255
+                };
+                self.canvas.blend_pixel(x, y, color, coverage);
             }
         }
     }

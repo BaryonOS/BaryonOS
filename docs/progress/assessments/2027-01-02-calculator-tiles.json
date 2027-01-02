@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-02",
+  "source_commit": "8cb8270c7701840f05085af01ce1143233e21eee",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "codex/f-calculator-tiles-02",
+  "task": "Reduce redundant Calculator keycap sampling and colour blending",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The tiled renderer avoids multisampling straight key areas and blending an exhausted highlight. Host comparisons cover edge pixels and the existing readability matrix. No new native acceptance or hosted throughput claim."
+}

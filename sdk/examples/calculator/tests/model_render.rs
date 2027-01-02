@@ -381,6 +381,49 @@ fn image(model: &Model, view: Viewport) -> Vec<u32> {
 }
 
 #[test]
+fn tiled_primary_edges_match_full_coverage_sampling() {
+    use nieuw_os_graphics::{
+        blend, rounded_coverage,
+        tokens::{component::button::RADIUS, dark},
+        Rect as GraphicRect,
+    };
+    for (width, height, scale) in [(481, 183, 1), (640, 480, 2)] {
+        let view = Viewport::new(width, height, scale).unwrap();
+        let key = Layout::new(view).button(17);
+        let r = GraphicRect::new(
+            (key.x * scale) as i32,
+            (key.y * scale) as i32,
+            key.width * scale,
+            key.height * scale,
+        );
+        let pixels = image(&Model::new(), view);
+        let radius = RADIUS * scale;
+        for dy in 0..r.height {
+            let y = r.y + dy as i32;
+            let face = blend(
+                dark::COLOR_BUTTON_PRIMARY_BG_END,
+                dark::COLOR_BUTTON_PRIMARY_BG_START,
+                (255 * dy / (r.height - 1)) as u8,
+            );
+            // Both edges and their first straight column, clear of the label.
+            for dx in (0..=radius).chain(r.width - radius - 1..r.width) {
+                let x = r.x + dx as i32;
+                let expected = blend(
+                    face,
+                    ORBITAAL_DARK.surface,
+                    rounded_coverage(r, radius, x, y),
+                );
+                assert_eq!(
+                    pixels[(y as u32 * width + x as u32) as usize],
+                    expected,
+                    "{x},{y}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn orbitaal_primary_focus() {
     use nieuw_os_graphics::tokens::dark;
     for (width, height, scale) in [(320, 240, 1), (640, 480, 2)] {
