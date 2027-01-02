@@ -2306,7 +2306,7 @@ impl Scene {
 
     /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
-        if let Some((_, area)) = self.today_lines()[4] {
+        if let Some((_, area)) = self.today_lines()[crate::apps::APP_SLOTS.len()] {
             damage.mark(Rect::new(
                 area.x,
                 area.y,
@@ -4726,7 +4726,7 @@ impl Damage {
     pub fn track_title_controls(&mut self, scene: &Scene) {
         let notice = scene.notification(0).map(|row| row.from);
         if self.today_notice != notice {
-            if let Some((_, area)) = scene.today_lines()[4] {
+            if let Some((_, area)) = scene.today_lines()[crate::apps::APP_SLOTS.len()] {
                 self.mark(area);
             }
             self.today_notice = notice;
@@ -4999,7 +4999,10 @@ mod tests {
         sh.mouse(pos, true, true, 1280, 720, 1);
         sh.mouse(pos, false, false, 1280, 720, 1);
         let lines = scene.today_lines();
-        for (i, label) in [(0, UI.files()), (4, UI.no_notifications())] {
+        for (i, label) in [
+            (0, UI.files()),
+            (crate::apps::APP_SLOTS.len(), UI.no_notifications()),
+        ] {
             let (name, area) = lines[i].unwrap();
             assert_eq!(name, label);
             let mut pixels = std::vec![0; (area.width * area.height) as usize];
@@ -5009,7 +5012,7 @@ mod tests {
         let mut damage = Damage::new(1280, 720).unwrap();
         scene.note_app(0, true, &mut damage);
         damage.track_title_controls(&scene);
-        let (name, r) = scene.today_lines()[4].unwrap();
+        let (name, r) = scene.today_lines()[crate::apps::APP_SLOTS.len()].unwrap();
         assert_eq!(name, UI.files());
         assert!(core::iter::from_fn(|| damage.next_tile()).any(|tile| tile.intersects(r)));
         scene.shell.open(crate::shell::Page::Lock);
@@ -5118,6 +5121,38 @@ mod tests {
             assert!(scene
                 .shell
                 .selected_desktop_mode(actions[4].as_ref().unwrap().id));
+        }
+    }
+
+    #[test]
+    fn desktop_modes_work_list_names_every_restored_window_when_space_allows() {
+        let mut scene = Scene::with_apps(1920, 1080, 1, &[1, 2, 3, 4, 5, 6]).unwrap();
+        enter_desktop(&mut scene, true);
+        let sh = &mut scene.shell;
+        for i in 0..6 {
+            sh.reveal(i);
+        }
+        sh.key(
+            KeyboardEvent {
+                key: PhysicalKey::D,
+                action: KeyAction::Press,
+                modifiers: ui_core::KeyboardModifiers {
+                    left_super: true,
+                    ..Default::default()
+                },
+            },
+            1920,
+            1080,
+            1,
+        );
+        let lines = scene.today_lines();
+        for (i, app) in crate::apps::APP_SLOTS.iter().enumerate() {
+            let (name, r) = lines[i].unwrap();
+            assert_eq!(name, app.label());
+            assert!(lines[..i]
+                .iter()
+                .flatten()
+                .all(|(_, other)| !r.intersects(*other)));
         }
     }
 

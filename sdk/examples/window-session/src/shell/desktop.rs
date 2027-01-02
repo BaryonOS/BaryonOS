@@ -397,10 +397,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 })
                 .map(|j| super::APP_SLOTS[j].label())
                 .peekable();
-            for row in 0..count {
+            let room = r.width.saturating_sub(48 * scale);
+            let gap = 16 * scale;
+            let half = room.saturating_sub(gap) / 2;
+            // Keep the summary in reading order. Never squeeze a translated
+            // name to make a second column fit.
+            let windows = if i == 0 { work.clone().count() } else { 0 };
+            let split = windows > count && work.clone().all(|label| font.measure(label) <= half);
+            let rows = if split {
+                count.min(windows.div_ceil(2))
+            } else {
+                count
+            };
+            let capacity = if split {
+                (2 * rows).min(super::APP_SLOTS.len())
+            } else {
+                rows
+            };
+            let room = if split { half } else { room };
+            for row in 0..capacity {
                 let text = if i == 0 {
                     match work.next() {
-                        Some(_) if row > 0 && row + 1 == count && work.peek().is_some() => "…",
+                        Some(_) if row > 0 && row + 1 == capacity && work.peek().is_some() => "…",
                         Some(label) => label,
                         None if row == 0 => UI.no_windows(),
                         None => break,
@@ -412,13 +430,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         _ => break,
                     }
                 };
-                let room = r.width.saturating_sub(48 * scale);
                 if font.measure(text) <= room {
-                    lines[4 * i + row] = Some((
+                    let x = 24 * scale + if row >= rows { room + gap } else { 0 };
+                    lines[super::APP_SLOTS.len() * i + row] = Some((
                         text,
                         Rect::new(
-                            r.x + (24 * scale) as i32,
-                            r.y + (first + row as u32 * line) as i32,
+                            r.x + x as i32,
+                            r.y + (first + (row % rows) as u32 * line) as i32,
                             room,
                             font.height(),
                         ),
