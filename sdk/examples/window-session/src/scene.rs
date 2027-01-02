@@ -3158,7 +3158,9 @@ impl Scene {
     pub fn ask_stop(&mut self, operation: u8, now: u64) {
         let page = self.shell.page();
         let anyway = self.shell.stops_anyway();
-        let stop = self.stop.get_or_insert((operation, page, now, None, anyway));
+        let stop = self
+            .stop
+            .get_or_insert((operation, page, now, None, anyway));
         (stop.0, stop.1, stop.4) = (operation, page, anyway);
     }
 
