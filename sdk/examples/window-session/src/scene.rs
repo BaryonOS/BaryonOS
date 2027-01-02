@@ -5160,12 +5160,13 @@ mod tests {
     #[test]
     fn desktop_modes_explicit_work_dismisses_welcome_but_keeps_empty() {
         use crate::session::AccountId;
-        for key in [PhysicalKey::E, PhysicalKey::D] {
+        for key in [Some(PhysicalKey::E), Some(PhysicalKey::D), None] {
             let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
             scene
                 .shell
                 .created_profile_for_test(AccountId::new(1).unwrap());
             enter_desktop(&mut scene, true);
+            let files = scene.orbit().app(0);
             let sh = &mut scene.shell;
             let heading = |sh: &crate::shell::Shell| {
                 sh.desktop_date(&sh.desktop_actions(1280, 720, 1), 1)
@@ -5189,7 +5190,14 @@ mod tests {
                     );
                 }
             };
-            chord(sh, key);
+            if let Some(key) = key {
+                chord(sh, key);
+            } else {
+                let at = (files.x as u32 + 3, files.y as u32 + 3);
+                let effect = sh.mouse(at, true, true, 1280, 720, 1);
+                assert_eq!(effect.command, crate::shell::Command::Activate(0));
+                sh.mouse(at, false, false, 1280, 720, 1);
+            }
             assert!(!sh.hidden[0]);
             chord(sh, PhysicalKey::D);
             assert!(sh.desktop_is_bare());

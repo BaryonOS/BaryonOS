@@ -628,8 +628,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     for index in 0..self.app_count {
                         if !self.closed[index] && hit(orbit.app(index)) {
                             // A stopped app shows its window, which offers to open it again.
-                            self.reveal(index);
-                            return Effect::take(true, Command::Activate(index));
+                            return Effect::take(true, self.choose_window(index));
                         }
                     }
                     return Effect::take(false, Command::None);

@@ -2600,6 +2600,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         true
     }
+    // Automatic focus changes also use reveal and must not dismiss Welcome.
+    fn choose_window(&mut self, index: usize) -> Command {
+        self.just_created = None;
+        self.reveal(index);
+        Command::Activate(index)
+    }
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
             self.set_settings_notice(UI.not_installed());
@@ -2609,11 +2615,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else if self.closed[index] {
             self.set_settings_notice(UI.closed());
         } else {
-            // Only a deliberate opening ends Welcome. Automatic focus changes also use reveal.
-            self.just_created = None;
-            self.reveal(index);
+            let command = self.choose_window(index);
             self.open(Page::Desktop);
-            return Command::Activate(index);
+            return command;
         }
         Command::None
     }
