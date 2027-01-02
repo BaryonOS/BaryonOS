@@ -1,9 +1,9 @@
 {
   "date": "2027-01-02",
-  "source_commit": "b1b23f02a5a94eed91e361308cb217f5c092ad63",
+  "source_commit": "8e3a9dfbfa44fa08f8551b1a8be4cb97b6295602",
   "assessment_basis": "tested_commit",
   "branch": "codex/horizon-now",
   "task": "Distinguish the initial welcome from a returning account and restore windows from Now",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Files remains the opening application. The desktop uses Now on a returning account and offers Menu and Settings in Empty for the matching newly created profile. Six host regressions cover the work card, notification display, welcome, compact navigation, date and document withdrawal. The window session host suite passed 1172 tests with two ignored. Clippy, formatting and the catalogue check passed. The earlier installed result on edbb380b164e does not cover the new start or withdrawal within an input batch. Installed verification of the new source, persistent choice and direct note and file search actions remain open. No criterion is accepted."
+  "summary": "49/100 unchanged. Files remains the opening application. Installed TEST on b1b23f02 showed Now on the desktop after cold sign-in. At 200% in Dutch the mode row, restore card and notification heading and source matched the host reference. Restoring the previous layout returned to Spreadsheets. Subsequent host changes show more window names in two columns and distinguish minimised compact cards. Seven focused tests and the window session suite passed (1173 passed, two ignored), as did formatting and Clippy. The matching new profile welcome and later layout changes have host coverage only. Persistent choice, direct note and file search actions and starting directly on the desktop remain open. No criterion is accepted."
 }
