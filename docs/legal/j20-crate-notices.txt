@@ -96,6 +96,10 @@ hybrid-array 0.4.15
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
   Copyright (c) 2022-2026 The RustCrypto Project Developers
 
+hybrid-array 0.4.16
+  Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
+  Copyright (c) 2022-2026 The RustCrypto Project Developers
+
 inout 0.2.6
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
   Copyright (c) 2022-2025 The RustCrypto Project Developers

@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-02",
+  "source_commit": "b6e3beb42e8b3b6e8263fd4af82f820b9fbf2318",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "dependabot/cargo/crates/security-key-session/cargo-3c1bd14a98",
+  "task": "Align the root and SDK locks and package notices with hybrid-array 0.4.16",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The two remaining lockfiles match the dependency update. The notice set includes both versions under the existing licence election. This does not establish native or release acceptance."
+}

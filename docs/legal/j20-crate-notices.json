@@ -282,6 +282,21 @@
       ]
     },
     {
+      "name": "hybrid-array",
+      "version": "0.4.16",
+      "profile": "A",
+      "upstream_licence": "MIT OR Apache-2.0",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9"
+      },
+      "copyright": [
+        "Copyright (c) 2022-2026 The RustCrypto Project Developers"
+      ]
+    },
+    {
       "name": "inout",
       "version": "0.2.6",
       "profile": "A",
