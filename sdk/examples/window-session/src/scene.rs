@@ -5110,11 +5110,38 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "try-session")]
+    #[test]
+    fn desktop_modes_try_opens_files_without_an_account() {
+        let scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3]).unwrap();
+        let sh = &scene.shell;
+        assert_eq!(sh.page(), crate::shell::Page::Desktop);
+        assert!(sh.local_account().is_none());
+        assert!(!sh.hidden[0]);
+        assert_eq!(sh.unopened(), 1);
+        assert!(sh.desktop_actions(1280, 720, 1)[3..6]
+            .iter()
+            .all(Option::is_none));
+    }
+
+    fn first_sign_in_scene() -> Scene {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        if crate::shell::TRY {
+            // The USB shell has already entered Desktop. Configure a separate
+            // locked shell for the first account unlock, before any desktop.
+            let mut shell = crate::shell::Shell::new(false);
+            shell.open(crate::shell::Page::Lock);
+            assert!(shell.configure_apps(scene.active_count()));
+            scene.shell = shell;
+        }
+        scene
+    }
+
     #[test]
     fn desktop_modes_welcome_is_bound_to_the_new_profile_and_first_unlock() {
         use crate::{session::AccountId, shell::Page};
         for (created, cancel, welcome) in [(1, false, true), (2, false, false), (1, true, false)] {
-            let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+            let mut scene = first_sign_in_scene();
             scene
                 .shell
                 .created_profile_for_test(AccountId::new(created).unwrap());
@@ -5191,7 +5218,8 @@ mod tests {
 
     #[test]
     fn desktop_modes_work_card_restores_only_previously_visible_windows() {
-        let mut scene = opened(true);
+        let mut scene = first_sign_in_scene();
+        enter_desktop(&mut scene, true);
         let sh = &mut scene.shell;
         assert!(sh.desktop_is_bare());
         sh.reveal(0);
