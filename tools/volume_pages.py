@@ -101,7 +101,7 @@ def pages(read, sectors: int, generation: int, header: bytes,
         if version > generation or listed.get(number, checksum) != checksum:
             raise ValueError(f"v7 page {number} disagrees with its root")
         if power_cut:
-            if cut_copies is not None:
+            if cut_copies is not None and any(other):
                 try:
                     future = _seal(other, number, kind, seed)[0] > generation
                 except ValueError:
