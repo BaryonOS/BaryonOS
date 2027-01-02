@@ -1,4 +1,21 @@
 # Current project status
+## Stop confirmation review repairs — 2 January 2027
+The repair at `e98ab05b127b` sends the disk-wait notice while init is stopping,
+retaining retries when the compositor queue is full. The bound Files process
+may report either the current single-byte busy opcode or the previous SDK's
+opcode; longer app-question messages retain their separate decoder.
+
+Only the first `stuck-disk` start allows an interrupted write. The second start
+checks a clean commit, tolerating an invalid inactive page copy only when its
+sector address and SHA256 match the residue recorded at the first cut. Active
+page seals, generations, root lists, records and content remain checked; new
+inactive or active damage is rejected. An independent AI delta reading covers
+this boundary. Targeted host tests and quality checks pass, as does a canonical
+build of the runtime repair before the subsequent host-oracle-only delta.
+That build is not relabelled with the final source fingerprint. Hosted native
+acceptance on the repair and main integration remain pending; the score stays
+49/100. See the [review assessment](progress/assessments/2027-01-02-stop-anyway-review.json).
+
 ## Bounded stop confirmation integration — 1 January 2027
 The existing stop-anyway change is composed at `f0f3b1c0a449` with the
 accepted twenty-process and keyboard parents. The original 17-file child delta

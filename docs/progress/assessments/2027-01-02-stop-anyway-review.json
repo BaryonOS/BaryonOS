@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-02",
+  "source_commit": "e98ab05b127b58aed054abe2bca21014470a69af",
+  "assessment_basis": "source_bound_branch_validation",
+  "branch": "builder/stop-anyway",
+  "task": "Repair disk-wait notification delivery, legacy busy reports and the clean second-start oracle",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Init sends pending disk-wait notices during a stop and preserves full-queue retries. Only the bound Files single-byte CONTROL handler accepts the current or previous busy opcode; longer app-question decoding and stop time bounds remain unchanged. The second stuck-disk start validates strictly, allowing only inactive page residue whose address and SHA256 were recorded at the first interruption; active seals, generation, root lists, records and contents remain strict. Thirty-seven targeted Python tests pass; the new-damage mutant is rejected with two failures. Runtime and window-session stop tests, both relevant Clippy checks, formatting and diff checks pass. The original fmt-window failure is retained, followed by corrected formatting exit 0. A canonical signed-desktop build passes for the runtime repair before the subsequent host-oracle-only delta; its artifacts are not relabelled as the final source fingerprint. Independent AI review approves the complete repair delta. Hosted native acceptance on this repair and main integration remain pending. No new installed, physical or human acceptance is claimed."
+}
