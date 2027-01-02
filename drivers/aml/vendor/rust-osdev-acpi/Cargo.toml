@@ -1,0 +1,10 @@
+[package]
+name = "acpi"
+version = "7.0.0-pre2"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+bit_field = { version = "=0.10.4", default-features = false }

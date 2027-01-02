@@ -170,6 +170,20 @@ Both forms of the PIN protocol were compared once with `python-fido2`, with rand
 Limits: the curve arithmetic was never independently audited. Keys, tokens and secrets are wiped on drop; copies of the
 compiler on the stack are not. **Removal plan:** delete the crate; no disk format depends on it.
 
+### Tables of a computer maker: AML interpreter and bit_field (1 January 2027)
+
+`drivers/aml` is the only user, a library with host tests in its own workspace; no image
+contains it. `tools/tests/test_aml_vendor.py` refuses every other package.
+
+| Crate | Provenance/licence | Selection |
+|---|---|---|
+| `acpi` 7.0.0-pre2 | the changed copy of rust-osdev `acpi` at `8f187a91` in `drivers/aml/vendor/`; MIT OR Apache-2.0 | the interpreter alone; seven of its eight dependencies are left out |
+| `bit_field =0.10.4` | phil-opp/rust-bit-field; MIT OR Apache-2.0 | no dependency, build script or `unsafe`; `no_std` |
+
+On 1 January 2027 the OSV database had no entry for `acpi` or `bit_field`. The interpreter has
+`unsafe` code and no independent audit: it belongs in a process without other rights.
+**Removal plan:** only `drivers/aml/src` knows its interface.
+
 ### Network services: smoltcp, rustls and spin (30 October 2026)
 
 These external crates are confined to the independent workspaces of ring-3

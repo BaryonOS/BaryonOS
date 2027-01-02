@@ -93,6 +93,7 @@ updates:
       - /crates/security-key-session
       - /crates/system-journal
       - /drivers/acpi-power
+      - /drivers/aml
       - /drivers/hda
       - /drivers/interrupt-remap
       - /drivers/ps2
