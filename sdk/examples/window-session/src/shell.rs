@@ -2591,6 +2591,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.desktop_focus = None;
         if let Some(hidden) = self.desktop_restore.take() {
+            self.just_created = None;
             // A window can exit while the desktop is showing.
             self.hidden = core::array::from_fn(|i| hidden[i] || self.closed[i]);
         } else {
@@ -2608,6 +2609,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else if self.closed[index] {
             self.set_settings_notice(UI.closed());
         } else {
+            // Only a deliberate opening ends Welcome. Automatic focus changes also use reveal.
+            self.just_created = None;
             self.reveal(index);
             self.open(Page::Desktop);
             return Command::Activate(index);

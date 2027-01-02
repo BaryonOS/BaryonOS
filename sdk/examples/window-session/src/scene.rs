@@ -5158,6 +5158,49 @@ mod tests {
     }
 
     #[test]
+    fn desktop_modes_explicit_work_dismisses_welcome_but_keeps_empty() {
+        use crate::session::AccountId;
+        for key in [PhysicalKey::E, PhysicalKey::D] {
+            let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+            scene
+                .shell
+                .created_profile_for_test(AccountId::new(1).unwrap());
+            enter_desktop(&mut scene, true);
+            let sh = &mut scene.shell;
+            let heading = |sh: &crate::shell::Shell| {
+                sh.desktop_date(&sh.desktop_actions(1280, 720, 1), 1)
+                    .is_some()
+            };
+            assert!(heading(sh));
+            let chord = |sh: &mut crate::shell::Shell, key| {
+                for action in [KeyAction::Press, KeyAction::Release] {
+                    sh.key(
+                        KeyboardEvent {
+                            key,
+                            action,
+                            modifiers: ui_core::KeyboardModifiers {
+                                left_super: true,
+                                ..Default::default()
+                            },
+                        },
+                        1280,
+                        720,
+                        1,
+                    );
+                }
+            };
+            chord(sh, key);
+            assert!(!sh.hidden[0]);
+            chord(sh, PhysicalKey::D);
+            assert!(sh.desktop_is_bare());
+            let actions = sh.desktop_actions(1280, 720, 1);
+            assert!(sh.selected_desktop_mode(actions[5].as_ref().unwrap().id));
+            assert!(!heading(sh));
+            assert!(actions[6].is_none() && actions[7].is_none());
+        }
+    }
+
+    #[test]
     fn desktop_modes_work_list_names_every_restored_window_when_space_allows() {
         let mut scene = Scene::with_apps(1920, 1080, 1, &[1, 2, 3, 4, 5, 6]).unwrap();
         enter_desktop(&mut scene, true);
