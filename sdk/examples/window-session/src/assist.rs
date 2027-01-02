@@ -7,8 +7,8 @@
 //! two handles more: to ask the screen, and for the answers. It asks for the view once,
 //! checks it and forgets it: speech and braille are not built yet.
 //!
-//! With `app-trees` (TEST only) it then asks for the window of the application again and
-//! again; see `window`.
+//! With `app-trees` (TEST only) it then reads the window of the application, and again each
+//! time that the screen says that there is another one; see `window`.
 //!
 //! In the TEST leaf the session is a FIXTURE. The broker holds no `SESSION_OBSERVE`,
 //! so its one `0xD5` call, with its only handle (pinned by the kernel manifest),
@@ -80,8 +80,13 @@ fn read(ask: SendEndpoint, answers: ReceiveEndpoint, room: &mut [u8]) -> bool {
 mod window {
     use super::*;
     use core::ptr::{addr_of_mut, read_volatile, write_volatile};
-    use nieuw_os_window_session::view::place;
-    use ui_core::semantics::{check, wire::ROOM, Error};
+    use nieuw_os_sdk_runtime::Received;
+    use nieuw_os_window_session::view::{is_wake, place, wait, Pace};
+    use ui_core::semantics::{
+        check,
+        wire::{digest, ROOM},
+        Error,
+    };
 
     #[repr(C, align(64))]
     struct Space {
@@ -96,7 +101,7 @@ mod window {
         room: [0; ROOM],
     }));
     const MARKED: u64 = u64::from_le_bytes(*b"SEM1READ");
-    const WORDS: usize = 11;
+    const WORDS: usize = 15;
     /// Where each word is; the runner has the same list.
     const MARK: usize = 0;
     const WHOLE: usize = 2;
@@ -110,6 +115,15 @@ mod window {
     const HALF: usize = 8;
     const ASKED: usize = 9;
     const ORDER: usize = 10;
+    /// Times that it said that it waits, and that the screen woke it.
+    const WAITS: usize = 11;
+    const WAKES: usize = 12;
+    /// 1 after three readings in a row that ended before their last piece.
+    const TOO_FAST: usize = 13;
+    /// Ticks from its first question to the whole tree.
+    const TOOK: usize = 14;
+    /// It asks again after this many ticks without a wake.
+    const AGAIN: u64 = 1000;
     /// Orders: stop after the next first piece, and ask without waiting for an answer.
     const HOLD: u64 = 1;
     const FLOOD: u64 = 2;
@@ -134,12 +148,39 @@ mod window {
         let _ = native::ipc_wait(&[], now.saturating_add(ticks));
     }
 
+    /// The next message from the screen, or nothing at `until`.
+    fn hear(answers: ReceiveEndpoint, until: u64) -> Option<Received> {
+        let _ = native::ipc_wait(&[WaitCondition::receive(answers)], until);
+        (native::receive(answers).ok()).filter(|message| message.tag() == TAG)
+    }
+    fn now() -> u64 {
+        native::monotonic_ticks().unwrap_or_else(|_| native::exit(2))
+    }
+    /// Until the screen has another tree than `holds`. The answers to older requests come
+    /// before the wake, and end here. Without a wake it asks again: that covers a lost one.
+    fn sleep(ask: SendEndpoint, answers: ReceiveEndpoint, holds: u64) {
+        loop {
+            if let Ok(question) = Outgoing::new(TAG, &wait(holds)) {
+                let _ = native::send(ask, &question);
+            }
+            put(WAITS, get(WAITS) + 1);
+            let until = now().saturating_add(AGAIN);
+            while now() < until {
+                if hear(answers, until).is_some_and(|message| is_wake(message.payload())) {
+                    put(WAKES, get(WAKES) + 1);
+                    return;
+                }
+            }
+        }
+    }
+
     pub fn follow(ask: SendEndpoint, answers: ReceiveEndpoint) -> ! {
         put(MARK, MARKED);
         put(MARK + 1, !MARKED);
         // SAFETY: Only here, once: this does not return, and the words are apart.
         let room = unsafe { &mut *addr_of_mut!((*SPACE.0.get()).room) };
         let mut reading = Reading::of_window(room);
+        let (mut begun, mut pace, mut since) = (false, Pace::default(), now());
         loop {
             if let Ok(request) = Outgoing::new(TAG, &reading.request()) {
                 if native::send(ask, &request).is_ok() {
@@ -150,47 +191,52 @@ mod window {
                 let _ = native::yield_now();
                 continue;
             }
-            let now = native::monotonic_ticks().unwrap_or_else(|_| native::exit(2));
-            let _ = native::ipc_wait(&[WaitCondition::receive(answers)], now.saturating_add(100));
-            let taken = match native::receive(answers) {
-                Ok(message) if message.tag() == TAG => (reading.take(message.payload()))
-                    .map(|whole| whole.map(|tree| (place(message.payload()), tree))),
-                _ => Err(Error::Sequence),
+            let until = now().saturating_add(100);
+            let mut answer = hear(answers, until);
+            // A wake for the question before this reading says nothing new.
+            while answer.as_ref().is_some_and(|a| is_wake(a.payload())) {
+                answer = hear(answers, until);
+            }
+            let [window, generation] = answer.as_ref().map_or([0; 2], |a| place(a.payload()));
+            let taken = match &answer {
+                Some(message) => reading.take(message.payload()),
+                None => Err(Error::Sequence),
             };
-            match taken {
+            let holds = match taken {
                 Ok(None) => {
                     while get(ORDER) == HOLD {
                         put(HALF, 1);
                         rest(10);
                     }
                     put(HALF, 0);
+                    begun = true;
                     continue;
                 }
-                Ok(Some(([window, generation], tree)))
-                    if check(tree, (u32::MAX, u32::MAX)).is_ok() =>
-                {
+                Ok(Some(tree)) if check(tree, (u32::MAX, u32::MAX)).is_ok() => {
                     put(WINDOW, window);
                     put(GENERATION, generation);
                     put(LENGTH, tree.len() as u64);
-                    // FNV-1a.
-                    let digest = tree.iter().fold(0xcbf2_9ce4_8422_2325_u64, |sum, &byte| {
-                        (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
-                    });
-                    put(DIGEST, digest);
+                    put(DIGEST, digest(tree));
+                    put(TOOK, now().saturating_sub(since));
                     put(WHOLE, get(WHOLE) + 1);
+                    pace.whole();
+                    generation
                 }
                 // The tree that it had already.
-                Err(Error::Stale) => {}
+                Err(Error::Stale) => generation,
                 _ => {
                     put(ENDED, get(ENDED) + 1);
                     put(LENGTH, 0);
+                    put(DIGEST, 0);
+                    pace.ended(begun);
+                    0
                 }
-            }
+            };
+            put(TOO_FAST, u64::from(pace.too_fast()));
+            begun = false;
             reading.again();
-            // Answers to older requests. After the rest, or the one on its way would be taken for
-            // the answer to the next request, and so on for ever.
-            rest(10);
-            while native::receive(answers).is_ok() {}
+            sleep(ask, answers, holds);
+            since = now();
         }
     }
 }

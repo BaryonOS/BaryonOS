@@ -415,3 +415,152 @@ fn any_message_leaves_a_whole_valid_tree_or_none() {
     }
     assert!(whole > 1_000, "{whole}");
 }
+
+#[test]
+fn an_equal_tree_of_the_same_window_is_no_change() {
+    let mut room = Room::new();
+    let mut desk = room.desk();
+    assert_eq!(desk.now(), Some(0));
+    let [a, b] = ['a', 'b'].map(|mark| tree(900, mark));
+    let mut now = 0;
+    let mut next = |desk: &mut Desk, body: &[u8]| {
+        now += PAUSE;
+        assert_eq!(send(desk, now, body, now).0, Progress::Whole);
+        desk.now()
+    };
+    assert_eq!(next(&mut desk, &a), Some(1));
+    for _ in 0..3 {
+        assert_eq!(next(&mut desk, &a), Some(1));
+    }
+    assert_eq!(next(&mut desk, &b), Some(2));
+    assert_eq!(next(&mut desk, &a), Some(3));
+    // Equal text in another size, or after another window, is another tree.
+    for other in [
+        None,
+        Some(Active {
+            process: 41,
+            ..WINDOW
+        }),
+    ] {
+        let before = desk.now();
+        desk.show(other);
+        assert_eq!(desk.now(), Some(0));
+        desk.show(Some(WINDOW));
+        desk.received(true);
+        assert!(next(&mut desk, &a) > before);
+    }
+    // So it is after a refused one: until then the reader could hear that there is none.
+    let before = desk.now();
+    desk.extra(APP, 0);
+    assert_eq!(desk.now(), Some(0));
+    assert!(next(&mut desk, &a) > before);
+}
+
+#[test]
+fn a_tree_on_its_way_is_no_change_until_it_ends_or_stalls() {
+    let mut room = Room::new();
+    let mut desk = room.desk();
+    let body = tree(900, 'a');
+    assert_eq!(send(&mut desk, 0, &body, 1).0, Progress::Whole);
+    assert_eq!(status(desk.accept(APP, PAUSE, &first(&body, 2))), 0);
+    desk.expire(PAUSE + STALL - 1);
+    assert!(desk.now().is_none() && desk.tree().is_empty());
+    desk.expire(PAUSE + STALL);
+    assert_eq!(desk.now(), Some(0));
+    // Nothing of it is left, and a whole tree never stalls.
+    let late = PAUSE + STALL;
+    assert_eq!(send(&mut desk, late, &body, 3).0, Progress::Whole);
+    desk.expire(u64::MAX);
+    assert_eq!((desk.now(), desk.tree()), (Some(2), &body[..]));
+}
+
+#[test]
+fn the_last_piece_must_arrive_before_both_deadlines_even_without_an_expiry_turn() {
+    for (length, elapsed, expected) in [
+        (2 * CHUNK, STALL - 1, Progress::Whole),
+        (2 * CHUNK, STALL, Progress::Refused),
+        (37_969, 999, Progress::Whole),
+        (ROOM, 999, Progress::Whole),
+        (ROOM, 1000, Progress::Refused),
+    ] {
+        let mut room = Room::new();
+        let mut desk = room.desk();
+        let body = tree(length, 'a');
+        let mut sending = Sending::new(&body, WINDOW.epoch, 1).unwrap();
+        let last = length.div_ceil(CHUNK) - 1;
+        for i in 0..=last {
+            let (msg, len) = sending.message();
+            let now = 42 + elapsed * i as u64 / last as u64;
+            let answer = desk.accept(APP, now, &msg[..len]).unwrap();
+            let progress = sending.answer(&answer).unwrap();
+            assert_eq!(progress, if i == last { expected } else { Progress::Next });
+        }
+        assert_eq!(desk.tree().is_empty(), expected == Progress::Refused);
+    }
+}
+
+#[test]
+fn a_new_header_cannot_extend_a_pending_delivery_or_hide_its_loss() {
+    let mut room = Room::new();
+    let mut desk = room.desk();
+    let body = tree(900, 'a');
+    assert_eq!(send(&mut desk, 0, &body, 1).0, Progress::Whole);
+    for i in 0..=10 {
+        assert_eq!(
+            status(desk.accept(APP, PAUSE + i * (STALL - 1), &first(&body, 2 + i))),
+            0
+        );
+        assert_eq!(desk.now(), None);
+    }
+    let end = PAUSE + 1000;
+    assert_eq!(
+        status(desk.accept(APP, end, &first(&body, 20))),
+        Status::Refused as u32
+    );
+    assert_eq!(
+        status(desk.accept(APP, end + 1, &first(&body, 21))),
+        Status::Soon as u32
+    );
+    assert_eq!(status(desk.accept(APP, end + PAUSE, &first(&body, 21))), 0);
+    assert_eq!(desk.now(), Some(0));
+    assert!(desk.tree().is_empty());
+}
+
+#[test]
+fn focus_change_drops_the_old_deadline_and_a_stall_survives_a_new_partial_tree() {
+    let mut room = Room::new();
+    let mut desk = room.desk();
+    let body = tree(900, 'a');
+    let header = first(&body, 1);
+    assert_eq!(status(desk.accept(APP, 0, &header)), 0);
+    desk.show(None);
+    assert_eq!(status(desk.accept(APP, 1, &header)), Status::Away as u32);
+    desk.show(Some(WINDOW));
+    assert_eq!(status(desk.accept(APP, 999, &header)), Status::Soon as u32);
+    desk.received(true);
+    let mut sending = Sending::new(&body, WINDOW.epoch, 1).unwrap();
+    assert_eq!(
+        sending.answer(&desk.accept(APP, 999, &header).unwrap()),
+        Some(Progress::Next)
+    );
+    desk.expire(1000);
+    for _ in 1..body.len().div_ceil(CHUNK) {
+        let (msg, len) = sending.message();
+        let reply = desk.accept(APP, 1000, &msg[..len]).unwrap();
+        sending.answer(&reply).unwrap();
+    }
+    assert_eq!(desk.tree(), body);
+    for i in 0..=10 {
+        assert_eq!(
+            status(desk.accept(APP, 1010 + i * (STALL - 1), &first(&body, 3 + i))),
+            0
+        );
+    }
+    desk.expire(2009);
+    assert_eq!(desk.now(), None);
+    desk.expire(2010);
+    assert_eq!(status(desk.accept(APP, 2010, &first(&body, 14))), 0);
+    assert_eq!(desk.now(), Some(0));
+    assert_eq!(send(&mut desk, 2015, &body, 15).0, Progress::Whole);
+    assert_eq!(desk.now(), Some(2));
+}

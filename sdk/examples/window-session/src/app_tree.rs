@@ -11,7 +11,7 @@ use core::{
 use nieuw_os_window_session::scene::Scene;
 #[cfg(feature = "sign-in")]
 use nieuw_os_window_session::view::Window;
-use ui_core::semantics::wire::{Active, Desk, Status, HEADER, ROOM, TAG};
+use ui_core::semantics::wire::{digest, Active, Desk, Status, HEADER, ROOM, TAG};
 
 #[repr(C, align(64))]
 struct Space {
@@ -126,6 +126,15 @@ impl Trees {
             tree: self.desk.tree(),
         })
     }
+    /// In every turn: see [`Desk::expire`] and [`Desk::now`].
+    pub fn expire(&mut self, now: u64) {
+        self.desk.expire(now);
+        self.tell_length();
+    }
+    #[cfg(feature = "sign-in")]
+    pub fn now(&self) -> Option<u64> {
+        self.desk.now()
+    }
     /// A message of any kind came out of the queue, or the queue was empty.
     pub fn received(&mut self, empty: bool) {
         self.desk.received(empty);
@@ -149,13 +158,7 @@ impl Trees {
         }
         let tree = self.desk.tree();
         if status == Status::Taken as u32 && !tree.is_empty() {
-            // FNV-1a.
-            self.put(
-                DIGEST,
-                tree.iter().fold(0xcbf2_9ce4_8422_2325, |sum, &byte| {
-                    (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
-                }),
-            );
+            self.put(DIGEST, digest(tree));
             self.put(TOOK, now.saturating_sub(self.get(BEGUN)));
             self.add(WHOLE);
         }
