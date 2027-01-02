@@ -5,14 +5,21 @@ retaining retries when the compositor queue is full. The bound Files process
 may report either the current single-byte busy opcode or the previous SDK's
 opcode; longer app-question messages retain their separate decoder.
 
+The subsequent repair at `732809767509` records loss-confirmation eligibility
+when the input arrives. A press made before the warning's reading interval
+cannot become confirmation during polling; a fresh eligible press is required.
+Automatic continuation after a short write remains available without the
+loss-confirmation flag. The regression fails on the previous source and passes
+with this repair, alongside all 35 affected stop tests, formatting and Clippy.
+
 Only the first `stuck-disk` start allows an interrupted write. The second start
 checks a clean commit, tolerating an invalid inactive page copy only when its
 sector address and SHA256 match the residue recorded at the first cut. Active
 page seals, generations, root lists, records and content remain checked; new
 inactive or active damage is rejected. An independent AI delta reading covers
-this boundary. Targeted host tests and quality checks pass, as does a canonical
-build of the runtime repair before the subsequent host-oracle-only delta.
-That build is not relabelled with the final source fingerprint. Hosted native
+this boundary. Targeted host tests and quality checks pass. The final canonical
+build passes at runtime fingerprint `052f39ec1eb3`; retained kernel, loader and
+manifest hashes are rechecked. Later documentation does not relabel that build. Hosted native
 acceptance on the repair and main integration remain pending; the score stays
 49/100. See the [review assessment](progress/assessments/2027-01-02-stop-anyway-review.json).
 
