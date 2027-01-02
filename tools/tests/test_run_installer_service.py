@@ -243,7 +243,7 @@ class HelpCode(unittest.TestCase):
 
 class InstalledDisk(unittest.TestCase):
     @staticmethod
-    def workspace(selected, top=184, cards=True, bottom=347):
+    def workspace(selected, top=184, cards=True, bottom=347, welcome_actions=(), panel=False):
         pixels = bytearray(1280 * 720 * 3)
 
         def line(x, y, width):
@@ -258,11 +258,21 @@ class InstalledDisk(unittest.TestCase):
             for x in (36, 660):
                 line(x, top, 584)
                 line(x, bottom, 584)
+        if panel:
+            for y in (261, 420):
+                line(296, y, 688)
+        for x in welcome_actions:
+            for y in (337, 396):
+                line(x, y, 312)
         return b"P6\n1280 720\n255\n" + pixels
 
     def test_account_workspace_requires_the_selected_mode_and_two_cards(self):
         check = runner.account_workspace
-        self.assertTrue(check(self.workspace([1190], bottom=243), welcome=True))
+        self.assertTrue(check(self.workspace([1190], cards=False, welcome_actions=(308, 660), panel=True), welcome=True))
+        self.assertFalse(check(self.workspace([1190], cards=False, welcome_actions=(308, 660)), welcome=True))
+        for one in (308, 660):
+            self.assertFalse(check(self.workspace([1190], cards=False, welcome_actions=(one,), panel=True), welcome=True))
+        self.assertFalse(check(self.workspace([1190], bottom=243), welcome=True))
         self.assertFalse(check(self.workspace([1190]), welcome=True))
         self.assertTrue(check(self.workspace([1018]), welcome=False))
         for start in (979, 931):

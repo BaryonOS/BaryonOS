@@ -957,13 +957,17 @@ def account_workspace(picture: bytes, *, welcome: bool) -> bool:
     # A focus outline is not a selection. Check inside all three buttons
     # (Now, Files, Empty), then require both actions, absent on manual Empty.
     accent = bytes((173, 205, 246))
-    # Top and bottom edges of the cards, then (start, width) of the only selection bar.
-    expected = [(184, 243, ((1190, 52),))] if welcome else [
-        (184, 347, ((1018, 52),)), (200, 439, ((979, 58), (931, 52)))]
-    for top, bottom, bars in expected:
-        if not all(row(x, y, 580) == accent * 580 for x in (38, 662) for y in (top, bottom)):
+    # Menu and Settings are centred below the mode row. Now uses the full width.
+    # Card edges, selection row and (start, width) of the only selection bar.
+    expected = [(337, 396, 161, ((1190, 52),))] if welcome else [
+        (184, 347, 161, ((1018, 52),)), (200, 439, 177, ((979, 58), (931, 52)))]
+    if welcome and not all(row(296, y, 688) == accent * 688 for y in (261, 420)):
+        return False
+    left, right, span = (308, 660, 312) if welcome else (38, 662, 580)
+    for top, bottom, stripe, bars in expected:
+        if not all(row(x, y, span) == accent * span for x in (left, right) for y in (top, bottom)):
             continue
-        lines = [row(900, y, 356) for y in range(top - 23, top - 20)]
+        lines = [row(900, y, 356) for y in range(stripe, stripe + 3)]
         return any(all(line.count(accent * 40) == 1 and line.startswith(accent * length, (x - 900) * 3)
                        for line in lines) for x, length in bars)
     return False
