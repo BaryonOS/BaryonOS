@@ -56,9 +56,11 @@ class VolumePagesTests(unittest.TestCase):
             pages(self.read, SECTORS, 4, self.header, self.root)
     def test_clean_commit_retains_only_exact_inactive_residue_of_the_cut(self):
         # Page 1 is not part of the next commit. Its inactive copy need not be repaired.
-        for residue in (b"interrupted" + bytes(4085), sealed(1, 4)):
+        for residue in (b"interrupted" + bytes(4085), sealed(1, 3), sealed(1, 4)):
             with self.subTest(residue=residue[:24]):
                 self.setUp()
+                # This page has already changed; a zero prior copy is not normal formatting.
+                self.image[7260] = sealed(1, 2)
                 self.image[7252] = residue
                 cut_copies = {}
                 pages(self.read, SECTORS, 3, self.header, self.root,
@@ -73,7 +75,22 @@ class VolumePagesTests(unittest.TestCase):
                 self.image[7252] = b"x" + residue[1:]
                 with self.assertRaises(ValueError):
                     pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)
+                self.image[7252] = bytes(4096)
+                if residue == sealed(1, 4):
+                    pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)
+                    # Even a well-sealed changed active page cannot use the cleanup exception.
+                    self.image[7260] = sealed(1, 3)
+                    with self.assertRaises(ValueError):
+                        pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)
+                    self.image[7260] = sealed(1, 2)
+                else:
+                    with self.assertRaises(ValueError):
+                        pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)
                 self.image[7252] = residue
+                self.image[7260] = sealed(1, 3)
+                with self.assertRaises(ValueError):
+                    pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)
+                self.image[7260] = sealed(1, 2)
                 self.image[7244] = b"x" + self.image[7244][1:]
                 with self.assertRaises(ValueError):
                     pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)

@@ -77,12 +77,13 @@ def root_layout(sectors: int, generation: int, header: bytes, root: list[bytes])
 
 def pages(read, sectors: int, generation: int, header: bytes,
           root: list[bytes], *, power_cut: bool = False,
-          cut_copies: dict[int, str] | None = None) -> tuple[list[bytes], set[int], int, int]:
+          cut_copies: dict[int, dict[str, str | bool]] | None = None) -> tuple[list[bytes], set[int], int, int]:
     """Read both places of each active page using volume-relative sectors.
 
     After a power cut the other place may hold any part of an unfinished change.
     When supplied, cut_copies records those exact inactive copies at that cut;
-    later clean checks tolerate only unchanged residue, never a new damaged copy."""
+    later clean checks tolerate unchanged residue. Store::clean may also zero a
+    sealed future copy, but only with that page's active bytes unchanged."""
     first_map, content, blocks, used, places, listed = root_layout(sectors, generation, header, root)
     seed = disk.fnv(header[:16])
     active = []
@@ -101,7 +102,12 @@ def pages(read, sectors: int, generation: int, header: bytes,
             raise ValueError(f"v7 page {number} disagrees with its root")
         if power_cut:
             if cut_copies is not None:
-                cut_copies[other_at] = hashlib.sha256(other).hexdigest()
+                try:
+                    future = _seal(other, number, kind, seed)[0] > generation
+                except ValueError:
+                    future = False
+                cut_copies[other_at] = dict(sha256=hashlib.sha256(other).hexdigest(),
+                                            active_sha256=hashlib.sha256(current).hexdigest(), future=future)
         else:
             try:
                 if any(other):
@@ -111,7 +117,12 @@ def pages(read, sectors: int, generation: int, header: bytes,
                 elif version != 1 or not second:
                     raise ValueError(f"missing prior copy of v7 page {number}")
             except ValueError:
-                if cut_copies is None or cut_copies.get(other_at) != hashlib.sha256(other).hexdigest():
+                saved = cut_copies.get(other_at, {}) if cut_copies is not None else {}
+                same_active = saved.get("active_sha256") == hashlib.sha256(current).hexdigest()
+                unchanged = same_active and saved.get("sha256") == hashlib.sha256(other).hexdigest()
+                # Store::scan(clean=true) invalidates an uncommitted future copy before a new write.
+                cleaned = same_active and saved.get("future") is True and not any(other)
+                if not unchanged and not cleaned:
                     raise
         versions[number] = version
         active.append(current)
