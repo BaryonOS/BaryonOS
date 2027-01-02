@@ -660,7 +660,7 @@ const ALLOW: u8 = 41;
 const SHOW_DESKTOP: u8 = 42;
 const RESTORE_WINDOWS: u8 = 43;
 const OPEN_NOTIFICATIONS: u8 = 44;
-const OPEN_WINDOWS: u8 = 45;
+pub(crate) const OPEN_WINDOWS: u8 = 45;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
@@ -818,6 +818,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     caps_lock: bool,
     /// The account whose session was open last since the start.
     last_open: Option<AccountId>,
+    just_created: Option<AccountId>,
     pressed: Option<u8>,
     /// Keys pressed on a shell page may repeat there, never in the next focus.
     held_keys: u128,
@@ -980,6 +981,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             recovery_shown: false,
             caps_lock: false,
             last_open: None,
+            just_created: None,
             pressed: None,
             held_keys: 0,
             activators: 0,
@@ -1959,6 +1961,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Lock | Page::Users if self.flow.phase() == Phase::Unavailable => Page::Auth,
             page => page,
         };
+        if matches!(page, Page::Lock | Page::Users | Page::Installer) {
+            self.just_created = None;
+        }
         // Onboarding secrets survive only the forward steps that need them;
         // any other page change zeroizes them, and leaving onboarding also
         // drops the name, so nothing partial remains.

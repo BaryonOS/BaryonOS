@@ -864,6 +864,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         | super::OPEN_NOTIFICATIONS
                         | desktop::FIND
                         | desktop::FILES
+                        | desktop::MENU
+                        | desktop::SETTINGS
                         | desktop::NOW..
                 )
             )

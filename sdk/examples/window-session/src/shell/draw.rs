@@ -73,7 +73,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if !r.intersects(c.bounds()) {
                 continue;
             }
-            let mid = r.y + r.height as i32 / 2;
+            let heading = if matches!(
+                action.id,
+                OPEN_WINDOWS | OPEN_NOTIFICATIONS | RESTORE_WINDOWS
+            ) {
+                r.height.min((self.row(scale) + 16) * scale)
+            } else {
+                r.height
+            };
+            let mid = r.y + heading as i32 / 2;
             let fill = if self.pressed == Some(action.id) {
                 k.dock_hover
             } else {

@@ -12,6 +12,8 @@ pub(super) const LIBRARY: u8 = 110;
 pub(super) const EMPTY: u8 = 111;
 pub(super) const FIND: u8 = 46;
 pub(super) const FILES: u8 = 47;
+pub(super) const MENU: u8 = 48;
+pub(super) const SETTINGS: u8 = 49;
 
 /// The names of documents, the first line first.
 pub(super) const DOCUMENT: u8 = 112;
@@ -47,12 +49,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match id {
             NOW..=EMPTY => {
                 self.documents_withdrawn |= self.desktop_mode == LIBRARY && id != LIBRARY;
+                self.just_created = None;
                 self.desktop_mode = id;
                 self.keep_document(false);
                 self.desktop_focus = Some(id);
             }
             super::OPEN_WINDOWS => return Command::Windows,
             super::OPEN_NOTIFICATIONS => return Command::Notifications,
+            MENU => self.open(Page::Launcher),
+            SETTINGS => self.open(Page::Settings),
             FIND => self.open(Page::Search),
             FILES => return self.activate_window(0),
             RESTORE_WINDOWS => {
@@ -209,7 +214,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.desktop_is_bare() {
             self.place_cards(&mut actions, width, height, scale);
             let inset = self.place_modes(&mut actions, width, height, scale);
-            if self.desktop_mode == NOW && inset != 0 {
+            if (self.desktop_mode == NOW || self.welcoming()) && inset != 0 {
                 self.place_today(&mut actions, width, height, scale);
             } else if self.desktop_mode == LIBRARY && !self.documents_withdrawn {
                 self.place_documents(&mut actions, width, height, scale, inset);
@@ -222,22 +227,33 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.desktop_mode == id
     }
 
+    fn welcoming(&self) -> bool {
+        self.desktop_mode == EMPTY
+            && self.just_created.is_some()
+            && self.just_created == self.local_account()
+    }
+
     /// Reuse the local date of the signed-in session. Never invent a day without a clock.
     pub(crate) fn desktop_date<'a>(
         &'a self,
         actions: &Actions<'_>,
         scale: u32,
     ) -> Option<(&'a str, Rect, Font)> {
-        if self.desktop_mode != NOW {
+        let welcome = self.welcoming();
+        if self.desktop_mode != NOW && !welcome {
             return None;
         }
         let row = actions[3].as_ref()?.bounds;
         let x = 24 * scale;
         let room = (row.x.max(0) as u32).saturating_sub(2 * x);
         let font = self.font(Size::Title, Weight::Semibold, scale);
-        let label = [self.lock_date.as_str(), self.orbit_date()]
-            .into_iter()
-            .find(|label| !label.is_empty() && font.measure(label) <= room)?;
+        let label = if welcome {
+            [UI.welcome(), UI.lock_welcome()]
+        } else {
+            [self.lock_date.as_str(), self.orbit_date()]
+        }
+        .into_iter()
+        .find(|label| !label.is_empty() && font.measure(label) <= room)?;
         let y = row.y + (row.height as i32 - font.height() as i32) / 2;
         Some((
             label,
@@ -288,27 +304,41 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 (44 * scale, 6 * scale)
             };
+        // Expand the two real actions only when their summaries fit above the windows.
+        let line = self.font(Size::Small, Weight::Regular, scale).height() + 8 * scale;
+        let space = (end - start).max(0) as u32;
+        let extra = (space.saturating_sub(vertical) / rows).saturating_sub(h + vertical);
+        let h = if self.welcoming() {
+            h
+        } else {
+            h + (extra / line).min(4) * line
+        };
         let top = start + vertical as i32;
         if top + ((h + vertical) * rows) as i32 > end {
             return;
         }
-        for (i, (id, label, icon, hint)) in [
-            (
-                super::OPEN_WINDOWS,
-                UI.show_windows(),
-                Symbol::Window,
-                UI.windows(),
-            ),
-            (
-                super::OPEN_NOTIFICATIONS,
-                UI.system_notifications(),
-                Symbol::Clock,
-                "Alt+N",
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let choices = if self.welcoming() {
+            [
+                (MENU, UI.menu(), Symbol::Apps, "Super"),
+                (SETTINGS, UI.settings(), Symbol::Settings, "Super+I"),
+            ]
+        } else {
+            [
+                (
+                    super::OPEN_WINDOWS,
+                    UI.show_windows(),
+                    Symbol::Window,
+                    UI.windows(),
+                ),
+                (
+                    super::OPEN_NOTIFICATIONS,
+                    UI.system_notifications(),
+                    Symbol::Clock,
+                    "Alt+N",
+                ),
+            ]
+        };
+        for (i, (id, label, icon, hint)) in choices.into_iter().enumerate() {
             let x = 24 * scale + (i as u32 % columns) * (w + gap);
             let y = top + (i as u32 / columns * (h + vertical)) as i32;
             actions[6 + i] = Some(Action {
@@ -319,6 +349,84 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 bounds: Rect::new(x as i32, y, w, h),
             });
         }
+        // On a spacious desktop the saved layout itself is the work card.
+        // Leave the compact row alone when the summary has no space.
+        if h > (self.row(scale) + 16) * scale {
+            let (top, cards) = actions.split_at_mut(6);
+            if let (Some(restore), Some(windows)) = (&mut top[2], &mut cards[0]) {
+                windows.label = UI.windows();
+                windows.description = UI.show_windows();
+                core::mem::swap(&mut restore.bounds, &mut windows.bounds);
+                actions.swap(2, 6);
+            }
+        }
+    }
+
+    /// Summary lines belong to the same click target as the heading.
+    pub(crate) fn today_lines<'a>(
+        &'a self,
+        width: u32,
+        height: u32,
+        scale: u32,
+        notice: &'static str,
+    ) -> [Option<(&'a str, Rect)>; 8] {
+        let mut lines = [None; 8];
+        if self.desktop_mode != NOW
+            || self.page != Page::Desktop
+            || !self.desktop_is_bare()
+            || self.keyboard.is_some()
+        {
+            return lines;
+        }
+        let actions = self.desktop_actions(width, height, scale);
+        let font = self.font(Size::Small, Weight::Regular, scale);
+        let line = font.height() + 8 * scale;
+        for (i, slot) in actions[6..8].iter().enumerate() {
+            let Some(card) = slot else { continue };
+            let r = card.bounds;
+            let first = (self.row(scale) + 16) * scale;
+            let count = (r.height.saturating_sub(first) / line).min(4) as usize;
+            if count == 0 {
+                continue;
+            }
+            let mut work = (0..self.app_count)
+                .filter(|&j| {
+                    self.is_window(j)
+                        && self.run[j] == Run::Running
+                        && (card.id != RESTORE_WINDOWS || !self.minimized(j))
+                })
+                .map(|j| super::APP_SLOTS[j].label())
+                .peekable();
+            for row in 0..count {
+                let text = if i == 0 {
+                    match work.next() {
+                        Some(_) if row > 0 && row + 1 == count && work.peek().is_some() => "…",
+                        Some(label) => label,
+                        None if row == 0 => UI.no_windows(),
+                        None => break,
+                    }
+                } else {
+                    match row {
+                        0 => notice,
+                        1 if self.clock_valid() => self.named_clock(),
+                        _ => break,
+                    }
+                };
+                let room = r.width.saturating_sub(48 * scale);
+                if font.measure(text) <= room {
+                    lines[4 * i + row] = Some((
+                        text,
+                        Rect::new(
+                            r.x + (24 * scale) as i32,
+                            r.y + (first + row as u32 * line) as i32,
+                            room,
+                            font.height(),
+                        ),
+                    ));
+                }
+            }
+        }
+        lines
     }
 
     fn place_modes(&self, actions: &mut Actions<'_>, width: u32, height: u32, scale: u32) -> u32 {

@@ -592,10 +592,30 @@ impl Scene {
                     ..Node::default()
                 })?;
             }
-            for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP]
+            for (id, line) in (892..).zip(self.today_lines()) {
+                if let Some((label, area)) = line {
+                    out.push(Node {
+                        id,
+                        parent: ROOT,
+                        role: Role::Text,
+                        label,
+                        bounds: rect(area)?,
+                        ..Node::default()
+                    })?;
+                }
+            }
+            let (third, work) = if actions[2]
+                .as_ref()
+                .is_some_and(|a| a.id == crate::shell::OPEN_WINDOWS)
+            {
+                (890, RESTORE_DESKTOP)
+            } else {
+                (RESTORE_DESKTOP, 890)
+            };
+            for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, third]
                 .into_iter()
                 .chain((DESKTOP_MODES..).take(3))
-                .chain([890, 891])
+                .chain([work, 891])
                 .chain((DESKTOP_DOCUMENT..).take(MAX_DOCUMENTS))
                 .chain(DESKTOP_WINDOW..)
                 .zip(actions)

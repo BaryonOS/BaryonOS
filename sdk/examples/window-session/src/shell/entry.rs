@@ -3,6 +3,11 @@ use super::*;
 
 impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     #[cfg(test)]
+    pub(crate) fn created_profile_for_test(&mut self, id: AccountId) {
+        self.just_created = Some(id);
+    }
+
+    #[cfg(test)]
     pub(crate) fn flow(&mut self) -> &mut SessionFlow {
         &mut self.flow
     }
@@ -260,6 +265,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.local_account().is_some() {
             if self.flow.phase() != Phase::Desktop {
                 return false;
+            }
+            if self.local_account() != self.last_open {
+                self.desktop_mode = if self.just_created == self.local_account() {
+                    desktop::EMPTY
+                } else {
+                    self.just_created = None;
+                    desktop::NOW
+                };
+                self.documents_withdrawn = true;
             }
             // Start with Files. Calculator stays in Orbit and the switcher.
             if self.last_open.is_none() && !self.hidden[0] && self.run[..2] == [Run::Running; 2] {
@@ -837,6 +851,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.accounts[0] = Some(Profile::new(id, self.name.as_str().trim()));
                 // The new profile signs in through the broker like any other.
                 let selected = self.flow.select_account(Account::LocalUser(id)).is_ok();
+                self.just_created = selected.then_some(id);
                 self.setup.stage = setup::Stage::Saving;
                 self.open(if selected { Page::Auth } else { Page::Users });
                 self.notice.set(UI.profile_created());
