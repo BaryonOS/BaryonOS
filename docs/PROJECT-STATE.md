@@ -25,12 +25,22 @@ failed this metadata check. One unchanged local diagnostic reproduced it: the
 active page stayed byte-identical while its uncommitted future copy became zero.
 The transition is permitted by the source; the exact writer was not separately
 proven. All 37 targeted host tests and a constrained replay of those retained
-native metadata bytes pass after the oracle repair. No second guest was run for
-the repair, and complete hosted acceptance remains pending. The final canonical
+native metadata bytes passed after the oracle repair. The hosted disk matrix
+then passed on head `3be00640dc11`: 19 layout cases, including both stuck-disk
+saves and shutdowns. All 57 retained report and serial hashes were rechecked;
+compact artifacts do not contain disk or ELF bytes for independent replay.
+
+The later P2 repair at `1bff50c38d19` excludes fully blank inactive copies from
+the cut-residue record. Such a missing prior copy cannot become acceptable on
+a later clean read merely because it was already blank at the cut. The two
+negative cases fail on the preceding source; all 38 targeted host tests and
+the retained native metadata replay pass after the one-condition repair. The
+sealed-future-to-zero and unchanged-active requirements remain intact. No
+second guest was run for this tightening; its hosted acceptance is pending. The final canonical
 build passes at runtime fingerprint `052f39ec1eb3`; retained kernel, loader and
 manifest hashes are rechecked. Runtime bytes are unchanged by this host-oracle
 repair, and it does not relabel that build. Hosted native
-acceptance on the repair and main integration remain pending; the score stays
+acceptance on the final tightening and main integration remain pending; the score stays
 49/100. See the [review assessment](progress/assessments/2027-01-02-stop-anyway-review.json).
 
 ## Bounded stop confirmation integration — 1 January 2027
