@@ -1,0 +1,12 @@
+{
+  "package": "hybrid-array@0.4.16",
+  "source_commit": "c89bc6351608041cb8931d9addb6258a5f665a9a",
+  "archive": "https://static.crates.io/crates/hybrid-array/hybrid-array-0.4.16.crate",
+  "archive_sha256": "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89",
+  "source_repository": "https://github.com/RustCrypto/hybrid-array",
+  "upstream_revision": "88165faad1f7e0cc8c27f35498820b04b4522655",
+  "manifest_license": "MIT OR Apache-2.0",
+  "elected": "Apache-2.0",
+  "election_basis": "The existing D3 election for hybrid-array applies. LICENSE-APACHE and LICENSE-MIT are byte-identical to those in 0.4.15. The profile A entries in j20-crate-notices.json record their SHA-256 digests.",
+  "scope": "The source commit identifies the incoming version change. The root and SDK locks are aligned with it in this repair. The inventory retains 0.4.15 for reconstruction. The image SBOM identifies the linked version. No distribution or release approval is implied."
+}
