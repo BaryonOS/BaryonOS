@@ -40,6 +40,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let small = self.font(Size::Small, Weight::Regular, scale);
         let up = |size| (self.taller(size, scale) * scale / 2) as i32;
         let actions = self.desktop_actions(width, height, scale);
+        if let Some(panel) = self.welcome_panel(&actions, scale) {
+            if panel.intersects(c.bounds()) {
+                c.rounded_rect(panel, 24 * scale, pal.surface);
+                c.stroke_rounded_rect(panel, 24 * scale, scale, k.dock_accent);
+            }
+        }
         if let Some((date, bounds, font)) = self.desktop_date(&actions, scale) {
             if bounds.intersects(c.bounds()) {
                 c.text(bounds.x, bounds.y, date, font, pal.text);

@@ -5131,6 +5131,13 @@ mod tests {
                 assert_eq!(sh.desktop_date(&actions, 1).unwrap().0, UI.welcome());
                 let r = mode.bounds;
                 let choices = [6, 7].map(|i| actions[i].as_ref().unwrap().bounds);
+                let title = sh.desktop_date(&actions, 1).unwrap().1;
+                assert!((2 * title.x + title.width as i32 - 1280).abs() <= 1);
+                assert!(title.y > r.y + r.height as i32);
+                let center = title.y - 24 + choices[0].y + choices[0].height as i32 + 24;
+                assert!((center - Orbit::bounds(1280, 720, 1).y).abs() <= 1);
+                assert!(title.y + title.height as i32 <= choices[0].y);
+                assert!(choices[0].x > 128 && choices[1].x + (choices[1].width as i32) < 1152);
                 for (rect, page) in choices.into_iter().zip([Page::Launcher, Page::Settings]) {
                     let at = (rect.x as u32 + 3, rect.y as u32 + 3);
                     sh.mouse(at, true, true, 1280, 720, 1);

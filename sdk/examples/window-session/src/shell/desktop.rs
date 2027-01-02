@@ -233,6 +233,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && self.just_created == self.local_account()
     }
 
+    fn welcome_header(&self, scale: u32) -> u32 {
+        self.font(Size::Title, Weight::Semibold, scale).height() + 48 * scale
+    }
+
+    pub(super) fn welcome_panel(&self, actions: &Actions<'_>, scale: u32) -> Option<Rect> {
+        if !self.welcoming() {
+            return None;
+        }
+        let modes = actions[3].as_ref()?.bounds;
+        let left = actions[6].as_ref()?.bounds;
+        let right = actions[7].as_ref()?.bounds;
+        let header = self.welcome_header(scale);
+        let y = left.y - header as i32;
+        // The compact layout keeps the title beside the mode controls.
+        if left.y != right.y || y < modes.y + modes.height as i32 {
+            return None;
+        }
+        Some(Rect::new(
+            left.x - 24 * scale as i32,
+            y,
+            (right.x - left.x) as u32 + right.width + 48 * scale,
+            header + left.height + 24 * scale,
+        ))
+    }
+
     /// Reuse the local date of the signed-in session. Never invent a day without a clock.
     pub(crate) fn desktop_date<'a>(
         &'a self,
@@ -245,7 +270,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let row = actions[3].as_ref()?.bounds;
         let x = 24 * scale;
-        let room = (row.x.max(0) as u32).saturating_sub(2 * x);
+        let panel = self.welcome_panel(actions, scale);
+        let room = panel
+            .map_or(row.x.max(0) as u32, |r| r.width)
+            .saturating_sub(2 * x);
         let font = self.font(Size::Title, Weight::Semibold, scale);
         let label = if welcome {
             [UI.welcome(), UI.lock_welcome()]
@@ -254,12 +282,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         .into_iter()
         .find(|label| !label.is_empty() && font.measure(label) <= room)?;
-        let y = row.y + (row.height as i32 - font.height() as i32) / 2;
-        Some((
-            label,
-            Rect::new(x as i32, y, font.measure(label), font.height()),
-            font,
-        ))
+        let width = font.measure(label);
+        let (x, y) = if let Some(panel) = panel {
+            (
+                panel.x + ((panel.width - width) / 2) as i32,
+                panel.y + x as i32,
+            )
+        } else {
+            (
+                x as i32,
+                row.y + (row.height as i32 - font.height() as i32) / 2,
+            )
+        };
+        Some((label, Rect::new(x, y, width, font.height()), font))
     }
 
     pub(crate) fn date_band(&self, width: u32, scale: u32) -> Option<Rect> {
@@ -293,7 +328,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .unwrap_or(Orbit::bounds(width, height, scale).y);
         let room = width.saturating_sub(48 * scale);
         let columns = if width >= 900 * scale { 2 } else { 1 };
-        let w = ((room + gap) / columns).saturating_sub(gap);
+        let mut w = ((room + gap) / columns).saturating_sub(gap);
         if w < 80 * scale {
             return;
         }
@@ -313,9 +348,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else {
             h + (extra / line).min(4) * line
         };
-        let top = start + vertical as i32;
+        let mut top = start + vertical as i32;
         if top + ((h + vertical) * rows) as i32 > end {
             return;
+        }
+        let mut left = 24 * scale;
+        if self.welcoming() && columns == 2 {
+            let header = self.welcome_header(scale);
+            let panel = header + h + 24 * scale;
+            if space >= panel + 2 * gap {
+                w = w.min(336 * scale);
+                left = (width - 2 * w - gap) / 2;
+                let middle = (Orbit::bounds(width, height, scale).y - panel as i32) / 2;
+                top = middle.clamp(start + gap as i32, end - (panel + gap) as i32) + header as i32;
+            }
         }
         let choices = if self.welcoming() {
             [
@@ -339,7 +385,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             ]
         };
         for (i, (id, label, icon, hint)) in choices.into_iter().enumerate() {
-            let x = 24 * scale + (i as u32 % columns) * (w + gap);
+            let x = left + (i as u32 % columns) * (w + gap);
             let y = top + (i as u32 / columns * (h + vertical)) as i32;
             actions[6 + i] = Some(Action {
                 id,
