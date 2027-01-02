@@ -310,7 +310,7 @@ pub struct Scene {
     pub shell: Shell,
     /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
     /// user asked, and when a write was last seen.
-    stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
+    stop: Option<(u8, crate::shell::Page, u64, Option<u64>, bool)>,
     last_activity: Option<u64>,
     /// The screen went on without activity; it stays on as long as after activity.
     lit: Option<u64>,
@@ -3157,8 +3157,9 @@ impl Scene {
     /// The user asked for a stop; `stop_due` answers. A repeat does not wait longer.
     pub fn ask_stop(&mut self, operation: u8, now: u64) {
         let page = self.shell.page();
-        let stop = self.stop.get_or_insert((operation, page, now, None));
-        (stop.0, stop.1) = (operation, page);
+        let anyway = self.shell.stops_anyway();
+        let stop = self.stop.get_or_insert((operation, page, now, None, anyway));
+        (stop.0, stop.1, stop.4) = (operation, page, anyway);
     }
 
     /// The stop to send to init now. `storage` as in `storage_allows_stop`. Apps also write
@@ -3174,7 +3175,7 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<Option<u8>, Invalid> {
-        let Some((operation, page, since, busy)) = &mut self.stop else {
+        let Some((operation, page, since, busy, confirmed)) = &mut self.stop else {
             return Ok(None);
         };
         // Whoever closed or opened a page meanwhile went on working.
@@ -3186,7 +3187,8 @@ impl Scene {
             *busy = Some(now);
         }
         let waited = now.saturating_sub(*since);
-        let anyway = self.shell.stops_anyway();
+        // Polling cannot turn an early press into permission to lose changes.
+        let anyway = *confirmed && self.shell.stops_anyway();
         let waits = busy.is_some_and(|at| now.saturating_sub(at) < STOP_REST)
             && self.shell.page() != crate::shell::Page::Installer
             && waited < STOP_LIMIT

@@ -566,9 +566,14 @@ fn a_stop_waits_for_a_short_write_and_only_then_asks_the_user() {
     scene.question_painted(7_010);
     scene.shell.set_time(7_109);
     assert!(!scene.prepare_session_stop(0).unwrap());
+    // A press before the reading interval must not become confirmation while polling.
+    scene.ask_stop(10, 7_109);
     scene.shell.set_time(7_110);
-    scene.ask_stop(10, 7_110);
-    assert_eq!(due(&mut scene, 0, 7_110), Ok(Some(10 | ANYWAY)));
+    assert_eq!(due(&mut scene, 0, 7_110), Ok(None));
+    scene.shell.set_time(7_210);
+    assert_eq!(due(&mut scene, 0, 7_210), Ok(None));
+    scene.ask_stop(10, 7_210);
+    assert_eq!(due(&mut scene, 0, 7_210), Ok(Some(10 | ANYWAY)));
     assert_eq!(scene.shell.page(), Page::Desktop);
     // While init waits, the page says so, and a question of Files comes in front of it.
     let told = |scene: &mut Scene, declined: Option<bool>| {
