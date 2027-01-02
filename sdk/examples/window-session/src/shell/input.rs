@@ -858,7 +858,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.page == Page::Desktop
             && matches!(
                 self.pressed,
-                Some(RESTORE_WINDOWS | desktop::FIND | desktop::FILES | desktop::DOCUMENT..)
+                Some(
+                    RESTORE_WINDOWS
+                        | super::OPEN_WINDOWS
+                        | super::OPEN_NOTIFICATIONS
+                        | desktop::FIND
+                        | desktop::FILES
+                        | desktop::MENU
+                        | desktop::SETTINGS
+                        | desktop::NOW..
+                )
             )
     }
     /// A press on a key or the restore button keeps its release, even over Orbit.

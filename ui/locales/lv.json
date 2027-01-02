@@ -5462,6 +5462,16 @@
    "text": "Izvēlieties vienu lietotnei {app}. Escape: atgriezties.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Tagad",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Tukša",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

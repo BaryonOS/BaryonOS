@@ -5462,6 +5462,16 @@
    "text": "Pasirinkite vieną programai {app}. Escape: grįžti.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Dabar",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Tuščia",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

@@ -5462,6 +5462,16 @@
    "text": "Agħżel wieħed għall-app {app}. Escape: lura.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Issa",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Vojt",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

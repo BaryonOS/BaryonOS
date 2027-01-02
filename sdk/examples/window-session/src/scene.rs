@@ -2296,8 +2296,27 @@ impl Scene {
             }
         }
     }
+    fn today_lines(&self) -> [Option<(&str, Rect)>; 8] {
+        let notice = self
+            .notification(0)
+            .map_or_else(|| UI.no_notifications(), |n| n.from);
+        self.shell
+            .today_lines(self.width, self.height, self.scale, notice)
+    }
+
     /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
+        if let Some((_, area)) = self.today_lines()[crate::apps::APP_SLOTS.len()] {
+            damage.mark(Rect::new(
+                area.x,
+                area.y,
+                area.width,
+                2 * area.height + 8 * self.scale,
+            ));
+        }
+        if let Some(date) = self.shell.date_band(self.width, self.scale) {
+            damage.mark(date);
+        }
         if !self.shell.blocks_apps() || self.shell.shows_desktop() {
             // The name of the zone moves the buttons beside the clock.
             damage.mark(self.dock());
@@ -4137,6 +4156,19 @@ impl Scene {
     fn system_foreground(&self, c: &mut Canvas<'_>) {
         let s = self.scale;
         if !self.shell.blocks_apps() {
+            if self.shell.date_band(self.width, self.scale).is_some() {
+                for (text, area) in self.today_lines().into_iter().flatten() {
+                    if area.intersects(c.bounds()) {
+                        c.text(
+                            area.x,
+                            area.y,
+                            text,
+                            self.shell.font(Size::Small, Weight::Regular, self.scale),
+                            self.shell.chrome().dock_text,
+                        );
+                    }
+                }
+            }
             if c.bounds().y < (44 * s) as i32 {
                 let font = self.shell.font(Size::Small, Weight::Regular, s);
                 let bounds = self.clipboard_notice_bounds();
@@ -4598,6 +4630,7 @@ pub struct Damage {
     batching: bool,
     stage_budget: u32,
     draining: bool,
+    today_notice: Option<&'static str>,
     title_control: Option<(usize, Rect, bool)>,
     outline: [Rect; 4],
     legacy_theme: (settings::Theme, &'static str),
@@ -4678,6 +4711,7 @@ impl Damage {
             batching: false,
             stage_budget: 0,
             draining: false,
+            today_notice: None,
             title_control: None,
             outline: [Rect::default(); 4],
             legacy_theme: (settings::Theme::Dark, ""),
@@ -4690,6 +4724,13 @@ impl Damage {
     /// Recheck before painting as keyboard overlays can change pointer ownership
     /// without a mouse packet. Repaint both targets, including a press in place.
     pub fn track_title_controls(&mut self, scene: &Scene) {
+        let notice = scene.notification(0).map(|row| row.from);
+        if self.today_notice != notice {
+            if let Some((_, area)) = scene.today_lines()[crate::apps::APP_SLOTS.len()] {
+                self.mark(area);
+            }
+            self.today_notice = notice;
+        }
         let next = scene.title_hover();
         if self.title_control != next {
             for (_, bounds, _) in [self.title_control, next].into_iter().flatten() {
@@ -4790,8 +4831,13 @@ mod tests {
     }
     /// The desktop just opened, of an account or of the guest.
     fn opened(account: bool) -> Scene {
-        use crate::session::{Account, AccountId, BrokerReply, BrokerTicket};
         let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        enter_desktop(&mut scene, account);
+        scene
+    }
+
+    fn enter_desktop(scene: &mut Scene, account: bool) {
+        use crate::session::{Account, AccountId, BrokerReply, BrokerTicket};
         let flow = scene.shell.flow();
         if account {
             let id = AccountId::new(1).unwrap();
@@ -4810,8 +4856,7 @@ mod tests {
             flow.begin_guest().unwrap();
         }
         scene.shell.open(crate::shell::Page::Unlocking);
-        assert!(scene.finish_unlock(false, [Some(1); 2]));
-        scene
+        assert!(scene.finish_unlock(false, [Some(1); WINDOWS]));
     }
     #[test]
     fn assistive_technology_gets_a_view_of_the_open_session_only() {
@@ -4879,6 +4924,413 @@ mod tests {
         }
     }
     #[test]
+    fn desktop_modes_compact_today_keeps_all_five_windows_and_both_actions() {
+        use nieuw_os_graphics::text::labels::UI;
+        use nieuw_os_settings_core::{Settings, Theme};
+        use nieuw_os_settings_volume_example::{encode, proto};
+        use ui_core::semantics::{Node, States};
+        let mut scene = Scene::with_apps(800, 540, 1, &[1, 2, 3, 4, 5]).unwrap();
+        enter_desktop(&mut scene, true);
+        let sh = &mut scene.shell;
+        for i in 0..5 {
+            sh.reveal(i);
+        }
+        sh.connect_settings(31, 1, 100, 0);
+        let mut reply = sh.take_settings_request().unwrap();
+        let value = encode(Settings::new(Theme::Dark, 200, false).unwrap());
+        reply[6..8].copy_from_slice(&(proto::OP_GET | proto::REPLY).to_le_bytes());
+        reply[24..32].copy_from_slice(&proto::COMMITTED.to_le_bytes());
+        reply[32..40].copy_from_slice(&value.to_le_bytes());
+        assert!(sh.settings_reply(31, 0, proto::TAG, &reply));
+        let press = |key| KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: Default::default(),
+        };
+        let mut toggle = press(PhysicalKey::D);
+        toggle.modifiers.left_super = true;
+        sh.key(toggle, 800, 540, 1);
+        let draw = |scene: &Scene| {
+            let tile = scene
+                .shell
+                .desktop_actions(800, 540, 1)
+                .into_iter()
+                .flatten()
+                .find(|a| a.label == crate::apps::APP_SLOTS[1].label())
+                .unwrap()
+                .bounds;
+            assert_eq!(tile.height, 44);
+            // The description changes the card width. Compare only the
+            // strip below the icon, relative to each card's own origin.
+            let mut pixels = [0; 60];
+            scene
+                .render_reference(Rect::new(tile.x + 16, tile.y + 35, 20, 3), &mut pixels, &[])
+                .unwrap();
+            pixels
+        };
+        let open = draw(&scene);
+        let sh = &mut scene.shell;
+        sh.key(toggle, 800, 540, 1);
+        sh.hidden[1] = true;
+        sh.key(toggle, 800, 540, 1);
+        let minimized = draw(&scene);
+        let sh = &mut scene.shell;
+        assert!(open != minimized);
+        let mode = sh
+            .desktop_actions(800, 540, 1)
+            .into_iter()
+            .flatten()
+            .find(|a| a.label == UI.desktop_now())
+            .unwrap()
+            .id;
+        for _ in 0..6 {
+            sh.key(press(PhysicalKey::Tab), 800, 540, 1);
+            if sh.desktop_focus == Some(mode) {
+                break;
+            }
+        }
+        assert_eq!(sh.desktop_focus, Some(mode));
+        sh.key(press(PhysicalKey::Space), 800, 540, 1);
+        let mut seen = std::vec::Vec::new();
+        for _ in 0..14 {
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let n = scene.sem1_nodes(&mut nodes).unwrap();
+            let nodes = &nodes[..n];
+            let now = nodes.iter().find(|a| a.label == UI.desktop_now()).unwrap();
+            assert!(now.states.contains(States::SELECTED));
+            if seen.is_empty() {
+                assert!(now.states.contains(States::FOCUSED));
+            }
+            let focus = nodes
+                .iter()
+                .find(|a| a.states.contains(States::FOCUSED))
+                .unwrap();
+            seen.push(focus.id);
+            assert!(
+                nodes
+                    .iter()
+                    .any(|a| a.id == sem1::DESKTOP_WINDOW + 1
+                        && a.description == Some(UI.minimized()))
+            );
+            assert!(nodes.iter().any(|a| a.label == UI.show_windows()));
+            assert!(nodes.iter().any(|a| a.label == UI.system_notifications()));
+            scene.shell.key(press(PhysicalKey::Tab), 800, 540, 1);
+        }
+        for id in (sem1::DESKTOP_WINDOW..sem1::DESKTOP_WINDOW + 5).chain([890, 891]) {
+            assert!(seen.contains(&id), "missing {id}");
+        }
+    }
+
+    #[test]
+    fn desktop_modes_today_paints_the_announced_work_and_empty_inbox() {
+        let mut scene = opened(true);
+        let sh = &mut scene.shell;
+        sh.hidden.fill(true);
+        let r = sh.desktop_actions(1280, 720, 1)[3].as_ref().unwrap().bounds;
+        let pos = (r.x as u32 + 10, r.y as u32 + 10);
+        sh.mouse(pos, true, true, 1280, 720, 1);
+        sh.mouse(pos, false, false, 1280, 720, 1);
+        let lines = scene.today_lines();
+        for (i, label) in [
+            (0, UI.files()),
+            (crate::apps::APP_SLOTS.len(), UI.no_notifications()),
+        ] {
+            let (name, area) = lines[i].unwrap();
+            assert_eq!(name, label);
+            let mut pixels = std::vec![0; (area.width * area.height) as usize];
+            scene.render_reference(area, &mut pixels, &[]).unwrap();
+            assert!(pixels.iter().any(|pixel| *pixel != pixels[0]), "{name}");
+        }
+        let mut damage = Damage::new(1280, 720).unwrap();
+        scene.note_app(0, true, &mut damage);
+        damage.track_title_controls(&scene);
+        let (name, r) = scene.today_lines()[crate::apps::APP_SLOTS.len()].unwrap();
+        assert_eq!(name, UI.files());
+        assert!(core::iter::from_fn(|| damage.next_tile()).any(|tile| tile.intersects(r)));
+        scene.shell.open(crate::shell::Page::Lock);
+        assert!(scene.today_lines().iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn desktop_modes_today_shares_clock_and_real_actions() {
+        use crate::shell::Command;
+        use nieuw_os_graphics::text::labels::UI;
+        for width in [800, 1280, 1920] {
+            let mut scene = opened(true);
+            let sh = &mut scene.shell;
+            sh.hidden.fill(true);
+            let click = |sh: &mut crate::shell::Shell, label: &str| {
+                let actions = sh.desktop_actions(width, 720, 1);
+                let r = actions
+                    .iter()
+                    .flatten()
+                    .find(|a| a.label == label)
+                    .unwrap()
+                    .bounds;
+                let at = (r.x as u32 + r.width / 2, r.y as u32 + r.height / 2);
+                sh.mouse(at, true, true, width, 720, 1);
+                sh.mouse(at, false, false, width, 720, 1).command
+            };
+            assert!(sh.date_band(width, 1).is_some());
+            assert_eq!(click(sh, UI.desktop_empty()), Command::None);
+            assert!(sh.date_band(width, 1).is_none());
+            assert_eq!(click(sh, UI.desktop_now()), Command::None);
+            let mut previous = std::string::String::new();
+            for second in [86280, 86340, 86400] {
+                sh.set_clock(Some(second));
+                let actions = sh.desktop_actions(width, 720, 1);
+                let (date, rect, _) = sh.desktop_date(&actions, 1).unwrap();
+                assert!(sh.date_band(width, 1).unwrap().intersects(rect));
+                assert_eq!(date == previous, second == 86340);
+                previous = date.into();
+                for (i, a) in actions.iter().enumerate() {
+                    if let Some(a) = a {
+                        assert!(actions[i + 1..]
+                            .iter()
+                            .flatten()
+                            .all(|other| !a.bounds.intersects(other.bounds)));
+                    }
+                }
+            }
+            sh.set_clock(None);
+            assert!(sh
+                .desktop_date(&sh.desktop_actions(width, 720, 1), 1)
+                .is_none());
+            assert!(sh.date_band(width, 1).is_some());
+            assert_eq!(click(sh, UI.show_windows()), Command::Windows);
+            assert_eq!(click(sh, UI.system_notifications()), Command::Notifications);
+            assert_eq!(click(sh, UI.desktop_empty()), Command::None);
+            assert!(sh.date_band(width, 1).is_none());
+            assert!(!sh
+                .desktop_actions(width, 720, 1)
+                .iter()
+                .flatten()
+                .any(|a| a.label == UI.system_notifications()));
+        }
+    }
+
+    #[test]
+    fn desktop_modes_welcome_is_bound_to_the_new_profile_and_first_unlock() {
+        use crate::{session::AccountId, shell::Page};
+        for (created, cancel, welcome) in [(1, false, true), (2, false, false), (1, true, false)] {
+            let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+            scene
+                .shell
+                .created_profile_for_test(AccountId::new(created).unwrap());
+            if cancel {
+                scene.shell.open(Page::Users);
+            }
+            enter_desktop(&mut scene, true);
+            scene.shell.hidden.fill(true);
+            let sh = &mut scene.shell;
+            let actions = sh.desktop_actions(1280, 720, 1);
+            let mode = actions[if welcome { 5 } else { 3 }].as_ref().unwrap();
+            assert!(sh.selected_desktop_mode(mode.id));
+            if welcome {
+                assert_eq!(sh.desktop_date(&actions, 1).unwrap().0, UI.welcome());
+                let r = mode.bounds;
+                let choices = [6, 7].map(|i| actions[i].as_ref().unwrap().bounds);
+                for (rect, page) in choices.into_iter().zip([Page::Launcher, Page::Settings]) {
+                    let at = (rect.x as u32 + 3, rect.y as u32 + 3);
+                    sh.mouse(at, true, true, 1280, 720, 1);
+                    sh.mouse(at, false, false, 1280, 720, 1);
+                    assert_eq!(sh.page(), page);
+                    sh.open(Page::Desktop);
+                }
+                let pos = (r.x as u32 + 3, r.y as u32 + 3);
+                sh.mouse(pos, true, true, 1280, 720, 1);
+                sh.mouse(pos, false, false, 1280, 720, 1);
+                assert!(sh
+                    .desktop_date(&sh.desktop_actions(1280, 720, 1), 1)
+                    .is_none());
+            }
+            assert!(sh.desktop_actions(1280, 720, 1)[6].is_none() || !welcome);
+            select_library(sh);
+            sh.lock();
+            enter_desktop(&mut scene, true);
+            scene.shell.hidden.fill(true);
+            let actions = scene.shell.desktop_actions(1280, 720, 1);
+            assert!(scene
+                .shell
+                .selected_desktop_mode(actions[4].as_ref().unwrap().id));
+        }
+    }
+
+    #[test]
+    fn desktop_modes_work_list_names_every_restored_window_when_space_allows() {
+        let mut scene = Scene::with_apps(1920, 1080, 1, &[1, 2, 3, 4, 5, 6]).unwrap();
+        enter_desktop(&mut scene, true);
+        let sh = &mut scene.shell;
+        for i in 0..6 {
+            sh.reveal(i);
+        }
+        sh.key(
+            KeyboardEvent {
+                key: PhysicalKey::D,
+                action: KeyAction::Press,
+                modifiers: ui_core::KeyboardModifiers {
+                    left_super: true,
+                    ..Default::default()
+                },
+            },
+            1920,
+            1080,
+            1,
+        );
+        let lines = scene.today_lines();
+        for (i, app) in crate::apps::APP_SLOTS.iter().enumerate() {
+            let (name, r) = lines[i].unwrap();
+            assert_eq!(name, app.label());
+            assert!(lines[..i]
+                .iter()
+                .flatten()
+                .all(|(_, other)| !r.intersects(*other)));
+        }
+    }
+
+    #[test]
+    fn desktop_modes_work_card_restores_only_previously_visible_windows() {
+        let mut scene = opened(true);
+        let sh = &mut scene.shell;
+        let before = sh.hidden;
+        assert!(!before[0] && before[1]);
+        sh.key(
+            KeyboardEvent {
+                key: PhysicalKey::D,
+                action: KeyAction::Press,
+                modifiers: ui_core::KeyboardModifiers {
+                    left_super: true,
+                    ..Default::default()
+                },
+            },
+            1280,
+            720,
+            1,
+        );
+        let lines = sh.today_lines(1280, 720, 1, UI.no_notifications());
+        let (name, r) = lines[0].unwrap();
+        assert_eq!(name, UI.files());
+        assert!(lines[1].is_none());
+        let pos = (r.x as u32 + 3, r.y as u32 + 3);
+        sh.mouse(pos, true, true, 1280, 720, 1);
+        sh.mouse(pos, false, false, 1280, 720, 1);
+        assert_eq!(sh.hidden, before);
+    }
+
+    fn select_library(sh: &mut crate::shell::Shell) {
+        let r = sh.desktop_actions(1280, 720, 1)[4].as_ref().unwrap().bounds;
+        let pos = (r.x as u32 + 3, r.y as u32 + 3);
+        sh.mouse(pos, true, true, 1280, 720, 1);
+        sh.mouse(pos, false, false, 1280, 720, 1);
+    }
+
+    #[test]
+    fn desktop_modes_retire_document_presses_replies_and_focus_but_keep_windows() {
+        use crate::{input::Queue, recent_documents::source, session::AccountId, shell::Command};
+        use nieuw_os_graphics::text::labels::UI;
+        use nieuw_os_surface_protocol::Documents;
+        let mut scene = opened(true);
+        let sh = &mut scene.shell;
+        sh.hidden.fill(true);
+        crate::shell::with_settings(sh, false);
+        let hidden = sh.hidden;
+        let current = |sh: &crate::shell::Shell| source(sh, AccountId::new(1), Some(40));
+        let button = |sh: &crate::shell::Shell, label: &str| {
+            sh.desktop_actions(1280, 720, 1)
+                .into_iter()
+                .flatten()
+                .rev()
+                .find(|a| {
+                    a.label == label && (label != UI.files() || a.description == UI.desktop())
+                })
+                .map(|a| (a.id, (a.bounds.x as u32 + 3, a.bounds.y as u32 + 3)))
+                .unwrap()
+        };
+        let mut files = Queue::new(40, 1, 7).unwrap();
+        let names = || {
+            let mut list = Documents::EMPTY;
+            assert!(list.push("Draft"));
+            list
+        };
+        select_library(sh);
+        sh.follow_documents(current(sh), &mut files).unwrap();
+        assert!(sh.documents.take(1, names()));
+        let (_, pos) = button(sh, "Draft");
+        sh.mouse(pos, true, true, 1280, 720, 1);
+        let (empty, _) = button(sh, UI.desktop_empty());
+
+        let key = KeyboardEvent {
+            key: PhysicalKey::Enter,
+            action: KeyAction::Press,
+            modifiers: Default::default(),
+        };
+        for _ in 0..sh.desktop_actions(1280, 720, 1).len() {
+            if sh.desktop_focus == Some(empty) {
+                break;
+            }
+            sh.key(
+                KeyboardEvent {
+                    key: PhysicalKey::Tab,
+                    ..key
+                },
+                1280,
+                720,
+                1,
+            );
+        }
+        assert_eq!(sh.desktop_focus, Some(empty));
+        assert_eq!(sh.key(key, 1280, 720, 1).command, Command::None);
+        assert_eq!(sh.desktop_focus, Some(empty));
+        assert!(current(sh).is_none());
+        sh.follow_documents(current(sh), &mut files).unwrap();
+        assert!(!sh.holds_pointer());
+        assert_eq!(
+            sh.mouse(pos, false, false, 1280, 720, 1).command,
+            Command::None
+        );
+        assert!(sh.documents.names().next().is_none());
+        assert!(!sh.documents.take(1, names()));
+        assert_eq!(sh.hidden, hidden);
+        sh.set_clock(Some(1_800_000_000));
+        for (label, visible) in [(UI.desktop_now(), false), (UI.files(), true)] {
+            let (_, at) = button(sh, label);
+            sh.mouse(at, true, true, 1280, 720, 1);
+            assert_eq!(
+                sh.mouse(at, false, false, 1280, 720, 1).command,
+                Command::None
+            );
+            assert_eq!(current(sh).is_some(), visible);
+            let actions = sh.desktop_actions(1280, 720, 1);
+            let date = sh.desktop_date(&actions, 1);
+            assert_eq!(date.is_some(), label == UI.desktop_now());
+            if let Some((_, bounds, _)) = date {
+                assert!(actions
+                    .iter()
+                    .flatten()
+                    .all(|a| !bounds.intersects(a.bounds)));
+            }
+            sh.follow_documents(current(sh), &mut files).unwrap();
+        }
+        assert!(!sh.documents.take(1, names()));
+        assert!(sh.documents.take(3, names()));
+        assert_eq!(sh.hidden, hidden);
+        // Four pointer events can precede the next turn of the Files queue.
+        for label in [UI.desktop_empty(), UI.files()] {
+            let (_, at) = button(sh, label);
+            sh.mouse(at, true, true, 1280, 720, 1);
+            sh.mouse(at, false, false, 1280, 720, 1);
+        }
+        assert!(!sh
+            .desktop_actions(1280, 720, 1)
+            .iter()
+            .flatten()
+            .any(|a| a.label == "Draft"));
+        sh.follow_documents(current(sh), &mut files).unwrap();
+        assert!(sh.documents.names().next().is_none());
+        assert!(!sh.documents.take(3, names()));
+        assert!(sh.documents.take(5, names()));
+    }
+    #[test]
     fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
         use crate::{recent_documents::source, session::AccountId, shell::Page};
         let one = AccountId::new(1);
@@ -4886,6 +5338,7 @@ mod tests {
         // The windows are open, and the setting is not read yet.
         assert_eq!(source(&scene.shell, one, Some(40)), None);
         scene.shell.hidden.fill(true);
+        select_library(&mut scene.shell);
         assert_eq!(source(&scene.shell, one, Some(40)), None);
         crate::shell::with_settings(&mut scene.shell, false);
         assert_eq!(source(&scene.shell, one, Some(40)), Some(40));

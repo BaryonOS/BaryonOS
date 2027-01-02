@@ -5462,6 +5462,16 @@
    "text": "Wybierz jeden dla aplikacji {app}. Escape: wróć.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Teraz",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Pusty",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

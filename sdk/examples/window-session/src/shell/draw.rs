@@ -40,6 +40,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let small = self.font(Size::Small, Weight::Regular, scale);
         let up = |size| (self.taller(size, scale) * scale / 2) as i32;
         let actions = self.desktop_actions(width, height, scale);
+        if let Some((date, bounds, font)) = self.desktop_date(&actions, scale) {
+            if bounds.intersects(c.bounds()) {
+                c.text(bounds.x, bounds.y, date, font, pal.text);
+            }
+        }
         if let Some(first) = actions[..3].iter().flatten().next() {
             let row = first.bounds;
             let label = UI.desktop();
@@ -68,7 +73,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if !r.intersects(c.bounds()) {
                 continue;
             }
-            let mid = r.y + r.height as i32 / 2;
+            // The body of a tall action is reserved for its summary lines.
+            let heading = if matches!(
+                action.id,
+                OPEN_WINDOWS | OPEN_NOTIFICATIONS | RESTORE_WINDOWS
+            ) {
+                r.height.min((self.row(scale) + 16) * scale)
+            } else {
+                r.height
+            };
+            let mid = r.y + heading as i32 / 2;
             let fill = if self.pressed == Some(action.id) {
                 k.dock_hover
             } else {
@@ -81,7 +95,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 1
             };
             c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
-            if action.id >= desktop::WINDOW {
+            if (desktop::NOW..=desktop::EMPTY).contains(&action.id) {
+                let font = self.font(Size::Small, Weight::Semibold, scale);
+                let label = desktop::part(action.label, font, r.width.saturating_sub(12 * scale));
+                c.text(
+                    r.x + (r.width.saturating_sub(font.measure(label)) / 2) as i32,
+                    mid - font.height() as i32 / 2,
+                    label,
+                    font,
+                    k.dock_text,
+                );
+                if self.selected_desktop_mode(action.id) {
+                    c.fill_rect(
+                        Rect::new(
+                            r.x + 14 * s,
+                            r.y + r.height as i32 - 7 * s,
+                            r.width.saturating_sub(28 * scale),
+                            3 * scale,
+                        ),
+                        k.dock_accent,
+                    );
+                }
+                continue;
+            }
+            if action.id >= desktop::WINDOW && r.height > 44 * scale {
                 let y = mid - ((bold.height() + small.height() + 4 * scale) / 2) as i32;
                 c.symbol(
                     Rect::new(r.x + 12 * s, mid - 12 * s, 24 * scale, 24 * scale),
@@ -97,6 +134,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     k.dock_accent,
                 );
                 continue;
+            }
+            // A compact window has room for only one line at large text
+            // sizes. Keep the state visible and the full description in SEM1.
+            if action.id >= desktop::WINDOW
+                && self.minimized(usize::from(action.id - desktop::WINDOW))
+            {
+                c.fill_rect(
+                    Rect::new(r.x + 16 * s, mid + 13 * s, 20 * scale, 3 * scale),
+                    k.dock_accent,
+                );
             }
             c.symbol(
                 Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),

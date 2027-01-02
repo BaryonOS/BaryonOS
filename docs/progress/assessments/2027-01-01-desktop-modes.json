@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "0cb2262de737b41a0f18c63e6d7979c1c2a3c66c",
+  "assessment_basis": "tested_commit",
+  "branch": "codex/horizon-now",
+  "task": "Switch the signed-in desktop between Now, Files and Empty",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The desktop keeps window cards in all three modes. Now shows the local date when available and opens the window list and notifications. Only Files can request the existing authorised names. The host regression rejected stale document targets after leaving and returning to Files within one input batch. Compact keyboard navigation, formatting and Clippy passed. The earlier host suite covered edbb380b164e. Installed verification of the same-batch change and a complete daily start remain open. No criterion is accepted."
+}

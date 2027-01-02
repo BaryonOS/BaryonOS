@@ -85,6 +85,8 @@ pub const DESKTOP_FILES: u32 = 871;
 pub const DESKTOP_WINDOW: u32 = 872;
 /// The name of a document on line `i`, from 0.
 pub const DESKTOP_DOCUMENT: u32 = 880;
+const DESKTOP_MODES: u32 = 886;
+const DESKTOP_DATE: u32 = 889;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// The card about an update beside the sign-in form; its two texts follow.
@@ -579,11 +581,44 @@ impl Scene {
                 out.keyboard(board)?;
                 return out.finish((self.width, self.height));
             }
-            for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP]
+            let actions = shell.desktop_actions(self.width, self.height, s);
+            if let Some((label, bounds, _)) = shell.desktop_date(&actions, s) {
+                out.push(Node {
+                    id: DESKTOP_DATE,
+                    parent: ROOT,
+                    role: Role::Text,
+                    label,
+                    bounds: rect(bounds)?,
+                    ..Node::default()
+                })?;
+            }
+            for (id, line) in (892..).zip(self.today_lines()) {
+                if let Some((label, area)) = line {
+                    out.push(Node {
+                        id,
+                        parent: ROOT,
+                        role: Role::Text,
+                        label,
+                        bounds: rect(area)?,
+                        ..Node::default()
+                    })?;
+                }
+            }
+            let (third, work) = if actions[2]
+                .as_ref()
+                .is_some_and(|a| a.id == crate::shell::OPEN_WINDOWS)
+            {
+                (890, RESTORE_DESKTOP)
+            } else {
+                (RESTORE_DESKTOP, 890)
+            };
+            for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, third]
                 .into_iter()
+                .chain((DESKTOP_MODES..).take(3))
+                .chain([work, 891])
                 .chain((DESKTOP_DOCUMENT..).take(MAX_DOCUMENTS))
                 .chain(DESKTOP_WINDOW..)
-                .zip(shell.desktop_actions(self.width, self.height, s))
+                .zip(actions)
             {
                 let Some(action) = action else {
                     continue;
@@ -592,10 +627,15 @@ impl Scene {
                     id,
                     parent: ROOT,
                     role: Role::Button,
-                    states: if shell.desktop_focus == Some(action.id) {
-                        States::ENABLED | States::FOCUSED
-                    } else {
-                        States::ENABLED
+                    states: {
+                        let mut states = States::ENABLED;
+                        if shell.desktop_focus == Some(action.id) {
+                            states = states | States::FOCUSED;
+                        }
+                        if shell.selected_desktop_mode(action.id) {
+                            states = states | States::SELECTED;
+                        }
+                        states
                     },
                     label: action.label,
                     description: Some(action.description),

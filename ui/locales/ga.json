@@ -5462,6 +5462,16 @@
    "text": "Roghnaigh ceann don aip {app}. Escape: siar.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Anois",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Folamh",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

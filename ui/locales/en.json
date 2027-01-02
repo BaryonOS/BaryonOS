@@ -4069,6 +4069,12 @@
    "text": "Choose one for {app}. Escape goes back.",
    "context": "At the top of the screen while the person looks for the document in Files; Escape is the key",
    "critical": true
+  },
+  "desktop_now": {
+   "text": "Now"
+  },
+  "desktop_empty": {
+   "text": "Empty"
   }
  }
 }

@@ -5462,6 +5462,16 @@
    "text": "Vali üks rakendusele {app}. Escape viib tagasi.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Praegu",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Tühi",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

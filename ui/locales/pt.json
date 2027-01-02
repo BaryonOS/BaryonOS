@@ -5462,6 +5462,16 @@
    "text": "Escolha um para {app}. Escape para voltar.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Agora",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Vazio",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }

@@ -7,14 +7,20 @@ use crate::{input::Queue, recent_documents::Answered};
 use nieuw_os_input_core::Error;
 use nieuw_os_surface_protocol::{Opened, MAX_DOCUMENTS};
 
+pub(super) const NOW: u8 = 109;
+pub(super) const LIBRARY: u8 = 110;
+pub(super) const EMPTY: u8 = 111;
 pub(super) const FIND: u8 = 46;
 pub(super) const FILES: u8 = 47;
+pub(super) const MENU: u8 = 48;
+pub(super) const SETTINGS: u8 = 49;
 
 /// The names of documents, the first line first.
 pub(super) const DOCUMENT: u8 = 112;
 pub(super) const WINDOW: u8 = 128;
 /// Where the window cards are in `desktop_actions`.
-const CARDS: usize = 3 + MAX_DOCUMENTS;
+const NAMES_AT: usize = 8;
+const CARDS: usize = NAMES_AT + MAX_DOCUMENTS;
 type Actions<'a> = [Option<Action<'a>>; CARDS + super::MAX_APPS];
 
 /// The longest begin of `text` that fits in `room`, with room for the sign that it goes on.
@@ -41,6 +47,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn choose_desktop_action(&mut self, id: u8) -> Command {
         self.desktop_focus = None;
         match id {
+            NOW..=EMPTY => {
+                self.documents_withdrawn |= self.desktop_mode == LIBRARY && id != LIBRARY;
+                self.just_created = None;
+                self.desktop_mode = id;
+                self.keep_document(false);
+                self.desktop_focus = Some(id);
+            }
+            super::OPEN_WINDOWS => return Command::Windows,
+            super::OPEN_NOTIFICATIONS => return Command::Notifications,
+            MENU => self.open(Page::Launcher),
+            SETTINGS => self.open(Page::Settings),
             FIND => self.open(Page::Search),
             FILES => return self.activate_window(0),
             RESTORE_WINDOWS => {
@@ -136,7 +153,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Whether this person left the names of documents on. Unknown is no.
     pub(crate) fn wants_documents(&self) -> bool {
         let client = self.service.as_ref();
-        client.is_some_and(|client| !client.region().hide_documents)
+        self.desktop_mode == LIBRARY && client.is_some_and(|client| !client.region().hide_documents)
     }
     /// See [`RecentDocuments::turn`]. A press or the focus never moves to another name.
     pub fn follow_documents(
@@ -144,7 +161,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         files: Option<u64>,
         queue: &mut Queue,
     ) -> Result<bool, Error> {
-        let changed = self.documents.turn(files, queue)?;
+        // The input batch can switch away and back before the next queue turn.
+        let withdrawn = self.documents_withdrawn && self.documents.turn(None, queue)?;
+        self.documents_withdrawn = false;
+        let changed = self.documents.turn(files, queue)? || withdrawn;
         self.keep_document(!changed);
         Ok(changed)
     }
@@ -193,9 +213,276 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let mut actions = core::array::from_fn(|_| None);
         if self.desktop_is_bare() {
             self.place_cards(&mut actions, width, height, scale);
-            self.place_documents(&mut actions, width, height, scale);
+            let inset = self.place_modes(&mut actions, width, height, scale);
+            if (self.desktop_mode == NOW || self.welcoming()) && inset != 0 {
+                self.place_today(&mut actions, width, height, scale);
+            } else if self.desktop_mode == LIBRARY && !self.documents_withdrawn {
+                self.place_documents(&mut actions, width, height, scale, inset);
+            }
         }
         actions
+    }
+
+    pub(crate) fn selected_desktop_mode(&self, id: u8) -> bool {
+        self.desktop_mode == id
+    }
+
+    fn welcoming(&self) -> bool {
+        self.desktop_mode == EMPTY
+            && self.just_created.is_some()
+            && self.just_created == self.local_account()
+    }
+
+    /// Reuse the local date of the signed-in session. Never invent a day without a clock.
+    pub(crate) fn desktop_date<'a>(
+        &'a self,
+        actions: &Actions<'_>,
+        scale: u32,
+    ) -> Option<(&'a str, Rect, Font)> {
+        let welcome = self.welcoming();
+        if self.desktop_mode != NOW && !welcome {
+            return None;
+        }
+        let row = actions[3].as_ref()?.bounds;
+        let x = 24 * scale;
+        let room = (row.x.max(0) as u32).saturating_sub(2 * x);
+        let font = self.font(Size::Title, Weight::Semibold, scale);
+        let label = if welcome {
+            [UI.welcome(), UI.lock_welcome()]
+        } else {
+            [self.lock_date.as_str(), self.orbit_date()]
+        }
+        .into_iter()
+        .find(|label| !label.is_empty() && font.measure(label) <= room)?;
+        let y = row.y + (row.height as i32 - font.height() as i32) / 2;
+        Some((
+            label,
+            Rect::new(x as i32, y, font.measure(label), font.height()),
+            font,
+        ))
+    }
+
+    pub(crate) fn date_band(&self, width: u32, scale: u32) -> Option<Rect> {
+        if self.desktop_mode != NOW
+            || !self.desktop_is_bare()
+            || !(self.page == Page::Desktop || self.shows_desktop())
+        {
+            return None;
+        }
+        let row = self.desktop_row(width, scale);
+        // Include both the old and new date, including loss of the clock.
+        Some(Rect::new(
+            0,
+            row.y + row.height as i32,
+            width,
+            row.height + 24 * scale,
+        ))
+    }
+
+    fn place_today(&self, actions: &mut Actions<'_>, width: u32, height: u32, scale: u32) {
+        let Some(modes) = actions[3].as_ref().map(|a| a.bounds) else {
+            return;
+        };
+        let gap = 16 * scale;
+        let start = modes.y + modes.height as i32;
+        let end = actions[CARDS..]
+            .iter()
+            .flatten()
+            .map(|a| a.bounds.y)
+            .min()
+            .unwrap_or(Orbit::bounds(width, height, scale).y);
+        let room = width.saturating_sub(48 * scale);
+        let columns = if width >= 900 * scale { 2 } else { 1 };
+        let w = ((room + gap) / columns).saturating_sub(gap);
+        if w < 80 * scale {
+            return;
+        }
+        let rows = 2 / columns;
+        let (h, vertical) =
+            if start + (gap + (self.row(scale) * scale + 2 * gap) * rows) as i32 <= end {
+                (self.row(scale) * scale + gap, gap)
+            } else {
+                (44 * scale, 6 * scale)
+            };
+        // Expand the two real actions only when their summaries fit above the windows.
+        let line = self.font(Size::Small, Weight::Regular, scale).height() + 8 * scale;
+        let space = (end - start).max(0) as u32;
+        let extra = (space.saturating_sub(vertical) / rows).saturating_sub(h + vertical);
+        let h = if self.welcoming() {
+            h
+        } else {
+            h + (extra / line).min(4) * line
+        };
+        let top = start + vertical as i32;
+        if top + ((h + vertical) * rows) as i32 > end {
+            return;
+        }
+        let choices = if self.welcoming() {
+            [
+                (MENU, UI.menu(), Symbol::Apps, "Super"),
+                (SETTINGS, UI.settings(), Symbol::Settings, "Super+I"),
+            ]
+        } else {
+            [
+                (
+                    super::OPEN_WINDOWS,
+                    UI.show_windows(),
+                    Symbol::Window,
+                    UI.windows(),
+                ),
+                (
+                    super::OPEN_NOTIFICATIONS,
+                    UI.system_notifications(),
+                    Symbol::Clock,
+                    "Alt+N",
+                ),
+            ]
+        };
+        for (i, (id, label, icon, hint)) in choices.into_iter().enumerate() {
+            let x = 24 * scale + (i as u32 % columns) * (w + gap);
+            let y = top + (i as u32 / columns * (h + vertical)) as i32;
+            actions[6 + i] = Some(Action {
+                id,
+                label,
+                icon,
+                description: hint,
+                bounds: Rect::new(x as i32, y, w, h),
+            });
+        }
+        // On a spacious desktop the saved layout itself is the work card.
+        // Leave the compact row alone when the summary has no space.
+        if h > (self.row(scale) + 16) * scale {
+            let (top, cards) = actions.split_at_mut(6);
+            if let (Some(restore), Some(windows)) = (&mut top[2], &mut cards[0]) {
+                windows.label = UI.windows();
+                windows.description = UI.show_windows();
+                core::mem::swap(&mut restore.bounds, &mut windows.bounds);
+                actions.swap(2, 6);
+            }
+        }
+    }
+
+    /// Summary lines belong to the same click target as the heading.
+    pub(crate) fn today_lines<'a>(
+        &'a self,
+        width: u32,
+        height: u32,
+        scale: u32,
+        notice: &'static str,
+    ) -> [Option<(&'a str, Rect)>; 8] {
+        let mut lines = [None; 8];
+        if self.desktop_mode != NOW
+            || self.page != Page::Desktop
+            || !self.desktop_is_bare()
+            || self.keyboard.is_some()
+        {
+            return lines;
+        }
+        let actions = self.desktop_actions(width, height, scale);
+        let font = self.font(Size::Small, Weight::Regular, scale);
+        let line = font.height() + 8 * scale;
+        for (i, slot) in actions[6..8].iter().enumerate() {
+            let Some(card) = slot else { continue };
+            let r = card.bounds;
+            let first = (self.row(scale) + 16) * scale;
+            let count = (r.height.saturating_sub(first) / line).min(4) as usize;
+            if count == 0 {
+                continue;
+            }
+            let mut work = (0..self.app_count)
+                .filter(|&j| {
+                    self.is_window(j)
+                        && self.run[j] == Run::Running
+                        && (card.id != RESTORE_WINDOWS || !self.minimized(j))
+                })
+                .map(|j| super::APP_SLOTS[j].label())
+                .peekable();
+            let room = r.width.saturating_sub(48 * scale);
+            let gap = 16 * scale;
+            let half = room.saturating_sub(gap) / 2;
+            // Keep the summary in reading order. Never squeeze a translated
+            // name to make a second column fit.
+            let windows = if i == 0 { work.clone().count() } else { 0 };
+            let split = windows > count && work.clone().all(|label| font.measure(label) <= half);
+            let rows = if split {
+                count.min(windows.div_ceil(2))
+            } else {
+                count
+            };
+            let capacity = if split {
+                (2 * rows).min(super::APP_SLOTS.len())
+            } else {
+                rows
+            };
+            let room = if split { half } else { room };
+            for row in 0..capacity {
+                let text = if i == 0 {
+                    match work.next() {
+                        Some(_) if row > 0 && row + 1 == capacity && work.peek().is_some() => "…",
+                        Some(label) => label,
+                        None if row == 0 => UI.no_windows(),
+                        None => break,
+                    }
+                } else {
+                    match row {
+                        0 => notice,
+                        1 if self.clock_valid() => self.named_clock(),
+                        _ => break,
+                    }
+                };
+                if font.measure(text) <= room {
+                    let x = 24 * scale + if row >= rows { room + gap } else { 0 };
+                    lines[super::APP_SLOTS.len() * i + row] = Some((
+                        text,
+                        Rect::new(
+                            r.x + x as i32,
+                            r.y + (first + (row % rows) as u32 * line) as i32,
+                            room,
+                            font.height(),
+                        ),
+                    ));
+                }
+            }
+        }
+        lines
+    }
+
+    fn place_modes(&self, actions: &mut Actions<'_>, width: u32, height: u32, scale: u32) -> u32 {
+        if !self.authenticated_session() {
+            return 0;
+        }
+        let row = self.desktop_row(width, scale);
+        let y = row.y + (row.height + 12 * scale) as i32;
+        let h = self.row(scale) * scale;
+        let end = actions[CARDS..]
+            .iter()
+            .flatten()
+            .map(|a| a.bounds.y)
+            .min()
+            .unwrap_or(Orbit::bounds(width, height, scale).y);
+        if y + (h + 8 * scale) as i32 > end {
+            return 0;
+        }
+        let font = self.font(Size::Small, Weight::Semibold, scale);
+        let labels = [UI.desktop_now(), UI.files(), UI.desktop_empty()];
+        let gap = 6 * scale;
+        let mut x = width.saturating_sub(24 * scale);
+        let available = x.saturating_sub(24 * scale + 2 * gap) / 3;
+        for (i, label) in labels.into_iter().enumerate().rev() {
+            let w = (font.measure(label) + 32 * scale)
+                .max(80 * scale)
+                .min(available);
+            x = x.saturating_sub(w);
+            actions[3 + i] = Some(Action {
+                id: NOW + i as u8,
+                bounds: Rect::new(x as i32, y, w, h),
+                label,
+                icon: Symbol::Files,
+                description: UI.desktop(),
+            });
+            x = x.saturating_sub(gap);
+        }
+        h + 12 * scale
     }
 
     /// As many of the names as fit between the first row and the window cards.
@@ -205,11 +492,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         width: u32,
         height: u32,
         scale: u32,
+        inset: u32,
     ) {
         let (s, gap) = (scale as i32, 12 * scale);
         let area = self.desktop_area(width, height, scale);
         let title = self.font(Size::Small, Weight::Regular, scale).height() + 6 * scale;
-        let top = area.y + (self.desktop_row(width, scale).height + 16 * scale + title) as i32;
+        let top =
+            area.y + (self.desktop_row(width, scale).height + 16 * scale + title + inset) as i32;
         let cards = actions[CARDS..].iter().flatten().map(|card| card.bounds.y);
         let end = cards.min().unwrap_or(area.y + area.height as i32) - 16 * s;
         let h = self.row(scale) * scale;
@@ -218,7 +507,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let columns = (room / (self.wide(240) * scale)).clamp(1, 3);
         let w = ((room + gap) / columns - gap).min(self.wide(360) * scale);
         let places = (0..rows).flat_map(|row| (0..columns).map(move |column| (row, column)));
-        let slots = actions[3..CARDS].iter_mut().zip(places);
+        let slots = actions[NAMES_AT..CARDS].iter_mut().zip(places);
         for (id, ((slot, (row, column)), name)) in
             (DOCUMENT..).zip(slots.zip(self.documents.names()))
         {
@@ -292,8 +581,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else {
             half
         };
-        let h = self.row(scale) * 2 * scale;
-        let mut y = band.y + (band.height + gap) as i32 - (n.div_ceil(columns) * (h + gap)) as i32;
+        let rows = n.div_ceil(columns);
+        let full = self.row(scale) * 2 * scale;
+        let bottom = band.y + band.height as i32;
+        // Keep the mode switch and both Now actions reachable even with three
+        // rows of windows. The compact cards retain their full accessible status.
+        let controls = if width < 900 * scale { 2 } else { 1 };
+        let needed = top.y
+            + (top.height
+                + 12 * scale
+                + self.row(scale) * scale
+                + controls * 50 * scale
+                + 6 * scale) as i32;
+        let compact =
+            self.authenticated_session() && bottom - ((rows * (full + gap) - gap) as i32) < needed;
+        let (h, vertical) = if compact {
+            (44 * scale, 6 * scale)
+        } else {
+            (full, gap)
+        };
+        let mut y = bottom - (rows * (h + vertical) - vertical) as i32;
         if y < top.y + (top.height + 24 * scale) as i32 {
             actions[CARDS..].fill_with(|| None);
             return;
@@ -332,7 +639,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             offset += count;
             n -= count as u32;
-            y += (h + gap) as i32;
+            y += (h + vertical) as i32;
         }
     }
 
@@ -378,9 +685,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 description: "Super+D",
             });
         }
+        // Distinguish the app from the Files mode without displacing another action.
+        let files = if self.authenticated_session()
+            && left
+                >= (font.measure(UI.app_files()) + font.measure(UI.search()) + 160 * scale) as i32
+        {
+            UI.app_files()
+        } else {
+            UI.files()
+        };
         // Keep the centred return button alone when space is limited.
         for (i, id, label, icon, shortcut) in [
-            (1, FILES, UI.files(), Symbol::Files, "Super+E"),
+            (1, FILES, files, Symbol::Files, "Super+E"),
             (0, FIND, UI.search(), Symbol::Search, "F3"),
         ] {
             if id == FILES {
@@ -536,7 +852,7 @@ mod documents {
     }
     fn shown(scene: &Scene, (w, h, s): (u32, u32, u32)) -> Vec<(String, Rect)> {
         let actions = scene.shell.desktop_actions(w, h, s);
-        let names = actions[3..CARDS].iter().flatten();
+        let names = actions[NAMES_AT..CARDS].iter().flatten();
         names.map(|a| (a.label.to_string(), a.bounds)).collect()
     }
 

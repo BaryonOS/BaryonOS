@@ -5462,6 +5462,16 @@
    "text": "Choisissez-en un pour {app}. Échap : retour.",
    "source": "d3b97621",
    "status": "ai-verified"
+  },
+  "desktop_now": {
+   "text": "Maintenant",
+   "source": "fe18013d",
+   "status": "machine-translated"
+  },
+  "desktop_empty": {
+   "text": "Vide",
+   "source": "c6c094bc",
+   "status": "machine-translated"
   }
  }
 }
