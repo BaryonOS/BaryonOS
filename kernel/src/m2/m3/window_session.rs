@@ -317,6 +317,7 @@ struct Runtime {
     files_state: [u64; 5],
     last_mask: u64,
     last_started: u64,
+    last_late: u64,
     last_storage: u64,
     #[cfg(feature = "test-window-session-net-recovery")]
     recovery_display: [u64; 2],
@@ -394,6 +395,7 @@ static mut RUNTIME: Runtime = Runtime {
     files_state: [u64::MAX; 5],
     last_mask: u64::MAX,
     last_started: u64::MAX,
+    last_late: 0,
     last_storage: u64::MAX,
     #[cfg(feature = "test-window-session-net-recovery")]
     recovery_display: [u64::MAX; 2],
@@ -1957,6 +1959,14 @@ pub(super) fn poll(s: &mut State) {
             }
         }
         if s.processes[INIT].status != Status::Dead {
+            // Init gave up a shutdown: 2 and up is the place of the app that did not close in time.
+            let late = word(s, INIT, 496);
+            if late != r.last_late {
+                runtime().last_late = late;
+                if let Some(slot) = late.checked_sub(2).and_then(|i| APPS.get(i as usize)) {
+                    print_number(b"WINDOW:APP_NOT_CLOSED:", *slot as u64);
+                }
+            }
             let mask = word(s, INIT, 400);
             let started = word(s, INIT, 440);
             let storage = volume::publication_state(s);
@@ -2064,11 +2074,19 @@ pub(super) fn poll(s: &mut State) {
         .iter()
         .any(|slot| s.processes[*slot].status != Status::Dead)
     {
-        require(
-            s.ticks.saturating_sub(r.stop_tick) < 300,
-            b"APP_STOP_TIMEOUT",
-        );
-        return;
+        if s.ticks.saturating_sub(r.stop_tick) < 300 {
+            return;
+        }
+        require(APP_ENDS_SURVIVABLE, b"APP_STOP_TIMEOUT");
+        // Init is done, so the person went on without these. They end like the services below.
+        for slot in APPS {
+            if s.processes[slot].status != Status::Dead {
+                m4::engine().process_died(s.processes[slot].pid, PROCESS_KILLED, 0);
+                s.processes[slot].status = Status::Dying;
+                s.cleanup(slot);
+                print_number(b"WINDOW:APP_ENDED_AT_STOP:", slot as u64);
+            }
+        }
     }
     #[cfg(feature = "tpm-crb-core")]
     if !super::tpm_fixture::stopped(s.ticks) {

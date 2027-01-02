@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "3c0382e01dc21a91936625783f6cb82c40dd79c2",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/stop-anyway",
+  "task": "A person can always switch off, also when an app does not close (#2498)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. When an app does not close, or the disk stays busy for a minute, the session page says so and warns that changes may be lost. A second request goes on without that app. A virtual-machine case limits the disk to 1,024 bytes a second, switches off this way and starts again with the saved document. When the system cancels a shutdown, the kernel names the app that did not close and the disk trial reports it at once. No criterion is accepted."
+}

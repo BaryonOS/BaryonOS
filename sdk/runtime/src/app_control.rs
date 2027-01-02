@@ -11,7 +11,14 @@ pub const STOP_CHECK: u8 = 26;
 pub const STOP_ANSWERED: u8 = 27;
 /// From Files: it waits for the disk, which can need longer than `CONTROL_TICKS` (#2498).
 /// While a stop waits for Files, its time starts again.
-pub const DISK_BUSY: u8 = 28;
+/// The numbers 28 to 39 on this channel are for the questions of apps.
+pub const DISK_BUSY: u8 = 40;
+
+/// A one-byte report from the bound Files process, including the previous SDK.
+/// App questions use a complete, longer message even though their range starts at 28.
+pub fn disk_busy(op: u8) -> bool {
+    matches!(op, DISK_BUSY | 28)
+}
 
 /// Reject future timestamps as well as requests init has given up.
 pub fn current(sent: u64, now: u64) -> bool {
@@ -24,9 +31,13 @@ pub const STOP_LIMIT: u64 = 30 * CONTROL_TICKS;
 /// Whether init still waits for the answer to a request. `from` and `told`: the first and
 /// the last `DISK_BUSY` of a row without a gap of `CONTROL_TICKS`. A request that came
 /// during such a wait is older than `CONTROL_TICKS` and still counts.
+/// Init gives up at the latest one answer after `STOP_LIMIT`, so an older request is void.
 pub fn waits(sent: u64, now: u64, from: u64, told: u64) -> bool {
     current(sent, now)
-        || sent <= told && from < sent.saturating_add(CONTROL_TICKS) && current(told, now)
+        || sent <= told
+            && from < sent.saturating_add(CONTROL_TICKS)
+            && current(told, now)
+            && now - sent < STOP_LIMIT + CONTROL_TICKS
 }
 
 pub fn sent(bytes: &[u8]) -> Option<u64> {
@@ -120,6 +131,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn busy_reports_keep_the_previous_sdk_opcode() {
+        for op in 0..=u8::MAX {
+            assert_eq!(disk_busy(op), op == 28 || op == DISK_BUSY);
+        }
+    }
+
+    #[test]
     fn a_request_counts_as_long_as_init_waits_for_it() {
         // Without a wait for the disk.
         assert!(waits(1000, 1199, 0, 0));
@@ -133,5 +151,9 @@ mod tests {
         // A wait that ended before the request says nothing about it.
         assert!(!waits(1000, 1200, 600, 999));
         assert!(!waits(1000, 999, 600, 999));
+        // The disk still writes, but init has called the stop off.
+        let end = 1000 + STOP_LIMIT + CONTROL_TICKS;
+        assert!(waits(1000, end - 1, 600, end - 10));
+        assert!(!waits(1000, end, 600, end - 10));
     }
 }

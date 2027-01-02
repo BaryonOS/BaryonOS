@@ -1,4 +1,76 @@
 # Current project status
+## Stop confirmation review repairs — 2 January 2027
+The repair at `e98ab05b127b` sends the disk-wait notice while init is stopping,
+retaining retries when the compositor queue is full. The bound Files process
+may report either the current single-byte busy opcode or the previous SDK's
+opcode; longer app-question messages retain their separate decoder.
+
+The subsequent repair at `732809767509` records loss-confirmation eligibility
+when the input arrives. A press made before the warning's reading interval
+cannot become confirmation during polling; a fresh eligible press is required.
+Automatic continuation after a short write remains available without the
+loss-confirmation flag. The regression fails on the previous source and passes
+with this repair, alongside all 35 affected stop tests, formatting and Clippy.
+
+Only the first `stuck-disk` start allows an interrupted write. The second start
+checks a clean commit. At `8698b6c2e4ed`, a residue exception requires the same
+recorded sector address and unchanged active bytes. It permits either identical
+old inactive bytes or full zeroing of a previously sealed future copy, matching
+the existing `Store::clean` invalidation rule. Other inactive damage, changed
+active bytes, active seals, generations, root lists, records and content remain
+checked. Independent AI delta readings cover this boundary.
+
+The preceding hosted head reached both shutdowns and save acknowledgements but
+failed this metadata check. One unchanged local diagnostic reproduced it: the
+active page stayed byte-identical while its uncommitted future copy became zero.
+The transition is permitted by the source; the exact writer was not separately
+proven. All 37 targeted host tests and a constrained replay of those retained
+native metadata bytes passed after the oracle repair. The hosted disk matrix
+then passed on head `3be00640dc11`: 19 layout cases, including both stuck-disk
+saves and shutdowns. All 57 retained report and serial hashes were rechecked;
+compact artifacts do not contain disk or ELF bytes for independent replay.
+
+The later P2 repair at `1bff50c38d19` excludes fully blank inactive copies from
+the cut-residue record. Such a missing prior copy cannot become acceptable on
+a later clean read merely because it was already blank at the cut. The two
+negative cases fail on the preceding source; all 38 targeted host tests and
+the retained native metadata replay pass after the one-condition repair. The
+sealed-future-to-zero and unchanged-active requirements remain intact. No
+second guest was run for this tightening; its hosted acceptance is pending. The final canonical
+build passes at runtime fingerprint `052f39ec1eb3`; retained kernel, loader and
+manifest hashes are rechecked. Runtime bytes are unchanged by this host-oracle
+repair, and it does not relabel that build. Hosted native
+acceptance on the final tightening and main integration remain pending; the score stays
+49/100. See the [review assessment](progress/assessments/2027-01-02-stop-anyway-review.json).
+
+## Bounded stop confirmation integration — 1 January 2027
+The existing stop-anyway change is composed at `f0f3b1c0a449` with the
+accepted twenty-process and keyboard parents. The original 17-file child delta
+is preserved exactly, including its added and removed source lines. Independent
+AI readings cover the original semantics and the final composition; the
+one-case workflow addition has a separate CI source reading.
+
+A second request can continue past a busy disk or an app that does not close
+only after the loss warning has been visible for one second. Locked and recovery
+pages do not issue this flag. Init accepts the request only from its bound
+compositor and cannot kill an app. After init has completed, the kernel uses its
+existing process-death and capability-cleanup paths for apps left behind.
+Timestamp bounds prevent a long disk wait from keeping an old Files stop
+request valid indefinitely. The existing per-app wait and storage limits remain
+unchanged; an interrupted write can lose unconfirmed
+changes, as the warning states.
+
+Nine affected host and quality commands pass, including the complete runtime
+and window-session suites, 30 disk-layout tests, 216 workflow tests and
+Actionlint. The canonical `native-window-session-net` build with its matching
+`signed-desktop-test` loader passes at runtime fingerprint `b533db6188e5`;
+retained kernel, staged loader and manifest hashes were rechecked. This is build
+and host evidence. The existing hosted signed-desktop disk matrix, including
+`stuck-disk`, and main integration remain pending; no new native, installed,
+hardware or human acceptance is claimed. The score remains 49/100. See the
+[assessment](progress/assessments/2027-01-01-stop-anyway-integration.json).
+
+
 ## Recovery-proof kernel integration — 1 January 2027
 The composed candidate `9d305d1a7d56` includes the twenty-process parent
 `92b16ea8c963` and the existing recovery-proof implementation. A single
@@ -21,7 +93,8 @@ verifier's whole-log assumption and failed result are retained separately.
 These cases retain existing sign-in and recovery behaviour. The loader still
 does not emit the new checked handover record, so this is not end-to-end
 MakeRoom/Prove acceptance, encrypted-file recovery, physical TPM evidence or a
-human audit. Hosted checks and main integration remain pending. The score stays
+human audit. PR #2579 merged as `4bd0262fd5bf`; its complete merge tree matches the
+expected composition and all 27 merge-group workflows passed. The score stays
 49/100; B03 and R01 remain open. See the
 [assessment](progress/assessments/2027-01-01-recovery-proof-integration.json).
 
@@ -51,9 +124,10 @@ individual emitted frames do not establish a complete kernel stack bound.
 The documented 16-condition IPC-wait workload, with about 1,000 rights and every
 queue occupancy, has a maximum case median of batch means of 7.681 microseconds
 on the host. This is a finite release-build measurement, not an individual
-latency maximum or native performance guarantee. Installation of this candidate,
-hosted integration and hardware acceptance remain separate; no criterion or
-score is promoted. See the [assessment](progress/assessments/2027-01-01-twenty-processes.json).
+latency maximum or native performance guarantee. PR #2590 merged as `2d3122358c21`; its complete merge tree matches the
+expected composition and all 27 merge-group workflows passed. Product-installation
+and hardware acceptance remain separately scoped; no criterion or score is
+promoted. See the [assessment](progress/assessments/2027-01-01-twenty-processes.json).
 
 ## Processor protections and twenty-process capacity — 1 January 2027
 

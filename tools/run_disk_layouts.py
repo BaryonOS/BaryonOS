@@ -45,7 +45,15 @@ from update_disk import HEADER_COPY
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 SCOPE = volume_disk.scope_for(desktop.FEATURE)
 VOLUME_SLOT = 5  # the PCI device that the kernel uses for its volume
+NOT_CLOSED = re.compile(rb"WINDOW:APP_NOT_CLOSED:(\d+)\r?\n")
+APP_SLOTS = {3: "Files", 7: "Calculator", 9: "Photos", 10: "Spreadsheets", 11: "Diagnostics"}
 KERNEL_LINES = ("DISK:", "NVME:", "M1:FAIL", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "INSTALLER:START", "POWER:S5:WRITE")
+
+
+def not_closed(serial: bytes) -> str:
+    """The apps that did not close in time, so that the system cancelled the shutdown."""
+    slots = dict.fromkeys(map(int, NOT_CLOSED.findall(serial)))
+    return " and ".join(APP_SLOTS.get(slot, f"the app in slot {slot}") for slot in slots)
 
 
 def retable(path: Path, change) -> None:
@@ -275,6 +283,7 @@ HELD = "nvme-held"
 SILENT = "nvme-silent"
 SLOW = "nvme-slow"
 SLOW_STOP = "slow-disk"
+STUCK_STOP = "stuck-disk"
 TRACED = ("serial_write", "pci_cfg_write", "pci_nvme_mmio_read", "pci_nvme_mmio_write", "pci_nvme_admin_cmd",
           "pci_nvme_io_cmd")
 
@@ -316,6 +325,8 @@ CASES = {
     "usb-switch": ([DISK], "", [CAPTURED], "disk"),
     # After the save the disk needs longer than an app gets to stop. The shutdown waits for it (#2498).
     SLOW_STOP: ([DISK], "", [CAPTURED], "disk"),
+    # Here it needs longer than the shutdown waits. A second request goes on without the app that is late.
+    STUCK_STOP: ([DISK], "", [CAPTURED], "disk"),
     "other-first": ([("other", 3, 0, empty), DISK], "", [CAPTURED], "disk"),
     "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
     "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
@@ -410,8 +421,10 @@ def partition_scope(data: tuple[int, int]) -> int:
     return count - volume_disk.FIRST if first and count >= 64 * 2048 else SCOPE
 
 
-def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) -> dict:
-    """Strict check of a clean installed note. A torn copy is a failure here."""
+def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes, torn: bool = False,
+               cut: bool = False) -> dict:
+    """Strict check of an installed note. A cut write may leave one torn root, until the next start writes it,
+    and a part of the change in the unused place of a page, until that page changes again."""
     import volume_pages
     import volume_records
 
@@ -436,13 +449,21 @@ def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) 
             at = v.address(slot, index) * SECTOR
             table.append(fixed[at:at + SECTOR])
         header = table[0][v.PROJECT_CLOCK_END:v.PROJECT_CLOCK_END + 36]
-        copies.append((v.decode_table(slot, table, paged=True), header, table[2:18]))
-    (older, old_header, old_root), (current, header, root) = sorted(copies, key=lambda row: row[0]["generation"])
-    if (older["generation"] + 1 != current["generation"] or header[:24] != old_header[:24]
-            or any(a > b for a, b in zip(older["clocks"], current["clocks"]))):
-        raise ValueError("inconsistent partition roots")
-    volume_pages.root_layout(sectors, older["generation"], old_header, old_root)
-    pages, allocated, content, blocks = volume_pages.pages(read, sectors, current["generation"], header, root)
+        try:
+            copies.append((v.decode_table(slot, table, paged=True), header, table[2:18]))
+        except ValueError:
+            if not torn:
+                raise
+            torn = False  # Only one.
+    *others, (current, header, root) = sorted(copies, key=lambda row: row[0]["generation"])
+    for older, old_header, old_root in others:
+        if (older["generation"] + 1 != current["generation"] or header[:24] != old_header[:24]
+                or any(a > b for a, b in zip(older["clocks"], current["clocks"]))):
+            raise ValueError("inconsistent partition roots")
+        volume_pages.root_layout(sectors, older["generation"], old_header, old_root)
+    cut_copies = previous.get("cut_copies", {}) if previous else {}
+    pages, allocated, content, blocks = volume_pages.pages(
+        read, sectors, current["generation"], header, root, power_cut=cut, cut_copies=cut_copies)
     objects = v.decode_contents(fixed, current, range(v.V5_OBJECTS))
     objects[:v.PER_DOMAIN] = volume_records.records(
         read, pages, allocated, content, blocks, current["clocks"][0], header[:16])
@@ -459,6 +480,7 @@ def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) 
                 or state["objects"][0]["versions"][1:] != old["versions"][:v.HISTORY]):
             raise ValueError("the installed volume, commit or retained history is inconsistent")
     state["volume"] = header[:16].hex()
+    state["cut_copies"] = cut_copies
     return state
 
 
@@ -470,13 +492,14 @@ def volume_baseline(path: Path, data: tuple[int, int]) -> str:
     return outside(path, (first + volume_disk.FIRST, partition_scope(data)))
 
 
-def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None, text: bytes) -> dict:
+def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None, text: bytes,
+           torn: bool = False, cut: bool = False) -> dict:
     """Check the saved note and every byte outside the volume."""
     if volume_baseline(path, data) != before:
         raise ValueError("a byte outside the volume changed")
     with path.open("rb") as file:
         if partition_scope(data) != SCOPE:
-            return paged_note(file, data, previous, text)
+            return paged_note(file, data, previous, text, torn, cut)
         if data[0]:
             start = volume_disk.FIRST
             blank = volume_disk.empty_image_bytes(SCOPE)
@@ -546,7 +569,7 @@ class Machine:
         # synthetic disk-layout desktop may produce a diagnostic frame.
         self.layout_diagnostics = False
         self.slow = False
-        self.slow_stop = False
+        self.slow_stop = self.stuck_stop = False
         self.phase = "desktop readiness"
 
     def lines(self) -> bytes:
@@ -590,14 +613,24 @@ class Machine:
 
     def discard_at_shutdown(self) -> None:
         """Ask to shut down while Files keeps unsaved text on a slow disk, and discard that text."""
-        none = dict.fromkeys(("bps", "bps_rd", "iops", "iops_rd", "iops_wr"), 0)
-        self.control.command("block_set_io_throttle", {"device": "disk", "bps_wr": 8192, **none})
+        self.slow_writes(8192)
         self.keys("z")
         self.pause(2)  # Files begins to keep it within a second.
         self.keys("f10")
         self.wait_files(3)
+        if self.stuck_stop:
+            self.slow_writes(1024)
         self.keys("tab")
         self.keys("ret")
+        if self.stuck_stop:
+            self.pause(75)  # The shutdown waits for a minute at most and then asks whether to go on.
+            if b"WINDOW:CLEANUP" in self.kernel():
+                raise ValueError("the disk was not slow enough to keep an app")
+            self.keys("f10")
+
+    def slow_writes(self, bytes_per_second: int) -> None:
+        none = dict.fromkeys(("bps", "bps_rd", "iops", "iops_rd", "iops_wr"), 0)
+        self.control.command("block_set_io_throttle", {"device": "disk", "bps_wr": bytes_per_second, **none})
 
     def wait_files(self, screen: int = 1, *, identity: tuple[int, int] | None = None,
                    after_generation: int = 0) -> dict:
@@ -685,9 +718,17 @@ class Machine:
             self.discard_at_shutdown()
         else:
             self.keys("f10")
-        self.until_or_picture(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel(), number)
+        self.until_or_picture(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel()
+                              or not self.stuck_stop and NOT_CLOSED.search(self.kernel()), number)
+        late = not_closed(self.kernel())
+        if late and not self.stuck_stop:
+            raise ValueError(f"the system cancelled the shutdown: {late} did not close in time")
+        if self.stuck_stop and late != "Files":
+            raise ValueError(f"the first request had to wait for Files only, not for {late or 'nothing'}")
         if self.slow_stop and time.monotonic() - asked < 5:
             raise ValueError("the disk was not slow enough to test the shutdown")
+        if self.stuck_stop and b"WINDOW:APP_ENDED_AT_STOP:" not in self.kernel():
+            raise ValueError("no app was left behind at the second request")
         self.pause(1)
         status = self.control.command("query-status")["status"]
         final = self.kernel()
@@ -835,7 +876,8 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int, devic
                  ps2=not usb) as machine:
         machine.layout_diagnostics = True
         machine.slow = case == SLOW
-        machine.slow_stop = case == SLOW_STOP
+        machine.slow_stop = case == SLOW_STOP or case == STUCK_STOP and number == 1
+        machine.stuck_stop = case == STUCK_STOP and number == 1
         if reason in STOPS:
             machine.phase = "loader refusal"
             machine.until(lambda: f"BOOT:FAIL:{reason}".encode() in machine.lines())
@@ -900,7 +942,9 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
         if problems := verdict(case, result, text):
             raise ValueError(f"start {number}: {'; '.join(problems)}")
         if target:
-            state = stored(path, data[target], before, state, text)
+            # A stop that leaves an app behind can interrupt a write, as a power cut does.
+            state = stored(path, data[target], before, state, text,
+                           torn=case == STUCK_STOP and number == 1, cut=case == STUCK_STOP and number == 1)
 
 
 def main() -> int:

@@ -15,14 +15,12 @@ mod support;
 #[cfg(feature = "document-apps")]
 use nieuw_os_sdk_runtime::peer::Storage;
 use nieuw_os_sdk_runtime::{
-    native,
+    app_control, native,
     process::{ChildProcess, LaunchImage, ProcessStatus},
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
 use nieuw_os_window_session::{
-    app_exit::{
-        self, Stop, APP_CLOSE_REQUEST, APP_ENDED, DISK_BUSY, SHOW_APP, STOP_ANSWERED, STOP_CHECK,
-    },
+    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, SHOW_APP, STOP_ANSWERED, STOP_CHECK},
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
@@ -303,6 +301,10 @@ fn run() -> ! {
     let mut restart = false;
     let mut asked_at = 0;
     let mut stop_from = 0;
+    // The person goes on without an app that does not close, and the apps that did not.
+    let (mut anyway, mut left) = (false, 0u8);
+    // The screen says that the stop waits for the disk.
+    let mut told = false;
     let mut asked = 0u8;
     // What Files answered before the first app of this stop ended, see `next_stop`.
     let mut checked = None;
@@ -565,13 +567,17 @@ fn run() -> ! {
                         checked = Some(true);
                     }
                     // The storage service bounds each wait, and `STOP_LIMIT` all of them.
-                    (Some(0), DISK_BUSY) => {
+                    (Some(0), op) if app_control::disk_busy(op) => {
                         let now = tick();
                         if stopping
+                            && !anyway
                             && (asked & 1 != 0 || checked == Some(false))
                             && now.saturating_sub(stop_from) < app_exit::STOP_LIMIT
                         {
                             asked_at = now;
+                            if !core::mem::replace(&mut told, true) {
+                                refusal.waits();
+                            }
                         }
                     }
                     (Some(i), 6)
@@ -592,13 +598,20 @@ fn run() -> ! {
                         answered = own.map(|(_, op)| op).or(answered);
                     }
                     // [10] restarts: the same save/discard/cancel flow as [9].
-                    (Some(i), op @ (9 | 10))
-                        if i == boot.app_count && running && !recovering && !stopping =>
+                    (Some(i), sent)
+                        if matches!(sent & !app_exit::ANYWAY, 9 | 10)
+                            && i == boot.app_count
+                            && running
+                            && !recovering
+                            && !stopping =>
                     {
                         refusal.clear();
+                        support::put(496, 0);
                         show = None;
-                        restart = op == 10;
+                        restart = sent & !app_exit::ANYWAY == 10;
+                        (anyway, left) = (sent & app_exit::ANYWAY != 0, 0);
                         stopping = true;
+                        told = false;
                         stop_from = tick();
                         starts.stop();
                         // In an installer start Files is not the first app, and nothing is unsaved.
@@ -746,6 +759,10 @@ fn run() -> ! {
             }
         } else if let Some(projects) = projects.as_mut().filter(|_| !stopping && !recovering) {
             projects.poll(tick());
+        }
+        // Waiting for Files is itself a stop notification; a full queue retries next pass.
+        if stopping {
+            refusal.send(|bytes| send_once(boot.comp, bytes));
         }
         if !stopping && recovery.as_ref().map_or(running, Recovery::awaiting_ready) {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
@@ -967,7 +984,7 @@ fn run() -> ! {
             let first = 0;
             let elapsed = seen.saturating_sub(asked_at);
             let mut action =
-                app_exit::next_stop(gone, asked, checked, boot.app_count, first, elapsed);
+                app_exit::next_stop(gone | left, asked, checked, boot.app_count, first, elapsed);
             let ask = match action {
                 Stop::Check => Some(0),
                 Stop::Ask(i) => Some(i),
@@ -996,11 +1013,18 @@ fn run() -> ! {
                     action = Stop::Refuse;
                 }
             }
+            let late = app_exit::next_app(gone | left, checked, boot.app_count, first);
             match action {
+                // The kernel ends this app when the session is over.
+                Stop::Refuse if anyway => {
+                    left |= late.map_or(0, |i| 1 << i);
+                    asked_at = tick();
+                }
                 Stop::Refuse => {
                     stopping = false;
                     restart = false;
-                    support::put(496, 1);
+                    // The kernel names the app that did not close.
+                    support::put(496, late.map_or(1, |i| 2 + i as u64));
                     refusal.timed_out();
                 }
                 Stop::Check | Stop::Ask(_) | Stop::Wait => {}

@@ -27,6 +27,13 @@ fn notice_texts_fit_their_line_in_every_language() {
         set_language(Some(tag));
         assert_eq!(UI.language_tag(), tag);
         seen += 1;
+        // Two sentences on the session page, which wraps them.
+        for why in [UI.app_stop_timeout(), UI.storage_busy()] {
+            assert!(
+                why.len() + 1 + UI.storage_unconfirmed().len() <= NOTICE,
+                "{tag}"
+            );
+        }
         for text in [
             UI.sign_in_paused(),
             UI.sign_in_ready(),

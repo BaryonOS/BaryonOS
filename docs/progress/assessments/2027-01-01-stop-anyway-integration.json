@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "source_commit": "f0f3b1c0a4494815a4b0d9b464f1b03bec61e3cd",
+  "assessment_basis": "source_bound_branch_validation",
+  "branch": "builder/stop-anyway",
+  "task": "Integrate the existing warned second-stop path with twenty processes and keyboard input",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The original17-file stop-anyway delta is preserved through reviewed normal joins; locked/recovery refusal, authenticated compositor requests, cancellation and kernel-owned cleanup remain. Nine host/quality commands and the matching signed-desktop canonical build pass. The initial incompatible loader invocation was refused beforecompilation and is retained; no product fix or weakened check was needed. Kernel, stagedloader and manifest hashes are rechecked. Existing hosted native stuck-disk acceptance and main integration remain pending. No new native, installed, physical or human acceptance is claimed."
+}

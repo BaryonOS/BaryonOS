@@ -1089,6 +1089,8 @@ fn the_answer_to_a_stop_can_be_read_during_a_lockout() {
     assert_eq!(shell.notice(), UI.storage_unconfirmed());
     assert!(!shell.counting_down());
     assert!(!shell.set_settings_notice(UI.no_settings()));
+    // Under the lock that choice does not reach the apps of the person who is away.
+    assert!(!shell.stops_anyway());
     assert!(shell.storage_allows_stop(2));
     shell.app_stop_refused();
     assert!(!shell.set_settings_notice(UI.no_settings()));
@@ -4375,6 +4377,7 @@ fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
     use nieuw_os_graphics::probe;
     let wait = std::format!("{}65535", UI.sign_in_chip_wait());
     let long = [UI.accounts_unread(), UI.storage_unconfirmed(), &wait];
+    let both = std::format!("{} {}", UI.app_stop_timeout(), UI.storage_unconfirmed());
     for (w, h, s) in [
         (800, 500, 1),
         (1280, 720, 1),
@@ -4397,6 +4400,7 @@ fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
                     for text in [UI.settings_defaulted(), UI.settings_not_saved()]
                         .into_iter()
                         .chain(long)
+                        .chain((page == Page::Session).then_some(&*both))
                     {
                         let mut shell = Shell::new(true);
                         shell.settings.text_percent = percent;

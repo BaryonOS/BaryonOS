@@ -310,7 +310,7 @@ pub struct Scene {
     pub shell: Shell,
     /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
     /// user asked, and when a write was last seen.
-    stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
+    stop: Option<(u8, crate::shell::Page, u64, Option<u64>, bool)>,
     last_activity: Option<u64>,
     /// The screen went on without activity; it stays on as long as after activity.
     lit: Option<u64>,
@@ -2942,6 +2942,26 @@ impl Scene {
         .map_err(|_| Invalid)
     }
 
+    /// Init: the stop goes on, and an app waits for the disk. Closing the page changes nothing.
+    pub fn stop_waits(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<bool, Invalid> {
+        if !self.session_stop_visible() {
+            return Ok(false);
+        }
+        self.stop = None;
+        let was_blocked = self.shell.blocks_apps();
+        self.shell.say_stopping();
+        if !was_blocked {
+            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        }
+        Ok(true)
+    }
+
     /// Init can report a failed stop after the user has locked the desktop.
     /// `declined`: an app answered that it asks something first. On the desktop
     /// that question is visible and needs no notice.
@@ -2954,10 +2974,20 @@ impl Scene {
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<bool, Invalid> {
         self.asker = 0;
+        // A request from before the answer is no answer to it.
+        self.stop = None;
         // The person signs in at this moment.
         if self.shell.page() == crate::shell::Page::Unlocking {
             self.shell.asks = true;
             return Ok(false);
+        }
+        // The question stands under the page that said that the stop waits.
+        if declined
+            && self.shell.page() == crate::shell::Page::Session
+            && self.shell.says_stopping()
+        {
+            self.shell.open(crate::shell::Page::Desktop);
+            return Ok(true);
         }
         let installer = self.shell.page() == crate::shell::Page::Installer;
         if !installer && (!self.session_stop_visible() || declined && !self.shell.stops_here()) {
@@ -3146,8 +3176,11 @@ impl Scene {
     /// The user asked for a stop; `stop_due` answers. A repeat does not wait longer.
     pub fn ask_stop(&mut self, operation: u8, now: u64) {
         let page = self.shell.page();
-        let stop = self.stop.get_or_insert((operation, page, now, None));
-        (stop.0, stop.1) = (operation, page);
+        let anyway = self.shell.stops_anyway();
+        let stop = self
+            .stop
+            .get_or_insert((operation, page, now, None, anyway));
+        (stop.0, stop.1, stop.4) = (operation, page, anyway);
     }
 
     /// The stop to send to init now. `storage` as in `storage_allows_stop`. Apps also write
@@ -3163,7 +3196,7 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<Option<u8>, Invalid> {
-        let Some((operation, page, since, busy)) = &mut self.stop else {
+        let Some((operation, page, since, busy, confirmed)) = &mut self.stop else {
             return Ok(None);
         };
         // Whoever closed or opened a page meanwhile went on working.
@@ -3175,13 +3208,16 @@ impl Scene {
             *busy = Some(now);
         }
         let waited = now.saturating_sub(*since);
+        // Polling cannot turn an early press into permission to lose changes.
+        let anyway = *confirmed && self.shell.stops_anyway();
         let waits = busy.is_some_and(|at| now.saturating_sub(at) < STOP_REST)
             && self.shell.page() != crate::shell::Page::Installer
-            && waited < STOP_LIMIT;
+            && waited < STOP_LIMIT
+            && !anyway;
         if waits && (waited < STOP_WAIT || self.shell.says_stopping()) {
             return Ok(None);
         }
-        let operation = *operation;
+        let operation = *operation | if anyway { crate::app_exit::ANYWAY } else { 0 };
         let (previous, blocked) = (self.focused, self.shell.blocks_apps());
         damage.mark(Rect::new(0, 0, self.width, self.height));
         let ready = if waits {

@@ -148,14 +148,25 @@ finds every window as it was. Text typed in Files between its answer and STOP5
 still refuses the stop; Sheets has ended then.
 
 An app gets two seconds to answer a stop. While Files waits for the disk it says so
-every half second (`DISK_BUSY`, 28), and then its two seconds start again (#2498).
+every half second (`DISK_BUSY`, 40), and then its two seconds start again (#2498).
 The storage service limits each wait. Init takes this message only from Files, and only
 while a stop waits for Files, so no app can hold up a shutdown for another one. A
 request that came during such a wait still counts when Files reads it. The desktop
 also waits until the disk rests, before it passes a stop on. After five seconds it says
-so, and closing that page calls the stop off. Each of both waits ends after a minute:
-then the computer stays on and the session page says why. While init waits, nothing on
-the screen says it yet.
+so, and closing that page calls the stop off. While init waits, the same page says so,
+and a question from Files comes in front of it. Each of both waits ends after a minute:
+then the computer stays on and the session page says why, and that changes may be lost
+on a second request.
+
+A second request goes on once that text was visible for a second. The desktop marks it
+(`ANYWAY`, 0x80 with 9 or 10). Init then waits two seconds for each app and passes over
+one that does not close. Init may still not end an app: the kernel ends what is left
+three seconds after init is done and writes `WINDOW:APP_ENDED_AT_STOP:<slot>`. An
+interrupted write is then the same as a power cut. When init gives up a shutdown because
+an app did not close in time, the kernel writes `WINDOW:APP_NOT_CLOSED:<slot>`. The disk
+trial then stops at once and names that app. The choice holds for one stop. On the
+lock page and the pages before the desktop nothing is forced. The case `stuck-disk` of
+`tools/run_disk_layouts.py` covers this with a disk that writes 1,024 bytes a second.
 
 This path adds no app privilege, storage format or autosave.
 
