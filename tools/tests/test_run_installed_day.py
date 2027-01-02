@@ -42,6 +42,37 @@ def lock(machine: Desktop, visible: bool = False) -> list[str]:
 
 
 class InstalledDay(unittest.TestCase):
+    def test_only_initial_sign_in_opens_files_and_keeps_the_requested_screen(self):
+        mock = unittest.mock
+        for screen in (day.FILES, day.kept.QUESTION):
+            with self.subTest(screen=screen), mock.patch.object(day.layouts.cold, "product_ready", return_value=True), \
+                    mock.patch.object(day.Day, "desktop_visible", return_value=True), \
+                    mock.patch.object(day.installer, "open_account_files") as launch, \
+                    mock.patch.object(day.installer, "wait_account_frame") as visible:
+                machine = mock.Mock()
+                machine.kernel.return_value = b""
+                machine.wait_files.return_value = dict(PID=8, BINDING_EPOCH=9, PRESENTED_GENERATION=10)
+                machine.attach_mock(launch, "launch")
+                machine.attach_mock(visible, "visible")
+                session = day.Day(machine, [], screen)
+                session.password()
+                order = [c for c in machine.mock_calls if c[0] in ("launch", "wait_files", "visible")]
+                expected = [mock.call.launch(machine, welcome=False), mock.call.wait_files(screen)]
+                if screen == day.kept.QUESTION:
+                    expected.append(mock.call.visible(machine, day.restore_focused))
+                self.assertEqual(order, expected)
+                self.assertEqual((session.identity, session.generation), ((8, 9), 10))
+
+    def test_kept_requires_visible_restore_focus_and_discard(self):
+        picture = bytearray(b"P6\n1280 720\n255\n")
+        offset = len(picture)
+        picture.extend(bytes(1280 * 720 * 3))
+        for y in (369, 421, 365, 366, 415, 416):
+            self.assertFalse(day.restore_focused(bytes(picture)))
+            start = offset + (y * 1280 + 100) * 3
+            picture[start:start + 640 * 3] = bytes((255, 122, 110) if y == 421 else (238, 241, 248)) * 640
+        self.assertTrue(day.restore_focused(bytes(picture)))
+
     def test_the_last_report_gives_the_text_size(self):
         self.assertIsNone(day.text_size(b""))
         self.assertIsNone(day.text_size(b"WINDOW:SETTINGS:SHOWN:%020d\r\n" % 0))
