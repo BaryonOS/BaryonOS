@@ -13,13 +13,23 @@ loss-confirmation flag. The regression fails on the previous source and passes
 with this repair, alongside all 35 affected stop tests, formatting and Clippy.
 
 Only the first `stuck-disk` start allows an interrupted write. The second start
-checks a clean commit, tolerating an invalid inactive page copy only when its
-sector address and SHA256 match the residue recorded at the first cut. Active
-page seals, generations, root lists, records and content remain checked; new
-inactive or active damage is rejected. An independent AI delta reading covers
-this boundary. Targeted host tests and quality checks pass. The final canonical
+checks a clean commit. At `8698b6c2e4ed`, a residue exception requires the same
+recorded sector address and unchanged active bytes. It permits either identical
+old inactive bytes or full zeroing of a previously sealed future copy, matching
+the existing `Store::clean` invalidation rule. Other inactive damage, changed
+active bytes, active seals, generations, root lists, records and content remain
+checked. Independent AI delta readings cover this boundary.
+
+The preceding hosted head reached both shutdowns and save acknowledgements but
+failed this metadata check. One unchanged local diagnostic reproduced it: the
+active page stayed byte-identical while its uncommitted future copy became zero.
+The transition is permitted by the source; the exact writer was not separately
+proven. All 37 targeted host tests and a constrained replay of those retained
+native metadata bytes pass after the oracle repair. No second guest was run for
+the repair, and complete hosted acceptance remains pending. The final canonical
 build passes at runtime fingerprint `052f39ec1eb3`; retained kernel, loader and
-manifest hashes are rechecked. Later documentation does not relabel that build. Hosted native
+manifest hashes are rechecked. Runtime bytes are unchanged by this host-oracle
+repair, and it does not relabel that build. Hosted native
 acceptance on the repair and main integration remain pending; the score stays
 49/100. See the [review assessment](progress/assessments/2027-01-02-stop-anyway-review.json).
 
