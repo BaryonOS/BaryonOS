@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-02",
+  "source_commit": "b1b23f02a5a94eed91e361308cb217f5c092ad63",
+  "assessment_basis": "tested_commit",
+  "branch": "codex/horizon-now",
+  "task": "Distinguish the initial welcome from a returning account and restore windows from Now",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files remains the opening application. The desktop uses Now on a returning account and offers Menu and Settings in Empty for the matching newly created profile. Six host regressions cover the work card, notification display, welcome, compact navigation, date and document withdrawal. The window session host suite passed 1172 tests with two ignored. Clippy, formatting and the catalogue check passed. The earlier installed result on edbb380b164e does not cover the new start or withdrawal within an input batch. Installed verification of the new source, persistent choice and direct note and file search actions remain open. No criterion is accepted."
+}
