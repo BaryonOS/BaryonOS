@@ -277,7 +277,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 self.documents_withdrawn = true;
             }
-            // Start with Files. Calculator stays in Orbit and the switcher.
+            // Restore Files alone when leaving the initial desktop.
             if self.last_open.is_none() && !self.hidden[0] && self.run[..2] == [Run::Running; 2] {
                 self.hidden[1] = true;
             }
@@ -306,6 +306,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let behind = index >= 2 && self.run[index] == Run::Running;
                 self.hidden[index] |= behind;
                 self.unopened[index] = self.hidden[index] && !self.closed[index];
+            }
+            if self.local_account().is_some() && self.run[0] == Run::Running && !self.asks {
+                self.toggle_desktop();
             }
         }
     }

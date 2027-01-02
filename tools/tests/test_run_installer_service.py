@@ -242,6 +242,56 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    @staticmethod
+    def workspace(selected, top=184, cards=True, bottom=347):
+        pixels = bytearray(1280 * 720 * 3)
+
+        def line(x, y, width):
+            start = (1280 * y + x) * 3
+            pixels[start:start + width * 3] = bytes((173, 205, 246)) * width
+
+        line(520, 690, 10)  # The taskbar alone does not identify a workspace.
+        for x in selected:
+            for y in range(top - 23, top - 20):
+                line(x, y, 58 if x == 979 else 52)
+        if cards:
+            for x in (36, 660):
+                line(x, top, 584)
+                line(x, bottom, 584)
+        return b"P6\n1280 720\n255\n" + pixels
+
+    def test_account_workspace_requires_the_selected_mode_and_two_cards(self):
+        check = runner.account_workspace
+        self.assertTrue(check(self.workspace([1190], bottom=243), welcome=True))
+        self.assertFalse(check(self.workspace([1190]), welcome=True))
+        self.assertTrue(check(self.workspace([1018]), welcome=False))
+        for start in (979, 931):
+            self.assertTrue(check(self.workspace([start], 200, bottom=439), welcome=False))
+        for selected in ([], [1104], [1018, 1190]):
+            for welcome in (True, False):
+                self.assertFalse(check(self.workspace(selected), welcome=welcome))
+        self.assertFalse(check(self.workspace([1018]), welcome=True))
+        self.assertFalse(check(self.workspace([1190]), welcome=False))
+        self.assertFalse(check(self.workspace([1190], cards=False), welcome=True))
+
+    def test_no_keys_before_workspace_and_no_retained_login_picture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            machine = unittest.mock.Mock(serial=Path(folder) / "serial.txt")
+            machine.control.command.side_effect = lambda _, args: (Path(folder) / args["filename"]).write_bytes(
+                self.workspace([1018]))
+
+            def until(ready):
+                if not ready():
+                    raise TimeoutError
+
+            machine.until.side_effect = until
+            with self.assertRaises(TimeoutError):
+                runner.open_account_files(machine, welcome=True)
+            machine.keys.assert_not_called()
+            runner.open_account_files(machine, welcome=False)
+            machine.keys.assert_called_once_with("meta_l", "e")
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
     def test_capacity_is_a_separate_virtio_account_run(self):
         mock = unittest.mock
         args = ["installer", "--bios-rom", "bios", "--vga-rom", "vga", "--disk-32-gib"]

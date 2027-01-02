@@ -16,6 +16,7 @@ import shutil
 import sys
 
 import run_installer_service as installer
+import run_kept_text as kept
 import run_settings as settings
 from run_session_stop import desktop_open
 
@@ -24,6 +25,22 @@ LOCKED = b"SYSTEM:LOCK:LOCKED"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", re.M)
 FILES, EDITOR, QUESTION, VERSIONS = 1, 2, 3, 6  # Screens of the Files advisory.
 FIRST, OLD, NEW = b"baryonx", b"baryonx off", b"baryonx off day"
+
+
+def restore_focused(picture: bytes) -> bool:
+    """Endurance fixture, 1280x720 at 100%. Screen 11 alone can be hidden."""
+    from run_graphics import ppm
+
+    width, height, pixels = ppm(picture)
+    if (width, height) != (1280, 720):
+        return False
+    # Full-width Restore focus ring and Discard edge. Never sample document text.
+    for y in (365, 366, 369, 415, 416, 421):
+        start = (y * width + 100) * 3
+        color = (255, 122, 110) if y == 421 else (238, 241, 248)
+        if pixels[start:start + 640 * 3] != bytes(color) * 640:
+            return False
+    return True
 
 
 def shown(raw: bytes) -> list[int]:
@@ -45,7 +62,10 @@ class Day:
         self.enter(15)
         self.enter(6)
         self.password()
+        installer.open_account_files(machine, welcome=False)
         self.meet(screen)
+        if screen == kept.QUESTION:
+            installer.wait_account_frame(machine, restore_focused)
         self.done("sign in")
 
     def meet(self, screen: int) -> None:

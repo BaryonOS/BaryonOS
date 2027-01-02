@@ -941,6 +941,53 @@ def sign_in(machine: layouts.Machine, number: int) -> None:
         raise ValueError("the desktop did not open after sign-in")
 
 
+def account_workspace(picture: bytes, *, welcome: bool) -> bool:
+    """1280x720 account fixture, English setup and English or Dutch return."""
+    from run_graphics import ppm
+    from run_session_stop import desktop_open
+
+    width, height, pixels = ppm(picture)
+    if (width, height) != (1280, 720) or not desktop_open(picture):
+        return False
+
+    def row(x, y, length):
+        start = (y * width + x) * 3
+        return pixels[start:start + length * 3]
+
+    # A focus outline is not a selection. Check inside all three buttons
+    # (Now, Files, Empty), then require both actions, absent on manual Empty.
+    accent = bytes((173, 205, 246))
+    # Top and bottom edges of the cards, then (start, width) of the only selection bar.
+    expected = [(184, 243, ((1190, 52),))] if welcome else [
+        (184, 347, ((1018, 52),)), (200, 439, ((979, 58), (931, 52)))]
+    for top, bottom, bars in expected:
+        if not all(row(x, y, 580) == accent * 580 for x in (38, 662) for y in (top, bottom)):
+            continue
+        lines = [row(900, y, 356) for y in range(top - 23, top - 20)]
+        return any(all(line.count(accent * 40) == 1 and line.startswith(accent * length, (x - 900) * 3)
+                       for line in lines) for x, length in bars)
+    return False
+
+
+def wait_account_frame(machine: layouts.Machine, check: Callable[[bytes], bool]) -> None:
+    path = machine.serial.parent / "workspace-check.ppm"
+
+    def ready():
+        try:
+            machine.control.command("screendump", {"filename": path.name})
+            return check(path.read_bytes())
+        finally:
+            path.unlink(missing_ok=True)
+
+    machine.until(ready)
+
+
+def open_account_files(machine: layouts.Machine, *, welcome: bool) -> None:
+    """Only on the first successful sign-in of this boot, never on unlock."""
+    wait_account_frame(machine, lambda picture: account_workspace(picture, welcome=welcome))
+    machine.keys("meta_l", "e")
+
+
 def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]:
     """Keep the installed drive, firmware and TPM through two separate QEMU processes."""
     before = layouts.volume_baseline(one.target, layout["data"])
@@ -955,6 +1002,7 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
             machine.pause(5)
             if account:
                 sign_in(machine, number)
+                open_account_files(machine, welcome=number == 1)
             acks, status = machine.save_and_shutdown(number)
             raw = machine.lines()
             if not disk_ready(raw, False, target=one.transport):

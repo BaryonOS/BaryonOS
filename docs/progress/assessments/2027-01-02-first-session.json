@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-02",
+  "source_commit": "5ecb10584db1ceb96b661d0ada3492dac7394c3b",
+  "assessment_basis": "tested_commit",
+  "branch": "codex/horizon-first-session",
+  "task": "Show the initial desktop after account sign-in and open Files explicitly",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a TEST installation on QEMU the new local profile saw Welcome before opening Files. The next cold sign-in showed Now. Both saves, shutdowns and recovery checks passed. The two keyboard trials saved and reopened text in Files. The host checks distinguish the retained text question from the close prompt. Persistent desktop choice, physical hardware and human accessibility acceptance remain open."
+}
