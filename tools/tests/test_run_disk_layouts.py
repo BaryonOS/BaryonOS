@@ -311,6 +311,19 @@ class VerdictTests(unittest.TestCase):
                     with self.subTest(case=case, key=key):
                         self.assertEqual(len(layouts.verdict(case, good | {key: value}, b"baryon")), 1)
 
+    def test_only_the_interrupted_start_relaxes_page_validation(self):
+        make = unittest.mock.Mock(return_value=(0, 1))
+        drives = [("disk", 9, 1, make)]
+        with (unittest.mock.patch.dict(layouts.CASES, {layouts.STUCK_STOP: (drives, "", [], "disk")}),
+              unittest.mock.patch.object(layouts, "prepare"),
+              unittest.mock.patch.object(layouts, "volume_baseline", return_value="before"),
+              unittest.mock.patch.object(layouts, "boot", return_value={}),
+              unittest.mock.patch.object(layouts, "verdict", return_value=[]),
+              unittest.mock.patch.object(layouts, "stored", return_value={}) as stored):
+            layouts.run(layouts.STUCK_STOP, Path("unused"), (), "qemu", 240, {})
+        self.assertEqual([call.kwargs for call in stored.call_args_list],
+                         [dict(torn=True, cut=True), dict(torn=False, cut=False)])
+
     def test_hash_skips_only_the_specified_sectors(self):
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "disk.img"

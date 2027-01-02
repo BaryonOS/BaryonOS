@@ -336,6 +336,10 @@ fn an_old_answer_to_a_stop_never_reaches_a_later_one() {
     };
     let mut refusal = Refusal::default();
     assert!(sent(&mut refusal, true).is_empty());
+    refusal.waits();
+    assert_eq!(sent(&mut refusal, false), [STOP_REFUSED, 2]);
+    assert_eq!(sent(&mut refusal, true), [STOP_REFUSED, 2]);
+    assert!(sent(&mut refusal, true).is_empty());
     // Files asks about unsaved text. The queue is full, so the answer stays owed.
     assert_eq!(next_stop(0, 0, Some(true), 2, 0, 0), Stop::Ask(0));
     refusal.declined();

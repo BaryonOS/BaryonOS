@@ -14,6 +14,12 @@ pub const STOP_ANSWERED: u8 = 27;
 /// The numbers 28 to 39 on this channel are for the questions of apps.
 pub const DISK_BUSY: u8 = 40;
 
+/// A one-byte report from the bound Files process, including the previous SDK.
+/// App questions use a complete, longer message even though their range starts at 28.
+pub fn disk_busy(op: u8) -> bool {
+    matches!(op, DISK_BUSY | 28)
+}
+
 /// Reject future timestamps as well as requests init has given up.
 pub fn current(sent: u64, now: u64) -> bool {
     now.checked_sub(sent).is_some_and(|age| age < CONTROL_TICKS)
@@ -123,6 +129,13 @@ pub fn receive(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn busy_reports_keep_the_previous_sdk_opcode() {
+        for op in 0..=u8::MAX {
+            assert_eq!(disk_busy(op), op == 28 || op == DISK_BUSY);
+        }
+    }
 
     #[test]
     fn a_request_counts_as_long_as_init_waits_for_it() {

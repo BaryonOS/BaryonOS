@@ -4,6 +4,7 @@ The caller checks the table seals and compares the returned allocation set
 with all record and map claims. No damaged page is recovered here.
 """
 
+import hashlib
 import struct
 
 import volume_disk as disk
@@ -75,10 +76,13 @@ def root_layout(sectors: int, generation: int, header: bytes, root: list[bytes])
 
 
 def pages(read, sectors: int, generation: int, header: bytes,
-          root: list[bytes], *, power_cut: bool = False) -> tuple[list[bytes], set[int], int, int]:
+          root: list[bytes], *, power_cut: bool = False,
+          cut_copies: dict[int, str] | None = None) -> tuple[list[bytes], set[int], int, int]:
     """Read both places of each active page using volume-relative sectors.
 
-    After a power cut the other place may hold any part of an unfinished change."""
+    After a power cut the other place may hold any part of an unfinished change.
+    When supplied, cut_copies records those exact inactive copies at that cut;
+    later clean checks tolerate only unchanged residue, never a new damaged copy."""
     first_map, content, blocks, used, places, listed = root_layout(sectors, generation, header, root)
     seed = disk.fnv(header[:16])
     active = []
@@ -88,20 +92,27 @@ def pages(read, sectors: int, generation: int, header: bytes,
         second = (places >> number) & 1
         first = disk.DATA_START + (META_FIRST + 2 * number) * disk.CHUNK_SECTORS
         current = read(first + second * disk.CHUNK_SECTORS, disk.CHUNK_SECTORS)
-        other = read(first + (1 - second) * disk.CHUNK_SECTORS, disk.CHUNK_SECTORS)
+        other_at = first + (1 - second) * disk.CHUNK_SECTORS
+        other = read(other_at, disk.CHUNK_SECTORS)
         if len(current) != disk.CHUNK or len(other) != disk.CHUNK:
             raise ValueError("short v7 page read")
         version, checksum = _seal(current, number, kind, seed)
         if version > generation or listed.get(number, checksum) != checksum:
             raise ValueError(f"v7 page {number} disagrees with its root")
         if power_cut:
-            pass
-        elif any(other):
-            older, _ = _seal(other, number, kind, seed)
-            if older >= version:
-                raise ValueError(f"stale v7 page {number}")
-        elif version != 1 or not second:
-            raise ValueError(f"missing prior copy of v7 page {number}")
+            if cut_copies is not None:
+                cut_copies[other_at] = hashlib.sha256(other).hexdigest()
+        else:
+            try:
+                if any(other):
+                    older, _ = _seal(other, number, kind, seed)
+                    if older >= version:
+                        raise ValueError(f"stale v7 page {number}")
+                elif version != 1 or not second:
+                    raise ValueError(f"missing prior copy of v7 page {number}")
+            except ValueError:
+                if cut_copies is None or cut_copies.get(other_at) != hashlib.sha256(other).hexdigest():
+                    raise
         versions[number] = version
         active.append(current)
 

@@ -461,8 +461,9 @@ def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes, 
                 or any(a > b for a, b in zip(older["clocks"], current["clocks"]))):
             raise ValueError("inconsistent partition roots")
         volume_pages.root_layout(sectors, older["generation"], old_header, old_root)
+    cut_copies = previous.get("cut_copies", {}) if previous else {}
     pages, allocated, content, blocks = volume_pages.pages(
-        read, sectors, current["generation"], header, root, power_cut=cut)
+        read, sectors, current["generation"], header, root, power_cut=cut, cut_copies=cut_copies)
     objects = v.decode_contents(fixed, current, range(v.V5_OBJECTS))
     objects[:v.PER_DOMAIN] = volume_records.records(
         read, pages, allocated, content, blocks, current["clocks"][0], header[:16])
@@ -479,6 +480,7 @@ def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes, 
                 or state["objects"][0]["versions"][1:] != old["versions"][:v.HISTORY]):
             raise ValueError("the installed volume, commit or retained history is inconsistent")
     state["volume"] = header[:16].hex()
+    state["cut_copies"] = cut_copies
     return state
 
 
@@ -942,7 +944,7 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
         if target:
             # A stop that leaves an app behind can interrupt a write, as a power cut does.
             state = stored(path, data[target], before, state, text,
-                           torn=case == STUCK_STOP and number == 1, cut=case == STUCK_STOP)
+                           torn=case == STUCK_STOP and number == 1, cut=case == STUCK_STOP and number == 1)
 
 
 def main() -> int:

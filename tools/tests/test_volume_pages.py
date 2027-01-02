@@ -54,6 +54,29 @@ class VolumePagesTests(unittest.TestCase):
         self.image[7244] = sealed(0, 4)
         with self.assertRaises(ValueError):
             pages(self.read, SECTORS, 4, self.header, self.root)
+    def test_clean_commit_retains_only_exact_inactive_residue_of_the_cut(self):
+        # Page 1 is not part of the next commit. Its inactive copy need not be repaired.
+        for residue in (b"interrupted" + bytes(4085), sealed(1, 4)):
+            with self.subTest(residue=residue[:24]):
+                self.setUp()
+                self.image[7252] = residue
+                cut_copies = {}
+                pages(self.read, SECTORS, 3, self.header, self.root,
+                      power_cut=True, cut_copies=cut_copies)
+                # The next clean save changes page 0, not page 1.
+                self.image[7244] = sealed(0, 4)
+                self.root[0] = b"\x7f" + bytes(511)
+                self.root[-1] = struct.pack("<H8s470xH30x", 0, self.image[7244][4056:4064], 1)
+                with self.assertRaises(ValueError):
+                    pages(self.read, SECTORS, 4, self.header, self.root)
+                pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)
+                self.image[7252] = b"x" + residue[1:]
+                with self.assertRaises(ValueError):
+                    pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)
+                self.image[7252] = residue
+                self.image[7244] = b"x" + self.image[7244][1:]
+                with self.assertRaises(ValueError):
+                    pages(self.read, SECTORS, 4, self.header, self.root, cut_copies=cut_copies)
 
     def test_sealed_map_cannot_allocate_the_first_block_beyond_the_volume(self):
         self.image[12004] = sealed(298, 3, 1 << 22305)

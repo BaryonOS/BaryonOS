@@ -15,14 +15,12 @@ mod support;
 #[cfg(feature = "document-apps")]
 use nieuw_os_sdk_runtime::peer::Storage;
 use nieuw_os_sdk_runtime::{
-    native,
+    app_control, native,
     process::{ChildProcess, LaunchImage, ProcessStatus},
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
 use nieuw_os_window_session::{
-    app_exit::{
-        self, Stop, APP_CLOSE_REQUEST, APP_ENDED, DISK_BUSY, SHOW_APP, STOP_ANSWERED, STOP_CHECK,
-    },
+    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, SHOW_APP, STOP_ANSWERED, STOP_CHECK},
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
@@ -569,7 +567,7 @@ fn run() -> ! {
                         checked = Some(true);
                     }
                     // The storage service bounds each wait, and `STOP_LIMIT` all of them.
-                    (Some(0), DISK_BUSY) => {
+                    (Some(0), op) if app_control::disk_busy(op) => {
                         let now = tick();
                         if stopping
                             && !anyway
@@ -761,6 +759,10 @@ fn run() -> ! {
             }
         } else if let Some(projects) = projects.as_mut().filter(|_| !stopping && !recovering) {
             projects.poll(tick());
+        }
+        // Waiting for Files is itself a stop notification; a full queue retries next pass.
+        if stopping {
+            refusal.send(|bytes| send_once(boot.comp, bytes));
         }
         if !stopping && recovery.as_ref().map_or(running, Recovery::awaiting_ready) {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
