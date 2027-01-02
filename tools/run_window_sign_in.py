@@ -925,6 +925,8 @@ class TypesOn(Look):
             yield lambda: True
         self.type(LATE)
         self.note("typed on while the desktop opened")
+        yield lambda: self.waited(5)  # let the sign-in input drain before requesting Files
+        self.press("meta_l", "e")
         # The first time it opens the document that gets the next one.
         while AFTER.encode() not in guest_memory(self.pid):
             paused = time.monotonic()
