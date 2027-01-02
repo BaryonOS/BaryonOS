@@ -60,7 +60,7 @@ path = "examples/extract_images.rs"
 version = "2.10"
 
 [dependencies.core_maths]
-version = "0.1.1"
+version = "0.2.0"
 
 [dependencies.hayro-cmap]
 version = "0.1.2"

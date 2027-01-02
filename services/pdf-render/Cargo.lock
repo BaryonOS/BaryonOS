@@ -75,6 +75,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "core_maths"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05066a9f85b72bd8eb076bc8b3c22eaeeb5d53eeb44c58ea397f4d7a4c062009"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "etagere"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -140,7 +149,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f12d45bbb0eaf85805a439703c636124b4e70d7a5b5ca97affac0171189c603"
 dependencies = [
  "bytemuck",
- "core_maths",
+ "core_maths 0.1.1",
  "foldhash",
  "hashbrown",
  "log",
@@ -174,7 +183,7 @@ version = "0.10.0"
 dependencies = [
  "ab_glyph_rasterizer",
  "bytemuck",
- "core_maths",
+ "core_maths 0.2.0",
  "fearless_simd",
  "hayro-interpret",
  "kurbo",
@@ -202,7 +211,7 @@ name = "hayro-font"
 version = "0.6.0"
 dependencies = [
  "bitflags",
- "core_maths",
+ "core_maths 0.2.0",
  "hayro-cmap",
  "hayro-syntax",
  "kurbo",
@@ -217,7 +226,7 @@ name = "hayro-interpret"
 version = "0.10.0"
 dependencies = [
  "bitflags",
- "core_maths",
+ "core_maths 0.2.0",
  "hayro-cmap",
  "hayro-font",
  "hayro-postscript",
@@ -414,7 +423,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
 dependencies = [
  "bytemuck",
- "core_maths",
+ "core_maths 0.1.1",
  "font-types",
  "once_cell",
  "smallvec",
@@ -440,7 +449,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe"
 dependencies = [
  "bytemuck",
- "core_maths",
+ "core_maths 0.1.1",
  "once_cell",
  "read-fonts",
  "smallvec",

@@ -64,7 +64,7 @@ version = "1"
 features = ["bytemuck_derive"]
 
 [dependencies.core_maths]
-version = "0.1.1"
+version = "0.2.0"
 
 [dependencies.fearless_simd]
 version = "1.0.0"
