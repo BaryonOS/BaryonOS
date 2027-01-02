@@ -805,10 +805,11 @@ fn account_and_guest_lock_labels_follow_the_open_session() {
 }
 
 #[test]
-fn first_sign_in_leaves_files_visible_and_respects_later_window_choices() {
+fn first_sign_in_keeps_files_restorable_and_respects_later_window_choices() {
     let (mut shell, request) = opening();
     assert!(shell.broker_reply(BrokerReply::opened(request)));
     assert!(shell.finish_unlock());
+    assert!(shell.desktop_is_bare());
     assert!(!shell.minimized(0));
     assert!(shell.minimized(1) && !shell.closed[1]);
     assert_eq!(shell.unopened(), 1);
@@ -822,6 +823,7 @@ fn first_sign_in_leaves_files_visible_and_respects_later_window_choices() {
     assert!(shell.broker_reply(BrokerReply::opened(request)));
     assert!(shell.finish_unlock());
     assert!(!shell.minimized(1));
+    assert!(!shell.hidden[1]);
 
     let (mut shell, request) = opening();
     shell.run[0] = Run::Ended;
@@ -845,6 +847,15 @@ fn windows_counts_only_what_a_person_opened_or_can_see() {
     assert_eq!(count(&shell), "1");
     assert!((1..5).all(|i| shell.minimized(i) && !shell.closed[i]));
     assert_eq!(shell.window_status(3), UI.closed());
+    type_key(
+        &mut shell,
+        PhysicalKey::E,
+        KeyboardModifiers {
+            left_super: true,
+            ..Default::default()
+        },
+    );
+    assert!(!shell.hidden[0]);
     shell.reveal(3);
     assert_eq!(count(&shell), "2");
     assert_eq!(shell.window_status(3), UI.switch_open());

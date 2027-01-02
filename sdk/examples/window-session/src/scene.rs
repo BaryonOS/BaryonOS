@@ -5058,6 +5058,7 @@ mod tests {
         for width in [800, 1280, 1920] {
             let mut scene = opened(true);
             let sh = &mut scene.shell;
+            sh.reveal(0);
             sh.hidden.fill(true);
             let click = |sh: &mut crate::shell::Shell, label: &str| {
                 let actions = sh.desktop_actions(width, 720, 1);
@@ -5121,7 +5122,7 @@ mod tests {
                 scene.shell.open(Page::Users);
             }
             enter_desktop(&mut scene, true);
-            scene.shell.hidden.fill(true);
+            assert!(scene.shell.desktop_is_bare());
             let sh = &mut scene.shell;
             let actions = sh.desktop_actions(1280, 720, 1);
             let mode = actions[if welcome { 5 } else { 3 }].as_ref().unwrap();
@@ -5148,7 +5149,7 @@ mod tests {
             select_library(sh);
             sh.lock();
             enter_desktop(&mut scene, true);
-            scene.shell.hidden.fill(true);
+            assert!(scene.shell.desktop_is_bare());
             let actions = scene.shell.desktop_actions(1280, 720, 1);
             assert!(scene
                 .shell
@@ -5192,6 +5193,8 @@ mod tests {
     fn desktop_modes_work_card_restores_only_previously_visible_windows() {
         let mut scene = opened(true);
         let sh = &mut scene.shell;
+        assert!(sh.desktop_is_bare());
+        sh.reveal(0);
         let before = sh.hidden;
         assert!(!before[0] && before[1]);
         sh.key(

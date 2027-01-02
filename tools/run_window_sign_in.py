@@ -943,6 +943,8 @@ class TypesInFiles(Look):
         yield from self.form()
         yield from self.enter()
         yield lambda: self.waited(5)  # keys while the desktop opens are dropped
+        self.press("meta_l", "e")
+        yield lambda: self.waited(2)
         self.press("spc")
         yield from self.look("a new document", 5)
         self.type(self.keys)
@@ -975,6 +977,8 @@ class ReadsInFiles(Look):
         yield from self.form()
         yield from self.enter()
         yield lambda: self.waited(5)
+        self.press("meta_l", "e")
+        yield lambda: self.waited(2)
         # The search has the list below it.
         self.press("ctrl", "f")
         self.press("down")
