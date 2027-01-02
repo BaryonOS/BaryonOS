@@ -73,6 +73,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if !r.intersects(c.bounds()) {
                 continue;
             }
+            // The body of a tall action is reserved for its summary lines.
             let heading = if matches!(
                 action.id,
                 OPEN_WINDOWS | OPEN_NOTIFICATIONS | RESTORE_WINDOWS
@@ -133,6 +134,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     k.dock_accent,
                 );
                 continue;
+            }
+            // A compact window has room for only one line at large text
+            // sizes. Keep the state visible and the full description in SEM1.
+            if action.id >= desktop::WINDOW
+                && self.minimized(usize::from(action.id - desktop::WINDOW))
+            {
+                c.fill_rect(
+                    Rect::new(r.x + 16 * s, mid + 13 * s, 20 * scale, 3 * scale),
+                    k.dock_accent,
+                );
             }
             c.symbol(
                 Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),

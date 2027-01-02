@@ -4950,6 +4950,32 @@ mod tests {
         let mut toggle = press(PhysicalKey::D);
         toggle.modifiers.left_super = true;
         sh.key(toggle, 800, 540, 1);
+        let draw = |scene: &Scene| {
+            let tile = scene
+                .shell
+                .desktop_actions(800, 540, 1)
+                .into_iter()
+                .flatten()
+                .find(|a| a.label == crate::apps::APP_SLOTS[1].label())
+                .unwrap()
+                .bounds;
+            assert_eq!(tile.height, 44);
+            // The description changes the card width. Compare only the
+            // strip below the icon, relative to each card's own origin.
+            let mut pixels = [0; 60];
+            scene
+                .render_reference(Rect::new(tile.x + 16, tile.y + 35, 20, 3), &mut pixels, &[])
+                .unwrap();
+            pixels
+        };
+        let open = draw(&scene);
+        let sh = &mut scene.shell;
+        sh.key(toggle, 800, 540, 1);
+        sh.hidden[1] = true;
+        sh.key(toggle, 800, 540, 1);
+        let minimized = draw(&scene);
+        let sh = &mut scene.shell;
+        assert!(open != minimized);
         let mode = sh
             .desktop_actions(800, 540, 1)
             .into_iter()
@@ -4980,6 +5006,12 @@ mod tests {
                 .find(|a| a.states.contains(States::FOCUSED))
                 .unwrap();
             seen.push(focus.id);
+            assert!(
+                nodes
+                    .iter()
+                    .any(|a| a.id == sem1::DESKTOP_WINDOW + 1
+                        && a.description == Some(UI.minimized()))
+            );
             assert!(nodes.iter().any(|a| a.label == UI.show_windows()));
             assert!(nodes.iter().any(|a| a.label == UI.system_notifications()));
             scene.shell.key(press(PhysicalKey::Tab), 800, 540, 1);
